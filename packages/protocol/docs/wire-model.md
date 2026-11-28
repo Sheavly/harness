@@ -170,12 +170,13 @@ An agent channel carries the loop's events as **items** with an id and a lifecyc
 `delta` and `completed`. The durable log holds the completed items. Deltas are live only, and a
 late subscriber gets the completed items plus a snapshot of the item in progress.
 
-That is the principle, and it is what a channel written now holds (**the item form**, below). A
-channel written before it (no `format` on its `opened` entry) holds the loop's events wrapped in
-the per-channel envelope, as the next paragraph describes. A conversation reopened by a release that
-stores items has its agent channels of that form moved to the item form, once; a channel that cannot
-be read stays in the earlier form, and a reader of either form reads it as it is.
-`reasoning_activity`, `model_connection` and `run_state` stay stored entries in both forms.
+That is the principle, and it is what a channel written now holds (**the item form**, below; the
+design is in [the item model](item-model.md)). A channel written before it (no `format` on its
+`opened` entry) holds the loop's events wrapped in the per-channel envelope, as the next paragraph
+describes. A conversation reopened by a release that stores items has its agent channels of that
+form moved to the item form, once; a channel that cannot be read stays in the earlier form, and a
+reader of either form reads it as it is. `reasoning_activity`, `model_connection` and `run_state`
+stay stored entries in both forms.
 
 **The earlier form's entries.** An agent's channel holds its lifecycle (`opened`, `updated`,
 `closed`), where each run starts (`run_started`) and one entry that wraps a loop event, `event`: the event as the stream carries it (its
