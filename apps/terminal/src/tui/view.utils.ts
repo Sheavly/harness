@@ -106,7 +106,12 @@ export function runningToolsText(params: {
   const elapsed = Math.floor(Math.max(0, at - oldest.startedAt) / 1000);
   const what =
     tools.length === 1
-      ? oneLine({ text: stripVTControlCharacters(oldest.description), max: RUNNING_TOOL_MAX })
+      ? // The model wrote it: stripped of its escape sequences, then what is left is escaped too,
+        // since stripping once can leave a sequence made of what surrounded the stripped one.
+        oneLine({
+          text: plainTerminalText(stripVTControlCharacters(oldest.description)),
+          max: RUNNING_TOOL_MAX,
+        })
       : `${String(tools.length)} tools`;
 
   return `⏺ ${what} ${String(elapsed)}s`;
