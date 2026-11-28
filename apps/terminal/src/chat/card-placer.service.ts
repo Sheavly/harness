@@ -13,7 +13,8 @@ type Held = { call: CallId; item: CardItem };
  * started it. The tree's items and the main agent's come with no order between them, so a card can
  * arrive before its call: a card of a sub-agent of the main agent (depth 2) that names the call
  * that started it is held, with every later item about the same sub-agent, in order, until the
- * main agent shows the call (it starts, becomes a task, returns or was too large to store).
+ * main agent shows the call (it starts, becomes a task, returns or was too large to store; in the
+ * item form, its tool item starts or completes, when the item has a call id).
  * A card with no call, one of a deeper sub-agent (its call is in an agent's history this channel
  * does not carry) and one whose call was shown already are drawn at once. Nothing waits for ever:
  * at most `MAX_HELD_CARDS` items wait, the oldest giving way, and the run's end lets all go.

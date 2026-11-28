@@ -5,7 +5,7 @@ import type { PromptSent } from '@sheavly/protocol/node-command/node-command.typ
 import type { ModelChoice } from '@sheavly/protocol/server/server.types';
 import type { ChatItem } from '../../client/transcript.types.js';
 import { Renderer } from '../../render/render.service.js';
-import type { RunningTool } from '../../render/render.types.js';
+import type { Look, RunningTool } from '../../render/render.types.js';
 import { ChatSession } from '../chat-session.service.js';
 import type { ChatConversation, RunState, TurnOutcome } from '../chat.types.js';
 import { feedItems, messageIdOf } from './feed-items.fake.js';
@@ -102,9 +102,12 @@ export function fakeChatConversation(
 
 /**
  * Test-only: a chat on `conversation` (a fake one by default), with every callback a UI gets
- * recorded in order, as `told`, and everything it wrote. `items` builds what the feed hands it.
+ * recorded in order, as `told`, and everything it wrote, in the plain log's look unless `look`
+ * says another. `items` builds what the feed hands it.
  */
-export function recordingChat(params: { fake?: ReturnType<typeof fakeChatConversation> } = {}) {
+export function recordingChat(
+  params: { fake?: ReturnType<typeof fakeChatConversation>; look?: Look } = {},
+) {
   const fake = params.fake ?? fakeChatConversation();
   const written: string[] = [];
   const told: string[] = [];
@@ -112,7 +115,7 @@ export function recordingChat(params: { fake?: ReturnType<typeof fakeChatConvers
   const runStates: RunState[] = [];
   const thinking: boolean[] = [];
   const tools: string[][] = [];
-  const renderer = new Renderer((out) => written.push(out));
+  const renderer = new Renderer((out) => written.push(out), params.look);
   const session = new ChatSession({
     conversation: fake.conversation,
     renderer,

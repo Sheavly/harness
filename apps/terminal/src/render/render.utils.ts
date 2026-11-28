@@ -6,6 +6,8 @@ import { FIRST_LINE_MAX } from './render.constants.js';
 import type { ModelConnection } from '@sheavly/protocol/connection/connection.types';
 import type { ToolCall } from '@sheavly/protocol/message/message.types';
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
+import type { TaskId } from '@sheavly/protocol/task/task.types';
+import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { plainTerminalText } from './terminal-text.utils.js';
 
 /** Text squeezed onto one line, cut at `max` characters with an ellipsis. */
@@ -57,6 +59,14 @@ export function seconds(ms: number): string {
 /** Session ids are UUIDs; the first 8 characters are plenty to tell them apart on screen. */
 export function shortId(id: string | undefined): string {
   return id ? id.slice(0, 8) : '-';
+}
+
+/**
+ * A task's id as it is printed: the backend's text, escaped, and still a `TaskId` (the schema
+ * puts no limit on its characters, so what is escaped parses).
+ */
+export function shownTaskId(id: TaskId): TaskId {
+  return taskIdSchema.parse(plainTerminalText(id));
 }
 
 /** The shell command of a `run_command` or `start_service` call, to show next to it. */
