@@ -213,10 +213,14 @@ const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // P
   `AnswerError`). A one-off look is the typed call `client.call('getUsage', { id })`. The
   conversation's details carry no usage: this and that call are where a UI reads it, as the
   terminal's status line does.
-- `followNode({ client, id, node, from?, signal })` (`nodes/`) reads one node's channel to its
+- `followNode({ client, id, node, from?, onLive?, signal })` (`nodes/`) reads one node's channel to its
   `closed` entry: an agent's `updated` entries, a command's or a service's output in pieces at byte
   offsets. It throws `ChannelFailedError` when the channel ended `failed`, since what was read is not
-  all of it.
+  all of it. A `live` frame (what an item says as it happens: an item started, a message's text
+  grown) is not an entry and is never yielded: `onLive`, when given, is told of each one of the
+  node's channel, in order with the entries, as the generator is read; without it they are skipped.
+  A live frame has no cursor, so a reconnect can tell one again, and the reader settles it by the
+  offsets the frame carries. No backend sends live frames yet.
 - `watchTreeApprovals({ client, id, onApproval, onGone?, signal })` (`approvals/`) follows the tree
   as one that answers approvals, so a tool that asks waits for the user instead of being refused, and
   tells of each approval once with the node that asked (`TreeApproval`), and when it no longer waits.
