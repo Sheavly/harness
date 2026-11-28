@@ -1,15 +1,22 @@
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import { channelEntrySchema } from '@sheavly/protocol/channel/channel.validator';
-import { END_EVENT, HEAD_EVENT } from '@sheavly/protocol/subscription/subscription.constants';
+import type { ItemEvent } from '@sheavly/protocol/item/item.types';
+import {
+  END_EVENT,
+  HEAD_EVENT,
+  LIVE_EVENT,
+} from '@sheavly/protocol/subscription/subscription.constants';
 import { conversationEntrySchema } from '@sheavly/protocol/subscription/subscription.utils';
 import type {
   ChannelEndFrame,
   ChannelHeadFrame,
   ChannelName,
+  LiveFrame,
   ServedEntry,
   SubscribeFrame,
 } from '@sheavly/protocol/subscription/subscription.types';
+import { liveFrameSchema } from '@sheavly/protocol/subscription/subscription.validator';
 
 /**
  * A stored entry as the wire serves it, checked against the contract once, here: undefined for one
@@ -20,6 +27,25 @@ export function entryFrame(entry: ChannelEntry): ServedEntry | undefined {
   const parsed = isConversationChannel(entry.channel)
     ? conversationEntrySchema(entry.channel).safeParse(entry)
     : channelEntrySchema.safeParse(entry);
+
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * What an item of `channel` says as it happens, as the wire serves it: checked against the
+ * contract once, here. Undefined for an event a live frame cannot hold (a completed item, which is
+ * stored, never sent live, or one that breaks a bound), which ends its channel as failed rather
+ * than sending a frame no client could read.
+ */
+export function liveFrame(params: {
+  channel: ChannelName;
+  event: ItemEvent;
+}): LiveFrame | undefined {
+  const parsed = liveFrameSchema.safeParse({
+    type: LIVE_EVENT,
+    channel: params.channel,
+    event: params.event,
+  });
 
   return parsed.success ? parsed.data : undefined;
 }

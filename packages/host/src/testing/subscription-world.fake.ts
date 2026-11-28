@@ -170,11 +170,11 @@ export function churn(params: { world: World; cycles: number }) {
 /**
  * Test-only: a subscription to the main agent's channel from its start whose read has begun and
  * waits (`store.release()` lets it go), on a store that takes the channel as it was `when` the read
- * began.
+ * began. With `items`, the writer is given an item source (production gives none).
  */
-export async function pausedStart(when: 'before' | 'after') {
+export async function pausedStart(when: 'before' | 'after', items = false) {
   const store = new PausedReads(when);
-  const world = conversation({ store });
+  const world = conversation({ store, items });
   const main = world.nodeOf(world.main.id);
 
   await world.writer.flush();

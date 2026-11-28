@@ -3,24 +3,27 @@ import type { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writ
 import type { ChannelEvent } from '@sheavly/runtime/nodes/nodes.types';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
+import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type {
   ChannelEndFrame,
   ChannelName,
   SubscribeFrame,
 } from '@sheavly/protocol/subscription/subscription.types';
+import { keepEarlyEvent } from './early-events.helper.js';
 import { FrameQueue } from './frame-queue.service.js';
 import type { HeldBytes } from './held-bytes.service.js';
+import { isWritten, selectHistory } from './history-selection.helper.js';
 import { closedAt } from './output-chunks.utils.js';
-import { readOutputSelection } from './output-selection.helper.js';
 import { OutputTail } from './output-tail.service.js';
-import { readSelection, snapshotSelection, tooMuchHeld } from './subscription-read.helper.js';
+import { tooMuchHeld } from './subscription-read.helper.js';
 import {
   bytesOfFrame,
   cursorOfFrame,
   endFrame,
   entryFrame,
   headFrame,
+  liveFrame,
 } from './subscription-frames.utils.js';
 import { MAX_QUEUED_FRAMES, OUTPUT_BATCH_MS } from './subscriptions.constants.js';
 import type {
@@ -166,7 +169,14 @@ export class Subscription {
     for (const resolved of channels) this.#follow(resolved);
 
     for (const resolved of channels) {
-      const selection = await this.#select({ resolved, budget, signal });
+      const selection = await selectHistory({
+        resolved,
+        conversation: this.#conversation,
+        output: this.#output,
+        budget,
+        pool: this.#pool,
+        signal,
+      });
 
       this.#readHeld += selection.held;
       selections.set(resolved.channel, selection);
@@ -177,38 +187,6 @@ export class Subscription {
 
       if (selection) this.#join({ resolved, selection });
     }
-  }
-
-  /** What the channel starts with: the tree as it stands, the output store's history, or the log's. */
-  #select(params: {
-    resolved: ResolvedChannel;
-    budget: { left: number };
-    signal?: AbortSignal | undefined;
-  }): Promise<Selection> {
-    const { resolved, budget, signal } = params;
-    const { channel, log, from, kind, output } = resolved;
-    const pool = this.#pool;
-
-    if (from === 'snapshot') {
-      return snapshotSelection({ channel: this.#conversation?.get(channel), name: channel });
-    }
-
-    if (output && this.#output) {
-      const outputs = this.#output.reader;
-
-      return readOutputSelection({
-        channel,
-        log,
-        from,
-        ref: output,
-        outputs,
-        budget,
-        pool,
-        signal,
-      });
-    }
-
-    return readSelection({ log, from, kind, budget, pool, signal });
   }
 
   #follow(resolved: ResolvedChannel): void {
@@ -228,6 +206,7 @@ export class Subscription {
         tail?.stop();
       },
       early: [],
+      earlyBytes: 0,
       overflowed: false,
       acceptFrom: 0,
       ended: false,
@@ -270,7 +249,7 @@ export class Subscription {
   /** Puts one channel's history on the queue, then what was told while it was read. */
   #join(params: { resolved: ResolvedChannel; selection: Selection }): void {
     const { resolved, selection } = params;
-    const { channel, from } = resolved;
+    const { channel } = resolved;
     const state = this.#states.get(channel);
 
     // The entries become frames, which are charged as they are queued: the read's hold ends here.
@@ -280,6 +259,55 @@ export class Subscription {
     if (!state) return;
 
     state.acceptFrom = selection.count;
+
+    if (!this.#queueHistory({ resolved, selection })) return;
+
+    if (selection.newest.type === 'closed') {
+      this.#end({ channel, reason: 'completed' });
+
+      return;
+    }
+
+    // The output that was stored while the history was read joins it by offset, before the writer's
+    // own `closed` event, which follows all of it.
+    state.tail?.join(selection.outputEnd ?? 0);
+
+    if (state.ended) return;
+
+    // Taken here, in the same step that stops keeping what is told: it is what makes the snapshot
+    // hold everything told while the history was read, and nothing told after it is missing.
+    this.#tellOpenItems(resolved);
+
+    // An ended channel takes nothing more: `#hear` and `#end` ignore it, so what follows is safe.
+    const early = state.early ?? [];
+
+    state.early = undefined;
+
+    if (state.overflowed) {
+      this.#end({ channel, reason: 'cut_off' });
+
+      return;
+    }
+
+    for (const event of early) this.#hear({ channel, event });
+
+    // Nothing will be written to a channel its writer does not have: waiting would be for good.
+    if (
+      !state.ended &&
+      !isWritten({ channel, writer: this.#writer, conversation: this.#conversation })
+    ) {
+      this.#end({ channel, reason: 'failed' });
+    }
+  }
+
+  /**
+   * Queues what the read holds of a channel: its head for `now`, the tree's view, the entries.
+   * False when an entry is not one the contract knows, which ended the channel as failed. Throws
+   * when the history does not fit in the pool: history is not cut, the request is refused.
+   */
+  #queueHistory(params: { resolved: ResolvedChannel; selection: Selection }): boolean {
+    const { resolved, selection } = params;
+    const { channel, from } = resolved;
 
     if (from === 'now') {
       const frame = headFrame({ channel, cursor: selection.newest.cursor });
@@ -298,48 +326,13 @@ export class Subscription {
       if (!frame) {
         this.#end({ channel, reason: 'failed' });
 
-        return;
+        return false;
       }
 
-      // History is not cut: a request it does not fit is refused, as one more than can be served.
       if (!this.#enqueue({ channel, frame, live: false })) throw tooMuchHeld();
     }
 
-    if (selection.newest.type === 'closed') {
-      this.#end({ channel, reason: 'completed' });
-
-      return;
-    }
-
-    // The output that was stored while the history was read joins it by offset, before the writer's
-    // own `closed` event, which follows all of it.
-    state.tail?.join(selection.outputEnd ?? 0);
-
-    if (state.ended) return;
-
-    const early = state.early ?? [];
-
-    state.early = undefined;
-
-    if (state.overflowed) {
-      this.#end({ channel, reason: 'cut_off' });
-
-      return;
-    }
-
-    for (const event of early) this.#hear({ channel, event });
-
-    // Nothing will be written to a channel its writer does not have: waiting would be for good.
-    if (!state.ended && !this.#writing(channel)) {
-      this.#end({ channel, reason: 'failed' });
-    }
-  }
-
-  /** Whether a writer may still write `channel`: a node's channel's, or the conversation channel's own. */
-  #writing(channel: ChannelName): boolean {
-    if (isConversationChannel(channel)) return this.#conversation?.get(channel)?.writing() === true;
-
-    return this.#writer?.writing(channel) === true;
+    return true;
   }
 
   /** What the writer told about `channel`. Never throws: it runs inside the writer's own call. */
@@ -350,9 +343,7 @@ export class Subscription {
     if (!state || state.ended || this.#closed) return;
 
     if (state.early !== undefined) {
-      // Still reading the store: keep what is told, up to what a subscription holds.
-      if (state.early.length >= MAX_QUEUED_FRAMES) state.overflowed = true;
-      else state.early.push(event);
+      keepEarlyEvent({ state, early: state.early, event });
 
       return;
     }
@@ -363,8 +354,11 @@ export class Subscription {
       return;
     }
 
-    // A live item event is not sent yet: only stored entries are.
-    if (event.type === 'live') return;
+    if (event.type === 'live') {
+      this.#sendLive({ channel, event: event.event });
+
+      return;
+    }
 
     if (event.ordinal < state.acceptFrom) return;
 
@@ -381,6 +375,32 @@ export class Subscription {
       this.#end({ channel, reason: 'cut_off' });
     } else if (frame.type === 'closed') {
       this.#end({ channel, reason: 'completed' });
+    }
+  }
+
+  /** Queues what an item says as a live frame; a frame the contract refuses ends the channel as failed. */
+  #sendLive(params: { channel: ChannelName; event: ItemEvent }): void {
+    const { channel, event } = params;
+    const frame = liveFrame({ channel, event });
+
+    if (!frame) this.#end({ channel, reason: 'failed' });
+    else if (!this.#enqueueLive({ channel, frame })) this.#end({ channel, reason: 'cut_off' });
+  }
+
+  /**
+   * Tells a channel of the writer the items in progress, taken now, at the join: after the history
+   * and before what was told while it was read, so the live frames that follow continue them. A
+   * conversation's channel, a command's output and a channel that ended in `closed` have none.
+   */
+  #tellOpenItems(resolved: ResolvedChannel): void {
+    const { channel, output } = resolved;
+
+    if (isConversationChannel(channel) || output || !this.#writer) return;
+
+    for (const event of this.#writer.openItems(channel)) {
+      this.#sendLive({ channel, event });
+
+      if (this.#states.get(channel)?.ended) return;
     }
   }
 

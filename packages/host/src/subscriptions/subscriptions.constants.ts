@@ -17,8 +17,8 @@ export const MAX_SUBSCRIBE_READ_BYTES = 8 * 1024 * 1024;
  * The most bytes (the JSON length, not the heap, which is up to about twice it) the subscriptions of
  * one conversation hold, all together, for consumers that have not read them: the entries a read of
  * history keeps while it goes on, the history frames a request will send first and the live frames
- * waiting. What a read is told while it is paused (`early`: up to `MAX_QUEUED_FRAMES` events a
- * channel, shared with the writer, and for a command's output also at most
+ * waiting. What a read is told while it is paused (`early`: up to `MAX_QUEUED_FRAMES` events and
+ * `MAX_EARLY_BYTES` a channel, shared with the writer, and for a command's output also at most
  * `MAX_EARLY_OUTPUT_BYTES`) is not counted. A request whose history does not fit is refused (`too_many_subscriptions`, as one more
  * than the conversation can serve); a channel whose live frames do not fit is cut off, as one whose
  * consumer is too slow is, and its client resumes. The two control frames (`head`, `end`) are not
@@ -40,6 +40,19 @@ export const NO_SUCH_CHANNEL = 'No such channel in this conversation';
  * channels go on, so what the server holds per subscription stays bounded.
  */
 export const MAX_QUEUED_FRAMES = 1000;
+
+/**
+ * The most bytes (the JSON of the entries) one channel of a subscription keeps of what the writer
+ * stores while the history is read (`early`), next to the `MAX_QUEUED_FRAMES` frames: a stored entry
+ * may be 64 KiB, so a thousand of them would be 64 MiB for one channel of one subscription. It is
+ * the same 1 MiB as a command's early output (`MAX_EARLY_OUTPUT_BYTES`) and is not counted against
+ * the pool (`MAX_HELD_BYTES`), which is why it is small. What it holds lasts as long as one read of
+ * history and only for a channel the writer tells meanwhile; a request has at most
+ * `MAX_SUBSCRIPTIONS` channels, so the worst case of a conversation's `MAX_SUBSCRIPTION_CONNECTIONS`
+ * requests all being written at once is a bound, not what a run holds. Past it the channel is cut
+ * off when the history is joined, and its client resumes from the cursor in the frame.
+ */
+export const MAX_EARLY_BYTES = 1024 * 1024;
 
 /** How many frames a queue has given before it drops them from its array, so a shift stays cheap. */
 export const COMPACT_AFTER = 1024;

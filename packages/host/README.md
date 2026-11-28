@@ -204,6 +204,20 @@ after) while the others go on. A channel whose storage failed, or that no writer
 `failed`; a conversation that closes ends its node channels with their `closed` entries and its tree
 channel as `failed` (the writer stopped; the channel itself stays open). An aborted
 `signal` given to `subscribe` stops the reading of history, so a client that left costs no more.
+What the writer stores while the history is read is kept up to 1,000 events and 1 MiB of their JSON
+for a channel, and not counted against the pool; past either the channel is cut off when joined.
+
+**Items in progress.** When the writer is given an item source (`NodeChannelWriter.attach`'s
+`items`), an agent's channel also carries `live` frames: an `item_started` and the coalesced
+`item_delta`s the writer tells (`@sheavly/runtime`'s `live` channel events), which have no cursor,
+count against the pool like any frame and are cut off by the same 1,000-frame limit; the `end`
+frame's cursor is the newest frame that has one. Every subscription start of such a channel, a
+resume by cursor included, is told the items in progress (`openItems`) after its history and before
+what the writer stored while it was read: each one's `item_started` and, for a message with text,
+one `item_delta` at offset 0 with all the text so far, taken at that moment so it holds what was told
+while the history was read, which is dropped, not kept. A channel whose history ends in `closed`, a
+conversation's own channel and a command's output are told none. No production code gives the writer
+an item source, so no channel sends a `live` frame or a snapshot today.
 
 **A command's or a service's output** is the channel of its node: the stored channel is `opened` and
 `closed`, and the host makes the `output` entries between them. It reads the output store by byte
