@@ -29,6 +29,13 @@ export const HEAD_FACTOR = 8;
 export const TEXT_DELTA_WINDOW_MS = 50;
 
 /**
+ * The most tool items one agent channel tracks as open at once (`OpenItems`): a model can start
+ * many calls, and a tool can wait for an approval for as long as the user takes. A call past it is
+ * neither sent live nor in a snapshot, and is told only when it completes.
+ */
+export const MAX_OPEN_TOOL_ITEMS = 64;
+
+/**
  * The most text, in characters, a stored delta holds after merging: one more delta that would pass
  * it starts a new entry. JSON writes a control character as up to six, so this is at most about
  * 48 KiB of the 64 KiB an entry may be (`MAX_CHANNEL_ENTRY_CHARS`), with room for the rest of it.

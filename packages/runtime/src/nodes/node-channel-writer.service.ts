@@ -1,9 +1,10 @@
 import { now } from '@sheavly/core/clock/clock.helper';
-import { StoreError } from '@sheavly/core/errors/store.errors';
+import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ConversationStore } from '@sheavly/core/store/store.types';
 import { toStoreError } from '@sheavly/core/store/store.utils';
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
+import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -12,6 +13,7 @@ import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { notifyAll } from '../sessions/listeners.helper.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
 import { ChannelFollowers } from './channel-followers.service.js';
+import { followSources } from './channel-sources.helper.js';
 import { closeLostChannels } from './lost-channels.helper.js';
 import {
   byteCursor,
@@ -20,14 +22,17 @@ import {
   isTreeOnlyEvent,
   openedAgentEntry,
   openedWorkEntry,
+  parentMissing,
   runStartedEntry,
   sequenceCursor,
+  textEventOf,
   updatedEntry,
 } from './node-channel-entries.utils.js';
 import type { NodeRegistry } from './node-registry.service.js';
 import type {
   ChannelEvent,
   EventSource,
+  ItemSource,
   LostChannels,
   NodeChannelStorage,
   NodeEntry,
@@ -35,6 +40,7 @@ import type {
   PendingText,
 } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
+import { OpenItems } from './open-items.service.js';
 import { spawnedAtOf } from './spawned-at.helper.js';
 import { TextDeltaWindow } from './text-delta-window.service.js';
 
@@ -59,6 +65,10 @@ type Begun = ({ kind: 'sequence'; next: number } | { kind: 'bytes'; offset: numb
  * session that come within a short window are stored as one (`TextDeltaWindow`), and any entry that
  * comes after them on the channel, an event, an update or the close, stores them first, so the
  * order is the order they happened in.
+ *
+ * Given an item source (`attach`'s `items`), it also sends an agent's items to the channel's
+ * followers as `live` events and holds the ones in progress (`openItems`): see `OpenItems`. Nothing
+ * of that is stored, and without a source none of it is reachable.
  *
  * Only a channel it saw open is written: a node restored from a stored conversation that ended
  * already has its channel in the store, from the process that lived it, and is not written again;
@@ -86,6 +96,10 @@ export class NodeChannelWriter {
   readonly #text = new TextDeltaWindow(({ channel, text }) => {
     this.#storeText({ channel, text });
   });
+  /** The items in progress on each agent channel, and what is told live of them. */
+  readonly #items = new OpenItems(({ channel, event }) => {
+    this.#followers.tell({ channel, event: { type: 'live', event } });
+  });
   /** Every write, one after another. Never rejects: a failure is told, not thrown. */
   #written: Promise<void> = Promise.resolve();
   #failure: StoreError | undefined;
@@ -102,36 +116,21 @@ export class NodeChannelWriter {
    * from the task registry, which holds what the node registry does not: the command, its exit code
    * and the size of its output. Its nodes are in `tasks.nodes`, the same registry when the tasks
    * are built on the sessions' nodes, which is what `createHarness` does. With `events` (the
-   * sessions), the loop's events from now on are stored on their agent's channel too.
+   * sessions), the loop's events from now on are stored on their agent's channel too. With `items`,
+   * the items the loop makes from now on are sent live on their agent's channel; nothing in
+   * production gives one yet.
    */
   static attach(params: {
     nodes: NodeRegistry;
     tasks: TaskRegistry;
     storage: NodeChannelStorage;
     events?: EventSource;
+    items?: ItemSource;
   }): NodeChannelWriter {
-    const { nodes, tasks, storage, events } = params;
+    const { nodes, tasks, storage, events, items } = params;
     const writer = new NodeChannelWriter(storage);
 
-    // Parents before children: the registry lists nodes in the order they were made.
-    for (const node of nodes.list()) writer.startAgent(node);
-
-    nodes.tree.follow((entry) => {
-      writer.followAgent(entry);
-    }, 'now');
-    tasks.observe(({ update, nodeId }) => {
-      const node = tasks.nodes.get(nodeId);
-
-      if (!node) return;
-
-      if (update.type === 'task_started') writer.openWork({ node, task: update.task });
-      else writer.closeWork({ node, task: update.task });
-    });
-    events?.subscribeEntries((entry) => {
-      const channel = events.nodeIdOf(entry.sessionId);
-
-      if (channel !== undefined) writer.hearEvent({ channel, entry });
-    });
+    followSources({ writer, nodes, tasks, events, items });
 
     return writer;
   }
@@ -161,6 +160,7 @@ export class NodeChannelWriter {
     for (const channel of [...this.#ending.keys()]) this.#writeClose(channel);
 
     this.#text.flushAll();
+    this.#items.flushAll();
 
     return this.#written;
   }
@@ -211,9 +211,7 @@ export class NodeChannelWriter {
     const { channel, entry } = params;
     const state = this.#sequenceState(channel);
 
-    if (entry.kind !== 'event' || isTreeOnlyEvent(entry.event.type)) return;
-
-    if (!state) return;
+    if (entry.kind !== 'event' || isTreeOnlyEvent(entry.event.type) || !state) return;
 
     const { event, at, messageId } = entry;
 
@@ -223,10 +221,40 @@ export class NodeChannelWriter {
       return;
     }
 
-    this.#text.flush(channel);
+    this.#flushStreamed(channel);
     this.#writeEvent({ channel, state, event, at, messageId });
 
-    if (event.type === 'done') this.#writeClose(channel);
+    if (event.type !== 'done') return;
+
+    // The loop completes every item before `done`: what is still open is a bug of a caller.
+    this.#items.drop(channel);
+    this.#writeClose(channel);
+  }
+
+  /**
+   * An item event of the loop, for the agent whose channel is `channel`: sent live, coalesced, and
+   * held while it is open (`OpenItems`). It runs inside the registry's publish and has no throwing
+   * path for an item the loop makes (the registry rethrows a listener's error on its own, as an
+   * uncaught one). An item of a node with no channel this writer writes, one that failed, or one
+   * that ended is ignored.
+   */
+  hearItem(params: { channel: string; event: ItemEvent }): void {
+    const state = this.#begun.get(params.channel);
+
+    if (state?.kind !== 'sequence' || state.broken) return;
+
+    this.#items.hear(params);
+  }
+
+  /**
+   * What a subscriber that starts now is told of the items in progress on `channel`, in the order
+   * they started: each one's `item_started` and, for a message with text, one `item_delta` at
+   * offset 0 with all the text so far, the part still waiting in its window included. Empty with no
+   * item source, and for a channel with nothing open. Take it at once, as it stands: what is told
+   * live after it is not in it.
+   */
+  openItems(channel: string): ItemEvent[] {
+    return this.#items.snapshot(channel);
   }
 
   /**
@@ -247,7 +275,7 @@ export class NodeChannelWriter {
 
     if (state?.kind !== 'sequence' || state.broken) return;
 
-    this.#text.flush(node);
+    this.#flushStreamed(node);
     this.#write({
       state,
       entry: runStartedEntry({
@@ -322,9 +350,15 @@ export class NodeChannelWriter {
 
     if (state?.kind !== 'sequence' || !isOpenState(node.state)) return;
 
-    this.#text.flush(node.id);
+    this.#flushStreamed(node.id);
     this.#write({ state, entry: updatedEntry({ node, at: now(), position: state.next }) });
     state.next += 1;
+  }
+
+  /** Stores the text and tells the item deltas `channel` holds: what comes next on it comes after them. */
+  #flushStreamed(channel: string): void {
+    this.#text.flush(channel);
+    this.#items.flush(channel);
   }
 
   /** Stores the text a window held, as one `text_delta` event that merges the ones it held. */
@@ -334,14 +368,7 @@ export class NodeChannelWriter {
 
     if (!state) return;
 
-    this.#writeEvent({
-      channel,
-      state,
-      event: { seq: text.seq, type: 'text_delta', text: text.text },
-      at: text.at,
-      messageId: text.messageId,
-      ...(text.lastSeq > text.seq && { lastSeq: text.lastSeq }),
-    });
+    this.#writeEvent({ channel, state, ...textEventOf(text) });
   }
 
   /** Queues the `event` entry (or the marker for one too large) for the channel's next place. */
@@ -379,6 +406,7 @@ export class NodeChannelWriter {
 
     if (state?.kind !== 'sequence') return;
 
+    this.#items.drop(node.id);
     this.#begun.delete(node.id);
     this.#closing.set(node.id, state);
     this.#ending.set(node.id, { state, node });
@@ -396,7 +424,7 @@ export class NodeChannelWriter {
     const { state, node } = ending;
 
     // The text first, while the channel still takes entries (`#sequenceState`); then it is closed.
-    this.#text.flush(channel);
+    this.#flushStreamed(channel);
     this.#ending.delete(channel);
     this.#write({
       state,
@@ -416,12 +444,7 @@ export class NodeChannelWriter {
     const state = this.#begun.get(node.parent);
 
     if (!state) {
-      this.#fail(
-        new StoreError({
-          reason: 'invalid',
-          message: `Node ${node.id} was started by a node with no stored channel, so it has none`,
-        }),
-      );
+      this.#fail(parentMissing(node));
 
       return undefined;
     }
@@ -480,6 +503,7 @@ export class NodeChannelWriter {
     const { channel, state, error } = params;
 
     state.broken = true;
+    this.#items.drop(channel);
     this.#followers.tell({ channel, event: { type: 'failed' } });
     this.#fail(error);
   }

@@ -363,6 +363,9 @@ export class Subscription {
       return;
     }
 
+    // A live item event is not sent yet: only stored entries are.
+    if (event.type === 'live') return;
+
     if (event.ordinal < state.acceptFrom) return;
 
     const entry = this.#afterOutput({ state, entry: event.entry });
