@@ -1,5 +1,6 @@
 import type { NodeChannelEntry } from '@sheavly/client/nodes/nodes.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
+import type { LiveFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { TreeChannelEntry, TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { ChatItem, SubAgentCard } from './transcript.types.js';
 
@@ -64,6 +65,12 @@ export function itemOfAgentEntry(entry: NodeChannelEntry): ChatItem | undefined 
         ...(entry.messageId !== undefined && { messageId: entry.messageId }),
         ...(entry.call !== undefined && { call: entry.call }),
       };
+    case 'item':
+      return {
+        type: 'item_event',
+        event: { type: 'item_completed', item: entry.item },
+        ...(entry.messageId !== undefined && { messageId: entry.messageId }),
+      };
     case 'run_started':
       return {
         type: 'run_started',
@@ -74,6 +81,11 @@ export function itemOfAgentEntry(entry: NodeChannelEntry): ChatItem | undefined 
     default:
       return undefined;
   }
+}
+
+/** The item a live frame of the main agent's channel shows: what an item says as it happens. */
+export function itemOfLiveFrame(frame: LiveFrame): ChatItem {
+  return { type: 'item_event', event: frame.event };
 }
 
 /**

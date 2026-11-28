@@ -111,13 +111,32 @@ start it in (the default workspace), and calls the real API, so it costs money. 
   - An event too large to be stored is one line saying it is too large to show: "the result of
     ‹tool›" for a tool result whose call is named, and the event's type for any other event. A
     call it names is no longer running.
+  - **The item form.** A main agent's channel may hold its items (a reply's text, its reasoning, a
+    tool call with its result) in place of the events they replace, and say what is in progress
+    with `live` frames that have no cursor. The feed tells of a stored `item` entry and of a live
+    frame as an `item_event` (a completed item, an item started, a message's text grown), in order
+    with the channel's other entries, which stay as they are (`usage`, `turn_end`, `done`, the
+    notices). A channel is in one form or the other. No backend writes items yet, so a chat shows
+    what it always showed; the chat reads them, and the tests feed both forms.
+  - The text of a message is drawn as it grows: the chat keeps how much of each open message it
+    wrote and draws only what a delta holds past that, so a snapshot or a repeated delta is not
+    written twice. A delta that starts past what was written means text was missed: nothing is
+    drawn for it, and the completed item (which holds the whole text) fills the gap, as it draws a
+    message no delta announced (a stored log). A tool call is drawn whole when its item completes
+    (its title, then its result, a task's "running in background" line, or "too large to show"),
+    in the order the tools settle, not the order they started; no title is held. The footer lists
+    a tool from its item's start, named by the call's id or the item's own when it has none. The
+    "N tools in parallel" line counts the tool items started in a turn and is drawn when the turn
+    ends; a log read from the store, which never saw them start, draws none. A sub-agent's card held
+    for a call is let go when the item of that call starts or completes; an item with no call id
+    cannot be matched, so its card waits for the run's end.
 - **React and Ink draw the screen.** Completed lines are committed once with Ink's static output;
   the bounded live footer shows activity, elapsed time and `Ctrl+C to stop` while working.
   While a tool runs it also names the step and how long that step has run
   (`⠹ working · 41s · Ctrl+C to stop · ⏺ Run the tests 12s`), counting up with the spinner; with
   several tools at once it says how many and times the oldest. It follows the loop's
-  `tool_call_started` and `tool_result` events and is cut from the end first, so the stop hint
-  stays. A printed `⏺` line is in the scrollback and is never rewritten: only the footer is live.
+  `tool_call_started` and `tool_result` events (or a tool item's start and completion, in the item
+  form) and is cut from the end first, so the stop hint stays. A printed `⏺` line is in the scrollback and is never rewritten: only the footer is live.
   While the main session's provider signals reasoning (`reasoning_activity`), the Ink footer and
   the classic status line say `thinking...` instead of `working`, without printing any reasoning.
   A provider with no signal keeps `working`, a sub-agent's reasoning is ignored, and `waiting for

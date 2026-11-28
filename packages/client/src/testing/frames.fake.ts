@@ -144,6 +144,35 @@ export const liveMessageStarted = (params: { name: string; itemId: string }): Li
     event: { type: 'item_started', itemId: params.itemId, kind: 'message' },
   });
 
+/** What an item says as it happens: a message of `name`'s channel grew by `text`, from `offset`. No cursor. */
+export const liveMessageDelta = (params: {
+  name: string;
+  itemId: string;
+  offset: number;
+  text: string;
+}): LiveFrame =>
+  liveFrameSchema.parse({
+    type: 'live',
+    channel: params.name,
+    event: {
+      type: 'item_delta',
+      itemId: params.itemId,
+      offset: params.offset,
+      text: params.text,
+    },
+  });
+
+/** A completed item of an agent's channel (`item`: not yet parsed), as its entry `n`. */
+export const agentItem = (params: { name: string; n: number; item: object; messageId?: string }) =>
+  frame({
+    channel: params.name,
+    cursor: `s${String(params.n)}`,
+    at: params.n,
+    type: 'item',
+    item: params.item,
+    ...(params.messageId !== undefined && { messageId: params.messageId }),
+  });
+
 /** A channel ended: `completed` (nothing follows), `failed`, or `cut_off` (resume after `cursor`). */
 export const endedAs = (params: {
   name: string;

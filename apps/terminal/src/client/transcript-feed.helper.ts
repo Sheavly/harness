@@ -9,7 +9,12 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import { NoMainAgentError } from '../errors/transcript.errors.js';
 import type { ChatItem } from './transcript.types.js';
-import { itemOfAgentEntry, itemsOfTreeEntry, mainAgentOf } from './transcript.utils.js';
+import {
+  itemOfAgentEntry,
+  itemOfLiveFrame,
+  itemsOfTreeEntry,
+  mainAgentOf,
+} from './transcript.utils.js';
 
 /** How a source of the feed ended: nothing when it ended quietly, or what it failed with. */
 type Outcome = { failed: unknown } | undefined;
@@ -30,10 +35,11 @@ async function openMain(params: {
   client: ReturnType<typeof createClient>;
   id: ConversationId;
   main: NodeId;
+  onItem: (item: ChatItem) => void;
   signal: AbortSignal;
   stop: AbortController;
 }): Promise<AsyncGenerator<NodeChannelEntry> | undefined> {
-  const { client, id, main, signal, stop } = params;
+  const { client, id, main, onItem, signal, stop } = params;
 
   try {
     return await followNode({
@@ -41,6 +47,8 @@ async function openMain(params: {
       id,
       node: main,
       from: 'now',
+      // Told as the entries are read, so a live frame comes in order with the entries around it.
+      onLive: (frame) => onItem(itemOfLiveFrame(frame)),
       signal: AbortSignal.any([signal, stop.signal]),
     });
   } catch (caughtError) {
@@ -113,8 +121,9 @@ async function endTogether(params: {
 /**
  * Follows what a chat shows of conversation `id` as typed items (`ChatItem`), from two channels:
  * the tree's (the conversation's notices and its sub-agents, from every entry the tree channel
- * holds after the snapshot) and the main agent's own (its loop events and where each run starts,
- * from now on). The main agent is the last agent in the tree with no parent that was not lost: a
+ * holds after the snapshot) and the main agent's own (its loop events, or on a channel in the item
+ * form its completed items and the live frames that tell of items in progress, and where each run
+ * starts, from now on). The main agent is the last agent in the tree with no parent that was not lost: a
  * reopened conversation holds its old one, `lost`, before the new one. A tree without one rejects
  * with `NoMainAgentError`, and one that sends an entry before a snapshot it could use rejects with
  * `AnswerError`, since no main agent can be told from it.
@@ -190,7 +199,7 @@ export async function watchTranscript(params: {
     throw new NoMainAgentError();
   }
 
-  const entries = await openMain({ client, id, main, signal, stop });
+  const entries = await openMain({ client, id, main, onItem, signal, stop });
 
   if (!entries) return { ended: Promise.resolve() };
 

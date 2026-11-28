@@ -2,6 +2,7 @@ import {
   agentClosed,
   agentEvent,
   agentEventOmitted,
+  agentItem,
   agentRunStarted,
   agentUpdated,
   endedAs,
@@ -9,7 +10,7 @@ import {
 } from '@sheavly/client/testing/frames.fake';
 import type { FakeCall, FakeRefusal } from '@sheavly/client/testing/testing.types';
 import { TREE_CHANNEL_NAME, USAGE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
-import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
+import type { LiveFrame, SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import { subscribeRequestSchema } from '@sheavly/protocol/subscription/subscription.validator';
 import { liveFeed } from './live-feed.fake.js';
 import type { treeFeed } from './tree-feed.fake.js';
@@ -66,6 +67,14 @@ export function nodeFeed(name: string) {
       size: number;
       call?: { id: string; name: string };
     }) => publish((number) => agentEventOmitted({ name, n: number, ...params })),
+    /** Tells subscribers of a completed item (not yet parsed), which the channel stores. */
+    item: (params: { item: object; messageId?: string }) =>
+      publish((number) => agentItem({ name, n: number, ...params })),
+    /**
+     * Tells the subscribers connected now of a live frame. It is not stored and has no cursor, so
+     * a subscription that starts later is never told of it.
+     */
+    liveFrame: (frame: LiveFrame) => live.publish(frame),
     /** Tells subscribers where a run starts. */
     runStarted: (params: { cause: 'prompt' | 'wake'; messageId: string; text?: string }) =>
       publish((number) => agentRunStarted({ name, n: number, ...params })),
