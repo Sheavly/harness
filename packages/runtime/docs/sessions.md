@@ -290,7 +290,9 @@ own, apart from the combined stream:
   other listeners, and its error is rethrown on its own as an uncaught error. Every listener is
   handed one frozen copy of the item, as entries are: a tool call's item holds the call's input,
   the reasoning state and the artifacts, which are the run's own objects (the history's and the
-  next model call's), and a listener must not be able to change them.
+  next model call's), and a listener must not be able to change them. The copy is made only when
+  something listens: the loop publishes an item for each chunk and tool, so with no listener
+  nothing is copied.
 
 ### The channel writer sends them live
 
