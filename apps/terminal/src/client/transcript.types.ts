@@ -1,5 +1,6 @@
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
+import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId, MessageId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
@@ -30,8 +31,8 @@ export type SubAgentCard = {
 };
 
 /**
- * One thing a chat shows, from the two channels it reads: the main agent's own (its loop events and
- * where each run starts) and the conversation's tree (the notices of the conversation and the
+ * One thing a chat shows, from the two channels it reads: the main agent's own (its loop events, or
+ * its items on a channel in the item form, and where each run starts) and the conversation's tree (the notices of the conversation and the
  * sub-agents). An agent's `updated`, `opened` and `closed` entries are not items: the tree tells
  * what happened to the agent. The text in an item is the backend's or the model's, as it came, and
  * is not safe to print as it is.
@@ -56,6 +57,12 @@ export type ChatItem =
       messageId?: MessageId;
       call?: { id: CallId; name: string };
     }
+  /**
+   * What an item of the main agent says, on a channel that holds items instead of the events they
+   * replace: a stored item is an `item_completed` (with the user message it answers, where there
+   * was one), a live frame's event is an `item_started` or an `item_delta` and has no message.
+   */
+  | { type: 'item_event'; event: ItemEvent; messageId?: MessageId }
   /** Where a run starts: why, the user message it answers and, for a prompt, its text. */
   | { type: 'run_started'; cause: RunStartCause; messageId: MessageId; text?: string }
   /** The queue after a change; `dropped` holds the ids of the lines a client's edit took out. */

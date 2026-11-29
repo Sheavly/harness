@@ -3,14 +3,23 @@ import { plainTerminalText } from './terminal-text.utils.js';
 import { ChangeLog } from '../changes/change-log.service.js';
 import type { ChatItem } from '../client/transcript.types.js';
 import { FailureLog } from '../failures/failure-log.service.js';
+import { ItemDrawing } from './item-drawing.service.js';
 import { logLook } from './log-look.utils.js';
 import type { Expandable, Look, ReplySink, RunningTool, Section, Write } from './render.types.js';
 import { noticeLine } from './notice-line.utils.js';
-import { commandOf, firstLine, oneLine, seconds, terminalConnection } from './render.utils.js';
+import {
+  commandOf,
+  firstLine,
+  oneLine,
+  seconds,
+  shownTaskId,
+  terminalConnection,
+} from './render.utils.js';
 import { cardLine, sessionLine } from './sub-agent.utils.js';
 import { drawToolResult } from './tool-result.helper.js';
 import { MAX_EXTENSION_TEXT_CHARS } from '@sheavly/protocol/extension/extension.constants';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
+import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
@@ -40,6 +49,8 @@ export class Renderer {
   #thinking = false;
   #last: Section | undefined;
   #lineOpen = false;
+  /** Draws a channel in the item form: its items, as they happen. */
+  readonly #items: ItemDrawing;
 
   /**
    * `look` is how it reads: the complete plain log by default, or `chatLook` for a person.
@@ -49,7 +60,20 @@ export class Renderer {
     private readonly write: Write,
     private readonly look: Look = logLook,
     private readonly reply: ReplySink = { write, end: () => undefined },
-  ) {}
+  ) {
+    this.#items = new ItemDrawing({
+      look,
+      changes: this.changes,
+      failures: this.failures,
+      sink: {
+        reply: (text) => this.#reply(text),
+        activity: (text) => this.#activity(text),
+        startTool: (tool) => (this.#running = [...this.#running, tool]),
+        endTool: (id) => this.#endRunningTool(id),
+        latest: (expandable) => (this.#latest = expandable),
+      },
+    });
+  }
 
   /** Which of the collapsed lines printed last is the newest, for Ctrl+O to expand. */
   get latestExpandable(): Expandable | undefined {
@@ -77,6 +101,7 @@ export class Renderer {
   clearRunning(): void {
     this.#thinking = false;
     if (this.#running.length > 0) this.#running = [];
+    this.#items.forget();
     this.#showHeldSteps();
   }
 
@@ -93,11 +118,16 @@ export class Renderer {
   /**
    * One item of the transcript feed: the main agent's events, an event too large to store, the
    * conversation's notices, and a sub-agent's card. It draws what `entry` draws for the same run.
+   * The items of a channel in the item form (`item_event`) draw the same lines, a tool when it
+   * completes, in the order the tools settled.
    */
   item(item: ChatItem): void {
     switch (item.type) {
       case 'event':
         this.event(item.event);
+        break;
+      case 'item_event':
+        this.#itemEvent(item.event);
         break;
       case 'event_omitted':
         this.#omitted(item);
@@ -177,7 +207,10 @@ export class Renderer {
       case 'task_running':
         this.#showHeldSteps(event.call.id);
         this.#activity(
-          this.look.taskRunning({ label: this.#label(event.description), id: event.task.id }),
+          this.look.taskRunning({
+            label: this.#label(event.description),
+            id: shownTaskId(event.task.id),
+          }),
         );
         break;
       case 'task_completed':
@@ -190,8 +223,12 @@ export class Renderer {
       case 'summary_done':
       case 'summary_failed':
       case 'hook_failed':
+        this.#activity(noticeLine({ look: this.look, event }));
+        break;
       case 'turn_end':
         this.#activity(noticeLine({ look: this.look, event }));
+        // Only a reader of the item form has counted the turn's tools: the events never did.
+        this.#items.turnEnded(event.turn);
         break;
       case 'run_failed':
         this.clearRunning();
@@ -236,8 +273,17 @@ export class Renderer {
     );
   }
 
+  /** What an item said: a reasoning item is counted for the `done` line, the rest is drawn. */
+  #itemEvent(event: ItemEvent): void {
+    if (event.type === 'item_completed' && event.item.kind === 'reasoning') {
+      this.#reasoningItems++;
+    } else {
+      this.#items.hear(event);
+    }
+  }
+
   /** Drops the running tool `id`, if it runs, keeping the same list when it does not. */
-  #endRunningTool(id: CallId): void {
+  #endRunningTool(id: RunningTool['id']): void {
     if (this.#running.some((tool) => tool.id === id)) {
       this.#running = this.#running.filter((tool) => tool.id !== id);
     }
@@ -349,7 +395,7 @@ export class Renderer {
     this.#activity(
       this.look.taskCompleted({
         ok: task.status === 'completed',
-        id: task.id,
+        id: shownTaskId(task.id),
         status: task.status,
         exit: task.exitCode === undefined ? '' : ` · exit ${task.exitCode ?? '?'}`,
         elapsed: seconds((task.endedAt ?? now()) - task.startedAt),

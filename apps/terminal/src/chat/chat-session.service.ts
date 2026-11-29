@@ -313,6 +313,8 @@ export class ChatSession {
       case 'event':
         this.#hearEvent(item);
         break;
+      // An item draws like an event and never starts or ends a run: `run_started` and `done` do.
+      case 'item_event':
       case 'event_omitted':
       case 'agent':
       case 'storage_failed':

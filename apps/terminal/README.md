@@ -97,8 +97,9 @@ summaries, while a run goes (a prompt, or a run it started itself to deliver fin
 starts the line itself once that run's model has finished (after an `await_tasks` wait too), as
 an ordinary prompt. The chat shows what the conversation's transcript feed says (`watchTranscript`:
 the tree's and the main agent's channels, see [the chat](docs/chat.md)): the queue, the echo of
-a line when its run starts, its output and its end. The workbook, the demo and replay read the
-conversation's stream instead. Chat commands run at once. Plain input reads continuously too.
+a line when its run starts, its output and its end. The main agent's channel may hold items in
+place of its events: the feed reads that form too (no backend writes it yet). The workbook, the
+demo and replay read the conversation's stream instead. Chat commands run at once. Plain input reads continuously too.
 
 Interactive chat uses React and Ink. `SHEAVLY_TUI=classic` selects the previous renderer;
 `SHEAVLY_PLAIN=1` keeps linear input and output. Both interactive renderers share the editor,

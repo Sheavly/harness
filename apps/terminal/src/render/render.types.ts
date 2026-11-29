@@ -1,5 +1,6 @@
 import type { ModelConnection } from '@sheavly/protocol/connection/connection.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
+import type { Item, ItemId } from '@sheavly/protocol/item/item.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
@@ -25,11 +26,28 @@ export type NoticeEvent = Extract<
 
 /** A tool call that has started and not yet returned: what the working indicator shows live. */
 export type RunningTool = {
-  id: CallId;
+  /** The call's id, or the item's own when its item has none: a key to tell the tools apart. */
+  id: CallId | ItemId;
   /** The model's description of the call. */
   description: string;
   /** When its start was seen, in epoch milliseconds. */
   startedAt: number;
+};
+
+/** A completed tool call item: the call, and its result, its task or what was left out. */
+export type ToolItem = Extract<Item, { kind: 'tool_call' }>;
+
+/**
+ * What the drawing of items asks of the `Renderer`, which owns the output and the list of running
+ * tools: the reply's text (already plain), a line the run did, a tool that started or ended, and
+ * which collapsed line is newest.
+ */
+export type ItemSink = {
+  reply: (text: string) => void;
+  activity: (text: string) => void;
+  startTool: (tool: RunningTool) => void;
+  endTool: (id: RunningTool['id']) => void;
+  latest: (expandable: Expandable) => void;
 };
 
 /** What the latest collapsed line under a step stands for, which Ctrl+O expands. */

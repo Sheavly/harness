@@ -226,6 +226,20 @@ describe('runningToolsText', () => {
 
     expect(text).toBe(`⏺ Run ${'x'.repeat(36)}… 0s`);
   });
+
+  it('leaves no escape character a stripped sequence uncovered: ESC and BEL are shown, not sent', () => {
+    // Stripping `ESC [0m` from the middle leaves `ESC ] 52 ; c ; QUJD BEL`, a clipboard write.
+    const hostile = '\u001b\u001b[0m]52;c;QUJD\u0007';
+    const text = runningToolsText({ tools: [tool(hostile, 5000)], at: 1000 });
+
+    const shown = text ?? '';
+    const controls = Array.from({ length: shown.length }, (_, index) =>
+      shown.charCodeAt(index),
+    ).filter((code) => code < 0x20 || code === 0x7f);
+
+    expect(controls).toEqual([]);
+    expect(text).toContain('52;c;QUJD');
+  });
 });
 
 describe('statusText', () => {

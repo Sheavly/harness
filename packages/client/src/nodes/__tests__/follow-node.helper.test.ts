@@ -125,6 +125,80 @@ describe('followNode', () => {
     expect(world.asked()[1]).toEqual({ subscriptions: [{ channel: 'main', from: 's1' }] });
   });
 
+  describe('with onLive', () => {
+    const FIRST = '3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+    const SECOND = '4a2c3d5e-6f70-4b8c-9d0e-1f2a3b4c5d6e';
+
+    /** Follows `main` to its end, noting each live frame and each entry in the order they come. */
+    async function followedTold(connections: Parameters<typeof served>[0]['connections']) {
+      const world = served({ connections });
+      const told: string[] = [];
+      const frames: unknown[] = [];
+      const entries = await followNode({
+        client: world.client,
+        id: ID,
+        node: nodeIdOf('main'),
+        signal: new AbortController().signal,
+        onLive: (frame) => {
+          frames.push(frame);
+          told.push(`live ${frame.event.type}`);
+        },
+      });
+
+      for await (const entry of entries) told.push(entry.type);
+
+      return { told, frames };
+    }
+
+    it('tells the live frames of the channel in order between its entries, and yields the entries as before', async () => {
+      const { told, frames } = await followedTold([
+        [
+          agentOpened('main'),
+          liveMessageStarted({ name: 'main', itemId: FIRST }),
+          agentUpdated({ name: 'main', n: 1 }),
+          liveMessageStarted({ name: 'main', itemId: SECOND }),
+          agentClosed({ name: 'main', n: 2 }),
+          endedAs({ name: 'main', reason: 'completed' }),
+        ],
+      ]);
+
+      expect(told).toEqual([
+        'opened',
+        'live item_started',
+        'updated',
+        'live item_started',
+        'closed',
+      ]);
+      expect(frames).toEqual([
+        liveMessageStarted({ name: 'main', itemId: FIRST }),
+        liveMessageStarted({ name: 'main', itemId: SECOND }),
+      ]);
+    });
+
+    it('does not tell a live frame of another channel', async () => {
+      const { told } = await followedTold([
+        [
+          agentOpened('main'),
+          liveMessageStarted({ name: 'other', itemId: FIRST }),
+          agentClosed({ name: 'main', n: 1 }),
+          endedAs({ name: 'main', reason: 'completed' }),
+        ],
+      ]);
+
+      expect(told).toEqual(['opened', 'closed']);
+    });
+
+    it('tells a live frame again when a dropped connection sends it again, as a live frame has no cursor', async () => {
+      const live = liveMessageStarted({ name: 'main', itemId: FIRST });
+      const { told } = await followedTold([
+        [agentOpened('main'), live, DROP],
+        [live, agentClosed({ name: 'main', n: 1 }), endedAs({ name: 'main', reason: 'completed' })],
+      ]);
+
+      expect(told).toEqual(['opened', 'live item_started', 'live item_started', 'closed']);
+    });
+  });
+
   it('resumes an agent’s events after the last one it had when the connection drops, with no gap and no repeat', async () => {
     const delta = (seq: number, text: string) => ({ seq, type: 'text_delta', text });
     const { world, seen } = await followedMain([
