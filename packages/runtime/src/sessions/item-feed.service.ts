@@ -1,4 +1,5 @@
-import { deepFreeze, notifyAll } from './listeners.helper.js';
+import { copiedForListeners } from './item-copy.utils.js';
+import { notifyAll } from './listeners.helper.js';
 import type { ItemListener, PublishedItem } from './sessions.types.js';
 
 /**
@@ -26,11 +27,13 @@ export class ItemFeed {
    * call's), so a listener must not be handed them to change, or to change what another hears.
    * The copy is made only when something listens, since the loop publishes an item for each chunk
    * and tool: in production the host's node channel writer does, and with no listener nothing is
-   * copied.
+   * copied. An item that cannot be copied (a function or symbol in a tool's artifact, or nesting
+   * too deep) is never dropped and never fails: it is degraded to a form that can be, its left-out
+   * parts marked `omitted` (`copiedForListeners`), and every listener hears it complete.
    */
   publish(item: PublishedItem): void {
     if (this.#listeners.size === 0) return;
 
-    notifyAll({ listeners: [...this.#listeners], value: deepFreeze(structuredClone(item)) });
+    notifyAll({ listeners: [...this.#listeners], value: copiedForListeners(item) });
   }
 }
