@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { streamEntrySchema } from '../../stream/stream.validator.js';
+import { ITEM_CHANNEL_FORMAT } from '../channel.constants.js';
 import { isWellFormedChannelLog } from '../channel.utils.js';
 import { channelEntrySchema, channelLogSchema } from '../channel.validator.js';
 
@@ -72,12 +73,15 @@ describe('the form of a channel, on its opened entry', () => {
     expect(served(opened())).toBe(true);
   });
 
-  it('is a positive whole number when it is named', () => {
-    expect(served(opened({ format: 1 }))).toBe(true);
-    expect(served(opened({ format: 2 }))).toBe(true);
+  it('is the item form when it is named', () => {
+    expect(ITEM_CHANNEL_FORMAT).toBe(1);
+    expect(served(opened({ format: ITEM_CHANNEL_FORMAT }))).toBe(true);
   });
 
-  it.each([0, -1, 1.5, '2', null])('is not %j', (format) => {
-    expect(served(opened({ format }))).toBe(false);
-  });
+  it.each([2, 0, -1, 1.5, '1', null])(
+    'is refused when it is %j, so a form this release does not know is never served',
+    (format) => {
+      expect(served(opened({ format }))).toBe(false);
+    },
+  );
 });

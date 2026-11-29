@@ -251,9 +251,12 @@ them yet: an agent's channel holds the entries above and no `item`.
   `offset` in UTF-16 code units of the item's text before it) and `item_completed` (the item). It
   is a union of its own: it is not a loop event, an entry of the combined stream or a member of
   `ChannelEntry`.
-- **`format`** on a node's `opened` entry is a positive whole number naming the form the channel's
-  entries are in. It is absent in the earlier form, so a channel written before it existed reads as
-  it did. Nothing sets it yet, and no reader refuses a form it does not know.
+- **`format`** on a node's `opened` entry names the form the channel's entries are in:
+  `ITEM_CHANNEL_FORMAT` (1), the item form, which stores one `item` entry for each completed item in
+  place of the events the items replace. It is absent in the earlier form, so a channel written
+  before it existed reads as it did. The schema accepts only the forms this release knows, so the
+  `opened` entry of a channel in a form it does not know fails the strict parse, and a subscription
+  serves that channel as `failed`: a release refuses a newer form and never reads it as another.
 
 A subscription to an agent's channel from `start`, a cursor, `tail` or `now` reads them as it reads
 any channel's entries.

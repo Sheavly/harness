@@ -15,6 +15,7 @@ import { MAX_QUEUED_LINE_CHARS } from '../server/server.constants.js';
 import { NODE_END_STATES, NODE_STATE_OF_OUTCOME } from '../status/status.constants.js';
 import { timestampSchema } from '../time/time.validator.js';
 import {
+  ITEM_CHANNEL_FORMAT,
   MAX_ENTRY_TYPE_CHARS,
   MAX_OMITTED_CALL_CHARS,
   MAX_OUTPUT_CHUNK_BYTES,
@@ -59,11 +60,12 @@ const nodeOpenedSchema = entrySchema
     node: nodeInfoSchema,
     spawnedAt: channelPositionSchema.exactOptional(),
     /**
-     * The form the channel's entries are in, a positive whole number that a later form raises.
-     * Absent means the earlier form, so a channel written before it existed reads as it always
-     * did; a form is named only when it is not the earlier one.
+     * The form the channel's entries are in: `ITEM_CHANNEL_FORMAT`, the item form. Absent means
+     * the earlier form, so a channel written before it existed reads as it always did. A form this
+     * release does not know is refused, so a channel of a newer release is served as failed and
+     * never read as something it is not.
      */
-    format: z.number().int().positive().exactOptional(),
+    format: z.literal(ITEM_CHANNEL_FORMAT).exactOptional(),
   })
   .refine(
     ({ channel, cursor, node, spawnedAt }) =>

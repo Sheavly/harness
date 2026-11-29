@@ -3003,7 +3003,7 @@
                 },
                 "required": ["channel", "cursor"]
               },
-              "format": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+              "format": { "type": "number", "const": 1 }
             },
             "required": ["cursor", "at", "channel", "type", "node"]
           },

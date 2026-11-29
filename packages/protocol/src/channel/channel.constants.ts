@@ -26,6 +26,14 @@ export const TREE_ONLY_EVENT_TYPES = [
 ] as const satisfies readonly EntryEvent['type'][];
 
 /**
+ * The form of an agent's channel that stores one `item` entry for each completed item, in place of
+ * the loop events the items replace (`format` on its `opened` entry). A channel with no `format` is
+ * the earlier form, which stores those events. It is the only form named; a release refuses a
+ * channel of any other.
+ */
+export const ITEM_CHANNEL_FORMAT = 1;
+
+/**
  * Why a run started, on an agent's channel: a user's `prompt` (sent directly or started from the
  * queue), or a `wake`, the run the host starts itself to deliver finished background work.
  */

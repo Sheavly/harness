@@ -15,3 +15,9 @@ export const MAX_ITEM_TEXT_CHARS = 8_192;
  * length of it, so a header is cut to this and the wire refuses a longer one.
  */
 export const MAX_ITEM_DESCRIPTION_CHARS = 300;
+
+/** The UTF-16 code units that start a surrogate pair: a text is never cut after one of them. */
+export const HIGH_SURROGATES = { first: 0xd800, last: 0xdbff } as const;
+
+/** The UTF-16 code units that end a surrogate pair: a text is never cut before one that follows a high unit. */
+export const LOW_SURROGATES = { first: 0xdc00, last: 0xdfff } as const;
