@@ -2,6 +2,7 @@ import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ChannelLog } from '@sheavly/core/store/store.types';
 import type { ConversationChannelName } from '@sheavly/protocol/channel/channel.types';
 import type { CallId, MessageId } from '@sheavly/protocol/message/message.types';
+import type { ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome, SessionId } from '@sheavly/protocol/session/session.types';
@@ -11,6 +12,7 @@ import type { ConversationSnapshot } from '@sheavly/protocol/subscription/subscr
 import type { TaskId } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
+import type { PublishedItem } from '../sessions/sessions.types.js';
 import type { ChannelStamp, ResumedChannel } from './stored-channel.types.js';
 
 /**
@@ -21,6 +23,42 @@ import type { ChannelStamp, ResumedChannel } from './stored-channel.types.js';
 export type EventSource = {
   subscribeEntries: (listener: (entry: StreamEntry) => void) => () => void;
   nodeIdOf: (id: SessionId) => NodeId | undefined;
+};
+
+/**
+ * What the node channel writer needs of the sessions to send an agent's items live: the items the
+ * loop makes, from now on, and the node a session is. `SessionRegistry` is one.
+ */
+export type ItemSource = {
+  subscribeItems: (listener: (item: PublishedItem) => void) => () => void;
+  nodeIdOf: (id: SessionId) => NodeId | undefined;
+};
+
+/** An `item_started` event: what an item's first telling holds, and what a snapshot repeats. */
+export type StartedEvent = Extract<ItemEvent, { type: 'item_started' }>;
+
+/**
+ * An item that has started and not completed, on one agent channel. A message holds its text so
+ * far, including what still waits in the delta window (`tracking` is false once a delta did not
+ * fit or did not follow it, and the text is then what was held until then); a tool call holds
+ * its header. A reasoning item is born whole and is never open.
+ */
+export type OpenItem =
+  | { kind: 'message'; started: StartedEvent; text: string; tracking: boolean }
+  | { kind: 'tool_call'; started: StartedEvent };
+
+/** Message text that was heard and not yet sent live: one delta, from `offset`, until its window ends. */
+export type PendingDelta = {
+  itemId: ItemId;
+  offset: number;
+  text: string;
+  timer: NodeJS.Timeout;
+};
+
+/** The items one agent channel has open, oldest first, and the delta waiting out its window. */
+export type OpenChannelItems = {
+  items: OpenItem[];
+  window?: PendingDelta | undefined;
 };
 
 /**
@@ -141,14 +179,18 @@ export type ResumedTree =
   { next: number; last: { cursor: string; at: number }; tree: TreeView } | { failure: StoreError };
 
 /**
- * What a follower of a stored channel is told, in the order the writes happened: an entry the
- * store took, with its place in the channel's log (`ordinal`: 0 for the first, with no gap, so
- * what a reader of the store holds and what a follower hears can be joined without a gap or a
- * repeat), or that the channel takes no more entries: it failed, or, for the tree channel, its
- * writer was stopped because the conversation closed.
+ * What a follower of a channel is told, in the order it happened: an entry the store took, with
+ * its place in the channel's log (`ordinal`: 0 for the first, with no gap, so what a reader of the
+ * store holds and what a follower hears can be joined without a gap or a repeat), what an item of
+ * an agent's channel says as it happens and the channel does not store (`live`: an `item_started`
+ * or a coalesced `item_delta`, told at the moment the writer decides to send it, so it has no
+ * place in the log), or that the channel takes no more entries: it failed, or, for the tree
+ * channel, its writer was stopped because the conversation closed.
  */
 export type ChannelEvent =
-  { type: 'stored'; entry: ChannelEntry; ordinal: number } | { type: 'failed' };
+  | { type: 'stored'; entry: ChannelEntry; ordinal: number }
+  | { type: 'live'; event: ItemEvent }
+  | { type: 'failed' };
 
 /**
  * A channel of the conversation itself, as the host serves it (the tree is the first): a writer

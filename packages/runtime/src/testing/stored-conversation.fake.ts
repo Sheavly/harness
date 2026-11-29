@@ -17,7 +17,12 @@ export const conversationId = conversationIdSchema.parse('00000000-0000-4000-800
  * store takes it or not: what the writer does is then told apart from what the store would refuse.
  */
 export function conversation(
-  params: { store?: MemoryConversationStore; attempts?: string[] | undefined } = {},
+  params: {
+    store?: MemoryConversationStore;
+    attempts?: string[] | undefined;
+    /** Opens the item path: the writer hears the sessions' items. Closed, as in production, when absent. */
+    items?: boolean;
+  } = {},
 ) {
   const store = params.store ?? new MemoryConversationStore();
   const sessions = new SessionRegistry();
@@ -28,6 +33,7 @@ export function conversation(
     nodes: sessions.nodes,
     tasks,
     events: sessions,
+    ...(params.items && { items: sessions }),
     storage: {
       log: (channel) => {
         const log = store.channel({ id: conversationId, channel });

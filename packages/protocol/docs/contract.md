@@ -118,7 +118,8 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   `ChannelEndFrame` (event `end`: that channel ended, as `completed`, `cut_off` or `failed`, with the
   last cursor delivered), or a snapshot (`TreeSnapshot` or `UsageSnapshot`, event `snapshot`: the
   view as it stands, sent first for `from: snapshot`), or `LiveFrame` (event `live`: what an item
-  says as it happens, with no cursor; nothing sends it yet). A frame has no `id`. `applyTreeEntry`
+  says as it happens, with no cursor; the host sends it only for a channel whose writer is given
+  an item source, and no production writer is). A frame has no `id`. `applyTreeEntry`
   (`tree/`) and `applyUsageEntry` (`usage/`) are the rules from entries to a view: a snapshot
   followed by the entries after its cursor gives the view of every entry from the start, so a
   client folds both the same way.

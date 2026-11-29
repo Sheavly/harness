@@ -365,7 +365,8 @@ A stream has five kinds of frame, each a JSON `data` with no `id` (`SubscribeFra
   strict, so a cursor on it is refused: it is outside the cursor rules. A client's progress for the
   channel neither moves nor drops it, its last-cursor reading skips it (an `end` frame's `cursor`
   is that of the last frame that has one), and a resume by cursor never replays one. The frame is
-  defined and nothing sends it yet.
+  sent by the host for a channel whose writer is given an item source, with the items in progress
+  told first on every subscription start; no production writer is given one yet, so none is sent.
 - **`end`** (`ChannelEndFrame`): one channel of the subscription ended, and no more frames of it
   follow. `completed`: its `closed` entry was delivered. `cut_off`: this consumer did not keep up
   with it, or the conversation's subscriptions hold as much as they may. `failed`: no more of its

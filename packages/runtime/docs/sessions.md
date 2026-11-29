@@ -290,6 +290,41 @@ own, apart from the combined stream:
   other listeners, and its error is rethrown on its own as an uncaught error. Every listener is
   handed one frozen copy of the item, as entries are: a tool call's item holds the call's input,
   the reasoning state and the artifacts, which are the run's own objects (the history's and the
-  next model call's), and a listener must not be able to change them.
+  next model call's), and a listener must not be able to change them. The copy is made only when
+  something listens: the loop publishes an item for each chunk and tool, so with no listener
+  nothing is copied.
 
-Nothing in the repository subscribes to items yet.
+### The channel writer sends them live
+
+`NodeChannelWriter.attach` takes an optional `items` source (`ItemSource`: `subscribeItems` and
+`nodeIdOf`, which `SessionRegistry` has). With one, the writer hears every item, maps its session
+to its agent channel as it does for events, and sends what is not stored to the channel's
+followers as `{ type: 'live', event }` channel events, told at the moment it decides to send them
+(they have no `ordinal`: a `live` event is outside the log). No production code gives an item
+source: a production writer sends nothing live, holds no open item (`openItems` is empty) and
+stores events as events. A writer given one still stores the text events too, so a reader that
+took both the live text and the stored text would draw a reply twice: a channel is in one form
+only when items are stored in place of those events, which nothing does yet.
+
+- **Message.** `item_started` at once. Its `item_delta`s are coalesced in the 50 ms window the
+  stored text uses (`TEXT_DELTA_WINDOW_MS`): consecutive deltas of one item, each starting where
+  the last ended, become one delta with the first's `offset` and the texts joined; one that does
+  not follow starts a new window. The window is told before the item completes, before another
+  item starts, and before whatever else the channel takes after it (a loop event, `run_started`, an
+  update of the node, its close, `flush()`), so the order told is the order things happened.
+- **Tool call.** `item_started` with its header at once.
+- **Reasoning** is born whole and is not sent live or held.
+- **`item_completed` is not sent live.** The completed item is the stored entry's; hearing it only
+  closes the item the writer holds, after the window was told.
+- **Open items.** `openItems(channel)` is what a subscriber that starts now is told: for each item in
+  progress, in start order, its `item_started` and, for a message with text, one `item_delta` at
+  offset 0 with all the text so far, the part still in the window included, so a reader that has
+  some of it drops it by offset. At most one message is open for an agent (a second start replaces
+  it), at most `MAX_OPEN_TOOL_ITEMS` tool items (one past it is not tracked, sent or in a
+  snapshot), and a message's tracked text stops growing at `MAX_ITEM_TEXT_CHARS` or at a delta
+  that does not follow it; a delta that ends past `MAX_ITEM_TEXT_CHARS` is neither held nor sent,
+  since a frame holds no more. An agent's open items are dropped when its run's `done` is heard, when
+  its node ends and when its channel fails; an item of a node with no channel the writer writes, or
+  of one that ended or failed, is ignored. Nothing here has a throwing path for an item the loop
+  makes; a listener's error, as for every registry listener, is rethrown on its own as an uncaught
+  one.

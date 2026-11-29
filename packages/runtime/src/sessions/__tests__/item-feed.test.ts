@@ -155,6 +155,30 @@ describe("SessionRegistry's item path", () => {
     expect(heard.map((item) => item.sessionId)).toEqual([main.id]);
   });
 
+  it('copies nothing while no one listens, and does once someone does', () => {
+    const sessions = new SessionRegistry();
+    const main = sessions.startMain({ title: 'Main' });
+    // A function cannot be copied: copying this item throws, so a throw is a copy that was made.
+    const uncopiable: ItemEvent = {
+      type: 'item_completed',
+      item: {
+        kind: 'tool_call',
+        id: itemIdSchema.parse(randomUUID()),
+        name: 'read_file',
+        description: 'reading',
+        turn: 1,
+        input: { run: () => undefined },
+        reason: 'completed',
+      },
+    };
+
+    expect(() => sessions.publishItem({ sessionId: main.id, event: uncopiable })).not.toThrow();
+
+    sessions.subscribeItems(() => undefined);
+
+    expect(() => sessions.publishItem({ sessionId: main.id, event: uncopiable })).toThrow();
+  });
+
   it('hands every listener a frozen copy: the run’s own objects cannot be changed through it', () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });

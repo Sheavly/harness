@@ -81,7 +81,12 @@ export type ChannelState = {
   stop: () => void;
   /** What the writer told while the store was being read, until it is joined with it. */
   early: ChannelEvent[] | undefined;
-  /** The writer told more than a subscription holds while the store was read: cut off when joined. */
+  /** The JSON bytes of the stored entries `early` holds. */
+  earlyBytes: number;
+  /**
+   * The writer told more than a subscription holds while the store was read, in frames or in bytes
+   * (`MAX_EARLY_BYTES`): cut off when joined.
+   */
   overflowed: boolean;
   /** The place of the first entry the read did not hold: told entries before it are repeats. */
   acceptFrom: number;

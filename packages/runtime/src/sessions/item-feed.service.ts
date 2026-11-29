@@ -24,8 +24,12 @@ export class ItemFeed {
    * Tells every listener, now, about `item`: one frozen copy, as entries are. An item's tool input,
    * reasoning state and artifacts are the run's own objects (the history's, and the next model
    * call's), so a listener must not be handed them to change, or to change what another hears.
+   * With no listener nothing is copied: the loop publishes an item for each chunk and tool, and
+   * nothing in production listens yet.
    */
   publish(item: PublishedItem): void {
+    if (this.#listeners.size === 0) return;
+
     notifyAll({ listeners: [...this.#listeners], value: deepFreeze(structuredClone(item)) });
   }
 }

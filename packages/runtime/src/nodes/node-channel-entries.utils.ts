@@ -1,3 +1,4 @@
+import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import {
   MAX_CHANNEL_ENTRY_CHARS,
@@ -16,7 +17,7 @@ import {
 import { MAX_QUEUED_LINE_CHARS } from '@sheavly/protocol/server/server.constants';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { MAX_BYTE_OFFSET } from './nodes.constants.js';
-import type { NodeRecord } from './nodes.types.js';
+import type { NodeRecord, PendingText } from './nodes.types.js';
 
 /** The cursor of position `position` in a channel that numbers its entries. */
 export const sequenceCursor = (position: number): string => `s${String(position)}`;
@@ -258,6 +259,29 @@ export function eventEntry(params: {
     ...(messageId !== undefined && { messageId }),
     ...(call && { call }),
   };
+}
+
+/** The `text_delta` event that stands for the deltas a window held (`TextDeltaWindow`), from the first's `seq`. */
+export function textEventOf(text: PendingText): {
+  event: EntryEvent;
+  at: number;
+  messageId: MessageId | undefined;
+  lastSeq?: number;
+} {
+  return {
+    event: { seq: text.seq, type: 'text_delta', text: text.text },
+    at: text.at,
+    messageId: text.messageId,
+    ...(text.lastSeq > text.seq && { lastSeq: text.lastSeq }),
+  };
+}
+
+/** What is told when a node's parent has no stored channel to link the node's own to. */
+export function parentMissing(node: NodeRecord): StoreError {
+  return new StoreError({
+    reason: 'invalid',
+    message: `Node ${node.id} was started by a node with no stored channel, so it has none`,
+  });
 }
 
 /**
