@@ -56,7 +56,9 @@ describe('where a user’s prompt starts on the main agent’s channel', () => {
       messageId: harness.sessions.messageOf(harness.mainSession.id),
     });
     expectOrderedRuns({ entries, starts: ['run_started:prompt'] });
-    expect(runsOf(entries).runs[0]?.events).toContain('event:text_delta');
+    // The reply is a message item in the run, in place of the text events it replaces.
+    expect(runsOf(entries).runs[0]?.events).toContain('item:message');
+    expect(runsOf(entries).runs[0]?.events).not.toContain('event:text_delta');
   });
 
   it('is written for a prompt that starts at once through submit, with the message submit answered', async () => {

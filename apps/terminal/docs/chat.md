@@ -111,13 +111,13 @@ start it in (the default workspace), and calls the real API, so it costs money. 
   - An event too large to be stored is one line saying it is too large to show: "the result of
     ‹tool›" for a tool result whose call is named, and the event's type for any other event. A
     call it names is no longer running.
-  - **The item form.** A main agent's channel may hold its items (a reply's text, its reasoning, a
-    tool call with its result) in place of the events they replace, and say what is in progress
-    with `live` frames that have no cursor. The feed tells of a stored `item` entry and of a live
+  - **The item form.** A main agent's channel holds its items (a reply's text, its reasoning, a
+    tool call with its result) in place of the events they replace, and says what is in progress
+    with `live` frames that have no cursor; a conversation stored before is in the earlier form. The feed tells of a stored `item` entry and of a live
     frame as an `item_event` (a completed item, an item started, a message's text grown), in order
     with the channel's other entries, which stay as they are (`usage`, `turn_end`, `done`, the
-    notices). A channel is in one form or the other. No backend writes items yet, so a chat shows
-    what it always showed; the chat reads them, and the tests feed both forms.
+    notices). A channel is in one form or the other, and the chat reads both: the backend writes
+    the item form for a channel it begins, and the tests feed both forms.
   - The text of a message is drawn as it grows: the chat keeps how much of each open message it
     wrote and draws only what a delta holds past that, so a snapshot or a repeated delta is not
     written twice. A delta that starts past what was written means text was missed: nothing is

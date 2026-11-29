@@ -268,8 +268,8 @@ after, in order, with none missed and none sent twice. A frame is one JSON `data
 name, and has no `id`: one id cannot carry the cursors of several channels, so a client keeps each
 channel's last cursor and sends them again as `from` when it reconnects.
 
-- **`entry`**: an entry of a channel: `opened`, an agent's `updated` (the node as it is now) and its
-  loop events (see below), a command's `output` (see below) and `closed`; on the tree channel, what
+- **`entry`**: an entry of a channel: `opened`, an agent's `updated` (the node as it is now), its
+  completed items and its loop events (see below), a command's `output` (see below) and `closed`; on the tree channel, what
   it holds (`node_opened`, `approval_requested`, `queue_changed`, …).
 - **`snapshot`**: for `from: snapshot` on the tree channel or the usage channel, its view as it
   stands (the tree, or the usage), first, with the cursor of the entry it covers up to; the entries
@@ -279,7 +279,11 @@ channel's last cursor and sends them again as `from` when it reconnects.
 - **`live`**: what an item says as it happens and the channel does not store: an item started
   (`item_started`) or a message's text grew (`item_delta`). It has no cursor, and no `id` like every
   frame, so a client's last cursor for a channel is never one of its and a resume by cursor does not
-  replay it. The frame is defined, and the server sends none yet: no channel holds items.
+  replay it. The server sends it for an agent's channel: a message's start and its text as it
+  streams (coalesced in a 50 ms window), and a tool call's start. A subscription of such a channel,
+  a resume by cursor included, is told the items in progress after its stored history, so a client
+  that joins in the middle of a reply is shown what was said so far. A completed item is the stored
+  entry's, not a `live` frame.
 - **`end`**: one channel is over, and no more frames of it follow: `completed` (its `closed` entry
   was sent), `cut_off` (the client did not keep up with that channel, or the conversation's
   subscriptions hold as much as they may, and the client resumes after the `cursor` the frame
@@ -306,10 +310,24 @@ it).
 
 ## An agent's run
 
-An agent's channel holds its run: each loop event its session sends is an `event` entry (the event
-as the conversation's stream carries it, with its own `seq` and the `messageId` of the prompt it
-answers), in the order they happened and numbered with the node's own `updated` entries, so one
-subscription to the node's id is enough to show what it did. The main agent's channel also says
+An agent's channel holds its run, in one of two forms. A channel begun now is in the **item form**
+(its `opened` entry carries `format: 1`): one `item` entry for each completed item (a reply's text,
+the model's reasoning, or a tool call with its result inside), in the order the items completed
+and with the `messageId` of the prompt it answers, and the loop events that say what items do not
+(`usage`, `turn_end`, `done`, `run_state`, `reasoning_activity`, `model_connection`, the notices,
+`message_received`, `task_completed`, `run_failed` and the rest) as `event` entries. It stores no
+`text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result` or `task_running`
+event: an item holds what they said. A tool item that launched a node holds that node's id
+(`task.nodeId`) and no result. An item too large for an entry (an entry is at most 64 KiB of JSON)
+keeps its header and leaves out its result and then its input, or a reasoning item its replay
+state, each saying how large it was (`omitted`). A conversation stored before, whose channels have
+no `format`, is still served in the earlier form: each loop event its session sends is an `event`
+entry (the event as the conversation's stream carries it, with its own `seq` and the `messageId`
+of the prompt it answers). A reopened conversation goes on in a new channel for its main agent,
+which is in the item form, so one conversation can hold both. A channel of a form this release does
+not know is served as `failed`, and a reopen leaves it as it is. Either way the entries are in the
+order they happened and numbered with the node's own `updated` entries, so one subscription to
+the node's id is enough to show what it did. The main agent's channel also says
 where each run began and holds every run it ran, the runs its sub-agents' reports woke included: it
 reads `run_started`, the run's events, `done`, and again for the next run. A sub-agent's channel is
 its own run only, with no `run_started`, and ends with the run's `done` and then its `closed`.
@@ -327,13 +345,15 @@ a channel. A conversation that keeps no channels writes none, and a wake with no
 curl -N -X QUERY "$URL/conversations/$ID/subscribe" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"subscriptions":[{"channel":"<the main agent’s node id>","from":"tail:50"}]}'
-# data: {"cursor":"s6","channel":…,"type":"event","event":{"seq":4,"type":"text_delta","text":"Understood."},"messageId":…}
+# data: {"cursor":"s6","channel":…,"type":"item","item":{"kind":"message","id":…,"text":"Understood.","reason":"completed"},"messageId":…}
 ```
 
-- **Streamed text is merged.** The `text_delta` events of a session that come within 50 ms are one
-  entry: the first delta's, with all their text and `lastSeq`, the `seq` of the last one in it, so a
-  client that follows a session by `seq` knows what it has. A merged entry holds at most 8,192
-  characters of text.
+- **A reply is one item, or several.** A message item holds at most 8,192 UTF-16 code units of text
+  (a longer reply is a run of items), and its text as it streams is only in the `live` frames.
+- **Streamed text is merged in the earlier form.** The `text_delta` events of a session that come
+  within 50 ms are one entry: the first delta's, with all their text and `lastSeq`, the `seq` of
+  the last one in it, so a client that follows a session by `seq` knows what it has. A merged entry
+  holds at most 8,192 characters of text.
 - **An event too large to store** (an entry is at most 64 KiB of JSON) is an `event_omitted` entry
   in its place: its type, its `seq` and its size, never its content. An event of one tool call
   (`tool_call_started`, `tool_result`, `task_running`) also keeps `call`, the call's `id` and tool
@@ -342,9 +362,9 @@ curl -N -X QUERY "$URL/conversations/$ID/subscribe" \
   call's step. The conversation's stream still has it whole.
 - **The conversation's own notices are not here**: a storage failure and an extension's own event
   are on the tree channel, and an approval, a queue change and a node's lifecycle too.
-- **A run costs about what it costs on the stream**: about the same bytes (the merged text is
-  smaller, the entry's envelope a little larger; a test holds it to less than a quarter above, and
-  a real run of four prompts measured within a tenth below). Reading it is bounded like any channel:
+- **A run costs no more than it costs on the stream**: a reply is one item, not an entry for each
+  window of its text, and a tool call and its result are one entry (a test holds the channel to
+  less than a quarter above the stream). Reading it is bounded like any channel:
   a read that would send more than 8 MiB of stored history is refused as `400`, whether it asks
   from `start`, from a cursor or for a `tail` (a tail may be up to 1,000 entries of up to 64 KiB),
   so ask from a cursor near the end or for a smaller tail.

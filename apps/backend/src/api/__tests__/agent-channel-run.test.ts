@@ -27,11 +27,28 @@ const runMarks = (entries: NodeChannelEntry[]) =>
     return entry.type === 'event' && entry.event.type === 'done' ? ['done'] : [];
   });
 
-/** The text of the `text_delta` entries among `entries`, in order. */
+/** The text of the message items among `entries`, in order. */
 const textOf = (entries: NodeChannelEntry[]) =>
   entries.flatMap((entry) =>
-    entry.type === 'event' && entry.event.type === 'text_delta' ? [entry.event.text] : [],
+    entry.type === 'item' && entry.item.kind === 'message' ? [entry.item.text] : [],
   );
+
+/** An entry as a line: `event:<type>` for a loop event, `item:<kind>` for an item, else its type. */
+const lineOf = (entry: NodeChannelEntry) => {
+  if (entry.type === 'event') return `event:${entry.event.type}`;
+
+  return entry.type === 'item' ? `item:${entry.item.kind}` : entry.type;
+};
+
+/** The loop events a channel in the item form leaves to its items. */
+const REPLACED = [
+  'event:text_delta',
+  'event:reasoning',
+  'event:tool_call_started',
+  'event:tool_batch',
+  'event:tool_result',
+  'event:task_running',
+];
 
 /**
  * Follows `node`'s channel from the start through `client`, and answers its entries once it has
@@ -73,24 +90,32 @@ describe('the main agent’s channel, read from its start over the routes', () =
     const seen = await followed({ client: backend.client, id, node: main, stopAfter: 2 });
     const events = seen.flatMap((entry) => (entry.type === 'event' ? [entry.event] : []));
     const types = events.map((event) => event.type);
+    const lines = seen.map(lineOf);
 
-    expect(seen[0]).toMatchObject({ type: 'opened', cursor: 's0' });
-    // One numbering for the node's changes and its events, with no gap.
+    // The channel is in the item form, and its entries are numbered with no gap, the node's
+    // changes among them.
+    expect(seen[0]).toMatchObject({ type: 'opened', cursor: 's0', format: 1 });
     expect(seen.map((entry) => entry.cursor)).toEqual(seen.map((_entry, at) => `s${String(at)}`));
-    // The first run: its text, the sub-agent started in place of a result (and which node it is),
-    // the usage, the end of the turn and of the run.
-    expect(types.slice(0, types.indexOf('done') + 1)).toEqual(
+    // The first run: its reply as one message item, the sub-agent started as a tool item that holds
+    // the node it launched in place of a result, then the usage, the end of the turn and of the run.
+    expect(lines.slice(0, lines.indexOf('event:done') + 1)).toEqual(
       expect.arrayContaining([
-        'text_delta',
-        'tool_call_started',
-        'task_running',
-        'usage',
-        'turn_end',
+        'item:message',
+        'item:tool_call',
+        'event:usage',
+        'event:turn_end',
+        'event:done',
       ]),
     );
-    expect(types.indexOf('text_delta')).toBeLessThan(types.indexOf('tool_call_started'));
-    expect(types.indexOf('turn_end')).toBeLessThan(types.indexOf('done'));
-    expect(events.find((event) => event.type === 'task_running')).toMatchObject({ nodeId: child });
+    expect(lines.indexOf('item:message')).toBeLessThan(lines.indexOf('event:usage'));
+    expect(lines.indexOf('event:usage')).toBeLessThan(lines.indexOf('event:turn_end'));
+    expect(lines.indexOf('event:turn_end')).toBeLessThan(lines.indexOf('event:done'));
+    expect(lines.filter((line) => REPLACED.includes(line))).toEqual([]);
+
+    const started = seen.find((entry) => entry.type === 'item' && entry.item.kind === 'tool_call');
+
+    expect(started).toMatchObject({ item: { name: 'start_agent', task: { nodeId: child } } });
+    expect(started?.type === 'item' && started.item).not.toHaveProperty('result');
     // The sub-agent was released after the first run ended: its report is told to the model after
     // that run, in a second one.
     expect(types.indexOf('task_completed')).toBeGreaterThan(types.indexOf('done'));
@@ -127,29 +152,26 @@ describe('the main agent’s channel, read from its start over the routes', () =
     expect(seen.map((entry) => entry.cursor)).toEqual(seen.map((_entry, at) => `s${String(at)}`));
   });
 
-  it('stores the three deltas of a few words as one entry, with the seq of the last one', async () => {
+  it('stores the three deltas of a few words as one message item, and no text event', async () => {
     const { backend, id, main } = await runs.ranFirst();
     const seen = await followed({ client: backend.client, id, node: main, stopAfter: 2 });
-    const first = seen.find((entry) => entry.type === 'event' && entry.event.type === 'text_delta');
+    const first = seen.find((entry) => entry.type === 'item' && entry.item.kind === 'message');
 
     expect(first).toMatchObject({
-      event: { type: 'text_delta', text: 'Reading the notes. ' },
-      lastSeq: expect.any(Number) as number,
+      item: { kind: 'message', text: 'Reading the notes. ', reason: 'completed' },
     });
-    expect(first?.type === 'event' && first.lastSeq).toBe(
-      first?.type === 'event' ? first.event.seq + 2 : -1,
-    );
+    expect(seen.map(lineOf)).not.toContain('event:text_delta');
   });
 
-  it('gives every event of both runs the message the conversation was started by', async () => {
+  it('gives every event and item of both runs the message the conversation was started by', async () => {
     const { backend, id, main } = await runs.ranFirst();
     const seen = await followed({ client: backend.client, id, node: main, stopAfter: 2 });
-    const events = seen.filter((entry) => entry.type === 'event');
+    const events = seen.filter((entry) => entry.type === 'event' || entry.type === 'item');
     const ids = new Set(events.map((entry) => entry.messageId));
 
     expect(events.length).toBeGreaterThan(2);
     // The run the sub-agent's report woke answers the same message as the prompt's run: the
-    // originating one, not a new one. Every event has it.
+    // originating one, not a new one. Every event and item has it.
     expect(ids.size).toBe(1);
     expect([...ids][0]).toEqual(expect.any(String));
   });
@@ -160,13 +182,18 @@ describe('a sub-agent’s own channel', () => {
     const { backend, id, main, child } = await runs.ranFirst();
     const own = await followed({ client: backend.client, id, node: child });
     const parent = await followed({ client: backend.client, id, node: main, stopAfter: 2 });
-    const types = own.flatMap((entry) => (entry.type === 'event' ? [entry.event.type] : []));
+    const lines = own.map(lineOf);
 
-    expect(own[0]).toMatchObject({ type: 'opened', cursor: 's0' });
+    expect(own[0]).toMatchObject({ type: 'opened', cursor: 's0', format: 1 });
     expect(textOf(own).join('')).toBe('Child finished.');
     expect(textOf(parent).join('')).not.toContain('Child finished.');
-    // It reported its status with a tool, and the call and its result are on its channel.
-    expect(types).toEqual(expect.arrayContaining(['tool_call_started', 'tool_result', 'usage']));
+    // It reported its status with a tool: the call and its result are one item on its channel.
+    expect(lines).toEqual(expect.arrayContaining(['item:tool_call', 'event:usage']));
+    expect(lines.filter((line) => REPLACED.includes(line))).toEqual([]);
+    expect(
+      own.find((entry) => entry.type === 'item' && entry.item.kind === 'tool_call'),
+    ).toMatchObject({ item: { name: 'report_status', reason: 'completed' } });
+    expect(own.find((entry) => lineOf(entry) === 'item:tool_call')).toHaveProperty('item.result');
     // The loop ends a sub-agent's session just before it sends the run's `done`: the channel holds
     // both, the run's end first and the close after.
     expect(own.slice(-2).map(tag)).toEqual([
@@ -230,19 +257,17 @@ describe('what a run costs on its channel', () => {
     const streamBytes = JSON.stringify(
       mainEntries.filter((entry) => entry.kind === 'event' || entry.kind === 'update'),
     ).length;
-    const textEntries = (entries: { type?: string }[]) =>
-      entries.filter((entry) => entry.type === 'text_delta').length;
+    const streamedText = mainEntries.filter(
+      (entry) => entry.kind === 'event' && entry.event.type === 'text_delta',
+    );
 
     expect(channelBytes).toBeGreaterThan(0);
     expect(streamBytes).toBeGreaterThan(0);
     expect(channelBytes).toBeLessThan(streamBytes * 1.25);
     // The run has two turns: three deltas of words in the first and one in the second. The stream
-    // holds four, the channel two (the first turn's three are stored as one).
-    expect(
-      textEntries(mainEntries.flatMap((entry) => (entry.kind === 'event' ? [entry.event] : []))),
-    ).toBe(4);
-    expect(
-      textEntries(upToDone.flatMap((entry) => (entry.type === 'event' ? [entry.event] : []))),
-    ).toBe(2);
+    // holds four, the channel holds the text as one message item for each turn and no delta.
+    expect(streamedText).toHaveLength(4);
+    expect(upToDone.filter((entry) => lineOf(entry) === 'event:text_delta')).toHaveLength(0);
+    expect(textOf(upToDone)).toEqual(['Reading the notes. ', 'Main turn 2.']);
   });
 });

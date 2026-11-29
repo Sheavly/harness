@@ -294,17 +294,46 @@ own, apart from the combined stream:
   something listens: the loop publishes an item for each chunk and tool, so with no listener
   nothing is copied.
 
-### The channel writer sends them live
+### The channel writer stores them, and sends the rest live
 
 `NodeChannelWriter.attach` takes an optional `items` source (`ItemSource`: `subscribeItems` and
-`nodeIdOf`, which `SessionRegistry` has). With one, the writer hears every item, maps its session
-to its agent channel as it does for events, and sends what is not stored to the channel's
-followers as `{ type: 'live', event }` channel events, told at the moment it decides to send them
-(they have no `ordinal`: a `live` event is outside the log). No production code gives an item
-source: a production writer sends nothing live, holds no open item (`openItems` is empty) and
-stores events as events. A writer given one still stores the text events too, so a reader that
-took both the live text and the stored text would draw a reply twice: a channel is in one form
-only when items are stored in place of those events, which nothing does yet.
+`nodeIdOf`, which `SessionRegistry` has); the host gives it the sessions. With one, the agent
+channels the writer begins are in the item form, and the writer hears every item, maps its session
+to its agent channel as it does for events, stores each completed item and sends what is not
+stored to the channel's followers as `{ type: 'live', event }` channel events, told at the moment
+it decides to send them (they have no `ordinal`: a `live` event is outside the log). Without one,
+a channel is in the earlier form: the writer sends nothing live, holds no open item (`openItems`
+is empty) and stores events as events. A channel is in one form only, never both, so a reply is
+not stored twice and a reader that draws the live text does not draw the stored one again.
+
+- **The form is the writer's when it begins the channel**: the `opened` entry carries `format`
+  (`ITEM_CHANNEL_FORMAT`) in the item form and none in the earlier one. The writer never resumes
+  a channel (a reopened conversation's main agent is a new node, so it begins a new channel), so
+  it does not read a form back.
+- **A completed item is one `item` entry**, with the `messageId` the registry published it with,
+  numbered as every entry of the channel is and written through the same chain, so a failed write
+  ends the channel as for any entry. The live window is told first, then the entry is made: the
+  order stored is the order told (items are published at the moment they happen, and events as the
+  stream releases them). The entry is made by `itemEntry` (`item-entry.utils.ts`): an item that
+  does not fit an entry keeps its header and drops what is large, marked omitted with its size (a
+  tool's result, then its input; a reasoning item's replay state), and the header's fields are cut
+  to their bounds. A launched task has no result to drop: its `info.output` (the last
+  `MAX_TASK_PREVIEW_OUTPUT_CHARS`), then its `command`, `error`, `description` and `reason` and its
+  output log's `reason` (the first `MAX_TASK_PREVIEW_TEXT_CHARS` each) are cut to previews, one
+  after the other (`taskInfoPreviews`), never the whole item refused; the bounds are sized so the
+  last form always fits. A form JSON cannot measure (a BigInt in a result's artifacts) is taken as
+  too large, so the value is dropped like a large one, with a size that needs no JSON. An item the
+  entry's schema refuses is the only one that ends the channel, as an event JSON cannot write
+  does.
+- **An item completing after its agent ended** (the loop settles a call its end interrupted, then
+  sends the run's `done`) is stored, before the `closed` entry, as the `done` is: `hearItem` reads
+  the same state `hearEvent` does, and tells nothing live of it.
+- **The events the items replace are not stored** on such a channel: `text_delta`, `reasoning`,
+  `tool_call_started`, `tool_batch`, `tool_result` and `task_running` (`ITEM_REPLACED_EVENT_TYPES`),
+  so it has no text window. Every other event is stored as in the earlier form.
+- **A channel with no `closed` entry of a form this release does not know** (`closeLost`) is data of
+  a newer release: it is left as it is and listed in `unsupported`, where one of a form it knows,
+  or of the earlier one, is closed as `lost`.
 
 - **Message.** `item_started` at once. Its `item_delta`s are coalesced in the 50 ms window the
   stored text uses (`TEXT_DELTA_WINDOW_MS`): consecutive deltas of one item, each starting where
@@ -314,8 +343,8 @@ only when items are stored in place of those events, which nothing does yet.
   update of the node, its close, `flush()`), so the order told is the order things happened.
 - **Tool call.** `item_started` with its header at once.
 - **Reasoning** is born whole and is not sent live or held.
-- **`item_completed` is not sent live.** The completed item is the stored entry's; hearing it only
-  closes the item the writer holds, after the window was told.
+- **`item_completed` is not sent live.** The completed item is the stored entry's; hearing it
+  closes the item the writer holds, after the window was told, and stores it.
 - **Open items.** `openItems(channel)` is what a subscriber that starts now is told: for each item in
   progress, in start order, its `item_started` and, for a message with text, one `item_delta` at
   offset 0 with all the text so far, the part still in the window included, so a reader that has

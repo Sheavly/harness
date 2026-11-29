@@ -677,6 +677,16 @@ A migration keeps the original's file modes, never logs a value, and writes to a
 is renamed into place. Data written by a newer release than the one running is refused and left
 untouched, so an older release never rewrites it.
 
+The agent channels of a conversation are one such format. A channel this release begins carries
+`format` on its `opened` entry (the item form: one entry for each completed item, in place of the
+loop events the items replace). A release that does not know a channel's `format` refuses to read it
+(a subscription serves it as `failed`): when a reopened conversation has a channel with no `closed`
+entry, the reopen's repair that closes it as lost does not close one of an unknown form, and the
+host says how many it left. Conversations stored before have channels with no `format`, in the
+earlier form: they are still served as they are, and are not migrated, so one conversation may
+hold both forms, the old channels in the earlier form and the new ones its reopened main agent
+begins in the item form.
+
 ### Publishing
 
 Publishing runs code as the user on every machine that installs it, so the release is part of the
