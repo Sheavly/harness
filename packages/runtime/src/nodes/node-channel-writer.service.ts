@@ -1,7 +1,6 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ConversationStore } from '@sheavly/core/store/store.types';
-import { toStoreError } from '@sheavly/core/store/store.utils';
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
@@ -10,10 +9,11 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
-import { notifyAll } from '../sessions/listeners.helper.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
 import { ChannelFollowers } from './channel-followers.service.js';
 import { followSources } from './channel-sources.helper.js';
+import { ChannelWrites } from './channel-writes.service.js';
+import { isReplacedByItem, itemEntry } from './item-entry.utils.js';
 import { closeLostChannels } from './lost-channels.helper.js';
 import {
   byteCursor,
@@ -30,6 +30,7 @@ import {
 } from './node-channel-entries.utils.js';
 import type { NodeRegistry } from './node-registry.service.js';
 import type {
+  Begun,
   ChannelEvent,
   EventSource,
   ItemSource,
@@ -41,17 +42,7 @@ import type {
 } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
 import { OpenItems } from './open-items.service.js';
-import { spawnedAtOf } from './spawned-at.helper.js';
 import { TextDeltaWindow } from './text-delta-window.service.js';
-
-/** What the writer knows of a channel it has begun: where it stands, and whether it still writes. */
-type Begun = ({ kind: 'sequence'; next: number } | { kind: 'bytes'; offset: number }) & {
-  broken: boolean;
-  /** How many entries the store took: the place the next one has in the channel's log. */
-  written: number;
-  /** The cursor of the newest entry the store took: what a child's `spawnedAt` can name. */
-  stored?: string;
-};
 
 /**
  * Stores each node's channel as its own log: `opened`, then, for an agent, an `updated` for each
@@ -66,9 +57,12 @@ type Begun = ({ kind: 'sequence'; next: number } | { kind: 'bytes'; offset: numb
  * comes after them on the channel, an event, an update or the close, stores them first, so the
  * order is the order they happened in.
  *
- * Given an item source (`attach`'s `items`), it also sends an agent's items to the channel's
- * followers as `live` events and holds the ones in progress (`openItems`): see `OpenItems`. Nothing
- * of that is stored, and without a source none of it is reachable.
+ * Given an item source (`attach`'s `items`), the channels it begins are in the item form: the
+ * `opened` entry carries `format`, each completed item is stored as one `item` entry (`hearItem`),
+ * in the order things were told, and the events the items replace are not stored (so there is no
+ * text window either). It also sends an agent's items to the channel's followers as `live` events
+ * and holds the ones in progress (`openItems`): see `OpenItems`. Without a source a channel is in
+ * the earlier form and none of that is reachable.
  *
  * Only a channel it saw open is written: a node restored from a stored conversation that ended
  * already has its channel in the store, from the process that lived it, and is not written again;
@@ -81,7 +75,6 @@ type Begun = ({ kind: 'sequence'; next: number } | { kind: 'bytes'; offset: numb
  * conversation is reopened (`closeLost`). The first failure is told to `onFailure`; the run goes on.
  */
 export class NodeChannelWriter {
-  readonly #storage: NodeChannelStorage;
   readonly #begun = new Map<string, Begun>();
   /** Channels whose node ended and whose `closed` entry is not stored yet: still being written. */
   readonly #closing = new Map<string, Begun>();
@@ -100,12 +93,25 @@ export class NodeChannelWriter {
   readonly #items = new OpenItems(({ channel, event }) => {
     this.#followers.tell({ channel, event: { type: 'live', event } });
   });
-  /** Every write, one after another. Never rejects: a failure is told, not thrown. */
-  #written: Promise<void> = Promise.resolve();
-  #failure: StoreError | undefined;
+  /** Every write, one after another. */
+  readonly #writes: ChannelWrites;
+  /** The form of the agent channels it begins: item form iff it was given an item source. */
+  readonly #itemForm: boolean;
 
-  constructor(storage: NodeChannelStorage) {
-    this.#storage = storage;
+  constructor(storage: NodeChannelStorage, options: { itemForm?: boolean } = {}) {
+    this.#itemForm = options.itemForm ?? false;
+    this.#writes = new ChannelWrites({
+      storage,
+      followers: this.#followers,
+      listener: {
+        onBroken: (channel) => {
+          this.#items.drop(channel);
+        },
+        onClosed: (channel) => {
+          this.#closing.delete(channel);
+        },
+      },
+    });
   }
 
   /**
@@ -117,8 +123,8 @@ export class NodeChannelWriter {
    * and the size of its output. Its nodes are in `tasks.nodes`, the same registry when the tasks
    * are built on the sessions' nodes, which is what `createHarness` does. With `events` (the
    * sessions), the loop's events from now on are stored on their agent's channel too. With `items`,
-   * the items the loop makes from now on are sent live on their agent's channel; nothing in
-   * production gives one yet.
+   * the channels it begins are in the item form: the items the loop makes from now on are stored
+   * on their agent's channel and sent live.
    */
   static attach(params: {
     nodes: NodeRegistry;
@@ -128,7 +134,7 @@ export class NodeChannelWriter {
     items?: ItemSource;
   }): NodeChannelWriter {
     const { nodes, tasks, storage, events, items } = params;
-    const writer = new NodeChannelWriter(storage);
+    const writer = new NodeChannelWriter(storage, { itemForm: items !== undefined });
 
     followSources({ writer, nodes, tasks, events, items });
 
@@ -149,7 +155,7 @@ export class NodeChannelWriter {
 
   /** The first failed write, if any. The channel it was for takes no more entries. */
   get failure(): StoreError | undefined {
-    return this.#failure;
+    return this.#writes.failure;
   }
 
   /**
@@ -162,7 +168,7 @@ export class NodeChannelWriter {
     this.#text.flushAll();
     this.#items.flushAll();
 
-    return this.#written;
+    return this.#writes.settled();
   }
 
   /**
@@ -215,6 +221,9 @@ export class NodeChannelWriter {
 
     const { event, at, messageId } = entry;
 
+    // The items say what these did: a channel in the item form stores them as `item` entries.
+    if (state.items && isReplacedByItem(event.type)) return;
+
     if (event.type === 'text_delta') {
       this.#text.add({ channel, seq: event.seq, text: event.text, at, messageId });
 
@@ -233,17 +242,35 @@ export class NodeChannelWriter {
 
   /**
    * An item event of the loop, for the agent whose channel is `channel`: sent live, coalesced, and
-   * held while it is open (`OpenItems`). It runs inside the registry's publish and has no throwing
-   * path for an item the loop makes (the registry rethrows a listener's error on its own, as an
-   * uncaught one). An item of a node with no channel this writer writes, one that failed, or one
-   * that ended is ignored.
+   * held while it is open (`OpenItems`), and, once it completes, stored as one `item` entry with
+   * the originating `messageId` where there was one, if the channel is in the item form (after the
+   * live window was told, so the order is the order things were told in). It runs inside the
+   * registry's publish and has no throwing path for an item the loop makes (the registry rethrows
+   * a listener's error on its own, as an uncaught one). An item of a node with no channel this
+   * writer writes, or one that failed, is ignored, and so is one of a node that ended once its
+   * `closed` entry is written; an agent that just ended still takes an item that completes before
+   * the run's `done` (a tool interrupted by the end), as `hearEvent` takes the event, but tells
+   * nothing live of it.
    */
-  hearItem(params: { channel: string; event: ItemEvent }): void {
-    const state = this.#begun.get(params.channel);
+  hearItem(params: { channel: string; event: ItemEvent; messageId?: MessageId | undefined }): void {
+    const { channel, event, messageId } = params;
+    const state = this.#sequenceState(channel);
 
-    if (state?.kind !== 'sequence' || state.broken) return;
+    if (!state || state.broken) return;
 
-    this.#items.hear(params);
+    // An agent that just ended tells nothing live (its open items were dropped), but an item that
+    // completes before its `done` is stored, before the `closed` entry.
+    if (this.#begun.has(channel)) this.#items.hear({ channel, event });
+
+    if (!state.items || event.type !== 'item_completed') return;
+
+    const { item } = event;
+
+    this.#writeNext({
+      channel,
+      state,
+      build: (cursor) => itemEntry({ channel, cursor, at: now(), item, messageId }),
+    });
   }
 
   /**
@@ -276,7 +303,7 @@ export class NodeChannelWriter {
     if (state?.kind !== 'sequence' || state.broken) return;
 
     this.#flushStreamed(node);
-    this.#write({
+    this.#writes.write({
       state,
       entry: runStartedEntry({
         ...start,
@@ -306,10 +333,15 @@ export class NodeChannelWriter {
 
     if (!parent) return;
 
-    const state: Begun = { kind: 'sequence', next: 1, broken: false, written: 0 };
+    const items = this.#itemForm;
+    const state: Begun = { kind: 'sequence', next: 1, items, broken: false, written: 0 };
 
     this.#begun.set(node.id, state);
-    this.#write({ state, parent, entry: openedAgentEntry({ node, at: now() }) });
+    this.#writes.write({
+      state,
+      parent,
+      entry: openedAgentEntry({ node, at: now(), itemForm: items }),
+    });
   }
 
   /** A command or a service started: its channel begins, with the command from its `task`. */
@@ -325,7 +357,7 @@ export class NodeChannelWriter {
     const state: Begun = { kind: 'bytes', offset: 0, broken: false, written: 0 };
 
     this.#begun.set(node.id, state);
-    this.#write({ state, parent, entry: openedWorkEntry({ node, task, at: now() }) });
+    this.#writes.write({ state, parent, entry: openedWorkEntry({ node, task, at: now() }) });
   }
 
   /**
@@ -342,7 +374,7 @@ export class NodeChannelWriter {
 
     this.#begun.delete(node.id);
     this.#closing.set(node.id, state);
-    this.#write({ state, entry: closedEntry({ node, at: now(), cursor, task }) });
+    this.#writes.write({ state, entry: closedEntry({ node, at: now(), cursor, task }) });
   }
 
   #updateAgent(node: NodeRecord): void {
@@ -351,7 +383,7 @@ export class NodeChannelWriter {
     if (state?.kind !== 'sequence' || !isOpenState(node.state)) return;
 
     this.#flushStreamed(node.id);
-    this.#write({ state, entry: updatedEntry({ node, at: now(), position: state.next }) });
+    this.#writes.write({ state, entry: updatedEntry({ node, at: now(), position: state.next }) });
     state.next += 1;
   }
 
@@ -381,22 +413,38 @@ export class NodeChannelWriter {
     lastSeq?: number;
   }): void {
     const { state, ...entry } = params;
+
+    this.#writeNext({
+      channel: entry.channel,
+      state,
+      build: (cursor) => eventEntry({ ...entry, cursor }),
+    });
+  }
+
+  /**
+   * Queues the entry `build` makes for the channel's next place. A `build` that throws (an event
+   * JSON cannot carry, a BigInt in a tool's artifact; an item that cannot be stored) means the
+   * channel cannot hold the run whole, so it takes no more entries, as after a write that failed.
+   * Queued with the writes, so what was told before it is stored first, and this listener never
+   * throws into the run.
+   */
+  #writeNext(params: {
+    channel: string;
+    state: Begun & { kind: 'sequence' };
+    build: (cursor: string) => ChannelEntry;
+  }): void {
+    const { channel, state, build } = params;
     let built: ChannelEntry;
 
     try {
-      built = eventEntry({ ...entry, cursor: sequenceCursor(state.next) });
+      built = build(sequenceCursor(state.next));
     } catch (caughtError) {
-      // An event JSON cannot carry (a BigInt in a tool's artifact): the channel cannot hold the run
-      // whole, so it takes no more entries, as after a write that failed. Queued with the writes, so
-      // what was told before it is stored first, and this listener never throws into the run.
-      this.#written = this.#written.then(() => {
-        this.#break({ channel: entry.channel, state, error: caughtError });
-      });
+      this.#writes.breakAfterQueued({ channel, state, error: caughtError });
 
       return;
     }
 
-    this.#write({ state, entry: built });
+    this.#writes.write({ state, entry: built });
     state.next += 1;
   }
 
@@ -426,7 +474,7 @@ export class NodeChannelWriter {
     // The text first, while the channel still takes entries (`#sequenceState`); then it is closed.
     this.#flushStreamed(channel);
     this.#ending.delete(channel);
-    this.#write({
+    this.#writes.write({
       state,
       entry: closedEntry({ node, at: now(), cursor: sequenceCursor(state.next) }),
     });
@@ -444,81 +492,11 @@ export class NodeChannelWriter {
     const state = this.#begun.get(node.parent);
 
     if (!state) {
-      this.#fail(parentMissing(node));
+      this.#writes.fail(parentMissing(node));
 
       return undefined;
     }
 
     return { channel: node.parent, state };
-  }
-
-  /**
-   * Queues `entry` for its channel; a channel that failed before takes no more. A child's `opened`
-   * (`parent`) says where its parent's channel stood when it was spawned, resolved here, when the
-   * write runs, and not when it was told: the writes are one chain, so every entry of the parent
-   * told before it has been written or has failed, and the link names the newest the store holds,
-   * never a position past it. A parent whose channel holds nothing cannot be linked to, and the
-   * child is not stored.
-   */
-  #write(params: {
-    state: Begun;
-    entry: ChannelEntry;
-    parent?: { channel?: string; state?: Begun };
-  }): void {
-    const { state, entry, parent } = params;
-
-    this.#written = this.#written.then(async () => {
-      if (!state.broken) await this.#store({ state, entry, parent });
-
-      // Stored, or given up on: either way nothing more is written to a channel that closed.
-      if (entry.type === 'closed') this.#closing.delete(entry.channel);
-    });
-  }
-
-  /** Appends `entry` and tells the channel's followers; a failure marks the channel, never throws. */
-  async #store(params: {
-    state: Begun;
-    entry: ChannelEntry;
-    parent?: { channel?: string; state?: Begun } | undefined;
-  }): Promise<void> {
-    const { state, entry, parent } = params;
-
-    try {
-      const stored = { ...entry, ...spawnedAtOf(parent) };
-
-      await this.#storage.log(entry.channel).append(stored);
-      state.stored = entry.cursor;
-      this.#followers.tell({
-        channel: entry.channel,
-        event: { type: 'stored', entry: stored, ordinal: state.written },
-      });
-      state.written += 1;
-    } catch (caughtError) {
-      this.#break({ channel: entry.channel, state, error: caughtError });
-    }
-  }
-
-  /** `channel` takes no more entries: its followers are told, and the failure is reported once. */
-  #break(params: { channel: string; state: Begun; error: unknown }): void {
-    const { channel, state, error } = params;
-
-    state.broken = true;
-    this.#items.drop(channel);
-    this.#followers.tell({ channel, event: { type: 'failed' } });
-    this.#fail(error);
-  }
-
-  #fail(caughtError: unknown): void {
-    if (this.#failure) return;
-
-    this.#failure = toStoreError({
-      error: caughtError,
-      message: 'Could not store a node’s channel',
-    });
-
-    if (this.#storage.onFailure) {
-      // Like a listener: a throw must not reject `#written`, which every later write chains on.
-      notifyAll({ listeners: [this.#storage.onFailure], value: this.#failure });
-    }
   }
 }

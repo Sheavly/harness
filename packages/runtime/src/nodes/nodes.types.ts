@@ -179,6 +179,22 @@ export type ResumedTree =
   { next: number; last: { cursor: string; at: number }; tree: TreeView } | { failure: StoreError };
 
 /**
+ * What the node channel writer knows of a channel it has begun: where it stands, and whether it
+ * still writes. An agent's channel is numbered and is in the item form (`items`: it stores one
+ * entry for each completed item, not the events they replace) or the earlier one; a command's or a
+ * service's counts bytes.
+ */
+export type Begun = (
+  { kind: 'sequence'; next: number; items: boolean } | { kind: 'bytes'; offset: number }
+) & {
+  broken: boolean;
+  /** How many entries the store took: the place the next one has in the channel's log. */
+  written: number;
+  /** The cursor of the newest entry the store took: what a child's `spawnedAt` can name. */
+  stored?: string;
+};
+
+/**
  * What a follower of a channel is told, in the order it happened: an entry the store took, with
  * its place in the channel's log (`ordinal`: 0 for the first, with no gap, so what a reader of the
  * store holds and what a follower hears can be joined without a gap or a repeat), what an item of
@@ -223,12 +239,17 @@ export type ConversationChannel = {
   stop: () => Promise<void>;
 };
 
-/** What `closeLostChannels` did: the channels it closed, and the ones it could not. */
+/** What `closeLostChannels` did: the channels it closed, and the ones it could not or did not. */
 export type LostChannels = {
   /** Channels that had no `closed` entry and now end as `lost`. */
   closed: string[];
   /** Channels with no `closed` entry that the store refused one for, being at a limit. */
   full: string[];
+  /**
+   * Channels with no `closed` entry whose `opened` entry names a form this release does not know:
+   * data of a newer release, left as it is, not closed.
+   */
+  unsupported: string[];
   /**
    * Channels the store could not read or close (a damaged or unreadable file, a disk that failed),
    * each with why. They were left as they were, and the others were repaired.

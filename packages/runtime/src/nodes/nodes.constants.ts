@@ -1,3 +1,5 @@
+import type { EntryEvent } from '@sheavly/protocol/event/event.types';
+
 /**
  * The most entries one channel log keeps in memory: the newest. A reader that asks for an older
  * position is told it is gone (`cursor_out_of_range`) and starts from a snapshot of the tree.
@@ -41,6 +43,35 @@ export const MAX_OPEN_TOOL_ITEMS = 64;
  * 48 KiB of the 64 KiB an entry may be (`MAX_CHANNEL_ENTRY_CHARS`), with room for the rest of it.
  */
 export const MAX_MERGED_TEXT_CHARS = 8_192;
+
+/**
+ * The loop events an agent's channel in the item form does not store, since its `item` entries say
+ * what they did: a reply's text and reasoning, and each tool call's start, its settling and the
+ * list of the turn's calls. Every other event is stored as in the earlier form.
+ */
+export const ITEM_REPLACED_EVENT_TYPES = [
+  'text_delta',
+  'reasoning',
+  'tool_call_started',
+  'tool_batch',
+  'tool_result',
+  'task_running',
+] as const satisfies readonly EntryEvent['type'][];
+
+/**
+ * The most of a launched task's output, in characters, a stored tool item keeps when the item does
+ * not fit otherwise: the last of it, as the task's own `output` is the most recent part. A preview,
+ * which the task's output log (`outputLog`) holds whole.
+ */
+export const MAX_TASK_PREVIEW_OUTPUT_CHARS = 2_048;
+
+/**
+ * The most of a launched task's command, error, description and reasons (its await reason and its
+ * output log's), in characters each, a stored tool item keeps when the item does not fit
+ * otherwise. With the output's bound, every character at six as JSON and the item's own header, it
+ * is about 49,000 of the 65,536 characters an entry may be (`MAX_CHANNEL_ENTRY_CHARS`).
+ */
+export const MAX_TASK_PREVIEW_TEXT_CHARS = 1_024;
 
 /** The title of a node whose own title is blank once it is one line. */
 export const UNTITLED = 'untitled';

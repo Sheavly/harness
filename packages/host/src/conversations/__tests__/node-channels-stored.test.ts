@@ -4,6 +4,8 @@ import { readChannel, shapeOf } from '@sheavly/runtime/testing/stored-channels.f
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
+import { requestOf } from '../../testing/subscription-world.fake.js';
 import { say, scriptedConversations as setup } from '../../testing/conversations.fake.js';
 import { ranOnePrompt } from '../../testing/stored-conversation.fake.js';
 import type { Conversations } from '../conversations.service.js';
@@ -231,6 +233,42 @@ describe('a conversation’s node channels in its store', () => {
 
     expect(heard).toHaveLength(1);
     expect(heard[0]).toMatch(/^2 stored node channels could not be closed as lost/);
+  });
+
+  it('leaves a channel of a form this release does not know as it is when it reopens, and says so once on its stream', async () => {
+    const store = new MemoryConversationStore();
+    const { id } = await stoppedConversation(store);
+    const newer = {
+      channel: 'newer-node',
+      type: 'opened',
+      cursor: 's0',
+      at: 1,
+      format: 2,
+      node: { id: 'newer-node', kind: 'agent', title: 'x', state: 'running', startedAt: 1 },
+    };
+
+    await store.channel({ id, channel: 'newer-node' }).append(newer);
+
+    const second = setup({ store, replies: [say('two')] });
+
+    expect(await second.conversations.reopen(id)).toBe(id);
+    // Not closed as lost: it is data of a newer release, and appending to it could damage it.
+    expect(await entriesOf({ store, id, channel: 'newer-node' })).toEqual([newer]);
+    expect(await announcedFailures({ conversations: second.conversations, id })).toEqual([
+      'A stored node channel of a form this release does not know was left as it is: a newer release wrote it',
+    ]);
+
+    // A subscription refuses to read it as another form: it ends as failed, with no entry of it.
+    const subscription = await second.conversations.subscribe({
+      id,
+      request: requestOf('newer-node', 'start'),
+    });
+    const frames: SubscribeFrame[] = [];
+
+    for await (const frame of subscription.frames()) frames.push(frame);
+
+    expect(frames.map((frame) => frame.type)).toEqual(['end']);
+    expect(frames[0]).toMatchObject({ type: 'end', reason: 'failed' });
   });
 
   it('announces a channel write that fails while the conversation runs, once, and ends no run', async () => {

@@ -76,8 +76,14 @@ and `approvals` rules and its caps by channel; and the reserved extension names.
   a type name is capped, so whoever feeds it bounds the input. `ChannelEntry` is every entry a
   node's channel holds today: `opened`, `closed` and an agent's `updated` (the node as it is now,
   numbered after `opened`, never a command's), and the `item` entry, one completed item (see
-  [the wire model](wire-model.md#agent-channels); nothing writes it yet). What an entry of another
-  type holds is the schema of the issue that serves it.
+  [the wire model](wire-model.md#agent-channels): an agent channel the harness begins holds it in
+  place of the events the items replace, and says so with `format` on its `opened` entry). An item
+  too large for an entry is stored with what is large left out and marked omitted; a launched
+  task, which has nothing to leave out, is stored with its `info.output`, `command`, `error`,
+  `description` and `reason` (and its output log's) cut to previews, so the item is never refused
+  for its size. A value JSON cannot hold in a result or an input is left out like a large one. Only
+  an item the schema refuses is not stored. What an entry of another type holds is the schema of
+  the issue that serves it.
 - **The tree channel** (`tree/`): its entries are numbered. `node_opened`, `node_updated` and
   `node_closed` carry a node; `approval_requested`, `approval_resolved` and `approval_cancelled`
   carry the node that asked; the queue's changes, a storage failure and an extension's event are
@@ -119,7 +125,8 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   last cursor delivered), or a snapshot (`TreeSnapshot` or `UsageSnapshot`, event `snapshot`: the
   view as it stands, sent first for `from: snapshot`), or `LiveFrame` (event `live`: what an item
   says as it happens, with no cursor; the host sends it only for a channel whose writer is given
-  an item source, and no production writer is). A frame has no `id`. `applyTreeEntry`
+  an item source, which the host gives its writer, so for every agent channel it begins). A frame
+  has no `id`. `applyTreeEntry`
   (`tree/`) and `applyUsageEntry` (`usage/`) are the rules from entries to a view: a snapshot
   followed by the entries after its cursor gives the view of every entry from the start, so a
   client folds both the same way.

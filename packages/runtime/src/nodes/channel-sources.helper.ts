@@ -36,9 +36,9 @@ export function followSources(params: {
 
     if (channel !== undefined) writer.hearEvent({ channel, entry });
   });
-  items?.subscribeItems(({ sessionId, event }) => {
+  items?.subscribeItems(({ sessionId, messageId, event }) => {
     const channel = items.nodeIdOf(sessionId);
 
-    if (channel !== undefined) writer.hearItem({ channel, event });
+    if (channel !== undefined) writer.hearItem({ channel, event, messageId });
   });
 }

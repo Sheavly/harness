@@ -3,13 +3,14 @@ import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
-import { agentEventSchema, entryEventSchema } from '@sheavly/protocol/event/event.validator';
-import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { ITEM_CHANNEL_FORMAT } from '@sheavly/protocol/channel/channel.constants';
+import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
+import { completedEvent, toolItemOf } from '@sheavly/runtime/testing/item-events.fake';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { heardFrom, subscribeTo } from '../../testing/channel-frames.fake.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
 import { refusalOf, requestOf } from '../../testing/subscription-world.fake.js';
-import type { Conversations } from '../conversations.service.js';
 
 /** The cursors of the entries among `frames`: everything but the head, the end and a live frame. */
 const cursorsOf = (frames: SubscribeFrame[]) =>
@@ -55,30 +56,10 @@ async function ranPrompts(count: number) {
 }
 
 /** What a test asks of a conversation: a subscription to `channel` from `from`. */
-type Ask = { conversations: Conversations; id: ConversationId; channel: string; from: string };
-
-const subscribeTo = ({ conversations, id, channel, from }: Ask) =>
-  conversations.subscribe({ id, request: requestOf(channel, from) });
-
-/** What a subscription from `from` sends of the channel, up to what is stored now. */
-async function heardFrom(ask: Ask) {
-  const { conversations, id } = ask;
-  const subscription = await subscribeTo(ask);
-  const frames: SubscribeFrame[] = [];
-
-  // A live channel does not end: take what is stored by asking the conversation to close after.
-  const reading = (async () => {
-    for await (const frame of subscription.frames()) frames.push(frame);
-  })();
-
-  await conversations.close(id);
-  await reading;
-
-  return frames;
-}
+type Ask = Parameters<typeof subscribeTo>[0];
 
 describe('a conversation’s main agent channel, after it ran a prompt', () => {
-  it('holds the run: its events between opened and closed, in the order the loop sent them', async () => {
+  it('holds the run: its items and events between opened and closed, in the order the loop sent them', async () => {
     const { store, id, channel, conversations } = await ranPrompts(1);
 
     await conversations.close(id);
@@ -89,11 +70,16 @@ describe('a conversation’s main agent channel, after it ran a prompt', () => {
     );
 
     expect(types[0]).toBe('opened');
-    expect(types).toContain('text_delta');
+    expect(entries[0]).toMatchObject({ format: ITEM_CHANNEL_FORMAT });
     expect(types).toContain('turn_end');
     expect(types.at(-1)).toBe('closed');
-    // The prompt's text, its end, and the run's end come in the order the loop sent them.
-    expect(types.indexOf('text_delta')).toBeLessThan(types.indexOf('turn_end'));
+    // The reply is one message item, in place of the text events it replaces.
+    expect(types).not.toContain('text_delta');
+    expect(entries.find((entry) => entry.type === 'item')).toMatchObject({
+      item: { kind: 'message', text: 'one', reason: 'completed' },
+    });
+    // The reply, the call's end, and the run's end come in the order the loop sent them.
+    expect(types.indexOf('item')).toBeLessThan(types.indexOf('turn_end'));
     expect(types.indexOf('turn_end')).toBeLessThan(types.indexOf('done'));
     expect(entries.map((entry) => entry.cursor)).toEqual(entries.map((_, at) => `s${String(at)}`));
   });
@@ -119,24 +105,19 @@ describe('a conversation’s main agent channel, after it ran a prompt', () => {
 });
 
 describe('a channel longer than one request may read', () => {
-  /** A conversation whose main agent's channel holds more than `MAX_SUBSCRIBE_READ_BYTES` of events. */
+  /** A conversation whose main agent's channel holds more than `MAX_SUBSCRIBE_READ_BYTES` of items. */
   async function longChannel() {
     const world = await ranPrompts(1);
     const { harness } = world.conversations.get(world.id);
     const content = 'x'.repeat(60_000);
 
-    // A tool result of 60 KB fits an entry whole, and 150 of them are about 9 MB.
-    for (let seq = 100; seq < 250; seq += 1) {
-      harness.sessions.publish({
+    // A tool item with a 60 KB result fits an entry whole, and 150 of them are about 9 MB.
+    for (let n = 100; n < 250; n += 1) {
+      harness.sessions.publishItem({
         sessionId: harness.mainSession.id,
-        event: agentEventSchema.parse({
-          seq,
-          type: 'tool_result',
-          call: { id: 'call-1', name: 'read_file', input: {} },
-          description: 'reading',
-          message: { role: 'tool', toolCallId: 'call-1', content, isError: false },
-          durationMs: 1,
-        }),
+        event: completedEvent(
+          toolItemOf(n, { result: { content, isError: false, durationMs: 1 } }),
+        ),
       });
     }
 
@@ -173,7 +154,7 @@ describe('a channel longer than one request may read', () => {
     const near = `s${String(stored.length - 4)}`;
 
     expect(await firstFrame({ conversations, id, channel, from: 'tail:50' })).toMatchObject({
-      type: 'event',
+      type: 'item',
       cursor: `s${String(stored.length - 50)}`,
     });
     expect(await firstFrame({ conversations, id, channel, from: near })).toMatchObject({

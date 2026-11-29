@@ -29,9 +29,9 @@ export async function mainChannelOf(params: {
 }
 
 /**
- * Test-only: the loop events of a channel grouped by the run each belongs to: `before` holds those
- * that come ahead of the first `run_started`, and each run its start (`run_started:wake`) and the
- * events after it, up to the next start. The node's own entries (`opened`, `updated`, `closed`)
+ * Test-only: the loop events and items of a channel grouped by the run each belongs to: `before`
+ * holds those that come ahead of the first `run_started`, and each run its start
+ * (`run_started:wake`) and the events and items after it, up to the next start. The node's own entries (`opened`, `updated`, `closed`)
  * are left out: they are not the run's.
  */
 export function runsOf(entries: readonly MainEntry[]) {
@@ -41,7 +41,7 @@ export function runsOf(entries: readonly MainEntry[]) {
   for (const line of outlineOf(entries)) {
     if (line.startsWith('run_started')) {
       runs.push({ start: line, events: [] });
-    } else if (line.startsWith('event:')) {
+    } else if (line.startsWith('event:') || line.startsWith('item:')) {
       (runs.at(-1)?.events ?? before).push(line);
     }
   }
@@ -51,11 +51,14 @@ export function runsOf(entries: readonly MainEntry[]) {
 
 /**
  * Test-only: a channel's entries as short lines to compare at a glance: the entry's type, with the
- * cause of a run's start and the type of a loop event after it (`run_started:wake`, `event:done`).
+ * cause of a run's start, the type of a loop event after it and the kind of a completed item
+ * (`run_started:wake`, `event:done`, `item:message`).
  */
 export function outlineOf(entries: readonly MainEntry[]): string[] {
   return entries.map((entry) => {
     if (entry.type === 'run_started') return `run_started:${entry.cause}`;
+
+    if (entry.type === 'item') return `item:${entry.item.kind}`;
 
     return entry.type === 'event' ? `event:${entry.event.type}` : entry.type;
   });

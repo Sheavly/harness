@@ -1,11 +1,19 @@
 import { SessionRegistry } from '../../sessions/sessions.service.js';
 import { TaskRegistry } from '../../tasks/tasks.service.js';
 import { startControlledTask } from '../../testing/controlled-task.fake.js';
+import { messageCompleted } from '../../testing/item-events.fake.js';
+import { publishItem } from '../../testing/item-world.fake.js';
 import { readChannel, shapeOf } from '../../testing/stored-channels.fake.js';
+import {
+  conversation,
+  conversationId,
+  entriesOf as storedOf,
+} from '../../testing/stored-conversation.fake.js';
 import { NodeChannelWriter } from '../node-channel-writer.service.js';
 import { describe, expect, it } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
+import { ITEM_CHANNEL_FORMAT } from '@sheavly/protocol/channel/channel.constants';
 import { channelBoundarySchema } from '@sheavly/protocol/channel/channel.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -100,7 +108,7 @@ describe('closing the channels a stopped server left open', () => {
     };
     const again = await closeLostChannels({ store, id, at: 99 });
 
-    expect(again).toEqual({ closed: [], full: [], failed: [] });
+    expect(again).toEqual({ closed: [], full: [], unsupported: [], failed: [] });
     expect(await entriesOf({ store, channel: 'agent-1' })).toEqual(before.agent);
     expect(await entriesOf({ store, channel: 'cmd-1' })).toEqual(before.command);
   });
@@ -121,7 +129,7 @@ describe('closing the channels a stopped server left open', () => {
   it('does nothing for a conversation that stored no channel', async () => {
     const result = await closeLostChannels({ store: new MemoryConversationStore(), id, at: 9 });
 
-    expect(result).toEqual({ closed: [], full: [], failed: [] });
+    expect(result).toEqual({ closed: [], full: [], unsupported: [], failed: [] });
   });
 
   it('lists a channel at a limit instead of failing, since it already reads as lost', async () => {
@@ -134,7 +142,7 @@ describe('closing the channels a stopped server left open', () => {
 
     const result = await closeLostChannels({ store, id, at: 9 });
 
-    expect(result).toEqual({ closed: [], full: ['agent-1'], failed: [] });
+    expect(result).toEqual({ closed: [], full: ['agent-1'], unsupported: [], failed: [] });
     expect(shapeOf(await entriesOf({ store, channel: 'agent-1' }))).toEqual(['opened s0']);
   });
 
@@ -226,7 +234,55 @@ describe('a conversation that stopped while its nodes ran', () => {
     expect(await closeLostChannels({ store, id, at: 60 })).toEqual({
       closed: [],
       full: [],
+      unsupported: [],
       failed: [],
     });
+  });
+});
+
+describe('closing the channels of a form this release writes or knows', () => {
+  it('leaves a channel of a newer form as it is and counts it, and repairs the others', async () => {
+    const store = await stoppedStore();
+    const newer = { ...entry({ channel: 'newer-1', type: 'opened', cursor: 's0' }), format: 2 };
+
+    await store.channel({ id, channel: 'newer-1' }).append(newer);
+
+    const result = await closeLostChannels({ store, id, at: 9 });
+
+    expect(result.unsupported).toEqual(['newer-1']);
+    expect(result.closed.toSorted()).toEqual(['agent-1', 'cmd-1']);
+    expect(await entriesOf({ store, channel: 'newer-1' })).toEqual([newer]);
+  });
+
+  it('counts a channel of a newer form each time, and still appends nothing to it', async () => {
+    const store = new MemoryConversationStore();
+    const newer = { ...entry({ channel: 'newer-1', type: 'opened', cursor: 's0' }), format: 7 };
+
+    await store.channel({ id, channel: 'newer-1' }).append(newer);
+    await closeLostChannels({ store, id, at: 9 });
+
+    const again = await closeLostChannels({ store, id, at: 10 });
+
+    expect(again).toEqual({ closed: [], full: [], unsupported: ['newer-1'], failed: [] });
+    expect(await entriesOf({ store, channel: 'newer-1' })).toEqual([newer]);
+  });
+
+  it('closes a channel of the item form this release writes, after its last item, as lost', async () => {
+    const world = conversation({ items: true });
+    const channel = world.nodeOf(world.main.id);
+
+    publishItem({ world, event: messageCompleted(1, 'Hello') });
+
+    // The process ends here: nothing closes the channel.
+    const before = await storedOf({ world, channel });
+    const result = await closeLostChannels({ store: world.store, id: conversationId, at: 70 });
+    const after = await readChannel({ store: world.store, id: conversationId, channel });
+
+    expect(shapeOf(before)).toEqual(['opened s0', 'item s1']);
+    expect(before[0]).toMatchObject({ format: ITEM_CHANNEL_FORMAT });
+    expect(result).toEqual({ closed: [channel], full: [], unsupported: [], failed: [] });
+    expect(shapeOf(after)).toEqual(['opened s0', 'item s1', 'closed s2']);
+    expect(after[2]).toMatchObject({ type: 'closed', state: 'lost', at: 70 });
+    expect(channelBoundarySchema.safeParse(after[2]).success).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import type { StreamEvent } from '@sheavly/core/message/message.types';
+import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { blockTool } from '@sheavly/runtime/testing/block-tool.fake';
@@ -64,6 +65,8 @@ export async function stopWhenBlocked(params: {
  */
 export function scriptedConversations(params: {
   replies: StreamEvent[][];
+  /** A model of its own, for a test that controls when a reply goes on: `replies` is then unused. */
+  provider?: Provider;
   withSkills?: boolean;
   /** Skills of its own, for a test that controls when a prompt is prepared. */
   skills?: ConversationSkills;
@@ -78,7 +81,7 @@ export function scriptedConversations(params: {
       created.push(asked);
 
       const { messages, storage } = asked;
-      const scripted = scriptedProvider(params.replies);
+      const scripted = params.provider ?? scriptedProvider(params.replies);
       const harness = createHarness({
         provider: {
           stream: (request) => {

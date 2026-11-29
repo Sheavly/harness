@@ -6,6 +6,7 @@ import {
   isConversationChannel,
 } from '@sheavly/protocol/channel/channel.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { isKnownChannelFormat } from './item-entry.utils.js';
 import { byteCursor, lostEntry, sequenceCursor } from './node-channel-entries.utils.js';
 import type { LostChannels } from './nodes.types.js';
 
@@ -21,6 +22,8 @@ import type { LostChannels } from './nodes.types.js';
  * the channel stood: the next number in a numbered channel, the last offset in a counted one. A
  * channel the store refuses another entry for (it is at a limit) cannot be closed, and is listed
  * in `full`: with no `closed` entry in a conversation that is not live, it already reads as lost.
+ * A channel whose `opened` entry names a form this release does not know is written by a newer
+ * release and is not appended to: it is listed in `unsupported` and left as it is.
  *
  * It is a repair of a log that is not the record (the stream is), so it is best effort: a channel
  * the store cannot read or close (a damaged file, a disk that failed) is listed in `failed` with
@@ -33,15 +36,16 @@ export async function closeLostChannels(params: {
   at: number;
 }): Promise<LostChannels> {
   const { store, id, at } = params;
-  const result: LostChannels = { closed: [], full: [], failed: [] };
+  const result: LostChannels = { closed: [], full: [], unsupported: [], failed: [] };
 
   for (const channel of await store.channels(id)) {
     if (isConversationChannel(channel)) continue;
 
     try {
-      if (await closeOne({ log: store.channel({ id, channel }), channel, at })) {
-        result.closed.push(channel);
-      }
+      const repair = await closeOne({ log: store.channel({ id, channel }), channel, at });
+
+      if (repair === 'closed') result.closed.push(channel);
+      else if (repair === 'unsupported') result.unsupported.push(channel);
     } catch (caughtError) {
       const failure = toStoreError({
         error: caughtError,
@@ -56,18 +60,32 @@ export async function closeLostChannels(params: {
   return result;
 }
 
-/** Closes `channel` as lost when it does not end in `closed`; whether it did. Throws what the store does. */
+/**
+ * Closes `channel` as lost when it does not end in `closed`: `closed` when it did, `unsupported`
+ * when it needed it but its form is one this release does not know, and `left` when it needed
+ * nothing. Appends nothing to a channel of an unknown form: it is data of a newer release. Throws
+ * what the store does.
+ */
 async function closeOne(params: {
   log: ReturnType<ConversationStore['channel']>;
   channel: string;
   at: number;
-}): Promise<boolean> {
+}): Promise<'closed' | 'unsupported' | 'left'> {
   const { log, channel, at } = params;
   const last = await lastEntryOf(log);
 
-  if (!last || last.type === 'closed') return false;
+  if (!last || last.type === 'closed') return 'left';
+
+  if (!(await hasKnownFormat(log))) return 'unsupported';
 
   await log.append(lostEntry({ channel, cursor: lostCursor(last), at }));
+
+  return 'closed';
+}
+
+/** Whether the channel's first entry, the `opened` one, names no form or one this release knows. */
+async function hasKnownFormat(log: ReturnType<ConversationStore['channel']>): Promise<boolean> {
+  for await (const opened of log.read('start')) return isKnownChannelFormat(opened);
 
   return true;
 }

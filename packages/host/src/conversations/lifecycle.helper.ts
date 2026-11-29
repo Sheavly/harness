@@ -73,16 +73,19 @@ export async function closeLiveConversation(params: {
 /**
  * Announces, on the stream of a conversation that just became live, what went wrong with its
  * channels before there was a stream to say it on: a write that failed while it was being built,
- * and the channels a reopen could not close (`repairs`). The channels are one announcement however
- * many they are, naming how many and the first one's reason, so a conversation with thousands of
- * damaged files does not flood its own stream on every reopen. None ends a run: the stream is the
- * record.
+ * and the channels a reopen could not close (`repairs`) or did not touch because a newer release
+ * wrote them (`unsupported`). The channels of each kind are one announcement however many they
+ * are, naming how many and, for the ones that could not be closed, the first one's reason, so a
+ * conversation with thousands of damaged files does not flood its own stream on every reopen.
+ * None ends a run: the stream is the record.
  */
 export function announceChannelFailures(params: {
   live: LiveConversation;
   repairs: readonly { failure: StoreError }[];
+  /** Channels a newer release wrote, which the reopen left as they are. */
+  unsupported?: readonly string[];
 }): void {
-  const { live, repairs } = params;
+  const { live, repairs, unsupported = [] } = params;
   // A disk that fails fails every writer with one message, told once; a different failure of
   // another writer (a tree channel that cannot be gone on from) is told too.
   const early = [
@@ -96,6 +99,20 @@ export function announceChannelFailures(params: {
   const [first] = repairs;
 
   for (const failure of early) announceStorageFailure({ live, failure });
+
+  if (unsupported.length > 0) {
+    announceStorageFailure({
+      live,
+      failure: new StoreError({
+        reason: 'failed',
+        message: `${
+          unsupported.length === 1
+            ? 'A stored node channel'
+            : `${String(unsupported.length)} stored node channels`
+        } of a form this release does not know was left as it is: a newer release wrote it`,
+      }),
+    });
+  }
 
   if (!first) return;
 

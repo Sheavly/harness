@@ -182,7 +182,7 @@ export class Conversations {
     this.#inputs.open({ id, live, restored });
     keeper?.begin({ ...stored, status: 'open' });
     keeper?.resumeWith({ logged, messages });
-    announceChannelFailures({ live, repairs: repair.failed });
+    announceChannelFailures({ live, repairs: repair.failed, unsupported: repair.unsupported });
 
     return id;
   }

@@ -1,16 +1,13 @@
 import { ConnectionLostError } from '@sheavly/core/errors/connection.errors';
 import { MAX_OMITTED_CALL_CHARS } from '@sheavly/protocol/channel/channel.constants';
-import { MAX_ITEM_DESCRIPTION_CHARS } from '@sheavly/protocol/item/item.constants';
+import { HIGH_SURROGATES, MAX_ITEM_DESCRIPTION_CHARS } from '@sheavly/protocol/item/item.constants';
 import type { Item, ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
+import { cutAtCodePoint } from '@sheavly/protocol/item/item.utils';
 import type { ToolCall, TurnStopReason } from '@sheavly/protocol/message/message.types';
-import { HIGH_SURROGATES, LOW_SURROGATES } from './items.constants.js';
 import type { ItemReason, ToolItemSource } from './items.types.js';
 
 const isHighSurrogate = (unit: number) =>
   unit >= HIGH_SURROGATES.first && unit <= HIGH_SURROGATES.last;
-
-const isLowSurrogate = (unit: number) =>
-  unit >= LOW_SURROGATES.first && unit <= LOW_SURROGATES.last;
 
 /**
  * Splits `text` after at most `room` UTF-16 code units, one unit earlier when the cut would fall
@@ -21,19 +18,9 @@ export function splitForRoom(params: { text: string; room: number }): {
   rest: string;
 } {
   const { text, room } = params;
+  const head = cutAtCodePoint({ text, max: room });
 
-  if (text.length <= room) return { head: text, rest: '' };
-
-  const inPair =
-    isHighSurrogate(text.charCodeAt(room - 1)) && isLowSurrogate(text.charCodeAt(room));
-  const cut = inPair ? room - 1 : room;
-
-  return { head: text.slice(0, cut), rest: text.slice(cut) };
-}
-
-/** `text` cut to at most `max` UTF-16 code units, never inside a surrogate pair. */
-export function cutAtCodePoint(params: { text: string; max: number }): string {
-  return splitForRoom({ text: params.text, room: params.max }).head;
+  return { head, rest: text.slice(head.length) };
 }
 
 /**

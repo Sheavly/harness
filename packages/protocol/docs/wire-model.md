@@ -170,14 +170,12 @@ An agent channel carries the loop's events as **items** with an id and a lifecyc
 `delta` and `completed`. The durable log holds the completed items. Deltas are live only, and a
 late subscriber gets the completed items plus a snapshot of the item in progress.
 
-That is the principle. The work is scheduled in two phases so nothing waits for it: the first
-phase wraps today's events, unchanged in content, in the new per-channel envelope, and stores
-every entry as today does (the entry log keeps all of them, live-only ones included). That phase is
-its own issue, #511. The item model comes later (#434). `text_delta`, `reasoning_activity`,
-`model_connection` and `run_state` are the entries that become live only in the item model, and
-before it they are stored with the rest.
+That is the principle, and it is what a channel written now holds (**the item form**, below). A
+channel written before it (no `format` on its `opened` entry) holds the loop's events wrapped in
+the per-channel envelope, as the next paragraph describes, and is still served as it is.
+`reasoning_activity`, `model_connection` and `run_state` stay stored entries in both forms.
 
-**The first phase's entries.** An agent's channel holds its lifecycle (`opened`, `updated`,
+**The earlier form's entries.** An agent's channel holds its lifecycle (`opened`, `updated`,
 `closed`), where each run starts (`run_started`) and one entry that wraps a loop event, `event`: the event as the stream carries it (its
 own `seq`, which counts the session's events and is not the channel's cursor, and `done` without its
 `messages`), with the originating `messageId` where the stream's entry had one, under the channel's
@@ -226,8 +224,39 @@ loop event is added without deciding which it is.
   never read as whole. A reopened conversation closes it as
   `lost`. The combined stream still has everything.
 
-**The item schemas.** The contract defines the item and its entry, and nothing writes or sends
-them yet: an agent's channel holds the entries above and no `item`.
+**The item form.** An agent's channel that the harness begins now says so on its `opened` entry
+(`format`, below) and stores one `item` entry for each completed item, in the order the items
+completed, with the originating `messageId`. It does not store the events the items replace:
+`text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result` and `task_running`,
+so there is no text window on it either. Every other event of the earlier form is stored as it
+was (`usage`, `turn_end`, `done`, `reasoning_activity`, `model_connection`, `run_state`,
+`message_received`, `task_completed`, the notices, `run_failed` and the rest), as is `run_started`.
+Entries are told in the order the writer heard them: an item is told at the moment it completes,
+and an event as the stream releases it, so a message comes before the `usage` of its model call, a
+tool before the `turn_end` of its turn when it settles first, and every item before the run's
+`done`. A tool item holds its call and its result, or the task and node it launched, in one entry;
+a reasoning item arrives whole. What is only live (a message's text as it streams, a tool's start)
+is told as `live` frames and is not stored, so a crash loses the reply that was open, and a tool
+call still running when the server stops leaves no entry either: its item is stored when it
+completes.
+
+- **An item too large for an entry** keeps its header and drops what is large, each marked omitted
+  with its size: a tool item keeps its `id`, `callId`, `name`, `description`, `turn`, `reason` and
+  `task`, and drops its `result` (`omitted.result`) and, if it is still too large, its `input`
+  (`omitted.input`); a reasoning item drops its replay state (`omitted`). A message never reaches
+  the limit. The header's fields are cut to their bounds in the stored form, at a code point, and a
+  `callId` that is empty or over its bound is left out, so an item with an over-long header is
+  stored, not refused. A call that launched a task has no result to drop, so when it is still too
+  large the task's `info.output` (its last 2,048 characters), then its `command`, `error`,
+  `description` and `reason` (and its output log's `reason`), each cut to its first 1,024
+  characters at a code point, are kept as previews, one after the other, until the entry fits: the
+  schema has no marker for a cut task, and the complete output is in the task's output log. The
+  call's id inside the task is left out when over its bound, like the item's own. A value JSON
+  cannot hold in a result's artifacts or an input (a BigInt) cannot be measured, so that form is
+  taken as too large and the value is dropped like a large one, its size then the length of the
+  result's text, or 1. An item that still cannot be stored, which is only one the item schema
+  refuses, ends the channel, as any entry that cannot be written does.
+- **The item schemas.** The contract defines the item and its entry:
 
 - **An item** (`Item`) is a `message` (its `text`, at most `MAX_ITEM_TEXT_CHARS`, 8,192 UTF-16 code
   units, never cut inside a surrogate pair), a `reasoning` (the opaque replay state, `item`, or
@@ -251,9 +280,12 @@ them yet: an agent's channel holds the entries above and no `item`.
   `offset` in UTF-16 code units of the item's text before it) and `item_completed` (the item). It
   is a union of its own: it is not a loop event, an entry of the combined stream or a member of
   `ChannelEntry`.
-- **`format`** on a node's `opened` entry is a positive whole number naming the form the channel's
-  entries are in. It is absent in the earlier form, so a channel written before it existed reads as
-  it did. Nothing sets it yet, and no reader refuses a form it does not know.
+- **`format`** on a node's `opened` entry names the form the channel's entries are in:
+  `ITEM_CHANNEL_FORMAT` (1), the item form, which stores one `item` entry for each completed item in
+  place of the events the items replace. It is absent in the earlier form, so a channel written
+  before it existed reads as it did. The schema accepts only the forms this release knows, so the
+  `opened` entry of a channel in a form it does not know fails the strict parse, and a subscription
+  serves that channel as `failed`: a release refuses a newer form and never reads it as another.
 
 A subscription to an agent's channel from `start`, a cursor, `tail` or `now` reads them as it reads
 any channel's entries.
@@ -365,8 +397,9 @@ A stream has five kinds of frame, each a JSON `data` with no `id` (`SubscribeFra
   strict, so a cursor on it is refused: it is outside the cursor rules. A client's progress for the
   channel neither moves nor drops it, its last-cursor reading skips it (an `end` frame's `cursor`
   is that of the last frame that has one), and a resume by cursor never replays one. The frame is
-  sent by the host for a channel whose writer is given an item source, with the items in progress
-  told first on every subscription start; no production writer is given one yet, so none is sent.
+  sent by the host for a channel whose writer is given an item source (the host gives it one, so
+  every agent channel it begins is in the item form), with the items in progress told first on every
+  subscription start. A channel of the earlier form has none to send.
 - **`end`** (`ChannelEndFrame`): one channel of the subscription ended, and no more frames of it
   follow. `completed`: its `closed` entry was delivered. `cut_off`: this consumer did not keep up
   with it, or the conversation's subscriptions hold as much as they may. `failed`: no more of its
