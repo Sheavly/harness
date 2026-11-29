@@ -172,7 +172,9 @@ late subscriber gets the completed items plus a snapshot of the item in progress
 
 That is the principle, and it is what a channel written now holds (**the item form**, below). A
 channel written before it (no `format` on its `opened` entry) holds the loop's events wrapped in
-the per-channel envelope, as the next paragraph describes, and is still served as it is.
+the per-channel envelope, as the next paragraph describes. A conversation reopened by a release that
+stores items has its agent channels of that form moved to the item form, once; a channel that cannot
+be read stays in the earlier form, and a reader of either form reads it as it is.
 `reasoning_activity`, `model_connection` and `run_state` stay stored entries in both forms.
 
 **The earlier form's entries.** An agent's channel holds its lifecycle (`opened`, `updated`,
@@ -283,7 +285,8 @@ completes.
 - **`format`** on a node's `opened` entry names the form the channel's entries are in:
   `ITEM_CHANNEL_FORMAT` (1), the item form, which stores one `item` entry for each completed item in
   place of the events the items replace. It is absent in the earlier form, so a channel written
-  before it existed reads as it did. The schema accepts only the forms this release knows, so the
+  before it existed reads as it did until its conversation is reopened, which moves it to the item
+  form (the migration keeps the original apart from the channels). The schema accepts only the forms this release knows, so the
   `opened` entry of a channel in a form it does not know fails the strict parse, and a subscription
   serves that channel as `failed`: a release refuses a newer form and never reads it as another.
 

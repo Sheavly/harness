@@ -1,5 +1,6 @@
 import type { Harness } from '../host/host.types.js';
 import type { Conversation } from '../conversation/conversation.types.js';
+import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { DocumentStore, EntryStore, HistoryLog } from '@sheavly/core/store/store.types';
 import type { NodeChannelStorage, ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
@@ -162,6 +163,17 @@ export type SentPrompt = {
   events: AsyncIterable<AgentEvent>;
   text: string;
   parts?: PromptPart[] | undefined;
+};
+
+/**
+ * What moving a reopened conversation's stored agent channels to the item form came to, for the
+ * stream to say: the storage failure that stopped it (the conversation is served all the same, the
+ * channels as they were), and how many channels could not be read and stayed in the earlier form.
+ */
+export type StoredChannelMigration = {
+  /** The storage failure that stopped it, or `unexpected` for any other error (never quoted). */
+  failure: StoreError | 'unexpected' | undefined;
+  unreadable: number;
 };
 
 /** What reopening a stored conversation starts from. */

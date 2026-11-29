@@ -3,6 +3,7 @@ import type { OutputStore } from '@sheavly/core/output/output.types';
 import type {
   ChannelLimits,
   ChannelLog,
+  ChannelMigrations,
   ConversationStore,
   DocumentStore,
   EntryStore,
@@ -52,6 +53,10 @@ export class MemoryConversationStore implements ConversationStore {
 
   async channels(id: ConversationId): Promise<string[]> {
     return this.#channels.namesOf(id);
+  }
+
+  migrateChannels(id: ConversationId): ChannelMigrations {
+    return this.#channels.migrationsOf(id);
   }
 
   entries(id: ConversationId): EntryStore {

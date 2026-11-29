@@ -1,12 +1,12 @@
-import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { ChannelLimits } from '@sheavly/core/store/store.types';
 import { assertChannelName } from '@sheavly/core/store/store.utils';
 import { channelNameSchema } from '@sheavly/protocol/channel/channel.validator';
-import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
-import { StorageFileError } from '../errors/storage.errors.js';
 import { namedPath } from '../safe-path/safe-path.helper.js';
 import { ChannelFile } from './channel-file.service.js';
+import { channelNamesIn } from './channel-migration.helper.js';
+import { ChannelMigration } from './channel-migration.service.js';
+import type { MigrationStepHook } from './channel-migration.types.js';
 import { ChannelQuota } from './channel-quota.service.js';
 import {
   CHANNEL_FULL_SUFFIX,
@@ -25,10 +25,29 @@ export class ConversationChannels {
   readonly #quota: ChannelQuota;
   readonly #files = new Map<string, ChannelFile>();
 
+  readonly #conversation: string;
+  readonly #limits: ChannelLimits;
+
   /** `folder` is the conversation's own folder. */
   constructor(params: { folder: string; limits: ChannelLimits }) {
+    this.#conversation = params.folder;
+    this.#limits = params.limits;
     this.#folder = path.join(params.folder, CHANNELS_FOLDER);
     this.#quota = new ChannelQuota({ folder: this.#folder, limits: params.limits });
+  }
+
+  /**
+   * The replacement of this conversation's channel logs, whose files are changed through the
+   * channels' own queues and which counts the quota again when it is done. `step` is for a test.
+   */
+  migrations(params: { step?: MigrationStepHook } = {}): ChannelMigration {
+    return new ChannelMigration({
+      folder: this.#conversation,
+      limits: this.#limits,
+      swap: async ({ channel, change }) => this.logOf(channel).changeFiles(change),
+      recount: async () => this.#quota.recount(),
+      ...(params.step && { step: params.step }),
+    });
   }
 
   /** The log of `channel`; throws a `StoreError` for a name that is not a node id or `tree`. */
@@ -60,19 +79,7 @@ export class ConversationChannels {
    * made. A conversation with no folder has none.
    */
   async names(): Promise<string[]> {
-    let entries;
-
-    try {
-      entries = await readdir(this.#folder, { withFileTypes: true });
-    } catch (caughtError) {
-      if (isMissingPath(caughtError)) return [];
-      throw new StorageFileError({ file: this.#folder, cause: caughtError });
-    }
-
-    return entries
-      .filter((entry) => entry.isFile() && entry.name.endsWith(CHANNEL_LOG_SUFFIX))
-      .map((entry) => entry.name.slice(0, -CHANNEL_LOG_SUFFIX.length))
-      .filter((name) => channelNameSchema.safeParse(name).success);
+    return channelNamesIn(this.#folder);
   }
 
   /**

@@ -195,9 +195,75 @@ write may have reached the file, so the channel reads it again, and the quota is
 file really has, so a disk that keeps failing does not fill a channel's room with entries that were
 never written. Only regular files are counted: a link is not a log the store made.
 
+**Replacing channel logs.** `migrateChannels(id)` (`ChannelMigration`) replaces some of a
+conversation's channel logs with new ones, for a change of format: every new log is written before
+one is put in place, then the logs are replaced one channel at a time. It is not all or none: a
+failure after the first move leaves a mixed state, which the next open finishes from the originals
+(a conversation holds some channels old and some new meanwhile, and both are read). Each new log is
+streamed through `checkedChannelEntries` (the rule an append is held to, so a log it writes is one
+the store would have accepted) into `channels/<channel>.replace`, a name the channel quota does not
+count and `channels()` does not list, with the modes of the log it replaces, and synced
+(`writeNewJsonLog`). Then `channels.migrating.json`, which names the channels, is made with `wx`
+and the folders are synced. Then, one channel at a time inside that channel's queue, its original
+is renamed into `channels.before-items/<channel>.jsonl` and its new log renamed into place (the
+original is moved first: renaming over it would destroy it). Then each channel's `.idx` and `.full`
+are removed (the old log's index is wrong for the new one), the folders are synced, the marker is
+removed last, and the channel quota is counted again. A new log past `channelBytes` is refused with
+`quota`, one that breaks the append rule with `invalid` or `out_of_order`, and a channel with no log
+or one whose original is already kept with `failed`: all before anything but a temporary file is
+made. The originals folder is beside `channels/`, so no limit counts it and `channels()` does not
+list it, and `delete` removes it with the conversation folder. The originals are lost only if that
+folder or the marker is deleted by hand. The migration puts no stored content in a log, an
+announcement or an error message: its errors carry channel names (node ids) and paths. An open
+waits for the migration; there is no timeout. A failure is not recorded, so a channel that cannot
+be read or migrated is read again on every open. The only folder this removes itself
+is the empty originals folder of an attempt that failed before moving anything, with `rmdir`.
+
+A failure before the first original is moved removes what the attempt made (temporary files, marker,
+the originals folder it created) and leaves the conversation exactly as it was. A failure after
+leaves the marker. A conversation found with it was cut short: `unfinished()` says so, `pending()`
+names the channels of the marker, exactly the set a redo is run for, `originals()` names the
+channels it holds originals for (those of the marker, and those of earlier finished replacements:
+for reading, not the redo set) and `readOriginal` reads them, so a caller computes the new logs
+again and runs `replace` again for the channels of `pending()`. The original of a channel is its kept file when there
+is one and its live file when there is not, which is right in every state a channel can be cut in:
+
+| A process dies                              | On disk, for the channel                          | The redo                                                                                 |
+| ------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| before the marker, or at it                 | live original; maybe a `.replace` file; no marker | not unfinished: starts over, removing strays                                             |
+| after the marker, before the channel's move | live original, `.replace` file, marker            | writes the `.replace` file again, moves, renames                                         |
+| after its move, before its rename           | kept original, no live log, `.replace` file       | writes the `.replace` file again, renames                                                |
+| after its rename, before the marker goes    | kept original, new live log                       | writes it again from the original, skips the move, renames over, removes the stale index |
+
+A redo for other channels than the marker names is refused, and a replacement of a channel whose
+original is kept and that has no marker is refused too, so a finished migration is never run over
+its own result. A marker found is taken for a cut-short attempt: one process serves a conversation,
+and the exclusive marker only makes two first attempts race for it. The marker is made before any
+original is moved, so one that cannot be used (empty, from a process that stopped between
+creating and writing it, not valid, or not a non-empty list of at most `MAX_MARKER_CHANNELS`
+distinct node ids: `tree` and `usage` are not) proves nothing was moved: it is removed and there is
+none, but only when the originals folder is absent or empty; otherwise it is an error and no
+decision about the data is guessed. Only a marker that is a regular file of at most
+`MAX_MARKER_BYTES` is read: a link, a pipe or a device, or a bigger file, is refused (`failed`),
+whatever the originals folder holds, and is neither followed nor removed. The originals folder must be a real directory: a link or a file in its
+place is refused (`failed`) before anything is moved. The replacement runs before the
+conversation's readers and writers exist (at reopen): each rename is atomic, but a read started
+during it may see some channels old and some new, and a channel between its two renames as having
+no log. A channel forgets what it kept (last entry, counts, index places) when its files are
+swapped, so appends after it are numbered from the new log.
+
+The caller is `AgentChannelMigration` (`@sheavly/runtime`, see its
+[migration](../../runtime/docs/migration.md)), which the host runs once when it reopens a
+conversation, before the repair of lost channels: it computes the new logs from the live logs, or,
+for an unfinished replacement, from `originals()` and `readOriginal`, and calls `replace` once for
+all the channels it changes. Its tests run the same migration over this store (files, including a
+failure after the marker that is redone) and over the in-memory fake, and compare what they leave.
+
 `FileConversationStore` and the in-memory fake in `@sheavly/testing` run one shared contract test
-(`describeChannelLog`, `describeChannelLimits`), so a store that follows it follows the contract
-another engine (a SQLite database, #246) is held to.
+(`describeChannelLog`, `describeChannelLimits`, `describeChannelMigrations`), so a store that
+follows it follows the contract another engine (a SQLite database, #246) is held to. The cut-short
+states of a file are the file store's own tests, which stop a process at each step with a hook the
+migration class takes in its constructor (`MigrationStepHook`; a store passes none).
 
 ## Concurrency and crashes
 
@@ -274,6 +340,8 @@ replaced is decided once.
         outputs/                              # complete command output logs
         channels/<channel>.jsonl              # one channel's log: a node's, the tree's or usage's
         channels/<channel>.idx                # where its lines start, for a restart (a cache)
+        channels.before-items/<channel>.jsonl # a replaced channel's original, kept (not counted)
+        channels.migrating.json               # only while a replacement runs or was cut short
         agents/<session-id>.history.jsonl     # a sub-agent's history log
 ```
 

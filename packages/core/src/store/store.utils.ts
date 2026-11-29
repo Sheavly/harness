@@ -157,6 +157,66 @@ export function channelAppendEntry(params: {
     : { error: new StoreError({ reason: 'out_of_order', message: problem }) };
 }
 
+/**
+ * The entries of a log a migration writes, each as `channelAppendEntry` keeps it, so a log that
+ * is written is exactly one the store would have accepted by appends. It throws the `StoreError`
+ * of the first entry that cannot be kept or cannot come next, and `invalid` for a log with no
+ * entry (a channel is made by its first). The generator is lazy: nothing is read past the entry
+ * being checked, so a log is never held whole. The error never holds what an entry holds.
+ */
+export async function* checkedChannelEntries(params: {
+  channel: string;
+  entries: AsyncIterable<ChannelEntry>;
+}): AsyncGenerator<ChannelEntry> {
+  const { channel, entries } = params;
+  let last: ChannelHead | undefined;
+
+  for await (const entry of entries) {
+    const checked = channelAppendEntry({ entry, channel, last });
+
+    if ('error' in checked) throw checked.error;
+
+    last = {
+      channel: checked.entry.channel,
+      cursor: checked.entry.cursor,
+      type: checked.entry.type,
+    };
+    yield checked.entry;
+  }
+
+  if (last === undefined) {
+    throw new StoreError({
+      reason: 'invalid',
+      message: `The new log of channel ${channel} has no entry, so it cannot be opened`,
+    });
+  }
+}
+
+/**
+ * Throws a `StoreError` (`invalid`) for a replacement that names no channel, names one twice, or
+ * names one that is not a node id or `tree`, before anything is read from or written for it.
+ */
+export function assertChannelReplacements(channels: readonly { channel: string }[]): void {
+  if (channels.length === 0) {
+    throw new StoreError({ reason: 'invalid', message: 'A replacement names no channel' });
+  }
+
+  const seen = new Set<string>();
+
+  for (const { channel } of channels) {
+    assertChannelName(channel);
+
+    if (seen.has(channel)) {
+      throw new StoreError({
+        reason: 'invalid',
+        message: `A replacement names channel ${channel} twice`,
+      });
+    }
+
+    seen.add(channel);
+  }
+}
+
 /** Throws a `StoreError` unless `channel` is a node id or `tree`, the only names that become a file. */
 export function assertChannelName(channel: string): void {
   if (channelNameSchema.safeParse(channel).success) return;

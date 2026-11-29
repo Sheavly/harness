@@ -105,6 +105,50 @@ export type ChannelLimits = {
   conversationChannels: number;
 };
 
+/** One channel's new log for `ChannelMigrations.replace`: its entries, in order, streamed once. */
+export type ChannelReplacement = { channel: string; entries: AsyncIterable<ChannelEntry> };
+
+/**
+ * The one-time, all-or-nothing replacement of some of a conversation's channel logs with new ones,
+ * for a format change. The originals are kept, apart from the channels, until the conversation is
+ * deleted: a channel with a kept original is one `originals` names. One process serves a
+ * conversation, and `replace` runs before that conversation's writers exist (at reopen).
+ *
+ * `replace` writes every new log whole and checks it as it goes, with the rule an append is held to
+ * (`channelAppendEntry`: it opens, its cursors go on without a gap, nothing follows `closed`, no
+ * entry is over `MAX_CHANNEL_ENTRY_CHARS`), and a log that breaks it, is not the named channel's or
+ * is over the size of a channel is refused (`invalid`, `out_of_order`, `quota`) before the
+ * conversation is touched. The channels it does not name are left as they are. An empty `channels`
+ * or a name twice (`invalid`), a name that is not a node id or `tree` and a channel that has no log
+ * (`failed`) are refused too. A channel whose original is already kept (an earlier replacement finished) is refused with
+ * `failed` and nothing is changed, so a finished migration is never run over its own result.
+ *
+ * A failure before the first original is moved leaves the conversation exactly as it was. A failure
+ * after leaves it `unfinished`: the replacement is run again, with the same channels and entries
+ * computed again from `readOriginal`, and ends in the same state however often it was cut short.
+ * What counts as a channel's original in the middle of one is the log that was there before it
+ * began: the kept one when it was moved, the live one when it was not.
+ */
+export type ChannelMigrations = {
+  /** Whether a replacement was begun and not finished, so it has to be run again. */
+  unfinished(): Promise<boolean>;
+  /**
+   * The channels of an unfinished replacement, exactly as it began (the ones a redo is run for and
+   * `replace` accepts); empty when none is unfinished. Not the channels of earlier finished ones.
+   */
+  pending(): Promise<string[]>;
+  /**
+   * The channels whose original log is held, for reading: those of finished replacements, and
+   * those of an unfinished one (whether their original is already moved or not). In no order a
+   * caller may rely on. A redo is not run for this set: it is `pending()`.
+   */
+  originals(): Promise<string[]>;
+  /** The entries of `channel`'s original log, oldest first; `failed` for a channel with none held. */
+  readOriginal(channel: string): AsyncIterable<ChannelEntry>;
+  /** Replaces the logs of the channels given; see the type for what it checks and what it leaves. */
+  replace(params: { channels: readonly ChannelReplacement[] }): Promise<void>;
+};
+
 /**
  * One JSON document kept with a conversation, for an owner that knows what is in it and keeps its
  * own schema. `load` gives what is stored, `undefined` when nothing is. `update` replaces it with
@@ -144,6 +188,12 @@ export type ConversationStore = {
    * node never closed.
    */
   channels(id: ConversationId): Promise<string[]>;
+  /**
+   * The replacement of conversation `id`'s channel logs (`ChannelMigrations`). The originals it
+   * keeps are not channels: `channels` does not list them, no limit counts them, and they go when
+   * the conversation is deleted.
+   */
+  migrateChannels(id: ConversationId): ChannelMigrations;
   /**
    * Conversation `id`'s shell state (`shell.json`): where its agents work from. The same document
    * for every call with one `id`, so the main session and its sub-agents share it, and kept with

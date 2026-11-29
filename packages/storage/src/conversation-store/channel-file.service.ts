@@ -133,17 +133,35 @@ export class ChannelFile implements ChannelLog {
 
   /** Forgets what was kept, once the folder is deleted, so a channel made again starts from nothing. */
   async forget(): Promise<void> {
+    await this.#queue.run(async () => this.#reset());
+  }
+
+  /**
+   * Runs `change`, which replaces this channel's files, after the appends already queued and before
+   * any queued behind it, and then forgets what was kept of them, even when it failed: the next
+   * append or read loads the file that is there, so it numbers from the new log.
+   */
+  async changeFiles(change: () => Promise<void>): Promise<void> {
     await this.#queue.run(async () => {
-      this.#last = undefined;
-      this.#loaded = false;
-      this.#count = 0;
-      this.#size = 0;
-      this.#lastOffset = 0;
-      this.#offsets = [];
-      this.#verified = false;
-      this.#refusedFor = undefined;
-      this.#marked = false;
+      try {
+        await change();
+      } finally {
+        this.#reset();
+      }
     });
+  }
+
+  #reset(): void {
+    this.#last = undefined;
+    this.#loaded = false;
+    this.#count = 0;
+    this.#size = 0;
+    this.#lastOffset = 0;
+    this.#offsets = [];
+    this.#verified = false;
+    this.#refusedFor = undefined;
+    this.#marked = false;
+    this.#generation += 1;
   }
 
   async #appendOne(entry: ChannelEntry): Promise<void> {

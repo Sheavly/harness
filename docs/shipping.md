@@ -673,8 +673,9 @@ exists yet; [#402](https://github.com/Sheavly/harness/issues/402) adds them.
 
 Every stored format will carry a version and be migrated when a newer release starts. Until 1.0 a
 format may change, always with a migration that keeps the original until the new form is written.
-A migration keeps the original's file modes, never logs a value, and writes to a temporary file that
-is renamed into place. Data written by a newer release than the one running is refused and left
+A migration keeps the original's file modes, puts no stored content in a log, an announcement or an
+error message (an error carries channel names, which are node ids, and paths), and writes to a
+temporary file that is renamed into place. Data written by a newer release than the one running is refused and left
 untouched, so an older release never rewrites it.
 
 The agent channels of a conversation are one such format. A channel this release begins carries
@@ -682,10 +683,31 @@ The agent channels of a conversation are one such format. A channel this release
 loop events the items replace). A release that does not know a channel's `format` refuses to read it
 (a subscription serves it as `failed`): when a reopened conversation has a channel with no `closed`
 entry, the reopen's repair that closes it as lost does not close one of an unknown form, and the
-host says how many it left. Conversations stored before have channels with no `format`, in the
-earlier form: they are still served as they are, and are not migrated, so one conversation may
-hold both forms, the old channels in the earlier form and the new ones its reopened main agent
-begins in the item form.
+host says how many it left. Conversations stored before have agent channels with no `format`, in
+the earlier form: they are migrated to the item form when this release first reopens them, before
+the reopen's repair of lost channels (`ConversationStore.migrateChannels`; see the
+[storage design](../packages/storage/docs/design.md#channel-logs) and the
+[migration](../packages/runtime/docs/migration.md)). Every new log is written first; then the
+logs are replaced one channel at a time. It is not all or none: a failure after the first move
+leaves a mixed state, some channels in the earlier form and some in the new one, and both are read.
+The marker it leaves makes the next reopen finish the job from the originals. The originals are
+kept in `channels.before-items/` and are lost only if that folder or the marker is deleted by hand.
+Only a marker that is a regular file of a bounded size listing valid node ids is trusted. A storage
+failure, or any other error of the migration, does not stop the reopen: the host announces it once
+on the conversation's stream, with a fixed sentence, and serves the channels as they were.
+Replay and the stored-conversation listing do not migrate: they read both forms, so a
+conversation that was never reopened is served as it was stored.
+
+Known limits of the channel migration:
+
+- An open waits for the migration to finish; there is no timeout.
+- A channel that cannot be read (or one below it in the `spawnedAt` chain) stays in the earlier
+  form; the host says how many. A channel whose migration fails does too. Nothing records a failure,
+  so every open reads each of the conversation's agent channels fully again.
+- A failure is announced on the conversation's stream and is not written to the server's log.
+- A cut-off last line left by a stopped server is trimmed only by the repair that runs after the
+  migration, so a channel with one is migrated at the next open.
+- The originals double the disk use of the migrated channels, for as long as the conversation exists.
 
 ### Publishing
 

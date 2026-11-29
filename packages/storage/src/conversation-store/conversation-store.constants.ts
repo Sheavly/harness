@@ -54,6 +54,40 @@ export const CHANNELS_FOLDER = 'channels';
 /** A channel's log is `channels/<channel>.jsonl`: an entry a line, in the channel's own order. */
 export const CHANNEL_LOG_SUFFIX = '.jsonl';
 
+/**
+ * The folder in a conversation's folder, beside `channels`, that keeps the original logs of the
+ * channels a migration replaced: `channels.before-items/<channel>.jsonl`. It is not the channels'
+ * folder, so no channel limit counts it and `channels()` does not list it; it goes with the
+ * conversation.
+ */
+export const CHANNEL_ORIGINALS_FOLDER = 'channels.before-items';
+
+/**
+ * What a migration of the channels leaves in the conversation's folder while it runs, and removes
+ * last: which channels it replaces. A conversation found with it was cut short and is redone.
+ */
+export const CHANNEL_MIGRATION_FILE = 'channels.migrating.json';
+
+/**
+ * The most channels a marker may name: four times the default channel limit of a conversation
+ * (`DEFAULT_CHANNEL_LIMITS.conversationChannels`), so a marker of an app that raised its limit is
+ * still read. A longer list is not a marker the store wrote.
+ */
+export const MAX_MARKER_CHANNELS = 20_000;
+
+/**
+ * The most a marker file may be to be read: 1 MiB. A node id is at most 128 characters and a real
+ * one about 40, so a marker of 5,000 channels is about 250 KiB; a bigger file, or one that is not
+ * a regular file, is refused and left where it is, never read into memory or followed.
+ */
+export const MAX_MARKER_BYTES = 1024 * 1024;
+
+/**
+ * A new log is written to `channels/<channel>.replace` before it is renamed to its place. It does
+ * not end in `.jsonl`, so no limit counts it and `channels()` does not list it.
+ */
+export const CHANNEL_TEMP_SUFFIX = '.replace';
+
 /** What a channel that refused an entry for a limit leaves beside its log: `<channel>.full`. */
 export const CHANNEL_FULL_SUFFIX = '.full';
 

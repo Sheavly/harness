@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { now } from '@sheavly/core/clock/clock.helper';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
-import { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
 import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
 import type { UsageSnapshot, UsageView } from '@sheavly/protocol/usage/usage.types';
@@ -29,6 +27,7 @@ import {
   announceChannelFailures,
   beginConversation,
   closeLiveConversation,
+  repairStoredChannels,
 } from './lifecycle.helper.js';
 import { announceStorageFailure, refuseWhenStorageFailed, storageOf } from './storage.helper.js';
 
@@ -155,11 +154,11 @@ export class Conversations {
     const { stored, logged, messages, resume, resumedTree, resumedUsage } =
       await readStoredConversation({ store: this.#store, id });
 
-    // Before this process has a node of its own: every node channel still open in the store is the
-    // stopped server's, so each is closed as lost. Done once; a second reopen finds them closed.
-    // Best effort, since the stream is the record: a channel that cannot be closed is announced
-    // below, and does not stop the conversation reopening.
-    const repair = await NodeChannelWriter.closeLost({ store: this.#store, id, at: now() });
+    // Before this process has a node or a writer of its own: the stored agent channels are moved to
+    // the item form and every node channel still open is closed as lost, both once. Best effort,
+    // since the stream is the record: what could not be done is announced below, and does not stop
+    // the conversation reopening.
+    const repaired = await repairStoredChannels({ store: this.#store, id });
 
     // Parked by the queue: reopening never runs them. A broken file fails the reopen here, before
     // anything is live, rather than leave a conversation without its queue.
@@ -182,7 +181,7 @@ export class Conversations {
     this.#inputs.open({ id, live, restored });
     keeper?.begin({ ...stored, status: 'open' });
     keeper?.resumeWith({ logged, messages });
-    announceChannelFailures({ live, repairs: repair.failed, unsupported: repair.unsupported });
+    announceChannelFailures({ live, ...repaired });
 
     return id;
   }

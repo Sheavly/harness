@@ -321,10 +321,11 @@ event: an item holds what they said. A tool item that launched a node holds that
 (`task.nodeId`) and no result. An item too large for an entry (an entry is at most 64 KiB of JSON)
 keeps its header and leaves out its result and then its input, or a reasoning item its replay
 state, each saying how large it was (`omitted`). A conversation stored before, whose channels have
-no `format`, is still served in the earlier form: each loop event its session sends is an `event`
-entry (the event as the conversation's stream carries it, with its own `seq` and the `messageId`
-of the prompt it answers). A reopened conversation goes on in a new channel for its main agent,
-which is in the item form, so one conversation can hold both. A channel of a form this release does
+no `format`, has its agent channels moved to the item form when it is reopened (once; the original
+is kept apart); one that could not be read stays in the earlier form and is served as it is: each
+loop event its session sends is an `event` entry (the event as the conversation's stream carries
+it, with its own `seq` and the `messageId` of the prompt it answers). A reopened conversation goes
+on in a new channel for its main agent, in the item form. A channel of a form this release does
 not know is served as `failed`, and a reopen leaves it as it is. Either way the entries are in the
 order they happened and numbered with the node's own `updated` entries, so one subscription to
 the node's id is enough to show what it did. The main agent's channel also says

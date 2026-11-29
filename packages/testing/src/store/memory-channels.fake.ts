@@ -4,6 +4,7 @@ import type {
   ChannelFrom,
   ChannelLimits,
   ChannelLog,
+  ChannelMigrations,
   ChannelSummary,
 } from '@sheavly/core/store/store.types';
 import {
@@ -12,6 +13,7 @@ import {
   channelFromProblem,
 } from '@sheavly/core/store/store.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { MemoryChannelMigrations } from './memory-migrations.fake.js';
 
 /** What a limit that is not set allows: everything. */
 const UNLIMITED: ChannelLimits = {
@@ -34,6 +36,8 @@ function sizeOf(entry: ChannelEntry): number {
 export class MemoryChannels {
   readonly #logs = new Map<string, ChannelEntry[]>();
   readonly #bytes = new Map<string, number>();
+  /** The original logs a replacement kept: not channels, and not counted by a limit. */
+  readonly #originals = new Map<string, ChannelEntry[]>();
   /** The channels that refused an entry for a limit: they take no more. */
   readonly #full = new Set<string>();
   readonly #limits: ChannelLimits;
@@ -57,6 +61,19 @@ export class MemoryChannels {
     };
   }
 
+  /** The replacement of conversation `id`'s channel logs, which keeps the originals apart. */
+  migrationsOf(id: ConversationId): ChannelMigrations {
+    return new MemoryChannelMigrations({
+      id,
+      logs: this.#logs,
+      bytes: this.#bytes,
+      full: this.#full,
+      originals: this.#originals,
+      channelBytes: this.#limits.channelBytes,
+      assertWritable: this.#assertWritable,
+    });
+  }
+
   /** The channels conversation `id` has stored: each exists from its first stored entry. */
   namesOf(id: ConversationId): string[] {
     return [...this.#logs.keys()]
@@ -72,6 +89,10 @@ export class MemoryChannels {
       this.#logs.delete(key);
       this.#bytes.delete(key);
       this.#full.delete(key);
+    }
+
+    for (const key of [...this.#originals.keys()]) {
+      if (key.startsWith(`${id}/`)) this.#originals.delete(key);
     }
   }
 
