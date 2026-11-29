@@ -8,12 +8,15 @@ import { logLook } from './log-look.utils.js';
 import type { Expandable, Look, ReplySink, RunningTool, Section, Write } from './render.types.js';
 import { noticeLine } from './notice-line.utils.js';
 import {
+  commandLine,
   commandOf,
   firstLine,
   oneLine,
   seconds,
   shownTaskId,
   terminalConnection,
+  toolNameLine,
+  toolTitle,
 } from './render.utils.js';
 import { cardLine, sessionLine } from './sub-agent.utils.js';
 import { drawToolResult } from './tool-result.helper.js';
@@ -178,18 +181,15 @@ export class Renderer {
         this.#activity(this.look.modelConnection(terminalConnection(event.connection)));
         break;
 
-      case 'tool_call_started':
-        this.#running = [
-          ...this.#running,
-          { id: event.call.id, description: event.description, startedAt: now() },
-        ];
+      case 'tool_call_started': {
+        // The title enters the renderer here, escaped once: the running list and the step read it.
+        const description = toolTitle(event.description);
+
+        this.#running = [...this.#running, { id: event.call.id, description, startedAt: now() }];
         // Already running; its result is shown after the model's turn.
-        this.#startStep({
-          id: event.call.id,
-          description: plainTerminalText(event.description),
-          command: commandOf(event.call),
-        });
+        this.#startStep({ id: event.call.id, description, command: commandOf(event.call) });
         break;
+      }
 
       case 'tool_batch':
         this.#batchSize = event.calls.length;
@@ -267,7 +267,7 @@ export class Renderer {
     // of its own type, whose name the stub names too.
     this.#activity(
       this.look.tooLarge({
-        tool: call && eventType === 'tool_result' ? plainTerminalText(call.name) : undefined,
+        tool: call && eventType === 'tool_result' ? toolNameLine(call.name) : undefined,
         eventType: plainTerminalText(eventType),
       }),
     );
@@ -354,9 +354,7 @@ export class Renderer {
 
   /** A paired title already sits above its result, so only an unpaired batch repeats it. */
   #label(description: string): string {
-    return this.#batchSize > 1 && !this.look.pairSteps
-      ? `${plainTerminalText(description)} · `
-      : '';
+    return this.#batchSize > 1 && !this.look.pairSteps ? `${toolTitle(description)} · ` : '';
   }
 
   /**
@@ -399,7 +397,7 @@ export class Renderer {
         status: task.status,
         exit: task.exitCode === undefined ? '' : ` · exit ${task.exitCode ?? '?'}`,
         elapsed: seconds((task.endedAt ?? now()) - task.startedAt),
-        command: plainTerminalText(task.command),
+        command: commandLine(task.command),
         output: firstLine(task.error ?? task.output.split('\n').filter(Boolean).at(-1) ?? ''),
       }),
     );

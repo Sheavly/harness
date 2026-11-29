@@ -28,7 +28,7 @@ export type NoticeEvent = Extract<
 export type RunningTool = {
   /** The call's id, or the item's own when its item has none: a key to tell the tools apart. */
   id: CallId | ItemId;
-  /** The model's description of the call. */
+  /** The call's title as it is drawn (`toolTitle`): one line, already escaped; read it as it is. */
   description: string;
   /** When its start was seen, in epoch milliseconds. */
   startedAt: number;

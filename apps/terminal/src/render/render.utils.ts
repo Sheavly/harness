@@ -2,7 +2,8 @@ import type { FileRead } from '@sheavly/coding/read-file/read-file.types';
 import { COMMAND_TOOL_NAMES } from '@sheavly/coding/run-command/run-command.constants';
 import { stripVTControlCharacters } from 'node:util';
 import { z } from 'zod';
-import { FIRST_LINE_MAX } from './render.constants.js';
+import { COMMAND_LINE_MAX, FIRST_LINE_MAX, TOOL_NAME_LINE_MAX } from './render.constants.js';
+import { MAX_ITEM_DESCRIPTION_CHARS } from '@sheavly/protocol/item/item.constants';
 import type { ModelConnection } from '@sheavly/protocol/connection/connection.types';
 import type { ToolCall } from '@sheavly/protocol/message/message.types';
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
@@ -10,12 +11,37 @@ import type { TaskId } from '@sheavly/protocol/task/task.types';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { plainTerminalText } from './terminal-text.utils.js';
 
-/** Text squeezed onto one line, cut at `max` characters with an ellipsis. */
+/**
+ * Text squeezed onto one line, cut at `max` UTF-16 units with an ellipsis. A cut never leaves half
+ * of a surrogate pair (an emoji) at the end, so the line can be one unit shorter than `max`.
+ */
 export function oneLine(params: { text: string; max: number }): string {
   const { text, max } = params;
   const flat = text.replace(/\s+/g, ' ').trim();
 
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  if (flat.length <= max) return flat;
+
+  const cut = flat.slice(0, max);
+  const last = cut.charCodeAt(cut.length - 1);
+  const splitsPair = last >= 0xd800 && last <= 0xdbff;
+
+  return `${splitsPair ? cut.slice(0, -1) : cut}…`;
+}
+
+/**
+ * A string the model controls, drawn as one line: whatever line breaks it holds each become a
+ * space (so it cannot add lines of its own that look like the harness's output), it is cut at
+ * `max`, and then escaped as plain terminal text. The one way a model's single-line field is
+ * drawn: a title, a command, a tool or sub-agent name. Escaping comes last and an escape is longer
+ * than the character it stands for, so apply it once, where the string enters the renderer.
+ */
+export function modelLine(params: { text: string; max: number }): string {
+  return plainTerminalText(oneLine(params));
+}
+
+/** A tool call's title as it is drawn, cut at the cap the loop gives a description. */
+export function toolTitle(description: string): string {
+  return modelLine({ text: description, max: MAX_ITEM_DESCRIPTION_CHARS });
 }
 
 /**
@@ -69,12 +95,22 @@ export function shownTaskId(id: TaskId): TaskId {
   return taskIdSchema.parse(plainTerminalText(id));
 }
 
+/** A shell command as it is drawn after a `$`: one line (a heredoc is its lines joined by spaces). */
+export function commandLine(command: string): string {
+  return modelLine({ text: command, max: COMMAND_LINE_MAX });
+}
+
+/** A tool's name as it is drawn: one line, escaped. */
+export function toolNameLine(name: string): string {
+  return modelLine({ text: name, max: TOOL_NAME_LINE_MAX });
+}
+
 /** The shell command of a `run_command` or `start_service` call, to show next to it. */
 export function commandOf(call: ToolCall): string | undefined {
   const input = z.object({ command: z.string() }).safeParse(call.input);
   const runsCommand = COMMAND_TOOL_NAMES.some((tool) => tool === call.name);
 
-  return runsCommand && input.success ? plainTerminalText(input.data.command) : undefined;
+  return runsCommand && input.success ? commandLine(input.data.command) : undefined;
 }
 
 /** "read src/a.ts" for a whole file; "read src/a.ts lines 10–40 (of 900)" for part of one. */

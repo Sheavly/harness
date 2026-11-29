@@ -4,7 +4,7 @@ import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ChangeLog } from '../changes/change-log.service.js';
 import type { FailureLog } from '../failures/failure-log.service.js';
 import type { Look, ToolResultLines } from './render.types.js';
-import { commandOf, describeRead, firstLine, ownLine, seconds } from './render.utils.js';
+import { commandOf, describeRead, firstLine, ownLine, seconds, toolTitle } from './render.utils.js';
 import { plainTerminalText } from './terminal-text.utils.js';
 
 /**
@@ -45,7 +45,7 @@ export function drawToolResult(params: {
   if (message.isError) {
     // Keeps a failed step's message when it says more than its line, and shows it collapsed.
     const command = commandOf(event.call);
-    const title = command ? `${description}  $ ${command}` : description;
+    const title = command ? `${toolTitle(description)}  $ ${command}` : toolTitle(description);
     const failure = failures.keep({ title, content: message.content });
 
     return failure

@@ -5,7 +5,7 @@ import type { Item, ItemEvent, ItemId } from '@sheavly/protocol/item/item.types'
 import { callOf, toolResultEventOf } from './item-tool.utils.js';
 import { MAX_TRACKED_ITEMS } from './render.constants.js';
 import type { ItemSink, Look, ToolItem } from './render.types.js';
-import { commandOf, shownTaskId } from './render.utils.js';
+import { commandOf, shownTaskId, toolNameLine, toolTitle } from './render.utils.js';
 import { plainTerminalText } from './terminal-text.utils.js';
 import { drawToolResult } from './tool-result.helper.js';
 
@@ -133,7 +133,7 @@ export class ItemDrawing {
       // The item's own id: unique, where a provider's call id repeats across turns.
       id: event.itemId,
       // The model wrote it, and the status line prints it.
-      description: plainTerminalText(event.description),
+      description: toolTitle(event.description),
       startedAt: now(),
     });
   }
@@ -147,7 +147,7 @@ export class ItemDrawing {
     this.#sink.endTool(item.id);
     this.#sink.activity(
       this.#look.toolStarted({
-        description: plainTerminalText(item.description),
+        description: toolTitle(item.description),
         command: commandOf(callOf(item)),
       }),
     );
@@ -160,7 +160,7 @@ export class ItemDrawing {
       this.#drawResult(item);
     } else {
       this.#sink.activity(
-        this.#look.tooLarge({ tool: plainTerminalText(item.name), eventType: 'tool_result' }),
+        this.#look.tooLarge({ tool: toolNameLine(item.name), eventType: 'tool_result' }),
       );
     }
   }
