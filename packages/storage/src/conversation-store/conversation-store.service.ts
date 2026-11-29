@@ -3,6 +3,7 @@ import type { OutputStore } from '@sheavly/core/output/output.types';
 import type {
   ChannelLimits,
   ChannelLog,
+  ChannelMigrations,
   ConversationStore,
   DocumentStore,
   EntryStore,
@@ -119,6 +120,16 @@ export class FileConversationStore implements ConversationStore {
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }
+  }
+
+  /**
+   * The replacement of conversation `id`'s channel logs. The originals it keeps are in
+   * `channels.before-items/` of the conversation's folder, which is not the channels' folder, so
+   * no limit counts them and `channels` does not list them, and `delete` removes them with the
+   * folder.
+   */
+  migrateChannels(id: ConversationId): ChannelMigrations {
+    return this.#channelsOf(id).migrations();
   }
 
   #channelsOf(id: ConversationId): ConversationChannels {

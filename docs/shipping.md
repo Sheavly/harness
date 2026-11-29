@@ -685,7 +685,11 @@ entry, the reopen's repair that closes it as lost does not close one of an unkno
 host says how many it left. Conversations stored before have channels with no `format`, in the
 earlier form: they are still served as they are, and are not migrated, so one conversation may
 hold both forms, the old channels in the earlier form and the new ones its reopened main agent
-begins in the item form.
+begins in the item form. The store has the operation a migration of them will use
+(`ConversationStore.migrateChannels`: an all-or-nothing replacement of a conversation's logs, the
+originals kept in `channels.before-items/` until the conversation is deleted, and a marker that
+makes a cut-short run redoable; see the
+[storage design](../packages/storage/docs/design.md#channel-logs)), and nothing calls it yet.
 
 ### Publishing
 

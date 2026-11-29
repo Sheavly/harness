@@ -3,6 +3,7 @@ import type { OutputStore } from '@sheavly/core/output/output.types';
 import type {
   ChannelFrom,
   ChannelLog,
+  ChannelMigrations,
   ChannelSummary,
   ConversationStore,
   DocumentStore,
@@ -100,6 +101,23 @@ export class PlacedConversationStore implements ConversationStore {
     const home = await this.#homeOf(id);
 
     return home ? home.store.channels(id) : [];
+  }
+
+  /** The replacement of a conversation's channel logs, wherever it is kept; `failed` for one nobody kept. */
+  migrateChannels(id: ConversationId): ChannelMigrations {
+    const migrations = async () => (await this.#placed(id)).store.migrateChannels(id);
+
+    return {
+      unfinished: async () => (await migrations()).unfinished(),
+      pending: async () => (await migrations()).pending(),
+      originals: async () => (await migrations()).originals(),
+      readOriginal: (channel) => this.#readOriginal({ migrations, channel }),
+      replace: async (params) => (await migrations()).replace(params),
+    };
+  }
+
+  async *#readOriginal(params: { migrations: () => Promise<ChannelMigrations>; channel: string }) {
+    yield* (await params.migrations()).readOriginal(params.channel);
   }
 
   /** What a channel holds, wherever its conversation is kept; nothing for one nobody kept. */
