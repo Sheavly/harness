@@ -31,8 +31,10 @@ update; the original exception still ends iteration. Diagnostics never enter mod
    Their results are released after the turn ends (`tool_batch`, then one `tool_result` per call),
    each as its tool finishes, so a fast tool is not held behind a slow one called before it.
    Results that finished while the model still streamed go out first, in the order they finished.
-   A UI matches a result to its call by id; `tool_batch` lists the calls in the order the model
-   made them, and the history the model is sent next keeps that call order.
+   A reader of these events matches a result to its call by id; `tool_batch` lists the calls in the
+   order the model made them, and the history the model is sent next keeps that call order. A
+   reader of an agent's channel needs none of that: the tool item holds the call and its result
+   (see [items](#items)).
    A `tool_result` can carry `artifacts`, the tool's data for a UI (a file write's before and
    after, which lines a read covered); the model sees only the text, a UI renders these.
 4. `afterTurn` hooks run. Output truncation gets a bounded continuation; otherwise, if the model
@@ -167,7 +169,12 @@ at a time:
   consumer: the turn waits for the tools it started, a stopped or failed call's included, before
   it ends or rethrows. An item of a session the registry no longer knows is dropped, and costs the
   run nothing: the run fails at its next event, as before. Each listener is handed a frozen copy,
-  so none can change the run's own objects. Nothing in the repository stores or sends items yet.
+  so none can change the run's own objects. The host's channel writer hears them: it stores each
+  completed item on the agent's channel and sends the rest live (see the runtime's `sessions.md`),
+  so an agent channel holds items in place of the events they replace. The loop still publishes
+  those events (`text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result`,
+  `task_running`) for the combined stream, the hooks, the replay and the workbook, with the order
+  described above: results released after the turn, in the order the tools finished.
 
 ## Running tasks
 

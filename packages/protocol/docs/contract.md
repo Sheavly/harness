@@ -2,10 +2,14 @@
 
 What is in the contract, what stays out, and how it is kept honest.
 
-The stream, session and task shapes below are the wire as it is built today. The model that
-replaces them (nodes, channels and one subscribe endpoint) is decided and written in
-[the wire model](wire-model.md). Its schemas are in the contract and described in
-[The wire model's schemas](#the-wire-models-schemas); nothing serves them yet.
+The model of nodes, channels and one subscribe endpoint is written in
+[the wire model](wire-model.md), its schemas are described in
+[The wire model's schemas](#the-wire-models-schemas), and `QUERY /conversations/{id}/subscribe`
+serves it: the client's subscription helpers and the terminal's chat read channels. The combined
+stream (`StreamEntry`, the session and task updates, `QUERY /conversations/{id}/stream`) is still
+served, and the demo, the workbook and the replay still read it; the loop's events are what it
+carries, and an agent channel stores them or, for the ones the items replace, the items
+([the item lifecycle](#the-item-lifecycle)).
 
 ## What is in it
 
@@ -39,7 +43,8 @@ workspace package, and the layout check holds it to that.
 The schemas of [the wire model](wire-model.md) are in the contract beside the stream's.
 `SubscribeRequest`, `SubscribeFrame` and the channel entries (a node's and the tree's) are what
 `QUERY /conversations/{id}/subscribe` reads and answers, and `TreeSnapshot` is what
-`GET /conversations/{id}/tree` answers; no route reads the rest yet (a node command).
+`GET /conversations/{id}/tree` answers; `MessageNodeRequest` and `PromptSent` are the body and the
+answer of the node message and prompt routes.
 They are in `contract.schema.json` by name (`NodeInfo`, `Cursor`, `ChannelBoundary`,
 `ChannelEntry`, `ChannelLog`, `ItemId`, `Item`, `ItemEvent`, `TreeChannelEntry`, `TreeSnapshot`,
 `SubscribeRequest`,
@@ -74,16 +79,19 @@ and `approvals` rules and its caps by channel; and the reserved extension names.
   (opened first, closed once and last, one cursor kind, no gap in a sequence, no step back in
   bytes). The log is not bounded: it has no length cap, its entries keep any extra field, and only
   a type name is capped, so whoever feeds it bounds the input. `ChannelEntry` is every entry a
-  node's channel holds today: `opened`, `closed` and an agent's `updated` (the node as it is now,
-  numbered after `opened`, never a command's), and the `item` entry, one completed item (see
-  [the wire model](wire-model.md#agent-channels): an agent channel the harness begins holds it in
-  place of the events the items replace, and says so with `format` on its `opened` entry). An item
+  node's channel holds: `opened`, `closed` and an agent's `updated` (the node as it is now,
+  numbered after `opened`, never a command's), `run_started`, the loop's `event` (or
+  `event_omitted` for one too large to store), a command's or service's `output` (made by the
+  subscription, not stored), and the `item` entry, one completed item (see
+  [the item lifecycle](#the-item-lifecycle) and
+  [the wire model](wire-model.md#agent-channels): an agent channel the harness writes holds it in
+  place of the events the items replace, and says so with `format` on its `opened` entry; a
+  channel without `format` is the earlier form, which older releases wrote). An item
   too large for an entry is stored with what is large left out and marked omitted; a launched
   task, which has nothing to leave out, is stored with its `info.output`, `command`, `error`,
   `description` and `reason` (and its output log's) cut to previews, so the item is never refused
   for its size. A value JSON cannot hold in a result or an input is left out like a large one. Only
-  an item the schema refuses is not stored. What an entry of another type holds is the schema of
-  the issue that serves it.
+  an item the schema refuses is not stored.
 - **The tree channel** (`tree/`): its entries are numbered. `node_opened`, `node_updated` and
   `node_closed` carry a node; `approval_requested`, `approval_resolved` and `approval_cancelled`
   carry the node that asked; the queue's changes, a storage failure and an extension's event are
@@ -124,8 +132,7 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   `ChannelEndFrame` (event `end`: that channel ended, as `completed`, `cut_off` or `failed`, with the
   last cursor delivered), or a snapshot (`TreeSnapshot` or `UsageSnapshot`, event `snapshot`: the
   view as it stands, sent first for `from: snapshot`), or `LiveFrame` (event `live`: what an item
-  says as it happens, with no cursor; the host sends it only for a channel whose writer is given
-  an item source, which the host gives its writer, so for every agent channel it begins). A frame
+  says as it happens, with no cursor; the host sends it for an agent channel it writes). A frame
   has no `id`. `applyTreeEntry`
   (`tree/`) and `applyUsageEntry` (`usage/`) are the rules from entries to a view: a snapshot
   followed by the entries after its cursor gives the view of every entry from the start, so a
@@ -135,9 +142,6 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   and, for a prompt that started, the id of its user message; it is the answer of
   `POST …/prompts`. A command to a node that ended is `node_ended`. Cancelling a node has no body
   and no answer.
-
-An agent's other entries and a command's output entries are not here: the issues that serve them
-define them.
 
 ## Version
 
@@ -165,7 +169,7 @@ most 2^53-1 (a larger one would lose precision when compared), and the generated
 - **The server reports it.** `GET /health` answers `{ status: 'ok', serverVersion,
 protocolVersion }` and `QUERY /handshake` answers `{ protocolVersion, proof }`, both without a
   token (see "The handshake proof" below). `serverVersion` is the backend's own package version,
-  a different number from the protocol's. No client code compares the versions yet.
+  a different number from the protocol's. The client's `verifyServer` compares them.
 
 The harness reads only data written under the current contract: a field is optional only when
 absence means something (the first checkpoint's `incorporated`, an ungrouped task's `reason`, a
@@ -180,12 +184,15 @@ read it and a stored conversation's stream does not parse under it. It lands ove
 requests (#422 to #437), so it is marked here once, not in each. The schemas came with #422,
 which took the version bump: `0.0.0` to `0.1.0`, a minor bump because the protocol is below
 1.0.0. A server and a client from before it are not compatible (the minor differs), so each
-refuses the other until the older side is updated and restarted. Nothing the harness runs reads
-the new schemas yet and the old shapes stay until the cleanup (#436): the bump marks the break
-the model makes, which the issues that follow complete. The protocol is not frozen until the
-model is built (decision 9 of #438), and nothing is published. There is no compatibility reader,
-as above: a one-time migration of a stored conversation, when it is first opened (#437), is not
-one. This repository has no `.changeset` yet; when it has, the change is written in its
+refuses the other until the older side is updated and restarted. The old shapes (the combined
+stream and its route) are still served beside the new ones until the cleanup (#436): the bump marks
+the break the model makes, which the issues that follow complete. The item model on agent channels
+([the item lifecycle](#the-item-lifecycle)) is part of this break and has no second bump: its
+change to what a channel stores is a stored-data change, which a migration moves when a
+conversation is first opened. The protocol is not frozen until the model is built (decision 9 of
+#438), and nothing is published. There is no compatibility reader, as above: a one-time migration
+of a stored conversation, when it is first opened (#437 for the layout, and the one that moves a
+channel of the earlier form to the item form), is not one. This repository has no `.changeset` yet; when it has, the change is written in its
 changeset. Every workspace that depends on the protocol names the new version (`^0.1.0`), since a
 caret range on `0.0.x` matches only that one version.
 
@@ -237,27 +244,127 @@ the layout of this file and changes on its own, apart from the protocol version.
 (`{ status: 'newer', formatVersion }`) from a broken file (`unreadable`) before validating in full.
 Validation errors name fields, never values, so the token does not reach a log through them.
 
-The backend writes the file when it is always on; no client reads it yet. This module only defines it.
+The backend writes the file when it is always on, and the `sheavly` command reads it to find a
+running server. This module only defines it.
 
-## Tool results arrive as tools finish
+## The item lifecycle
 
-`tool_call_started` comes when the model asks for a call, so a UI can show every call of a turn
-at once. `tool_batch` then lists the turn's calls in the order the model made them. Each call's
-`tool_result` (or `task_running`) is released only after the turn ended, in the order the tools
-finished: a result that finished while the model still streamed is released first, in the order
-those finished, and the rest follow as they finish. It is **not** call order, so always match a
-result to its call by `call.id`, and fill in a call's row when its result comes. A UI that cannot
-update lines it already wrote (a terminal) can hold a call's title until its result. The history
-(`done.messages`, `GET /messages`) keeps the results in call order, which is what the model is
-sent next. `event-order.test.ts` and `parallel.test.ts` in the loop pin both orders.
+An agent's reply is told as **items**, each with an id and a lifecycle, and a UI draws a reply from
+them: it never has to match a result to a call, or put events back in an order.
+
+**Three kinds.** A `message` item is a run of the model's text, a `reasoning` item is the model's
+reasoning (with the opaque state that has to be sent back to the model), and a `tool_call` item is
+a call and what became of it, **with its result inside it** (or, for a call that launched a node,
+the task and the node's id, `task.nodeId`, in place of a result). An item says how it ended
+(`reason`): `completed`, `interrupted` (the run was stopped by the user, or the connection was
+lost, while it was in progress) or `failed` (the run was stopped by a failure, or the model said
+the context window was exceeded). A message cut by a stop keeps the text it had. A tool that was
+stopped before it settled completes with the placeholder result the history holds for every call,
+`isError` set, and the `reason` says which stop it was.
+
+**Started, delta, completed.** `ItemEvent` is what an item says as it happens: `item_started` (the
+item's id and kind, and for a tool call its header: `callId`, `name`, `description` and `turn`,
+never its `input`), `item_delta` (a message's text added, with `offset`, the UTF-16 code units of
+the item's text before it) and `item_completed` (the whole item). A reasoning item is born whole:
+it starts and completes at once. `ItemEvent` is a union of its own, not a member of `AgentEvent`:
+no loop event, hook or entry of the combined stream is an item.
+
+**The loop makes the items, from the order of the chunks it sees.** No adapter marks where an item
+starts or ends. A message starts with the first text of a model call and completes when a
+reasoning or tool call chunk follows it, at the cap (below), or when the model call is over; a
+reasoning item is its chunk; a tool call starts when its chunk arrives and completes when its tool
+settles. `reasoning_activity` and `model_connection` are not content: they end nothing and start no
+item, so text on either side of one is one message. The ids are minted by the loop, a lowercase
+UUID (`ItemId`) made when the item starts and unique in the conversation, never the provider's: a
+provider's call id repeats (it is seen in every turn) and has no bound. A tool item carries the
+provider's call id as `callId`, a hint that joins it to the history, at most 200 characters and
+left out when empty or longer, never cut.
+
+**A tool item starts before its call enters the history and completes when its tool settles**, not
+when the loop releases the result, so a UI sees a fast tool's result while the model still streams.
+The loop completes every item of a run before the run's `done`, one stopped by the end of the run
+included, so the loop tells no item after its run's `done`. A channel whose write failed ends
+without its last items, so a client still ignores an item frame for an item it has drawn as
+complete. Items are told beside the loop's
+events, never in the combined stream (no `seq`, not in the replay), and each is told at the moment
+it happens, in the order the loop made them.
+
+**What the live frame and the snapshot say.** The host sends an agent channel's items as `live`
+frames (`LiveFrame`: `item_started` and `item_delta`), which have no cursor and no frame id, so a
+client's progress for the channel neither moves nor drops one and a resume by cursor never replays
+one. A message's deltas are coalesced in a 50 ms window, so a client sees about twenty frames a
+second, not one for each token. A completed item is not a live frame: it is the stored entry.
+Every subscription start of an agent channel, a resume by cursor included, is told **the items in
+progress** after the stored history: each one's `item_started` and, for a message with text, one
+`item_delta` at offset 0 carrying the text so far. At most one message is open for an agent and at
+most 64 tool items are tracked; one past that is told only when it completes.
+
+**What an agent channel stores.** One `item` entry for each completed item, under the channel's own
+cursor and with the `messageId` of the prompt it answers, in the order the items completed (a
+message before the `usage` of its call, a tool before the `turn_end` of its turn when it settles
+first). It stores no `text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result` or
+`task_running` event: an item holds what they said. Every other loop event stays an `event` entry
+(`usage`, `turn_end`, `done`, `run_state`, `reasoning_activity`, `model_connection`, the notices,
+`context_added`, `message_received`, `task_completed`, `run_failed` and the rest), as do `run_started`
+and the node's `updated` and `closed`. **What is only live** is a message's text as it streams and a
+tool's start: a crash loses the reply that was open, and a tool still running when the server
+stops leaves no entry. A channel without `format` on its `opened` entry is the earlier form, which
+older releases wrote and which stores those events; a stored one is moved to the item form when its
+conversation is reopened, and when it cannot be read it is served as it is, so a reader of
+channels takes both.
+
+**The bounds.** A message item holds at most 8,192 UTF-16 code units, never cut inside a surrogate
+pair: a longer reply is a run of items, each completed at the cap and the next started with the
+text that follows. An item that does not fit an entry (64 KiB of JSON) keeps its header and drops
+what is large, each marked omitted with its size: a tool item its result and then its input, a
+reasoning item its replay state. The header's own fields are cut in the stored form (the name and
+the call id to 200 characters, the description to 300). A launched task has no result to drop, so
+its `info.output` (the last 2,048 characters) and its `command`, `error`, `description` and
+`reason` (the first 1,024 characters each) are cut to previews until the entry fits; the complete
+output is the task's output log. A value JSON cannot hold in a result or an input is left out like
+a large one. Only an item the schema refuses is not stored, and ends its channel.
+
+**How a UI draws a reply.**
+
+- Key an item by its `id`, never by a call id. A started item opens a row; its deltas grow it; the
+  completed item, stored or told, is the whole of it. A UI that can update a row sets it from the
+  item; one that cannot (a terminal) only adds what it has not written, since text only grows.
+- Apply a delta by its `offset`, by what you have written of that item: drop it when it is wholly
+  written already, take the part past what you have when it starts inside it, and write it whole
+  when it starts at the end. A snapshot's delta (offset 0, all the text so far) and a repeated one
+  are then harmless. A delta whose `offset` is past what you have is a gap: write nothing for it, and
+  the completed item, which holds the whole text, fills it in. A frame told after its item
+  completed, or an item completed twice, is not drawn again.
+- A tool call is one row with its result: draw it when it completes, or from its start if you show
+  progress. The order of completion is the order the tools settled, which is not the order they
+  started, and a reasoning item may come last in a reply. A line such as "N tools in parallel"
+  counts the tool items started with the same `turn` and is a live decoration: a stored log has
+  the items in settle order and cannot draw it.
+- Every free-text field of an item is text of a model, a provider or a tool, so untrusted: a
+  message, reasoning text, a tool's `name`, `description` and `input`, a result, and a launched
+  task's `command`, `output` and `error`. Escape control characters and escape sequences before
+  any of it reaches a screen, so that a terminal sequence in it (a title, a clipboard write, a
+  hyperlink) is shown as text and never run.
+
+**The events the items replace are still sent.** The loop still publishes `text_delta`,
+`reasoning`, `tool_call_started`, `tool_batch`, `tool_result` and `task_running` to the combined
+stream, the hooks, the replay and the workbook, and a UI that reads them (the stream's readers)
+works as it did: `tool_call_started` comes when the model asks for a call, `tool_batch` lists the
+turn's calls in the order the model made them, and each call's `tool_result` (or `task_running`) is
+released only after the turn ended, in the order the tools finished, which is **not** call order, so
+such a reader matches a result to its call by `call.id`. The history (`done.messages`,
+`GET /messages`) keeps the results in call order, which is what the model is sent next.
+`event-order.test.ts` and `parallel.test.ts` in the loop pin both orders. An agent channel does
+not hold them: an item holds what they said.
 
 A `task_running` event carries `nodeId`, the node the call launched (a command, a service or the
-agent node of a sub-agent), next to the task's `TaskInfo`. The child does not exist when
-`tool_call_started` is sent, so a front end joins the parent's card to the child's channel with it.
-Every event the loop sends has it; it is optional in the schema only so that a conversation stored
-before it existed still reads. A reader treats the id as a hint for linking a card to a channel, and
-checks it against the node tree before acting on it. A sub-agent's `TaskInfo` also carries
-`agentSessionId`, the session it runs, which is checked the same way.
+agent node of a sub-agent), next to the task's `TaskInfo`; the tool item holds the same as
+`task.nodeId`. The child does not exist when the call starts, so a front end joins the parent's card
+to the child's channel with it. Every event the loop sends has it; it is optional in the schema only
+so that a conversation stored before it existed still reads. A reader treats the id as a hint for
+linking a card to a channel, and checks it against the node tree before acting on it. A
+sub-agent's `TaskInfo` also carries `agentSessionId`, the session it runs, which is checked the
+same way.
 
 ## Reasoning activity
 

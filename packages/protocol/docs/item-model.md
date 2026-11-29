@@ -1,13 +1,19 @@
-# The item model for agent channels
+# The item model for agent channels: the design and what was built
 
 The design behind the principle in [the wire model](wire-model.md#agent-channels): an agent's
 channel carries **items** with an id and a lifecycle, the durable log holds the completed ones, and
-deltas are live only. The first phase of the wire model (#511) wrapped today's loop events in the
-channel envelope; this note settles the second (#434), before any code, because it touches the
-loop, the providers, the channel's storage and every reader of it. It ends in a stack of changes,
-each of which builds and passes on its own.
+deltas are live only. The first phase of the wire model (#511) wrapped the loop's events in the
+channel envelope; this note settled the second (#434), written before the code, because it touches
+the loop, the providers, the channel's storage and every reader of it. It ended in a stack of
+changes, each of which built and passed on its own. The note is kept as the design and the record
+of what was built: where the build differs from the plan, the text says what was built, and each
+layer has a status line. The reader's description of the lifecycle is in
+[the contract](contract.md#the-item-lifecycle).
 
-## What is there today
+## What there was before the layers
+
+This section and the baseline below describe the code as it was when the note was written, which
+is what the design answers to.
 
 - **The loop emits 24 event types.** A turn is one model call and its tool results. Text, reasoning
   and tool calls stream live; `turn_end` ends the model's part; `tool_batch` lists the turn's calls;
@@ -135,7 +141,7 @@ provider's id, as a hint that joins it to the history (which matches tool messag
 one assistant message): at most `MAX_OMITTED_CALL_CHARS` characters, and left out when longer or
 empty, never cut. The ids do not reach the model.
 
-**A message is at most 8,192 characters**, the size a stored text window is today, counted in
+**A message is at most 8,192 characters**, the size a stored text window was before the layers, counted in
 UTF-16 code units and never cut inside a surrogate pair. A longer reply is a run of message items,
 each completed at the cap and the next started with the text that follows, so no reply can exceed
 what an entry stores and none is lost to the size limit.
@@ -190,8 +196,8 @@ messageId? }`, under the channel's own cursor. The `opened` entry of a channel i
   code units of the item's text before it, cut at a code point). It has **no cursor and no frame
   id**: it is outside the cursor rules, so the client's progress for the channel, which drops any
   frame at or before its last cursor, neither moves nor drops it, its last-cursor reading skips it,
-  and a resume by cursor never replays one. The writer sends deltas coalesced in the 50 ms window the
-  stored text uses, and flushes the window before it completes the item, so a client sees about
+  and a resume by cursor never replays one. The writer sends deltas coalesced in a 50 ms window (the
+  one the stored text used before the layers), and flushes the window before it completes the item, so a client sees about
   twenty frames a second, not one for each token.
 - **A late subscriber, or a resume.** After the stored entries and before the live frames, **every
   subscription start of an agent channel, a resume by cursor included**, is told the items in
@@ -213,7 +219,7 @@ messageId? }`, under the channel's own cursor. The `opened` entry of a channel i
   and each field of a header is cut to a bound. A frame holds free text of a provider and a tool,
   which a client prints as untrusted terminal text, like every free text of the wire.
 - **What a crash loses.** An item is durable when it completes, so a crash mid-reply loses the open
-  reply (today, at most the last 50 ms) and a tool still open leaves no trace (today
+  reply (before the layers, at most the last 50 ms) and a tool still open leaves no trace (before them
   `tool_call_started` is stored). The history keeps the turn: this follows the principle that the
   durable log holds completed items.
 
@@ -251,18 +257,28 @@ streams one channel at a time and is pure over the entries in order. Each old en
 - `reasoning`: a reasoning item;
 - `tool_result` or `task_running`: one tool call item **at the result's place** (a stored log has
   the items in the order they settled), built from the entry, which carries the call and its
-  description; the `tool_call_started` entry it pairs with (the nearest before it with the same call
-  id, the first unpaired one when a turn repeats an id, since ids repeat across turns) gives the
-  item nothing but its `turn`, and is dropped. The `turn` is the `turn_end` that precedes the
-  result, and the transform counts turns for an orphan. A start still unpaired when the next
-  turn's first start, a `turn_end`, `run_started`, `done` or `closed` comes (a crash) becomes an
-  `interrupted` item built from itself, so the starts waiting are those of one turn, each at most
-  an entry;
+  description; the `tool_call_started` entry it pairs with (the first start still waiting with the same call
+  id, since ids repeat across turns) gives the item nothing but its `turn`, and is dropped. A
+  call waits for its result across its turn's `turn_end`, because the loop releases results after
+  it: `turn_end` does not end the wait. The `turn` is that of the start it pairs with, or, when
+  none waits, the count of `turn_end` entries of the run so far, which starts again at
+  `run_started`, `done` and `closed`. A start still waiting when a later turn's first start,
+  `run_started`, `done`, `closed` or the end of the log comes (a crash) becomes an `interrupted`
+  item built from itself, so the starts waiting are those of one turn, each at most an entry;
 - `event_omitted`: told by its `eventType`. A result or task stub that names its call becomes an
   omitted tool item with the header the stub holds (id and name, no description); a start stub whose
   result is real needs nothing, and one with no result is an `interrupted` item with that header;
-  a stub that names no call (an id over the bound), a stub of a `text_delta` and one of a
-  `reasoning` cannot be placed and are dropped, and the migration counts them;
+  a start stub that names no call (an id over the bound), a stub of a `text_delta` and one of a
+  `reasoning` cannot be placed and are dropped, and the migration counts them. A result or task
+  stub that names no call is ambiguous, since the loop releases results as the tools finish and
+  not in call order: with exactly one start waiting it settles that start (an omitted tool item
+  built from the start's header, the stub's size as the size of what was left out); with none it is
+  dropped and counted; with several waiting it is held (its size only, at most a bound's worth)
+  and, when the waiting starts are flushed (a later turn's first start, `run_started`, `done`,
+  `closed` or the end of the log), matched to the starts still unsettled in the order they began,
+  and the rest of the starts are `interrupted`; a result that carries its call id still settles
+  its own start first. The call shown with the large result may then be the wrong one of the
+  unfinished, never with a wrong status;
 - `tool_batch`: dropped, since a stored reader draws no parallel line;
 - everything else (the lifecycle entries, `run_started`, `usage`, `turn_end` and the rest) passes
   through, so the new log is in the item form throughout, never both.
@@ -278,19 +294,24 @@ it, and does not make its channel unreadable. The map holds only the cursors the
 the children's `opened` entries first, and the transform keeps only the calls of one turn waiting
 for a result, so its memory does not grow with the log. The migration writes every new log to a
 temporary file whose name is not `*.jsonl` (the quota counts those), makes its marker exclusively,
-syncs the files and the folder, keeps the originals under a folder of the conversation that the
-channel quota does not count (until the conversation is deleted), renames the new logs into place,
-and removes the marker last; a conversation found with the marker is redone from the originals. It
-runs before the lost-channel repair of a reopen, in the one process that serves a conversation, and
-storage gains the operations it needs (replace a channel's log, forget its index and its full
+syncs the files and the folder, keeps the originals in `channels.before-items/` of the conversation
+(the channel quota does not count it, and it goes with the conversation), renames the new logs into
+place, and removes the marker last. A conversation found with the marker is redone from the
+originals: the redo set is the channels the marker names, no others, and the marker is trusted only
+as a regular file of at most 1 MiB that lists at most 20,000 distinct node ids. The migration runs
+before the lost-channel repair of a reopen, in the one process that serves a conversation, and
+storage gained the operations it needs (replace a channel's log, forget its index and its full
 marker, read the originals back, and the same on the memory store and the store contract's fake),
-since a channel log is append-only today. **A channel the transform cannot read is left in the
-earlier form and counted in the migration's result, which the host announces as it announces a
-channel the lost-channel repair could not close**; it does not stop the conversation from opening,
-its children keep their `spawnedAt`, and the readers of layer 4 take that channel as it is. That
-is why those readers stay: a deliberate exception to the contract's reading only of current data,
-for a channel that could not be migrated. #437, which builds channels for conversations stored
-before channels existed, writes items directly once this change has landed.
+since a channel log is append-only. **A channel the transform cannot read is left in the earlier
+form, and so is every channel below it in the `spawnedAt` chain** (a child migrated apart would
+keep a link that names another entry once its parent is migrated later), **and each is counted in
+the migration's result, which the host announces once**, as it announces a channel the lost-channel
+repair could not close. Any error of the migration, a store failure or not, is caught by the host
+and announced once: the conversation still opens, with its channels as they were, in the earlier
+form, and the next open tries again. The readers of layer 4 take a channel left in the earlier form
+as it is. That is why those readers stay: a deliberate exception to the contract's reading only of
+current data, for a channel that could not be migrated. The migration of conversations stored
+before channels existed (#437) is a separate change; it is to build its channels in the item form.
 
 ### The wire break
 
@@ -304,13 +325,17 @@ Each layer is a pull request on `main` that builds and passes without the ones a
 that changes what is written comes after the layers that read it, so nothing in between breaks a
 consumer.
 
-1. **This note and the baseline.** Docs only. The "after" is the same recipe.
-2. **The item schemas and the `live` frame** (`protocol`, `client`, `backend`). The `item` entry,
+Each layer carries a status line.
+
+1. **This note and the baseline.** Docs only. The "after" is the same recipe. _Status: built
+   (#533)._
+2. **The item schemas and the `live` frame** (`protocol`, `client`, `backend`). _Status: built
+   (#534)._ The `item` entry,
    the `ItemEvent` union, the omitted form, `format` on the `opened` entry and the `live` frame in
    the contract, regenerated, additive; the backend's frame encoding, and the client's progress and
    its last-cursor reading, pass `live` frames through without moving or dropping them. Nothing
    writes them yet.
-3. **The loop emits items** (`loop`, `runtime`). The item boundaries derived from the order of the
+3. **The loop emits items** (`loop`, `runtime`). _Status: built (#535)._ The item boundaries derived from the order of the
    adapter's chunks, the registry's item feed (published synchronously, frozen copies, with the
    message context an event gets, no queue), the item-making sites, the tool item completing at
    settle (inside the tool's own finish, and awaited on the path that stops the tools and
@@ -320,13 +345,14 @@ consumer.
    items, and the derivation against the chunk order each provider's mapping really sends
    (Responses, Messages with thinking and a tool call, chat completions, a call the context window
    did not fit, and a stop or a failure that cuts a reply).
-4. **Readers take items** (`client`, `terminal`). `followNode`, `watchTranscript`, the Renderer and
+4. **Readers take items** (`client`, `terminal`). _Status: built (#536)._ `followNode`, `watchTranscript`, the Renderer and
    the chat read the `item` entry and `live` frames as well as today's `event` entries, a channel
    being in one form or the other, never both (a reply in progress, a tool's card as its item, the
    live parallel line grouped by `turn`, and the card placer finding a call through the item's
    `callId`, with the run's end releasing a card whose item has none). Nothing writes items yet, so
    this changes nothing a user sees; the tests feed both forms.
-5. **Live frames and the snapshot** (`runtime`, `host`). The writer takes an optional item source
+5. **Live frames and the snapshot** (`runtime`, `host`). _Status: built (#537)._ The writer took an
+   optional item source
    (`items` on `attach`: the registry's `subscribeItems` and `nodeIdOf`) and, with one, sends what
    is not stored through a new kind of channel event (`live`) to the subscription: a message's start
    and its deltas coalesced in the 50 ms window, a tool call's start; reasoning is not sent, and a
@@ -340,7 +366,8 @@ consumer.
    live frames while still storing text events would have the chat draw every reply twice), so
    nothing a user sees changes, and the tests open one. It is two commits: the writer's path, then
    the subscription's snapshot and join.
-6. **Channels store items** (`runtime`, `storage`, the backend's tests). A new channel is in the
+6. **Channels store items** (`runtime`, `storage`, the backend's tests). _Status: built (#538, with
+   a follow-up in #542)._ A new channel is in the
    item form: the writer stores the `item` entry with `format` on the `opened` entry (the writer
    never resumes a channel: a reopened conversation's main agent is a new node and begins a new
    channel, so a channel's form is the writer's when it begins it and nothing reads a form back),
@@ -349,23 +376,31 @@ consumer.
    channel of another form as it is). Stored logs of the
    earlier form are still served, since readers take both. Live frames already work (layer 5), so
    the chat does not lose its streamed text. This is the change a stored conversation sees, and it
-   brings the "after" measurement. The writer's item-form option is turned on here. An older
+   brings the "after" measurement. The writer's item-form option was turned on here (layer 8 removed the option: the writer now always stores items). An older
    release does not refuse the new form: its loose stored-entry schema accepts the `item` entry and
    its subscription then serves the channel as `failed`, so the refusal of a newer `format` binds
    only from here on.
 7. **The migration** (`storage`, `host`, and the store interface in `core` with its memory fake and
-   contract). The unit migration at first open, the replace operation, the originals and the
+   contract). _Status: built (#539, with a follow-up in #544)._ The unit migration at first open, the replace operation, the originals and the
    report of a channel it left. Every readable log is then in the item form.
-8. **Docs, and the dead code** (`protocol`, `loop`, `runtime`). The "Tool results arrive as tools
-   finish" section of [the contract](contract.md) is replaced by the item lifecycle, the mapping and
-   consumer docs say what is true, and what only the old channel path used goes. The loop's old
-   events stay for the stream and the hooks.
+8. **Docs, and the dead code** (`protocol`, `loop`, `runtime`). _Status: built (this change)._ The
+   "Tool results arrive as tools finish" section of [the contract](contract.md) is replaced by the
+   item lifecycle, the mapping and consumer docs say what is true, and what only the old channel
+   path used goes: the writer's earlier form (its item-form option, the text window and its
+   constants, the merged-text entry builder and the stub that named a call) and the tests that
+   built logs with it, which now use a test-only writer of the earlier form. The item source of
+   `attach` is required. The loop's old events stay for the stream, the hooks, the replay and the
+   workbook, and the writer still hears them and skips the ones the items replace.
 
-## Left open
+## Decided
 
-- Whether reasoning's opaque replay state is stored in the item or beside it. It is large for some
-  models, and the Messages mapping's holds the whole reply's content, so storing it in the item
-  copies the reply; layer 3, which makes the item, decides with the chunks in front of it.
-- The name and place of the migrated logs' originals; layer 7 decides within the rule above.
-- Retiring the loop's old events for the hooks and the extensions: a separate decision, once the
-  stream is gone.
+What the note left open, and what was decided:
+
+- **Reasoning's opaque replay state is stored in the item.** A reasoning item holds it (`item`)
+  and, when it does not fit an entry, drops it and says its size (`omitted`): the schema allows
+  the state or its size, never both.
+- **The migrated logs' originals are kept in `channels.before-items/`** of the conversation, beside
+  `channels/`: the channel quota does not count them, `channels()` does not list them, and they go
+  when the conversation is deleted.
+- **Retiring the loop's old events** for the hooks and the extensions is still a separate decision,
+  for when the combined stream is gone. Until then they are published as they were.

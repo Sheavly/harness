@@ -7,6 +7,13 @@ modules (not by memory), and what changes in each. The model is
 [the mapping](wire-model-mapping.md). The issues are the ones #438 split the work into, and each
 updates its own docs.
 
+**Status.** The table is the plan the work followed; its "What changes" column says what each issue
+did. Built: the node registry, per-channel storage, the subscribe route with the tree, usage and
+command-output channels, commands by node, the client's subscriptions, the terminal's chat and
+status line on channels, and the item model on agent channels. Not done: the removal of the old
+stream, session and task types and the stream route (#436), which the demo, the workbook and the
+replay still read, so the stream's consumers listed here still read it.
+
 The issue that started this design listed loop, runtime, host, storage, backend routes, client,
 terminal, replay and the workbook. The search found more that depend on the shapes: `core`,
 `tools`, `workspace`, `extension`, `extensions/coding`, `testing`, and `eslint-config`. They are

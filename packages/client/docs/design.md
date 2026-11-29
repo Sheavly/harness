@@ -220,7 +220,7 @@ const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // P
   grown) is not an entry and is never yielded: `onLive`, when given, is told of each one of the
   node's channel, in order with the entries, as the generator is read; without it they are skipped.
   A live frame has no cursor, so a reconnect can tell one again, and the reader settles it by the
-  offsets the frame carries. No backend sends live frames yet.
+  offsets the frame carries. The backend sends them for an agent's channel.
 - `watchTreeApprovals({ client, id, onApproval, onGone?, signal })` (`approvals/`) follows the tree
   as one that answers approvals, so a tool that asks waits for the user instead of being refused, and
   tells of each approval once with the node that asked (`TreeApproval`), and when it no longer waits.
