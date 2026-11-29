@@ -4,7 +4,7 @@ import { itemIdSchema, itemSchema } from '@sheavly/protocol/item/item.validator'
 import type { ToolCall, ToolMessage } from '@sheavly/protocol/message/message.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { STOPPED_BY_FAILURE } from '../../stream-agent/stream-agent.constants.js';
-import { completedTool, cutAtCodePoint, messageReason, splitForRoom } from '../items.utils.js';
+import { completedTool, messageReason, splitForRoom } from '../items.utils.js';
 
 const ID = itemIdSchema.parse('2f1c8a52-6a53-4a3b-9d62-0f4e1c1d9b11');
 const call: ToolCall = {
@@ -62,14 +62,13 @@ describe('how a message ended', () => {
   });
 });
 
-describe('cutting text at a code point', () => {
-  it('leaves text that fits alone and cuts one that does not at the bound', () => {
-    expect(cutAtCodePoint({ text: 'abc', max: 3 })).toBe('abc');
-    expect(cutAtCodePoint({ text: 'abcd', max: 3 })).toBe('abc');
+describe('splitting text for the room a message has left', () => {
+  it('leaves text that fits whole, and splits one that does not at the room', () => {
+    expect(splitForRoom({ text: 'abc', room: 3 })).toEqual({ head: 'abc', rest: '' });
+    expect(splitForRoom({ text: 'abcd', room: 3 })).toEqual({ head: 'abc', rest: 'd' });
   });
 
   it('moves the cut one unit earlier when it would split a pair', () => {
-    expect(cutAtCodePoint({ text: 'a\u{1F600}', max: 2 })).toBe('a');
     expect(splitForRoom({ text: 'a\u{1F600}b', room: 2 })).toEqual({
       head: 'a',
       rest: '\u{1F600}b',
