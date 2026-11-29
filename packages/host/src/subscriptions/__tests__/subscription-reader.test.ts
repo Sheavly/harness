@@ -153,7 +153,8 @@ describe('a reader that draws the text of a message from live frames, by the off
 
     reader.feed(heard);
 
-    expect(shown(heard)).toEqual(['opened s0', 'closed s1', 'end:completed s1']);
+    // The message is its stored entry (`item s1`); no live frame tells of it, so the reader has none.
+    expect(shown(heard)).toEqual(['opened s0', 'item s1', 'closed s2', 'end:completed s2']);
     expect(reader.textOf(itemIdOf(MESSAGE))).toBeUndefined();
   });
 });

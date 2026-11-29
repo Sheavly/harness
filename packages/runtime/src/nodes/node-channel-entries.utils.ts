@@ -1,6 +1,7 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import {
+  ITEM_CHANNEL_FORMAT,
   MAX_CHANNEL_ENTRY_CHARS,
   MAX_OMITTED_CALL_CHARS,
   TREE_ONLY_EVENT_TYPES,
@@ -83,10 +84,15 @@ export function workNodeOf(params: {
 /**
  * The entry that opens an agent's channel: the agent as it was. Its cursor is the start of a
  * numbered channel. A sub-agent's entry also says where its parent's channel stood, which the
- * writer adds when it writes the entry, from what the store holds then.
+ * writer adds when it writes the entry, from what the store holds then. A channel in the item form
+ * (`itemForm`) says so with its `format`; the earlier form names none.
  */
-export function openedAgentEntry(params: { node: NodeRecord; at: number }): ChannelEntry {
-  const { node, at } = params;
+export function openedAgentEntry(params: {
+  node: NodeRecord;
+  at: number;
+  itemForm: boolean;
+}): ChannelEntry {
+  const { node, at, itemForm } = params;
 
   return {
     channel: node.id,
@@ -94,6 +100,7 @@ export function openedAgentEntry(params: { node: NodeRecord; at: number }): Chan
     at,
     type: 'opened',
     node: agentNodeOf(node),
+    ...(itemForm && { format: ITEM_CHANNEL_FORMAT }),
   };
 }
 

@@ -1,9 +1,12 @@
-import type { ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
+import type { Item, ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
 import {
   itemEventSchema,
   itemIdSchema,
   itemStartedEventSchema,
 } from '@sheavly/protocol/item/item.validator';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
+import type { TaskInfo } from '@sheavly/protocol/task/task.types';
+import { taskInfoSchema } from '@sheavly/protocol/task/task.validator';
 
 /**
  * Test-only: the item events a loop publishes, built by the number of the item they are about
@@ -65,6 +68,70 @@ export const toolCompleted = (n: number, name = 'read_file'): ItemEvent =>
       reason: 'completed',
     },
   });
+
+type ToolCallItem = Extract<Item, { kind: 'tool_call' }>;
+
+/**
+ * Test-only: the completed item of tool call `n`, with `more` changing what it holds. Not checked
+ * against the schema's bounds: a stored log is not trusted, so a test may bring a header or a
+ * result the loop would never make.
+ */
+export const toolItemOf = (n: number, more: Partial<ToolCallItem> = {}): ToolCallItem => ({
+  kind: 'tool_call',
+  id: itemIdOf(n),
+  name: 'read_file',
+  description: 'calling read_file',
+  turn: 0,
+  input: { path: 'a.ts' },
+  result: { content: 'ok', isError: false, durationMs: 1 },
+  reason: 'completed',
+  ...more,
+});
+
+/**
+ * Test-only: the completed item of a call that launched node `nodeId` (task `n`), with no result,
+ * and `info` changing what the task's snapshot holds (not checked against a bound, as `toolItemOf`).
+ */
+export function taskItemOf(params: {
+  n: number;
+  nodeId: NodeId;
+  info?: Partial<TaskInfo>;
+}): ToolCallItem {
+  const { n, nodeId, info } = params;
+  const { result: _settled, ...call } = toolItemOf(n);
+
+  return {
+    ...call,
+    task: {
+      info: taskInfoSchema.parse({
+        id: `task_${String(n)}`,
+        command: 'sleep 1',
+        description: 'waiting',
+        kind: 'task',
+        status: 'running',
+        startedAt: 1,
+        output: '',
+        ...info,
+      }),
+      nodeId,
+      durationMs: 2,
+    },
+  };
+}
+
+/** Test-only: the completed reasoning item `n`, with the opaque `data` it needs resent. */
+export const reasoningItemOf = (params: {
+  n: number;
+  data: unknown;
+}): Extract<Item, { kind: 'reasoning' }> => ({
+  kind: 'reasoning',
+  id: itemIdOf(params.n),
+  item: { source: 'test', data: params.data },
+  reason: 'completed',
+});
+
+/** Test-only: the event that tells `item` completed. */
+export const completedEvent = (item: Item): ItemEvent => ({ type: 'item_completed', item });
 
 /**
  * One line for each event, with the item's number after a hash: the item's kind after `start`

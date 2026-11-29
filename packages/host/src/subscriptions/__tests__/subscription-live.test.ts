@@ -74,13 +74,15 @@ describe('the items of a channel, sent as live frames', () => {
     ]);
     endMain(world);
 
-    // The completed item is the stored entry's, not a live frame; the open tool ends with its node.
+    // The completed message is the stored entry's (`item s1`), not a live frame; the open tool,
+    // which never completed, leaves no entry and ends with its node.
     expect(shown(await rest(frames))).toEqual([
       'live start message #1',
       'live delta #1 @0 "Hello"',
       'live start tool_call #2 read_file',
-      'closed s1',
-      'end:completed s1',
+      'item s1',
+      'closed s2',
+      'end:completed s2',
     ]);
   });
 
