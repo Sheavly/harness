@@ -2,8 +2,8 @@
 
 `transformAgentChannel({ channel, entries, named, mintItemId? })` (`migration/`) turns the entries of
 an agent's channel of the earlier form (loop events, no `format` on `opened`) into the entries of
-the item form. It is pure: no store, no files. Nothing calls it yet; a later change wires it to the
-store and the host.
+the item form. It is pure: no store, no files. `AgentChannelMigration` (below) runs it over a
+conversation's stored channels, and the host runs that when it reopens a conversation.
 
 ```ts
 const { entries, result } = transformAgentChannel({ channel, entries: stored, named });
@@ -24,15 +24,15 @@ const { map, dropped, unmapped } = result(); // complete only after `entries` en
 
 ## What each old entry becomes
 
-| Old entry                                                                                          | New                                                                                                                                                      |
-| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `text_delta`                                                                                       | Adjacent entries of one `messageId` are merged into message items of at most 8,192 code units, cut at a code point, reason `completed`, `messageId` kept |
-| `reasoning`                                                                                        | A reasoning item                                                                                                                                         |
-| `tool_result`, `task_running`                                                                      | One tool item at the result's place; its `turn` is that of the start it pairs with, or the count of `turn_end` entries of the run when none waits        |
-| `tool_call_started`                                                                                | Dropped when its result comes; an `interrupted` tool item (header only) when it never settled                                                            |
-| `event_omitted`                                                                                    | A result or task stub that names its call: an omitted tool item (no description); a start stub is a start; others cannot be placed and are counted       |
-| `tool_batch`                                                                                       | Dropped                                                                                                                                                  |
-| everything else (`opened` with `format`, `updated`, `run_started`, `usage`, `turn_end`, `done`, …) | Unchanged but for the cursor                                                                                                                             |
+| Old entry                                                                                          | New                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text_delta`                                                                                       | Adjacent entries of one `messageId` are merged into message items of at most 8,192 code units, cut at a code point, reason `completed`, `messageId` kept                                      |
+| `reasoning`                                                                                        | A reasoning item                                                                                                                                                                              |
+| `tool_result`, `task_running`                                                                      | One tool item at the result's place; its `turn` is that of the start it pairs with, or the count of `turn_end` entries of the run when none waits                                             |
+| `tool_call_started`                                                                                | Dropped when its result comes; an `interrupted` tool item (header only) when it never settled                                                                                                 |
+| `event_omitted`                                                                                    | A result or task stub that names its call: an omitted tool item (no description); one with no call is anonymous (see below); a start stub is a start; others cannot be placed and are counted |
+| `tool_batch`                                                                                       | Dropped                                                                                                                                                                                       |
+| everything else (`opened` with `format`, `updated`, `run_started`, `usage`, `turn_end`, `done`, …) | Unchanged but for the cursor                                                                                                                                                                  |
 
 A message item is yielded where its run of text ended, before the entry that ended it. Items are
 built with `itemEntry`, so each fits an entry as the writer makes it; one it refuses is counted
@@ -40,7 +40,29 @@ built with `itemEntry`, so each fits an entry as the writer makes it; one it ref
 
 A call waits for its result across its turn's `turn_end` (the loop releases results after it). It is
 `interrupted` when a later turn's first call, `run_started`, `done`, `closed` or the end of the log
-comes first. A repeated provider call id pairs with the first waiting start of that id.
+comes first. A repeated provider call id pairs with the first waiting start of that id. The turn
+count (the `turn_end` entries of the run) starts again at `run_started`, `done` and `closed`, so a
+log from before `run_started`, whose runs end only with `done`, numbers each run's turns from 1.
+
+A result or task stub with no `call` (older releases wrote them for a too-large `tool_result`) is
+anonymous: it says only that some call's result was large, and the loop releases results as the
+tools finish, not in call order. So:
+
+- With exactly one start waiting, the stub settles it at once: an omitted tool item at the stub's
+  place, built from that start's header (id, call id, name, description, turn), its
+  `omitted.result` the stub's size.
+- With no start waiting, the stub is dropped and counted (`unplaced_stub`).
+- With several waiting, the stub is deferred: only its size is kept (at most `MAX_PENDING_STARTS`
+  sizes; one past that is dropped and counted). A result that carries its call id still settles its
+  own start first. When the waiting starts are flushed (a later turn's first call, `run_started`,
+  `done`, `closed`, the end of the log, or the bound evicting one), the oldest of the starts still
+  waiting, as many as there are deferred sizes, each become an omitted tool item with the sizes in
+  order, at the flush position, reason `completed`; the rest are `interrupted`. A deferred size no
+  start is left for is dropped and counted.
+
+The cost of an old log: with several unfinished large results, the call shown with the large
+result may be the wrong one of them, never with a wrong status, and the item count and the results
+that carry their call id are unaffected.
 
 ## Cursors
 
@@ -57,4 +79,91 @@ past the first or an entry after `closed`, or already names its form, is unreada
 with a `ChannelUnreadableError` after the entries before it were yielded, and `result().unreadable`
 says why and where. The caller discards what it wrote and keeps the channel as it was. Other odd
 entries are dropped and counted (`dropped`): a replaced event that is not what the loop sends, a
-stub that names no call, and a stub of text or reasoning.
+start stub that names no call, a result stub that names no call when no start waits or no call is left for it, and a stub of
+text or reasoning.
+
+## Migrating a conversation's stored channels
+
+`new AgentChannelMigration({ store, id }).run()` (`migration/`) moves every agent channel of the
+earlier form of one conversation to the item form, as a unit, through the store's
+`migrateChannels(id)` (`ChannelMigrations`). The host runs it when it reopens a conversation, in
+the one process that serves it, before the conversation has nodes or writers and before the repair
+of lost channels, so what that repair closes as `lost` is closed in the item form (a call that never
+settled is already an `interrupted` item). It returns a `ChannelMigrationResult`: `migrated`,
+`rewritten`, `unreadable`, the totals of `dropped` and `unmapped` by reason, and `redone`.
+
+1. **Look.** The conversation's own channels (`tree`, `usage`) are not looked at. Each other
+   channel is read for its first entry only, and the read stops there. An `opened` entry of an
+   agent node with no `format` makes the channel a candidate. An `opened` entry of any other kind of
+   node (a command, a service) that names a parent (`spawnedAt`) makes it a child to move. Anything
+   else (a channel that already names a form, a first entry that is not `opened`, a node with no
+   kind, a first entry the store cannot read) is left alone and not reported: it cannot be told
+   from a channel that is no agent's, and the repair of lost channels, which reads it next,
+   reports a damaged file. With no candidate it returns at once and touches nothing, so the check
+   on every later open is one read of one entry for each node channel.
+2. **Name.** Every `spawnedAt` that names a candidate adds its cursor to the cursors that
+   candidate's transform keeps a new position for.
+3. **Dry pass.** Each candidate is read through the transform and its entries discarded, to learn
+   its map of old cursor to new and whether it can be read. A channel the transform cannot read
+   (`ChannelUnreadableError`, or a failed read of one of its entries) is left out and listed in
+   `unreadable`, with the reason; the others go on.
+   Then, before anything is built, every channel whose `spawnedAt` chain (parent, its parent, …)
+   reaches an unreadable agent channel is left out too, agent, command or service, and listed in
+   `unreadable` with the reason `parent_unreadable` (so the host's one announcement counts it with
+   the unreadable ones). A chain that loops, or names itself, counts as reaching one; the walk
+   visits each channel once, so it ends.
+4. **Replace.** The candidates read and transformed again (item ids are minted again: the maps
+   hold none), and the children whose parent was migrated, with only their first entry changed, in
+   one `replace`. A child's `opened` entry is moved through its parent's map (`rewriteSpawnedAt`),
+   whether the child is an agent, a command or a service, and one that names a position the parent's
+   new log does not have is left as it was and counted in `unmapped`.
+
+The passes are two because a child's first entry names a position of its parent, and only the
+parent's complete map says where it went: the parent has to be read to its end before its children
+are written. Nothing holds a log: each is streamed twice, and what stays in memory is the maps of
+the cursors named.
+
+A `StoreError` of the replacement (a quota, a failed disk, an invalid log) rejects `run`, with the
+conversation as it was or, after the first original was moved, with the store's marker, and the host
+announces it and goes on. The next run finds the marker and finishes the job: the channels are
+exactly those of the marker (`pending()`), no others (the originals an earlier finished run kept,
+which `originals()` also names, are not redone and are not touched), read with `readOriginal`, which
+reads the live log of one whose original is not kept yet;
+a channel that cannot be transformed any more is carried over as it was, so no original is lost,
+and the replacement runs even when nothing is left to transform. Finished, the next run finds no
+candidate.
+
+An agent channel that stays in the earlier form (unreadable) is looked at again on every run, which
+reports it again; the migration of the others is not held back by it. Its descendants stay in the
+earlier form with it (`parent_unreadable`), unchanged byte for byte: their `spawnedAt` names a
+position of an earlier-form log that is still the one there. Migrated apart, a child would keep
+its link when its parent is repaired and migrated later (a store replaces a channel once), and the
+link would then name another entry. When the parent can be read on a later open, it and its
+descendants migrate together, each link moved through the parent's map. A sibling subtree whose
+chain does not touch an unreadable channel migrates as usual. The walk up the chains is memoised per
+channel, so the work is linear in the number of channels, however long a chain is.
+Replay and the stored listing never run this: the readers take both forms.
+
+Any error of the run, a `StoreError` or not, is caught by the host, which announces it once with a
+fixed sentence and serves the channels as they were. The migration puts no stored content in a log,
+an announcement or an error message; its errors carry channel names (which are node ids) and paths.
+
+## Not all or none
+
+The new logs are all written first and then replaced one channel at a time. A failure after the
+first move leaves a mixed state: some channels in the item form, some in the earlier form, both
+read meanwhile. The next open finishes the job from the originals. The originals are kept in
+`channels.before-items/` and are lost only if that folder or the marker is deleted by hand. The
+marker is trusted only when it is a regular file of a bounded size listing valid, unique node ids;
+any other marker is unusable (see the store's design).
+
+## Known limits
+
+- An open waits for the migration to finish; there is no timeout.
+- A channel that cannot be read (or one below it in the `spawnedAt` chain) stays in the earlier
+  form. A channel whose migration fails does too. Nothing records a failure, so every open reads
+  each of the conversation's agent channels fully again.
+- A failure is announced on the conversation's stream and is not written to the server's log.
+- A cut-off last line of a stopped server is trimmed only by the repair that runs after the
+  migration, so a channel with one is migrated at the next open.
+- The originals double the disk use of the migrated channels, for as long as the conversation exists.

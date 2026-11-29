@@ -1,6 +1,7 @@
-import type { ChannelEntry } from '@sheavly/core/store/store.types';
+import type { ChannelEntry, ChannelReplacement } from '@sheavly/core/store/store.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { ItemId } from '@sheavly/protocol/item/item.types';
+import type { ChannelPosition } from '../nodes/nodes.types.js';
 import type { DROP_REASONS, UNMAPPED_REASONS, UNREADABLE_REASONS } from './migration.constants.js';
 
 export type DropReason = (typeof DROP_REASONS)[number];
@@ -68,6 +69,65 @@ export type Draft = (cursor: string) => ChannelEntry;
 
 /** A draft, or the point in the new log where a named old cursor is noted to map to the next entry written. */
 export type PlacedStep = Draft | { watch: string };
+
+/**
+ * What a stored channel is to the migration, told by its first entry alone: an `agent` of the
+ * earlier form (to transform), a `work` channel (a command, a service or any other kind of node of
+ * the earlier form) that names a parent, or one `left` alone: already in a named form, no `opened`
+ * entry first, an unknown kind of entry, a channel with nothing to move.
+ */
+export type ChannelRole = 'agent' | 'work' | 'left';
+
+/** A channel and the role its first entry gives it, with the parent position its `spawnedAt` names. */
+export type ChannelProfile = {
+  channel: string;
+  role: ChannelRole;
+  parent: ChannelPosition | undefined;
+};
+
+/**
+ * A channel left in the earlier form, and why: a log the transform cannot read, a read the store
+ * failed, or (`parent_unreadable`) a parent, or an ancestor up its `spawnedAt` chain, that is an
+ * unreadable agent channel or a chain that loops: migrating it would renumber the link its
+ * children keep under them if that ancestor is repaired later.
+ */
+export type UnreadableChannel = {
+  channel: string;
+  reason: UnreadableReason | 'store_read' | 'parent_unreadable';
+};
+
+/** What `migrateAgentChannels` did: nothing at all when every list is empty and `redone` is false. */
+export type ChannelMigrationResult = {
+  /** The agent channels now in the item form. */
+  migrated: string[];
+  /** The channels whose `spawnedAt` was moved to the new cursor of their parent's channel. */
+  rewritten: string[];
+  /** The channels left in the earlier form because they could not be read. */
+  unreadable: UnreadableChannel[];
+  /** Entries left out of the migrated channels, by reason, over all of them. */
+  dropped: Record<DropReason, number>;
+  /** Children whose `spawnedAt` named a cursor the parent's new log does not have, left as they were, by reason. */
+  unmapped: Record<UnmappedReason, number>;
+  /** An unfinished replacement of an earlier run was run again. */
+  redone: boolean;
+};
+
+/** What reading a whole agent channel through the transform came to: its result, or why it cannot be read. */
+export type MeasuredChannel =
+  { unreadable: UnreadableChannel['reason'] } | { unreadable?: undefined; result: TransformResult };
+
+/**
+ * Where the channels a migration works on are read from and written: the live logs, or, when an
+ * earlier replacement was cut short, the originals it kept.
+ */
+export type MigrationSource = {
+  redo: boolean;
+  /** The channels to look at (a node's channel: never the conversation's own). */
+  channels: string[];
+  /** The entries of `channel` as they were before the migration, oldest first. */
+  read: (channel: string) => AsyncIterable<ChannelEntry>;
+  replace: (channels: readonly ChannelReplacement[]) => Promise<void>;
+};
 
 /** What happened to a child's `spawnedAt`: moved to the new cursor, absent, or left as it was. */
 export type SpawnedAtRewrite =

@@ -33,3 +33,12 @@ export const omittedStubSchema = z.looseObject({
 
 /** A child's `opened` entry's `spawnedAt`: the cursor of its parent's channel it names. */
 export const spawnedAtSchema = z.looseObject({ cursor: z.string() });
+
+/** A `spawnedAt` whole: the parent's channel and the cursor in it. */
+export const spawnedAtPositionSchema = z.looseObject({ channel: z.string(), cursor: z.string() });
+
+/** What the migration reads of a channel's first entry to tell what the channel is: the kind of its node. */
+export const openedNodeSchema = z.looseObject({
+  type: z.literal('opened'),
+  node: z.looseObject({ kind: z.string() }),
+});
