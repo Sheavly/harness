@@ -113,7 +113,7 @@ export function generatedStore(params: { channel: string; entries: number }) {
 }
 
 /** Test-only: what a store needs of a conversation's migrations, with `replace` changed. */
-function withReplace(params: {
+export function withReplace(params: {
   real: ChannelMigrations;
   replace: (channels: readonly ChannelReplacement[]) => Promise<void>;
 }): ChannelMigrations {

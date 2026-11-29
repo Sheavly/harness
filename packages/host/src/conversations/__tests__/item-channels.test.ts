@@ -10,6 +10,7 @@ import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fak
 import { until } from '@sheavly/testing/wait/until.fake';
 import { framesUntil, heardFrom } from '../../testing/channel-frames.fake.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
+import { EarlierFormStore } from '../../testing/earlier-form-store.fake.js';
 import { mainChannelOf, outlineOf } from '../../testing/main-channel.fake.js';
 import { shown } from '../../testing/live-frames.fake.js';
 
@@ -26,48 +27,6 @@ const pausedReply = (release: Promise<undefined>): Provider => ({
 /** The outline of a channel without the node's own changes, which are not the run's. */
 const runOf = (entries: Parameters<typeof outlineOf>[0]) =>
   outlineOf(entries).filter((line) => line !== 'updated');
-
-/**
- * What the release before items kept: the channels' `opened` entries name no form and a reply is a
- * text event, not an item. A store that rewrites what the writer appends is the data that release
- * left, for a conversation a newer one reopens.
- */
-class EarlierFormStore extends MemoryConversationStore {
-  /** Whether the release writing now is the earlier one; a test turns it off when the new one starts. */
-  earlier = true;
-
-  override channel(params: Parameters<MemoryConversationStore['channel']>[0]) {
-    const log = super.channel(params);
-
-    return {
-      append: (entry: ChannelEntry) => log.append(this.earlier ? earlierFormOf(entry) : entry),
-      read: (from?: Parameters<typeof log.read>[0]) => log.read(from),
-      head: () => log.head(),
-    };
-  }
-}
-
-function earlierFormOf(entry: ChannelEntry): ChannelEntry {
-  if (entry.type === 'opened') {
-    const { format: _format, ...earlier } = entry;
-
-    return earlier;
-  }
-
-  if (entry.type !== 'item') return entry;
-
-  const { channel, cursor, at, item } = nodeItemSchema.parse(entry);
-
-  if (item.kind !== 'message') throw new Error('the stand-in release stores only replies');
-
-  return {
-    channel,
-    cursor,
-    at,
-    type: 'event',
-    event: { seq: 0, type: 'text_delta', text: item.text },
-  };
-}
 
 describe('the channel of a conversation run through the host', () => {
   it('holds the run as opened with its form, the run’s start, the reply as an item, the call’s usage and end, done, and closed', async () => {
@@ -214,23 +173,31 @@ describe('a conversation reopened after the release before items', () => {
     return { store, id, old, fresh, conversations: second.conversations };
   }
 
-  it('goes on in a new channel in the item form, and leaves the old one as it was written', async () => {
+  it('goes on in a new channel in the item form, and moves the old one to it, keeping the original', async () => {
     const { store, id, old, fresh } = await reopenedConversation();
-    const earlier = await readChannel({ store, id, channel: old });
+    const migrated = await readChannel({ store, id, channel: old });
     const current = await readChannel({ store, id, channel: fresh });
+    const original: ChannelEntry[] = [];
 
-    expect(earlier[0]).toMatchObject({ type: 'opened' });
-    expect(earlier[0]).not.toHaveProperty('format');
-    expect(earlier.map((entry) => entry.type)).toContain('event');
-    // The repair closed it as lost, the only thing the new release added.
-    expect(earlier.at(-1)).toMatchObject({ type: 'closed', state: 'lost' });
+    for await (const entry of store.migrateChannels(id).readOriginal(old)) original.push(entry);
+
+    expect(migrated[0]).toMatchObject({ type: 'opened', format: ITEM_CHANNEL_FORMAT });
+    expect(migrated.find((entry) => entry.type === 'item')).toMatchObject({
+      item: { kind: 'message', text: 'one', reason: 'completed' },
+    });
+    expect(migrated.map((entry) => entry.type)).not.toContain('event_omitted');
+    // The repair closed it as lost, in the item form.
+    expect(migrated.at(-1)).toMatchObject({ type: 'closed', state: 'lost' });
+    expect(await store.migrateChannels(id).originals()).toEqual([old]);
+    expect(original[0]).not.toHaveProperty('format');
+    expect(original.map((entry) => entry.type)).toContain('event');
     expect(current[0]).toMatchObject({ type: 'opened', format: ITEM_CHANNEL_FORMAT });
     expect(current.find((entry) => entry.type === 'item')).toMatchObject({
       item: { kind: 'message', text: 'two' },
     });
   });
 
-  it('serves the old channel in the earlier form and the new one in the item form', async () => {
+  it('serves the old channel in the item form too, with its reply as an item', async () => {
     const { id, old, fresh, conversations } = await reopenedConversation();
     const earlier = await framesUntil({ conversations, id, channel: old, from: 'start' });
     const current = await framesUntil({
@@ -243,8 +210,10 @@ describe('a conversation reopened after the release before items', () => {
 
     expect(
       earlier.some((frame) => frame.type === 'event' && frame.event.type === 'text_delta'),
-    ).toBe(true);
-    expect(earlier.some((frame) => frame.type === 'item')).toBe(false);
+    ).toBe(false);
+    expect(earlier.find((frame) => frame.type === 'item')).toMatchObject({
+      item: { kind: 'message', text: 'one' },
+    });
     expect(earlier.at(-1)).toMatchObject({ type: 'end', reason: 'completed' });
     expect(current.at(-1)).toMatchObject({ type: 'item', item: { kind: 'message', text: 'two' } });
   });

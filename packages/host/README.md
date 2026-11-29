@@ -143,9 +143,16 @@ store, nothing is kept and everything behaves as before.
 Each node's channel is kept too, beside the stream, through `storage.channels` (`createHarness`'s
 `channels`): the agents', commands' and services' own logs, written as the conversation runs. A
 write that fails is announced once as `storage_failed` and ends no run, since the stream is still
-the record; that channel takes no more entries. `reopen` closes every node channel the stopped
-process left without a `closed` entry as `lost`, before the conversation has a node of its own, and
-only once: reopening again finds them closed. That repair is best effort: a channel the store
+the record; that channel takes no more entries. `reopen` first moves the agent channels
+stored before items (no `format` on their `opened` entry) to the item form, once and as a unit
+(`AgentChannelMigration`, `@sheavly/runtime`; the originals are kept by the store, and reopening
+again finds nothing to move). A storage failure of that does not stop the reopen: it is announced
+once as `storage_failed` (its reason only, never what was stored), the conversation is served with
+its channels as they were, and the next reopen tries again; channels that could not be read stay in
+the earlier form and are announced once, as a count. Then `reopen` closes every node channel the
+stopped process left without a `closed` entry as `lost`, in the item form, before the conversation
+has a node of its own, and only once: reopening again finds them closed. Listing the stored
+conversations migrates nothing. That repair is best effort: a channel the store
 cannot read or close (a damaged file, a failed disk) is left as it was, and the conversation still
 reopens. They are announced together as one `storage_failed` on the reopened conversation's stream,
 naming how many and the first reason, so thousands of damaged files do not flood it; a channel that
@@ -209,8 +216,9 @@ for a channel, and not counted against the pool; past either the channel is cut 
 
 **Items in progress.** The host gives its writer an item source (`NodeChannelWriter.attach`'s
 `items`: the sessions), so an agent's channel is in the item form (one `item` entry for each
-completed item, and `format` on its `opened` entry; a conversation stored before is in the earlier
-form and is served as it is) and also carries `live` frames: an `item_started` and the coalesced
+completed item, and `format` on its `opened` entry; a conversation stored before has its channels
+moved to it when it is reopened, and one that could not be read stays in the earlier form and is
+served as it is) and also carries `live` frames: an `item_started` and the coalesced
 `item_delta`s the writer tells (`@sheavly/runtime`'s `live` channel events), which have no cursor,
 count against the pool like any frame and are cut off by the same 1,000-frame limit; the `end`
 frame's cursor is the newest frame that has one. Every subscription start of such a channel, a

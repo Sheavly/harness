@@ -5,6 +5,7 @@ import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fak
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
+import { announcedFailures } from '../../testing/announced-failures.fake.js';
 import { requestOf } from '../../testing/subscription-world.fake.js';
 import { say, scriptedConversations as setup } from '../../testing/conversations.fake.js';
 import { ranOnePrompt } from '../../testing/stored-conversation.fake.js';
@@ -94,23 +95,6 @@ function damageChannels(params: { store: WrappedChannels; damaged: (channel: str
           },
         }
       : log;
-}
-
-/** The `storage_failed` messages conversation `id` has put on its stream so far. */
-async function announcedFailures(params: { conversations: Conversations; id: ConversationId }) {
-  const heard: string[] = [];
-
-  params.conversations.get(params.id).harness.sessions.subscribeEntries(
-    (entry) => {
-      if (entry.kind === 'event' && entry.event.type === 'storage_failed') {
-        heard.push(entry.event.error);
-      }
-    },
-    { replay: true },
-  );
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-  return heard;
 }
 
 /** A conversation that ran a prompt and whose process then ended, with nothing closed. */

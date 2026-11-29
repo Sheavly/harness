@@ -141,7 +141,7 @@ export function logIn(params: {
 }
 
 /** Test-only: appends every channel `from` holds to `to`, entry for entry. */
-async function copyChannels(params: {
+export async function copyChannels(params: {
   from: Pick<ConversationStore, 'channel' | 'channels' | 'migrateChannels'>;
   to: Pick<ConversationStore, 'channel'>;
 }): Promise<void> {
