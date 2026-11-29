@@ -1,7 +1,8 @@
 import { DIFF_EXPANDED_ROWS } from '../diff/diff.constants.js';
-import { NO_CHANGES_TEXT } from './changes.constants.js';
+import { NO_CHANGES_TEXT, TEXT_NOT_KEPT_TEXT } from './changes.constants.js';
 import { formatDiff } from '../diff/diff-text.utils.js';
-import { buildDiff, countChanges } from '../diff/diff.utils.js';
+import { buildDiff } from '../diff/diff.utils.js';
+import { createdFile, deletedFile, fileCounts, hasText, netText } from './edit.utils.js';
 import { bold } from '../render/style.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
@@ -14,8 +15,8 @@ const identity: LinkFile = plainTerminalText;
 export function collapsedChange(params: { edit: FileEdit; palette?: Palette }): string {
   const { edit, palette = defaultPalette } = params;
   const { secondary } = palette.paint.text;
-  const created = edit.before === null ? secondary(' · new file') : '';
-  const deleted = edit.after === null ? secondary(' · deleted') : '';
+  const created = createdFile(edit) ? secondary(' · new file') : '';
+  const deleted = deletedFile(edit) ? secondary(' · deleted') : '';
 
   return `    ${secondary('▸')} ${counts({ ...edit, palette })}${created}${deleted} ${secondary(`· /changes ${edit.number}`)}\n`;
 }
@@ -63,15 +64,9 @@ function totalsByFile(edits: readonly FileEdit[]): FileTotal[] {
     const total = totals.get(edit.path);
 
     if (total === undefined) {
-      totals.set(edit.path, {
-        path: edit.path,
-        edits: [edit],
-        before: edit.before,
-        after: edit.after,
-      });
+      totals.set(edit.path, { path: edit.path, edits: [edit] });
     } else {
       total.edits.push(edit);
-      total.after = edit.after;
     }
   }
 
@@ -86,14 +81,16 @@ function fileList(params: {
   const { files, palette, linkFile } = params;
   const { secondary } = palette.paint.text;
   const width = Math.max(...files.map(({ path }) => path.length));
-  const totals = files.map((file) => ({ file, ...countChanges(file) }));
+  const totals = files.map((file) => ({ file, ...fileCounts(file) }));
   const added = totals.reduce((sum, { added: count }) => sum + count, 0);
   const removed = totals.reduce((sum, { removed: count }) => sum + count, 0);
   const editCount = files.reduce((sum, { edits }) => sum + edits.length, 0);
   const rows = totals.map(({ file, ...changed }) => {
     const numbers = file.edits.map(({ number }) => `#${number}`).join(' ');
-    const created = file.before === null ? secondary('  new') : '';
-    const deleted = file.after === null ? secondary('  deleted') : '';
+    const [first] = file.edits;
+    const created = first !== undefined && createdFile(first) ? secondary('  new') : '';
+    const last = file.edits.at(-1);
+    const deleted = last !== undefined && deletedFile(last) ? secondary('  deleted') : '';
 
     const path = `${linkFile(file.path)}${' '.repeat(width - file.path.length)}`;
 
@@ -122,6 +119,8 @@ function editDiff(params: {
   if (edit === undefined) return `No change #${number}; /changes lists them.`;
 
   const head = `${text.accent('▾')} ${linkFile(edit.path)} ${text.secondary(`· #${edit.number}`)} ${counts({ ...edit, palette })}`;
+
+  if (!hasText(edit)) return `${head}\n${notKept(palette)}`;
 
   return `${head}\n${diffBody({ before: edit.before, after: edit.after, columns, palette })}`;
 }
@@ -157,13 +156,20 @@ function fileDiff(params: {
   linkFile: LinkFile;
 }): string {
   const { file, columns, palette, linkFile } = params;
-  const { path, edits, before, after } = file;
+  const { path, edits } = file;
   const { text } = palette.paint;
   const numbers = edits.map(({ number }) => `#${number}`).join(' ');
-  const total = counts({ ...countChanges(file), palette });
+  const total = counts({ ...fileCounts(file), palette });
   const head = `${text.accent('▾')} ${linkFile(path)} ${text.secondary(`· ${numbers}`)} ${total}`;
+  const net = netText(file);
 
-  return `${head}\n${diffBody({ before, after, columns, palette })}`;
+  if (net === undefined) return `${head}\n${notKept(palette)}`;
+
+  return `${head}\n${diffBody({ ...net, columns, palette })}`;
+}
+
+function notKept(palette: Palette): string {
+  return `    ${palette.paint.text.secondary(TEXT_NOT_KEPT_TEXT)}`;
 }
 
 function diffBody(params: {
