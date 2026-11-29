@@ -24,9 +24,9 @@ export const NOT_ONE_LINE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]+/gu;
 export const HEAD_FACTOR = 8;
 
 /**
- * How long a streamed text delta waits for the ones after it before it is stored, in milliseconds:
- * the deltas of one window are one entry (about twenty entries a second while a model streams),
- * where one entry for each would cost about sixteen times the text in lines.
+ * How long a streamed text delta waits for the ones after it before it is told live, in
+ * milliseconds (`OpenItems`): the deltas of one window are one frame (about twenty frames a second
+ * while a model streams), where one frame for each would be many times the text in lines.
  */
 export const TEXT_DELTA_WINDOW_MS = 50;
 
@@ -38,16 +38,11 @@ export const TEXT_DELTA_WINDOW_MS = 50;
 export const MAX_OPEN_TOOL_ITEMS = 64;
 
 /**
- * The most text, in characters, a stored delta holds after merging: one more delta that would pass
- * it starts a new entry. JSON writes a control character as up to six, so this is at most about
- * 48 KiB of the 64 KiB an entry may be (`MAX_CHANNEL_ENTRY_CHARS`), with room for the rest of it.
- */
-export const MAX_MERGED_TEXT_CHARS = 8_192;
-
-/**
- * The loop events an agent's channel in the item form does not store, since its `item` entries say
- * what they did: a reply's text and reasoning, and each tool call's start, its settling and the
- * list of the turn's calls. Every other event is stored as in the earlier form.
+ * The loop events an agent's channel does not store, since its `item` entries say what they did: a
+ * reply's text and reasoning, and each tool call's start, its settling and the list of the turn's
+ * calls. The loop still publishes them (the combined stream, the hooks and the replay read them),
+ * and the migration reads them in a channel stored in the earlier form. Every other event is
+ * stored as an `event` entry.
  */
 export const ITEM_REPLACED_EVENT_TYPES = [
   'text_delta',

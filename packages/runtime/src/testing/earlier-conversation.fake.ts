@@ -1,10 +1,14 @@
 import type { ChannelEntry, ConversationStore } from '@sheavly/core/store/store.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { SessionRegistry } from '../sessions/sessions.service.js';
+import { TaskRegistry } from '../tasks/tasks.service.js';
 import { startControlledTask } from './controlled-task.fake.js';
+import { EarlierFormWriter } from './earlier-form-writer.fake.js';
 import { loopBody, loopEventsOf } from './loop-events.fake.js';
-import { conversation, conversationId } from './stored-conversation.fake.js';
+import { conversationId } from './stored-conversation.fake.js';
 
 const CALL = callIdSchema.parse('call_1');
 const HUGE = 'x'.repeat(100_000);
@@ -13,18 +17,32 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Test-only: a conversation stored in the earlier form (no item source, so the writer stores the
- * loop's events) by the real writer: the main agent said something, called a tool, called two in
- * parallel, got a result too large to store (a stub) and stopped with a call unfinished; a
- * sub-agent named a position of its channel after a kept event, another after a call's start (which
- * the item form drops) and was cut off; a command named a position after the stub; and the tree and
- * usage channels, which are the conversation's own.
+ * Test-only: a conversation stored in the earlier form, by an `EarlierFormWriter` that stores the
+ * loop's events: the main agent said something, called a tool, called two in parallel, got a
+ * result too large to store (a stub) and stopped with a call unfinished; a sub-agent named a
+ * position of its channel after a kept event, another after a call's start (which the item form
+ * drops) and was cut off; a command named a position after the stub; and the tree and usage
+ * channels, which are the conversation's own.
  */
 export async function earlierConversation() {
-  const world = conversation();
-  const main = world.nodeOf(world.main.id);
+  const store = new MemoryConversationStore();
+  const sessions = new SessionRegistry();
+  const tasks = new TaskRegistry(sessions.nodeOwners);
+  const main = sessions.startMain({ title: 'Main', id: sessionIdSchema.parse('main') });
+  const earlier = new EarlierFormWriter({ store, id: conversationId });
+
+  earlier.attach({ nodes: sessions.nodes, tasks, events: sessions });
+
+  const nodeOf = (session: typeof main.id) => {
+    const node = sessions.nodeIdOf(session);
+
+    if (!node) throw new Error('no node');
+
+    return node;
+  };
+  const world = { store, sessions, tasks, main, nodeOf };
   const say = loopEventsOf({ world });
-  const stored = () => world.writer.flush();
+  const stored = () => earlier.flush();
 
   say(loopBody.text('Hello '));
   say(loopBody.text('there.'));
@@ -101,7 +119,7 @@ export async function earlierConversation() {
     store: world.store,
     id: conversationId,
     channels: {
-      main,
+      main: world.nodeOf(main.id),
       reader: world.nodeOf(reader.id),
       writer: world.nodeOf(writer.id),
       command,

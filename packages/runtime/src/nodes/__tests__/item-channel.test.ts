@@ -20,7 +20,7 @@ import {
 import { itemWorld, publishItem, publishItems } from '../../testing/item-world.fake.js';
 import { entryLines, loopBody, loopEventsOf } from '../../testing/loop-events.fake.js';
 import { shapeOf } from '../../testing/stored-channels.fake.js';
-import { conversation, entriesOf } from '../../testing/stored-conversation.fake.js';
+import { entriesOf } from '../../testing/stored-conversation.fake.js';
 
 const FIRST = messageIdSchema.parse('00000000-0000-4000-8000-000000000001');
 const CALL = callIdSchema.parse('call_1');
@@ -33,12 +33,10 @@ type World = ReturnType<typeof itemWorld>;
 const stored = (world: World) => entriesOf({ world, channel: world.channel });
 
 describe('the form of an agent channel', () => {
-  it('is named on its opened entry when the writer has an item source, and not otherwise', async () => {
+  it('is named on its opened entry: always the item form', async () => {
     const items = itemWorld();
-    const earlier = itemWorld({ items: false });
 
     expect((await stored(items))[0]).toMatchObject({ type: 'opened', format: ITEM_CHANNEL_FORMAT });
-    expect((await stored(earlier))[0]).not.toHaveProperty('format');
   });
 
   it('is the item form for a sub-agent’s channel too, which the protocol serves', async () => {
@@ -264,27 +262,6 @@ describe('the loop events an agent channel in the item form stores', () => {
     ]);
   });
 
-  it('are all stored, the text merged in its window, when the writer has no item source', async () => {
-    const world = itemWorld({ items: false });
-
-    everyEvent(world);
-    publishItem({ world, event: messageCompleted(1, 'An item nothing stores') });
-
-    expect(entryLines(await stored(world))).toEqual([
-      'opened',
-      'event text_delta',
-      'event reasoning',
-      'event reasoning_activity',
-      'event tool_call_started',
-      'event usage',
-      'event turn_end',
-      'event tool_batch',
-      'event tool_result',
-      'event task_running',
-      'event run_state',
-    ]);
-  });
-
   it('are stored with the run’s start in the item form too', async () => {
     const world = itemWorld();
 
@@ -297,17 +274,5 @@ describe('the loop events an agent channel in the item form stores', () => {
     publishItem({ world, event: messageCompleted(1, 'Done') });
 
     expect(entryLines(await stored(world))).toEqual(['opened', 'run_started', 'item message #1']);
-  });
-});
-
-describe('a conversation with no item source', () => {
-  it('stores no item, whatever the loop publishes', async () => {
-    const plain = conversation();
-
-    publishItem({ world: plain, event: messageCompleted(1, 'Hi') });
-
-    const entries = await entriesOf({ world: plain, channel: plain.nodeOf(plain.main.id) });
-
-    expect(shapeOf(entries)).toEqual(['opened s0']);
   });
 });

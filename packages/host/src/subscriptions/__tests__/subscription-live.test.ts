@@ -86,17 +86,6 @@ describe('the items of a channel, sent as live frames', () => {
     ]);
   });
 
-  it('are not sent when the writer has no item source, as in production', async () => {
-    const world = itemWorld({ items: false });
-    const frames = await framesAfterFlush(world);
-
-    publishItems(world, [messageStarted(1), deltaOf({ n: 1, offset: 0, text: 'Hi' })]);
-    await world.writer.flush();
-    endMain(world);
-
-    expect(shown(await rest(frames))).toEqual(['opened s0', 'closed s1', 'end:completed s1']);
-  });
-
   it('are not told to a channel that closed: its history ends in closed, with no snapshot', async () => {
     const world = itemWorld();
 
@@ -183,7 +172,7 @@ describe('the items in progress, told when a subscription starts', () => {
   });
 
   it('cover what was told while the history was read, which is dropped, and come before what was stored', async () => {
-    const { store, world, opening } = await pausedStart('before', true);
+    const { store, world, opening } = await pausedStart('before');
 
     publishItems(world, [messageStarted(1), deltaOf({ n: 1, offset: 0, text: 'Hi' })]);
     // Stored while the read waits: told after the snapshot, not before.

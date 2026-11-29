@@ -113,11 +113,13 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     call it names is no longer running.
   - **The item form.** A main agent's channel holds its items (a reply's text, its reasoning, a
     tool call with its result) in place of the events they replace, and says what is in progress
-    with `live` frames that have no cursor; a conversation stored before is in the earlier form. The feed tells of a stored `item` entry and of a live
+    with `live` frames that have no cursor. A channel the migration could not read stays in the
+    earlier form, which older releases wrote, and is served as it is. The feed tells of a stored `item` entry and of a live
     frame as an `item_event` (a completed item, an item started, a message's text grown), in order
     with the channel's other entries, which stay as they are (`usage`, `turn_end`, `done`, the
     notices). A channel is in one form or the other, and the chat reads both: the backend writes
-    the item form for a channel it begins, and the tests feed both forms.
+    only the item form, and the earlier form is kept readable for the channels that could not be
+    migrated, so the tests feed both forms.
   - The text of a message is drawn as it grows: the chat keeps how much of each open message it
     wrote and draws only what a delta holds past that, so a snapshot or a repeated delta is not
     written twice. A delta that starts past what was written means text was missed: nothing is

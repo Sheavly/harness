@@ -216,9 +216,10 @@ for a channel, and not counted against the pool; past either the channel is cut 
 
 **Items in progress.** The host gives its writer an item source (`NodeChannelWriter.attach`'s
 `items`: the sessions), so an agent's channel is in the item form (one `item` entry for each
-completed item, and `format` on its `opened` entry; a conversation stored before has its channels
-moved to it when it is reopened, and one that could not be read stays in the earlier form and is
-served as it is) and also carries `live` frames: an `item_started` and the coalesced
+completed item, and `format` on its `opened` entry; this is the only form the writer writes. A
+conversation stored by an older release has its channels moved to it when it is reopened, and one
+that could not be read stays in the earlier form, which older releases wrote, and is served as it
+is) and also carries `live` frames: an `item_started` and the coalesced
 `item_delta`s the writer tells (`@sheavly/runtime`'s `live` channel events), which have no cursor,
 count against the pool like any frame and are cut off by the same 1,000-frame limit; the `end`
 frame's cursor is the newest frame that has one. Every subscription start of such a channel, a
@@ -226,8 +227,9 @@ resume by cursor included, is told the items in progress (`openItems`) after its
 what the writer stored while it was read: each one's `item_started` and, for a message with text,
 one `item_delta` at offset 0 with all the text so far, taken at that moment so it holds what was told
 while the history was read, which is dropped, not kept. A channel whose history ends in `closed`, a
-conversation's own channel and a command's output are told none. A channel of the earlier form,
-which has no item source behind it, sends no `live` frame and has no snapshot.
+conversation's own channel and a command's output are told none. A channel left in the earlier
+form was written by an older release, so no writer is behind it: it sends no `live` frame and has
+no snapshot.
 
 **A command's or a service's output** is the channel of its node: the stored channel is `opened` and
 `closed`, and the host makes the `output` entries between them. It reads the output store by byte

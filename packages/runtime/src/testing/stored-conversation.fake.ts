@@ -20,8 +20,6 @@ export function conversation(
   params: {
     store?: MemoryConversationStore;
     attempts?: string[] | undefined;
-    /** Opens the item path: the writer hears the sessions' items. Closed, as in production, when absent. */
-    items?: boolean;
   } = {},
 ) {
   const store = params.store ?? new MemoryConversationStore();
@@ -33,7 +31,7 @@ export function conversation(
     nodes: sessions.nodes,
     tasks,
     events: sessions,
-    ...(params.items && { items: sessions }),
+    items: sessions,
     storage: {
       log: (channel) => {
         const log = store.channel({ id: conversationId, channel });
@@ -62,6 +60,10 @@ export function conversation(
 
   return { store, sessions, tasks, main, writer, failures, nodeOf };
 }
+
+/** Test-only: a conversation whose store takes one channel only: a sub-agent's is one too many. */
+export const oneChannelConversation = () =>
+  conversation({ store: new MemoryConversationStore({ limits: { conversationChannels: 1 } }) });
 
 type World = ReturnType<typeof conversation>;
 

@@ -25,7 +25,6 @@ import {
   parentMissing,
   runStartedEntry,
   sequenceCursor,
-  textEventOf,
   updatedEntry,
 } from './node-channel-entries.utils.js';
 import type { NodeRegistry } from './node-registry.service.js';
@@ -38,11 +37,9 @@ import type {
   NodeChannelStorage,
   NodeEntry,
   NodeRecord,
-  PendingText,
 } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
 import { OpenItems } from './open-items.service.js';
-import { TextDeltaWindow } from './text-delta-window.service.js';
 
 /**
  * Stores each node's channel as its own log: `opened`, then, for an agent, an `updated` for each
@@ -52,17 +49,13 @@ import { TextDeltaWindow } from './text-delta-window.service.js';
  * (`openWork`, `closeWork`) and what the loop publishes, numbers each entry as it is told, and
  * writes them one after another, in the order they happened.
  *
- * Streamed text is the exception to one entry for each event: the `text_delta` events of one
- * session that come within a short window are stored as one (`TextDeltaWindow`), and any entry that
- * comes after them on the channel, an event, an update or the close, stores them first, so the
- * order is the order they happened in.
- *
- * Given an item source (`attach`'s `items`), the channels it begins are in the item form: the
- * `opened` entry carries `format`, each completed item is stored as one `item` entry (`hearItem`),
- * in the order things were told, and the events the items replace are not stored (so there is no
- * text window either). It also sends an agent's items to the channel's followers as `live` events
- * and holds the ones in progress (`openItems`): see `OpenItems`. Without a source a channel is in
- * the earlier form and none of that is reachable.
+ * An agent's channel is always in the item form: the `opened` entry carries `format`, and each
+ * completed item is stored as one `item` entry (`hearItem`), in the order things were told. The
+ * events the items replace (`ITEM_REPLACED_EVENT_TYPES`) are still published by the loop and still
+ * heard here, and are not stored. The writer also sends an agent's items to the channel's
+ * followers as `live` events and holds the ones in progress (`openItems`): see `OpenItems`. The
+ * earlier form, which stored those events, is what older releases wrote; only the migration
+ * reads it.
  *
  * Only a channel it saw open is written: a node restored from a stored conversation that ended
  * already has its channel in the store, from the process that lived it, and is not written again;
@@ -85,21 +78,14 @@ export class NodeChannelWriter {
    */
   readonly #ending = new Map<string, { state: Begun & { kind: 'sequence' }; node: NodeRecord }>();
   readonly #followers = new ChannelFollowers();
-  /** Streamed text waiting out its window, to be stored as one entry. */
-  readonly #text = new TextDeltaWindow(({ channel, text }) => {
-    this.#storeText({ channel, text });
-  });
   /** The items in progress on each agent channel, and what is told live of them. */
   readonly #items = new OpenItems(({ channel, event }) => {
     this.#followers.tell({ channel, event: { type: 'live', event } });
   });
   /** Every write, one after another. */
   readonly #writes: ChannelWrites;
-  /** The form of the agent channels it begins: item form iff it was given an item source. */
-  readonly #itemForm: boolean;
 
-  constructor(storage: NodeChannelStorage, options: { itemForm?: boolean } = {}) {
-    this.#itemForm = options.itemForm ?? false;
+  constructor(storage: NodeChannelStorage) {
     this.#writes = new ChannelWrites({
       storage,
       followers: this.#followers,
@@ -122,19 +108,19 @@ export class NodeChannelWriter {
    * from the task registry, which holds what the node registry does not: the command, its exit code
    * and the size of its output. Its nodes are in `tasks.nodes`, the same registry when the tasks
    * are built on the sessions' nodes, which is what `createHarness` does. With `events` (the
-   * sessions), the loop's events from now on are stored on their agent's channel too. With `items`,
-   * the channels it begins are in the item form: the items the loop makes from now on are stored
-   * on their agent's channel and sent live.
+   * sessions), the loop's events from now on are heard on their agent's channel, and the ones that
+   * stay events are stored. `items` (the sessions) is where the items the loop makes come from:
+   * they are stored on their agent's channel and sent live.
    */
   static attach(params: {
     nodes: NodeRegistry;
     tasks: TaskRegistry;
     storage: NodeChannelStorage;
     events?: EventSource;
-    items?: ItemSource;
+    items: ItemSource;
   }): NodeChannelWriter {
     const { nodes, tasks, storage, events, items } = params;
-    const writer = new NodeChannelWriter(storage, { itemForm: items !== undefined });
+    const writer = new NodeChannelWriter(storage);
 
     followSources({ writer, nodes, tasks, events, items });
 
@@ -159,13 +145,12 @@ export class NodeChannelWriter {
   }
 
   /**
-   * Resolves once every entry told so far has been written, or its write has failed, streamed text
-   * still waiting out its window included.
+   * Resolves once every entry told so far has been written, or its write has failed, and the
+   * live deltas still waiting out their window have been told.
    */
   flush(): Promise<void> {
     for (const channel of [...this.#ending.keys()]) this.#writeClose(channel);
 
-    this.#text.flushAll();
     this.#items.flushAll();
 
     return this.#writes.settled();
@@ -207,7 +192,7 @@ export class NodeChannelWriter {
   /**
    * An entry of the combined stream, for the agent whose channel is `channel` (the node of the
    * session it is about). A loop event is stored on that channel as an `event` entry, in the order
-   * it came; streamed text waits out its window and is stored as one. What is not a loop event, and
+   * it came, except the ones the items replace (`isReplacedByItem`). What is not a loop event, and
    * the two that are the conversation's (`isTreeOnlyEvent`), are not stored here, and neither is an
    * event of a node with no channel this writer writes, or whose channel is closed. An agent that
    * just ended still takes the run's `done`, which the loop sends right after ending the session,
@@ -221,16 +206,10 @@ export class NodeChannelWriter {
 
     const { event, at, messageId } = entry;
 
-    // The items say what these did: a channel in the item form stores them as `item` entries.
-    if (state.items && isReplacedByItem(event.type)) return;
+    // The items say what these did: the channel stores them as `item` entries.
+    if (isReplacedByItem(event.type)) return;
 
-    if (event.type === 'text_delta') {
-      this.#text.add({ channel, seq: event.seq, text: event.text, at, messageId });
-
-      return;
-    }
-
-    this.#flushStreamed(channel);
+    this.#items.flush(channel);
     this.#writeEvent({ channel, state, event, at, messageId });
 
     if (event.type !== 'done') return;
@@ -243,8 +222,8 @@ export class NodeChannelWriter {
   /**
    * An item event of the loop, for the agent whose channel is `channel`: sent live, coalesced, and
    * held while it is open (`OpenItems`), and, once it completes, stored as one `item` entry with
-   * the originating `messageId` where there was one, if the channel is in the item form (after the
-   * live window was told, so the order is the order things were told in). It runs inside the
+   * the originating `messageId` where there was one (after the live window was told, so the order
+   * is the order things were told in). It runs inside the
    * registry's publish and has no throwing path for an item the loop makes (the registry rethrows
    * a listener's error on its own, as an uncaught one). An item of a node with no channel this
    * writer writes, or one that failed, is ignored, and so is one of a node that ended once its
@@ -262,7 +241,7 @@ export class NodeChannelWriter {
     // completes before its `done` is stored, before the `closed` entry.
     if (this.#begun.has(channel)) this.#items.hear({ channel, event });
 
-    if (!state.items || event.type !== 'item_completed') return;
+    if (event.type !== 'item_completed') return;
 
     const { item } = event;
 
@@ -276,8 +255,8 @@ export class NodeChannelWriter {
   /**
    * What a subscriber that starts now is told of the items in progress on `channel`, in the order
    * they started: each one's `item_started` and, for a message with text, one `item_delta` at
-   * offset 0 with all the text so far, the part still waiting in its window included. Empty with no
-   * item source, and for a channel with nothing open. Take it at once, as it stands: what is told
+   * offset 0 with all the text so far, the part still waiting in its window included. Empty for a
+   * channel with nothing open. Take it at once, as it stands: what is told
    * live after it is not in it.
    */
   openItems(channel: string): ItemEvent[] {
@@ -286,10 +265,9 @@ export class NodeChannelWriter {
 
   /**
    * A run of agent `node` starts: its channel gets a `run_started` entry, in order with the
-   * entries before it. Streamed text of the run before waits in its window and is stored first, so
-   * the entry never comes ahead of text that came before it. Call it before any event of the run
-   * reaches `hearEvent`. A node with no channel this writer writes, or whose channel has ended or
-   * failed, takes nothing.
+   * entries before it. Live deltas waiting in their window are told first. Call it before any
+   * event of the run reaches `hearEvent`. A node with no channel this writer writes, or whose
+   * channel has ended or failed, takes nothing.
    */
   noteRunStarted(params: {
     node: NodeId;
@@ -302,7 +280,7 @@ export class NodeChannelWriter {
 
     if (state?.kind !== 'sequence' || state.broken) return;
 
-    this.#flushStreamed(node);
+    this.#items.flush(node);
     this.#writes.write({
       state,
       entry: runStartedEntry({
@@ -333,15 +311,10 @@ export class NodeChannelWriter {
 
     if (!parent) return;
 
-    const items = this.#itemForm;
-    const state: Begun = { kind: 'sequence', next: 1, items, broken: false, written: 0 };
+    const state: Begun = { kind: 'sequence', next: 1, broken: false, written: 0 };
 
     this.#begun.set(node.id, state);
-    this.#writes.write({
-      state,
-      parent,
-      entry: openedAgentEntry({ node, at: now(), itemForm: items }),
-    });
+    this.#writes.write({ state, parent, entry: openedAgentEntry({ node, at: now() }) });
   }
 
   /** A command or a service started: its channel begins, with the command from its `task`. */
@@ -382,25 +355,9 @@ export class NodeChannelWriter {
 
     if (state?.kind !== 'sequence' || !isOpenState(node.state)) return;
 
-    this.#flushStreamed(node.id);
+    this.#items.flush(node.id);
     this.#writes.write({ state, entry: updatedEntry({ node, at: now(), position: state.next }) });
     state.next += 1;
-  }
-
-  /** Stores the text and tells the item deltas `channel` holds: what comes next on it comes after them. */
-  #flushStreamed(channel: string): void {
-    this.#text.flush(channel);
-    this.#items.flush(channel);
-  }
-
-  /** Stores the text a window held, as one `text_delta` event that merges the ones it held. */
-  #storeText(params: { channel: string; text: PendingText }): void {
-    const { channel, text } = params;
-    const state = this.#sequenceState(channel);
-
-    if (!state) return;
-
-    this.#writeEvent({ channel, state, ...textEventOf(text) });
   }
 
   /** Queues the `event` entry (or the marker for one too large) for the channel's next place. */
@@ -410,7 +367,6 @@ export class NodeChannelWriter {
     event: EntryEvent;
     at: number;
     messageId: MessageId | undefined;
-    lastSeq?: number;
   }): void {
     const { state, ...entry } = params;
 
@@ -463,7 +419,7 @@ export class NodeChannelWriter {
     });
   }
 
-  /** Stores the text waiting for `channel`, then its `closed` entry: what an ended agent's channel ends with. */
+  /** Tells the deltas waiting for `channel`, then stores its `closed` entry: what an ended agent's channel ends with. */
   #writeClose(channel: string): void {
     const ending = this.#ending.get(channel);
 
@@ -471,8 +427,7 @@ export class NodeChannelWriter {
 
     const { state, node } = ending;
 
-    // The text first, while the channel still takes entries (`#sequenceState`); then it is closed.
-    this.#flushStreamed(channel);
+    this.#items.flush(channel);
     this.#ending.delete(channel);
     this.#writes.write({
       state,

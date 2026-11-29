@@ -310,8 +310,8 @@ it).
 
 ## An agent's run
 
-An agent's channel holds its run, in one of two forms. A channel begun now is in the **item form**
-(its `opened` entry carries `format: 1`): one `item` entry for each completed item (a reply's text,
+An agent's channel holds its run, and the server always writes it in the **item form** (its
+`opened` entry carries `format: 1`); the earlier form is only what older releases stored. One `item` entry for each completed item (a reply's text,
 the model's reasoning, or a tool call with its result inside), in the order the items completed
 and with the `messageId` of the prompt it answers, and the loop events that say what items do not
 (`usage`, `turn_end`, `done`, `run_state`, `reasoning_activity`, `model_connection`, the notices,
@@ -322,10 +322,10 @@ event: an item holds what they said. A tool item that launched a node holds that
 keeps its header and leaves out its result and then its input, or a reasoning item its replay
 state, each saying how large it was (`omitted`). A conversation stored before, whose channels have
 no `format`, has its agent channels moved to the item form when it is reopened (once; the original
-is kept apart); one that could not be read stays in the earlier form and is served as it is: each
-loop event its session sends is an `event` entry (the event as the conversation's stream carries
-it, with its own `seq` and the `messageId` of the prompt it answers). A reopened conversation goes
-on in a new channel for its main agent, in the item form. A channel of a form this release does
+is kept apart); one that could not be read stays in the earlier form, which older releases wrote,
+and is served as it is: each loop event its session sent is an `event` entry (the event as the
+conversation's stream carried it, with its own `seq` and the `messageId` of the prompt it
+answered). A reopened conversation goes on in a new channel for its main agent, in the item form. A channel of a form this release does
 not know is served as `failed`, and a reopen leaves it as it is. Either way the entries are in the
 order they happened and numbered with the node's own `updated` entries, so one subscription to
 the node's id is enough to show what it did. The main agent's channel also says
@@ -351,16 +351,19 @@ curl -N -X QUERY "$URL/conversations/$ID/subscribe" \
 
 - **A reply is one item, or several.** A message item holds at most 8,192 UTF-16 code units of text
   (a longer reply is a run of items), and its text as it streams is only in the `live` frames.
-- **Streamed text is merged in the earlier form.** The `text_delta` events of a session that come
-  within 50 ms are one entry: the first delta's, with all their text and `lastSeq`, the `seq` of
-  the last one in it, so a client that follows a session by `seq` knows what it has. A merged entry
-  holds at most 8,192 characters of text.
+- **Streamed text is merged in a channel of the earlier form.** The `text_delta` events a session
+  sent within 50 ms of each other are one entry: the first delta's, with all their text and
+  `lastSeq`, the `seq` of the last one in it, so a client that follows a session by `seq` knows
+  what it has. A merged entry holds at most 8,192 characters of text. The server no longer writes
+  this: it is what a channel stored by an older release, and not migrated, holds.
 - **An event too large to store** (an entry is at most 64 KiB of JSON) is an `event_omitted` entry
-  in its place: its type, its `seq` and its size, never its content. An event of one tool call
-  (`tool_call_started`, `tool_result`, `task_running`) also keeps `call`, the call's `id` and tool
-  `name` (each at most 200 characters; an id that is empty, longer or not well formed leaves `call`
-  out, since an id is never cut), so a client that reads only this channel can still end that
-  call's step. The conversation's stream still has it whole.
+  in its place: its type, its `seq` and its size, never its content. In a channel of the earlier
+  form, a stub of an event of one tool call (`tool_call_started`, `tool_result`, `task_running`)
+  also keeps `call`, the call's `id` and tool `name` (each at most 200 characters; an id that is
+  empty, longer or not well formed leaves `call` out, since an id is never cut), so a client that
+  reads only that channel can still end that call's step. The item form stores no such event (an
+  item that is too large keeps its header, above), so its stubs name no call. The conversation's
+  stream still has the event whole.
 - **The conversation's own notices are not here**: a storage failure and an extension's own event
   are on the tree channel, and an approval, a queue change and a node's lifecycle too.
 - **A run costs no more than it costs on the stream**: a reply is one item, not an entry for each

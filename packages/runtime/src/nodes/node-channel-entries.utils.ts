@@ -3,7 +3,6 @@ import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import {
   ITEM_CHANNEL_FORMAT,
   MAX_CHANNEL_ENTRY_CHARS,
-  MAX_OMITTED_CALL_CHARS,
   TREE_ONLY_EVENT_TYPES,
 } from '@sheavly/protocol/channel/channel.constants';
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
@@ -18,7 +17,7 @@ import {
 import { MAX_QUEUED_LINE_CHARS } from '@sheavly/protocol/server/server.constants';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { MAX_BYTE_OFFSET } from './nodes.constants.js';
-import type { NodeRecord, PendingText } from './nodes.types.js';
+import type { NodeRecord } from './nodes.types.js';
 
 /** The cursor of position `position` in a channel that numbers its entries. */
 export const sequenceCursor = (position: number): string => `s${String(position)}`;
@@ -84,15 +83,11 @@ export function workNodeOf(params: {
 /**
  * The entry that opens an agent's channel: the agent as it was. Its cursor is the start of a
  * numbered channel. A sub-agent's entry also says where its parent's channel stood, which the
- * writer adds when it writes the entry, from what the store holds then. A channel in the item form
- * (`itemForm`) says so with its `format`; the earlier form names none.
+ * writer adds when it writes the entry, from what the store holds then. It says the channel is in
+ * the item form with its `format`.
  */
-export function openedAgentEntry(params: {
-  node: NodeRecord;
-  at: number;
-  itemForm: boolean;
-}): ChannelEntry {
-  const { node, at, itemForm } = params;
+export function openedAgentEntry(params: { node: NodeRecord; at: number }): ChannelEntry {
+  const { node, at } = params;
 
   return {
     channel: node.id,
@@ -100,7 +95,7 @@ export function openedAgentEntry(params: {
     at,
     type: 'opened',
     node: agentNodeOf(node),
-    ...(itemForm && { format: ITEM_CHANNEL_FORMAT }),
+    format: ITEM_CHANNEL_FORMAT,
   };
 }
 
@@ -199,38 +194,12 @@ export const isTreeOnlyEvent = (type: string): boolean =>
   (TREE_ONLY_EVENT_TYPES as readonly string[]).includes(type);
 
 /**
- * The header of the one tool call an event carries (`tool_call_started`, `tool_result`,
- * `task_running`), for an `event_omitted` entry: its id and its tool name cut to
- * `MAX_OMITTED_CALL_CHARS`. None for an event of no call or of several (`tool_batch`), and for an id
- * that is empty, over that length or not well formed: a cut id would end the wrong call's step, so
- * it is never cut.
- */
-function omittedCallOf(event: EntryEvent) {
-  if (
-    event.type !== 'tool_call_started' &&
-    event.type !== 'tool_result' &&
-    event.type !== 'task_running'
-  ) {
-    return undefined;
-  }
-
-  const { id, name } = event.call;
-
-  if (id.length === 0 || id.length > MAX_OMITTED_CALL_CHARS || !id.isWellFormed()) {
-    return undefined;
-  }
-
-  return { id, name: head({ text: name, length: MAX_OMITTED_CALL_CHARS }) };
-}
-
-/**
  * The entry that stores a loop event on its agent's channel: the event as the stream carried it,
- * with the originating `messageId` where there was one, and, for a text delta that merges the ones
- * after it, the `seq` of the last (`lastSeq`). A store keeps an entry of at most
+ * with the originating `messageId` where there was one. A store keeps an entry of at most
  * `MAX_CHANNEL_ENTRY_CHARS` and refuses a longer one, which would leave the channel closed to every
  * entry after it, so an event that does not fit is stored as what says there was one (`event_omitted`:
- * its type, its `seq`, its size and the header of its call (`omittedCallOf`), never its content).
- * The combined stream still holds it whole.
+ * its type, its `seq` and its size, never its content). The combined stream still holds it whole.
+ * Only events the items do not replace reach it, so a stub names no call.
  */
 export function eventEntry(params: {
   channel: string;
@@ -238,9 +207,8 @@ export function eventEntry(params: {
   at: number;
   event: EntryEvent;
   messageId?: MessageId | undefined;
-  lastSeq?: number | undefined;
 }): ChannelEntry {
-  const { channel, cursor, at, event, messageId, lastSeq } = params;
+  const { channel, cursor, at, event, messageId } = params;
   const entry: ChannelEntry = {
     channel,
     cursor,
@@ -248,12 +216,9 @@ export function eventEntry(params: {
     type: 'event',
     event,
     ...(messageId !== undefined && { messageId }),
-    ...(lastSeq !== undefined && { lastSeq }),
   };
 
   if (JSON.stringify(entry).length <= MAX_CHANNEL_ENTRY_CHARS) return entry;
-
-  const call = omittedCallOf(event);
 
   return {
     channel,
@@ -264,22 +229,6 @@ export function eventEntry(params: {
     seq: event.seq,
     size: JSON.stringify(event).length,
     ...(messageId !== undefined && { messageId }),
-    ...(call && { call }),
-  };
-}
-
-/** The `text_delta` event that stands for the deltas a window held (`TextDeltaWindow`), from the first's `seq`. */
-export function textEventOf(text: PendingText): {
-  event: EntryEvent;
-  at: number;
-  messageId: MessageId | undefined;
-  lastSeq?: number;
-} {
-  return {
-    event: { seq: text.seq, type: 'text_delta', text: text.text },
-    at: text.at,
-    messageId: text.messageId,
-    ...(text.lastSeq > text.seq && { lastSeq: text.lastSeq }),
   };
 }
 

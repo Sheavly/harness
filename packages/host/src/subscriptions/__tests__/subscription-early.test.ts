@@ -3,12 +3,12 @@ import { agentEventSchema } from '@sheavly/protocol/event/event.validator';
 import { pausedStart, plain, rest } from '../../testing/subscription-world.fake.js';
 import { MAX_EARLY_BYTES } from '../subscriptions.constants.js';
 
-/** The size of the content of each tool result: an entry that fits, and not by much. */
+/** The size of the content of each stored note: an entry that fits, and not by much. */
 const RESULT_CHARS = 60_000;
 
 type Started = Awaited<ReturnType<typeof pausedStart>>;
 
-/** Stores `count` tool results, each close to the most an entry holds, while the read waits. */
+/** Stores `count` notes of added context, each close to the most an entry holds, while the read waits. */
 async function storeResults(params: { world: Started['world']; count: number }) {
   const { world, count } = params;
 
@@ -17,16 +17,9 @@ async function storeResults(params: { world: Started['world']; count: number }) 
       sessionId: world.main.id,
       event: agentEventSchema.parse({
         seq,
-        type: 'tool_result',
-        call: { id: 'call_1', name: 'read_file', input: { path: 'a.ts' } },
-        description: 'reading a.ts',
-        message: {
-          role: 'tool',
-          toolCallId: 'call_1',
-          content: 'x'.repeat(RESULT_CHARS),
-          isError: false,
-        },
-        durationMs: 3,
+        type: 'context_added',
+        hook: 'notes',
+        content: 'x'.repeat(RESULT_CHARS),
       }),
     });
   }
@@ -35,7 +28,7 @@ async function storeResults(params: { world: Started['world']; count: number }) 
 }
 
 /**
- * The frames of a subscription whose read waits while `count` results are stored (and the node
+ * The frames of a subscription whose read waits while `count` notes are stored (and the node
  * ends, so its `closed` entry is among what was kept), once the read goes on and they are read.
  */
 async function framesWhileRead(count: number) {

@@ -11,9 +11,10 @@ import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { MAX_QUEUED_LINE_CHARS } from '@sheavly/protocol/server/server.constants';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { messageCompleted } from '../../testing/item-events.fake.js';
+import { publishItem } from '../../testing/item-world.fake.js';
 import { readChannel, shapeOf } from '../../testing/stored-channels.fake.js';
 import { conversation, conversationId, entriesOf } from '../../testing/stored-conversation.fake.js';
-import { TEXT_DELTA_WINDOW_MS } from '../nodes.constants.js';
 
 const MESSAGE = messageIdSchema.parse('00000000-0000-4000-8000-000000000001');
 const OTHER = messageIdSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -45,7 +46,10 @@ function publish(params: { world: World; seq: number; body: object }) {
   });
 }
 
-const delta = (text: string) => ({ type: 'text_delta', text });
+/** The main agent completes a reply of `text`: the item `n`. */
+const reply = (params: { world: World; n: number; text: string }) => {
+  publishItem({ world: params.world, event: messageCompleted(params.n, params.text) });
+};
 
 describe('where a run starts on an agent’s channel', () => {
   it('is stored in order with the run’s events, numbered after the entries before it', async () => {
@@ -58,11 +62,11 @@ describe('where a run starts on an agent’s channel', () => {
       text: 'Inspect the project',
     });
     publish({ world: made, seq: 0, body: { type: 'usage', usage: { tokens: null } } });
-    publish({ world: made, seq: 1, body: delta('done') });
+    reply({ world: made, n: 1, text: 'done' });
 
     const entries = await entriesOf({ world: made, channel: made.node });
 
-    expect(shapeOf(entries)).toEqual(['opened s0', 'run_started s1', 'event s2', 'event s3']);
+    expect(shapeOf(entries)).toEqual(['opened s0', 'run_started s1', 'event s2', 'item s3']);
     expect(entries[1]).toMatchObject({
       channel: made.node,
       cause: 'prompt',
@@ -77,49 +81,29 @@ describe('where a run starts on an agent’s channel', () => {
     made.sessions.idle({ id: made.main.id, outcome: 'completed' });
     made.sessions.resume(made.main.id);
     made.writer.noteRunStarted({ node: made.node, cause: 'wake', messageId: MESSAGE });
-    publish({ world: made, seq: 0, body: delta('notice') });
+    reply({ world: made, n: 1, text: 'notice' });
 
     expect(shapeOf(await entriesOf({ world: made, channel: made.node }))).toEqual([
       'opened s0',
       'updated s1',
       'updated s2',
       'run_started s3',
-      'event s4',
+      'item s4',
     ]);
   });
 
-  it('comes after the text of the run before it that waits in its window', async () => {
+  it('comes after the reply of the run before it, and before the reply of the run it starts', async () => {
     const made = world();
 
-    publish({ world: made, seq: 0, body: delta('the last words') });
+    reply({ world: made, n: 1, text: 'the last words' });
     made.writer.noteRunStarted({ node: made.node, cause: 'wake', messageId: OTHER });
-    publish({ world: made, seq: 1, body: delta('a new run') });
+    reply({ world: made, n: 2, text: 'a new run' });
 
     const entries = await entriesOf({ world: made, channel: made.node });
 
-    expect(shapeOf(entries)).toEqual(['opened s0', 'event s1', 'run_started s2', 'event s3']);
-    expect(entries[1]).toMatchObject({ event: { seq: 0, text: 'the last words' } });
-    expect(entries[3]).toMatchObject({ event: { seq: 1, text: 'a new run' } });
-  });
-
-  it('does not let the next run’s text join the previous run’s, though it comes within the window', async () => {
-    const made = world();
-
-    publish({ world: made, seq: 0, body: delta('one ') });
-    publish({ world: made, seq: 1, body: delta('two') });
-    made.writer.noteRunStarted({ node: made.node, cause: 'wake', messageId: MESSAGE });
-    publish({ world: made, seq: 2, body: delta('three') });
-    await vi.advanceTimersByTimeAsync(TEXT_DELTA_WINDOW_MS);
-
-    const entries = await readChannel({
-      store: made.store,
-      id: conversationId,
-      channel: made.node,
-    });
-
-    expect(shapeOf(entries)).toEqual(['opened s0', 'event s1', 'run_started s2', 'event s3']);
-    expect(entries[1]).toMatchObject({ event: { text: 'one two' }, lastSeq: 1 });
-    expect(entries[3]).toMatchObject({ event: { text: 'three' } });
+    expect(shapeOf(entries)).toEqual(['opened s0', 'item s1', 'run_started s2', 'item s3']);
+    expect(entries[1]).toMatchObject({ item: { kind: 'message', text: 'the last words' } });
+    expect(entries[3]).toMatchObject({ item: { kind: 'message', text: 'a new run' } });
   });
 
   it.each(RUN_START_CAUSES)('is an entry the protocol serves, for a %s', async (cause) => {
@@ -160,13 +144,13 @@ describe('where a run starts on an agent’s channel', () => {
       messageId: MESSAGE,
       text: 'hi',
     });
-    publish({ world: made, seq: 0, body: delta('hello') });
+    reply({ world: made, n: 1, text: 'hello' });
     made.sessions.end({ id: made.main.id, state: 'completed' });
     await made.writer.flush();
 
     const read = await readChannel({ store: made.store, id: conversationId, channel: made.node });
 
-    expect(shapeOf(read)).toEqual(['opened s0', 'run_started s1', 'event s2', 'closed s3']);
+    expect(shapeOf(read)).toEqual(['opened s0', 'run_started s1', 'item s2', 'closed s3']);
     expect(isWellFormedChannelLog(read)).toBe(true);
     expect(read.every((entry) => channelEntrySchema.safeParse(entry).success)).toBe(true);
     expect(read[1]).toMatchObject({ cause: 'prompt', messageId: MESSAGE, text: 'hi' });
