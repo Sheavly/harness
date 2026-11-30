@@ -285,7 +285,14 @@ you` keeps its own words.
   cut with `…`, so it never wraps away from its number, and terminal escapes in the file's text
   are dropped. A rewrite too large to compare shows only how many lines it covers. Only the
   changes the terminal has seen are kept: a conversation reopened with `--resume` starts with the
-  ones made after it opened. The plain log leaves file changes out; the plain line chat has
+  ones made after it opened. Every change keeps its number, path and counts for the whole
+  session, but the files' text is kept only up to 8 million characters across changes (at most
+  about 16 MB: a JavaScript string takes one or two bytes a character). Past that the oldest
+  changes lose their text first and `/changes #<n>` shows their header and `text no longer
+kept`. A file whose first change lost its text has no net change to show: `/changes <file>`
+  shows `text no longer kept` where its total would be, and the list adds up the counts of its
+  changes instead, so a file changed back and forth shows more than its net difference. The
+  newest change always keeps its text, even when it alone is over the budget. The plain log leaves file changes out; the plain line chat has
   `/changes` too, as text.
 
 - **A failed step shows its first line, and the rest when you ask.** A tool that failed prints
