@@ -78,20 +78,6 @@ describe('the items an agent’s channel sends live', () => {
     expect(liveLines(world)).toHaveLength(2);
     expect(openLines(world)).toEqual([]);
   });
-
-  it('are nothing at all without an item source: no live event, and no open item', () => {
-    const world = itemWorld({ items: false });
-
-    publishItems(world, [
-      messageStarted(1),
-      deltaOf({ n: 1, offset: 0, text: 'Hi' }),
-      toolStarted(2),
-    ]);
-    vi.advanceTimersByTime(TEXT_DELTA_WINDOW_MS);
-
-    expect(liveLines(world)).toEqual([]);
-    expect(world.writer.openItems(world.channel)).toEqual([]);
-  });
 });
 
 describe('the deltas of a message', () => {

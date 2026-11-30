@@ -19,7 +19,7 @@ import {
   publishItem,
   publishItems,
 } from '../../testing/item-world.fake.js';
-import { conversation } from '../../testing/stored-conversation.fake.js';
+import { conversation, oneChannelConversation } from '../../testing/stored-conversation.fake.js';
 import { MAX_OPEN_TOOL_ITEMS, TEXT_DELTA_WINDOW_MS } from '../nodes.constants.js';
 
 useFixedClock();
@@ -117,7 +117,7 @@ describe('the open items of a channel', () => {
 
   it('are dropped when the channel fails', async () => {
     const store = new MemoryConversationStore();
-    const world = conversation({ store, items: true });
+    const world = conversation({ store });
     const channel = world.nodeOf(world.main.id);
 
     await world.writer.flush();
@@ -254,10 +254,7 @@ describe('an item that the writer has no channel to send on', () => {
   });
 
   it('is ignored when the writer gave up on its channel: a sub-agent’s the store refused', async () => {
-    const world = conversation({
-      store: new MemoryConversationStore({ limits: { conversationChannels: 1 } }),
-      items: true,
-    });
+    const world = oneChannelConversation();
     const child = world.sessions.startChild({
       parentId: world.main.id,
       startedByCall: callIdSchema.parse('call_1'),

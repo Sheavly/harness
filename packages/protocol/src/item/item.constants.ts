@@ -5,8 +5,8 @@
 export const ITEM_REASONS = ['completed', 'interrupted', 'failed'] as const;
 
 /**
- * The most UTF-16 code units of text one `message` item, or one `item_delta`, holds. It is what a
- * stored text window is, so no reply can exceed what an entry stores: a longer one is a run of items.
+ * The most UTF-16 code units of text one `message` item, or one `item_delta`, holds. It is far under
+ * what an entry stores, so no reply can exceed it: a longer one is a run of items.
  */
 export const MAX_ITEM_TEXT_CHARS = 8_192;
 

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { HeldCloses } from '../../testing/held-closes.fake.js';
-import { conversation, entriesOf } from '../../testing/stored-conversation.fake.js';
+import {
+  conversation,
+  entriesOf,
+  oneChannelConversation,
+} from '../../testing/stored-conversation.fake.js';
 import type { ChannelEvent } from '../nodes.types.js';
 
 type World = ReturnType<typeof conversation>;
@@ -130,9 +134,7 @@ describe('following a stored channel', () => {
 
   it('tells every follower of a channel the store refuses that it failed, once, and nothing after', async () => {
     // One channel only: the sub-agent's is one too many, refused at its first entry.
-    const world = conversation({
-      store: new MemoryConversationStore({ limits: { conversationChannels: 1 } }),
-    });
+    const world = oneChannelConversation();
     const child = world.sessions.startChild({
       parentId: world.main.id,
       startedByCall: callIdSchema.parse('call_1'),
@@ -151,9 +153,7 @@ describe('following a stored channel', () => {
   });
 
   it('keeps telling a channel’s followers of what it stores, when another channel failed', async () => {
-    const world = conversation({
-      store: new MemoryConversationStore({ limits: { conversationChannels: 1 } }),
-    });
+    const world = oneChannelConversation();
     const { heard } = hearing({ world, channel: world.nodeOf(world.main.id) });
 
     world.sessions.startChild({
@@ -168,9 +168,7 @@ describe('following a stored channel', () => {
   });
 
   it('says it writes a channel while its node lives, and not after it ended, failed or was unknown', async () => {
-    const world = conversation({
-      store: new MemoryConversationStore({ limits: { conversationChannels: 1 } }),
-    });
+    const world = oneChannelConversation();
     const main = world.nodeOf(world.main.id);
     const child = world.sessions.startChild({
       parentId: world.main.id,

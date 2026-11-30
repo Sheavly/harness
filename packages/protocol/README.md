@@ -101,12 +101,15 @@ contract: see [Version](docs/contract.md#version). A `run_failed` event reports 
 including a bounded stack and cause chain, before the failed session update. These diagnostics
 never enter model history.
 
-- [The wire contract](docs/contract.md): what is in it, what stays out, and how it is checked.
-- [The wire model](docs/wire-model.md): the decided, not yet built, replacement for the single
-  combined stream: nodes, channels and subscriptions.
+- [The wire contract](docs/contract.md): what is in it, what stays out, how it is checked, and the
+  item lifecycle: how a UI draws an agent's reply.
+- [The wire model](docs/wire-model.md): nodes, channels and subscriptions, the model that replaces
+  the single combined stream (built; the stream is still served for the demo, the workbook and the
+  replay).
 - [The item model](docs/item-model.md): the design for agent channels that carry items with a
-  lifecycle: what is there today, what the logs cost, the three kinds of item, and the layers.
-- [Where each current entry goes](docs/wire-model-mapping.md): every entry of today's stream and
-  the channel and entry type it becomes.
+  lifecycle and the record of how it was built: what there was before, what the logs cost, the
+  three kinds of item, and the layers with their status.
+- [Where each current entry goes](docs/wire-model-mapping.md): every entry of the stream and the
+  channel and entry type it becomes.
 - [Who changes with the wire model](docs/wire-model-consumers.md): every workspace that reads or
-  writes today's stream, and what changes in each.
+  writes the stream, and what changed in each.

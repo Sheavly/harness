@@ -27,9 +27,10 @@ export const TREE_ONLY_EVENT_TYPES = [
 
 /**
  * The form of an agent's channel that stores one `item` entry for each completed item, in place of
- * the loop events the items replace (`format` on its `opened` entry). A channel with no `format` is
- * the earlier form, which stores those events. It is the only form named; a release refuses a
- * channel of any other.
+ * the loop events the items replace (`format` on its `opened` entry). It is the only form a release
+ * writes. A channel with no `format` is the earlier form, which older releases wrote and which
+ * stores those events: a stored one is migrated when its conversation is reopened, or read as it
+ * is when it cannot be. A release refuses a channel of any other form.
  */
 export const ITEM_CHANNEL_FORMAT = 1;
 

@@ -33,7 +33,7 @@ const viewOf = (params: { channels: ConversationChannels; step?: MigrationStepHo
 });
 
 /**
- * An earlier-form conversation made by the real writer in memory, and what migrating a copy of it
+ * An earlier-form conversation made by the earlier-form test writer in memory, and what migrating a copy of it
  * in memory leaves: the reference a store of files must end in too, ids apart.
  */
 async function reference() {

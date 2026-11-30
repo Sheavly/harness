@@ -5,11 +5,11 @@ import { describeEvents } from './item-events.fake.js';
 import { conversation } from './stored-conversation.fake.js';
 
 /**
- * Test-only: a conversation whose writer has the item path open (unless `items` is false, as in
- * production), and a follower of its main agent's channel that keeps what it is told in `heard`.
+ * Test-only: a conversation and a follower of its main agent's channel that keeps what it is told
+ * in `heard`.
  */
-export function itemWorld(params: { items?: boolean } = {}) {
-  const made = conversation({ items: params.items ?? true });
+export function itemWorld() {
+  const made = conversation();
   const channel = made.nodeOf(made.main.id);
   const heard: ChannelEvent[] = [];
 

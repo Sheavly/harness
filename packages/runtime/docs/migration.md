@@ -3,7 +3,11 @@
 `transformAgentChannel({ channel, entries, named, mintItemId? })` (`migration/`) turns the entries of
 an agent's channel of the earlier form (loop events, no `format` on `opened`) into the entries of
 the item form. It is pure: no store, no files. `AgentChannelMigration` (below) runs it over a
-conversation's stored channels, and the host runs that when it reopens a conversation.
+conversation's stored channels, and the host runs that when it reopens a conversation. The earlier
+form is what releases before items wrote: the channel writer never writes it any more, so this
+transform and the readers that take both forms are all that read it. Its tests build old logs with
+`EarlierFormWriter` (`testing/earlier-form-writer.fake.ts`), a test-only writer that stores the
+loop's events as those releases did.
 
 ```ts
 const { entries, result } = transformAgentChannel({ channel, entries: stored, named });

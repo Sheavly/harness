@@ -2,12 +2,15 @@
 
 How a front end follows a conversation's agents, commands and services. The decision is
 [#438](https://github.com/Sheavly/harness/issues/438); this page is its specification. **The
-schemas are built** and described in [the contract](contract.md#the-wire-models-schemas). **The
-rest is only partly**: one route serves the node channels, the tree channel and a command's output
-(`QUERY /conversations/{id}/subscribe`, see "What is built of subscriptions" below). The client and
-the terminal do not read it yet. That work is split into the issues in "What this changes" below,
-and until it lands the single combined stream in the contract is the wire for them. Where this page and a schema differ, implement
-against the schema and treat the difference as a defect in one of the two, to fix.
+schemas are built** and described in [the contract](contract.md#the-wire-models-schemas), and one
+route serves the node channels, the tree channel, the usage channel and a command's output
+(`QUERY /conversations/{id}/subscribe`, see "What is built of subscriptions" below). The client
+has subscription helpers over it and the terminal's chat reads the channels; an agent's channel is
+in the item form ([the item lifecycle](contract.md#the-item-lifecycle)). What remains of the old
+wire is the single combined stream (`QUERY /conversations/{id}/stream`), which the demo, the
+workbook and the replay still read, and its types, whose removal is in "What this changes" below.
+Where this page and a schema differ, implement against the schema and treat the difference as a
+defect in one of the two, to fix.
 
 ## What exists today
 
@@ -171,14 +174,16 @@ An agent channel carries the loop's events as **items** with an id and a lifecyc
 late subscriber gets the completed items plus a snapshot of the item in progress.
 
 That is the principle, and it is what a channel written now holds (**the item form**, below; the
-design is in [the item model](item-model.md)). A channel written before it (no `format` on its
-`opened` entry) holds the loop's events wrapped in the per-channel envelope, as the next paragraph
-describes. A conversation reopened by a release that stores items has its agent channels of that
+design and the record of how it was built are in [the item model](item-model.md)). A channel
+written by an older release (no `format` on its `opened` entry) holds the loop's events wrapped in
+the per-channel envelope, as the next paragraph describes; the writer no longer writes that form.
+A conversation reopened by a release that stores items has its agent channels of that
 form moved to the item form, once; a channel that cannot be read stays in the earlier form, and a
 reader of either form reads it as it is. `reasoning_activity`, `model_connection` and `run_state`
 stay stored entries in both forms.
 
-**The earlier form's entries.** An agent's channel holds its lifecycle (`opened`, `updated`,
+**The earlier form's entries** (what releases before the item form wrote and the writer no longer
+writes: a stored channel of it is migrated, or read as it is). An agent's channel holds its lifecycle (`opened`, `updated`,
 `closed`), where each run starts (`run_started`) and one entry that wraps a loop event, `event`: the event as the stream carries it (its
 own `seq`, which counts the session's events and is not the channel's cursor, and `done` without its
 `messages`), with the originating `messageId` where the stream's entry had one, under the channel's
@@ -230,9 +235,9 @@ loop event is added without deciding which it is.
 **The item form.** An agent's channel that the harness begins now says so on its `opened` entry
 (`format`, below) and stores one `item` entry for each completed item, in the order the items
 completed, with the originating `messageId`. It does not store the events the items replace:
-`text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result` and `task_running`,
-so there is no text window on it either. Every other event of the earlier form is stored as it
-was (`usage`, `turn_end`, `done`, `reasoning_activity`, `model_connection`, `run_state`,
+`text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result` and `task_running`
+(the loop still publishes them to the combined stream; the channel writer hears them and does not
+store them). Every other event of the earlier form is stored as it was (`usage`, `turn_end`, `done`, `reasoning_activity`, `model_connection`, `run_state`,
 `message_received`, `task_completed`, the notices, `run_failed` and the rest), as is `run_started`.
 Entries are told in the order the writer heard them: an item is told at the moment it completes,
 and an event as the stream releases it, so a message comes before the `usage` of its model call, a
@@ -401,9 +406,9 @@ A stream has five kinds of frame, each a JSON `data` with no `id` (`SubscribeFra
   strict, so a cursor on it is refused: it is outside the cursor rules. A client's progress for the
   channel neither moves nor drops it, its last-cursor reading skips it (an `end` frame's `cursor`
   is that of the last frame that has one), and a resume by cursor never replays one. The frame is
-  sent by the host for a channel whose writer is given an item source (the host gives it one, so
-  every agent channel it begins is in the item form), with the items in progress told first on every
-  subscription start. A channel of the earlier form has none to send.
+  sent by the host for an agent channel it writes, which is always in the item form, with the items
+  in progress told first on every subscription start. A channel left in the earlier form was
+  written by an older release and has no writer behind it, so it has none to send.
 - **`end`** (`ChannelEndFrame`): one channel of the subscription ended, and no more frames of it
   follow. `completed`: its `closed` entry was delivered. `cut_off`: this consumer did not keep up
   with it, or the conversation's subscriptions hold as much as they may. `failed`: no more of its

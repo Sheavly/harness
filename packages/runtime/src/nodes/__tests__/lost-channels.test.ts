@@ -1,5 +1,3 @@
-import { SessionRegistry } from '../../sessions/sessions.service.js';
-import { TaskRegistry } from '../../tasks/tasks.service.js';
 import { startControlledTask } from '../../testing/controlled-task.fake.js';
 import { messageCompleted } from '../../testing/item-events.fake.js';
 import { publishItem } from '../../testing/item-world.fake.js';
@@ -16,7 +14,6 @@ import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { ITEM_CHANNEL_FORMAT } from '@sheavly/protocol/channel/channel.constants';
 import { channelBoundarySchema } from '@sheavly/protocol/channel/channel.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 
@@ -196,15 +193,8 @@ describe('closing the channels a stopped server left open', () => {
 
 describe('a conversation that stopped while its nodes ran', () => {
   it('has its agent and command channels closed as lost when it is reopened, once', async () => {
-    const store = new MemoryConversationStore();
-    const sessions = new SessionRegistry();
-    const tasks = new TaskRegistry(sessions.nodeOwners);
-    const main = sessions.startMain({ title: 'Main', id: sessionIdSchema.parse('main') });
-    const writer = NodeChannelWriter.attach({
-      nodes: sessions.nodes,
-      tasks,
-      storage: { log: (channel) => store.channel({ id, channel }) },
-    });
+    const { store, sessions, tasks, main, writer } = conversation();
+    const stored = conversationId;
 
     startControlledTask({
       tasks,
@@ -217,21 +207,21 @@ describe('a conversation that stopped while its nodes ran', () => {
     // The process ends here: nothing closes, nothing is flushed but what was written.
     await writer.flush();
 
-    const channels = await store.channels(id);
+    const channels = await store.channels(stored);
 
     expect(channels).toHaveLength(2);
 
-    const first = await closeLostChannels({ store, id, at: 50 });
+    const first = await closeLostChannels({ store, id: stored, at: 50 });
 
     expect(first.closed.toSorted()).toEqual(channels.toSorted());
 
     for (const channel of channels) {
-      const entries = await entriesOf({ store, channel });
+      const entries = await readChannel({ store, id: stored, channel });
 
       expect(entries.at(-1)).toMatchObject({ type: 'closed', state: 'lost', at: 50 });
     }
 
-    expect(await closeLostChannels({ store, id, at: 60 })).toEqual({
+    expect(await closeLostChannels({ store, id: stored, at: 60 })).toEqual({
       closed: [],
       full: [],
       unsupported: [],
@@ -268,7 +258,7 @@ describe('closing the channels of a form this release writes or knows', () => {
   });
 
   it('closes a channel of the item form this release writes, after its last item, as lost', async () => {
-    const world = conversation({ items: true });
+    const world = conversation();
     const channel = world.nodeOf(world.main.id);
 
     publishItem({ world, event: messageCompleted(1, 'Hello') });

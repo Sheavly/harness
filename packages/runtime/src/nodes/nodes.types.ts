@@ -1,7 +1,7 @@
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ChannelLog } from '@sheavly/core/store/store.types';
 import type { ConversationChannelName } from '@sheavly/protocol/channel/channel.types';
-import type { CallId, MessageId } from '@sheavly/protocol/message/message.types';
+import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
@@ -59,20 +59,6 @@ export type PendingDelta = {
 export type OpenChannelItems = {
   items: OpenItem[];
   window?: PendingDelta | undefined;
-};
-
-/**
- * The text of the `text_delta` events of one session that have not been stored yet: from the
- * delta with `seq` to the one with `lastSeq`, in order, one entry when its window ends.
- */
-export type PendingText = {
-  seq: number;
-  lastSeq: number;
-  text: string;
-  /** When the first delta was added to the stream. */
-  at: number;
-  /** The user message the deltas answer: the deltas of another one are not merged with them. */
-  messageId?: MessageId | undefined;
 };
 
 /** Where a node is: the protocol's one lifecycle, whatever its kind. */
@@ -180,13 +166,10 @@ export type ResumedTree =
 
 /**
  * What the node channel writer knows of a channel it has begun: where it stands, and whether it
- * still writes. An agent's channel is numbered and is in the item form (`items`: it stores one
- * entry for each completed item, not the events they replace) or the earlier one; a command's or a
- * service's counts bytes.
+ * still writes. An agent's channel is numbered and is in the item form (it stores one entry for
+ * each completed item, not the events they replace); a command's or a service's counts bytes.
  */
-export type Begun = (
-  { kind: 'sequence'; next: number; items: boolean } | { kind: 'bytes'; offset: number }
-) & {
+export type Begun = ({ kind: 'sequence'; next: number } | { kind: 'bytes'; offset: number }) & {
   broken: boolean;
   /** How many entries the store took: the place the next one has in the channel's log. */
   written: number;
