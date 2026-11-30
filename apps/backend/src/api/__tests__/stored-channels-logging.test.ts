@@ -9,6 +9,8 @@ import { reply, testApi } from '../../testing/api.fake.js';
 import { storeLogs } from '../../testing/logs.fake.js';
 
 const PRIVATE_TITLE = 'private title that must not be logged';
+/** A first prompt, which becomes the conversation's title. */
+const PRIVATE_PROMPT = 'private prompt that titles the conversation';
 
 const loggedSchema = z.looseObject({
   event: z.string(),
@@ -20,12 +22,17 @@ const loggedSchema = z.looseObject({
 });
 
 /** A kept conversation with an agent channel that cannot be read, closed so a reopen finds it. */
-async function conversationWithUnreadableChannel() {
+async function conversationWithUnreadableChannel(params: { prompt?: string } = {}) {
+  const { prompt } = params;
   const root = await mkdtemp(path.join(tmpdir(), 'stored-channels-log-'));
   const store = new FileConversationStore({ folder: root, onProblem: () => undefined });
-  const api = testApi({ first: [reply('OK')] }, store, undefined, storeLogs(store));
+  const scripts = { first: [reply('OK')], ...(prompt && { [prompt]: [reply('OK')] }) };
+  const api = testApi(scripts, store, undefined, storeLogs(store));
   const id = conversationIdSchema.parse(await api.start());
   const log = store.channel({ id, channel: 'broken-1' });
+
+  // A first prompt titles the conversation from what was typed.
+  if (prompt) for await (const _frame of api.runOf({ id, text: prompt }));
 
   // A numbered channel's node with a byte cursor: the migration cannot read it.
   await log.append({
@@ -79,6 +86,22 @@ describe('what a reopen logs about the stored channels of a conversation', () =>
       });
       expect(text).not.toContain(PRIVATE_TITLE);
       expect(text).not.toContain(root);
+    } finally {
+      await api.conversations.closeAll();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('never writes the title a first prompt gave the conversation, in a line about it or any other', async () => {
+    const { root, id, api } = await conversationWithUnreadableChannel({ prompt: PRIVATE_PROMPT });
+
+    try {
+      await api.conversations.reopen(id);
+
+      const { text } = await problemLines({ root, id, count: 1 });
+
+      expect((await api.conversations.listStored())[0]?.title).toBe(PRIVATE_PROMPT);
+      expect(text).not.toContain(PRIVATE_PROMPT);
     } finally {
       await api.conversations.closeAll();
       await rm(root, { recursive: true, force: true });
