@@ -112,7 +112,17 @@ is split by responsibility only when it does several jobs, not to fit a number. 
   rule: they are read at lint time from the imports of the `Harness` type in
   `packages/host/src/host/host.types.ts` (each member typed by a name imported from a `*.service`
   module), so a new registry is covered with no edit; when that file cannot be read, or yields no
-  registry, every extension file gets one error saying so, instead of going silent. Tests assert
+  registry, every extension file gets one error saying so, instead of going silent. The node
+  registry (`@sheavly/runtime/nodes/node-registry.service`, the `nodes` member of `Harness`) is
+  denied this way and pinned: tests assert that the set read from this repo's `Harness` type holds
+  it (so a host that stopped typing it would fail them), that a value import of it fails in every
+  form listed above, and that the scope types an extension is allowed (`BackgroundTaskScope` from
+  `@sheavly/extension/run-services/run-services.types`) pass. The registry's entry quota
+  (`@sheavly/runtime/nodes/entry-quota.service`), which `Harness` does not name, is denied with it
+  (`REGISTRY_PARTS` in the rule, listed only while `NodeRegistry` is denied) and tested the same
+  way. An option typed with `NodeRegistry` in an `*ExtensionOptions` is
+  `harness/extension-options-use-services`'s. A type-only import of either stays allowed: it brings
+  no value, and nothing hands an extension an instance. Tests assert
   that the extension sources of this repo have no violation (the rule run over `extensions/*`
   with no options) and that a file shaped like a harness builder (a value import of `createHarness`
   from `@sheavly/host/host/host.helper` in an extension file) fails. Limits: this is not a sandbox. An

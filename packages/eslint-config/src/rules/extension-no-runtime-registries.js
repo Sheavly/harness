@@ -6,7 +6,7 @@
 // Type-only imports (`import type`, `import { type X }`, `export type`) are fine, and so are the
 // work factories (`tasks/work.utils`, `tasks/work.types`). The denied modules are the ones the
 // host's `Harness` type imports its registries from (`harness-registry-types.utils.js`), plus the
-// host helper that builds a harness. A relative path into a workspace's `src/` and a package
+// host helper that builds a harness, and the node registry's entry quota (`REGISTRY_PARTS`). A relative path into a workspace's `src/` and a package
 // specifier with `..` segments are resolved to the module they reach first. Not covered: files
 // under `testing/` and `__tests__` (exempt by file kind), and value imports of the loop's runner
 // or of host `*Scope` classes. The rule has no exceptions. Not a sandbox: an extension is Node
@@ -24,6 +24,15 @@ import { literalText } from './literal.utils.js';
 
 /** The host helper whose `createHarness` builds the registries. */
 const HOST_HELPER = '@sheavly/host/host/host.helper';
+
+/**
+ * Modules a registry owns that the `Harness` type does not name, denied with it: the node
+ * registry's entry quota, which counts the entries and bytes of every node and extension. Only
+ * listed when its registry is denied, so the rule still follows the host's type.
+ */
+const REGISTRY_PARTS = {
+  NodeRegistry: ['@sheavly/runtime/nodes/entry-quota.service'],
+};
 
 const toPosix = (file) => file.split(path.sep).join('/');
 
@@ -135,10 +144,12 @@ export const extensionNoRuntimeRegistries = {
 
     if (registries.size === 0) return reportUnreadable(context);
 
+    const parts = [...registries.keys()].flatMap((name) => REGISTRY_PARTS[name] ?? []);
+
     return visitorsFor({
       context,
       root,
-      denied: new Set([HOST_HELPER, ...registries.values()]),
+      denied: new Set([HOST_HELPER, ...registries.values(), ...parts]),
     });
   },
 };

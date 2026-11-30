@@ -642,10 +642,15 @@ run-services file, not listed; function-typed options count, and the rule report
 cannot read that file) or a registry type of `Harness` (read from `host.types.ts`), so a built-in
 is flagged when it takes a registry from the app that a third party could not read. Matching is
 by type name. And `harness/extension-no-runtime-registries`: in the non-test source of
-`extensions/*`, a value import of the runtime session, task or approval service modules (the
+`extensions/*`, a value import of the runtime session, task, approval or node service modules (the
 modules `Harness` types its registries from) or of `createHarness` fails, so an extension's code
 does not build or reach a registry by importing one (a relative path into a workspace's `src/`
-and `..` segments in a package specifier are resolved first). And
+and `..` segments in a package specifier are resolved first). **The node registry is denied**:
+it is the `nodes` member of `Harness`, so the rule reads it from the host's type, and the node
+registry's entry quota goes with it. An extension starts a node and sets what it shows through the
+scoped `background-tasks` service (`BackgroundTaskScope`), never through the registry. The rule's
+tests pin it: the set read from the real `Harness` type must hold `NodeRegistry`, and value
+imports of it and of the quota fail in each form. A type-only import stays allowed. And
 `harness/extension-declares-grants`: a call to a method of a scoped run service whose grant the
 workspace's `sheavly.json` lacks fails lint, for the forms the rule follows (see "Run services and
 grants"); the converse, a declared grant no call uses, is not reported. It has no exception list: no

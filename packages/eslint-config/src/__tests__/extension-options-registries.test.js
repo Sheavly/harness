@@ -20,10 +20,12 @@ export const MODEL = defineService<Provider>('model');
 const HOST_TYPES = `
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
+import type { NodeRegistry } from '@sheavly/runtime/nodes/node-registry.service';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 export type Harness = {
   provider: Provider;
+  nodes: NodeRegistry;
   sessions: SessionRegistry;
   tasks: TaskRegistry;
   approvals: ApprovalRegistry;
@@ -68,6 +70,19 @@ typescriptRuleTester({ sourceType: 'module', ecmaVersion: 'latest' }).run(
         filename: web,
         options,
         errors: [registry('sessions', 'SessionRegistry')],
+      },
+      // The node registry is one of them: an option typed with it hands an extension every node.
+      {
+        code: alias('nodes: NodeRegistry'),
+        filename: web,
+        options,
+        errors: [registry('nodes', 'NodeRegistry')],
+      },
+      {
+        code: alias('nodes?: Readonly<NodeRegistry>'),
+        filename: web,
+        options,
+        errors: [registry('nodes', 'NodeRegistry')],
       },
       {
         code: alias('tasks?: TaskRegistry'),
