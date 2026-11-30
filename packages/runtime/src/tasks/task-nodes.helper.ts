@@ -3,10 +3,31 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskInfo, TaskKind } from '@sheavly/protocol/task/task.types';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
-import { isOpenState } from '../nodes/nodes.utils.js';
-import { NODE_KIND_OF_WORK, OUTCOME_OF_SETTLED, WORK_IS_SUB_AGENT } from './tasks.constants.js';
+import type { ExtensionNodeKind } from '../nodes/nodes.types.js';
+import { isExtensionNodeKind, isOpenState } from '../nodes/nodes.utils.js';
+import { NodeError } from '../errors/nodes.errors.js';
+import {
+  MAX_NODE_KIND_ECHO_CHARS,
+  NODE_KIND_OF_WORK,
+  OUTCOME_OF_SETTLED,
+  WORK_IS_SUB_AGENT,
+} from './tasks.constants.js';
 import type { Entry, NodeOwners } from './tasks.types.js';
 import { newEntry } from './tasks.utils.js';
+
+/**
+ * The node kind a task was asked to be, as an extension's kind or none. Throws `NodeError`
+ * (`invalid_node_kind`) for any other name, a built-in kind's included, before a task or a node
+ * exists. The message holds the name cut and quoted, never whole.
+ */
+function requireExtensionNodeKind(nodeKind: string | undefined): ExtensionNodeKind | undefined {
+  if (nodeKind === undefined || isExtensionNodeKind(nodeKind)) return nodeKind;
+
+  throw new NodeError({
+    reason: 'invalid_node_kind',
+    message: `A task's node kind must be <extension>.<name>, not ${JSON.stringify(nodeKind.slice(0, MAX_NODE_KIND_ECHO_CHARS))}`,
+  });
+}
 
 /**
  * The node a task starts as. A sub-agent's work is told the session it runs (`agentSessionId`,
@@ -25,11 +46,17 @@ function openTaskNode(params: {
   callId: CallId | undefined;
   description: string;
   kind: TaskKind;
+  nodeKind: ExtensionNodeKind | undefined;
 }): { nodeId: NodeId; sharesNode: boolean } {
-  const { owners, entries, sessionId, agentSessionId, callId, description, kind } = params;
+  const { owners, entries, sessionId, agentSessionId, callId, description, kind, nodeKind } =
+    params;
   const { nodes } = owners;
   const parent = sessionId === undefined ? undefined : owners.nodeIdOf(sessionId);
-  const agent = WORK_IS_SUB_AGENT[kind] ? agentNodeOf({ owners, agentSessionId }) : undefined;
+  // A kind an extension contributed is never a session's node, whatever its work kind says.
+  const agent =
+    nodeKind === undefined && WORK_IS_SUB_AGENT[kind]
+      ? agentNodeOf({ owners, agentSessionId })
+      : undefined;
   const taken = new Set([...entries].map((entry) => entry.nodeId));
 
   if (
@@ -43,7 +70,7 @@ function openTaskNode(params: {
   }
 
   const node = nodes.open({
-    kind: NODE_KIND_OF_WORK[kind],
+    kind: nodeKind ?? NODE_KIND_OF_WORK[kind],
     parent,
     title: description,
     spawnedBy: callId,
@@ -63,8 +90,10 @@ export function newTaskEntry(params: {
   controller: AbortController;
   sessionId: SessionId | undefined;
   agentSessionId: SessionId | undefined;
+  /** Refused unless it is an extension's kind (`requireExtensionNodeKind`). */
+  nodeKind: string | undefined;
 }): Entry {
-  const { owners, entries, info, controller, sessionId, agentSessionId } = params;
+  const { owners, entries, info, controller, sessionId, agentSessionId, nodeKind } = params;
   const { callId, description, kind } = info;
   const node = openTaskNode({
     owners,
@@ -74,6 +103,7 @@ export function newTaskEntry(params: {
     callId,
     description,
     kind,
+    nodeKind: requireExtensionNodeKind(nodeKind),
   });
 
   // The session is in `info` as told even when its node was not taken (a registry with no shared
@@ -99,11 +129,13 @@ function agentNodeOf(params: { owners: NodeOwners; agentSessionId: SessionId | u
  */
 export function endTaskNode(params: { nodes: NodeRegistry; entry: Entry }): void {
   const { nodes, entry } = params;
-  const { status, kind } = entry.info;
+  const { status } = entry.info;
 
   if (status === 'running' || entry.sharesNode || nodes.isReleased(entry.nodeId)) return;
 
-  if (WORK_IS_SUB_AGENT[kind]) {
+  // By the node's kind, not the work's: a node of an extension's kind ends as work whatever its
+  // work kind says, and an agent's own node ends as an agent.
+  if (nodes.get(entry.nodeId)?.kind === 'agent') {
     nodes.endAgent({ id: entry.nodeId, outcome: OUTCOME_OF_SETTLED[status] });
   } else {
     nodes.endWork({ id: entry.nodeId, state: status });

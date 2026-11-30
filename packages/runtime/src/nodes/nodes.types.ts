@@ -64,8 +64,11 @@ export type OpenChannelItems = {
 /** Where a node is: the protocol's one lifecycle, whatever its kind. */
 export type NodeState = StateOf<'node'>;
 
-/** The kinds the harness has. An extension's kind, `<extension>.<name>`, is one too. */
-export type NodeKind = 'agent' | 'command' | 'service' | `${string}.${string}`;
+/** A kind an extension adds: `<extension>.<name>`. */
+export type ExtensionNodeKind = `${string}.${string}`;
+
+/** The kinds the harness has. An extension's kind is one too. */
+export type NodeKind = 'agent' | 'command' | 'service' | ExtensionNodeKind;
 
 /**
  * What the registry keeps of one node. Every method that returns a node hands out a copy, never
@@ -252,7 +255,8 @@ export type ChannelStart = 'start' | 'now' | number;
 /**
  * What a command to an open node reaches (`NodeCommands.target`): the main agent, whose cancel is
  * the conversation's stop and which takes the user's messages; a sub-agent, stopped through its
- * task; a command or a service, through its task; or a kind nothing can cancel (an extension's).
+ * task; a command, a service or work of an extension's kind, through its task; or a node no task
+ * runs (one restored from a stored conversation), which nothing can cancel.
  */
 export type NodeTarget =
   | { kind: 'main-agent'; sessionId: SessionId }
