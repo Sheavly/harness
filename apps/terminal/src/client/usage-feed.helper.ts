@@ -11,21 +11,28 @@ import { mainAgentOf, mainLineageOf } from './transcript.utils.js';
  * How full the main agent's context was at its last call that counts: its own record's, or, for a
  * reopened conversation whose new main agent has not made a call yet, the last one of the main
  * agents before it (`lineage`, oldest first), which is what the history it goes on from filled.
- * None when none of them has a measurement.
+ * A main agent with no call yet may hold the window its first call will run against (and no
+ * measurement): that window is the one shown, beside the earlier measurement when there is one.
+ * None when there is neither.
  */
 function lastContextOf(params: {
   nodes: UsageView['nodes'];
   lineage: readonly NodeId[];
 }): ContextFill | undefined {
   const { nodes, lineage } = params;
+  const current = nodes.find(({ node }) => node === lineage.at(-1));
 
   for (const id of lineage.toReversed()) {
-    const context = nodes.find(({ node }) => node === id)?.context;
+    const record = nodes.find(({ node }) => node === id);
 
-    if (context !== undefined) return context;
+    if (record?.context === undefined || record.calls === 0) continue;
+
+    const window = current?.calls === 0 ? current.context?.window : undefined;
+
+    return window === undefined ? record.context : { ...record.context, window };
   }
 
-  return undefined;
+  return current?.context;
 }
 
 /**

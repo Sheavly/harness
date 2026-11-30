@@ -189,9 +189,10 @@ you` keeps its own words.
   usage the backend counts (the conversation's usage channel, followed from when the chat opens),
   replaced at each change and never added up by the terminal. A resumed conversation shows the
   last measurement of its earlier main agent until the new one makes a call, and a conversation
-  that has made no call shows `context 0` (without a window: the model's is known from its first
-  call). The window is the one the last call reported, so after switching models it is the old
-  model's until the next call. Missing usage clears the count to `?` instead of keeping a stale
+  that has made no call shows `context 0 / 1M (0%) · cache 0`: the window is the one the backend
+  will use (its override, the model's own or the default), known before the first call, and no
+  call has read anything from the prompt cache; without a window it shows `context 0 · cache 0`. After a call the window is the one that call reported, and a model switch
+  before the first call changes it at once. Missing usage clears the count to `?` instead of keeping a stale
   value, and so does usage that has not arrived, a call that reported none and an older
   conversation whose earlier calls the backend did not count. Cost remains cumulative across all sessions, including
   costs recorded with the rates used then. A conversation kept before the backend counted usage

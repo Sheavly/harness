@@ -8,10 +8,12 @@ function tokens(value: number): string {
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
 
-function percentage(context: ContextFill | undefined): string {
-  if (context?.window === undefined || context.used === undefined) return '';
+function percentage(params: { used: number | undefined; window: number | undefined }): string {
+  const { used, window } = params;
 
-  return ` (${String(Math.round((context.used / context.window) * 100))}%)`;
+  if (window === undefined || used === undefined) return '';
+
+  return ` (${String(Math.round((used / window) * 100))}%)`;
 }
 
 /**
@@ -25,19 +27,24 @@ function noCallYet(usage: UsageFigures | undefined): boolean {
 
 /**
  * Last-call context measurement alongside cumulative cost. A context nobody measured is `?`, never
- * zero, except before the first model call of a conversation, when it is known to be zero.
+ * zero, except before the first model call of a conversation, when it is known to be zero, and
+ * then it is shown against the window the backend will use, once it says which.
  */
 export function usageText(params: {
   context: ContextFill | undefined;
   usage: UsageFigures | undefined;
 }): string {
   const { context, usage } = params;
-  const unmeasured = noCallYet(usage) ? '0' : '?';
-  const used = context?.used === undefined ? unmeasured : tokens(context.used);
+  const empty = noCallYet(usage);
+  const known = context?.used;
+  const counted = known ?? (empty ? 0 : undefined);
+  const used = counted === undefined ? '?' : tokens(counted);
   const window = context?.window;
   const capacity = window === undefined ? '' : ` / ${contextWindowLabel(window)}`;
-  const cache = context?.cached === undefined ? '' : ` · cache ${tokens(context.cached)}`;
-  const measured = `context ${used}${capacity}${percentage(context)}${cache}`;
+  // Before the first call nothing was read from the cache, as nothing was in the context.
+  const cached = context?.cached ?? (empty ? 0 : undefined);
+  const cache = cached === undefined ? '' : ` · cache ${tokens(cached)}`;
+  const measured = `context ${used}${capacity}${percentage({ used: counted, window })}${cache}`;
 
   if (!usage || usage.calls === 0 || usage.incomplete || usage.missingUsageCalls > 0) {
     return measured;
