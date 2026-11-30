@@ -267,7 +267,9 @@ A front end never trusts a kind and never refuses on it, as with `extension_even
 
 - A node of an unknown kind is shown from its **common fields** (title, state, times, parent)
   plus its **status text** and **`text`**, escaped as plain text. A sidebar, a tree and a
-  notification need nothing more.
+  notification need nothing more. The terminal draws it this way as a task row, with its kind as a
+  small label, each string capped and escaped
+  ([the chat](../../../apps/terminal/docs/chat.md#running-a-conversation)).
 - An unknown entry type on its channel is shown by its `text`, or skipped.
 - `data` is for a front end that knows the kind. The protocol does not look inside it: the host
   checks it against the extension's schema when it is set, and a reader checks only the envelope

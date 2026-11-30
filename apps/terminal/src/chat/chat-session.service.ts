@@ -317,6 +317,7 @@ export class ChatSession {
       case 'item_event':
       case 'event_omitted':
       case 'agent':
+      case 'extension_node':
       case 'storage_failed':
       case 'extension_event':
         this.#renderer.item(item);

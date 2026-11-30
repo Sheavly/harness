@@ -102,6 +102,20 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
       `${indent}  ${paint.text.secondary(`✉ ${title} got a message: ${content}`)}\n`,
     subAgentEnded: ({ indent, title, state }) =>
       `${indent}${paint.text.accent('◆')} ${title} ${state === 'completed' ? paint.status.success(state) : paint.status.warning(state)}\n`,
+    // The kind is the small label, so a title cannot pass for a built-in's.
+    extensionNode: ({ kind, title, state, status, preview }) => {
+      const colour = {
+        running: paint.text.accent,
+        idle: paint.text.secondary,
+        completed: paint.status.success,
+        failed: paint.status.error,
+        cancelled: paint.status.warning,
+        lost: paint.status.warning,
+      }[state];
+      const detail = [status, preview].filter((part) => part !== '').join(' · ');
+
+      return `${paint.text.accent('⬡')} ${title} ${paint.text.secondary(`[${kind}]`)} ${colour(state)}${detail === '' ? '' : paint.text.secondary(` · ${detail}`)}\n`;
+    },
   };
 }
 

@@ -3,6 +3,7 @@ import { plainTerminalText } from './terminal-text.utils.js';
 import { ChangeLog } from '../changes/change-log.service.js';
 import type { ChatItem } from '../client/transcript.types.js';
 import { FailureLog } from '../failures/failure-log.service.js';
+import { extensionNodeRow } from './extension-node.utils.js';
 import { ItemDrawing } from './item-drawing.service.js';
 import { logLook } from './log-look.utils.js';
 import type { Expandable, Look, ReplySink, RunningTool, Section, Write } from './render.types.js';
@@ -137,6 +138,9 @@ export class Renderer {
         break;
       case 'agent':
         this.#activity(cardLine({ look: this.look, item }));
+        break;
+      case 'extension_node':
+        this.#activity(this.look.extensionNode(extensionNodeRow(item.node)));
         break;
       case 'storage_failed':
         this.#storageFailed(item.error);

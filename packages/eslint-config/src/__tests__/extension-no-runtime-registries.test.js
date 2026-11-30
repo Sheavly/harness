@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { HARNESS_TYPES_FILE } from '../harness-registry-types.utils.js';
+import { HARNESS_TYPES_FILE, readHarnessRegistries } from '../harness-registry-types.utils.js';
 import { harnessPlugin } from '../plugin.js';
 import { repoRuleLinter } from '../testing/coding-rule.fake.js';
 import {
@@ -13,11 +14,14 @@ import { typescriptRuleTester } from '../testing/rule-tester.fake.js';
 import { tempWorkspace } from '../testing/workspace.fake.js';
 
 const RULE = 'harness/extension-no-runtime-registries';
+const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const SESSIONS = '@sheavly/runtime/sessions/sessions.service';
 const TASKS = '@sheavly/runtime/tasks/tasks.service';
 const APPROVALS = '@sheavly/runtime/approvals/approvals.service';
 const NODES = '@sheavly/runtime/nodes/node-registry.service';
+const QUOTA = '@sheavly/runtime/nodes/entry-quota.service';
 const HOST_HELPER = '@sheavly/host/host/host.helper';
+const SCOPE_TYPES = '@sheavly/extension/run-services/run-services.types';
 
 const HOST_TYPES = `
 import type { Provider } from '@sheavly/core/provider/provider.types';
@@ -44,6 +48,24 @@ const VALUE_USES = [
   [`import { ApprovalRegistry } from '${APPROVALS}';`, APPROVALS],
   [`import { NodeRegistry } from '${NODES}';`, NODES],
   [`export * from '${NODES}.js';`, NODES],
+  [`export { NodeRegistry } from '${NODES}';`, NODES],
+  [`export { NodeRegistry as Nodes } from '${NODES}';`, NODES],
+  [`export * as nodes from '${NODES}';`, NODES],
+  [`import * as nodes from '${NODES}';`, NODES],
+  [`import nodes = require('${NODES}');`, NODES],
+  [`const nodes = require('${NODES}');`, NODES],
+  [`import { NodeRegistry } from '@sheavly/runtime/nodes/../nodes/node-registry.service';`, NODES],
+  // The registry's entry quota counts every node's entries and bytes: it goes with the registry.
+  [`import { EntryQuota } from '${QUOTA}';`, QUOTA],
+  [`import { EntryQuota } from '${QUOTA}.js';`, QUOTA],
+  [`export { EntryQuota } from '${QUOTA}';`, QUOTA],
+  [`export * from '${QUOTA}';`, QUOTA],
+  [`const load = () => import('${QUOTA}');`, QUOTA],
+  [`const quota = require('${QUOTA}');`, QUOTA],
+  [
+    "import { EntryQuota } from '../../../../packages/runtime/src/nodes/entry-quota.service.js';",
+    QUOTA,
+  ],
   [`const load = () => import('${NODES}');`, NODES],
   [
     "import { NodeRegistry } from '../../../../packages/runtime/src/nodes/node-registry.service.js';",
@@ -76,6 +98,13 @@ const ALLOWED = [
   `import type { SessionRegistry } from '${SESSIONS}';`,
   `import type { TaskRegistry } from '${TASKS}';`,
   `import type { NodeRegistry } from '${NODES}';`,
+  `import type { EntryQuota } from '${QUOTA}';`,
+  // What an extension reaches the nodes through: the scope types of its own contract, as a type
+  // or as a value import of the module.
+  `import type { BackgroundTaskScope } from '${SCOPE_TYPES}';`,
+  `import { type BackgroundTaskScope } from '${SCOPE_TYPES}';`,
+  `import { BackgroundTaskScope } from '${SCOPE_TYPES}';`,
+  `export type { BackgroundTaskScope } from '${SCOPE_TYPES}';`,
   `import type * as All from '${TASKS}';`,
   `import { type SessionRegistry } from '${SESSIONS}';`,
   `import { type A, type B } from '${TASKS}';`,
@@ -104,11 +133,11 @@ typescriptRuleTester({ sourceType: 'module', ecmaVersion: 'latest' }).run(
       ...ALLOWED.map((code) => ({ code, filename: web, options })),
       // The denied modules are the ones the host's `Harness` type imports its registries from, so a
       // type that does not carry the node registry does not deny it: the rule follows the type.
-      {
-        code: `import { NodeRegistry } from '${NODES}';`,
+      ...[NODES, QUOTA].map((module) => ({
+        code: `import { A } from '${module}';`,
         filename: path.join(withoutNodes, 'extensions/web/src/web/web.helper.ts'),
         options: [{ root: withoutNodes }],
-      },
+      })),
       // Test and fake files are exempt.
       ...[
         'extensions/web/src/web/__tests__/web.helper.test.ts',
@@ -166,6 +195,46 @@ describe('the rule has no exceptions, over this repo', () => {
 
     expect(messages.map((message) => message.ruleId)).toEqual([RULE]);
     expect(messages[0]?.message).toContain(HOST_HELPER);
+  });
+
+  it("holds the node registry in the set read from this repo's host `Harness` type", () => {
+    const { state, registries } = readHarnessRegistries(REPO_ROOT);
+
+    expect(state).toBe('read');
+    expect(registries.get('NodeRegistry')).toBe(NODES);
+  });
+
+  it('has the node registry and its quota in modules that exist', () => {
+    for (const module of [NODES, QUOTA]) {
+      const file = module.replace('@sheavly/runtime/', 'packages/runtime/src/');
+
+      expect(existsSync(path.join(REPO_ROOT, `${file}.ts`)), file).toBe(true);
+    }
+  });
+
+  it.each([
+    ['NodeRegistry', NODES],
+    ['EntryQuota', QUOTA],
+  ])('reports a value import of %s in an extension of this repo', async (name, module) => {
+    const messages = await messagesOfText({
+      eslint,
+      code: `import { ${name} } from '${module}';\nexport const used = ${name};`,
+      file: 'extensions/web/src/web/not-listed.helper.ts',
+    });
+
+    expect(messages.map((message) => message.ruleId)).toEqual([RULE]);
+    expect(messages[0]?.message).toContain(`\`${module}\``);
+    expect(messages[0]?.message).toContain('An extension does not value-import');
+  });
+
+  it('lets an extension of this repo use the scope types of its contract', async () => {
+    const messages = await messagesOfText({
+      eslint,
+      code: `import type { BackgroundTaskScope } from '${SCOPE_TYPES}';\nexport type Scope = BackgroundTaskScope;`,
+      file: 'extensions/web/src/web/not-listed.helper.ts',
+    });
+
+    expect(messages).toEqual([]);
   });
 
   it("denies the node registry too, read from this repo's own host types, not named in the rule", async () => {

@@ -14,6 +14,12 @@ export const COMMAND_LINE_MAX = 300;
 /** The longest a tool's name is shown: no tool has a longer one, so only a hostile name is cut. */
 export const TOOL_NAME_LINE_MAX = 100;
 
+/** The longest an extension node's kind, title and status are drawn, escaped, on its one row. */
+export const EXTENSION_NODE_FIELD_MAX = 80;
+
+/** The longest the preview of an extension node's `text` is drawn, escaped, on its one row. */
+export const EXTENSION_NODE_PREVIEW_MAX = 120;
+
 /**
  * The most items of one run the chat tracks at a time (open messages, tools running, items done and
  * remembered): a server that never ends a run, or that starts items it never completes, cannot grow

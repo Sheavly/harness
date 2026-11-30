@@ -5,6 +5,7 @@ import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
+import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { FileEdit } from '../changes/changes.types.js';
 import type { Failure } from '../failures/failures.types.js';
 
@@ -68,6 +69,19 @@ export type ReplySink = { write: Write; end: () => void };
 
 /** What the last thing written was: the model's reply text, or anything else the run did. */
 export type Section = 'reply' | 'activity';
+
+/**
+ * An extension's node as a row says it. Every text is third-party and already one escaped line
+ * within its cap (`extensionNodeRow`), so a look adds styling and never escapes again; `status` and
+ * `preview` are `''` when there is none. `state` is the node's, one of a fixed set.
+ */
+export type ExtensionNodeRow = {
+  kind: string;
+  title: string;
+  state: TreeView['nodes'][number]['state'];
+  status: string;
+  preview: string;
+};
 
 /** The sub-agent a line is about: its title and id, and the indent for how deep it is. */
 type SubAgent = { indent: string; title: string; id: SessionId | NodeId };
@@ -141,4 +155,6 @@ export type Look = {
   subAgentStatus: (params: SubAgent & { status: string }) => string;
   subAgentMessage: (params: SubAgent & { from: string; content: string }) => string;
   subAgentEnded: (params: SubAgent & { state: string }) => string;
+  /** A node of a kind the terminal does not know, as a task row. */
+  extensionNode: (row: ExtensionNodeRow) => string;
 };
