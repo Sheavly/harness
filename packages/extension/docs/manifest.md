@@ -51,6 +51,25 @@ every other field defaults to empty.
 
 Every list rejects a repeated name, and the schema reports where: `tools[2]`, `settings[0].default`.
 
+A `workKinds` entry must be inside the extension's own namespace, as `settings`, `emits.events` and
+`serves.actions` are: `lint.check` for an extension named `lint`. `other.check`, `check`, `lint`
+and `linting.check` (the name only starts with the extension's) are refused, each as
+`"<name>" must start with "lint."`. For a wildcard entry the text before the `*` must start with
+`<extension>.`, so `lint.*` is fine and `other.*`, `*.check`, `lint*` and a bare `*` are refused.
+
+A work kind becomes a node kind, so it is named as one, `<extension>.<name>`, with the protocol's
+rule for each part (lower-case words joined by hyphens): `lint.check` and `lint.deep-check` are
+fine, `lint.`, `lint..x`, `lint.Check`, `lint.x_y`, `lint.x.y` and a name with a space or a
+control character are refused. A wildcard's prefix is checked the same way: `<extension>.` and then
+any number of such words, each followed by a dot (`lint.`, `lint.deep.`), so `lint..*` and
+`lint.A.*` are refused. A shape refusal says so without repeating the entry, and the path names
+which one; a message that does repeat an entry shows it with control characters replaced and cut
+short.
+
+The manifest's `name` must not be `agent`, `command`, `service`, `tree` or `usage`: those belong to
+the harness's own node kinds and channels, and the manifest is refused. A name that only contains
+one (`agents`, `my-agent`) is fine.
+
 ## Wildcards: names not known in advance
 
 Some extensions contribute names that something else chooses at run time: a workspace's own hook

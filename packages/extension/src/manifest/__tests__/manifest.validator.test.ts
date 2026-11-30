@@ -129,12 +129,15 @@ describe('the extension manifest schema', () => {
     ]);
   });
 
-  it.each(['tools', 'hooks', 'instructions', 'workKinds'])(
-    'rejects a name listed twice in %s',
-    (field) => {
-      expect(problemPaths({ name: 'notes', [field]: ['one', 'one'] })).toEqual([`${field}.1`]);
-    },
-  );
+  it.each(['tools', 'hooks', 'instructions'])('rejects a name listed twice in %s', (field) => {
+    expect(problemPaths({ name: 'notes', [field]: ['one', 'one'] })).toEqual([`${field}.1`]);
+  });
+
+  it('rejects a work kind listed twice', () => {
+    expect(problemPaths({ name: 'notes', workKinds: ['notes.one', 'notes.one'] })).toEqual([
+      'workKinds.1',
+    ]);
+  });
 
   it.each(['notes-*', '*', 'a*b'])(
     'rejects the wildcard %j in instructions: a section matches by exact name',
@@ -169,14 +172,18 @@ describe('the extension manifest schema', () => {
       expect(problems({ name: 'notes', hooks: ['*'] })).toEqual([]);
     });
 
-    it.each(['tools', 'workKinds'])(
-      'rejects a bare * in %s: only hooks may match any name',
-      (field) => {
-        expect(problems({ name: 'notes', [field]: ['*'] })).toEqual([
-          'a bare "*" is only allowed in hooks; give a prefix',
-        ]);
-      },
-    );
+    it('rejects a bare * in tools: only hooks may match any name', () => {
+      expect(problems({ name: 'notes', tools: ['*'] })).toEqual([
+        'a bare "*" is only allowed in hooks; give a prefix',
+      ]);
+    });
+
+    it('rejects a bare * in workKinds: it is no prefix and is outside the namespace', () => {
+      expect(problems({ name: 'notes', workKinds: ['*'] })).toEqual([
+        '"*" must start with "notes."',
+        'a bare "*" is only allowed in hooks; give a prefix',
+      ]);
+    });
 
     it.each(['a*b', '*a', 'a**', 'a*b*', '**', 'a.*.b'])(
       'rejects %j: a * is only valid once, at the end',
@@ -245,7 +252,9 @@ describe('the extension manifest schema', () => {
     it.each(['tools', 'hooks', 'workKinds', 'dependsOn'])(
       'accepts 1000 entries in %s and rejects 1001',
       (field) => {
-        const list = (size: number) => Array.from({ length: size }, (_, index) => `n${index}`);
+        const prefix = field === 'workKinds' ? 'notes.' : '';
+        const list = (size: number) =>
+          Array.from({ length: size }, (_, index) => `${prefix}n${index}`);
 
         expect(problems({ name: 'notes', [field]: list(1000) })).toEqual([]);
         expect(problemPaths({ name: 'notes', [field]: list(1001) })).toEqual([field]);

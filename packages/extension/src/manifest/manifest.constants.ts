@@ -19,6 +19,9 @@ export const MAX_MANIFEST_BYTES = 256 * 1024;
 /** How many characters of a one-line reason (a `JSON.parse` snippet, an OS error) a message echoes. */
 export const MAX_ECHOED_REASON = 300;
 
+/** How many characters of one entry's name a message echoes. */
+export const MAX_ECHOED_NAME = 64;
+
 /** How many characters of the schema's problem list a message echoes. */
 export const MAX_ECHOED_DETAILS = 2000;
 
@@ -48,8 +51,12 @@ export const CREDENTIAL_WORDS: readonly string[] = [
   'privatekey',
 ];
 
-/** Every control and format character (bidi controls, zero-width joiners), which a message must not carry from a file's content. */
-export const CONTROL_CHARACTERS = /[\p{Cc}\p{Cf}]/gu;
+/**
+ * Every control and format character (bidi controls, zero-width joiners) and the Unicode line and
+ * paragraph separators, which a message must not carry from a file's content: any of them can end a
+ * line of a terminal or a log.
+ */
+export const CONTROL_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
-/** Every control and format character but the line break that separates the schema's problems. */
-export const CONTROL_CHARACTERS_BUT_NEWLINE = /(?!\n)[\p{Cc}\p{Cf}]/gu;
+/** The same, but the line break that separates the schema's problems. */
+export const CONTROL_CHARACTERS_BUT_NEWLINE = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;

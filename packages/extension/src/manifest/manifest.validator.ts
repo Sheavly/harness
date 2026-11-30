@@ -2,11 +2,14 @@ import {
   EXTENSION_NAME_PATTERN,
   QUALIFIED_NAME_PATTERN,
 } from '@sheavly/protocol/extension/extension.constants';
+import { RESERVED_EXTENSION_NAMES } from '@sheavly/protocol/node/node.constants';
+import { isReservedExtensionName } from '@sheavly/protocol/node/node.utils';
 import { z } from 'zod';
 import {
   BASE_INSTRUCTIONS_SECTION,
   HOST_OFFERED_GRANTS,
 } from '../instructions/instructions.constants.js';
+import { echoable, exactNameProblems, workKindShapeProblems } from './manifest-names.utils.js';
 import {
   CREDENTIAL_WORDS,
   GRANT_PATTERN,
@@ -14,9 +17,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
 } from './manifest.constants.js';
-
-/** One problem found by a check that spans fields: where it is and what is wrong. */
-type Problem = { path: (string | number)[]; message: string };
+import type { Problem } from './manifest.types.js';
 
 /** What the cross-field checks read: the manifest as the object schema parsed it. */
 type Fields = {
@@ -97,11 +98,14 @@ function repeats(params: { path: string[]; list: readonly string[] }): Problem[]
   return list.flatMap((name, index) =>
     list.indexOf(name) === index
       ? []
-      : [{ path: [...path, index], message: `"${name}" is listed twice` }],
+      : [{ path: [...path, index], message: `"${echoable(name)}" is listed twice` }],
   );
 }
 
-/** The names outside `<extension>.`, reported at each one. */
+/**
+ * The names outside `<extension>.`, reported at each one. A trailing `*` is a wildcard, so it is
+ * the part before the `*` that must be inside the namespace.
+ */
 function outsideNamespace(params: {
   path: string[];
   list: readonly string[];
@@ -110,9 +114,14 @@ function outsideNamespace(params: {
   const { path, list, extension } = params;
 
   return list.flatMap((name, index) =>
-    name.startsWith(`${extension}.`)
+    (name.endsWith('*') ? name.slice(0, -1) : name).startsWith(`${extension}.`)
       ? []
-      : [{ path: [...path, index], message: `"${name}" must start with "${extension}."` }],
+      : [
+          {
+            path: [...path, index],
+            message: `"${echoable(name)}" must start with "${extension}."`,
+          },
+        ],
   );
 }
 
@@ -136,7 +145,10 @@ function wildcardProblems(params: {
 
     if (stars > 1 || !name.endsWith('*')) {
       return [
-        { path: at, message: `"${name}": a "*" is only allowed once, as the last character` },
+        {
+          path: at,
+          message: `"${echoable(name)}": a "*" is only allowed once, as the last character`,
+        },
       ];
     }
 
@@ -146,17 +158,6 @@ function wildcardProblems(params: {
 
     return [];
   });
-}
-
-/** Every name containing a `*`: a section matches by exact name, so no wildcard is allowed. */
-function exactNameProblems(params: { path: string[]; list: readonly string[] }): Problem[] {
-  const { path, list } = params;
-
-  return list.flatMap((name, index) =>
-    name.includes('*')
-      ? [{ path: [...path, index], message: `"${name}": a name here cannot contain "*"` }]
-      : [],
-  );
 }
 
 /** The reserved replacement-base label, which no section may be named. */
@@ -182,6 +183,12 @@ function contributionProblems(fields: Fields): Problem[] {
     ...reservedNameProblems({ path: ['instructions'], list: fields.instructions }),
     ...repeats({ path: ['tools'], list: fields.tools }),
     ...repeats({ path: ['hooks'], list: fields.hooks }),
+    ...outsideNamespace({ path: ['workKinds'], list: fields.workKinds, extension: fields.name }),
+    ...workKindShapeProblems({
+      path: ['workKinds'],
+      list: fields.workKinds,
+      extension: fields.name,
+    }),
     ...repeats({ path: ['workKinds'], list: fields.workKinds }),
     ...repeats({ path: ['instructions'], list: fields.instructions }),
     ...wildcardProblems({ path: ['tools'], list: fields.tools, allowBare: false }),
@@ -327,7 +334,9 @@ export const extensionManifestSchema = z
   .strictObject({
     /** The JSON Schema the file follows, for editors. */
     $schema: z.string().max(MAX_TEXT_LENGTH).optional(),
-    name: kebabName,
+    name: kebabName.refine((name) => !isReservedExtensionName(name), {
+      error: `a name of ${RESERVED_EXTENSION_NAMES.join(', ')} belongs to the harness's own node kinds and channels, so an extension cannot take it`,
+    }),
     dependsOn: extensionNames,
     services: z
       .strictObject({

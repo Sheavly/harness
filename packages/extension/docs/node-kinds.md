@@ -30,14 +30,17 @@ it, mark it `lost` after a restart and hold it to the extension's grants. A node
 
 - **The manifest** already lists the kind in `workKinds`, and the host's existing check holds: a
   kind the manifest does not declare fails the activation, and a wildcard entry (`"notes.*"`)
-  declares kinds not known in advance. **New enforcement:** today a work kind's namespace is only
-  a convention (the manifest's namespace check is applied to `settings`, `emits.events` and
-  `serves.actions`, not to `workKinds`), so the host must also refuse a
-  work kind, and a wildcard's prefix, outside the extension's own `<extension>.` namespace. Without
-  it a kind could be named in another extension's namespace or as a built-in. The same check
-  refuses an extension named `agent`, `command`, `service` or `tree`: the wire schemas already
-  refuse a node kind or a tree event under those names, but the manifest still accepts them, so
-  such an extension would validate and then have every kind and event refused.
+  declares kinds not known in advance. **Enforced now:** the manifest's namespace check applies to
+  `workKinds` as it does to `settings`, `emits.events` and `serves.actions`, so a work kind, and a
+  wildcard's prefix, outside the extension's own `<extension>.` namespace is refused. Without it a
+  kind could be named in another extension's namespace or as a built-in. The manifest also
+  checks the shape: a work kind is named as a node kind is, `<extension>.<name>` with each part
+  lower-case words joined by hyphens, and a wildcard's prefix is `<extension>.` followed by such
+  words each ending in a dot, so a kind that passes the manifest can become a node kind. The
+  manifest also
+  refuses an extension named `agent`, `command`, `service`, `tree` or `usage` (the protocol's
+  `RESERVED_EXTENSION_NAMES`): the wire schemas refuse a node kind or a tree event under those
+  names, so such an extension would otherwise validate and then have every kind and event refused.
 - **`activate` contributes its wire shape**, beside `events` and `notices`:
   `nodeKinds: [{ kind, version, schema }]`. `schema` is the extension's zod schema for the node's
   `data`, `version` is a positive integer, the version of that shape, as for `events`. The host

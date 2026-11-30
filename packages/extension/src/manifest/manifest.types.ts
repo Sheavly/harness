@@ -7,6 +7,9 @@ import type { extensionManifestSchema } from './manifest.validator.js';
  */
 export type ExtensionManifest = z.infer<typeof extensionManifestSchema>;
 
+/** One problem found by a check that spans fields: where it is and what is wrong. */
+export type Problem = { path: (string | number)[]; message: string };
+
 /** One setting declared in a manifest: its `default` has the type `type` names. */
 export type SettingManifest = ExtensionManifest['settings'][number];
 
