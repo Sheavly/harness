@@ -26,7 +26,7 @@ describe('the extension manifest schema', () => {
       hooks: [],
       instructions: [],
       workKinds: [],
-      emits: { events: [], modelFacingNotices: false },
+      emits: { events: [], entries: [], modelFacingNotices: false },
       serves: { actions: [] },
     });
   });
@@ -68,7 +68,7 @@ describe('the extension manifest schema', () => {
       instructions: ['notes-guidance'],
       grants: ['system-prompt:extend', 'system-prompt:replace'],
       workKinds: ['notes.sync'],
-      emits: { events: ['notes.added'], modelFacingNotices: true },
+      emits: { events: ['notes.added'], entries: ['notes.row'], modelFacingNotices: true },
       serves: { actions: ['notes.clear'] },
     };
 
@@ -352,6 +352,31 @@ describe('the extension manifest schema', () => {
       expect(problemPaths({ name: 'notes', serves: { actions: ['notes.Clear'] } })).toContain(
         'serves.actions.0',
       );
+    });
+
+    it.each([
+      ['outside the namespace', ['other.row'], ['"other.row" must start with "notes."']],
+      ['listed twice', ['notes.row', 'notes.row'], ['"notes.row" is listed twice']],
+    ])('refuse an entry type %s', (_what, entries, expected) => {
+      expect(problems({ name: 'notes', emits: { entries } })).toEqual(expected);
+    });
+
+    it.each(['row', 'notes.Row', 'notes.*', 'notes.a.b', 'notes.'])(
+      'refuse the entry type %j, which is not <extension>.<name>',
+      (entry) => {
+        expect(problemPaths({ name: 'notes', emits: { entries: [entry] } })).toContain(
+          'emits.entries.0',
+        );
+      },
+    );
+
+    it('accept 1000 entry types and reject 1001', () => {
+      const list = (size: number) => Array.from({ length: size }, (_, index) => `notes.n${index}`);
+
+      expect(problems({ name: 'notes', emits: { entries: list(1000) } })).toEqual([]);
+      expect(problemPaths({ name: 'notes', emits: { entries: list(1001) } })).toEqual([
+        'emits.entries',
+      ]);
     });
 
     it('reject a name listed twice', () => {

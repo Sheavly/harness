@@ -36,7 +36,7 @@ errors and the JSON Schema are in `packages/extension/docs/manifest.md`; the sha
   "tools": ["add_note"],
   "hooks": ["notes-instructions"],
   "workKinds": ["notes.sync"],
-  "emits": { "events": ["notes.progress"], "modelFacingNotices": true }
+  "emits": { "events": ["notes.progress"], "entries": ["notes.row"], "modelFacingNotices": true }
 }
 ```
 
@@ -126,6 +126,13 @@ A contribution adds to the loop and never owns it. It can be:
 - `workKinds`, a declared kind of background work (name and whether it is `finite` or a
   `service`); the work itself still starts through `startWork` ([sessions-and-background-work.md](sessions-and-background-work.md));
 - `events` and `notices`, the kinds and topics it may emit, each with the schema of its `data`;
+- `nodeKinds: [{ kind, version, schema, cursor? }]` and `entries: [{ type, version, schema }]`,
+  the node kinds (each declared in `workKinds`) and channel entry types (each listed in
+  `emits.entries`) it declares, with `cursor` `sequence` by default or `byte` for a kind that
+  streams. The host checks and records them as it does events (a schema must be a zod schema, a
+  version a positive safe integer; `ExtensionContributionChangedError` when a name, version,
+  cursor or schema changes after the check, a collision on a repeated name); it declares and records the kinds only, and does
+  not start a node (`packages/extension/docs/node-kinds.md`);
 - `instructions: [{ name, text }]`, named sections of the system prompt, declared in the
   manifest's `instructions` and needing the `system-prompt:extend` grant; the host adds no header
   and caps a section at `MAX_INSTRUCTION_CHARS`. `baseInstructions: string` replaces the generic
@@ -205,7 +212,8 @@ work; a tool passes `context.session`, the default is the main session).
   host has a sink. Before `activate` has returned and been checked it throws "not activated yet";
   after the host stops, drops or fails the extension (`deactivate()`, a roll-back, a collision, a
   failed `activate`) it throws `deactivated`. A contribution whose name is not
-  `<extension>.<name>` or whose version is not a positive integer fails the activation. The
+  `<extension>.<name>`, whose version is not a positive safe integer or whose schema is not a zod
+  schema (an object with a `safeParse` function) fails the activation. The
   emitter is armed from the names and versions the host recorded, not the live objects.
 - **The session** an emit names can be any session of the run, sub-agents included; it cannot
   cross conversations, because one registry serves one conversation. A session's outbox holds at
@@ -498,6 +506,11 @@ changes.
   `notices` with their schemas, and use `context.emit` (types from
   `@sheavly/extension/emit/emit.types`); see "Emitting events and notices" and
   `apps/backend/src/harness/__tests__/third-party-emit.test.ts`.
+- Declaring a node kind and its entry types: list the kind in `workKinds` and the entry types in
+  `emits.entries`, and return `nodeKinds` and `entries` with their schemas from `activate`; the
+  host checks and records them (`apps/backend/src/harness/__tests__/third-party-node-kinds.test.ts`).
+  That declares and records the kinds; the extension cannot start a node of its own kind through
+  this.
 - The run's own state: `SESSION_INFO`, `CHILD_SESSIONS`, `MAIN_SESSION`, `MODEL`, `INSTRUCTIONS`
   (a live `{ text }` view: read `.text` when you need the prompt, each time, never cache it as a
   string) and `services.find(OUTPUT_READER)` / `find(OUTPUT_CAPTURE)` (absent without an output store),

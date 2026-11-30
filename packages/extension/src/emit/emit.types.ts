@@ -1,7 +1,9 @@
+import type { CursorKind } from '@sheavly/protocol/channel/channel.types';
 import type { AgentEventBody } from '@sheavly/protocol/event/event.types';
 import type { PersistentNotice } from '@sheavly/protocol/notice/notice.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { z } from 'zod';
+import type { NODE_KIND_CURSORS } from './emit.constants.js';
 
 /**
  * The event an extension emits, as the stream carries it: `{ type: 'extension_event', extension,
@@ -48,6 +50,35 @@ export type EventContribution = {
   schema: z.ZodType;
 };
 
+/** How a node kind's channel numbers its entries: see `NODE_KIND_CURSORS`. */
+export type NodeKindCursor = (typeof NODE_KIND_CURSORS)[number];
+
+/** The protocol cursor kinds `NODE_KIND_CURSORS` leaves out; `never` while it lists them all. */
+export type UnlistedCursorKind = Exclude<CursorKind, NodeKindCursor>;
+
+/** `true` only when `TUnlisted` is `never`: a value of this type compiles only then. */
+export type NoneUnlisted<TUnlisted> = [TUnlisted] extends [never] ? true : false;
+
+/** A node kind an extension contributes: the shape of its nodes' `data` and its channel's cursor. */
+export type NodeKindContribution = {
+  /** A work kind the manifest declares in `workKinds` (exactly or by a wildcard), `<extension>.<name>`. */
+  kind: string;
+  /** Bump it when the shape of `data` changes, so a consumer that knows a version can tell. */
+  version: number;
+  /** The schema a node's `data` must parse against. */
+  schema: z.ZodType;
+  /** Default `sequence`; `bytes` only for a kind that streams its output. */
+  cursor?: NodeKindCursor | undefined;
+};
+
+/** An entry type an extension contributes for its nodes' channels: its `data` schema and version. */
+export type EntryContribution = {
+  /** `<extension>.<name>`, and listed in the manifest's `emits.entries`. */
+  type: string;
+  version: number;
+  schema: z.ZodType;
+};
+
 /** A notice topic an extension contributes: its `data` schema and the version of that shape. */
 export type NoticeContribution = {
   /** `<extension>.<name>`; the manifest must set `emits.modelFacingNotices`. */
@@ -76,6 +107,9 @@ export type RecordedEmit = {
   version: number;
   schema: z.ZodType;
 };
+
+/** What the host recorded of one contributed node kind: a `RecordedEmit` and its cursor, defaulted. */
+export type RecordedNodeKind = RecordedEmit & { cursor: NodeKindCursor };
 
 /** What an emit call says; the version, the extension's name and the checks are the host's. */
 type EmitBase = {

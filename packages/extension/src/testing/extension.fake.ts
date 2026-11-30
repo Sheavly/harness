@@ -62,7 +62,13 @@ function contributedNames(contributes: Contributions = {}) {
     tools: (contributes.tools ?? []).map((tool) => tool.name),
     hooks: (contributes.hooks ?? []).map((hook) => hookOf(hook).name),
     instructions: (contributes.instructions ?? []).map((section) => section.name),
-    workKinds: (contributes.workKinds ?? []).map((kind) => kind.name),
+    workKinds: [
+      ...new Set([
+        ...(contributes.workKinds ?? []).map((kind) => kind.name),
+        ...(contributes.nodeKinds ?? []).map((nodeKind) => nodeKind.kind),
+      ]),
+    ],
+    entries: (contributes.entries ?? []).map((entry) => entry.type),
     events: (contributes.events ?? []).map((event) => event.kind),
     notices: contributes.notices ?? [],
   };
@@ -97,6 +103,7 @@ function fakeManifest(fields: FakeExtensionFields): ExtensionManifest {
     workKinds: [...new Set([...(fields.workKinds ?? []), ...contributed.workKinds])],
     emits: {
       events: [...new Set([...(fields.emits?.events ?? []), ...contributed.events])],
+      entries: [...new Set([...(fields.emits?.entries ?? []), ...contributed.entries])],
       modelFacingNotices: fields.emits?.modelFacingNotices ?? contributed.notices.length > 0,
     },
     serves: { actions: [] },

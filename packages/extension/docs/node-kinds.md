@@ -1,6 +1,8 @@
 # Node kinds an extension contributes
 
-**Specification, not built.** The wire model ([wire-model.md](../../protocol/docs/wire-model.md))
+**Built: declaring and recording a kind and its entry types** (`nodeKinds` and `entries` in
+`activate`, `emits.entries` in the manifest). **Specification, not built: everything else below**,
+which includes starting a node of the kind and `emit.entry`. The wire model ([wire-model.md](../../protocol/docs/wire-model.md))
 has nodes of three built-in kinds, `agent`, `command` and `service`, and lets an extension add
 kinds of its own. This page says how, so that the work in
 [#433](https://github.com/Sheavly/harness/issues/433) starts from a written design; it leaves
@@ -42,15 +44,23 @@ it, mark it `lost` after a restart and hold it to the extension's grants. A node
   `RESERVED_EXTENSION_NAMES`): the wire schemas refuse a node kind or a tree event under those
   names, so such an extension would otherwise validate and then have every kind and event refused.
 - **`activate` contributes its wire shape**, beside `events` and `notices`:
-  `nodeKinds: [{ kind, version, schema }]`. `schema` is the extension's zod schema for the node's
-  `data`, `version` is a positive integer, the version of that shape, as for `events`. The host
-  checks that each `kind` is declared in `workKinds`, is in the extension's own namespace and is
-  contributed once, and records the names and versions then, as it does for events, so a
-  contribution that changes after the check fails the extension
-  (`ExtensionContributionChangedError`).
+  `nodeKinds: [{ kind, version, schema, cursor? }]`. `schema` is the extension's zod schema for
+  the node's `data` (anything without a `safeParse` function is refused), `version` is a positive
+  safe integer, the version of that shape, as for `events`,
+  and `cursor` is `sequence` (the default) or `byte`, the protocol's two cursor kinds, the latter
+  only for a kind that streams.
+  **Enforced now:** the host checks that each `kind` is declared in `workKinds` (exactly, or
+  covered by a wildcard entry), is in the extension's own namespace and is contributed once, and
+  records the names, versions and cursors then, as it does for events, so a contribution whose
+  name, `version`, `cursor` or `schema` (by identity) changes after the check fails the extension
+  (`ExtensionContributionChangedError`). Two
+  extensions cannot bring one kind, because each is in its own namespace; a repeat collides
+  (`ContributionCollisionError`, naming both owners).
 - **Entry types on the node's channel** are declared the same way events are: listed in the
   manifest's `emits` (`emits.entries`, names in the extension's namespace) and contributed with
-  `entries: [{ type, version, schema }]`. An entry type is namespaced like the kind.
+  `entries: [{ type, version, schema }]`. An entry type is namespaced like the kind. **Enforced
+  now:** the manifest checks `emits.entries` as it checks `emits.events`, and the host checks and
+  records each contributed `type` as it does a kind.
 - **No registry is held.** The extension never touches the node registry (#102;
   `harness/extension-no-runtime-registries`). It starts a node through the scoped service and sets
   what the node shows through the same scope; the host owns the node.

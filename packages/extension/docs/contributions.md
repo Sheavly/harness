@@ -9,6 +9,20 @@ exactly in `emits.events`) and `notices` (topics in its own namespace, with
 `emits.modelFacingNotices` set) it returns are held to the manifest the same way; with their
 `data` schemas they say what its `context.emit` may send.
 
+The `nodeKinds` (`{ kind, version, schema, cursor? }`, each `kind` declared in `workKinds`) and
+`entries` (`{ type, version, schema }`, each `type` listed in `emits.entries`) it returns are
+checked and recorded the same way: undeclared, outside the namespace, repeated or with a version
+that is not a positive safe integer, a `schema` that is not a zod schema (an object with a
+`safeParse` function, so a second copy of zod passes; this holds for events and notices too), or a
+`cursor` other than `sequence` (the default) or `byte` (the protocol's cursor kinds), fails the
+activation. A version, schema or cursor changed after the check raises
+`ExtensionContributionChangedError`, so an item must hand the host the same schema every time it is
+read (a schema built once, not a getter that builds a new one on each access).
+`ActivationResult.contributions.nodeKinds` and `.entries` hold the recorded
+names, versions and cursors, and two extensions bringing one name collide
+(`ContributionCollisionError` naming both). This declares and records the kinds; it does not start
+a node (see [node kinds](node-kinds.md)).
+
 ## System-prompt sections
 
 An extension can put text in the system prompt. `activate` returns

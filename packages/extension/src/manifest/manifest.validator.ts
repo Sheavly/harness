@@ -34,7 +34,7 @@ type Fields = {
   hooks: string[];
   instructions: string[];
   workKinds: string[];
-  emits: { events: string[] };
+  emits: { events: string[]; entries: string[] };
   serves: { actions: string[] };
   grants?: string[] | undefined;
 };
@@ -299,14 +299,16 @@ function settingProblems(fields: Fields): Problem[] {
   ];
 }
 
-/** Events and actions are `<extension>.<kind>` in the extension's own namespace, once each. */
+/** Events, entry types and actions are `<extension>.<kind>` in the extension's own namespace, once each. */
 function reservedProblems(fields: Fields): Problem[] {
-  const { events } = fields.emits;
+  const { events, entries } = fields.emits;
   const { actions } = fields.serves;
 
   return [
     ...outsideNamespace({ path: ['emits', 'events'], list: events, extension: fields.name }),
     ...repeats({ path: ['emits', 'events'], list: events }),
+    ...outsideNamespace({ path: ['emits', 'entries'], list: entries, extension: fields.name }),
+    ...repeats({ path: ['emits', 'entries'], list: entries }),
     ...outsideNamespace({ path: ['serves', 'actions'], list: actions, extension: fields.name }),
     ...repeats({ path: ['serves', 'actions'], list: actions }),
   ];
@@ -367,6 +369,8 @@ export const extensionManifestSchema = z
     emits: z
       .strictObject({
         events: z.array(qualifiedName).max(MAX_LIST_SIZE).default([]),
+        /** The entry types its nodes' channels may carry, as `<extension>.<name>`. */
+        entries: z.array(qualifiedName).max(MAX_LIST_SIZE).default([]),
         modelFacingNotices: z.boolean().default(false),
       })
       .prefault({}),
