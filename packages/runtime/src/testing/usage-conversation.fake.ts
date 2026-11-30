@@ -18,6 +18,8 @@ export function usageConversation(
     resumed?: ResumedChannel<UsageView> | undefined;
     /** A reopened conversation, whether or not a usage channel was stored for it. */
     reopened?: boolean;
+    /** The window the main agent's next call runs against, read live; none gives the writer none. */
+    windowOf?: () => number | undefined;
   } = {},
 ) {
   const world = conversation({ ...(params.store && { store: params.store }) });
@@ -31,6 +33,7 @@ export function usageConversation(
       resumedUsage: params.resumed,
       reopened: params.reopened ?? false,
     },
+    ...(params.windowOf && { windowOf: params.windowOf }),
   });
 
   return { ...world, usage, usageFailures };
@@ -40,10 +43,13 @@ export function usageConversation(
  * Test-only: the same conversation reopened by another process: a new set of registries (a main
  * agent of its own) on `store`, whose usage writer goes on from what the stopped process stored.
  */
-export async function reopenedUsageConversation(store: MemoryConversationStore) {
+export async function reopenedUsageConversation(
+  store: MemoryConversationStore,
+  windowOf?: () => number | undefined,
+) {
   const resumed = await UsageChannelWriter.readStored({ store, id: conversationId });
 
-  return usageConversation({ store, resumed, reopened: true });
+  return usageConversation({ store, resumed, reopened: true, ...(windowOf && { windowOf }) });
 }
 
 /** Test-only: every entry of the usage channel, once the writes so far have landed. */

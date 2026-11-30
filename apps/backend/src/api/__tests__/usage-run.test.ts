@@ -2,6 +2,7 @@ import { readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { watchUsage } from '@sheavly/client/usage/watch-usage.helper';
+import { DEFAULT_CONTEXT_WINDOW } from '@sheavly/protocol/model/model.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import { until } from '@sheavly/testing/wait/until.fake';
@@ -30,6 +31,8 @@ const PER_CALL = (300 * 3 + 200 * 15 + 600 * 0.3 + 100 * 3.75) / 1_000_000;
  * wakes. The sub-agent makes two: a status report, and its closing words.
  */
 const CALLS = { main: 3, child: 2 };
+/** The window the test backend's model is given: it sets none, so the default. */
+const MODEL_WINDOW = DEFAULT_CONTEXT_WINDOW;
 /** What the first run has used when it ends: the main agent's two turns, the sub-agent still waiting. */
 const AT_FIRST_RUN_END = 2;
 
@@ -128,7 +131,11 @@ describe('what a run with a sub-agent used', () => {
     const after = await second.client.call('getUsage', { id });
 
     expect(after.total).toEqual(before.total);
-    expect(after.nodes).toEqual(before.nodes);
+    // The reopened main agent is a new node: it holds only the window its first call will use.
+    expect(after.nodes.slice(0, before.nodes.length)).toEqual(before.nodes);
+    expect(after.nodes.slice(before.nodes.length)).toMatchObject([
+      { calls: 0, context: { window: MODEL_WINDOW } },
+    ]);
     expect(after.total.calls).toBe(CALLS.main + CALLS.child);
 
     await second.conversations.closeAll();
@@ -151,7 +158,12 @@ describe('what a run with a sub-agent used', () => {
     const after = await second.client.call('getUsage', { id });
 
     // Nothing of what the first life used is counted, and the figures say so rather than say zero.
-    expect(after).toMatchObject({ cursor: 's0', total: { calls: 0, incomplete: true }, nodes: [] });
+    // The only record is the new main agent's window, with no call.
+    expect(after).toMatchObject({
+      cursor: 's1',
+      total: { calls: 0, incomplete: true },
+      nodes: [{ calls: 0, context: { window: MODEL_WINDOW } }],
+    });
 
     await second.conversations.closeAll();
   });

@@ -152,6 +152,15 @@ refused entry ends the channel). A reopened conversation goes on from
 with nothing stored) opens a new channel that says it did not count what came before
 (`earlierUncounted`), so its total is a lower bound.
 
+Given `windowOf`, the context window the main agent's next call runs against (read live), `attach`
+also puts that window on the main agent's record before it has made a call (`seedWindow`): the
+record holds `context: { window }` and no `used`, counts no call (`calls` stays 0, so the total does
+too) and is replaced by the context of the first call that reports one (a call that reports no
+tokens leaves the window as it was). It is re-read whenever the tree
+tells a change to the main agent (its start, a reopened one's restore, and a model switch, which
+records the model), and a window the protocol would refuse or none leaves it out. Sub-agents get no
+seeded record: a node that has made no call has one only when it is a main agent that was told a window.
+
 `SessionRegistry.setMessage` associates stream activity with the originating user message. New
 children inherit that identity; existing children keep it as the parent moves on. Correlation is
 restored from the stored stream. Error diagnostics retain selected, bounded fields and redact common

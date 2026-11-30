@@ -151,8 +151,14 @@ carry none, and the terminal's status line shows what they say.
   count as tokens it did not report, a cost that is not a finite amount as no price, and a sum is
   held at the largest integer a figure may hold, so none can put a figure on the channel that its
   schema would refuse. An agent's record also says how full its context was at its last call that counts (`context`: used,
-  cached, window); a call that wrote a summary is in the figures and not in the context.
-- A **snapshot** (`from: snapshot`) is the total and the record of each node that has made a call,
+  cached, window); a call that wrote a summary is in the figures and not in the context. Before
+  its first call the main agent's record may hold the `window` alone (`calls` 0, no `used`): the
+  window the server will use for the call, the model's own or the backend's override, which only
+  the server knows. A client must not read it as a call, and must not read the missing `used` as
+  an empty context; the first call's record replaces it, and a model switch before then replaces
+  the window.
+- A **snapshot** (`from: snapshot`) is the total and the record of each node that has made a call
+  (and the main agent's window-only record),
   with the cursor to continue from. Each node is in it once, and at most `MAX_TREE_NODES` are: past
   that the records of the oldest nodes that are not open are dropped, and their calls stay in the
   total. An entry that drops some says so (`evicted`, the ids, left out when there are none), and a

@@ -74,6 +74,8 @@ export function createHarness(options: HarnessOptions): Harness {
         nodes: sessions.nodes,
         events: sessions,
         storage: options.channels,
+        // The provider's own window, read live: it is the one the backend's override is on.
+        windowOf: () => options.provider.contextWindow,
       })
     : undefined;
   // The host serves, waits for and stops the conversation's own channels through this, by name.

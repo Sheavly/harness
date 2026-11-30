@@ -86,8 +86,14 @@ export class UsageChannelWriter
     nodes: NodeRegistry;
     events: EventSource;
     storage: NodeChannelStorage;
+    /**
+     * The context window the main agent's next call runs against, read live (a model switch
+     * changes it). Given, the main agent's record carries it from the moment the agent is open
+     * and after each change to the agent (its model's switch), until its first call states its own.
+     */
+    windowOf?: () => number | undefined;
   }): UsageChannelWriter {
-    const { nodes, events, storage } = params;
+    const { nodes, events, storage, windowOf } = params;
     const writer = new UsageChannelWriter({
       log: storage.log(USAGE_CHANNEL_NAME),
       isOpen: (node) => {
@@ -110,7 +116,23 @@ export class UsageChannelWriter
       writer.#count({ entry, node: events.nodeIdOf(entry.sessionId) });
     });
 
+    // From the start of the tree, so a main agent that exists already (a reopened one) is seen too.
+    if (windowOf) {
+      nodes.tree.follow(({ node }) => {
+        if (node.kind === 'agent' && node.parent === undefined && isOpenState(node.state)) {
+          writer.#seedWindow({ node: node.id, window: windowOf() });
+        }
+      }, 'start');
+    }
+
     return writer;
+  }
+
+  /** Records the window `node`, a main agent, will call against, when that changes its record. */
+  #seedWindow(params: { node: NodeId; window: number | undefined }): void {
+    const change = this.#ledger.seedWindow(params);
+
+    if (change) this.tell((stamp) => nodeUsageEntry({ ...stamp, ...change }));
   }
 
   /** Counts the usage an entry of the combined stream reports, for the node its session is. */

@@ -129,7 +129,9 @@ family? }` alongside `name`, `adapter`, `definition` and `pricing`. It is kept o
   Each node's record in the usage has a `context` (`used`, `cached`, `window`): its latest
   call's input plus output, how much of it the cache served, and that call's window. Unknown counts
   or windows are omitted, not zero. Switching models changes the window without summing earlier
-  calls or sub-agents.
+  calls or sub-agents. Before its first call the main agent's record already holds the window the
+  call will use (the `CONTEXT_WINDOW` / `backend.context-window` override, else the model's, else
+  the default) and no `used`, with `calls` 0.
 - **Deleting a profile deletes its conversations.** There is no undo, so a UI should ask first.
 - **Terminal preferences are global to the user.** `GET /setup` returns `terminal` when stored
   in `config.json`. `PUT /terminal-settings`, `{ reducedMotion?, bell? }`, replaces those preferences
