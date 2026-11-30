@@ -2,7 +2,8 @@ import type { Environment } from '@sheavly/core/environment/environment.types';
 import { LOOPBACK_HOST } from '../discovery/discovery.constants.js';
 import { publishedUrl } from '../discovery/discovery.utils.js';
 import { guardStartup } from '../discovery/startup-signals.helper.js';
-import { parseCliSettings, parseRunEnv, parseServerEnv } from '../harness/settings.validator.js';
+import { readServedSettings } from '../harness/served-settings.helper.js';
+import { parseServerEnv } from '../harness/settings.validator.js';
 import type { EmbeddedStart } from './run-server.types.js';
 import { startServer } from './start-server.helper.js';
 import { closeServer, handleStopSignals } from './stop-server.helper.js';
@@ -48,7 +49,7 @@ export async function startEmbeddedServer(params: {
 }): Promise<EmbeddedStart> {
   const { env = process.env, log, exit = (code) => process.exit(code) } = params;
   const own = ownServerEnv(env);
-  const settings = { ...parseCliSettings({ env, args: [] }), ...parseRunEnv(own) };
+  const settings = await readServedSettings({ env: own, args: [] });
   const server = parseServerEnv(own);
   const guard = guardStartup({ source: process, exit, log });
   const started = await startServer({ env, settings, server, log, guard }).catch(

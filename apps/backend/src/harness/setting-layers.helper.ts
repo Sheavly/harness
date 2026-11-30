@@ -18,6 +18,7 @@ import { sheavlyHome } from '@sheavly/storage/home/home.helper';
 import { SettingsFiles } from '@sheavly/storage/settings-file/settings-files.service';
 import { SettingsFileError } from '../errors/settings-file.errors.js';
 import { SetupError } from '../errors/setup.errors.js';
+import { withoutBackendSettings } from './backend-settings.utils.js';
 import { isEnvironmentError } from './environment-error.utils.js';
 import type { ResolvedSettings, SettingFileLayers } from './harness.types.js';
 import { reportedFile } from './setting-layers.utils.js';
@@ -74,7 +75,10 @@ function layerOf(read: { text: string; file: string } | undefined): SettingLayer
 
   if (!parsed.ok) throw new SettingsFileError(parsed.problem);
 
-  return { source: read.file, values: parsed.values };
+  // The backend's own names are read from the global file at start, never here: no extension
+  // declares them, so the layering would refuse them. Only the global file sets them, so a
+  // profile's are dropped without a word: they never apply, and never stop a start.
+  return { source: read.file, values: withoutBackendSettings(parsed.values) };
 }
 
 /**

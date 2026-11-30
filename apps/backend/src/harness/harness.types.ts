@@ -17,7 +17,7 @@ import type { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import type { SkillRoots } from '@sheavly/coding/skills/skills.types';
 import type { TrustStore } from '@sheavly/coding/trust/trust.service';
 import type { WorkingRoots } from '@sheavly/workspace/working-root/working-roots.service';
-import type { parseCliSettings, parseRunEnv } from './settings.validator.js';
+import type { parseCliSettings, parseRequestEnv, parseRunEnv } from './settings.validator.js';
 import type { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import type { HistoryToolOptions } from '@sheavly/tools/history/history.types';
 import type { createWebFetchTool } from '@sheavly/tools/web-fetch/web-fetch.tool';
@@ -28,8 +28,12 @@ import type { Workspace } from '@sheavly/workspace/workspace/workspace.service';
 /** What the backend's command line and environment set for a run. */
 export type CliSettings = ReturnType<typeof parseCliSettings>;
 
-/** How the backend runs each conversation: the CLI's settings and the run settings it reads. */
-export type ServedSettings = CliSettings & ReturnType<typeof parseRunEnv>;
+/**
+ * How the backend runs each conversation: the CLI's settings, the run settings it reads and the
+ * `request` policy for a model call, all from the one source `readServedSettings` makes.
+ */
+export type ServedSettings = CliSettings &
+  ReturnType<typeof parseRunEnv> & { request: ReturnType<typeof parseRequestEnv> };
 
 /**
  * A profile's usable models: `switch` serves whichever is active (the profile's last, else the
