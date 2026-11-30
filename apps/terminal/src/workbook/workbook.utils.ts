@@ -2,7 +2,14 @@ import path from 'node:path';
 import { latestRequestIndex } from '@sheavly/core/history/history.utils';
 import { WorkbookOptionError } from '../errors/workbook.errors.js';
 import { parseCheckApprovalOptions } from './check-approval.validator.js';
-import { firstLine, oneLine, shortId } from '../render/render.utils.js';
+import {
+  commandLine,
+  firstLine,
+  modelLine,
+  shortId,
+  toolNameLine,
+  toolTitle,
+} from '../render/render.utils.js';
 import { RUN_FILES, USAGE } from './workbook.constants.js';
 import type { Command, RunId, RunPaths, RunResult } from './workbook.types.js';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
@@ -203,18 +210,18 @@ export function describeEvent(event: EntryEvent): string {
 
   switch (event.type) {
     case 'text_delta':
-      return `${head}  "${oneLine({ text: event.text, max: 80 })}"`;
+      return `${head}  "${modelLine({ text: event.text, max: 80 })}"`;
     case 'tool_call_started':
-      return `${head}  ${event.call.name} · ${event.description} · ${oneLine({ text: JSON.stringify(event.call.input), max: 80 })}`;
+      return `${head}  ${toolNameLine(event.call.name)} · ${toolTitle(event.description)} · ${modelLine({ text: JSON.stringify(event.call.input), max: 80 })}`;
     case 'tool_result':
-      return `${head}  ${event.call.name} ${event.message.role === 'tool' && event.message.isError ? '✗' : '✓'} ${firstLine(event.message.content)}`;
+      return `${head}  ${toolNameLine(event.call.name)} ${event.message.role === 'tool' && event.message.isError ? '✗' : '✓'} ${firstLine(event.message.content)}`;
     case 'task_running':
     case 'task_completed':
-      return `${head}  ${event.task.id} ${event.task.status} · ${event.task.command}`;
+      return `${head}  ${event.task.id} ${event.task.status} · ${commandLine(event.task.command)}`;
     case 'message_received':
       return `${head}  from ${event.message.from === 'user' ? 'user' : shortId(event.message.from)}: ${firstLine(event.message.content)}`;
     case 'context_added':
-      return `${head}  ${event.hook}: ${oneLine({ text: event.content, max: 80 })}`;
+      return `${head}  ${event.hook}: ${modelLine({ text: event.content, max: 80 })}`;
     case 'model_input_changed':
       return `${head}  ${event.hook}: +${event.added} −${event.removed} ~${event.edited} messages`;
     case 'summary_started':
@@ -285,8 +292,8 @@ export function diffResults(params: {
 
   lines.push(`duration: ${duration}`);
 
-  const toolsA = a.tools.join(', ');
-  const toolsB = b.tools.join(', ');
+  const toolsA = a.tools.map(toolNameLine).join(', ');
+  const toolsB = b.tools.map(toolNameLine).join(', ');
 
   if (toolsA !== toolsB) lines.push(`tools: ${toolsA || 'none'}\n    → ${toolsB || 'none'}`);
 
@@ -294,7 +301,7 @@ export function diffResults(params: {
     lines.push('answer: the same');
   } else {
     lines.push(
-      `answer: "${oneLine({ text: a.answer, max: 100 })}"\n    → "${oneLine({ text: b.answer, max: 100 })}"`,
+      `answer: "${modelLine({ text: a.answer, max: 100 })}"\n    → "${modelLine({ text: b.answer, max: 100 })}"`,
     );
   }
 

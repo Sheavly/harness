@@ -1,8 +1,8 @@
 import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import type { ChatItem } from '../client/transcript.types.js';
 import type { Look } from './render.types.js';
-import { firstLine, shortId } from './render.utils.js';
-import { plainTerminalText } from './terminal-text.utils.js';
+import { MAX_NODE_STATUS_CHARS, MAX_NODE_TITLE_CHARS } from '@sheavly/protocol/node/node.constants';
+import { firstLine, modelLine, shortId } from './render.utils.js';
 
 /**
  * The line a sub-agent's card says, from the transcript feed: where it starts, what it says it is
@@ -20,7 +20,7 @@ export function cardLine(params: {
   // the outcome and state to a fixed set, before an item exists.
   const drawn = {
     indent: '  '.repeat(agent.depth - 1),
-    title: plainTerminalText(agent.title),
+    title: modelLine({ text: agent.title, max: MAX_NODE_TITLE_CHARS }),
     id: agent.id,
   };
 
@@ -33,7 +33,10 @@ export function cardLine(params: {
         root: agent.root,
       });
     case 'status':
-      return look.subAgentStatus({ ...drawn, status: plainTerminalText(agent.status ?? '') });
+      return look.subAgentStatus({
+        ...drawn,
+        status: modelLine({ text: agent.status ?? '', max: MAX_NODE_STATUS_CHARS }),
+      });
     case 'ended':
       return look.subAgentEnded({ ...drawn, state: agent.outcome ?? agent.state });
   }
@@ -52,7 +55,7 @@ export function sessionLine(params: { look: Look; update: SessionUpdate }): stri
 
   const agent = {
     indent: '  '.repeat(session.depth - 1),
-    title: plainTerminalText(session.title),
+    title: modelLine({ text: session.title, max: MAX_NODE_TITLE_CHARS }),
     id: session.id,
   };
 
@@ -66,7 +69,10 @@ export function sessionLine(params: { look: Look; update: SessionUpdate }): stri
         root: session.rootId,
       });
     case 'session_status':
-      return look.subAgentStatus({ ...agent, status: plainTerminalText(session.status ?? '') });
+      return look.subAgentStatus({
+        ...agent,
+        status: modelLine({ text: session.status ?? '', max: MAX_NODE_STATUS_CHARS }),
+      });
 
     case 'session_message': {
       const from = update.message.from === 'user' ? 'the user' : shortId(update.message.from);

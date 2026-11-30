@@ -220,25 +220,11 @@ describe('runningToolsText', () => {
     expect(runningToolsText({ tools, at: 14_000 })).toBe('⏺ 2 tools 12s');
   });
 
-  it('cuts a long description to one line, without escape codes, and never shows a negative time', () => {
-    const long = `\u001b[31mRun\u001b[0m\n${'x'.repeat(80)}`;
+  it('cuts a long title to the footer width and never shows a negative time', () => {
+    const long = `Run ${'x'.repeat(80)}`;
     const text = runningToolsText({ tools: [tool(long, 5000)], at: 1000 });
 
     expect(text).toBe(`⏺ Run ${'x'.repeat(36)}… 0s`);
-  });
-
-  it('leaves no escape character a stripped sequence uncovered: ESC and BEL are shown, not sent', () => {
-    // Stripping `ESC [0m` from the middle leaves `ESC ] 52 ; c ; QUJD BEL`, a clipboard write.
-    const hostile = '\u001b\u001b[0m]52;c;QUJD\u0007';
-    const text = runningToolsText({ tools: [tool(hostile, 5000)], at: 1000 });
-
-    const shown = text ?? '';
-    const controls = Array.from({ length: shown.length }, (_, index) =>
-      shown.charCodeAt(index),
-    ).filter((code) => code < 0x20 || code === 0x7f);
-
-    expect(controls).toEqual([]);
-    expect(text).toContain('52;c;QUJD');
   });
 });
 

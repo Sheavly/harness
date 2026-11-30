@@ -1,4 +1,3 @@
-import { stripVTControlCharacters } from 'node:util';
 import type { RunningTool } from '../render/render.types.js';
 import { oneLine } from '../render/render.utils.js';
 import { bold } from '../render/style.utils.js';
@@ -106,12 +105,9 @@ export function runningToolsText(params: {
   const elapsed = Math.floor(Math.max(0, at - oldest.startedAt) / 1000);
   const what =
     tools.length === 1
-      ? // The model wrote it: stripped of its escape sequences, then what is left is escaped too,
-        // since stripping once can leave a sequence made of what surrounded the stripped one.
-        oneLine({
-          text: plainTerminalText(stripVTControlCharacters(oldest.description)),
-          max: RUNNING_TOOL_MAX,
-        })
+      ? // The renderer escaped the title when it took it in (`toolTitle`): this only fits the
+        // footer's width, and never escapes again, which would treat an escape as new text.
+        oneLine({ text: oldest.description, max: RUNNING_TOOL_MAX })
       : `${String(tools.length)} tools`;
 
   return `⏺ ${what} ${String(elapsed)}s`;

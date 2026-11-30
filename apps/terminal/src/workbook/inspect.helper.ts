@@ -6,6 +6,8 @@ import type { RunId } from './workbook.types.js';
 import { describeEvent, diffResults, mergeTextDeltas, toolsUsed } from './workbook.utils.js';
 import { WorkbookNotFoundError } from '../errors/workbook.errors.js';
 import type { Write } from '../render/render.types.js';
+import { toolNameLine } from '../render/render.utils.js';
+import { plainTerminalText } from '../render/terminal-text.utils.js';
 
 /** `list`: the stored prompts, and the latest runs with how they ended. */
 export async function listWorkbook(params: { store: WorkbookStore; write: Write }): Promise<void> {
@@ -83,8 +85,9 @@ export async function showRun(params: {
     );
   }
 
-  write(`  tools      ${tools.join(', ') || 'none'}\n`);
-  write(`\n  answer     ${answer || '(none)'}\n`);
+  write(`  tools      ${tools.map(toolNameLine).join(', ') || 'none'}\n`);
+  // The answer is the model's whole reply, kept in lines, so it is escaped and not collapsed.
+  write(`\n  answer     ${plainTerminalText(answer) || '(none)'}\n`);
   write(`\nFiles (${path.relative(process.cwd(), paths.dir)}/):\n`);
 
   for (const [key, file] of Object.entries(paths)) {

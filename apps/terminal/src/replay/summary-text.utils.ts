@@ -1,3 +1,5 @@
+import { MAX_NODE_TITLE_CHARS } from '@sheavly/protocol/node/node.constants';
+import { commandLine, modelLine } from '../render/render.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 import type { ReplaySummary } from './replay.types.js';
 
@@ -34,13 +36,13 @@ export function describeSummary(summary: ReplaySummary): string {
     'Sessions:',
     ...summary.sessions.map(
       ({ id, title, parent, state, lastOutcome }) =>
-        `  ${plainTerminalText(id)}  ${plainTerminalText(title)}${parent === undefined ? '' : ` (of ${plainTerminalText(parent)})`}  ${state}${lastOutcome === undefined ? '' : ` · ${lastOutcome}`}`,
+        `  ${plainTerminalText(id)}  ${modelLine({ text: title, max: MAX_NODE_TITLE_CHARS })}${parent === undefined ? '' : ` (of ${plainTerminalText(parent)})`}  ${state}${lastOutcome === undefined ? '' : ` · ${lastOutcome}`}`,
     ),
     '',
     'Tasks:',
     ...summary.tasks.map(
       ({ id, command, status, exitCode }) =>
-        `  ${plainTerminalText(id)}  ${plainTerminalText(status)}${exitCode === undefined ? '' : ` · exit ${exitCode ?? '?'}`}  ${plainTerminalText(command)}`,
+        `  ${plainTerminalText(id)}  ${plainTerminalText(status)}${exitCode === undefined ? '' : ` · exit ${exitCode ?? '?'}`}  ${commandLine(command)}`,
     ),
     '',
   ];
