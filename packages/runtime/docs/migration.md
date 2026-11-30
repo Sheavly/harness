@@ -112,11 +112,16 @@ channels it did not read this run, see "What is remembered") and `skippedAfterFa
    its map of old cursor to new and whether it can be read. A channel the transform cannot read
    (`ChannelUnreadableError`, or a failed read of one of its entries) is left out and listed in
    `unreadable`, with the reason; the others go on.
-   Then, before anything is built, every channel whose `spawnedAt` chain (parent, its parent, …)
-   reaches an unreadable agent channel is left out too, agent, command or service, and listed in
-   `unreadable` with the reason `parent_unreadable` (so the host's one announcement counts it with
-   the unreadable ones). A chain that loops, or names itself, counts as reaching one; the walk
-   visits each channel once, so it ends.
+   Then, before anything is built, the tree of every unreadable channel is left out too: all
+   its other channels, agent, command or service, listed in `unreadable` (so the host's one
+   announcement counts them with the unreadable ones). A tree is the channels linked by
+   `spawnedAt` under one root, a channel with no parent (or whose parent is not looked at). Each
+   root starts a tree of its own and each tree is decided alone: a conversation that was
+   reopened has several, one for each main agent. A
+   descendant of the unreadable channel (its `spawnedAt` chain reaches it) is `parent_unreadable`;
+   every other channel of the tree (its ancestors, its siblings, their descendants) is
+   `linked_unreadable`. A chain that loops, or names itself, is a tree of its own with what hangs
+   off it, all `parent_unreadable`; the walks visit each channel once, so they end.
 4. **Replace.** The candidates read and transformed again (item ids are minted again: the maps
    hold none), and the children whose parent was migrated, with only their first entry changed, in
    one `replace`. A child's `opened` entry is moved through its parent's map (`rewriteSpawnedAt`),
@@ -138,16 +143,24 @@ a channel that cannot be transformed any more is carried over as it was, so no o
 and the replacement runs even when nothing is left to transform. Finished, the next run finds no
 candidate.
 
-An agent channel that stays in the earlier form (unreadable) is reported by every run, and the
-migration of the others is not held back by it (it is read again only when it changed: see "What is
-remembered"). Its descendants stay in the
-earlier form with it (`parent_unreadable`), unchanged byte for byte: their `spawnedAt` names a
-position of an earlier-form log that is still the one there. Migrated apart, a child would keep
-its link when its parent is repaired and migrated later (a store replaces a channel once), and the
-link would then name another entry. When the parent can be read on a later open, it and its
-descendants migrate together, each link moved through the parent's map. A sibling subtree whose
-chain does not touch an unreadable channel migrates as usual. The walk up the chains is memoised per
-channel, so the work is linear in the number of channels, however long a chain is.
+An agent channel that stays in the earlier form (unreadable) is reported by every run (it is read
+again only when it changed: see "What is remembered"), and it holds back its whole tree, in both
+directions: a link (`spawnedAt`, a child's position in its parent's log) is never left naming an
+old position of a parent that was renumbered, because an original that is kept is never replaced
+again. Migrated apart, a child would keep its link when its parent is repaired and migrated later,
+and the link would then name another entry; a parent migrated apart would renumber the link its
+unreadable child keeps. So no channel of the tree is migrated or rewritten: they stay in the
+earlier form, unchanged byte for byte, and are reported (`parent_unreadable` for the descendants
+of the unreadable channel, `linked_unreadable` for the rest). The readers take both forms, so the
+conversation is served as it is. When the channel can be read on a later open, the tree migrates
+together, each link moved through its parent's map. Another tree of the conversation migrates as
+usual. A redo is not affected: it replaces exactly the channels of its marker. The hold is
+decided after the dry pass, so it applies to a `known_unreadable` channel too. The walks are
+memoised per channel, so the work is linear in the number of channels, however long a chain is.
+
+The cost is honest: a healthy channel that is held is still read by the dry pass at every open,
+until its tree can migrate, since only unreadable candidates are recorded (see "What is
+remembered").
 Replay and the stored listing never run this: the readers take both forms.
 
 Any error of the run, a `StoreError` or not, is caught by the host, which announces it with a
@@ -169,7 +182,8 @@ record beside the conversation (`unreadable()`, `noteUnreadable()`, `statChannel
 - **Write.** After the dry pass the record is the set of unreadable candidates (those the
   transform could not read and those carried over as known) with their stat now. It is written
   only when that set or a stat differs from what is kept, and a run with no unreadable candidate
-  removes a record that is there. A held descendant is not a candidate and is not recorded.
+  removes a record that is there. A held channel that was read fine (a descendant, or one linked to
+  an unreadable channel) is not unreadable and is not recorded.
 - **Failure.** When the host catches a failure of the whole run that retrying cannot cure (a
   `StoreError` of reason `invalid`, or an unexpected error that is a bug) it keeps it
   (`recordMigrationFailure`: a reason or error name, never a message, and the stat of every node
@@ -220,8 +234,8 @@ any other marker is unusable (see the store's design).
   error) is not recorded, so a conversation whose migrated channel is over the channel size limit
   repeats both passes at every open, as it did before the record existed. Only a failure retrying
   cannot cure is recorded.
-- A channel that cannot be read (or one below it in the `spawnedAt` chain) stays in the earlier
-  form. A recorded failure does too. Both are recorded with the size and modification time of the
+- A channel that cannot be read, and every channel of its tree (linked to it by `spawnedAt`),
+  stays in the earlier form. A recorded failure does too. Both are recorded with the size and modification time of the
   logs, and read again only when one changes.
 - A channel written after it was recorded is read once more even when it was not repaired. A record
   that matches a channel's size and modification time makes the migration skip reading it, so an

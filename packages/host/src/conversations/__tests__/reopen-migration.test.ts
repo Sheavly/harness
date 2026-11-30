@@ -88,18 +88,30 @@ async function refusedOnUnchangedChannels(refusal: Error) {
   return { ...world, problems };
 }
 
+/** A conversation the release before items left open, with `problems` collecting what the app is told. */
+async function withProblemsCollected() {
+  const problems: StoredChannelsProblem[] = [];
+  const world = await stoppedEarlierConversation((problem) => problems.push(problem));
+
+  return { ...world, problems };
+}
+
 /** The ids a problem lists, sorted: none for a kind of problem that names no channel. */
 function listedChannels(problem: StoredChannelsProblem | undefined): string[] {
   return problem && 'channels' in problem ? problem.channels.toSorted() : [];
 }
 
-/** Stores an agent channel the transform cannot read (a numbered channel's node with a byte cursor). */
+/**
+ * Stores an agent channel the transform cannot read (a numbered channel's node with a byte cursor),
+ * naming `spawnedAt` as its parent's position when given.
+ */
 async function putUnreadableAgent(params: {
   store: RefusingStore;
   id: ConversationId;
   channel: string;
+  spawnedAt?: { channel: string; cursor: string };
 }) {
-  const { store, id, channel } = params;
+  const { store, id, channel, spawnedAt } = params;
   const log = store.channel({ id, channel });
 
   await log.append({
@@ -108,6 +120,7 @@ async function putUnreadableAgent(params: {
     at: 1,
     type: 'opened',
     node: { id: channel, kind: 'agent' },
+    ...(spawnedAt && { spawnedAt }),
   });
   await log.append({ channel, cursor: 'b0', at: 2, type: 'closed' });
 }
@@ -200,6 +213,29 @@ describe('reopening a conversation stored in the earlier form', () => {
       '2 stored node channels could not be read, so they were left in the earlier form',
     ]);
     expect((await readChannel({ store, id, channel: 'broken-1' }))[0]).not.toHaveProperty('format');
+  });
+
+  it('opens, and announces the channels of a tree with an unreadable one, not a failed migration', async () => {
+    const { problems, store, id, old, conversations } = await withProblemsCollected();
+
+    // The channel of the main agent is the parent of one that cannot be read.
+    await putUnreadableAgent({
+      store,
+      id,
+      channel: 'broken-1',
+      spawnedAt: { channel: old, cursor: 's0' },
+    });
+
+    expect(await conversations.reopen(id)).toBe(id);
+    expect(await announcedFailures({ conversations, id })).toEqual([
+      '2 stored node channels could not be read, so they were left in the earlier form',
+    ]);
+    expect(problems).toMatchObject([{ id, kind: 'unreadable', count: 2 }]);
+    expect(listedChannels(problems[0])).toEqual([old, 'broken-1'].toSorted());
+    expect(await store.migrateChannels(id).originals()).toHaveLength(0);
+    expect(await readChannel({ store, id, channel: old })).toSatisfy(
+      (entries: Awaited<ReturnType<typeof readChannel>>) => entries[0]?.format === undefined,
+    );
   });
 
   it('is not done by listing the stored conversations: only a reopen does it', async () => {

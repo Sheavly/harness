@@ -694,7 +694,11 @@ The marker it leaves makes the next reopen finish the job from the originals. Th
 kept in `channels.before-items/` and are lost only if that folder or the marker is deleted by hand.
 Only a marker that is a regular file of a bounded size listing valid node ids is trusted. A storage
 failure, or any other error of the migration, does not stop the reopen: the host announces it on
-the conversation's stream, with a fixed sentence, and serves the channels as they were. What the
+the conversation's stream, with a fixed sentence, and serves the channels as they were. A damaged
+channel holds back the channels linked to it, in both directions (its parent, its siblings and
+their descendants as well as its own descendants: the channels under one root of a parent/child
+tree): they all stay in the earlier form, which the readers serve as it is, while other trees of
+the conversation migrate; held channels that read fine are read again at every open. What the
 migration could not do is kept with the conversation (`channels.unreadable.json`): the agent
 channels it could not read, each with its size and modification time, and the failure of the
 whole migration, with the stats of the channels, only when retrying cannot cure it (a log that

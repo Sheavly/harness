@@ -3,6 +3,7 @@ import type {
   ChannelMigrationResult,
   ChannelProfile,
   DropReason,
+  HeldChannel,
   UnmappedReason,
 } from './migration.types.js';
 import { rewriteSpawnedAt, unmappableReason } from './migration.utils.js';
@@ -59,26 +60,69 @@ export function namedCursors(profiles: readonly ChannelProfile[]): Map<string, S
 }
 
 /**
- * The channels to leave in the earlier form because an ancestor is unreadable: the channels whose
- * `spawnedAt` chain reaches an unreadable agent channel, or loops (a hostile log may name itself).
- * A chain that ends at a channel that is not looked at (a missing parent, one already in a form) is
- * fine. Each walk visits a channel at most once, so it is bounded by the number of channels.
+ * The channels to leave in the earlier form because the tree they belong to has an unreadable
+ * channel. A tree is the channels linked by `spawnedAt` under one root (a channel with no parent,
+ * or whose parent is not looked at). Every readable channel of a tree with an unreadable one is
+ * held: a descendant of an unreadable channel, or a chain that loops (a hostile log may name
+ * itself), as `parent_unreadable`; any other (an ancestor, a sibling, their descendants) as
+ * `linked_unreadable`. A loop is its own tree, with what hangs off it. Iterative and memoised,
+ * so it is bounded by the number of channels.
  */
-export function channelsBehindUnreadable(params: {
+export function channelsHeld(params: {
   profiles: readonly ChannelProfile[];
   unreadable: ReadonlySet<string>;
-}): string[] {
-  const { profiles, unreadable } = params;
-  const byChannel = new Map(profiles.map((profile) => [profile.channel, profile]));
+}): HeldChannel[] {
+  const { unreadable } = params;
+  const looked = params.profiles.filter((profile) => profile.role !== 'left');
+  const byChannel = new Map(looked.map((profile) => [profile.channel, profile]));
   // Whether a channel's chain, from its parent up, reaches an unreadable one: each is walked once.
   const behind = new Map<string, boolean>();
+  const roots = rootsOf(byChannel);
+  const damaged = new Set<string>();
 
-  return profiles
-    .filter((profile) => profile.role !== 'left' && !unreadable.has(profile.channel))
-    .filter((profile) =>
-      isBehindUnreadable({ channel: profile.channel, byChannel, unreadable, behind }),
-    )
-    .map((profile) => profile.channel);
+  for (const { channel } of looked) {
+    const isBehind = isBehindUnreadable({ channel, byChannel, unreadable, behind });
+
+    if (unreadable.has(channel) || isBehind) damaged.add(roots.get(channel) ?? channel);
+  }
+
+  return looked
+    .filter(({ channel }) => !unreadable.has(channel) && damaged.has(roots.get(channel) ?? channel))
+    .map(({ channel }) => ({
+      channel,
+      reason: behind.get(channel) ? 'parent_unreadable' : 'linked_unreadable',
+    }));
+}
+
+/**
+ * The root of the tree of each channel. A chain that loops has the smallest name of the loop as
+ * its root, so the loop and what hangs off it are one tree. Each channel is walked once.
+ */
+function rootsOf(byChannel: ReadonlyMap<string, ChannelProfile>): Map<string, string> {
+  const roots = new Map<string, string>();
+
+  for (const start of byChannel.keys()) {
+    const walked: string[] = [];
+    const position = new Map<string, number>();
+    let channel = start;
+    let root: string | undefined = roots.get(channel);
+
+    while (root === undefined) {
+      position.set(channel, walked.length);
+      walked.push(channel);
+
+      const parent = byChannel.get(channel)?.parent?.channel;
+
+      if (parent === undefined || !byChannel.has(parent)) root = channel;
+      else if (position.has(parent)) root = walked.slice(position.get(parent)).sort()[0];
+      else if (roots.has(parent)) root = roots.get(parent);
+      else channel = parent;
+    }
+
+    for (const walkedChannel of walked) roots.set(walkedChannel, root ?? walkedChannel);
+  }
+
+  return roots;
 }
 
 /**

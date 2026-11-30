@@ -59,8 +59,8 @@ export function matchesStored(params: {
 /**
  * What a finished migration run is to tell: the problems for the app's log, and how many
  * unreadable channels the stream is to announce. A run that read a channel and found it unreadable
- * (any reason but `known_unreadable`, which was not read, and `parent_unreadable`, which is held
- * for one that is) is news: it is logged as `unreadable` and announced, all the channels it left
+ * (any reason but `known_unreadable`, which was not read, and `parent_unreadable` and
+ * `linked_unreadable`, which are held for one that is) is news: it is logged as `unreadable` and announced, all the channels it left
  * in the earlier form counted. A run that only skipped what an earlier one found, or was not tried
  * after a failure, is logged and announces nothing: the stream said it once and nothing changed.
  */
@@ -76,7 +76,10 @@ export function migrationOutcome(params: { id: ConversationId; result: ChannelMi
   }
 
   const found = unreadable.some(
-    ({ reason }) => reason !== 'known_unreadable' && reason !== 'parent_unreadable',
+    ({ reason }) =>
+      reason !== 'known_unreadable' &&
+      reason !== 'parent_unreadable' &&
+      reason !== 'linked_unreadable',
   );
 
   if (found) {
