@@ -711,12 +711,13 @@ store wrote with the old names are still read (see the storage design doc).
   one back. The file never holds a secret: a key lives with the profile's credentials.
 - A model may also carry an optional `contextWindow`, in the envelope like `pricing`: how large a
   context the agent is told it has, so a person can choose it for cost. Every UI offers the same
-  two sizes to pick from, `CONTEXT_WINDOW_CHOICES`: "300K" (300,000 tokens) and "1M" (1,000,000),
+  two sizes to pick from, `CONTEXT_WINDOW_CHOICES`: "300k" (300,000 tokens) and "1M" (1,000,000),
   rounded, not any provider's exact window. The backend takes any positive size up to
   `MAX_CONTEXT_WINDOW` (10,000,000, a bound against typos), so a host can give a model another
-  default or round as it needs; `contextWindowLabel` names a size that is not
-  one of the two by its exact count. A model that sets none is told `DEFAULT_CONTEXT_WINDOW`
-  (300K). The setting only says what the agent is told: it doesn't limit what the provider
+  default or round as it needs; `contextWindowLabel` names any size with `k` below a million
+  and `M` from a million up (`128k`, `1.05M`), and a size that is not a whole number of
+  thousands by its exact count. A model that sets none is told `DEFAULT_CONTEXT_WINDOW`
+  (300k). The setting only says what the agent is told: it doesn't limit what the provider
   accepts. A `usage` event repeats the window its call ran against (`ModelUsage.contextWindow`),
   so a UI can show usage against it without looking the model up.
 - `AdapterDescription` is what `GET /adapters` says about an adapter: its kind, a description,

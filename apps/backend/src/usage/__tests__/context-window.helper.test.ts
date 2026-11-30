@@ -16,7 +16,7 @@ const modelWith = (extra: Record<string, unknown>) =>
 const inner = () => scriptedProvider([[{ type: 'done', stopReason: 'end_turn' }]]);
 
 describe('withContextWindow', () => {
-  it('uses 300K for a model that sets none, whatever the model is', () => {
+  it('uses 300k for a model that sets none, whatever the model is', () => {
     const provider = withContextWindow({ provider: inner(), model: modelWith({}) });
 
     expect(DEFAULT_CONTEXT_WINDOW).toBe(300_000);

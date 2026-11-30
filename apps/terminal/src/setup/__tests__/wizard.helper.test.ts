@@ -151,18 +151,18 @@ describe('terminal setup over the API', () => {
   });
 
   it.each([
-    { current: 1_000_000, picked: '1000000', saved: 1_000_000, labels: ['300K', '1M'] },
-    { current: 1_000_000, picked: '300000', saved: 300_000, labels: ['300K', '1M'] },
-    { current: 300_000, picked: '1000000', saved: 1_000_000, labels: ['300K', '1M'] },
-    // A size a host gave the model is shown by its exact count, and kept unless it is changed.
+    { current: 1_000_000, picked: '1000000', saved: 1_000_000, labels: ['300k', '1M'] },
+    { current: 1_000_000, picked: '300000', saved: 300_000, labels: ['300k', '1M'] },
+    { current: 300_000, picked: '1000000', saved: 1_000_000, labels: ['300k', '1M'] },
+    // A size a host gave the model is shown first, and kept unless it is changed.
     {
       current: 128_000,
       picked: '128000',
       saved: 128_000,
-      labels: ['128,000 tokens', '300K', '1M'],
+      labels: ['128k', '300k', '1M'],
     },
   ])(
-    'offers "300K" and "1M" when a model is edited, starts on its size $current and saves $saved',
+    'offers "300k" and "1M" when a model is edited, starts on its size $current and saves $saved',
     async ({ current, picked, saved, labels }) => {
       const backend = fakeSetupBackend();
       const setup = readyWorkProfile();

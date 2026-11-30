@@ -117,7 +117,7 @@ new approvals and tools that reach five seconds. Both interactive renderers supp
 and piped output stay silent.
 The interactive status line shows the main agent's latest input plus output against its configured
 context window, not cumulative billed tokens, as the backend's usage channel says it. Estimated
-cost still includes sub-agents and resumed history. Window labels match model setup (`300K` and `1M`). Missing context usage shows `?`;
+cost still includes sub-agents and resumed history. Window labels match model setup (`300k` and `1M`). Missing context usage shows `?`;
 unknown cost is omitted entirely. A failed main run is
 reported visibly, even when the feed ends without a final reply.
 

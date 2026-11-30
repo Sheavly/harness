@@ -132,7 +132,7 @@ describe('ReactView', () => {
         expect(view.snapshot.status.context?.used).toBe(12756);
 
         if (columns === 120) {
-          expect(stripVTControlCharacters(output)).toContain('context 12.8k / 300K (4%)');
+          expect(stripVTControlCharacters(output)).toContain('context 12.8k / 300k (4%)');
           expect(stripVTControlCharacters(output)).not.toContain('12.3k in');
         }
       } finally {

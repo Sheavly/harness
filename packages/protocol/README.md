@@ -60,7 +60,8 @@ belong to the backend app; this package defines and validates only their wire sh
 Conversation details carry no usage. What a conversation has used, per node and in total, and how
 full each agent's context is (`used`, `cached`, `window`, each omitted when unknown, so a client
 cannot confuse a missing count with an empty context), comes from the usage route and the usage
-channel only.
+channel only. An agent that has made no call may already have a record holding only the `window`
+its first call will run against (`calls` 0, no `used`).
 
 Conversation details may carry `ignoredSettings`: what a workspace's `.sheavly/settings.json` asked
 for that did not apply. Each entry is `{ layer: 'workspace', name?, file?, reason }` (type

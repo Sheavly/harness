@@ -112,6 +112,46 @@ describe('RemoteConversation: the usage it follows', () => {
     ]);
   });
 
+  it('tells the window the main agent holds before its first call, and its own context once it calls', async () => {
+    const usage = usageFeed({
+      total: 0,
+      nodes: [{ node: 'main', calls: 0, context: { window: 40_000 } }],
+    });
+    const { told, usage: feed } = await following({ usage });
+
+    await until(() => told.length === 1);
+    feed.entry({ record: { node: 'main', calls: 1, context: FILLED }, total: 1 });
+    await until(() => told.length === 2);
+
+    expect(told).toEqual([
+      { total: usageFigures(0), context: { window: 40_000 } },
+      { total: usageFigures(1), context: FILLED },
+    ]);
+  });
+
+  it('shows a reopened conversation’s last measurement against the window its new main agent holds', async () => {
+    const { told } = await reopenedWith({
+      total: 1,
+      nodes: [
+        { node: 'old', calls: 1, context: FILLED_MORE },
+        { node: 'main', calls: 0, context: { window: 1_000_000 } },
+      ],
+    });
+
+    expect(told).toEqual([
+      { total: usageFigures(1), context: { ...FILLED_MORE, window: 1_000_000 } },
+    ]);
+  });
+
+  it('shows the window of a reopened conversation’s new main agent when no earlier agent measured one', async () => {
+    const { told } = await reopenedWith({
+      total: 1,
+      nodes: [{ node: 'main', calls: 0, context: { window: 1_000_000 } }],
+    });
+
+    expect(told).toEqual([{ total: usageFigures(1), context: { window: 1_000_000 } }]);
+  });
+
   it('never takes a sub-agent’s context for the main agent’s, whatever the lineage holds', async () => {
     const { told } = await reopenedWith({
       total: 1,

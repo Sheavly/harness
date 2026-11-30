@@ -1,4 +1,5 @@
 import { MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
+import { contextWindowSchema } from '@sheavly/protocol/model/model.validator';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type {
@@ -36,7 +37,10 @@ export class NodeUsageLedger {
     this.#total = initial.total;
   }
 
-  /** The usage as it stands: the total, and each node's record in the order they first made a call. */
+  /**
+   * The usage as it stands: the total, and each node's record in the order the nodes first had one,
+   * which is their first call, or for a main agent told its window, the moment it was told.
+   */
   get view(): UsageView {
     return { total: this.#total, nodes: [...this.#records.values()] };
   }
@@ -52,6 +56,27 @@ export class NodeUsageLedger {
     if (event.type === 'turn_end') return this.#turnEnded(node);
 
     return undefined;
+  }
+
+  /**
+   * Tells the ledger the context window `node`'s next call will run against, for a node that has
+   * made no call: its record then holds the window alone (no `used`, no call counted), so a status
+   * line can show how large the context will be before the first reply. A window the protocol
+   * would refuse, or none, takes the seeded one away. Undefined when it changes nothing, and for a
+   * node that has made a call, whose record is its own calls' (each call states the window it ran
+   * against).
+   */
+  seedWindow(params: { node: NodeId; window: number | undefined }): NodeUsageChange | undefined {
+    const { node, window } = params;
+    const record = this.#recordOf(node);
+    const known = contextWindowSchema.safeParse(window).success ? window : undefined;
+
+    if (record.calls > 0 || record.context?.window === known) return undefined;
+    if (known !== undefined) return this.#kept({ ...record, context: { window: known } });
+
+    const { context: _seeded, ...unseeded } = record;
+
+    return this.#kept(unseeded);
   }
 
   #called(params: { node: NodeId; usage: ModelUsage }): NodeUsageChange {

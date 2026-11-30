@@ -31,7 +31,7 @@ choose a profile, then **Add a model**:
    Azure, OpenAI and AWS Bedrock; Claude offers Azure and AWS Bedrock; DeepSeek Flash currently
    offers Azure (Bedrock does not serve it). Other native providers are not advertised as working
    routes without their adapters.
-3. **Context size**: "300K" (the default) or "1M", how much context the agent is told it has. It
+3. **Context size**: "300k" (the default) or "1M", how much context the agent is told it has. It
    paces itself by it, so a smaller size tends to cost less; it limits nothing the provider accepts.
 4. Enter that route's connection details and masked key. Azure deployment names may differ from
    the chosen model. Native model IDs are filled in without asking the same question again.
@@ -182,16 +182,17 @@ you` keeps its own words.
   reduced motion and `NO_COLOR`; plain mode, piped output, the demo and workbook stay silent.
   Whether BEL makes a sound, flashes or is ignored depends on your terminal's own bell settings.
 - **Context usage and estimated cost stay in the status line.** React and classic screens show
-  `context 142.5k / 300K (48%)`: the main agent's latest reported input plus output, against
+  `context 142.5k / 300k (48%)`: the main agent's latest reported input plus output, against
   its configured context window. This is a last-call measurement, not a live count of streamed
   output or newly added tool results. Cache tokens are already included in input; output includes
   reported reasoning. Sub-agent calls never add to the main context count. The line shows the
   usage the backend counts (the conversation's usage channel, followed from when the chat opens),
   replaced at each change and never added up by the terminal. A resumed conversation shows the
   last measurement of its earlier main agent until the new one makes a call, and a conversation
-  that has made no call shows `context 0` (without a window: the model's is known from its first
-  call). The window is the one the last call reported, so after switching models it is the old
-  model's until the next call. Missing usage clears the count to `?` instead of keeping a stale
+  that has made no call shows `context 0 / 1M (0%) · cache 0`: the window is the one the backend
+  will use (its override, the model's own or the default), known before the first call, and no
+  call has read anything from the prompt cache; without a window it shows `context 0 · cache 0`. After a call the window is the one that call reported, and a model switch
+  before the first call changes it at once. Missing usage clears the count to `?` instead of keeping a stale
   value, and so does usage that has not arrived, a call that reported none and an older
   conversation whose earlier calls the backend did not count. Cost remains cumulative across all sessions, including
   costs recorded with the rates used then. A conversation kept before the backend counted usage
@@ -200,9 +201,10 @@ you` keeps its own words.
   a `~` estimate marker and are in USD. The backend accepts optional model `pricing` with `input`,
   `output`, `cacheRead` and `cacheWrite` rates per million tokens, through the model API or its JSON
   file. Rates are not fetched automatically and the setup form preserves, but does not edit them.
-  The setup form does ask for a model's context size, "300K" or "1M", when a model is added or
-  edited, starting on its current size or 300K. A model whose size is another (given by its file
-  or host) shows it by its exact count as an extra first choice, and keeps it unless changed. It is what
+  The setup form does ask for a model's context size, "300k" or "1M", when a model is added or
+  edited, starting on its current size or 300k. A model whose size is another (given by its file
+  or host) shows it as an extra first choice (`128k`; a size that is not a whole number of
+  thousands by its exact count), and keeps it unless changed. It is what
   the agent is told it has, for cost, not a limit on the provider (see the backend's model API).
   At narrow widths the trailing statistics may be clipped; activity and the stop hint come first.
 - **A failed model run is not a completed reply.** A failed run ends with the main session's
@@ -488,7 +490,7 @@ profile already works.
 
 1. Choose an existing profile or create one, such as Personal or Work.
 2. Choose an existing model or add one. For a new model, choose a provider from the backend's
-   installed adapters. The form asks the context size ("300K" or "1M"), then only for required
+   installed adapters. The form asks the context size ("300k" or "1M"), then only for required
    fields, using provider defaults for optional ones. It derives a display name from the model/deployment; use Edit model settings
    to rename it or change advanced values. Claude's output limit defaults to the model's documented 128000 for recognized IDs. Reasoning
    effort defaults to medium until you select an effort.

@@ -69,11 +69,8 @@ describe('toModel', () => {
     expect(toModel(read(toModelFile(model)))).toEqual(model);
   });
 
-  it('offers 300K and 1M to pick from, with 300K as the default a model gets when it sets none', () => {
-    expect(CONTEXT_WINDOW_CHOICES).toEqual([
-      { size: 300_000, label: '300K' },
-      { size: 1_000_000, label: '1M' },
-    ]);
+  it('offers 300k and 1M to pick from, with 300k as the default a model gets when it sets none', () => {
+    expect(CONTEXT_WINDOW_CHOICES).toEqual([{ size: 300_000 }, { size: 1_000_000 }]);
     expect(DEFAULT_CONTEXT_WINDOW).toBe(300_000);
   });
 
@@ -94,11 +91,20 @@ describe('toModel', () => {
     }
   });
 
-  it('labels the offered sizes "300K" and "1M", and any other by its exact count', () => {
-    expect(contextWindowLabel(300_000)).toBe('300K');
+  it('labels a whole number of thousands with k below a million and M from a million up', () => {
+    expect(contextWindowLabel(1_000)).toBe('1k');
+    expect(contextWindowLabel(40_000)).toBe('40k');
+    expect(contextWindowLabel(128_000)).toBe('128k');
+    expect(contextWindowLabel(300_000)).toBe('300k');
     expect(contextWindowLabel(1_000_000)).toBe('1M');
-    expect(contextWindowLabel(128_000)).toBe('128,000 tokens');
-    expect(contextWindowLabel(1_050_000)).toBe('1,050,000 tokens');
+    expect(contextWindowLabel(1_050_000)).toBe('1.05M');
+    expect(contextWindowLabel(1_234_000)).toBe('1.234M');
+  });
+
+  it('labels a size that is not a whole number of thousands by its exact count', () => {
+    expect(contextWindowLabel(40_001)).toBe('40,001 tokens');
+    expect(contextWindowLabel(500)).toBe('500 tokens');
+    expect(contextWindowLabel(1.5)).toBe('1.5 tokens');
   });
 
   it('does not promote a context window from adapter configuration', () => {

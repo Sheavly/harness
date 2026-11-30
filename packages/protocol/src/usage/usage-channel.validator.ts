@@ -8,7 +8,8 @@ import { contextFillSchema, usageFiguresSchema } from './usage.validator.js';
 
 /**
  * What one node's model calls have used. Only an agent calls a model, so `context`, how full its
- * window is, is an agent's too; a node that made no call has no record.
+ * window is, is an agent's too; a node that made no call has no record, except a main agent that
+ * was told the window its first call will run against, whose record holds that window alone.
  */
 export const nodeUsageSchema = usageFiguresSchema.extend({
   node: nodeIdSchema,

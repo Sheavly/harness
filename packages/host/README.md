@@ -198,7 +198,10 @@ loop's `usage` events by the runtime's `NodeUsageLedger`. `await conversations.u
 usage as it stands (`UsageSnapshot`), with the cursor to follow from; `usage` answers `not_found` for
 a host that keeps nothing and `storage_failed` when the channel could not be stored, as `tree` does.
 A reopen goes on from the stored channel (`readStoredConversation` reads it with the tree), so the
-total still covers the earlier nodes. The tree and usage are held together as the conversation's
+total still covers the earlier nodes. The main agent's record carries the provider's context window
+before its first call (`createHarness` gives the writer the provider's live `contextWindow`, which is
+where a backend's `CONTEXT_WINDOW` override already is, and a model switch changes), so a UI can show
+how large the context will be before the first reply. The tree and usage are held together as the conversation's
 own channels (`Harness.conversationChannels`, a `ConversationChannels`): the subscription, the hub
 (which flushes the ones a request names before it lists the channels) and the lifecycle (which stops
 them all and reads every failure) serve a channel of it by its name, and `harness/conversation-channel-confinement`

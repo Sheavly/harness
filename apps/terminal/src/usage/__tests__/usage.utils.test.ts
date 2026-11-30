@@ -7,8 +7,19 @@ describe('usageText', () => {
   const empty = usageFigures(0);
   const context = { used: 12_756, window: 1_000_000 };
 
-  it('shows a conversation that has made no call as an empty context', () => {
-    expect(usageText({ context: undefined, usage: empty })).toBe('context 0');
+  it('shows a conversation that has made no call as an empty context, against its window once the backend says which', () => {
+    expect(usageText({ context: undefined, usage: empty })).toBe('context 0 · cache 0');
+    expect(usageText({ context: { window: 1_000_000 }, usage: empty })).toBe(
+      'context 0 / 1M (0%) · cache 0',
+    );
+    expect(usageText({ context: { window: 40_000 }, usage: empty })).toBe(
+      'context 0 / 40k (0%) · cache 0',
+    );
+    expect(usageText({ context: { window: 300_000 }, usage: undefined })).toBe('context ? / 300k');
+    // An older conversation, whose earlier calls are not counted, is not an empty context.
+    expect(
+      usageText({ context: { window: 1_000_000 }, usage: { ...empty, incomplete: true } }),
+    ).toBe('context ? / 1M');
   });
 
   it.each([
@@ -24,7 +35,7 @@ describe('usageText', () => {
   });
 
   it('shows unknown context instead of zero or cumulative billing tokens', () => {
-    expect(usageText({ context: { window: 300_000 }, usage: undefined })).toBe('context ? / 300K');
+    expect(usageText({ context: { window: 300_000 }, usage: undefined })).toBe('context ? / 300k');
     expect(usageText({ context: { window: 1_000_000 }, usage: undefined })).toBe('context ? / 1M');
     expect(usageText({ context: { used: 42 }, usage: undefined })).toBe('context 42');
   });

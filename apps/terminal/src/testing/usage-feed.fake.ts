@@ -16,7 +16,8 @@ const recordOf = ({ node, calls, context }: FedNodeUsage) => ({
 
 /**
  * Test-only: a conversation's usage as a backend sends it to a subscriber of the usage channel: the
- * snapshot of the usage as it stands (`total` calls, and the `nodes` that have made one), then each
+ * snapshot of the usage as it stands (`total` calls, and the `nodes` that have made one, or hold the
+ * context window their first call will run against), then each
  * entry published after, in order. Its stream never ends of its own. A fake server's
  * `streamChannels` answers with `follow()`.
  */
