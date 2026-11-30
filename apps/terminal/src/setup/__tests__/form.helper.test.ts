@@ -19,11 +19,11 @@ async function pickSize(params: { current: number | undefined; picked: string })
 
 describe('askContextWindow', () => {
   it.each([
-    { current: undefined, initial: '300000', labels: ['300K', '1M'] },
-    { current: 300_000, initial: '300000', labels: ['300K', '1M'] },
-    { current: 1_000_000, initial: '1000000', labels: ['300K', '1M'] },
-    // A size the UI doesn't offer is shown by its exact count, first, and starts selected.
-    { current: 128_000, initial: '128000', labels: ['128,000 tokens', '300K', '1M'] },
+    { current: undefined, initial: '300000', labels: ['300k', '1M'] },
+    { current: 300_000, initial: '300000', labels: ['300k', '1M'] },
+    { current: 1_000_000, initial: '1000000', labels: ['300k', '1M'] },
+    // A size the UI doesn't offer is shown first, and starts selected.
+    { current: 128_000, initial: '128000', labels: ['128k', '300k', '1M'] },
   ])('shows $labels and starts on $initial for a model of size $current', async (row) => {
     const { shown } = await pickSize({ current: row.current, picked: '300000' });
 

@@ -124,7 +124,7 @@ describe('modelsOf', () => {
     expect((await build(profile, CORA)).models.switch.active).toBe(ASTRA);
   });
 
-  it('tells the agent each model’s own window, 300K unless its file sets one, as the switch moves', async () => {
+  it('tells the agent each model’s own window, 300k unless its file sets one, as the switch moves', async () => {
     const { profile } = await profileWith({
       models: [azure, { ...openai, contextWindow: 1_000_000 }],
     });

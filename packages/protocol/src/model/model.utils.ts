@@ -1,4 +1,3 @@
-import { CONTEXT_WINDOW_CHOICES } from './model.constants.js';
 import type { Model, ModelFile } from './model.types.js';
 
 /**
@@ -43,14 +42,16 @@ export function toModelFile(model: Model): ModelFile {
 }
 
 /**
- * What a UI calls a context size: "300K" or "1M" for the sizes it offers, and the exact count for
- * any other a model was given ("128,000 tokens"), so that size is never shown as something it
- * isn't.
+ * What a UI calls a context size: "k" for thousands below a million ("40k", "300k") and "M" from
+ * a million up ("1M", "1.05M"). A size that is not a whole number of thousands keeps its exact
+ * count ("40,001 tokens"), so a size is never shown as something it isn't.
  */
 export function contextWindowLabel(size: number): string {
-  const choice = CONTEXT_WINDOW_CHOICES.find((candidate) => candidate.size === size);
+  if (size % 1000 !== 0) return `${size.toLocaleString('en-US')} tokens`;
 
-  return choice ? choice.label : `${size.toLocaleString('en-US')} tokens`;
+  if (size >= 1_000_000) return `${String(size / 1_000_000)}M`;
+
+  return `${String(size / 1000)}k`;
 }
 
 /**

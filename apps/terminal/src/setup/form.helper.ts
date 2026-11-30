@@ -10,7 +10,7 @@ import type { SetupField, SetupUi } from './setup.types.js';
 import { fieldText } from './setup.utils.js';
 
 /**
- * Which context size the agent is told: "300K" or "1M", starting on the model's current size, or
+ * Which context size the agent is told: "300k" or "1M", starting on the model's current size, or
  * the default. A model given another size by hand or by its host keeps it as an item of its own,
  * labelled by its exact count, so it is shown for what it is and an edit never changes it unseen.
  * The size is only what the agent paces itself by, so the question says that a smaller one costs

@@ -28,7 +28,7 @@ channel; the conversation's details carry none. Missing usage leaves the context
 `pricing` supplies USD per million token rates for
 ordinary input, output, cache reads and cache writes; missing rates remain unknown. Optional model
 `contextWindow` is the window the agent is told, any positive size: 300,000 tokens when unset,
-and UIs offer "300K" and "1M".
+and UIs offer "300k" and "1M".
 
 The ordinary SSE stream also carries structured `harness_notice` events before model calls.
 Every UI receives the shared protocol payload without a special endpoint or provider imports
