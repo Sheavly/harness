@@ -15,6 +15,7 @@ import type {
   Extension,
   HostService,
   InstructionContribution,
+  RecordedWorkKind,
   ServiceConsumer,
   ServiceInstance,
   SettingValue,
@@ -157,8 +158,12 @@ export type ContributionSnapshot = {
   emittable: { events: readonly RecordedEmit[]; notices: readonly RecordedEmit[] };
   nodeKinds: readonly CheckedEntry<NodeKindContribution>[];
   entries: readonly CheckedEntry<EntryContribution>[];
-  /** The node kinds and entry types by recorded name, version and cursor, read once. */
-  recorded: { nodeKinds: readonly RecordedNodeKind[]; entries: readonly RecordedEmit[] };
+  /** The node kinds and entry types by recorded name, version and cursor, and the work kinds by name and completion, read once. */
+  recorded: {
+    nodeKinds: readonly RecordedNodeKind[];
+    entries: readonly RecordedEmit[];
+    workKinds: readonly RecordedWorkKind[];
+  };
 };
 
 /** One extension's checked contributions, with whose they are. */

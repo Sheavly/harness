@@ -1,4 +1,5 @@
 import { ExtensionStateError } from '../errors/extension.errors.js';
+import type { RecordedWorkKind } from '../extension/extension.types.js';
 import type { ExtensionLife, ExtensionState } from './extension-state.types.js';
 import { canMove } from './extension-state.utils.js';
 
@@ -19,12 +20,19 @@ export class ExtensionStates {
     return this.#life(extension).state;
   }
 
-  /** Moves to `verified`, recording the tool names the manifest check passed. Throws when the table refuses it. */
-  verify(params: { extension: string; tools: readonly string[] }): void {
-    const { extension, tools } = params;
+  /**
+   * Moves to `verified`, recording the tool names and the startable node kinds the manifest check
+   * passed. Throws when the table refuses it.
+   */
+  verify(params: {
+    extension: string;
+    tools: readonly string[];
+    nodeKinds: readonly RecordedWorkKind[];
+  }): void {
+    const { extension, tools, nodeKinds } = params;
 
     this.#assertMove({ extension, to: 'verified' });
-    this.#lives.set(extension, { state: 'verified', tools });
+    this.#lives.set(extension, { state: 'verified', tools, nodeKinds });
   }
 
   /** Moves to `to`; `merged` keeps the names recorded at `verified`. Throws when the table refuses it. */
@@ -35,7 +43,11 @@ export class ExtensionStates {
     this.#assertMove({ extension, to });
 
     if (to === 'merged') {
-      this.#lives.set(extension, { state: 'merged', tools: 'tools' in from ? from.tools : [] });
+      this.#lives.set(extension, {
+        state: 'merged',
+        tools: 'tools' in from ? from.tools : [],
+        nodeKinds: 'nodeKinds' in from ? from.nodeKinds : [],
+      });
 
       return;
     }
@@ -48,6 +60,13 @@ export class ExtensionStates {
     const life = this.#lives.get(extension);
 
     return life?.state === 'merged' ? life.tools : [];
+  }
+
+  /** The node kinds the extension may start work of, once the merge passed; empty in every other state. */
+  contributedNodeKinds(extension: string): readonly RecordedWorkKind[] {
+    const life = this.#lives.get(extension);
+
+    return life?.state === 'merged' ? life.nodeKinds : [];
   }
 
   #life(extension: string): ExtensionLife {

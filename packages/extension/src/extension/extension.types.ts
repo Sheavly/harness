@@ -57,6 +57,13 @@ export type ServiceConsumer = {
    * or failed, so a scope that holds it never vouches for a tool that is not running.
    */
   readonly contributedTools: () => readonly string[];
+  /**
+   * The node kinds the extension may start work of: each one it contributed as a node kind and as
+   * a work kind of the same name, with that work kind's completion, as recorded at the check. Live
+   * like `contributedTools`: empty while `activate` runs and once the extension is stopped, rolled
+   * back or failed.
+   */
+  readonly contributedNodeKinds: () => readonly RecordedWorkKind[];
 };
 
 /** What a service factory builds for one extension: the value it reads and how to switch it off. */
@@ -143,6 +150,12 @@ export type WorkKindContribution = {
   /** `finite` ends and can be awaited; `service` runs until stopped. */
   completion: 'finite' | 'service';
 };
+
+/**
+ * A work kind as the host recorded it when it checked the contribution: the name and completion
+ * read once, frozen, never read again from the object the extension holds.
+ */
+export type RecordedWorkKind = Pick<WorkKindContribution, 'name' | 'completion'>;
 
 /** The values a setting can have. */
 export type SettingValue = string | number | boolean;

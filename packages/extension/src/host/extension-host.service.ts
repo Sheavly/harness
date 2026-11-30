@@ -9,7 +9,11 @@ import type {
   SettingValue,
 } from '../extension/extension.types.js';
 import { sealExtension } from '../extension/extension.utils.js';
-import { changedExtensions, snapshotContributions } from './contribution-snapshot.utils.js';
+import {
+  changedExtensions,
+  snapshotContributions,
+  startableNodeKinds,
+} from './contribution-snapshot.utils.js';
 import { assertGrantsOffered, grantCatalogueOf } from './grant-catalogue.utils.js';
 import { mergeContributions } from './contributions.utils.js';
 import { orderExtensions, readableServices, withDependents } from './extension-order.utils.js';
@@ -206,6 +210,7 @@ export class ExtensionHost {
       this.#states.verify({
         extension: extension.name,
         tools: Object.freeze(snapshot.tools.map((entry) => entry.name)),
+        nodeKinds: startableNodeKinds(snapshot.recorded),
       });
 
       return { kind: 'activated', snapshot };
@@ -400,6 +405,7 @@ export class ExtensionHost {
       name,
       manifest,
       contributedTools: () => this.#states.contributedTools(name),
+      contributedNodeKinds: () => this.#states.contributedNodeKinds(name),
     });
 
     this.#consumers.set(extension.name, consumer);
