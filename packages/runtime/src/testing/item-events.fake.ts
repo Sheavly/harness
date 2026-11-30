@@ -88,6 +88,20 @@ export const toolItemOf = (n: number, more: Partial<ToolCallItem> = {}): ToolCal
   ...more,
 });
 
+/** Test-only: the result `toolItemOf` holds. */
+export const toolResultOf = () => ({ content: 'ok', isError: false, durationMs: 1 });
+
+/** Test-only: item number 1 of `toolItemOf` as it is once cut down: its header and `kept`, nothing else. */
+export const cutToolItemOf = (kept: Record<string, unknown>) => ({
+  kind: 'tool_call',
+  id: itemIdOf(1),
+  name: 'read_file',
+  description: 'calling read_file',
+  turn: 0,
+  reason: 'completed',
+  ...kept,
+});
+
 /**
  * Test-only: the completed item of a call that launched node `nodeId` (task `n`), with no result,
  * and `info` changing what the task's snapshot holds (not checked against a bound, as `toolItemOf`).

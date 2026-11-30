@@ -292,7 +292,12 @@ own, apart from the combined stream:
   the reasoning state and the artifacts, which are the run's own objects (the history's and the
   next model call's), and a listener must not be able to change them. The copy is made only when
   something listens: the loop publishes an item for each chunk and tool, so with no listener
-  nothing is copied.
+  nothing is copied. A copy that cannot be made (a function or symbol in a tool's input or
+  artifacts, or nesting too deep) degrades the item: a tool call is tried without its input, then
+  also without its result, then as its header alone; reasoning without its state. What is left out
+  is marked `omitted` with an unknown size (at least 1), so the stored and served item shows it.
+  Nothing is dropped or rethrown: every listener, the channel writer among them, still hears the
+  item complete, and the failure is reported nowhere else.
 
 ### The channel writer stores them, and sends the rest live
 
