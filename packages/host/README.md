@@ -140,12 +140,14 @@ reopening starts no run. The app gives a conversation's main session a title (th
 `Conversation`), and the host replaces it once, from the first prompt: the first line of what the
 user typed with something in it (a prompt's `parts` as typed, a skill as `/name`, never the
 expanded skill text), with escape and control characters removed, white space collapsed and cut at
-a word boundary to `MAX_CONVERSATION_TITLE_CHARS` (80). A conversation started from `messages` takes
-its first user message; a prompt with nothing left to title leaves the title, and the next one may
-set it. The session and the stored index both change, so `list()`, `details()` and `listStored()`
-agree, and a reopen keeps it. A conversation stored with the default title (`Conversation`) is
-titled when it is reopened, from the first user message of its history; one never reopened keeps
-the default. The title is never logged or reported to the app's callbacks. If storage fails, the
+a word boundary to `MAX_CONVERSATION_TITLE_CHARS` (80); characters that draw nothing are removed,
+and only the first 4,096 characters of a prompt (1,000 of a line) are read. A conversation started
+from `messages` takes its first user message when that gives a title; a prompt with nothing left to
+title leaves the title, and the next one may set it. The session and the stored index both change,
+so `list()`, `details()` and `listStored()` agree, and a reopen keeps it. A conversation stored
+with the default title (`Conversation`) is titled when it is reopened, from the first user message
+of its history; one whose history has none (a conversation closed before any prompt) is titled by
+its first prompt after the reopen, and one never reopened keeps the default. The title is never logged or reported to the app's callbacks. If storage fails, the
 conversation takes no more prompts (`storage_failed`) instead of carrying on unrecorded. With no
 store, nothing is kept and everything behaves as before.
 
