@@ -167,6 +167,7 @@ describe('what the cut and the dropped keys leave', () => {
 describe('the closed list of fields', () => {
   it('is exactly this: adding or removing one is a reviewed decision, visible here', () => {
     expect(Object.keys(LOG_FIELD).sort()).toEqual([
+      'channels',
       'code',
       'conversationId',
       'count',
@@ -178,6 +179,7 @@ describe('the closed list of fields', () => {
       'hook',
       'messageId',
       'modelId',
+      'reason',
       'route',
       'seq',
       'sessionId',

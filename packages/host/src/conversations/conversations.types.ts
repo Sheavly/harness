@@ -166,13 +166,34 @@ export type SentPrompt = {
 };
 
 /**
+ * What the reopen of a stored conversation found wrong with its agent channels, for the app to
+ * log with the conversation: the migration failed (`error` is a store's reason or an error's
+ * name, never a message, a path or anything stored; `recorded` is whether the failure is kept so an
+ * open that finds every channel as it was does not try again, which is only so for a failure that
+ * retrying cannot cure), channels could not be read (`unreadable`:
+ * found by reading them now) or were not read because an earlier open found them so and they did
+ * not change (`skipped_known_unreadable`), or the migration was not tried because it failed and
+ * nothing changed since (`migration_skipped`). `channels` are node ids, at most
+ * `MAX_PROBLEM_CHANNELS` of them, and `count` is how many there are.
+ */
+export type StoredChannelsProblem =
+  | { id: ConversationId; kind: 'migration_failed'; error: string; recorded: boolean }
+  | { id: ConversationId; kind: 'unreadable'; channels: string[]; count: number }
+  | { id: ConversationId; kind: 'skipped_known_unreadable'; channels: string[]; count: number }
+  | { id: ConversationId; kind: 'migration_skipped' };
+
+/**
  * What moving a reopened conversation's stored agent channels to the item form came to, for the
  * stream to say: the storage failure that stopped it (the conversation is served all the same, the
  * channels as they were), and how many channels could not be read and stayed in the earlier form.
+ * Both are what this open found: a failure that was not tried again, and channels that were not
+ * read again, are not here, since the stream told them once.
  */
 export type StoredChannelMigration = {
   /** The storage failure that stopped it, or `unexpected` for any other error (never quoted). */
   failure: StoreError | 'unexpected' | undefined;
+  /** Whether that failure is kept, so the next open does not try again until a channel changes. */
+  recorded: boolean;
   unreadable: number;
 };
 

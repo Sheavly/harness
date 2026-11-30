@@ -1,10 +1,16 @@
+import { StoreError } from '@sheavly/core/errors/store.errors';
+import type { ChannelMigrationResult } from '@sheavly/runtime/migration/migration.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ToolMessage } from '@sheavly/protocol/message/message.types';
 import type { ConversationId, ConversationSummary } from '@sheavly/protocol/server/server.types';
 import type { SkillInfo } from '@sheavly/protocol/skill/skill.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import { INTERRUPTED_CALL } from './conversations.constants.js';
-import type { LiveConversation } from './conversations.types.js';
+import {
+  INTERRUPTED_CALL,
+  MAX_PROBLEM_CHANNELS,
+  RECORDED_STORE_REASONS,
+} from './conversations.constants.js';
+import type { LiveConversation, StoredChannelsProblem } from './conversations.types.js';
 
 /** What a UI lists of live conversation `id`: its main session's title and start, and whether a prompt runs. */
 export function summaryOf(params: {
@@ -48,6 +54,87 @@ export function matchesStored(params: {
     (workspace === undefined || stored.workspace === workspace) &&
     (profile === undefined || stored.profile === profile)
   );
+}
+
+/**
+ * What a finished migration run is to tell: the problems for the app's log, and how many
+ * unreadable channels the stream is to announce. A run that read a channel and found it unreadable
+ * (any reason but `known_unreadable`, which was not read, and `parent_unreadable`, which is held
+ * for one that is) is news: it is logged as `unreadable` and announced, all the channels it left
+ * in the earlier form counted. A run that only skipped what an earlier one found, or was not tried
+ * after a failure, is logged and announces nothing: the stream said it once and nothing changed.
+ */
+export function migrationOutcome(params: { id: ConversationId; result: ChannelMigrationResult }): {
+  problems: StoredChannelsProblem[];
+  announce: number;
+} {
+  const { id, result } = params;
+  const { unreadable, skipped } = result;
+
+  if (result.skippedAfterFailure) {
+    return { problems: [{ id, kind: 'migration_skipped' }], announce: 0 };
+  }
+
+  const found = unreadable.some(
+    ({ reason }) => reason !== 'known_unreadable' && reason !== 'parent_unreadable',
+  );
+
+  if (found) {
+    const channels = unreadable.map((each) => each.channel);
+
+    return {
+      problems: [{ id, kind: 'unreadable', ...listedChannels(channels) }],
+      announce: unreadable.length,
+    };
+  }
+
+  return {
+    problems:
+      skipped.length > 0
+        ? [{ id, kind: 'skipped_known_unreadable', ...listedChannels(skipped) }]
+        : [],
+    announce: 0,
+  };
+}
+
+/** The ids a problem names, no more than `MAX_PROBLEM_CHANNELS`, and how many there really are. */
+function listedChannels(channels: readonly string[]): { channels: string[]; count: number } {
+  return { channels: channels.slice(0, MAX_PROBLEM_CHANNELS), count: channels.length };
+}
+
+/** The name of what was thrown, which is all of it that may be told: `unknown` for a value that is no error. */
+export function thrownName(thrown: unknown): string {
+  return thrown instanceof Error ? thrown.name : 'unknown';
+}
+
+/**
+ * What a migration that threw is to tell: for the stream, the store's own error or `unexpected`
+ * (never quoted); for the app's log and the record, only a store's reason or the error's name.
+ * Nothing the error says is kept, since a message may hold a path or a stored value.
+ *
+ * `recorded` says whether the failure is kept with the conversation, so a later open does not try
+ * again while no channel changed: only when retrying cannot help, an `invalid` store reason
+ * (`RECORDED_STORE_REASONS`) or an unexpected error, which is a bug. Any other store reason may
+ * pass (a full disk, a permission) and is tried at every open, a reason not named there included.
+ */
+export function migrationFailure(caughtError: unknown): {
+  failure: StoreError | 'unexpected';
+  reason: string;
+  recorded: boolean;
+} {
+  if (caughtError instanceof StoreError) {
+    return {
+      failure: caughtError,
+      reason: caughtError.reason,
+      recorded: RECORDED_STORE_REASONS.includes(caughtError.reason),
+    };
+  }
+
+  return {
+    failure: 'unexpected',
+    reason: thrownName(caughtError),
+    recorded: true,
+  };
 }
 
 /** Whether `skill` matches `search`: its name or description has it, ignoring case. */

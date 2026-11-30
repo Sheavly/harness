@@ -697,7 +697,14 @@ A prompt that can't start is answered with an error before its stream opens.
   `log.jsonl` when the route has a conversation id, else to `~/.sheavly/logs/backend.jsonl`, and
   as a JSON line to stderr. A prompt the conversation runs itself, one a send started
   or one from its queue, that fails with nobody awaiting it (`prompt.failed`), and a run it starts
-  itself for finished work (`conversation.wake_run_failed`), are logged the same way. See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
+  itself for finished work (`conversation.wake_run_failed`), are logged the same way. What a
+  reopen found wrong with a stored conversation's agent channels (a migration that failed or was
+  not tried again, channels that could not be read or were not read again) is a warning in that
+  conversation's log, `conversation.stored_channels_problem`, with the kind (`code`; a failed
+  migration that is kept so the next open skips it is `migration_failed_recorded`, one that the
+  next open tries again is `migration_failed`), a store's
+  reason or an error's name (`reason`), a few channel ids (`channels`) and their `count`: never a
+  message, a path or anything stored. See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
 
 ## Hosting it elsewhere
 

@@ -52,6 +52,8 @@ export const LOG_FIELD = {
   extension: LOG_FIELD_KIND.TEXT,
   route: LOG_FIELD_KIND.TEXT,
   code: LOG_FIELD_KIND.TEXT,
+  reason: LOG_FIELD_KIND.TEXT,
+  channels: LOG_FIELD_KIND.TEXT,
   seq: LOG_FIELD_KIND.COUNT,
   status: LOG_FIELD_KIND.COUNT,
   durationMs: LOG_FIELD_KIND.COUNT,

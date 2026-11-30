@@ -10,6 +10,7 @@ export const LOG_EVENT = {
   FILE_READS_PROBLEM: 'file_reads.problem',
   WORKING_ROOT_FAILED: 'working_root.read_failed',
   SCRATCH_PRUNE_FAILED: 'scratch.prune_failed',
+  STORED_CHANNELS_PROBLEM: 'conversation.stored_channels_problem',
 } as const;
 
 /** @public Read as text by the log-event catalogue suite, never imported. */
@@ -28,4 +29,6 @@ export const LOG_EVENT_MEANING = {
     'The conversation could not read its working root for the header a UI shows (fields: conversationId, error).',
   SCRATCH_PRUNE_FAILED:
     'Removing stale entries from the shared scratch folder at startup failed; the server started anyway (fields: error).',
+  STORED_CHANNELS_PROBLEM:
+    'Reopening a stored conversation found its agent channels not migrated to the item form: the migration failed or was not tried again because nothing changed, or channels could not be read or were not read again (fields: conversationId, code the kind of problem, reason a store reason or an error name for a failure, channels at most a few node ids, count how many); never a message, a path or stored text.',
 } satisfies Record<keyof typeof LOG_EVENT, string>;

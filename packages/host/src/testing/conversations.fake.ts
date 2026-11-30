@@ -12,6 +12,7 @@ import { Conversations } from '../conversations/conversations.service.js';
 import type {
   ConversationSkills,
   CreateConversation,
+  StoredChannelsProblem,
 } from '../conversations/conversations.types.js';
 import { createHarness } from '../host/host.helper.js';
 import { twoModelRun } from './run.fake.js';
@@ -71,12 +72,17 @@ export function scriptedConversations(params: {
   /** Skills of its own, for a test that controls when a prompt is prepared. */
   skills?: ConversationSkills;
   store?: ConversationStore;
+  /** What a reopen finds wrong with the stored agent channels. */
+  onStoredChannelsProblem?: (problem: StoredChannelsProblem) => void;
 }) {
   const sent: Message[][] = [];
   const disposed: string[] = [];
   const created: Parameters<CreateConversation>[0][] = [];
   const conversations = new Conversations({
     ...(params.store && { store: params.store }),
+    ...(params.onStoredChannelsProblem && {
+      onStoredChannelsProblem: params.onStoredChannelsProblem,
+    }),
     create: async (asked) => {
       created.push(asked);
 
