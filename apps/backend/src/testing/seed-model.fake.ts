@@ -12,8 +12,10 @@ import type { testBackend } from './backend.fake.js';
 export async function seedModel(params: {
   backend: ReturnType<typeof testBackend>;
   pricing?: NonNullable<Model['pricing']>;
+  /** The size of the model's context in tokens, as its file sets it; none leaves it to the default. */
+  contextWindow?: number;
 }): Promise<void> {
-  const { backend, pricing } = params;
+  const { backend, pricing, contextWindow } = params;
   const profile = profileIdSchema.parse('00000000-0000-4000-8000-000000000001');
   const model = modelIdSchema.parse('00000000-0000-4000-8000-000000000002');
 
@@ -26,6 +28,7 @@ export async function seedModel(params: {
       adapter: 'openai',
       definition: { model: 'test' },
       ...(pricing && { pricing }),
+      ...(contextWindow && { contextWindow }),
     },
   });
   await backend.setup.putCredential({ profile, model, secrets: { apiKey: 'fake-test-key' } });
