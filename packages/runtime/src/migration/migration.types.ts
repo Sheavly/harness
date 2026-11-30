@@ -96,12 +96,20 @@ export type ChannelProfile = {
  * unreadable agent channel or a chain that loops: migrating it would renumber the link its
  * children keep under them if that ancestor is repaired later. `known_unreadable` is a channel an
  * earlier run found unreadable and that has not changed since (the store's record holds its size
- * and modification time): it is not read again.
+ * and modification time): it is not read again. `linked_unreadable` is a readable channel of a
+ * parent/child tree that has an unreadable channel elsewhere (an ancestor, a sibling, a sibling's
+ * descendant): migrated alone, its links would be renumbered under the damaged channel's repair.
  */
 export type UnreadableChannel = {
   channel: string;
-  reason: UnreadableReason | 'store_read' | 'parent_unreadable' | 'known_unreadable';
+  reason: UnreadableReason | 'store_read' | HeldReason | 'known_unreadable';
 };
+
+/** Why a readable channel is held in the earlier form: below an unreadable one, or linked to one. */
+export type HeldReason = 'parent_unreadable' | 'linked_unreadable';
+
+/** A readable channel held in the earlier form, with why. */
+export type HeldChannel = { channel: string; reason: HeldReason };
 
 /** What `migrateAgentChannels` did: nothing at all when every list is empty and `redone` is false. */
 export type ChannelMigrationResult = {

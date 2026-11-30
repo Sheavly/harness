@@ -4,7 +4,7 @@ import { transformAgentChannel } from './channel-transform.helper.js';
 import { measureChannel, profileChannels, withFirstEntryMoved } from './channel-passes.helper.js';
 import {
   addCounts,
-  channelsBehindUnreadable,
+  channelsHeld,
   namedCursors,
   noDrops,
   nothingMigrated,
@@ -49,10 +49,11 @@ import {
  * an agent, a command or a service; a command's or a service's log changes in nothing else.
  *
  * A channel that cannot be read stays in the earlier form (the item form's readers take both), is
- * listed in `unreadable`, and does not hold the others back, except its descendants: a channel
- * whose parent, or any ancestor up its `spawnedAt` chain, is unreadable (or whose chain loops)
- * stays in the earlier form too, reported as `parent_unreadable`, so that a link is never left
- * naming a position that a later migration of the parent renumbers. When an earlier run was cut short, this one finishes it from the
+ * listed in `unreadable`, and holds back the tree it belongs to (the channels linked by `spawnedAt`
+ * under one root): its descendants (or a chain that loops) stay in the earlier form reported as
+ * `parent_unreadable`, every other channel of the tree as `linked_unreadable`, so that a link is
+ * never left naming a position that a later migration of its parent renumbers. Other trees
+ * migrate. When an earlier run was cut short, this one finishes it from the
  * originals it kept, for the same channels: one that cannot be transformed any more is carried
  * over as it was, so no original is lost.
  *
@@ -193,24 +194,24 @@ export class AgentChannelMigration {
 
   /**
    * Decides, after the dry pass and before the replacement, which channels stay in the earlier
-   * form for an unreadable ancestor: they are reported, not migrated, and their `spawnedAt` is not
-   * moved. A child's link names a position of its parent's log as it is now; migrating the child
-   * and not the parent, then the parent later, would leave the link renumbered under it. The rest
-   * keep their map and what they drop.
+   * form because their tree has an unreadable channel: they are reported, not migrated, and their
+   * `spawnedAt` is not moved. A link names a position of its parent's log as it is now; migrating
+   * one side and the other later would leave it renumbered. The rest keep their map and drops.
    */
   #keepReadable(params: {
     profiles: readonly ChannelProfile[];
     measured: ReadonlyMap<string, TransformResult>;
   }) {
-    const held = channelsBehindUnreadable({
+    const held = channelsHeld({
       profiles: params.profiles,
       unreadable: new Set(this.#unreadable.map(({ channel }) => channel)),
     });
+    const heldNames = new Set(held.map(({ channel }) => channel));
 
-    for (const channel of held) this.#unreadable.push({ channel, reason: 'parent_unreadable' });
+    this.#unreadable.push(...held);
 
     for (const [channel, result] of params.measured) {
-      if (held.includes(channel)) continue;
+      if (heldNames.has(channel)) continue;
 
       this.#maps.set(channel, result.map);
       addCounts({ total: this.#dropped, more: result.dropped, reasons: DROP_REASONS });

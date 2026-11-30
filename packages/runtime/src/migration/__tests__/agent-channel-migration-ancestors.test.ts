@@ -1,70 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import type { ChannelEntry } from '@sheavly/core/store/store.types';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
-import { agentLog, ev, turnEnd } from '../../testing/channel-log.fake.js';
+import type { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { logIn, storedState } from '../../testing/earlier-conversation.fake.js';
-import { loopBody } from '../../testing/loop-events.fake.js';
+import {
+  byChannel,
+  childLog,
+  commandLog,
+  damagedLog,
+  healthySubtree,
+  ofChannels,
+  readableLog,
+  storeOf,
+} from '../../testing/migration-logs.fake.js';
 import { conversationId } from '../../testing/stored-conversation.fake.js';
 import { AgentChannelMigration } from '../agent-channel-migration.service.js';
-import type { UnreadableChannel } from '../migration.types.js';
 import { spawnedAtPositionSchema } from '../migration.validator.js';
-
-type Position = { channel: string; cursor: string };
 
 const id = conversationId;
 
 const run = async (store: MemoryConversationStore) =>
   new AgentChannelMigration({ store, id }).run();
-
-/** A readable agent log of three entries after `opened`: a start, a turn end (`s2`) and a result. */
-const readableLog = (params: { channel: string; spawnedAt?: Position }): ChannelEntry[] => {
-  const { channel, spawnedAt } = params;
-
-  return agentLog([
-    ev(loopBody.toolStarted('a')),
-    ev(turnEnd(1)),
-    ev(loopBody.toolResult('a')),
-  ]).map((entry, index) => ({
-    ...entry,
-    channel,
-    ...(index === 0 && { node: { id: channel, kind: 'agent' } }),
-    ...(index === 0 && spawnedAt && { spawnedAt }),
-  }));
-};
-
-/** An agent log that names its parent and is cut off at its turn end, so `s2` is that entry. */
-const childLog = (params: { channel: string; spawnedAt: Position }): ChannelEntry[] =>
-  readableLog(params).slice(0, 3);
-
-/** A log the transform cannot read: it is numbered with bytes. */
-const damagedLog = (channel: string): ChannelEntry[] => [
-  { channel, cursor: 'b0', at: 1, type: 'opened', node: { id: channel, kind: 'agent' } },
-  { channel, cursor: 'b5', at: 2, type: 'closed' },
-];
-
-const commandLog = (params: { channel: string; spawnedAt: Position }): ChannelEntry[] => [
-  {
-    channel: params.channel,
-    cursor: 'b0',
-    at: 1,
-    type: 'opened',
-    node: { id: params.channel, kind: 'command' },
-    spawnedAt: params.spawnedAt,
-  },
-];
-
-async function storeOf(logs: Record<string, ChannelEntry[]>) {
-  const store = new MemoryConversationStore();
-
-  for (const [channel, entries] of Object.entries(logs)) {
-    for (const entry of entries) await store.channel({ id, channel }).append(entry);
-  }
-
-  return store;
-}
-
-const byChannel = (reports: UnreadableChannel[]) =>
-  reports.toSorted((left, right) => left.channel.localeCompare(right.channel));
 
 /** A conversation whose `parent-1` cannot be read, with a child, a grandchild and a command below it. */
 const damagedFamily = () => ({
@@ -72,12 +26,6 @@ const damagedFamily = () => ({
   'child-1': childLog({ channel: 'child-1', spawnedAt: { channel: 'parent-1', cursor: 's2' } }),
   'grand-1': childLog({ channel: 'grand-1', spawnedAt: { channel: 'child-1', cursor: 's2' } }),
   'cmd-1': commandLog({ channel: 'cmd-1', spawnedAt: { channel: 'parent-1', cursor: 's2' } }),
-});
-
-/** The healthy subtree: a main agent and a child that names its turn end. */
-const healthySubtree = () => ({
-  'main-1': readableLog({ channel: 'main-1' }),
-  'kid-1': childLog({ channel: 'kid-1', spawnedAt: { channel: 'main-1', cursor: 's2' } }),
 });
 
 describe('the descendants of an unreadable agent channel', () => {
@@ -94,10 +42,12 @@ describe('the descendants of an unreadable agent channel', () => {
       { channel: 'parent-1', reason: 'not_numbered' },
     ]);
 
-    for (const channel of Object.keys(damagedFamily())) {
-      expect(logIn({ state: after, channel })).toEqual(logIn({ state: before, channel }));
-      expect(after.originals).not.toContain(channel);
-    }
+    const family = Object.keys(damagedFamily());
+
+    expect(ofChannels({ state: after, channels: family })).toEqual(
+      ofChannels({ state: before, channels: family }),
+    );
+    expect(ofChannels({ state: after, channels: family }).kept).toEqual([]);
 
     expect(result.migrated.toSorted()).toEqual(['kid-1', 'main-1']);
     expect(result.rewritten).toEqual(['kid-1']);
