@@ -72,6 +72,7 @@ export function runServices(params: {
           tasks,
           main: mainSession,
           runLoop: runSession,
+          channels: harness.nodeChannels,
           started: startedBy(guard.extension),
         }),
     }),
