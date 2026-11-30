@@ -20,8 +20,10 @@ activation. A version, schema or cursor changed after the check raises
 read (a schema built once, not a getter that builds a new one on each access).
 `ActivationResult.contributions.nodeKinds` and `.entries` hold the recorded
 names, versions and cursors, and two extensions bringing one name collide
-(`ContributionCollisionError` naming both). This declares and records the kinds; it does not start
-a node (see [node kinds](node-kinds.md)).
+(`ContributionCollisionError` naming both). A work kind's `completion` must be `finite` or
+`service` and, like the rest, may not change after the check. An extension starts a node of a kind
+it contributed through the `background-tasks` scope, which needs a work kind of the same name
+(see [node kinds](node-kinds.md#starting-a-node)); stopping the extension does not cancel it.
 
 ## System-prompt sections
 

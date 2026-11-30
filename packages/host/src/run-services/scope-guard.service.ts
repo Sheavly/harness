@@ -1,5 +1,8 @@
 import { requireGrant } from '@sheavly/extension/extension/grants.utils';
-import type { ServiceConsumer } from '@sheavly/extension/extension/extension.types';
+import type {
+  RecordedWorkKind,
+  ServiceConsumer,
+} from '@sheavly/extension/extension/extension.types';
 import { ScopeDeactivatedError } from '@sheavly/extension/errors/scopes.errors';
 import type {
   GrantedArgument,
@@ -20,6 +23,7 @@ export class ScopeGuard<TService extends GrantedService> {
   readonly #service: TService;
   readonly #grants: readonly string[];
   readonly #contributedTools: () => readonly string[];
+  readonly #contributedNodeKinds: () => readonly RecordedWorkKind[];
   readonly #stops = new Set<() => void>();
   #armed = true;
 
@@ -30,6 +34,7 @@ export class ScopeGuard<TService extends GrantedService> {
     this.#service = service;
     this.#grants = [...(extension.manifest.grants ?? [])];
     this.#contributedTools = () => extension.contributedTools();
+    this.#contributedNodeKinds = () => extension.contributedNodeKinds();
   }
 
   /**
@@ -38,6 +43,14 @@ export class ScopeGuard<TService extends GrantedService> {
    */
   get contributedTools(): readonly string[] {
     return this.#contributedTools();
+  }
+
+  /**
+   * The node kinds the extension may start work of, as the host recorded them with each work
+   * kind's completion: empty while `activate` runs and once the extension is stopped. Read live.
+   */
+  get contributedNodeKinds(): readonly RecordedWorkKind[] {
+    return this.#contributedNodeKinds();
   }
 
   /** The name of the extension this scope was built for. */

@@ -196,7 +196,8 @@ code supplies the schema of each: `activate` returns `events: [{ kind, version, 
 `entries: [{ type, version, schema }]` and `notices: [{ topic, version, schema }]`, and the host
 holds them to the manifest (see [what the host enforces](#what-the-host-enforces)). The node kinds
 come from `workKinds`: `activate` returns `nodeKinds: [{ kind, version, schema, cursor? }]` for
-kinds `workKinds` declares (see [node kinds](node-kinds.md)).
+kinds `workKinds` declares, and the extension starts a node of one through the background tasks
+service it holds a grant for (see [node kinds](node-kinds.md)).
 
 `serves: { actions: string[] }` is validated (action names are `<extension>.<kind>`) but **not
 enforced by the host**: actions do not exist in the harness yet. It is in the schema so a manifest
