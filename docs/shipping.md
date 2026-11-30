@@ -19,8 +19,8 @@ wait with it.
 
 - **The backend serves many conversations at once** over HTTP, on `127.0.0.1` by default (port
   4310, which moves to a free port when it is taken, with a line on stdout before `→ listening on`
-  saying so; a port asked for with `SERVER_PORT` never moves, so a front end reads the discovery
-  file for the port and does not assume 4310), and every route needs a bearer token (see [the API](../apps/backend/docs/api.md)). A
+  saying so; a port asked for with `SERVER_PORT` never moves, so a front end finds the server through
+  the discovery file and does not assume 4310), and every route needs a bearer token (see [the API](../apps/backend/docs/api.md)). A
   second front end can follow a conversation that is running, through its stream route.
 - **A terminal can connect to a running backend** with `BACKEND_URL` and `BACKEND_TOKEN`, and
   otherwise starts its own on a free port with a token it makes, which stops when the terminal
@@ -111,6 +111,7 @@ wait with it.
 | Unattended work has no cap; the server sends a desktop notification if enabled                | decided           | [#401](https://github.com/Sheavly/harness/issues/401), [#399](https://github.com/Sheavly/harness/issues/399) |
 | The first public release is on hold                                                           | decided           | [#82](https://github.com/Sheavly/harness/issues/82), [#396](https://github.com/Sheavly/harness/issues/396)   |
 | A front end finds it through a discovery file, and verifies it before trusting                | decided           | [#390](https://github.com/Sheavly/harness/issues/390)                                                        |
+| Front ends use only the API; stored files are private to the harness                          | decided           | [#452](https://github.com/Sheavly/harness/issues/452), [#451](https://github.com/Sheavly/harness/issues/451) |
 | The server listens on loopback and every route needs a token, except health and the handshake | built today, kept | [the API](../apps/backend/docs/api.md)                                                                       |
 | The service is a systemd user unit on Linux first                                             | decided           | [#393](https://github.com/Sheavly/harness/issues/393)                                                        |
 | Node 24 and up; Linux is the first and only tested system                                     | decided here      | [#393](https://github.com/Sheavly/harness/issues/393)                                                        |
@@ -304,10 +305,11 @@ described below, are built. `sheavly chat`, `sheavly setup`, `sheavly doctor` an
 `npm run dev:terminal` never do.
 
 The always-on server (`npm run serve -w @sheavly/backend` today, the service later) writes a file
-that holds a format version, the server's URL, its token, a random instance id made at each start, its process id, its
-own version and the protocol version it speaks. A front end reads it to connect, so nothing is
-passed by hand. A backend a front end starts for itself, as the terminal does in development,
-takes no lock and writes no file, so it can never replace the real server's.
+that holds a format version, the server's URL, its token, a random instance id made at each start,
+its process id, its own version and the protocol version it speaks. A front end finds the server
+through it (see "Front ends use only the API"), so nothing is passed by hand. A backend a front end
+starts for itself, as the terminal does in development, takes no lock and writes no file, so it can
+never replace the real server's.
 
 - **Where (built).** In `$XDG_RUNTIME_DIR/sheavly/<hash>` when that variable is set and the folder
   can be made private, otherwise in the home folder itself, and the file and the lock socket live in
@@ -389,7 +391,7 @@ takes no lock and writes no file, so it can never replace the real server's.
 written one yet)`, still with status 1 and nothing on stdout. A server writes the discovery file
   only while holding the lock, once it listens,
   and the file holds the port it really listens on, which is not 4310 when that was taken (a notice
-  line says so, and a front end reads the file, not a fixed port); a wildcard host, in any
+  line says so, and a front end finds the server through the file, not a fixed port); a wildcard host, in any
   spelling the URL parser knows (`0.0.0.0`, `0`, `::`, `::0`, `::ffff:0.0.0.0`), is published as
   `127.0.0.1`. Everything that can fail on a setting is checked before the lock is taken, so a bad
   `MODEL_RETRIES` leaves nothing behind. When the server stops it removes the file first, so
@@ -669,6 +671,73 @@ comes first of the repository's policy files, with a contribution guide and a co
 sign-off or contributor agreement is required, and the license is the grant. None of these files
 exists yet; [#402](https://github.com/Sheavly/harness/issues/402) adds them.
 
+### Front ends use only the API
+
+A front end talks to the server and to nothing else. It reads no harness data under the home folder
+(conversations, profiles, keys, trust, settings) and no file of a workspace. Reason: a remote
+server is planned. A front end that reads the home or a project from disk cannot work against a
+server on another machine, and it depends on file formats the harness does not promise to any
+other program. This is a decision of this page; the rule is written down, and what enforces it is
+below.
+
+- **The one exception is finding the server.** A front end reads the discovery file only through
+  `findRunningServer` (`@sheavly/storage`; the client's `verifyServer` proves the handshake, see
+  "The discovery file"), or by running `sheavly connection --json`
+  ([#414](https://github.com/Sheavly/harness/issues/414)), which prints the connection of the running
+  server as one line of JSON and so spares a front end in another repository the safe read of the
+  file and the home folder. The line holds the token, so it is a secret: the command refuses to
+  write it to a terminal, and a front end that runs it keeps its output out of logs. It is the
+  verified server's, unless `BACKEND_URL` and `BACKEND_TOKEN` are set, which it then prints as they
+  are, marked as coming from the environment. Both are built
+  ([#390](https://github.com/Sheavly/harness/issues/390),
+  [#405](https://github.com/Sheavly/harness/issues/405)). A front end reads no other file of the
+  home.
+- **A conversation's workspace is a path on the server's machine.** A front end takes folders from
+  the server (the routes that list what is stored and what is trusted, such as
+  `QUERY /stored-conversations` and `QUERY /trusted-workspaces`, and a conversation's own
+  details) and does not assume that a path it can name exists on its own filesystem. Today the
+  terminal and the server share a machine, so the terminal sends its own current folder as the
+  workspace; that stays true only while they do.
+- **Files and git over the API are future work.** A front end that shows a project's files or its
+  changes needs the server to serve them. No issue yet.
+- **Stored files are private to the harness and are not an interface.** Their formats may change
+  between releases, with a migration (see "Stored data"), and no other program may read them.
+- **`sheavly setup`, `doctor` and `service` are not front ends of the API.** They are the
+  harness's own commands that manage the home and the install. `setup` sends a key only to a server
+  that proved it holds the token (the one it found, or the short-lived one it starts when none
+  runs), through the server's credential route, and reads no file of the home itself. `doctor`
+  reads the discovery file through the finder, the home folder's owner and mode, and the config and
+  profile files with the storage stores, because it has to report on a home when no server runs;
+  it prints a profile's id and the path of a file it finds damaged, and never a key, a token or the
+  content of a file. `service install` and `uninstall` write and remove the service's own
+  `service.env` in the home, and `sheavly version` reads the package's own version.
+- **Replay is an allowed exception for developers.** `npm run replay` (`apps/terminal`) reads the
+  files of a stored conversation without a server
+  ([#280](https://github.com/Sheavly/harness/issues/280)). It is a tool of this repository and not
+  part of the `sheavly` command; nothing outside this repository may rely on it or on the formats
+  it reads. It stays on whatever format the harness stores, and is updated with it (it moves to
+  channel logs with [#432](https://github.com/Sheavly/harness/issues/432)). The lint rule planned
+  to keep the apps off the stored files will name it as an exception, with a `files:` override
+  that gives its reason ([#452](https://github.com/Sheavly/harness/issues/452), not built). The
+  terminal's workbook, also a developer tool, keeps its own recorded runs and is not a front end
+  either.
+- **The agent reads past conversations through the API.**
+  [#199](https://github.com/Sheavly/harness/issues/199) would describe the stored format to the
+  agent so that it reads old conversations with its file tools. That conflicts with the rule that
+  stored files are private. The agent reads a past conversation through the API
+  ([#451](https://github.com/Sheavly/harness/issues/451)), and #199 is rewritten around it.
+- **What enforces it.** Inside this repository lint can keep our own apps off the stored files
+  ([#452](https://github.com/Sheavly/harness/issues/452), not built). It cannot police other
+  repositories: the tmux client
+  ([Sheavly/tmux-cli#1](https://github.com/Sheavly/tmux-cli/issues/1)) and any other front end are
+  bound by this written rule only.
+
+What is true today: the terminal reads no harness data from disk, apart from its replay and
+workbook tools; the discovery file is read by the `sheavly` launcher (`chat`, `doctor` and
+`connection`) through the finder, which hands the terminal its connection. `apps/vscode` holds only
+a README, and there is no web app. Nothing stops a program outside this repository from reading
+the home; this rule says it must not.
+
 ### Stored data
 
 Every stored format will carry a version and be migrated when a newer release starts. Until 1.0 a
@@ -773,6 +842,8 @@ implement.
 - Whether a Windows service is needed instead of a logon task:
   [#395](https://github.com/Sheavly/harness/issues/395).
 - Rotating and revoking the token. No issue yet.
+- Serving a workspace's files and git state over the API, so a front end on another machine needs
+  no filesystem of its own. No issue yet.
 - A server that other machines can reach: planned, not for a while.
 - A hosted marketplace for extensions: not planned.
 - Whether the first public release keeps the extension contract at `0.x` and unstable, or waits for
