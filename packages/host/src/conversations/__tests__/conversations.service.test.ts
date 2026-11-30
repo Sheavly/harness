@@ -39,7 +39,7 @@ describe('Conversations', () => {
 
     expect(conversations.list()).toEqual([
       expect.objectContaining({ id: a, title: 'Chat', running: false }),
-      expect.objectContaining({ id: b, title: 'Chat', running: true }),
+      expect.objectContaining({ id: b, title: 'go', running: true }),
     ]);
     await collect(events);
     await conversations.close(a);

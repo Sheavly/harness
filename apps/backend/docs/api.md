@@ -172,6 +172,38 @@ it reads or changes, and its type allows only the methods that fit; adding one i
 `GET /conversations/:id` is what the backend reports about the run it built (the host knows
 nothing of workspaces or models): a conversation that reports nothing answers `not_found`.
 
+### A conversation's title
+
+`GET /conversations`, `GET /conversations/:id` and `QUERY /stored-conversations` all return each
+conversation's `title`, so a list can tell conversations apart. It comes from the first prompt:
+
+- **The first prompt titles it, once.** The title is the first line of what the user typed that
+  has something in it, with escape sequences and control characters removed, white space
+  collapsed, and cut at a word boundary to 80 characters. Characters that draw nothing (fillers,
+  variation selectors) are removed too. Only the first 4,096 characters of a prompt, and the
+  first 1,000 of a line, are read, so a prompt whose first 4,096 characters hold nothing to title
+  has none. A later prompt does not change a title, and neither does reopening a conversation
+  that has one.
+- **What was typed, not what the model read.** A prompt that mentions skills, or sends `parts`, is
+  titled from the text the user typed, a skill shown as `/name`: a prompt that is only a skill
+  mention is titled `/name`. The skill's own text never becomes a title.
+- **A conversation started with `messages`** is titled from the first `user` message among them
+  (an assistant message never is), when it starts. One with no user message among them, or
+  whose first user message has nothing left to make a title of, is `Conversation` until its
+  first prompt.
+- **`Conversation` until then.** A conversation with no prompt yet is titled `Conversation`, and
+  so is one whose first prompt has nothing left to make a title of (only control characters): the
+  next prompt titles it. So is one that was reopened with no prompt yet: its first prompt titles
+  it.
+- **Older conversations** were stored with the title `Conversation`. One is titled when it is
+  reopened, from the first user message of its history (or by its first prompt when the history
+  holds none); one that is never reopened keeps `Conversation` in the list.
+- **A title can hold a secret** the user typed, so it is never written to a log or put in a
+  notification: those name a conversation by its id.
+
+`QUERY /stored-conversations` searches the title ignoring case, so a search finds a conversation
+by the words of its first line.
+
 ### Several conversations at once
 
 One backend serves any number of conversations, each in its own folder on its own profile, and

@@ -161,6 +161,23 @@ export class SessionNodes {
   }
 
   /**
+   * Retitles a session, kept as given like the title it started with; the node keeps a copy fit for
+   * the wire. Returns whether the session's title changed.
+   */
+  setTitle(params: { id: SessionId; title: string }): boolean {
+    const { id, title } = params;
+    const nodeId = this.#require(id);
+    const given = this.#given.get(id);
+
+    if (!given || given.title === title) return false;
+
+    given.title = title;
+    this.registry.setTitle({ id: nodeId, title });
+
+    return true;
+  }
+
+  /**
    * The first session still open in `id`'s subtree, or `id` itself when what is open is a command, a
    * service or another node that is not a session: either way the subtree cannot be released yet.
    */

@@ -30,6 +30,18 @@ export function summaryOf(params: {
   };
 }
 
+/** A stored conversation marked open that no live conversation owns is `interrupted`. */
+export function interruptedIfAbandoned(params: {
+  conversation: StoredConversation;
+  isLive: boolean;
+}): StoredConversation {
+  const { conversation, isLive } = params;
+
+  return conversation.status === 'open' && !isLive
+    ? { ...conversation, status: 'interrupted' }
+    : conversation;
+}
+
 /** Whether `stored`'s title has `search`, ignoring case. */
 function matchesTitle(params: { stored: StoredConversation; search: string }): boolean {
   const { stored, search } = params;

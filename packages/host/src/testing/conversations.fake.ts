@@ -69,6 +69,8 @@ export function scriptedConversations(params: {
   /** A model of its own, for a test that controls when a reply goes on: `replies` is then unused. */
   provider?: Provider;
   withSkills?: boolean;
+  /** The title the app gives each conversation's main session (default `Chat`). */
+  title?: string;
   /** Skills of its own, for a test that controls when a prompt is prepared. */
   skills?: ConversationSkills;
   store?: ConversationStore;
@@ -96,7 +98,7 @@ export function scriptedConversations(params: {
             return scripted.stream(request);
           },
         },
-        title: 'Chat',
+        title: params.title ?? 'Chat',
         ...harnessStorageOptions(storage),
       });
 

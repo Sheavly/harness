@@ -77,6 +77,13 @@ ended refuses it (`session_ended`): its model is the one it ran on.
 `session_model`. An effort-only change is announced too; identical model-and-effort pairs are not.
 Each session retains its own effort through the stored stream, independently of other sessions.
 
+`setTitle({ id, title })` retitles a session, which keeps the title as given, as the title it
+started with; its node keeps a copy made one line and capped, announced as an update on the tree
+(`NodeRegistry.setTitle`, which ignores a node that ended, a title with nothing left and the title
+the node has). A session is announced as `session_status`, whose `session` carries the new title,
+so a restored conversation has the last title back. A session that has ended ignores it, and an
+unknown or released one throws.
+
 A session in a conversation goes `idle` when a prompt's run finishes (`sessions.idle({ id,
 outcome })`, a `session_idle` update) and runs again for the next prompt (`sessions.resume(id)`,
 `session_resumed`); `resume` refuses a session that is running (`session_running`) or ended.

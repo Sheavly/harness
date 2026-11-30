@@ -33,8 +33,10 @@ export async function seedMainSession(params: {
   store: MemoryConversationStore;
   id: ConversationId;
   state: 'idle' | 'running';
+  /** The session's title in the stream (default `Chat`). */
+  title?: string;
 }): Promise<void> {
-  const { store, id, state } = params;
+  const { store, id, state, title = 'Chat' } = params;
 
   await store.entries(id).append({
     seq: 0,
@@ -43,7 +45,7 @@ export async function seedMainSession(params: {
     kind: 'update',
     update: {
       type: 'session_started',
-      session: { id: MAIN, rootId: MAIN, depth: 1, title: 'Chat', state, startedAt: 1 },
+      session: { id: MAIN, rootId: MAIN, depth: 1, title, state, startedAt: 1 },
     },
   });
 }

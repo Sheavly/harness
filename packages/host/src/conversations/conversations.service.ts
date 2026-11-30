@@ -29,10 +29,12 @@ import {
   beginConversation,
   closeLiveConversation,
   repairStoredChannels,
+  requireStore,
 } from './lifecycle.helper.js';
 import { announceStorageFailure, refuseWhenStorageFailed, storageOf } from './storage.helper.js';
 
-import { matchesStored, summaryOf } from './conversations.utils.js';
+import { interruptedIfAbandoned, matchesStored, summaryOf } from './conversations.utils.js';
+import { hasTitle, withTitleFromHistory } from './titling.helper.js';
 import type { ApprovalId, ApprovalResponse } from '@sheavly/protocol/approval/approval.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
@@ -101,6 +103,7 @@ export class Conversations {
         recover: (id) => this.#recoverStorage(id),
         assertHealthy: (id) => this.#assertStorageHealthy(id),
       },
+      keepTitle: ({ id, title }) => this.#keepers.get(id)?.keepIndex({ title }),
       onPromptFailure: params.onPromptFailure,
     });
   }
@@ -123,8 +126,10 @@ export class Conversations {
     });
 
     this.#live.set(id, live);
-    this.#inputs.open({ id, live, restored: [] });
-    beginConversation({ id, live, keeper });
+    // Titled from the seed only when it gave a title: otherwise the first prompt titles it.
+    const begun = beginConversation({ id, live, keeper, messages: params.messages });
+
+    this.#inputs.open({ id, live, restored: [], ...begun });
     announceChannelFailures({ live, repairs: [] });
 
     return id;
@@ -154,22 +159,16 @@ export class Conversations {
   }
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
-    if (!this.#store) {
-      throw new ConversationsError({
-        reason: 'not_found',
-        message: `No stored conversation ${id}: this host keeps none`,
-      });
-    }
-
+    const store = requireStore({ store: this.#store, id });
     const { stored, logged, messages, resume, resumedTree, resumedUsage } =
-      await readStoredConversation({ store: this.#store, id });
+      await readStoredConversation({ store, id });
 
     // Before this process has a node or a writer of its own: the stored agent channels are moved to
     // the item form and every node channel still open is closed as lost, both once. Best effort,
     // since the stream is the record: what could not be done is announced below, and does not stop
     // the conversation reopening.
     const repaired = await repairStoredChannels({
-      store: this.#store,
+      store,
       id,
       onProblem: this.#onStoredChannelsProblem,
     });
@@ -192,8 +191,12 @@ export class Conversations {
     });
 
     this.#live.set(id, live);
-    this.#inputs.open({ id, live, restored });
-    keeper?.begin({ ...stored, status: 'open' });
+    // An older conversation still has the default title: it takes one from its history now.
+    const reopened = withTitleFromHistory({ stored, live, messages });
+
+    // One still on the default title (no prompt yet, or no user message) is titled by its next prompt.
+    this.#inputs.open({ id, live, restored, titled: hasTitle(reopened) });
+    keeper?.begin({ ...reopened, status: 'open' });
     keeper?.resumeWith({ logged, messages });
     announceChannelFailures({ live, ...repaired });
 
@@ -218,9 +221,7 @@ export class Conversations {
     const wanted = stored.filter((each) => matchesStored({ stored: each, ...params }));
 
     return wanted.map((conversation) =>
-      conversation.status === 'open' && !this.#live.has(conversation.id)
-        ? { ...conversation, status: 'interrupted' }
-        : conversation,
+      interruptedIfAbandoned({ conversation, isLive: this.#live.has(conversation.id) }),
     );
   }
 

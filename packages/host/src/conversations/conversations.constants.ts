@@ -33,6 +33,50 @@ export const MAX_PROBLEM_CHANNELS = 8;
  */
 export const RECORDED_STORE_REASONS: readonly StoreError['reason'][] = ['invalid'];
 
+/** The title of a conversation that has no prompt yet, and of an older one nothing has titled. */
+export const DEFAULT_CONVERSATION_TITLE = 'Conversation';
+
+/** The most characters (code points) a conversation's title takes from its first prompt. */
+export const MAX_CONVERSATION_TITLE_CHARS = 80;
+
+/** Where a prompt's lines end: CRLF, LF, CR, the line and paragraph separators and NEL. */
+export const TITLE_LINE_BREAKS = /\r\n|[\n\r\u2028\u2029\u0085]/u;
+
+/**
+ * The source of the expression that matches an escape sequence a terminal would act on, with the
+ * rest of it: CSI (`ESC [` or U+009B, parameters, intermediates, a final byte), OSC (`ESC ]` or
+ * U+009D to BEL, `ESC \` or U+009C, or the end of the line), and any other `ESC` with its
+ * intermediates and final byte. A string, not an expression literal, so no control character
+ * stands in a pattern: the utils build the expression from it.
+ */
+export const TITLE_ESCAPE_SEQUENCE_SOURCE =
+  '(?:\\u{1b}\\[|\\u{9b})[\\u{30}-\\u{3f}]*[\\u{20}-\\u{2f}]*[\\u{40}-\\u{7e}]' +
+  '|(?:\\u{1b}\\]|\\u{9d})[^\\u{7}\\u{1b}\\u{9c}]*(?:\\u{7}|\\u{1b}\\\\|\\u{9c})?' +
+  '|\\u{1b}[\\u{20}-\\u{2f}]*[\\u{30}-\\u{7e}]?';
+
+/**
+ * How much of a prompt a title is looked for in, in UTF-16 units, so a huge prompt costs a bounded
+ * amount of work. A prompt whose first `TITLE_SCAN_CHARS` units hold nothing to make a title of
+ * (only blank lines or control characters) has no title, whatever follows.
+ */
+export const TITLE_SCAN_CHARS = 4096;
+
+/** The most UTF-16 units of one line a title cleans: a longer line is cut before it is read. */
+export const TITLE_LINE_CHARS = 1000;
+
+/**
+ * What a title drops that is not white space: control and format characters (bidi overrides,
+ * zero-width characters), lone surrogates, private-use characters, the tag characters and the
+ * default-ignorable ones (fillers, the combining grapheme joiner, variation selectors), which
+ * draw nothing. Dropping an emoji variation selector may change how an emoji is drawn: acceptable
+ * in a title.
+ */
+export const TITLE_DROPPED_CHARACTERS =
+  /(?!\p{White_Space})[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}]/gu;
+
+/** A run of white space, which a title makes one space. */
+export const TITLE_WHITE_SPACE = /\p{White_Space}+/gu;
+
 /** What a tool call's result says when the process ended before the call returned. */
 export const INTERRUPTED_CALL =
   'The conversation was interrupted before this tool finished, so it returned nothing. Check its effects before relying on it.';

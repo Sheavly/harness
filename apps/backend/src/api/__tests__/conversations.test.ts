@@ -98,6 +98,8 @@ describe('a conversation over HTTP', () => {
       'update:session_started',
       // The model the conversation began on is part of its history.
       'update:session_model',
+      // The first prompt titles the conversation: the session says so, as a status update.
+      'update:session_status',
       // The prompt says it started, before the model's events.
       'queue:prompt_started',
       'event:text_delta',
@@ -325,8 +327,8 @@ describe('kept conversations over HTTP', () => {
     expect(all.status).toBe(200);
     expect(await all.json()).toMatchObject({ conversations: [{ id, status: 'closed' }] });
 
-    // The title is the conversation's ("Chat"): a search for it finds it, any other does not.
-    const found = (await (await query(api, { search: 'CHAT' })).json()) as { conversations: [] };
+    // The title is the first prompt ("hi"): a search for it finds it, any other does not.
+    const found = (await (await query(api, { search: 'HI' })).json()) as { conversations: [] };
     const missed = (await (await query(api, { search: 'nothing like it' })).json()) as {
       conversations: [];
     };

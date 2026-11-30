@@ -34,6 +34,7 @@ import {
   newNodeRecord,
   oneLineOf,
   subtreeOf,
+  titleLineOf,
 } from './nodes.utils.js';
 
 /** How a node of any kind other than an agent ends; an agent ends with how its last run did. */
@@ -142,6 +143,23 @@ export class NodeRegistry {
     if (!isOpenState(node.state) || status === undefined || status === node.status) return false;
 
     node.status = status;
+    this.#append({ type: 'updated', node });
+
+    return true;
+  }
+
+  /**
+   * Retitles a node, made one line and capped as a title is when a node opens. Ignored once the
+   * node ended, when nothing is left of the title after that, or when it is the title the node
+   * already has; returns whether it changed. Announced on the tree as an update.
+   */
+  setTitle(params: { id: NodeId; title: string }): boolean {
+    const node = this.#require(params.id);
+    const title = titleLineOf(params.title);
+
+    if (!isOpenState(node.state) || title === undefined || title === node.title) return false;
+
+    node.title = title;
     this.#append({ type: 'updated', node });
 
     return true;

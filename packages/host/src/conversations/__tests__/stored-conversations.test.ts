@@ -74,7 +74,7 @@ describe('Conversations with a store', () => {
     await settled(conversations, id);
 
     expect(await conversations.listStored()).toMatchObject([
-      { id, title: 'Chat', modelId: FAST_ID, status: 'open' },
+      { id, title: 'hi', modelId: FAST_ID, status: 'open' },
     ]);
     expect(
       (await readHistoryEntries(store.history({ id }))).flatMap((m) =>
