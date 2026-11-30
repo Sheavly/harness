@@ -6,6 +6,7 @@ import type {
   ChannelLog,
   ChannelMigrations,
   ChannelSummary,
+  UnreadableRecord,
 } from '@sheavly/core/store/store.types';
 import {
   assertChannelName,
@@ -40,8 +41,13 @@ export class MemoryChannels {
   readonly #originals = new Map<string, ChannelEntry[]>();
   /** The channels that refused an entry for a limit: they take no more. */
   readonly #full = new Set<string>();
+  /** When each channel was last written: a counter that moves on every write, never a clock. */
+  readonly #mtimes = new Map<string, number>();
+  /** What each conversation's `noteUnreadable` kept. */
+  readonly #records = new Map<ConversationId, UnreadableRecord>();
   readonly #limits: ChannelLimits;
   readonly #assertWritable: () => void;
+  #ticks = 0;
 
   constructor(params: { limits?: Partial<ChannelLimits> | undefined; assertWritable: () => void }) {
     this.#limits = { ...UNLIMITED, ...params.limits };
@@ -69,6 +75,9 @@ export class MemoryChannels {
       bytes: this.#bytes,
       full: this.#full,
       originals: this.#originals,
+      mtimes: this.#mtimes,
+      touch: () => (this.#ticks += 1),
+      records: this.#records,
       channelBytes: this.#limits.channelBytes,
       assertWritable: this.#assertWritable,
     });
@@ -88,8 +97,11 @@ export class MemoryChannels {
 
       this.#logs.delete(key);
       this.#bytes.delete(key);
+      this.#mtimes.delete(key);
       this.#full.delete(key);
     }
+
+    this.#records.delete(id);
 
     for (const key of [...this.#originals.keys()]) {
       if (key.startsWith(`${id}/`)) this.#originals.delete(key);
@@ -123,6 +135,7 @@ export class MemoryChannels {
 
     this.#logs.set(key, [...stored, entry]);
     this.#bytes.set(key, (this.#bytes.get(key) ?? 0) + sizeOf(entry));
+    this.#mtimes.set(key, (this.#ticks += 1));
   }
 
   /** Which limit `entry` would pass, or `undefined` when it fits. */

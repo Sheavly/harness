@@ -17,6 +17,7 @@ import type { ProfileSetup } from './profiles/setup.service.js';
 import type { WorkspaceSetup } from './profiles/workspace-setup.service.js';
 import { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import { LOG_EVENT } from './logging/logging.constants.js';
+import { logStoredChannelsProblem } from './logging/stored-channels-log.helper.js';
 
 /**
  * The backend's two halves, built on one set of profiles so a change made through `setup` shows in
@@ -84,6 +85,7 @@ export function createBackend(params: {
       store: places,
       onPromptFailure: ({ id, error }) =>
         logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
+      onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),
       create: (asked) =>
         servedConversation({
           env,

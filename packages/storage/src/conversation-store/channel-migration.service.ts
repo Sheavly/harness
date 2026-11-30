@@ -5,14 +5,15 @@ import type {
   ChannelLimits,
   ChannelMigrations,
   ChannelReplacement,
+  ChannelStat,
+  UnreadableRecord,
 } from '@sheavly/core/store/store.types';
 import {
   assertChannelName,
   assertChannelReplacements,
   checkedChannelEntries,
 } from '@sheavly/core/store/store.utils';
-import { StorageFileError } from '../errors/storage.errors.js';
-import { removeTextFile, replaceFile } from '../json-file/json-file.helper.js';
+import { removeTextFile } from '../json-file/json-file.helper.js';
 import { readJsonLines } from '../jsonl-file/jsonl-file.helper.js';
 import {
   createFileOnce,
@@ -27,6 +28,7 @@ import {
   channelPaths,
   isRegularFile,
   modeOf,
+  moveFile,
   originalFile,
   readMigrationMarker,
 } from './channel-migration.helper.js';
@@ -38,8 +40,14 @@ import type {
 } from './channel-migration.types.js';
 import { channelMigrationMarkerSchema } from './channel-migration.validator.js';
 import {
+  keepUnreadableRecord,
+  readUnreadableRecord,
+  statChannelFiles,
+} from './channel-unreadable.helper.js';
+import {
   CHANNEL_MIGRATION_FILE,
   CHANNEL_ORIGINALS_FOLDER,
+  CHANNEL_UNREADABLE_FILE,
   CHANNELS_FOLDER,
 } from './conversation-store.constants.js';
 import { asStoreError } from './conversation-store.utils.js';
@@ -76,6 +84,7 @@ export class ChannelMigration implements ChannelMigrations {
   readonly #channels: string;
   readonly #originals: string;
   readonly #markerFile: string;
+  readonly #unreadableFile: string;
   readonly #maxBytes: number;
   readonly #swap: ChannelFilesSwap;
   readonly #recount: () => Promise<void>;
@@ -93,6 +102,7 @@ export class ChannelMigration implements ChannelMigrations {
     this.#channels = path.join(params.folder, CHANNELS_FOLDER);
     this.#originals = path.join(params.folder, CHANNEL_ORIGINALS_FOLDER);
     this.#markerFile = path.join(params.folder, CHANNEL_MIGRATION_FILE);
+    this.#unreadableFile = path.join(params.folder, CHANNEL_UNREADABLE_FILE);
     this.#maxBytes = params.limits.channelBytes;
     this.#swap = params.swap;
     this.#recount = params.recount;
@@ -154,6 +164,26 @@ export class ChannelMigration implements ChannelMigrations {
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }
+  }
+
+  async statChannels(): Promise<ChannelStat[]> {
+    try {
+      return await statChannelFiles(this.#channels);
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
+  }
+
+  async unreadable(): Promise<UnreadableRecord | undefined> {
+    return readUnreadableRecord(this.#unreadableFile);
+  }
+
+  async noteUnreadable(record: UnreadableRecord): Promise<void> {
+    await keepUnreadableRecord({
+      file: this.#unreadableFile,
+      folder: this.#conversation,
+      record,
+    });
   }
 
   async #replace(channels: readonly ChannelReplacement[]): Promise<void> {
@@ -346,13 +376,4 @@ export class ChannelMigration implements ChannelMigrations {
 
 function markerText(channels: readonly string[]): string {
   return `${JSON.stringify(channelMigrationMarkerSchema.parse({ version: 1, channels }))}\n`;
-}
-
-/** Renames `from` to `to`, which is a `StorageFileError` naming `to` when the disk refuses. */
-async function moveFile(params: { from: string; to: string }): Promise<void> {
-  try {
-    await replaceFile(params);
-  } catch (caughtError) {
-    throw new StorageFileError({ file: params.to, cause: caughtError });
-  }
 }

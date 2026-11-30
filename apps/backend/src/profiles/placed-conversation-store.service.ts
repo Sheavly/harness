@@ -113,6 +113,9 @@ export class PlacedConversationStore implements ConversationStore {
       originals: async () => (await migrations()).originals(),
       readOriginal: (channel) => this.#readOriginal({ migrations, channel }),
       replace: async (params) => (await migrations()).replace(params),
+      statChannels: async () => (await migrations()).statChannels(),
+      unreadable: async () => (await migrations()).unreadable(),
+      noteUnreadable: async (record) => (await migrations()).noteUnreadable(record),
     };
   }
 

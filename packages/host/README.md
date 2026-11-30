@@ -147,9 +147,27 @@ the record; that channel takes no more entries. `reopen` first moves the agent c
 stored before items (no `format` on their `opened` entry) to the item form, once and as a unit
 (`AgentChannelMigration`, `@sheavly/runtime`; the originals are kept by the store, and reopening
 again finds nothing to move). A storage failure of that does not stop the reopen: it is announced
-once as `storage_failed` (its reason only, never what was stored), the conversation is served with
-its channels as they were, and the next reopen tries again; channels that could not be read stay in
-the earlier form and are announced once, as a count. Then `reopen` closes every node channel the
+as `storage_failed` (its reason only, never what was stored), the conversation is served with
+its channels as they were; channels that could not be read stay in the earlier form and are
+announced, as a count. The store remembers the unreadable channels, with each channel's size and
+modification time (`ChannelMigrations.noteUnreadable`), and a failure only when retrying cannot
+cure it (a store's `invalid`, an unexpected error that is a bug): that one is tried again when a
+channel changes. A quota or an I/O failure is not remembered, and the next open tries again, as it
+always did: a failure that retrying can cure (`quota`, `failed`, an I/O error) is not recorded, so
+a conversation whose migrated channel is over the channel size limit repeats both passes at every
+open, as it did before the record existed; only a failure retrying cannot cure is recorded. A
+record of another revision of the migration is not trusted, so a release that changes how a
+channel is read reads again what an earlier one found unreadable. A record that matches a channel's size and modification time makes the migration skip
+reading it, so an outside repair that keeps both leaves the channel unmigrated until it changes;
+the record can only make the migration read less. The announcement is made when the record is
+first made or changes: a reopen that only skips channels an earlier one found unreadable, or a
+migration that failed with every channel as it was and was remembered, says nothing on the stream
+and does not read them again. The open waits for one migration. The constructor's
+`onStoredChannelsProblem(problem)` hears each of these (`StoredChannelsProblem`:
+`migration_failed` with a store's reason or an error's name and whether it was remembered
+(`recorded`), `unreadable` and `skipped_known_unreadable` with at most a few node ids and the
+count, `migration_skipped`), for the app to log with the conversation; it carries no message,
+path or stored text, and one that throws, whatever it throws, does not stop the reopen. Then `reopen` closes every node channel the
 stopped process left without a `closed` entry as `lost`, in the item form, before the conversation
 has a node of its own, and only once: reopening again finds them closed. Listing the stored
 conversations migrates nothing. That repair is best effort: a channel the store

@@ -23,6 +23,7 @@ import { createApiApp } from '../api/api.helper.js';
 import { parseRequestEnv } from '../harness/settings.validator.js';
 import { LOG_EVENT } from '../logging/logging.constants.js';
 import type { BackendLogs } from '../logging/logging.types.js';
+import { logStoredChannelsProblem } from '../logging/stored-channels-log.helper.js';
 import { silentLogs } from './logs.fake.js';
 import { permissionStoreFor } from '../profiles/home.helper.js';
 import { PermissionSetup } from '../profiles/permission-setup.service.js';
@@ -126,6 +127,7 @@ export function testApi(
     ...(store && { store }),
     onPromptFailure: ({ id, error }) =>
       logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
+    onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),
     create: async ({ messages, storage }) => {
       const harness = createHarness({
         provider: routedProvider(scripts),

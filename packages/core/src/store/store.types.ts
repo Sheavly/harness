@@ -147,6 +147,40 @@ export type ChannelMigrations = {
   readOriginal(channel: string): AsyncIterable<ChannelEntry>;
   /** Replaces the logs of the channels given; see the type for what it checks and what it leaves. */
   replace(params: { channels: readonly ChannelReplacement[] }): Promise<void>;
+  /**
+   * One stat per channel log the conversation has, in no order a caller may rely on: its size in
+   * bytes and a modification time that changes whenever the log is appended to or replaced. Two
+   * equal stats of one channel mean it was not written in between. Reads no log.
+   */
+  statChannels(): Promise<ChannelStat[]>;
+  /**
+   * What `noteUnreadable` last kept, or `undefined` when nothing is kept or what is kept cannot be
+   * used (a damaged record is as good as none, so the caller reads the channels and finds out).
+   */
+  unreadable(): Promise<UnreadableRecord | undefined>;
+  /**
+   * Keeps `record` with the conversation, replacing what was kept; a record with no channels and
+   * no failure removes it. Best effort: a record that cannot be written is not an error, since
+   * nothing depends on it, so this does not reject for a failed write.
+   */
+  noteUnreadable(record: UnreadableRecord): Promise<void>;
+};
+
+/** A channel log as `ChannelMigrations.statChannels` finds it. */
+export type ChannelStat = { channel: string; size: number; mtimeMs: number };
+
+/**
+ * What a migration found it cannot do, kept with the conversation so the next open need not find
+ * out again: the agent channels that could not be read, each with the stat it had then, and, when
+ * the whole migration failed, why (a reason or an error's name, never a message) and the stats of
+ * every channel at that moment. Only an equal stat means the same log. `revision` is the writer's
+ * own number for how it judges a channel (a store keeps it as an opaque non-negative integer and
+ * gives it back): a reader whose number differs does not trust the record.
+ */
+export type UnreadableRecord = {
+  revision: number;
+  channels: ChannelStat[];
+  failure?: { reason: string; sizes: ChannelStat[] };
 };
 
 /**

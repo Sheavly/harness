@@ -4,7 +4,47 @@ import { historyMessageSchema } from '@sheavly/protocol/history/history.validato
 import type { Message } from '@sheavly/protocol/message/message.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { INTERRUPTED_CALL } from '../conversations.constants.js';
-import { repairHistory } from '../conversations.utils.js';
+import { StoreError } from '@sheavly/core/errors/store.errors';
+import { migrationFailure, repairHistory } from '../conversations.utils.js';
+
+/** Whether a failure with each reason of a `StoreError` is kept, over every reason the store has. */
+const CASES: { reason: StoreError['reason']; kept: boolean }[] = [
+  { reason: 'invalid', kept: true },
+  { reason: 'quota', kept: false },
+  { reason: 'failed', kept: false },
+  { reason: 'out_of_order', kept: false },
+  { reason: 'cursor_out_of_range', kept: false },
+];
+
+/** A `Record` over the reasons: a reason the store gains is a compile error here until it is listed. */
+const EVERY_REASON: Record<StoreError['reason'], true> = {
+  invalid: true,
+  quota: true,
+  failed: true,
+  out_of_order: true,
+  cursor_out_of_range: true,
+};
+
+describe('which migration failures are recorded', () => {
+  it('has a case for every reason of a store error', () => {
+    expect(CASES.map(({ reason }) => reason).sort()).toEqual(Object.keys(EVERY_REASON).sort());
+  });
+
+  it.each(CASES)('a store error of reason $reason is recorded: $kept', ({ reason, kept }) => {
+    const error = new StoreError({ reason, message: 'x' });
+
+    expect(migrationFailure(error).recorded).toBe(kept);
+  });
+
+  it('records an unexpected error and a value that is no error', () => {
+    expect(migrationFailure(new TypeError('bug'))).toMatchObject({
+      failure: 'unexpected',
+      reason: 'TypeError',
+      recorded: true,
+    });
+    expect(migrationFailure('text')).toMatchObject({ reason: 'unknown', recorded: true });
+  });
+});
 
 const AT = 5_000;
 const c1 = callIdSchema.parse('c1');

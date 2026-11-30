@@ -69,11 +69,26 @@ export const CHANNEL_ORIGINALS_FOLDER = 'channels.before-items';
 export const CHANNEL_MIGRATION_FILE = 'channels.migrating.json';
 
 /**
+ * What a migration of the channels remembers in the conversation's folder between opens: the agent
+ * channels it could not read, or why the whole migration failed, each with the size and
+ * modification time of the logs at that moment. It is a hint, never the record of the data, and not
+ * part of the marker: a missing, damaged or oversized one is as good as none, and the channels are
+ * read to find out. It goes with the conversation.
+ */
+export const CHANNEL_UNREADABLE_FILE = 'channels.unreadable.json';
+
+/** The longest reason a failure record keeps: a store's reason or an error's name. */
+export const MAX_FAILURE_REASON_CHARS = 128;
+
+/**
  * The most channels a marker may name: four times the default channel limit of a conversation
  * (`DEFAULT_CHANNEL_LIMITS.conversationChannels`), so a marker of an app that raised its limit is
  * still read. A longer list is not a marker the store wrote.
  */
 export const MAX_MARKER_CHANNELS = 20_000;
+
+/** How many channel files are stat'ed at once: a conversation may hold thousands, and each stat is a syscall. */
+export const STAT_CONCURRENCY = 32;
 
 /**
  * The most a marker file may be to be read: 1 MiB. A node id is at most 128 characters and a real

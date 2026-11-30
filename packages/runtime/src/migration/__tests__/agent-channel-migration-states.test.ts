@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
-import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { agentLog, ev } from '../../testing/channel-log.fake.js';
+import {
+  agentOpened,
+  put,
+  putTreeAndCommand,
+  withBrokenChannel,
+} from '../../testing/damaged-channels.fake.js';
 import { loopBody } from '../../testing/loop-events.fake.js';
 import {
   copyOf,
@@ -27,29 +32,6 @@ const id = conversationId;
 const run = async (store: ConstructorParameters<typeof AgentChannelMigration>[0]['store']) =>
   new AgentChannelMigration({ store, id }).run();
 
-const agentOpened = (params: {
-  channel: string;
-  spawnedAt?: { channel: string; cursor: string };
-}) => ({
-  channel: params.channel,
-  cursor: 's0',
-  at: 1,
-  type: 'opened',
-  node: { id: params.channel, kind: 'agent' },
-  ...(params.spawnedAt && { spawnedAt: params.spawnedAt }),
-});
-
-/** Stores `entries` as the channel `channel`. */
-async function put(params: {
-  store: MemoryConversationStore;
-  channel: string;
-  entries: ChannelEntry[];
-}) {
-  for (const entry of params.entries) {
-    await params.store.channel({ id, channel: params.channel }).append(entry);
-  }
-}
-
 describe('a conversation that is migrated once', () => {
   it('finds nothing to do the second time, and changes nothing', async () => {
     const { store } = await earlierConversation();
@@ -72,6 +54,8 @@ describe('a conversation that is migrated once', () => {
       },
       unmapped: { malformed: 0, other_kind: 0, past_end: 0 },
       redone: false,
+      skipped: [],
+      skippedAfterFailure: false,
     });
     expect(await storedState({ store })).toEqual(settled);
   });
@@ -97,24 +81,7 @@ describe('a conversation that is migrated once', () => {
   it('does nothing, and makes no marker, for a conversation with no agent channel', async () => {
     const store = new MemoryConversationStore();
 
-    await put({
-      store,
-      channel: 'tree',
-      entries: [{ channel: 'tree', cursor: 's0', at: 1, type: 'opened' }],
-    });
-    await put({
-      store,
-      channel: 'cmd-1',
-      entries: [
-        {
-          channel: 'cmd-1',
-          cursor: 'b0',
-          at: 1,
-          type: 'opened',
-          node: { id: 'cmd-1', kind: 'command' },
-        },
-      ],
-    });
+    await putTreeAndCommand(store);
 
     const before = await storedState({ store });
 
@@ -140,27 +107,12 @@ describe('a conversation that is migrated once', () => {
 describe('a channel that cannot be migrated', () => {
   /** The conversation, with an agent channel that is not numbered, a child of it, and a child past its parent's end. */
   async function withDamage() {
-    const world = await earlierConversation();
+    const world = await withBrokenChannel();
     const stray = agentOpened({
       channel: 'stray-1',
       spawnedAt: { channel: world.channels.main, cursor: 's9999' },
     });
 
-    await put({
-      store: world.store,
-      channel: 'broken-1',
-      entries: [
-        { ...agentOpened({ channel: 'broken-1' }), cursor: 'b0' },
-        { channel: 'broken-1', cursor: 'b5', at: 2, type: 'closed' },
-      ],
-    });
-    await put({
-      store: world.store,
-      channel: 'orphan-1',
-      entries: [
-        agentOpened({ channel: 'orphan-1', spawnedAt: { channel: 'broken-1', cursor: 'b0' } }),
-      ],
-    });
     await put({ store: world.store, channel: 'stray-1', entries: [stray] });
 
     return world;
@@ -205,7 +157,7 @@ describe('a channel that cannot be migrated', () => {
     expect(result.unmapped).toEqual({ malformed: 0, other_kind: 0, past_end: 1 });
   });
 
-  it('is reported again by the next run, which changes nothing', async () => {
+  it('is reported again by the next run, without being read, which changes nothing', async () => {
     const world = await withDamage();
 
     await run(world.store);
@@ -214,9 +166,10 @@ describe('a channel that cannot be migrated', () => {
     const again = await run(world.store);
 
     expect(again.unreadable).toEqual([
-      { channel: 'broken-1', reason: 'not_numbered' },
+      { channel: 'broken-1', reason: 'known_unreadable' },
       { channel: 'orphan-1', reason: 'parent_unreadable' },
     ]);
+    expect(again.skipped).toEqual(['broken-1']);
     expect(again.migrated).toEqual([]);
     expect(await storedState({ store: world.store })).toEqual(settled);
   });

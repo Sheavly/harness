@@ -187,4 +187,6 @@ export const nothingMigrated = (redone: boolean): ChannelMigrationResult => ({
   dropped: noDrops(),
   unmapped: noUnmapped(),
   redone,
+  skipped: [],
+  skippedAfterFailure: false,
 });

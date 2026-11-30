@@ -91,6 +91,9 @@ export function generatedStore(params: { channel: string; entries: number }) {
       pending: () => Promise.resolve([]),
       originals: () => Promise.resolve([]),
       readOriginal: () => generated(),
+      statChannels: () => Promise.resolve([]),
+      unreadable: () => Promise.resolve(undefined),
+      noteUnreadable: () => Promise.resolve(),
       replace: async ({ channels }) => {
         for (const each of channels) {
           let count = 0;
@@ -119,12 +122,28 @@ export function withReplace(params: {
 }): ChannelMigrations {
   const { real, replace } = params;
 
+  return withMigrations({ real, changed: { replace: ({ channels }) => replace(channels) } });
+}
+
+/**
+ * Test-only: the migrations of `real` with the methods in `changed` in place of its own (a method
+ * of a store's migrations lives on its prototype, so spreading it would lose it).
+ */
+export function withMigrations(params: {
+  real: ChannelMigrations;
+  changed: Partial<ChannelMigrations>;
+}): ChannelMigrations {
+  const { real, changed } = params;
+
   return {
-    unfinished: () => real.unfinished(),
-    pending: () => real.pending(),
-    originals: () => real.originals(),
-    readOriginal: (channel) => real.readOriginal(channel),
-    replace: ({ channels }) => replace(channels),
+    unfinished: changed.unfinished ?? (() => real.unfinished()),
+    pending: changed.pending ?? (() => real.pending()),
+    originals: changed.originals ?? (() => real.originals()),
+    readOriginal: changed.readOriginal ?? ((channel) => real.readOriginal(channel)),
+    replace: changed.replace ?? ((replacement) => real.replace(replacement)),
+    statChannels: changed.statChannels ?? (() => real.statChannels()),
+    unreadable: changed.unreadable ?? (() => real.unreadable()),
+    noteUnreadable: changed.noteUnreadable ?? ((record) => real.noteUnreadable(record)),
   };
 }
 
@@ -173,6 +192,9 @@ export function cutShortStore(params: {
     return {
       unfinished: async () => pending.size > 0,
       pending: async () => [...pending],
+      statChannels: () => real.statChannels(),
+      unreadable: () => real.unreadable(),
+      noteUnreadable: (record) => real.noteUnreadable(record),
       originals: async () => [...new Set([...(await real.originals()), ...pending])],
       async *readOriginal(channel) {
         const kept = (await real.originals()).includes(channel);

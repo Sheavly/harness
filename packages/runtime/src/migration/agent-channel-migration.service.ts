@@ -17,9 +17,21 @@ import type {
   ChannelMigrationResult,
   ChannelProfile,
   MigrationSource,
+  RememberedRuns,
   TransformResult,
   UnreadableChannel,
 } from './migration.types.js';
+import {
+  clearUnreadableRecord,
+  keepUnreadableChannels,
+  recordMigrationFailure,
+  rememberedRuns,
+} from './unreadable-record.helper.js';
+import {
+  failureUnchanged,
+  knownUnreadable,
+  nothingTriedAfterFailure,
+} from './unreadable-record.utils.js';
 
 /**
  * Moves the agent channels of one conversation that are of the earlier form (loop events, no
@@ -44,6 +56,17 @@ import type {
  * originals it kept, for the same channels: one that cannot be transformed any more is carried
  * over as it was, so no original is lost.
  *
+ * What a run found unreadable is kept with the conversation (`ChannelMigrations.noteUnreadable`):
+ * each unreadable agent channel with its size and modification time. A later run does not read a
+ * channel whose stat is the same (`known_unreadable`, listed in `skipped`), since the dry pass
+ * reads a whole log; one that changed is read again, and the record is written only when it
+ * differs. A run never skips in a redo, and only skips reading: it never skips a replacement of
+ * what it did read, so a record that is wrong costs a read or an unread channel, never data. The
+ * record carries `UNREADABLE_RECORD_REVISION`; one of another revision is as good as none, so a
+ * release that changes how a channel is read reads again what an earlier one could not. When
+ * the previous run failed as a whole (`keepFailure`) and no channel changed since, `run`
+ * tries nothing and says so (`skippedAfterFailure`).
+ *
  * `run` rejects with the `StoreError` of the replacement (a quota, a failed disk, an invalid log),
  * with the conversation as it was or, after the first original was moved, `unfinished`, so the
  * next run redoes it. A failed read of one channel is that channel's `unreadable`, not an error.
@@ -55,6 +78,8 @@ export class AgentChannelMigration {
   readonly #maps = new Map<string, ReadonlyMap<string, string>>();
   readonly #unreadable: UnreadableChannel[] = [];
   readonly #dropped = noDrops();
+  /** The channels this run did not read, because an earlier run found them unreadable. */
+  readonly #skipped: string[] = [];
   #named: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
   constructor(params: {
@@ -72,12 +97,28 @@ export class AgentChannelMigration {
 
     if (agents.length === 0 && !source.redo) return nothingMigrated(false);
 
+    // Never in a redo: its channels are the originals it kept, and it finishes whatever it began.
+    const remembered = source.redo
+      ? undefined
+      : await rememberedRuns({ store: this.#store, id: this.#id });
+
+    if (remembered && failureUnchanged(remembered)) return nothingTriedAfterFailure();
+
     this.#named = namedCursors(profiles);
-    this.#keepReadable({ profiles, measured: await this.#measure({ source, agents }) });
+
+    const known = knownUnreadable(remembered ?? { record: undefined, stats: [] });
+    const measured = await this.#measure({ source, agents, known });
+
+    if (remembered) await this.#keepUnreadable(remembered);
+
+    this.#keepReadable({ profiles, measured });
 
     const { rewritten, unmapped } = planMoves({ profiles, maps: this.#maps });
 
     await this.#replace({ source, profiles, rewritten });
+
+    // A redo skips the record above, so a failure an earlier run kept would outlive its success.
+    if (source.redo) await clearUnreadableRecord({ store: this.#store, id: this.#id });
 
     return {
       migrated: [...this.#maps.keys()],
@@ -86,17 +127,53 @@ export class AgentChannelMigration {
       dropped: this.#dropped,
       unmapped,
       redone: source.redo,
+      skipped: this.#skipped,
+      skippedAfterFailure: false,
     };
   }
 
   /**
-   * The dry pass: what each readable agent channel's read found, and the ones that cannot be read
-   * listed in `unreadable` with why.
+   * Keeps that `run` failed as a whole, for the caller that caught it to say: `reason` is a store's
+   * reason or an error's name, never a message. The next `run`, finding every channel as it is
+   * now, does nothing and says so (`skippedAfterFailure`). A hint: it never rejects for a store's
+   * failure.
    */
-  async #measure(params: { source: MigrationSource; agents: readonly ChannelProfile[] }) {
+  async keepFailure(reason: string): Promise<void> {
+    await recordMigrationFailure({ store: this.#store, id: this.#id, reason });
+  }
+
+  /**
+   * Keeps which candidates cannot be read, as found by the dry pass (the held descendants are not
+   * candidates: they were not read and are not recorded), so the next open does not read them again.
+   */
+  async #keepUnreadable(remembered: RememberedRuns): Promise<void> {
+    await keepUnreadableChannels({
+      store: this.#store,
+      id: this.#id,
+      remembered,
+      unreadable: this.#unreadable.map(({ channel }) => channel),
+    });
+  }
+
+  /**
+   * The dry pass: what each readable agent channel's read found, and the ones that cannot be read
+   * listed in `unreadable` with why. A channel in `known` is not read: it is `known_unreadable`,
+   * and in `skipped`, because it is as an earlier run found it unreadable.
+   */
+  async #measure(params: {
+    source: MigrationSource;
+    agents: readonly ChannelProfile[];
+    known: ReadonlySet<string>;
+  }) {
     const measuredResults = new Map<string, TransformResult>();
 
     for (const { channel } of params.agents) {
+      if (params.known.has(channel)) {
+        this.#unreadable.push({ channel, reason: 'known_unreadable' });
+        this.#skipped.push(channel);
+        continue;
+      }
+
       const measured = await measureChannel({
         source: params.source,
         channel,

@@ -693,18 +693,45 @@ leaves a mixed state, some channels in the earlier form and some in the new one,
 The marker it leaves makes the next reopen finish the job from the originals. The originals are
 kept in `channels.before-items/` and are lost only if that folder or the marker is deleted by hand.
 Only a marker that is a regular file of a bounded size listing valid node ids is trusted. A storage
-failure, or any other error of the migration, does not stop the reopen: the host announces it once
-on the conversation's stream, with a fixed sentence, and serves the channels as they were.
+failure, or any other error of the migration, does not stop the reopen: the host announces it on
+the conversation's stream, with a fixed sentence, and serves the channels as they were. What the
+migration could not do is kept with the conversation (`channels.unreadable.json`): the agent
+channels it could not read, each with its size and modification time, and the failure of the
+whole migration, with the stats of the channels, only when retrying cannot cure it (a log that
+breaks the append rule, an unexpected error that is a bug). A failure that can pass (a quota, a
+full or failing disk) is not kept: the next open tries again, as it always did, and says so. An
+open that finds a channel as it was does not read it again, and one that finds a kept failure with
+every channel as it was does not try again; a channel that changed is read again, and a kept
+failure is tried again when one does. The stream says it when it is found or changes, and the next
+opens that only skip it say nothing there. The host
+also tells the app (`onStoredChannelsProblem`), which the backend writes to the conversation's
+`log.jsonl` as a warning (`conversation.stored_channels_problem`) with the kind, the channel ids
+(at most a few) and the count, never a message, a path or stored text.
 Replay and the stored-conversation listing do not migrate: they read both forms, so a
 conversation that was never reopened is served as it was stored.
 
 Known limits of the channel migration:
 
-- An open waits for the migration to finish; there is no timeout.
+- An open waits for the migration to finish; there is no timeout. It waits for one migration, once
+  per conversation. An unreadable channel, and a failure that retrying cannot cure, are recorded
+  and not tried again while no channel changes; a quota or an I/O failure is not recorded and is
+  tried at every open. That is a known cost: a failure that retrying can cure (`quota`, `failed`,
+  an I/O error) is not recorded, so a conversation whose migrated channel is over the channel size
+  limit repeats both passes at every open, as it did before the record existed.
+- The record carries the revision of the migration that wrote it. A release that changes how a
+  channel is read or migrated bumps it, so what an earlier release found unreadable is read again
+  even though no channel changed.
 - A channel that cannot be read (or one below it in the `spawnedAt` chain) stays in the earlier
-  form; the host says how many. A channel whose migration fails does too. Nothing records a failure,
-  so every open reads each of the conversation's agent channels fully again.
-- A failure is announced on the conversation's stream and is not written to the server's log.
+  form; the host says how many, when it is found. A recorded failure does too. Both are recorded
+  with the size and modification time of the logs, so only a changed channel is read in full again.
+  A record that matches a channel's size and modification time makes the migration skip reading
+  it, so an outside repair that keeps both leaves the channel unmigrated until it changes: the
+  record can only make the migration read less, never replace more. The record is a hint: one that
+  is missing, damaged or cannot be written costs a read, and a channel written after it was
+  recorded (the repair of lost channels that follows a failed migration may write one) is read once
+  more. A record with more channels than a marker may name is not kept.
+- A failure and the channels not read are in the conversation's log (`conversation.stored_channels_problem`),
+  with ids and counts only.
 - A cut-off last line left by a stopped server is trimmed only by the repair that runs after the
   migration, so a channel with one is migrated at the next open.
 - The originals double the disk use of the migrated channels, for as long as the conversation exists.

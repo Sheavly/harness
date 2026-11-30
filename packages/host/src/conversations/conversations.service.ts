@@ -22,6 +22,7 @@ import type {
   PromptFailure,
   SentPrompt,
   StartConversationParams,
+  StoredChannelsProblem,
 } from './conversations.types.js';
 import {
   announceChannelFailures,
@@ -60,6 +61,7 @@ import type { TreeSnapshot } from '@sheavly/protocol/tree/tree.types';
 export class Conversations {
   readonly #create: CreateConversation;
   readonly #store: ConversationStore | undefined;
+  readonly #onStoredChannelsProblem: ((problem: StoredChannelsProblem) => void) | undefined;
   readonly #live = new Map<ConversationId, LiveConversation>();
   /** Each live conversation's keeper, when the host has a store. */
   readonly #keepers = new Map<ConversationId, ConversationKeeper>();
@@ -80,9 +82,17 @@ export class Conversations {
      * so the app logs it.
      */
     onPromptFailure?: (failure: PromptFailure) => void;
+    /**
+     * Told what a reopen found wrong with a stored conversation's agent channels: a migration that
+     * failed or was not tried again, channels that could not be read or were not read again (see
+     * `StoredChannelsProblem`), with the conversation's id and only ids, counts and names. Nothing
+     * awaits it, so the app logs it; one that throws does not stop the reopen.
+     */
+    onStoredChannelsProblem?: (problem: StoredChannelsProblem) => void;
   }) {
     this.#create = params.create;
     this.#store = params.store;
+    this.#onStoredChannelsProblem = params.onStoredChannelsProblem;
     this.#subscriptions = new SubscriptionHub({ store: params.store });
     this.#inputs = new ConversationInputs({
       store: params.store,
@@ -114,7 +124,7 @@ export class Conversations {
 
     this.#live.set(id, live);
     this.#inputs.open({ id, live, restored: [] });
-    this.#begin({ id, keeper });
+    beginConversation({ id, live, keeper });
     announceChannelFailures({ live, repairs: [] });
 
     return id;
@@ -158,7 +168,11 @@ export class Conversations {
     // the item form and every node channel still open is closed as lost, both once. Best effort,
     // since the stream is the record: what could not be done is announced below, and does not stop
     // the conversation reopening.
-    const repaired = await repairStoredChannels({ store: this.#store, id });
+    const repaired = await repairStoredChannels({
+      store: this.#store,
+      id,
+      onProblem: this.#onStoredChannelsProblem,
+    });
 
     // Parked by the queue: reopening never runs them. A broken file fails the reopen here, before
     // anything is live, rather than leave a conversation without its queue.
@@ -252,17 +266,13 @@ export class Conversations {
     modelId: ModelId;
     effort?: ModelEffort;
   }): Promise<void> {
-    return this.#modelChanges.run({ id: params.id, change: () => this.#useModel(params) });
-  }
-
-  async #useModel(params: {
-    id: ConversationId;
-    modelId: ModelId;
-    effort?: ModelEffort;
-  }): Promise<void> {
     const { id, modelId, effort } = params;
 
-    await switchModel({ id, live: this.get(id), keepers: this.#keepers, modelId, effort });
+    return this.#modelChanges.run({
+      id,
+      change: () =>
+        switchModel({ id, live: this.get(id), keepers: this.#keepers, modelId, effort }),
+    });
   }
 
   /**
@@ -304,14 +314,6 @@ export class Conversations {
     this.#keepers.set(id, keeper);
 
     return keeper;
-  }
-
-  /**
-   * Writes the index entry a new conversation starts with, now that its title and model exist, and
-   * records the model on the main session: the first `session_model` of its stream.
-   */
-  #begin(params: { id: ConversationId; keeper: ConversationKeeper | undefined }): void {
-    beginConversation({ id: params.id, live: this.get(params.id), keeper: params.keeper });
   }
 
   /**
