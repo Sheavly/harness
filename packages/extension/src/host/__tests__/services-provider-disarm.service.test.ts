@@ -7,7 +7,12 @@ import { ServiceRegistry } from '../services.service.js';
 const SCOPE = defineService<{ owner: string }>('scoped');
 
 function consumerOf(extension: Extension): ServiceConsumer {
-  return { name: extension.name, manifest: extension.manifest, contributedTools: () => [] };
+  return {
+    name: extension.name,
+    manifest: extension.manifest,
+    contributedTools: () => [],
+    contributedNodeKinds: () => [],
+  };
 }
 
 /** A registry where `maker` provides `SCOPE` per consumer, and `one` and `two` read it. */

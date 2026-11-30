@@ -31,6 +31,15 @@ export type StartTask = {
    */
   backgroundKind?: TaskKind;
   /**
+   * The kind of the node the task is, for work of a kind an extension contributed: the node has
+   * this kind and no other (it takes no agent session and no output). Left out, the node is the
+   * built-in kind `backgroundKind` maps to. Only for `task` or `service` work, and only a host
+   * scope that has checked the kind against what the extension contributed sets it. The registry
+   * refuses a name that is not `<extension>.<name>` (`NodeError`, `invalid_node_kind`), so nothing
+   * starts with a built-in kind's name.
+   */
+  nodeKind?: string | undefined;
+  /**
    * Does the work. Must stop when `signal` aborts; reports output as it arrives. `output` is a
    * bounded preview. A task whose result is a document (a sub-agent's report) returns it as
    * `report` instead: it is kept whole, never shortened, and never mixed with progress output.

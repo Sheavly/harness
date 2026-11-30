@@ -1,4 +1,5 @@
 import type { SessionId } from '@sheavly/protocol/session/session.types';
+import { MAX_QUOTED_NODE_KIND_CHARS } from '../run-services/run-services.constants.js';
 
 /**
  * A scope method was called without something it must have, such as the session a task control
@@ -26,6 +27,35 @@ export class ApprovalToolNotContributedError extends Error {
     );
     this.extension = extension;
     this.tool = tool;
+  }
+}
+
+/**
+ * Work named a node kind its extension did not contribute: starting a node of a kind needs a node
+ * kind and a work kind of that name in the extension's own contributions. A kind another extension
+ * contributed, a built-in kind, one the manifest only declares, a malformed name, and any start
+ * during `activate` or after the extension stopped, are all refused with this error.
+ */
+export class NodeKindNotContributedError extends Error {
+  override name = 'NodeKindNotContributedError';
+  readonly extension: string;
+  /** What the extension named, as the message quotes it: a string cut short and escaped, else its type. */
+  readonly quotedNodeKind: string;
+
+  constructor(params: { extension: string; nodeKind: unknown }) {
+    const { extension, nodeKind } = params;
+    // The value is the extension's own, so it is never stringified whole or held: a huge string, a
+    // bigint or an object with a throwing `toJSON` must not change what this error says or throws.
+    const quoted =
+      typeof nodeKind === 'string'
+        ? JSON.stringify(nodeKind.slice(0, MAX_QUOTED_NODE_KIND_CHARS))
+        : `of type ${typeof nodeKind}`;
+
+    super(
+      `Extension "${extension}" cannot start a node of kind ${quoted}: it must contribute that name both as a node kind and as a work kind, and be active`,
+    );
+    this.extension = extension;
+    this.quotedNodeKind = quoted;
   }
 }
 

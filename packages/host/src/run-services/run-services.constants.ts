@@ -20,6 +20,9 @@ export const MAX_CONCERN_TEXT_CHARS = 1000;
  */
 export const MAX_SCOPE_CHILDREN = 250;
 
+/** How many characters of a node kind an extension named, and the host refused, an error quotes. */
+export const MAX_QUOTED_NODE_KIND_CHARS = 40;
+
 /** The UTF-16 code units that open a surrogate pair: a cut text must not end in one. */
 export const HIGH_SURROGATE_FIRST = 0xd800;
 

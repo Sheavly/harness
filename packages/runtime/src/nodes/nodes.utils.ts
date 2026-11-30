@@ -3,7 +3,7 @@ import type { CallId } from '@sheavly/protocol/message/message.types';
 import { BLANK_PATTERN, MAX_NODE_CALL_ID_CHARS } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { HEAD_FACTOR, NOT_ONE_LINE } from './nodes.constants.js';
-import type { NodeRecord, NodeState } from './nodes.types.js';
+import type { ExtensionNodeKind, NodeRecord, NodeState } from './nodes.types.js';
 
 /**
  * `text` as a node's title or status on the wire: the characters a line cannot hold become spaces,
@@ -29,6 +29,15 @@ export function oneLineOf(params: { text: string; max: number }): string | undef
  */
 export function callIdOnNode(callId: CallId): CallId {
   return callIdSchema.parse(callId.slice(0, MAX_NODE_CALL_ID_CHARS));
+}
+
+/**
+ * Whether `name` has the shape of a kind an extension adds, `<extension>.<name>`: it narrows the
+ * type only: a non-empty extension, a dot and a non-empty name. The built-in kinds have no dot, so
+ * none of them passes.
+ */
+export function isExtensionNodeKind(name: string): name is ExtensionNodeKind {
+  return /^[^.]+\.[^.].*$/u.test(name);
 }
 
 /** Whether a node in `state` is still open: running, or idle between prompts (an agent's). */

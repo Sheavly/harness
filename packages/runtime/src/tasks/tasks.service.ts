@@ -61,10 +61,11 @@ export class TaskRegistry {
     sessionId,
     agentSessionId,
     backgroundKind: kind = 'task',
+    nodeKind,
     capture,
     run,
   }: StartTask): TaskInfo {
-    const id = taskIdSchema.parse(`t${this.#nextId++}`);
+    const id = taskIdSchema.parse(`t${this.#nextId}`);
     const controller = new AbortController();
     const info = runningInfo({
       id,
@@ -82,17 +83,19 @@ export class TaskRegistry {
       controller,
       sessionId,
       agentSessionId,
+      nodeKind,
     });
 
+    // The id is spent only once the node is open: a refused start (a bad or a past-the-limit node)
+    // leaves no task and takes no id.
+    this.#nextId++;
     entry.capture = capture;
     entry.settled = runTask({
       info,
       signal: controller.signal,
       capture,
       run,
-      settle: (ended) => {
-        this.#settle({ entry, ...ended });
-      },
+      settle: (ended) => this.#settle({ entry, ...ended }),
     });
     this.#tasks.set(id, entry);
     this.#notify({ entry, type: 'task_started' });

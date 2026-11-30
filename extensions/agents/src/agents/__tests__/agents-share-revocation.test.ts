@@ -89,6 +89,7 @@ describe('what an extension shared with sub-agents is revoked when its scope is 
         name,
         manifest: manifest as never,
         contributedTools: () => [],
+        contributedNodeKinds: () => [],
       });
     const mine = createConsumerScope({ raw, consumer: consumerOf('mine') });
     const theirs = createConsumerScope({ raw, consumer: consumerOf('theirs') });

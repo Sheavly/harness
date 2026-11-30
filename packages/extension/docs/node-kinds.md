@@ -1,8 +1,12 @@
 # Node kinds an extension contributes
 
 **Built: declaring and recording a kind and its entry types** (`nodeKinds` and `entries` in
-`activate`, `emits.entries` in the manifest). **Specification, not built: everything else below**,
-which includes starting a node of the kind and `emit.entry`. The wire model ([wire-model.md](../../protocol/docs/wire-model.md))
+`activate`, `emits.entries` in the manifest), and **starting a node of the kind** through the
+background-task scope (see "Starting a node" below). **Specification, not built: everything else
+below**, which includes `emit.entry`, setting a node's `data`, `text` and status text, the quotas
+and the title and status caps; a node of an extension's kind is in the run's node registry (and so
+in the node tree the host reads), and it is not yet written to the conversation's tree channel or
+a channel of its own. The wire model ([wire-model.md](../../protocol/docs/wire-model.md))
 has nodes of three built-in kinds, `agent`, `command` and `service`, and lets an extension add
 kinds of its own. This page says how, so that the work in
 [#433](https://github.com/Sheavly/harness/issues/433) starts from a written design; it leaves
@@ -64,6 +68,49 @@ it, mark it `lost` after a restart and hold it to the extension's grants. A node
 - **No registry is held.** The extension never touches the node registry (#102;
   `harness/extension-no-runtime-registries`). It starts a node through the scoped service and sets
   what the node shows through the same scope; the host owns the node.
+
+## Starting a node
+
+**Built.** An extension starts a node of its kind through the scoped `background-tasks` service
+(`BACKGROUND_TASKS`), the same `start` it uses for any work, with `nodeKind` named in the work
+definition. There is no new service and no new grant: `task:start` starts it, `task:read` reads it
+and `task:cancel` cancels it, over the tasks this scope started.
+
+```ts
+// manifest: "grants": ["task:start", "task:cancel"], "workKinds": ["notes.sync"]
+// activate returns:
+//   nodeKinds: [{ kind: 'notes.sync', version: 1, schema }],
+//   workKinds: [{ name: 'notes.sync', description: 'Syncs', completion: 'finite' }]
+tasks.start({ ...finiteWork({ command, description, sessionId, run }), nodeKind: 'notes.sync' });
+```
+
+- **What is checked, before anything starts.** The scope looks the name up in what the host
+  recorded when it checked `activate` (never in the object the extension still holds). The name
+  must be a node kind the extension contributed **and** a work kind of the same name it
+  contributed, because the work kind's `completion` decides the node's behaviour. Anything else is
+  refused with `NodeKindNotContributedError`: another extension's kind, a built-in name (`agent`,
+  `command`, `service`), a kind the manifest only declares, a node kind with no work kind of its
+  name, a malformed name, and any start while `activate` runs or after the extension stopped. A
+  `project` extension that is skipped as untrusted contributes and records nothing, so it can start
+  none.
+- **What the host sets.** The node's `kind` is the recorded name and nothing the caller passes; its
+  `completion` (`finite`: held open for, grouped and awaited; `service`: never awaited, may
+  outlive a run) comes from the recorded work kind, so a `backgroundKind` in the work decides
+  nothing. The id, parent (the session's node), state, times and the call that spawned it are the
+  host's, and the title is the work's `description`. Such a node takes no session's agent node and
+  has no output: `output:read` stays what it is for commands.
+- **Lifecycle.** The one lifecycle: `running`, then `completed`, `failed` or `cancelled` as the
+  work ends. It counts against the node limit like any node, and a start past it is refused with
+  the registry's `NodeError` (`too_many_nodes`).
+- **Cancel.** The work's `run` gets an `AbortSignal` and must stop when it aborts: that is the
+  cancel handler, the same one a command has. The owner extension cancels with `task:cancel`
+  (`BackgroundTaskScope.cancel`), and the user's cancel of the node reaches the same task. Another
+  extension's node reads as unknown to `task:read` and `task:cancel`.
+- **Disarming does not cancel.** Stopping the extension (disarming its scopes) refuses new calls
+  and does not cancel the nodes it started: they stay `running` until their work ends or something
+  cancels them (a cancel of the session's tasks, the user, or the end of the run).
+- **The cursor** recorded with the kind is not used yet: a node of an extension's kind has no
+  channel of its own to number, since writing entries on its channel is the `emit.entry` work below.
 
 ## What a kind sets, and what the host owns
 
@@ -153,7 +200,7 @@ A front end never trusts a kind and never refuses on it, as with `extension_even
 - **A node that outlives its extension.** The host disarms the extension's scopes when it stops,
   which refuses new calls and does not cancel what is running (see "Disarming" in the extensions
   guide). The node stays `running` until something cancels it, and becomes `lost` when the
-  conversation is reopened after a restart. Whether disarming should also cancel is a question for
-  #433, not decided here.
+  conversation is reopened after a restart. Disarming does not cancel the nodes an extension
+  started: that is decided, and the "Starting a node" section above says so.
 - **This is least privilege, not a sandbox,** like every grant: an extension is Node code, and
   what the host checks is only what goes through the services and `emit`.

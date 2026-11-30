@@ -19,6 +19,7 @@ import type {
   Contributions,
   HookContribution,
   InstructionContribution,
+  RecordedWorkKind,
   UndeclaredUse,
   WorkKindContribution,
 } from '../extension/extension.types.js';
@@ -179,6 +180,47 @@ function recordedNodeKinds(params: {
 }
 
 /**
+ * The work kinds as recorded: each name with its completion read once. A completion that is
+ * neither `finite` nor `service` fails the contribution, since it decides what a node of the kind
+ * is held open for.
+ */
+function recordedWorkKinds(params: {
+  extension: string;
+  entries: readonly CheckedEntry<WorkKindContribution>[];
+}): readonly RecordedWorkKind[] {
+  const { extension, entries } = params;
+  const recorded = entries.map(({ name, item }) => {
+    const { completion } = item;
+
+    if (completion !== 'finite' && completion !== 'service') {
+      invalidContribution({
+        extension,
+        name,
+        problem: 'its completion must be "finite" or "service"',
+      });
+    }
+
+    return Object.freeze({ name, completion });
+  });
+
+  return Object.freeze(recorded);
+}
+
+/**
+ * The node kinds the extension may start work of: those it contributed as a node kind and also as
+ * a work kind of the same name, which is where the completion comes from, as recorded at the check.
+ */
+export function startableNodeKinds(
+  recorded: Pick<ContributionSnapshot['recorded'], 'nodeKinds' | 'workKinds'>,
+): readonly RecordedWorkKind[] {
+  const { nodeKinds, workKinds } = recorded;
+
+  return Object.freeze(
+    nodeKinds.flatMap(({ name }) => workKinds.filter((workKind) => workKind.name === name)),
+  );
+}
+
+/**
  * Holds what an `activate` returned to its manifest and keeps what it checked: every tool, hook
  * (a placed hook by its inner hook's name), instruction section and work kind must be listed, its
  * name read exactly once, and every contribution field of `contributions` is read once here (the
@@ -240,6 +282,14 @@ export function snapshotContributions(params: {
     source: sources.nodeKinds,
     read: (nodeKind: NodeKindContribution) => ({ name: nodeKind.kind, item: nodeKind }),
   });
+  const workKinds = checkedList<WorkKindContribution, WorkKindContribution>({
+    extension,
+    use: 'work kind',
+    allowed: manifest.workKinds,
+    declareIn: 'workKinds',
+    source: sources.workKinds,
+    read: checkedAsIs,
+  });
   const entries = checkedList({
     extension,
     use: 'entry type',
@@ -255,6 +305,7 @@ export function snapshotContributions(params: {
     recorded: {
       nodeKinds: recordedNodeKinds({ extension, entries: nodeKinds }),
       entries: recordedEmits({ extension, entries }),
+      workKinds: recordedWorkKinds({ extension, entries: workKinds }),
     },
     returned: contributions,
     sources,
@@ -289,14 +340,7 @@ export function snapshotContributions(params: {
       read: (section: InstructionContribution) => checkedInstruction({ extension, section }),
     }),
     baseInstructions: checkedBaseInstructions({ manifest, contributions }),
-    workKinds: checkedList<WorkKindContribution, WorkKindContribution>({
-      extension,
-      use: 'work kind',
-      allowed: manifest.workKinds,
-      declareIn: 'workKinds',
-      source: sources.workKinds,
-      read: checkedAsIs,
-    }),
+    workKinds,
   };
 }
 
@@ -455,6 +499,15 @@ function assertSnapshotUnchanged(params: {
     current: returned.workKinds,
     entries: snapshot.workKinds,
     nameOf: (kind) => kind.name,
+  });
+  snapshot.workKinds.forEach((entry, index) => {
+    if (entry.item.completion !== snapshot.recorded.workKinds[index]?.completion) {
+      changed({
+        extension,
+        contribution: 'work kind',
+        problem: `the completion of "${entry.name}" changed after the check`,
+      });
+    }
   });
   assertListUnchanged({
     extension,

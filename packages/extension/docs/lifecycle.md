@@ -106,6 +106,11 @@ function closed over the extension's name, so an extension cannot swap it): it h
 manifest only while the extension is `merged`. It is empty while the extension is `activating` or
 `verified` (so an extension that already returned cannot be attributed a tool name another
 extension also contributes before the collision check), and empty again in every final state.
+`ServiceConsumer.contributedNodeKinds()` reads the same state: the node kinds the extension may
+start work of (each a contributed node kind with a contributed work kind of the same name, and its
+completion), recorded at the check and held while `merged`. Entering a final state disarms the
+extension's scopes, which refuses new calls; it does not cancel the nodes the extension started,
+which stay `running` until their work ends or something cancels them.
 
 ## Failure isolation
 

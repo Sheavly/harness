@@ -4,6 +4,9 @@ import type { NodeKind } from '../nodes/nodes.types.js';
 /** Maximum task preview size, keeping first/last lines and bounded lines. */
 export const MAX_TASK_OUTPUT_CHARS = 30_000;
 
+/** How much of a refused node kind an error message repeats. */
+export const MAX_NODE_KIND_ECHO_CHARS = 40;
+
 /** Output shown by `formatTask` unless asked otherwise. */
 export const DEFAULT_TASK_OUTPUT_CHARS = 4000;
 

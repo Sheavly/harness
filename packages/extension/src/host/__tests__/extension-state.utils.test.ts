@@ -35,7 +35,7 @@ function walk(path: readonly Exclude<ExtensionState, 'sealed' | 'verified'>[]) {
   const states = new ExtensionStates(['one']);
 
   for (const to of path) {
-    if (to === 'merged') states.verify({ extension: 'one', tools: ['one.a'] });
+    if (to === 'merged') states.verify({ extension: 'one', tools: ['one.a'], nodeKinds: [] });
     states.move({ extension: 'one', to });
   }
 
@@ -88,7 +88,7 @@ describe('ExtensionStates', () => {
     const states = new ExtensionStates(['one']);
 
     states.move({ extension: 'one', to: 'activating' });
-    states.verify({ extension: 'one', tools: ['one.a'] });
+    states.verify({ extension: 'one', tools: ['one.a'], nodeKinds: [] });
 
     expect(states.contributedTools('one')).toEqual([]);
 
@@ -101,11 +101,31 @@ describe('ExtensionStates', () => {
     expect(states.contributedTools('one')).toEqual([]);
   });
 
+  it('holds the startable node kinds only while merged', () => {
+    const states = new ExtensionStates(['one']);
+    const kinds = [{ name: 'one.sync', completion: 'finite' } as const];
+
+    states.move({ extension: 'one', to: 'activating' });
+    states.verify({ extension: 'one', tools: [], nodeKinds: kinds });
+
+    expect(states.contributedNodeKinds('one')).toEqual([]);
+
+    states.move({ extension: 'one', to: 'merged' });
+
+    expect(states.contributedNodeKinds('one')).toEqual(kinds);
+
+    states.move({ extension: 'one', to: 'stopped' });
+
+    expect(states.contributedNodeKinds('one')).toEqual([]);
+  });
+
   it('throws an ExtensionStateError for a move the table refuses, and keeps the state', () => {
     const states = walk(['activating', 'failed']);
 
     expect(() => states.move({ extension: 'one', to: 'activating' })).toThrow(ExtensionStateError);
-    expect(() => states.verify({ extension: 'one', tools: [] })).toThrow(ExtensionStateError);
+    expect(() => states.verify({ extension: 'one', tools: [], nodeKinds: [] })).toThrow(
+      ExtensionStateError,
+    );
     expect(states.stateOf('one')).toBe('failed');
   });
 

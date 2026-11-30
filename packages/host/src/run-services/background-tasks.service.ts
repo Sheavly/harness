@@ -2,13 +2,19 @@ import type { BackgroundTaskScope } from '@sheavly/extension/run-services/run-se
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
 import { TaskError } from '@sheavly/runtime/errors/tasks.errors';
+import { isExtensionNodeKind } from '@sheavly/runtime/nodes/nodes.utils';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import type { TaskObserver } from '@sheavly/runtime/tasks/tasks.types';
 import { missingTaskMessage } from '@sheavly/runtime/tasks/tasks.utils';
-import { startWork } from '@sheavly/runtime/tasks/work.utils';
+import type { WorkDefinition } from '@sheavly/runtime/tasks/work.types';
+import { finiteWork, serviceWork, startWork } from '@sheavly/runtime/tasks/work.utils';
+import { NodeKindNotContributedError } from '../errors/scopes.errors.js';
 import { requireOpenSession } from './open-session.helper.js';
 import type { ScopeGuard } from './scope-guard.service.js';
+
+/** The work a caller passed, copied once: plain values, no `nodeKind`. */
+type WorkSnapshot = Omit<WorkDefinition, 'nodeKind'>;
 
 /**
  * `BackgroundTaskScope` for one extension. It remembers the ids of the tasks it started (a
@@ -57,13 +63,22 @@ export class BackgroundTasksScope implements BackgroundTaskScope {
 
   start: BackgroundTaskScope['start'] = (given) => {
     this.#guard.enter('start');
+
+    // The caller's object is read here and never again: `nodeKind` once, every other field once by
+    // the rest copy. A getter can answer differently each time, and what was checked must be what
+    // starts, so everything below works with these two values.
+    const { nodeKind, ...snapshot } = given;
+    // Before anything starts: a kind the extension did not contribute opens no node and no task.
+    const work =
+      nodeKind === undefined
+        ? this.#withOwnSession(snapshot)
+        : this.#ownKindWork({ nodeKind, work: snapshot });
+
     requireOpenSession({
       sessions: this.#sessions,
-      id: given.sessionId,
+      id: snapshot.sessionId,
       refused: 'work cannot start for it',
     });
-
-    const work = this.#withOwnSession(given);
 
     this.#starting++;
 
@@ -134,10 +149,32 @@ export class BackgroundTasksScope implements BackgroundTaskScope {
    * child, the main session) would take its node, and have the loop release it with the task, so
    * its work is paired with no session.
    */
-  #withOwnSession(work: Parameters<BackgroundTaskScope['start']>[0]) {
+  #withOwnSession(work: WorkSnapshot): WorkDefinition {
     const { agentSessionId, ...rest } = work;
 
     return agentSessionId !== undefined && this.#children.has(agentSessionId) ? work : rest;
+  }
+
+  /**
+   * `work` as a node of the kind it names, which must be one this extension contributed (a node
+   * kind and a work kind of that name, recorded by the host at the check, never read from what the
+   * extension holds). The node's kind comes from the record and its completion (finite or
+   * service) from the recorded work kind, so what the caller passed as `backgroundKind` decides
+   * nothing; the work takes no agent session and captures no output, which are the built-in
+   * kinds' and the output scopes'. Throws `NodeKindNotContributedError` for any other name.
+   */
+  #ownKindWork(params: { nodeKind: string; work: WorkSnapshot }): WorkDefinition {
+    const { nodeKind, work } = params;
+    const { backgroundKind: _kind, agentSessionId: _agent, capture: _out, ...rest } = work;
+    const recorded = this.#guard.contributedNodeKinds.find((kind) => kind.name === nodeKind);
+
+    if (!recorded || !isExtensionNodeKind(recorded.name)) {
+      throw new NodeKindNotContributedError({ extension: this.#guard.extension, nodeKind });
+    }
+
+    const build = recorded.completion === 'service' ? serviceWork : finiteWork;
+
+    return { ...build(rest), nodeKind: recorded.name };
   }
 
   /** Delivers the queue in order, unless a `start` is running or an outer drain is already at it. */

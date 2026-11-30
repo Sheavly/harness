@@ -131,8 +131,9 @@ A contribution adds to the loop and never owns it. It can be:
   `emits.entries`) it declares, with `cursor` `sequence` by default or `byte` for a kind that
   streams. The host checks and records them as it does events (a schema must be a zod schema, a
   version a positive safe integer; `ExtensionContributionChangedError` when a name, version,
-  cursor or schema changes after the check, a collision on a repeated name); it declares and records the kinds only, and does
-  not start a node (`packages/extension/docs/node-kinds.md`);
+  cursor or schema changes after the check, a collision on a repeated name). A node kind is
+  started through `BACKGROUND_TASKS` (see "Common recipes"); the work kind of the same name, with
+  its `completion`, is recorded with it (`packages/extension/docs/node-kinds.md`);
 - `instructions: [{ name, text }]`, named sections of the system prompt, declared in the
   manifest's `instructions` and needing the `system-prompt:extend` grant; the host adds no header
   and caps a section at `MAX_INSTRUCTION_CHARS`. `baseInstructions: string` replaces the generic
@@ -299,7 +300,8 @@ configuration is a setting.
   already running).
 - **Disarming.** The host disarms the scopes BEFORE the extension's own `deactivate` runs. A
   disarmed scope refuses calls and stops its subscriptions, but does not abort a `runChild`
-  already in flight nor cancel the tasks it started.
+  already in flight nor cancel the tasks it started, nodes of its own kinds included: those stay
+  `running` until their work ends or something cancels them.
 - **No privileged built-ins: `origin` only gates loading.** `agents` is held to its manifest
   exactly as a third-party fixture is, and no service may check `origin`. What an extension can do
   follows from its declared grants and the shape of each service.
@@ -509,8 +511,14 @@ changes.
 - Declaring a node kind and its entry types: list the kind in `workKinds` and the entry types in
   `emits.entries`, and return `nodeKinds` and `entries` with their schemas from `activate`; the
   host checks and records them (`apps/backend/src/harness/__tests__/third-party-node-kinds.test.ts`).
-  That declares and records the kinds; the extension cannot start a node of its own kind through
-  this.
+  To start a node of the kind: contribute a `workKinds` entry of the same name too (its
+  `completion` decides whether the node is awaited), hold `task:start` (`task:read` and
+  `task:cancel` for its own nodes), and call `services.get(BACKGROUND_TASKS).start({ ...finiteWork({ ... }), nodeKind: 'notes.sync' })`
+  (`apps/backend/src/harness/__tests__/third-party-node-kind-start.test.ts`). The host checks the
+  name against what it recorded for this extension and refuses any other with
+  `NodeKindNotContributedError`; the node's kind comes from that record, never from the work.
+  The work's `run` gets the cancel `signal`. There is no `emit.entry` yet, and the node is in the
+  node registry, not yet on the tree channel.
 - The run's own state: `SESSION_INFO`, `CHILD_SESSIONS`, `MAIN_SESSION`, `MODEL`, `INSTRUCTIONS`
   (a live `{ text }` view: read `.text` when you need the prompt, each time, never cache it as a
   string) and `services.find(OUTPUT_READER)` / `find(OUTPUT_CAPTURE)` (absent without an output store),

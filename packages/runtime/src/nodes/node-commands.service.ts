@@ -72,7 +72,7 @@ export class NodeCommands {
   }
 
   /**
-   * Cancels a command, a service or a sub-agent with the kill the agents' `cancel_task` has, and
+   * Cancels a command, a service, work of an extension's kind or a sub-agent with the kill the agents' `cancel_task` has, and
    * waits until it has exited, for at most `NODE_CANCEL_WAIT_MS`: a process that cannot be killed
    * never ends its task, and the answer is then that the kill was sent. The main agent is stopped by
    * the conversation (its prompt's stop switch), which this does not hold, so it is refused here, as
@@ -167,8 +167,9 @@ export class NodeCommands {
   #targetOf(node: NodeRecord): NodeTarget {
     if (node.kind === 'agent') return this.#agentTarget(node);
 
-    const taskId =
-      node.kind === 'command' || node.kind === 'service' ? this.#taskOf(node.id) : undefined;
+    // A node that is no agent is the node of the task that runs it (a command, a service, or work
+    // of a kind an extension contributed); one restored with no task has nothing to cancel.
+    const taskId = this.#taskOf(node.id);
 
     return taskId === undefined ? { kind: 'other', nodeKind: node.kind } : { kind: 'work', taskId };
   }

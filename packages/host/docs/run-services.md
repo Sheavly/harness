@@ -37,6 +37,14 @@ manifest declares, like a third-party one.
 | `INSTRUCTIONS`             | `instructions`     | none: a read-only `{ text }` view, composed at each read                                                                                                                  |                                                                                                                                                     |
 | `MAIN_SESSION`             | `main-session`     | none: a constant                                                                                                                                                          |                                                                                                                                                     |
 
+`BACKGROUND_TASKS.start` also starts a node of an extension's own kind when the work names
+`nodeKind`: the scope checks the name against the node kinds the host recorded for that extension
+(with a work kind of the same name, which gives the completion) and throws
+`NodeKindNotContributedError` for any other, before a node or task exists. It needs `task:start`
+only; reading and cancelling such a node is `task:read` and `task:cancel` over the tasks the scope
+started, and it has no output (`output:read` is for commands). See
+[node kinds](../../extension/docs/node-kinds.md#starting-a-node).
+
 An extension may only hold a grant of a service it reads (`services.requires` or `optional`): a
 grant of an unread service, or one no service defines (a typo), fails its activation, as does any
 other manifest mismatch.

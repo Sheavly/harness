@@ -1,5 +1,5 @@
 import type { OutputStore } from '@sheavly/core/output/output.types';
-import type { Services } from '@sheavly/extension/extension/extension.types';
+import type { Contributions, Services } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { fakeExtension, fakeTool } from '@sheavly/extension/testing/extension.fake';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
@@ -20,6 +20,8 @@ type ScopedExtension = {
   tools?: string[];
   /** Tools it contributes (and so declares): trivial tools of these names. */
   contributes?: string[];
+  /** Node kinds and work kinds it contributes (and so declares in `workKinds`). */
+  kinds?: Pick<Contributions, 'nodeKinds' | 'workKinds'>;
   /** Runs inside `activate`, with the services the extension was given. */
   during?: (services: Services) => Promise<void>;
 };
@@ -38,17 +40,17 @@ export function scopeRun(options: { outputs?: OutputStore; runSession?: RunLoop 
     harness,
     async activate(extensions: ScopedExtension[]) {
       const host = new ExtensionHost({
-        extensions: extensions.map(({ contributes = [], during, ...fields }) => {
-          const tools = contributes.map((name) => fakeTool(name));
+        extensions: extensions.map(({ contributes = [], kinds = {}, during, ...fields }) => {
+          const contributed = { tools: contributes.map((name) => fakeTool(name)), ...kinds };
 
           return fakeExtension({
             ...fields,
-            contributes: { tools },
+            contributes: contributed,
             activate: async ({ services }) => {
               seen.set(fields.name, services);
               await during?.(services);
 
-              return { tools };
+              return contributed;
             },
           });
         }),

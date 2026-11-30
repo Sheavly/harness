@@ -13,7 +13,12 @@ type Declared = ExtensionManifest['services'];
 
 /** The extension as a service factory sees it, with no tools contributed. */
 function consumerOf(extension: Extension): ServiceConsumer {
-  return { name: extension.name, manifest: extension.manifest, contributedTools: () => [] };
+  return {
+    name: extension.name,
+    manifest: extension.manifest,
+    contributedTools: () => [],
+    contributedNodeKinds: () => [],
+  };
 }
 
 /** A declaration that lists the greeting service as read and provided, unless `declared` says else. */
