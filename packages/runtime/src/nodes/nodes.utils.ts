@@ -34,6 +34,11 @@ export function oneLineOf(params: { text: string; max: number }): string | undef
   return BLANK_PATTERN.test(cut) ? undefined : cut;
 }
 
+/** `text` as a node's title on the wire (`oneLineOf` at the title cap); undefined when nothing is left. */
+export function titleLineOf(text: string): string | undefined {
+  return oneLineOf({ text, max: MAX_NODE_TITLE_CHARS });
+}
+
 /**
  * A tool call's id as a node holds it: cut to the wire's cap. A provider's ids are far shorter, but
  * a local server may send any string, and one node over the cap would fail every snapshot of the

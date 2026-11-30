@@ -215,6 +215,19 @@ export class SessionRegistry {
   }
 
   /**
+   * Retitles a session and announces it as a `session_status` update, whose snapshot carries the
+   * new title (so a stored conversation restores it). Ignored once the session ended, and for the
+   * title it already has. Throws for an unknown or released session.
+   */
+  setTitle(params: { id: SessionId; title: string }): void {
+    if (!isOpen(this.#require(params.id).state)) return;
+
+    if (this.#sessions.setTitle(params)) {
+      this.#emit({ type: 'session_status', session: this.#require(params.id) });
+    }
+  }
+
+  /**
    * Ends a running or idle session for good, with how its last run finished. Ending twice keeps
    * the first ending.
    */
@@ -281,9 +294,7 @@ export class SessionRegistry {
   }
 
   /** Removes and returns the session's queued extension notices, oldest first. */
-  takeNotices(id: SessionId): QueuedNotice[] {
-    return this.#inboxes.takeNotices(id);
-  }
+  readonly takeNotices = (id: SessionId): QueuedNotice[] => this.#inboxes.takeNotices(id);
 
   /**
    * Forgets an ended session and every sub-agent under it, with their queued messages, last
@@ -341,13 +352,9 @@ export class SessionRegistry {
   }
 
   /** Removes and returns the session's queued messages, oldest first. */
-  takeMessages(id: SessionId): InboxMessage[] {
-    return this.#inboxes.take(id);
-  }
+  readonly takeMessages = (id: SessionId): InboxMessage[] => this.#inboxes.take(id);
 
-  hasMessages(id: SessionId): boolean {
-    return this.#inboxes.has(id);
-  }
+  readonly hasMessages = (id: SessionId): boolean => this.#inboxes.has(id);
 
   /**
    * Resolves when a message arrives for the session (or it ends). For a loop waiting idle.
@@ -358,9 +365,7 @@ export class SessionRegistry {
   }
 
   /** How many callers wait on the session's inbox: none is left behind by one that gave up. */
-  inboxWaiters(id: SessionId): number {
-    return this.#inboxes.waiting(id);
-  }
+  readonly inboxWaiters = (id: SessionId): number => this.#inboxes.waiting(id);
 
   get(id: SessionId): SessionInfo | undefined {
     return this.#sessions.get(id);
