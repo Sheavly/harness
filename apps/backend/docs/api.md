@@ -365,7 +365,9 @@ order they happened and numbered with the node's own `updated` entries, so one s
 the node's id is enough to show what it did. The main agent's channel also says
 where each run began and holds every run it ran, the runs its sub-agents' reports woke included: it
 reads `run_started`, the run's events, `done`, and again for the next run. A sub-agent's channel is
-its own run only, with no `run_started`, and ends with the run's `done` and then its `closed`.
+its own run only: it begins with one `run_started` (`prompt`) whose `text` is the task it was
+asked, and ends with the run's `done` and then its `closed`. One stored by an older release has no
+`run_started`.
 `run_started` says why the run started (`cause`: `prompt`, a user's prompt sent directly or started
 from the queue, or `wake`, the run the conversation starts itself to deliver finished background
 work) and the user message it answers (`messageId`; for a wake, the prompt's it goes on from). A
