@@ -15,6 +15,11 @@ type AgentNode = Extract<TreeNode, { kind: 'agent' }>;
  */
 const isAgent = (node: TreeNode): node is AgentNode => node.kind === 'agent';
 
+/** A node of a kind an extension adds: the one kind that carries `text`. */
+type ExtensionNode = Extract<TreeNode, { text: string }>;
+
+const isExtensionNode = (node: TreeNode): node is ExtensionNode => 'text' in node;
+
 /** The entry of the tree channel that carries a node. */
 type TreeNodeEntry = Extract<
   TreeChannelEntry,
@@ -162,10 +167,48 @@ function agentItemsOf(params: {
 }
 
 /**
+ * The row an entry that carries an extension's node tells of: when it opens, when its title, status
+ * or `text` changes (an update that says nothing new is none) and when it closes. The main agent
+ * (no parent) is the conversation and has no row.
+ */
+function extensionItemsOf(params: { entry: TreeNodeEntry; before: TreeView }): ChatItem[] {
+  const { entry, before } = params;
+  const { node } = entry;
+
+  if (!isExtensionNode(node) || node.parent === undefined) return [];
+
+  const previous = before.nodes.find(({ id }) => id === node.id);
+  const unchanged =
+    entry.type === 'node_updated' &&
+    previous !== undefined &&
+    isExtensionNode(previous) &&
+    previous.title === node.title &&
+    previous.status === node.status &&
+    previous.text === node.text;
+
+  if (unchanged) return [];
+
+  return [
+    {
+      type: 'extension_node',
+      node: {
+        id: node.id,
+        kind: node.kind,
+        title: node.title,
+        state: node.state,
+        ...(node.status !== undefined && { status: node.status }),
+        text: node.text,
+      },
+    },
+  ];
+}
+
+/**
  * What an entry of the tree channel shows, given the tree before and after it: the conversation's
- * notices as they are, and a card for a sub-agent that starts, says what it is doing or ends. A
- * command or a service is a task, which the main agent's own events tell; the main agent is the
- * conversation itself; an approval has its own watcher. Those give no item.
+ * notices as they are, a card for a sub-agent that starts, says what it is doing or ends, and a row
+ * for a node of an extension's kind. A command or a service is a task, which the main agent's own
+ * events tell; the main agent is the conversation itself; an approval has its own watcher. Those
+ * give no item.
  */
 export function itemsOfTreeEntry(params: {
   entry: TreeChannelEntry;
@@ -218,7 +261,7 @@ export function itemsOfTreeEntry(params: {
     case 'node_opened':
     case 'node_updated':
     case 'node_closed':
-      return agentItemsOf({ entry, before, after });
+      return [...agentItemsOf({ entry, before, after }), ...extensionItemsOf({ entry, before })];
     default:
       return [];
   }

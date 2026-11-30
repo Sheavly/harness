@@ -108,6 +108,23 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     that sub-agent after it, in order. A card with no call, one of a deeper sub-agent and one whose
     call was shown already are drawn at once. At most 50 items wait, the oldest giving way, and the
     run's end lets all go. A message sent to a sub-agent is not drawn: no channel carries it.
+  - **A node of a kind the terminal does not know** (`<extension>.<name>`, such as `lint.check`) is
+    a task row, drawn from the common fields and the `text` fallback and never from `data`: when it
+    starts, when its title, status text or `text` changes, and when it ends. The row is
+    `⬡ <title> [<kind>] <state> · <status> · <preview of text>`: the kind as a small label, so a
+    title cannot pass for a built-in's, the state in the words the tree uses (`running`,
+    `completed`, `failed`, `cancelled`, `lost`), the status text and a preview of `text` only when
+    there are some (a `text` that only repeats the title, which is what the host puts there until
+    the extension sets one, is left out). The plain log and the plain line chat draw the same row
+    as `⬡ [<kind>] "<title>" <state> · status: … · text: …`. Each string is the extension's and is
+    never drawn raw: runs of white space (a newline included) become one space, every control,
+    format (a direction override, zero-width or tag character) and line or paragraph separator
+    character is shown as a visible `\uXXXX` escape, and the kind, title and status are capped at
+    80 characters and the preview at 120 as drawn, with an ellipsis, so a row is one line however
+    long or hostile the text. The node is also counted in the status line's background tasks while
+    it runs, as before. It is drawn from the tree channel the chat already follows: no request is
+    made for it, and there is no list of tasks to open (the terminal has no `/tasks`), so a row is
+    in the scrollback where it happened, never rewritten.
   - An event too large to be stored is one line saying it is too large to show: "the result of
     ‹tool›" for a tool result whose call is named, and the event's type for any other event. A
     call it names is no longer running.

@@ -31,6 +31,20 @@ export type SubAgentCard = {
 };
 
 /**
+ * A node of a kind an extension adds, as a row shows it: the common fields, the status text and
+ * the `text` fallback, never `data`. Every string is the extension's and is not safe to print as
+ * it is.
+ */
+export type ExtensionNodeCard = {
+  id: NodeId;
+  kind: string;
+  title: string;
+  state: TreeView['nodes'][number]['state'];
+  status?: string;
+  text: string;
+};
+
+/**
  * One thing a chat shows, from the two channels it reads: the main agent's own (its loop events, or
  * its items on a channel in the item form, and where each run starts) and the conversation's tree (the notices of the conversation and the
  * sub-agents). An agent's `updated`, `opened` and `closed` entries are not items: the tree tells
@@ -81,4 +95,6 @@ export type ChatItem =
       'extension' | 'kind' | 'version' | 'data' | 'text'
     >)
   /** A sub-agent of the main agent started, said something new it is doing, or ended. */
-  | { type: 'agent'; change: 'started' | 'status' | 'ended'; agent: SubAgentCard };
+  | { type: 'agent'; change: 'started' | 'status' | 'ended'; agent: SubAgentCard }
+  /** A node of a kind an extension adds started, changed what it shows, or ended. */
+  | { type: 'extension_node'; node: ExtensionNodeCard };

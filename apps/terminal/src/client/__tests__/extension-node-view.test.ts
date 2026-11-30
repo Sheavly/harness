@@ -55,15 +55,57 @@ describe('a node of a kind the terminal does not know', () => {
     });
   });
 
-  it('adds no line to the transcript as it opens, changes and closes, and never reaches its text', () => {
-    let before = applyTreeEntry({ tree: emptyTree(), entry: entryOf('node_opened') });
+  it('is a row of the transcript as it opens and as it closes, from the common fields and its text', () => {
+    const opened = entryOf('node_opened');
+    const closed = entryOf('node_closed', 'completed');
+    const empty = emptyTree();
+    const open = applyTreeEntry({ tree: empty, entry: opened });
+    const ended = applyTreeEntry({ tree: open, entry: closed });
+    const card = { id: 'ext-1', kind: 'someone.sync', title: 'Syncing', text: unknownKind().text };
 
-    for (const type of ['node_opened', 'node_updated', 'node_closed'] as const) {
-      const entry = entryOf(type, type === 'node_closed' ? 'completed' : undefined);
-      const after = applyTreeEntry({ tree: before, entry });
+    expect(itemsOfTreeEntry({ entry: opened, before: empty, after: open })).toEqual([
+      { type: 'extension_node', node: { ...card, state: 'running' } },
+    ]);
+    expect(itemsOfTreeEntry({ entry: closed, before: open, after: ended })).toEqual([
+      { type: 'extension_node', node: { ...card, state: 'completed' } },
+    ]);
+  });
 
-      expect(itemsOfTreeEntry({ entry, before, after })).toEqual([]);
-      before = after;
-    }
+  it('adds no row for an update that changes neither its title, its status nor its text', () => {
+    const open = applyTreeEntry({ tree: emptyTree(), entry: entryOf('node_opened') });
+    const entry = entryOf('node_updated');
+    const after = applyTreeEntry({ tree: open, entry });
+
+    expect(itemsOfTreeEntry({ entry, before: open, after })).toEqual([]);
+  });
+
+  it('adds a row for an update that says something new, and never carries its data', () => {
+    const open = applyTreeEntry({ tree: emptyTree(), entry: entryOf('node_opened') });
+    const entry = treeChannelEntrySchema.parse({
+      channel: 'tree',
+      cursor: 's3',
+      at: 2,
+      type: 'node_updated',
+      node: { ...unknownKind(), status: 'half way' },
+    });
+    const after = applyTreeEntry({ tree: open, entry });
+    const items = itemsOfTreeEntry({ entry, before: open, after });
+
+    expect(items).toMatchObject([{ type: 'extension_node', node: { status: 'half way' } }]);
+    expect(JSON.stringify(items)).not.toContain('the terminal does not read');
+  });
+
+  it('gives no row to the main agent, which is the conversation', () => {
+    const entry = treeChannelEntrySchema.parse({
+      channel: 'tree',
+      cursor: 's2',
+      at: 1,
+      type: 'node_opened',
+      node: { id: 'main', kind: 'agent', title: 'Main', state: 'running', startedAt: 1 },
+    });
+    const before = emptyTree();
+    const after = applyTreeEntry({ tree: before, entry });
+
+    expect(itemsOfTreeEntry({ entry, before, after })).toEqual([]);
   });
 });
