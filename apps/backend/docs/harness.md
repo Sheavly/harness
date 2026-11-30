@@ -214,9 +214,14 @@ repository that has only a `settings.json` and no hooks (it did not before). The
 extension later grants the same trust again for `.sheavly/hooks.json`; granting twice in one start
 is harmless, because each grant records the folder as it is then.
 
-The backend's environment settings (`MAX_TURNS`, `SUMMARY`, `WEB_*`, `MODEL_*`...) are a separate
-mechanism and are not read from these files. Files are read once when a conversation starts; a
-change applies to the next one.
+The backend's own settings (`MAX_TURNS`, `SUMMARY`, `WEB_*`, `MODEL_*`...) are a separate mechanism
+(`readServedSettings`): they are read once, at the server's start, from the global file's
+`backend.*` names overlaid by the environment ([serve.md](serve.md#settings-in-the-global-settings-file)).
+No extension declares those names, so the layering never sees them: `readUserSettingLayers` takes
+them out of the global and the profile file (only the global file sets them; a profile's are
+dropped), and in a workspace's file they are reported as `not-declared` and never apply. The
+extensions' settings in these files are read when a conversation starts, and a change applies to
+the next one.
 
 **Summaries.** Unless `SUMMARY=false`, the main run and every sub-agent summarize their history
 when the context nears the window (`backendSummary`, `harness/summary.helper.ts`). The model the
@@ -321,8 +326,11 @@ The models a conversation runs on are the user's, kept in their folder (`~/.shea
 
 ## Settings
 
-What stays in the environment is how this process runs, not who the user is. `serve.ts` passes
-`process.env` in:
+What stays only in the environment is how this process runs, not who the user is: where it
+listens and its token, `SHEAVLY_HOME`, the workspace folder and the debugging switches. The run and
+model-request settings below can also be set in the global settings file (`backend.model-retries`
+for `MODEL_RETRIES`, and so on; the environment overrides it), as
+[serve.md](serve.md#settings-in-the-global-settings-file) lists. `serve.ts` passes `process.env` in:
 
 - `SHEAVLY_HOME`: the user's folder (default `.sheavly` in their home).
 - `parseRequestEnv`: how each model call is sent, `MODEL_RESPONSE_TIMEOUT_MS`, `MODEL_RETRIES`,

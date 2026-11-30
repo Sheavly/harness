@@ -1,5 +1,6 @@
 import { guardStartup } from '../discovery/startup-signals.helper.js';
-import { parseCliSettings, parseRunEnv, parseServerEnv } from '../harness/settings.validator.js';
+import { readServedSettings } from '../harness/served-settings.helper.js';
+import { parseServerEnv } from '../harness/settings.validator.js';
 import { printStarted } from './print-started.helper.js';
 import type { RunServerParams } from './run-server.types.js';
 import { startServer } from './start-server.helper.js';
@@ -25,7 +26,7 @@ export async function runServer(params: RunServerParams = {}): Promise<void> {
   // (npm's INIT_CWD), so the default workspace is the user's.
   if (env.INIT_CWD) process.chdir(env.INIT_CWD);
 
-  const settings = { ...parseCliSettings({ env, args }), ...parseRunEnv(env) };
+  const settings = await readServedSettings({ env, args });
   const server = parseServerEnv(env);
   const log = (text: string) => void process.stderr.write(text);
 

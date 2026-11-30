@@ -17,7 +17,11 @@ npm run serve -w @sheavly/backend                  # from source; prints the URL
 It calls the real model API, so it costs money. The models and keys it uses are the user's, in
 `~/.sheavly` (see [models and keys](docs/harness.md#models-and-keys)), not in the environment or a
 `.env`. A UI that starts its own backend (the terminal does) passes its settings in the environment and reads the
-`→ listening on <url>` line it prints once ready.
+`→ listening on <url>` line it prints once ready. A server that runs on its own reads the same
+run and model-request settings from the global settings file, `<SHEAVLY_HOME>/settings.json`
+(`backend.max-turns`, `backend.web-search`...), with the environment overriding it; the server's own
+settings (address, token) stay in the environment
+([which is which](docs/serve.md#settings-in-the-global-settings-file)).
 What a conversation has used (reported tokens and recorded cost estimates, per node and in total,
 and how full each agent's context is) comes from `GET /conversations/{id}/usage` and the `usage`
 channel; the conversation's details carry none. Missing usage leaves the context count unknown. Optional model

@@ -27,7 +27,6 @@ import { workspacePermissions } from './permissions.helper.js';
 import type { PlacedConversationStore } from '../profiles/placed-conversation-store.service.js';
 import type { Profiles } from '../profiles/profiles.service.js';
 import type { WorkspaceModels } from '../profiles/profiles.types.js';
-import { parseRequestEnv } from './settings.validator.js';
 import { selectedProvider } from './selected-provider.helper.js';
 
 /**
@@ -88,7 +87,7 @@ export async function servedConversation(params: {
   });
   const workspace = await profiles.modelsFor({
     placement,
-    request: parseRequestEnv(env),
+    request: settings.request,
     contextWindow: settings.contextWindow,
   });
 

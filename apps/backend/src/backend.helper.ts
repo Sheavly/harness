@@ -7,7 +7,6 @@ import { createBackendLogs } from './logging/backend-logs.helper.js';
 import type { BackendLogs } from './logging/logging.types.js';
 import type { ServedSettings } from './harness/harness.types.js';
 import { SearchChains } from './harness/search-chains.service.js';
-import { parseRequestEnv } from './harness/settings.validator.js';
 import { permissionStoreFor, trustStoreFor } from './profiles/home.helper.js';
 import { PermissionSetup } from './profiles/permission-setup.service.js';
 import { PlacedConversationStore } from './profiles/placed-conversation-store.service.js';
@@ -71,7 +70,7 @@ export function createBackend(params: {
 
   return {
     logs,
-    setup: profiles.setup({ request: parseRequestEnv(env), remoteSetupAllowed }),
+    setup: profiles.setup({ request: settings.request, remoteSetupAllowed }),
     // The same trust store the conversations read, so a grant shows in the next one.
     workspaces: profiles.workspaces({ trust: trustStore, remoteSetupAllowed }),
     // The same store the conversations read on every command, so a change applies to them at once.

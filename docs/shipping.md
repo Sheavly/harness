@@ -116,7 +116,7 @@ wait with it.
 | Node 24 and up; Linux is the first and only tested system                                     | decided here      | [#393](https://github.com/Sheavly/harness/issues/393)                                                        |
 | `sheavly update` finds a release in the npm registry, and is off until the user enables it    | decided here      | [#474](https://github.com/Sheavly/harness/issues/474)                                                        |
 | Stored data is versioned and migrated on upgrade                                              | decided           | [#391](https://github.com/Sheavly/harness/issues/391)                                                        |
-| The backend's own settings come from the settings files                                       | decided           | [#389](https://github.com/Sheavly/harness/issues/389)                                                        |
+| The backend's own settings come from the global settings file, the environment overriding     | built today, kept | [the backend's settings file](../apps/backend/docs/serve.md#settings-in-the-global-settings-file)            |
 
 ### Names
 
@@ -633,8 +633,8 @@ does not verify provenance when it installs, so whether the update does (`npm au
 is decided in the build.
 
 **Off until enabled.** It is a network call, so it is off unless the user turns it on, with a
-setting read only from a user-level file, never from a workspace's files or the environment of a
-project. Until then `sheavly update` makes no request: it says that updating is not enabled and
+setting read only from a user-level file (the global settings file, where the backend's own settings
+are too), never from a workspace's files or the environment of a project. Until then `sheavly update` makes no request: it says that updating is not enabled and
 how to enable it, and ends. No other command asks the registry: `chat`, `doctor` and the server
 never do. Which file it is, is decided in the build.
 

@@ -4,7 +4,7 @@ import { createApiApp } from '../api/api.helper.js';
 import type { AllowedRequests } from '../api/api.types.js';
 import { allowedRequests } from '../api/request-origin.utils.js';
 import { createBackend } from '../backend.helper.js';
-import { parseCliSettings, parseRunEnv } from '../harness/settings.validator.js';
+import { parseCliSettings, parseRequestEnv, parseRunEnv } from '../harness/settings.validator.js';
 import { TEST_INSTANCE_ID } from './identity.fake.js';
 import { TEST_SERVER_VERSION, TEST_TOKEN } from './testing.constants.js';
 
@@ -31,7 +31,11 @@ export function testBackend(params: {
   const logged: string[] = [];
   const { conversations, setup, workspaces, permissions, logs } = createBackend({
     env,
-    settings: { ...parseCliSettings({ env, args: [] }), ...parseRunEnv(env) },
+    settings: {
+      ...parseCliSettings({ env, args: [] }),
+      ...parseRunEnv(env),
+      request: parseRequestEnv(env),
+    },
     log: (text) => logged.push(text),
     remoteSetupAllowed,
     ...(fetch && { adapters: createDefaultRegistry({ fetch }) }),

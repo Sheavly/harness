@@ -62,12 +62,12 @@ a while, and then ends or does something else. `sheavly setup` is the one that d
 | `SERVER_ALLOWED_HOSTS`      | none                                     | Comma-separated host names a remote server is reached by (`myhost.example`; no scheme, port or path), besides `localhost`, `127.0.0.1`, `[::1]` and the name `SERVER_HOST` is bound to. A request for any other `Host` is refused with `403 forbidden`; the port is never compared. A server bound to `0.0.0.0` needs its names here, and `0.0.0.0` is never a name (the URL it prints is not one to connect to)                            |
 | `SERVER_ALLOWED_ORIGINS`    | none                                     | Comma-separated web origins the server stops refusing (`https://app.example`, `http://localhost:5173`; scheme, host and a port that is not the scheme's own, no path, no `*`). A request that carries any other `Origin` is refused with `403 forbidden`. It only lifts the refusal: the server sends no CORS headers, so a listed page still cannot read an answer or send the token. The terminal and other non-browser clients send none |
 | `WORKSPACE_ROOT`            | the folder                               | The folder a conversation works in when its start names none: file tools, AGENTS.md, skills and `.sheavly/` hooks                                                                                                                                                                                                                                                                                                                           |
-| `MAX_TURNS`                 | no limit                                 | Model calls a prompt may make, per session                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `WEB_FETCH`                 | `true`                                   | `false`: omit public web reading from main and sub-agents; only `true` and `false` are accepted                                                                                                                                                                                                                                                                                                                                             |
-| `WEB_SEARCH`                | `true`                                   | `false`: omit web search from main and sub-agents; otherwise uses free keyless search with no signup or API key, trying several backends in turn                                                                                                                                                                                                                                                                                            |
-| `WEB_SEARCH_BACKENDS`       | `tavily,tinyfish,exa,parallel,wikipedia` | Comma-separated order the keyless search backends are tried in (`firecrawl` is also available)                                                                                                                                                                                                                                                                                                                                              |
-| `SUMMARY`                   | `true`                                   | `false`: never summarize a long history, in the main run or a sub-agent; only `true` and `false` are accepted                                                                                                                                                                                                                                                                                                                               |
-| `CONTEXT_WINDOW`            | each model's                             | A whole number of tokens: the window every model is told it has, instead of its file's. For a check that must reach the summary trigger without a long run                                                                                                                                                                                                                                                                                  |
+| `MAX_TURNS`                 | no limit                                 | Model calls a prompt may make, per session. In the settings file: `backend.max-turns`                                                                                                                                                                                                                                                                                                                                                       |
+| `WEB_FETCH`                 | `true`                                   | `false`: omit public web reading from main and sub-agents; only `true` and `false` are accepted. In the settings file: `backend.web-fetch`                                                                                                                                                                                                                                                                                                  |
+| `WEB_SEARCH`                | `true`                                   | `false`: omit web search from main and sub-agents; otherwise uses free keyless search with no signup or API key, trying several backends in turn. In the settings file: `backend.web-search`                                                                                                                                                                                                                                                |
+| `WEB_SEARCH_BACKENDS`       | `tavily,tinyfish,exa,parallel,wikipedia` | Comma-separated order the keyless search backends are tried in (`firecrawl` is also available). In the settings file: `backend.web-search-backends`, as the same comma-separated string                                                                                                                                                                                                                                                     |
+| `SUMMARY`                   | `true`                                   | `false`: never summarize a long history, in the main run or a sub-agent; only `true` and `false` are accepted. In the settings file: `backend.summary`                                                                                                                                                                                                                                                                                      |
+| `CONTEXT_WINDOW`            | each model's                             | A whole number of tokens: the window every model is told it has, instead of its file's. For a check that must reach the summary trigger without a long run. In the settings file: `backend.context-window`                                                                                                                                                                                                                                  |
 | `MODEL_CALLS_FILE`          | none                                     | Appends each model call's full request there, one JSON line each                                                                                                                                                                                                                                                                                                                                                                            |
 | `SHOW_MODEL_CALLS`          | off                                      | `true`: prints each model call (task, tools, system prompt) as sent                                                                                                                                                                                                                                                                                                                                                                         |
 | `SHEAVLY_HOME`              | `~/.sheavly`                             | The user's folder: profiles, models, keys, conversations and trusted workspaces                                                                                                                                                                                                                                                                                                                                                             |
@@ -93,6 +93,60 @@ is how a client finds it. Once it listens it prints
 `SERVER_EXIT_WITH_PARENT`) its stdin closing stops it, and with it every conversation's prompts,
 background tasks and processes. Skills that didn't load, and each model call with
 `SHOW_MODEL_CALLS`, go to stderr.
+
+## Settings in the global settings file
+
+A server that runs on its own (a service, a login item) has no terminal to pass it environment
+variables, so the settings that shape a run and a model call can also come from the global settings
+file, `<SHEAVLY_HOME>/settings.json`, the file that holds an extension's settings, under the names
+of the `backend.` namespace:
+`{ "settings": { "backend.max-turns": 40, "backend.web-search": false } }`. A list is a
+comma-separated string, as in the environment (the file holds strings, numbers and booleans only).
+The `backend.` prefix belongs to these settings: the backend takes every `backend.` key out of the
+global and the profile file before an extension's settings are layered, so an extension must not
+name a setting of its own that way.
+
+| File key                            | Environment variable        |
+| ----------------------------------- | --------------------------- |
+| `backend.max-turns`                 | `MAX_TURNS`                 |
+| `backend.summary`                   | `SUMMARY`                   |
+| `backend.web-fetch`                 | `WEB_FETCH`                 |
+| `backend.web-search`                | `WEB_SEARCH`                |
+| `backend.web-search-backends`       | `WEB_SEARCH_BACKENDS`       |
+| `backend.context-window`            | `CONTEXT_WINDOW`            |
+| `backend.model-response-timeout-ms` | `MODEL_RESPONSE_TIMEOUT_MS` |
+| `backend.model-retries`             | `MODEL_RETRIES`             |
+| `backend.model-retry-delay-ms`      | `MODEL_RETRY_DELAY_MS`      |
+| `backend.model-offline-timeout-ms`  | `MODEL_OFFLINE_TIMEOUT_MS`  |
+| `backend.model-probe-urls`          | `MODEL_PROBE_URLS`          |
+
+The order is the file, then the environment: a variable that is set and not empty wins over the
+file (an empty one means unset, so the file's value stands), and the default applies when neither
+sets it. Both are read once, at start, and checked by the same rules: the file's value is turned
+into the text the variable would hold, so a number is `300` and a boolean `true`. A value in the
+file that is not valid, a `backend.` name that is not in the table (a typo is never ignored), a
+list that is not a string, a file that is not valid JSON or cannot be read: the start fails, and the
+message names the file and the key (`backend.max-turns`), never the value. An invalid environment
+variable keeps its own message, naming the variable. A missing file sets nothing.
+
+These stay environment-only, each for a reason:
+
+- `SERVER_HOST`, `SERVER_PORT`, `SERVER_ALLOWED_HOSTS`, `SERVER_ALLOWED_ORIGINS`,
+  `SERVER_DISCOVERY`, `SERVER_ALLOW_REMOTE_SETUP` and `SERVER_EXIT_WITH_PARENT` belong to one
+  process, not to the user: two servers on one machine, or an embedded one, differ in them.
+- `SERVER_TOKEN` is a secret that must not live in a plain configuration file.
+- `SHEAVLY_HOME` locates the file, so the file cannot hold it.
+- `WORKSPACE_ROOT` is the folder one process was started in.
+- `SHEAVLY_TRUST_FILE` says where trusted workspaces are remembered, which must be outside every
+  repository so that a repository cannot trust itself; the workbook points it at a throwaway
+  file for each run, so a run never touches the user's trust.
+- `SHOW_MODEL_CALLS` and `MODEL_CALLS_FILE` are debugging switches, not configuration.
+
+Only the global file sets these: the file of a profile and a workspace's `.sheavly/settings.json`
+never do. A `backend.` name in a profile's file is dropped without a word and does not apply; in a
+workspace's file it is reported as not declared, without its value, and does not apply. A
+repository would otherwise control cost, turn limits, network access and the addresses a probe
+asks. The global file is the only file layer for these settings.
 
 ## One server per home
 
