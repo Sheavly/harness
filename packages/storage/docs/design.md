@@ -215,9 +215,36 @@ made. The originals folder is beside `channels/`, so no limit counts it and `cha
 list it, and `delete` removes it with the conversation folder. The originals are lost only if that
 folder or the marker is deleted by hand. The migration puts no stored content in a log, an
 announcement or an error message: its errors carry channel names (node ids) and paths. An open
-waits for the migration; there is no timeout. A failure is not recorded, so a channel that cannot
-be read or migrated is read again on every open. The only folder this removes itself
-is the empty originals folder of an attempt that failed before moving anything, with `rmdir`.
+waits for the migration; there is no timeout. What a migration could not do is remembered (below),
+so a channel that cannot be read or migrated is read again only when it changed. The only folder
+this removes itself is the empty originals folder of an attempt that failed before moving anything,
+with `rmdir`.
+
+**What could not be migrated.** `statChannels()`, `unreadable()` and `noteUnreadable(record)` keep
+a hint beside the replacement, in `channels.unreadable.json` of the conversation's folder: the
+agent channels that could not be read, each with its `size` and `mtimeMs`, the writer's `revision`
+(a non-negative integer the store keeps as given and gives back: a reader whose own revision
+differs does not trust the record), and, when the whole
+migration failed in a way no retry cures (an invalid log, a bug; a quota or an I/O failure is not
+handed to it, since the next open should try again), a `failure` (a store's reason or an error's
+name, never a message, and the stats of every node channel). A record that matches a channel's size
+and modification time makes the migration skip reading it, so an outside repair that keeps both
+leaves the channel unmigrated until it changes: it can only make the migration read less.
+`statChannels()` is one `lstat` per `channels/<channel>.jsonl` regular file, at most 32 at a time
+(`STAT_CONCURRENCY`), and reads no log. The file is not the marker: it never makes a replacement unfinished, and it is
+only a hint, so it fails open. A missing file, one that is not a regular file (a link is neither
+followed nor removed), one over `MAX_MARKER_BYTES`, or one that is damaged, not JSON, of another
+`version`, without a `revision` (a file written before it existed is invalid, so it is as good as
+none and nothing migrates it) or not a list of at most `MAX_MARKER_CHANNELS` distinct node ids with a size and a time
+each is as good as no record, and `unreadable()` gives `undefined`, so the caller reads the
+channels. It is written whole to `channels.unreadable.json.replace` (made with `wx`, synced),
+renamed into place and the folder synced, so a crash leaves the old record or the new one and
+never part of one. A record with no channel and no failure removes the file, and so does one that
+lists more than `MAX_MARKER_CHANNELS` channels (in either list): none is kept, and it does not
+throw. A write that fails
+does not throw: nothing depends on the record, the store has no problem channel for a
+conversation, and a message about it would name a file, so the next open reads the channels as it
+would have. `delete` removes it with the conversation folder.
 
 A failure before the first original is moved removes what the attempt made (temporary files, marker,
 the originals folder it created) and leaves the conversation exactly as it was. A failure after
@@ -260,7 +287,8 @@ all the channels it changes. Its tests run the same migration over this store (f
 failure after the marker that is redone) and over the in-memory fake, and compare what they leave.
 
 `FileConversationStore` and the in-memory fake in `@sheavly/testing` run one shared contract test
-(`describeChannelLog`, `describeChannelLimits`, `describeChannelMigrations`), so a store that
+(`describeChannelLog`, `describeChannelLimits`, `describeChannelMigrations`, which also holds a store
+to the record of what could not be migrated), so a store that
 follows it follows the contract another engine (a SQLite database, #246) is held to. The cut-short
 states of a file are the file store's own tests, which stop a process at each step with a hook the
 migration class takes in its constructor (`MigrationStepHook`; a store passes none).
@@ -342,6 +370,7 @@ replaced is decided once.
         channels/<channel>.idx                # where its lines start, for a restart (a cache)
         channels.before-items/<channel>.jsonl # a replaced channel's original, kept (not counted)
         channels.migrating.json               # only while a replacement runs or was cut short
+        channels.unreadable.json              # what a migration could not do, with each log's stat (a hint)
         agents/<session-id>.history.jsonl     # a sub-agent's history log
 ```
 

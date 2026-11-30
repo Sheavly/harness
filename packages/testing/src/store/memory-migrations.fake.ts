@@ -3,6 +3,8 @@ import type {
   ChannelEntry,
   ChannelMigrations,
   ChannelReplacement,
+  ChannelStat,
+  UnreadableRecord,
 } from '@sheavly/core/store/store.types';
 import {
   assertChannelName,
@@ -21,6 +23,12 @@ type MemoryMigrationState = {
   full: Set<string>;
   /** The kept original logs, by the same key. */
   originals: Map<string, ChannelEntry[]>;
+  /** When each channel was last written, by the same key: a counter, so every write differs. */
+  mtimes: Map<string, number>;
+  /** Moves the counter on and gives its value. */
+  touch: () => number;
+  /** What `noteUnreadable` kept, by conversation. */
+  records: Map<ConversationId, UnreadableRecord>;
   channelBytes: number;
   assertWritable: () => void;
 };
@@ -90,8 +98,35 @@ export class MemoryChannelMigrations implements ChannelMigrations {
       this.#state.originals.set(key, this.#state.logs.get(key) ?? []);
       this.#state.logs.set(key, entries);
       this.#state.bytes.set(key, sizeOfLog(entries));
+      this.#state.mtimes.set(key, this.#state.touch());
       this.#state.full.delete(key);
     }
+  }
+
+  async statChannels(): Promise<ChannelStat[]> {
+    const prefix = `${this.#state.id}/`;
+
+    return [...this.#state.logs]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, entries]) => ({
+        channel: key.slice(prefix.length),
+        size: sizeOfLog(entries),
+        mtimeMs: this.#state.mtimes.get(key) ?? 0,
+      }));
+  }
+
+  async unreadable(): Promise<UnreadableRecord | undefined> {
+    return structuredClone(this.#state.records.get(this.#state.id));
+  }
+
+  async noteUnreadable(record: UnreadableRecord): Promise<void> {
+    if (record.channels.length === 0 && record.failure === undefined) {
+      this.#state.records.delete(this.#state.id);
+
+      return;
+    }
+
+    this.#state.records.set(this.#state.id, structuredClone(record));
   }
 
   #assertReplaceable(channel: string): void {

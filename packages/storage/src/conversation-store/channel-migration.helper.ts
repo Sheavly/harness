@@ -3,7 +3,7 @@ import { lstat, stat } from 'node:fs/promises';
 import { channelNameSchema } from '@sheavly/protocol/channel/channel.validator';
 import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
 import { StorageFileError } from '../errors/storage.errors.js';
-import { readJsonFile, removeTextFile } from '../json-file/json-file.helper.js';
+import { readJsonFile, removeTextFile, replaceFile } from '../json-file/json-file.helper.js';
 import { readFolderEntries } from '../listing/listing.helper.js';
 import { namedPath } from '../safe-path/safe-path.helper.js';
 import type { ChannelPaths } from './channel-migration.types.js';
@@ -68,6 +68,15 @@ export async function modeOf(file: string): Promise<number> {
   }
 }
 
+/** Renames `from` to `to`, which is a `StorageFileError` naming `to` when the disk refuses. */
+export async function moveFile(params: { from: string; to: string }): Promise<void> {
+  try {
+    await replaceFile(params);
+  } catch (caughtError) {
+    throw new StorageFileError({ file: params.to, cause: caughtError });
+  }
+}
+
 /** Why a marker with these `Stats` is not read, or undefined when it is a regular file of a size to read. */
 function markerRefusal(found: Stats): string | undefined {
   if (!found.isFile()) return 'it is not a regular file, so it is not read and is left as it is';
@@ -78,11 +87,11 @@ function markerRefusal(found: Stats): string | undefined {
 }
 
 /**
- * Throws a `StorageFileError` when the marker `file` is there and is not a regular file (a link, a
- * pipe, a device) or is over `MAX_MARKER_BYTES`. The file is only looked at: never read, followed
- * or removed, and the message holds none of it.
+ * Throws a `StorageFileError` when the small file `file` (the marker, the unreadable record) is
+ * there and is not a regular file (a link, a pipe, a device) or is over `MAX_MARKER_BYTES`. The
+ * file is only looked at: never read, followed or removed, and the message holds none of it.
  */
-async function assertReadableMarker(file: string): Promise<void> {
+export async function assertReadableFile(file: string): Promise<void> {
   let found: Stats;
 
   try {
@@ -112,7 +121,7 @@ export async function readMigrationMarker(params: {
 }): Promise<readonly string[] | undefined> {
   const { file, originals } = params;
 
-  await assertReadableMarker(file);
+  await assertReadableFile(file);
 
   try {
     const marker = await readJsonFile({

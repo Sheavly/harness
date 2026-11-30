@@ -6,6 +6,7 @@ import type {
   ConversationStore,
 } from '@sheavly/core/store/store.types';
 import { MAX_CHANNEL_ENTRY_CHARS } from '@sheavly/protocol/channel/channel.constants';
+import { describeUnreadableRecord } from './channel-unreadable-contract.fake.js';
 import {
   OPENED,
   UPDATED,
@@ -96,6 +97,8 @@ export function describeChannelMigrations(params: {
 
     return store;
   };
+
+  describeUnreadableRecord({ name, make: () => make({}) });
 
   describe(`${name} as ChannelMigrations`, () => {
     it('replaces a log, leaves the other channels alone, and appends go on from the new one', async () => {
