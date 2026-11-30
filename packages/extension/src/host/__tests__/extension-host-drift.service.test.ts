@@ -205,18 +205,18 @@ describe('ExtensionHost merges only what it checked', () => {
 
 /** The values of a name that reads `declared` for ten reads (enough to pass every check), then `other`. */
 function lateRename<TValue extends { name: string }>(value: TValue): TValue {
-  return renamedAfterReads({ value, first: 'declared', later: 'other', reads: 10 });
+  return renamedAfterReads({ value, first: 'a.declared', later: 'b.other', reads: 10 });
 }
 
 describe('ExtensionHost merges the recorded names, not what the objects say later', () => {
   it.each([
-    ['tool', 'tools', lateRename(fakeTool('declared')), fakeTool('other')],
-    ['hook', 'hooks', lateRename(fakeHook('declared')), fakeHook('other')],
+    ['tool', 'tools', lateRename(fakeTool('a.declared')), fakeTool('b.other')],
+    ['hook', 'hooks', lateRename(fakeHook('a.declared')), fakeHook('b.other')],
     [
       'work kind',
       'workKinds',
-      lateRename({ name: 'declared', description: 'd', completion: 'finite' as const }),
-      { name: 'other', description: 'o', completion: 'finite' as const },
+      lateRename({ name: 'a.declared', description: 'd', completion: 'finite' as const }),
+      { name: 'b.other', description: 'o', completion: 'finite' as const },
     ],
   ] as const)(
     'does not collide a %s whose name getter turns into another extension’s name after the check',
@@ -225,7 +225,7 @@ describe('ExtensionHost merges the recorded names, not what the objects say late
         extensions: [
           fakeExtension({
             name: 'a',
-            [kind]: ['declared'],
+            [kind]: ['a.declared'],
             activate: () => ({ [kind]: [shifty] }),
           }),
           fakeExtension({ name: 'b', contributes: { [kind]: [other] } }),

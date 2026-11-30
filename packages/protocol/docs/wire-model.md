@@ -682,9 +682,9 @@ document, so the server counts it against what the conversation's subscriptions 
 letters, combining marks and a title like another's are accepted, and only text that draws as
 nothing is blank.
 
-An extension's name is not reserved by the manifest: a node kind and a tree event cannot use
-`agent`, `command`, `service` or `tree` as their extension, but a manifest can still be named so,
-and its kinds and events are then refused (#433 adds the check at the manifest).
+An extension's name is reserved by the manifest too: a node kind and a tree event cannot use
+`agent`, `command`, `service`, `tree` or `usage` as their extension, and a manifest named so is
+refused, as is a work kind outside its extension's namespace.
 
 ## Who may read what
 

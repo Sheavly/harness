@@ -61,7 +61,9 @@ errors and the JSON Schema are in `packages/extension/docs/manifest.md`; the sha
   default and description, and throws when the manifest does not declare that name and type.
 - **A name not known in advance** (a workspace's own hook files) is a wildcard entry in `tools`,
   `hooks` or `workKinds`: a trailing `*` once, as the last character (`"project-hooks.*"`); a bare
-  `"*"` is for `hooks` only. Prefer a prefix.
+  `"*"` is for `hooks` only. Prefer a prefix. A `workKinds` entry, and a wildcard's prefix, must
+  be inside `<extension>.`, and the manifest `name` cannot be one the harness owns (`agent`,
+  `command`, `service`, `tree`, `usage`).
 - `emits` is enforced (see "Emitting events and notices" below). `serves` is reserved:
   validated, not enforced, because actions don't exist yet.
 
