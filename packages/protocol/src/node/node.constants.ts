@@ -85,6 +85,19 @@ export const MAX_NODE_ERROR_CHARS = 2_000;
 export const MAX_TREE_NODES = 1_000;
 
 /**
+ * The most entries an extension may write on one node's channel, `opened` and `closed` (the host's)
+ * not counted. The host refuses one past it, so a node cannot grow the conversation's log without
+ * bound.
+ */
+export const MAX_NODE_ENTRIES = 1_000;
+
+/**
+ * The most bytes the entries an extension writes on one node's channel may hold together, each
+ * counted as its serialized JSON in UTF-8 (`opened` and `closed` not counted).
+ */
+export const MAX_NODE_ENTRY_BYTES = 1_048_576;
+
+/**
  * Names an extension may not take: the built-in node kinds and the conversation's own channels, so
  * an extension's kind or event can never read as one of ours. A test holds it to
  * `CONVERSATION_CHANNEL_NAMES`.

@@ -64,9 +64,18 @@ task's agent without the tool call id, which a provider repeats. `nodeId` is opt
 only so that a stream stored before it existed still reads.
 
 - **Kinds.** `agent`, `command` and `service` are built in. An extension can contribute kinds named
-  `<extension>.<name>`. A front end that does not know a kind renders it from the common fields and
-  a plain-text `text` fallback. How a kind is declared, registered and rendered is
-  [its own specification](../../extension/docs/node-kinds.md) (built in #433).
+  `<extension>.<name>`. Such a node has, beside the common fields, the `version` of its `data`
+  shape, the `data` (JSON its extension's schema checked, at most 16 KiB) and a `text` fallback of
+  1 to 2,000 characters, which a front end that does not know the kind renders it from. It is on
+  the tree channel like an agent, and has a channel of its own: `opened`, each entry its
+  extension wrote (`{ channel, cursor, at, type, version, data, text }` with a `type` of the form
+  `<extension>.<name>`, numbered after `opened`, so it can never be `opened`, `closed` or another
+  built-in type) and `closed`. An extension writes at most 1,000 entries and 1 MiB on one
+  node's channel, and at most 20,000 entries and 32 MiB in a conversation over its life, released
+  nodes included; the host writes `opened` and `closed`. The tree carries the node's `data` whole:
+  a change whose node would not fit one tree entry is refused before it is made, so a client never
+  reads a node of an extension's kind with its `data` cut. How a kind is declared, registered, set
+  and rendered is [its own specification](../../extension/docs/node-kinds.md).
 - **States.** `running`, `idle` (agents only: between prompts, open for the next), and the terminal
   states `completed`, `failed`, `cancelled` and `lost`. The set is the same for every kind: an
   extension cannot add a state, because every front end has to understand state. It can add
@@ -592,7 +601,8 @@ file store as `channels/<channel>.jsonl` beside the stream, which is still writt
 a command's and a service's channel are stored as the conversation runs, with `opened`, `updated`
 for an agent and `closed`; the tree channel and the usage channel are stored beside them
 (`channels/tree.jsonl` and `channels/usage.jsonl`, numbered from `s0`, never closed while their
-conversation exists, so a reopen can go on from them), and the kinds an extension adds are not. A stored line
+conversation exists, so a reopen can go on from them), and so is the channel of a node of a kind an
+extension adds, with the entries the extension wrote. A stored line
 is one entry of at most 64 KiB, so a command longer than that is shortened in its `opened` entry.
 Retention is per channel: 4 GiB for a channel, 32 GiB and 5,000 channels for a conversation, and a
 channel that refuses an entry for a limit takes no more. A conversation used for weeks keeps its

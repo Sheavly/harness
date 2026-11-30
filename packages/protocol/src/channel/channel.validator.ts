@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { entryEventSchema } from '../event/event.validator.js';
+import {
+  extensionEnvelopeShape,
+  extensionQualifiedNameSchema,
+} from '../extension/extension.validator.js';
 import { callIdSchema, messageIdSchema } from '../message/message.validator.js';
 import {
   CONVERSATION_CHANNEL_NAMES,
@@ -8,6 +12,7 @@ import {
   TREE_CHANNEL_NAME,
   USAGE_CHANNEL_NAME,
 } from '../node/node.constants.js';
+import { isReservedExtensionName } from '../node/node.utils.js';
 import { nodeIdSchema, nodeInfoSchema } from '../node/node.validator.js';
 import { outputStatusSchema } from '../output/output.validator.js';
 import { runOutcomeSchema } from '../session/session.validator.js';
@@ -278,6 +283,36 @@ const runStartedSchema = entrySchema
     path: ['text'],
   });
 
+/**
+ * What an extension writes on its node's channel: an entry type of its own (`<extension>.<name>`,
+ * never `opened`, `closed` or another built-in type, which have no dot, and never under a name the
+ * harness keeps), the version of its `data` shape, the `data` (JSON its own schema checked, capped
+ * as an extension event's is) and the plain-text `text` fallback a front end shows for a type it
+ * does not know.
+ */
+export const extensionEntryBodySchema = z.object({
+  // Typed as a dotted name so that `entry.type === 'event'` still tells the built-in entries apart.
+  type: extensionQualifiedNameSchema.refine(
+    (type): type is `${string}.${string}` => !isReservedExtensionName(type),
+    { error: 'its extension is one of ours' },
+  ),
+  version: extensionEnvelopeShape.version,
+  data: extensionEnvelopeShape.data,
+  text: extensionEnvelopeShape.text,
+});
+
+/**
+ * An entry an extension wrote on the channel of a node of its kind, between `opened` and `closed`.
+ * The channel is numbered: a byte offset counts the output of a command or a service, and an
+ * extension has none.
+ */
+const nodeExtensionEntrySchema = entrySchema
+  .extend({ channel: nodeIdSchema, ...extensionEntryBodySchema.shape })
+  .refine(({ cursor }) => isAfterOpened(cursor), {
+    error: 'an extension entry is numbered after the opened entry',
+    path: ['cursor'],
+  });
+
 /** A conversation's own channel opens at position 0 of a numbered channel. */
 const startsFromZero = ({ cursor }: { cursor: string }) =>
   sequenceCursorSchema.safeParse(cursor).success && cursorNumber(cursor) === 0;
@@ -342,8 +377,8 @@ export const channelBoundarySchema = z.union([
 /**
  * Every entry of a node's channel a subscription serves: the two boundary entries, an agent's
  * `updated`, where each of its runs starts (`run_started`), its loop events (`event`, or
- * `event_omitted` for one too large to store), its completed items (`item`) and a
- * command's or a service's `output`. The output is not stored in the channel (the complete output
+ * `event_omitted` for one too large to store), its completed items (`item`), an extension's own
+ * entries (`<extension>.<name>`) and a command's or a service's `output`. The output is not stored in the channel (the complete output
  * is the output store's): a subscription makes its entries between the stored `opened` and
  * `closed`. The tree channel's other entries are the tree's (`treeChannelEntrySchema`).
  */
@@ -355,6 +390,7 @@ export const channelEntrySchema = z.union([
   nodeEventOmittedSchema,
   nodeItemSchema,
   nodeOutputSchema,
+  nodeExtensionEntrySchema,
 ]);
 
 /**
