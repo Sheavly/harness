@@ -3,7 +3,7 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskInfo, TaskKind } from '@sheavly/protocol/task/task.types';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
-import type { ExtensionNodeKind } from '../nodes/nodes.types.js';
+import type { ExtensionNodeKind, ExtensionNodeShape } from '../nodes/nodes.types.js';
 import { isExtensionNodeKind, isOpenState } from '../nodes/nodes.utils.js';
 import { NodeError } from '../errors/nodes.errors.js';
 import {
@@ -47,6 +47,7 @@ function openTaskNode(params: {
   description: string;
   kind: TaskKind;
   nodeKind: ExtensionNodeKind | undefined;
+  nodeShape: ExtensionNodeShape | undefined;
 }): { nodeId: NodeId; sharesNode: boolean } {
   const { owners, entries, sessionId, agentSessionId, callId, description, kind, nodeKind } =
     params;
@@ -71,6 +72,7 @@ function openTaskNode(params: {
 
   const node = nodes.open({
     kind: nodeKind ?? NODE_KIND_OF_WORK[kind],
+    shape: params.nodeShape,
     parent,
     title: description,
     spawnedBy: callId,
@@ -92,6 +94,7 @@ export function newTaskEntry(params: {
   agentSessionId: SessionId | undefined;
   /** Refused unless it is an extension's kind (`requireExtensionNodeKind`). */
   nodeKind: string | undefined;
+  nodeShape: ExtensionNodeShape | undefined;
 }): Entry {
   const { owners, entries, info, controller, sessionId, agentSessionId, nodeKind } = params;
   const { callId, description, kind } = info;
@@ -104,6 +107,7 @@ export function newTaskEntry(params: {
     description,
     kind,
     nodeKind: requireExtensionNodeKind(nodeKind),
+    nodeShape: params.nodeShape,
   });
 
   // The session is in `info` as told even when its node was not taken (a registry with no shared

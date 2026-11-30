@@ -62,6 +62,7 @@ export class TaskRegistry {
     agentSessionId,
     backgroundKind: kind = 'task',
     nodeKind,
+    nodeShape,
     capture,
     run,
   }: StartTask): TaskInfo {
@@ -84,6 +85,7 @@ export class TaskRegistry {
       sessionId,
       agentSessionId,
       nodeKind,
+      nodeShape,
     });
 
     // The id is spent only once the node is open: a refused start (a bad or a past-the-limit node)
@@ -189,7 +191,7 @@ export class TaskRegistry {
     }
 
     this.#ready = this.#ready.filter((delivery) => !delivery.ids.some((id) => seen.has(id)));
-    if (this.#enqueueSettledGroup(group)) this.#wakeWaiters();
+    if (this.#enqueueSettledGroup(group)) this.#settleWaiters.wake();
   }
 
   /** Ready notices, oldest first, consumed once. Scoped callers cannot consume another owner's. */
@@ -411,10 +413,6 @@ export class TaskRegistry {
     return true;
   }
 
-  #wakeWaiters(): void {
-    this.#settleWaiters.wake();
-  }
-
   #settle(params: { entry: Entry; status: TaskStatus; result: TaskResult }) {
     const { entry, status, result } = params;
     const { info } = entry;
@@ -434,7 +432,7 @@ export class TaskRegistry {
     }
 
     this.#notify({ entry, type: 'task_ended' });
-    this.#wakeWaiters();
+    this.#settleWaiters.wake();
   }
 
   #notify(params: { entry: Entry; type: TaskUpdate['type'] }) {

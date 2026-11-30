@@ -68,6 +68,23 @@ export const MAX_TASK_PREVIEW_OUTPUT_CHARS = 2_048;
  */
 export const MAX_TASK_PREVIEW_TEXT_CHARS = 1_024;
 
+/**
+ * The shape of a node of an extension's kind that was started with none: only a host scope that
+ * checked the kind knows the version and cursor it was contributed with.
+ */
+export const DEFAULT_EXTENSION_SHAPE = { version: 1, cursor: 'sequence' } as const;
+
+/**
+ * The most entries one extension may write in one conversation over its whole life, on all its
+ * nodes together, released ones included: the per-node quota alone resets when a node is released,
+ * so start-fill-end-repeat would otherwise grow the conversation and its store without bound. The
+ * entries it writes with `emit.entry` count, and so does every change it applies to a node.
+ */
+export const MAX_EXTENSION_ENTRIES_TOTAL = 20_000;
+
+/** The most bytes of those entries and changes one extension may write in one conversation: 32 MiB. */
+export const MAX_EXTENSION_ENTRY_BYTES_TOTAL = 32 * 1_024 * 1_024;
+
 /** The title of a node whose own title is blank once it is one line. */
 export const UNTITLED = 'untitled';
 

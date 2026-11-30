@@ -16,11 +16,14 @@ import { ChannelWrites } from './channel-writes.service.js';
 import { isReplacedByItem, itemEntry } from './item-entry.utils.js';
 import { closeLostChannels } from './lost-channels.helper.js';
 import {
+  beginState,
   byteCursor,
   closedEntry,
   eventEntry,
+  extensionEntry,
   isTreeOnlyEvent,
   openedAgentEntry,
+  openedExtensionEntry,
   openedWorkEntry,
   parentMissing,
   runStartedEntry,
@@ -32,6 +35,7 @@ import type {
   Begun,
   ChannelEvent,
   EventSource,
+  ExtensionEntryBody,
   ItemSource,
   LostChannels,
   NodeChannelStorage,
@@ -60,8 +64,8 @@ import { OpenItems } from './open-items.service.js';
  * Only a channel it saw open is written: a node restored from a stored conversation that ended
  * already has its channel in the store, from the process that lived it, and is not written again;
  * the one a reopened conversation goes on with (the main agent, idle) begins a channel of its own,
- * since a restored node has a new id. A node of a kind an extension adds is not stored: the
- * registry holds none of the data such a node's channel opens with.
+ * since a restored node has a new id. A node of a kind an extension adds has a channel of its own
+ * (`followExtensionNode`): `opened`, the entries the extension wrote, then `closed`.
  *
  * A write that fails leaves its channel as it was: it takes no more entries, so a log is never read
  * as whole with an entry missing, and a channel with no `closed` entry is closed as `lost` when the
@@ -187,6 +191,23 @@ export class NodeChannelWriter {
     if (entry.type === 'opened') this.startAgent(node);
     else if (entry.type === 'updated') this.#updateAgent(node);
     else this.#closeAgent(node);
+  }
+
+  /**
+   * An entry of a node of an extension's kind, from the registry's tree (`opened`, `closed`) or from
+   * the node's own channel (`entry`): its channel begins with the node as it is, takes the entries
+   * the extension wrote, and closes with the node's state. A node's own `updated` is the tree's
+   * only. A node with no extension body, and an entry on a channel that counts bytes, are ignored:
+   * only a numbered channel takes entries.
+   */
+  followExtensionNode(entry: NodeEntry): void {
+    const { node } = entry;
+
+    if (!node.body) return;
+
+    if (entry.type === 'opened') this.#openExtension(node);
+    else if (entry.type === 'entry') this.#writeExtensionEntry({ node, entry: entry.entry });
+    else if (entry.type === 'closed') this.#closeExtension(node);
   }
 
   /**
@@ -348,6 +369,45 @@ export class NodeChannelWriter {
     this.#begun.delete(node.id);
     this.#closing.set(node.id, state);
     this.#writes.write({ state, entry: closedEntry({ node, at: now(), cursor, task }) });
+  }
+
+  #openExtension(node: NodeRecord): void {
+    if (!node.body || !isOpenState(node.state) || this.#begun.has(node.id)) return;
+
+    const parent = this.#parentOf(node);
+
+    if (!parent) return;
+
+    const state = beginState(node.body.cursor);
+
+    this.#begun.set(node.id, state);
+    this.#writes.write({ state, parent, entry: openedExtensionEntry({ node, at: now() }) });
+  }
+
+  #writeExtensionEntry(params: { node: NodeRecord; entry: ExtensionEntryBody }): void {
+    const { node, entry } = params;
+    const state = this.#begun.get(node.id);
+
+    if (state?.kind !== 'sequence' || state.broken) return;
+
+    this.#writeNext({
+      channel: node.id,
+      state,
+      build: (cursor) => extensionEntry({ channel: node.id, cursor, at: now(), entry }),
+    });
+  }
+
+  #closeExtension(node: NodeRecord): void {
+    const state = this.#begun.get(node.id);
+
+    if (!state) return;
+
+    const cursor =
+      state.kind === 'sequence' ? sequenceCursor(state.next) : byteCursor(state.offset);
+
+    this.#begun.delete(node.id);
+    this.#closing.set(node.id, state);
+    this.#writes.write({ state, entry: closedEntry({ node, at: now(), cursor }) });
   }
 
   #updateAgent(node: NodeRecord): void {

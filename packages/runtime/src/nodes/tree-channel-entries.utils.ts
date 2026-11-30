@@ -24,7 +24,13 @@ import type {
 import { MAX_QUEUED_LINE_CHARS } from '@sheavly/protocol/server/server.constants';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
-import { agentNodeOf, head, sequenceCursor, workNodeOf } from './node-channel-entries.utils.js';
+import {
+  agentNodeOf,
+  extensionNodeOf,
+  head,
+  sequenceCursor,
+  workNodeOf,
+} from './node-channel-entries.utils.js';
 import {
   CUT_APPROVAL_OPTIONS,
   MAX_CUT_TOOL_CHARS,
@@ -55,11 +61,58 @@ export function agentNodeEntry(
 }
 
 /**
+ * `build` with the `data` of a node of an extension's kind as it is, or, when the entry would be
+ * more than `MAX_TREE_ENTRY_CHARS` of JSON, with `null` in its place. Only a node read back from a
+ * stored tree reaches this (`lostNodeEntry`): a node the registry holds never has `data` that big,
+ * as a change that would not fit is refused (`extensionNodeFitsTree`), and `null` is the one value
+ * the wire allows there. It is a defence for a conversation stored with a larger entry cap, and
+ * for the end time a lost node gains. The `data` is not recoverable elsewhere once cut.
+ */
+function fittedExtensionNode(build: (data: 'whole' | 'null') => ChannelEntry): ChannelEntry {
+  const whole = build('whole');
+
+  return JSON.stringify(whole).length <= MAX_TREE_ENTRY_CHARS ? whole : build('null');
+}
+
+/**
+ * A node of an extension's kind opened, changed or closed: the node as it is now, in the wire's
+ * form, with its `data` whole. The registry only holds a node whose entry fits (`extensionNodeFitsTree`).
+ */
+export function extensionNodeEntry(
+  params: TreeStamp & {
+    type: 'node_opened' | 'node_updated' | 'node_closed';
+    node: NodeRecord;
+  },
+): ChannelEntry {
+  const { type, node } = params;
+
+  return { ...stamped(params), type, node: extensionNodeOf(node) };
+}
+
+/**
+ * Whether the tree can carry `node`, a node of an extension's kind, whole: its entry is at most
+ * `MAX_TREE_ENTRY_CHARS` of JSON, measured as its largest form (closed, with the longest end
+ * state, an end time and a position of every digit), so a node that fits now fits when it ends. The
+ * size rule is the one that writes the entry.
+ */
+export function extensionNodeFitsTree(node: NodeRecord): boolean {
+  const widest = Number.MAX_SAFE_INTEGER;
+  const entry = extensionNodeEntry({
+    type: 'node_closed',
+    position: widest,
+    at: widest,
+    node: { ...node, state: 'cancelled', endedAt: widest },
+  });
+
+  return JSON.stringify(entry).length <= MAX_TREE_ENTRY_CHARS;
+}
+
+/**
  * A node the stopped process left open, closed as `lost`: the node as the tree last had it, with
  * the time it was found. Nobody saw it end, so it keeps whatever outcome it had and gets no more. A
  * command or a service keeps what it had of its command and its output, cut again if the entry
  * would not fit with the end time: the node came from an entry that did, and a reopen that could not
- * write this one would fail on every reopen.
+ * write this one would fail on every reopen. So does a node of an extension's kind with its `data`.
  */
 export function lostNodeEntry(
   params: TreeStamp & { node: TreeView['nodes'][number] },
@@ -70,6 +123,10 @@ export function lostNodeEntry(
     type: 'node_closed',
     node: { ...node, ...cut, state: 'lost', endedAt: params.at },
   });
+
+  if ('version' in node) {
+    return fittedExtensionNode((data) => lost(data === 'null' ? { data: null } : {}));
+  }
 
   if (!('command' in node)) return lost({});
 

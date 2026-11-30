@@ -5,7 +5,7 @@ import {
   MAX_CHANNEL_ENTRY_CHARS,
   TREE_ONLY_EVENT_TYPES,
 } from '@sheavly/protocol/channel/channel.constants';
-import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
+import type { CursorKind, RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import {
@@ -16,8 +16,8 @@ import {
 } from '@sheavly/protocol/node/node.constants';
 import { MAX_QUEUED_LINE_CHARS } from '@sheavly/protocol/server/server.constants';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
-import { MAX_BYTE_OFFSET } from './nodes.constants.js';
-import type { NodeRecord } from './nodes.types.js';
+import { DEFAULT_EXTENSION_SHAPE, MAX_BYTE_OFFSET } from './nodes.constants.js';
+import type { Begun, ExtensionEntryBody, NodeRecord } from './nodes.types.js';
 
 /** The cursor of position `position` in a channel that numbers its entries. */
 export const sequenceCursor = (position: number): string => `s${String(position)}`;
@@ -34,6 +34,54 @@ export function byteCursor(offset: number): string {
 
 /** An agent's node as its channel holds it: what the registry keeps of it is the whole of it. */
 export const agentNodeOf = (node: NodeRecord) => ({ ...node, kind: 'agent' });
+
+/**
+ * A node of an extension's kind as the wire holds it: the common fields and the `version`, `data`
+ * and `text` the protocol requires of it. Until the extension sets a `text`, the node's title
+ * stands in for it, since a front end that does not know the kind shows only that.
+ */
+export function extensionNodeOf(node: NodeRecord) {
+  const { body, ...common } = node;
+  const { version, data, text } = { ...DEFAULT_EXTENSION_SHAPE, data: {}, ...body };
+
+  return { ...common, version, data, text: text ?? node.title };
+}
+
+/**
+ * The state a node's channel starts in, by the cursor kind the node's kind chose. The protocol
+ * calls the byte cursor `byte`; the writer's channel state calls it `bytes`, and this is the one
+ * place that maps one to the other.
+ */
+export function beginState(cursor: CursorKind): Begun {
+  return cursor === 'byte'
+    ? { kind: 'bytes', offset: 0, broken: false, written: 0 }
+    : { kind: 'sequence', next: 1, broken: false, written: 0 };
+}
+
+/** The entry that opens the channel of a node of an extension's kind: the node as it is, at the channel's start. */
+export function openedExtensionEntry(params: { node: NodeRecord; at: number }): ChannelEntry {
+  const { node, at } = params;
+
+  return {
+    channel: node.id,
+    cursor: node.body?.cursor === 'byte' ? byteCursor(0) : sequenceCursor(0),
+    at,
+    type: 'opened',
+    node: extensionNodeOf(node),
+  };
+}
+
+/** An entry an extension wrote: its type, version, data and text, numbered by `cursor`. */
+export function extensionEntry(params: {
+  channel: string;
+  cursor: string;
+  at: number;
+  entry: ExtensionEntryBody;
+}): ChannelEntry {
+  const { channel, cursor, at, entry } = params;
+
+  return { channel, cursor, at, ...entry };
+}
 
 /**
  * `build(command)` with `command` cut in half until the entry it makes is at most

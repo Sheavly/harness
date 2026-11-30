@@ -3,6 +3,7 @@ import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
+import type { ExtensionNodeShape } from '../nodes/nodes.types.js';
 import type { TaskId, TaskInfo, TaskKind, TaskUpdate } from '@sheavly/protocol/task/task.types';
 
 /** What to run in the background. */
@@ -39,6 +40,11 @@ export type StartTask = {
    * starts with a built-in kind's name.
    */
   nodeKind?: string | undefined;
+  /**
+   * The version and cursor `nodeKind` was contributed with, which the node starts with and the
+   * wire carries. Set by the host scope from what it recorded, never by an extension.
+   */
+  nodeShape?: ExtensionNodeShape | undefined;
   /**
    * Does the work. Must stop when `signal` aborts; reports output as it arrives. `output` is a
    * bounded preview. A task whose result is a document (a sub-agent's report) returns it as
