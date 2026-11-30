@@ -24,7 +24,7 @@ export function manifestOf(
     workKinds: [],
     serves: { actions: [] },
     ...rest,
-    emits: { events: [], modelFacingNotices: false, ...emits },
+    emits: { events: [], entries: [], modelFacingNotices: false, ...emits },
     services: { requires: [], optional: [], provides: [], ...services },
   };
 }

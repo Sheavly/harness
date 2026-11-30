@@ -115,7 +115,8 @@ One extension failing never stops the others.
   `ExtensionActivationError` and the services it provided are dropped.
 - An extension that reads a service, or provides one, its manifest does not list throws an
   `ExtensionUndeclaredError` at that call, inside its `activate`, which is a failure like any
-  other `activate` that throws. One that contributes a tool, hook, instruction section or work kind its manifest does
+  other `activate` that throws. One that contributes a tool, hook, instruction section, work kind,
+  node kind or entry type its manifest does
   not list (exactly, or through a `*` wildcard entry; sections match exactly), that contributes
   sections or a replacement base without the `system-prompt:extend` or `system-prompt:replace`
   grant, or whose prompt text is blank, not a string or over the cap, fails after `activate` returned: it is deactivated (it had activated; an error from

@@ -1,7 +1,17 @@
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import { isInNamespace } from '@sheavly/protocol/extension/extension.utils';
 import { extensionQualifiedNameSchema } from '@sheavly/protocol/extension/extension.validator';
-import type { EventContribution, NoticeContribution, RecordedEmit } from '../emit/emit.types.js';
+import type { z } from 'zod';
+import { NODE_KIND_CURSORS } from '../emit/emit.constants.js';
+import type {
+  EntryContribution,
+  EventContribution,
+  NodeKindContribution,
+  NodeKindCursor,
+  NoticeContribution,
+  RecordedEmit,
+  RecordedNodeKind,
+} from '../emit/emit.types.js';
 import { ExtensionEmitError } from '../errors/emit.errors.js';
 import { ExtensionContributionChangedError } from '../errors/extension.errors.js';
 import type {
@@ -93,29 +103,76 @@ function invalidContribution(params: { extension: string; name: string; problem:
 /**
  * What the emitter is armed from: each checked entry's recorded name, with its version and schema
  * read once, frozen. The name must be a qualified name in the extension's namespace and the
- * version a positive integer, as the protocol will read them; otherwise the contribution (and so
- * the activation) fails, naming the extension. The schema is held by reference.
+ * version a positive safe integer, as the protocol will read them, and the schema an object with
+ * a `safeParse` function (so a second copy of zod passes); otherwise the contribution (and so the
+ * activation) fails, naming the extension. The schema is held by reference.
  */
 function recordedEmits(params: {
   extension: string;
-  entries: readonly CheckedEntry<EventContribution | NoticeContribution>[];
+  entries: readonly CheckedEntry<Versioned>[];
 }): readonly RecordedEmit[] {
   const { extension, entries } = params;
+
+  return Object.freeze(entries.map(({ name, item }) => recordedEmit({ extension, name, item })));
+}
+
+/** What every contribution with a name and a data schema carries. */
+type Versioned = { version: number; schema: z.ZodType };
+
+/**
+ * Whether `schema` can be used as a zod schema: an object or function with a `safeParse`
+ * function. It is duck-typed so a second copy of zod in an extension still passes.
+ */
+function hasSafeParse(schema: unknown): boolean {
+  const isObject = (typeof schema === 'object' && schema !== null) || typeof schema === 'function';
+
+  return isObject && 'safeParse' in schema && typeof schema.safeParse === 'function';
+}
+
+/** One checked entry as recorded: its name, version and schema validated (see `recordedEmits`). */
+function recordedEmit(params: { extension: string; name: string; item: Versioned }): RecordedEmit {
+  const { extension, name, item } = params;
+  const { version, schema } = item;
+
+  if (
+    !extensionQualifiedNameSchema.safeParse(name).success ||
+    !isInNamespace({ extension, name })
+  ) {
+    invalidContribution({ extension, name, problem: 'its name must be "<extension>.<name>"' });
+  }
+
+  if (!Number.isSafeInteger(version) || version < 1) {
+    invalidContribution({ extension, name, problem: 'its version must be a positive integer' });
+  }
+
+  if (!hasSafeParse(schema)) {
+    invalidContribution({ extension, name, problem: 'its schema must be a zod schema' });
+  }
+
+  return Object.freeze({ name, version, schema });
+}
+
+/**
+ * The node kinds as recorded: each as `recordedEmits` records it, with its cursor read once and
+ * defaulted to `sequence`. A cursor that is neither `sequence` nor `byte` fails the contribution.
+ */
+function recordedNodeKinds(params: {
+  extension: string;
+  entries: readonly CheckedEntry<NodeKindContribution>[];
+}): readonly RecordedNodeKind[] {
+  const { extension, entries } = params;
   const recorded = entries.map(({ name, item }) => {
-    const { version, schema } = item;
+    const cursor = item.cursor ?? 'sequence';
 
-    if (
-      !extensionQualifiedNameSchema.safeParse(name).success ||
-      !isInNamespace({ extension, name })
-    ) {
-      invalidContribution({ extension, name, problem: 'its name must be "<extension>.<name>"' });
+    if (!NODE_KIND_CURSORS.includes(cursor)) {
+      invalidContribution({
+        extension,
+        name,
+        problem: `its cursor must be one of ${NODE_KIND_CURSORS.join(', ')}`,
+      });
     }
 
-    if (!Number.isInteger(version) || version < 1) {
-      invalidContribution({ extension, name, problem: 'its version must be a positive integer' });
-    }
-
-    return Object.freeze({ name, version, schema });
+    return Object.freeze({ ...recordedEmit({ extension, name, item }), cursor });
   });
 
   return Object.freeze(recorded);
@@ -132,7 +189,9 @@ function recordedEmits(params: {
  * names recorded in the returned snapshot, after `assertSnapshotUnchanged` in the same
  * synchronous step, so a list or name changed later is never merged unchecked. The item objects
  * themselves are not frozen. An event or notice is also recorded for the emitter by its recorded
- * name, with its version read once (`recordedEmits`); an invalid name or version throws too.
+ * name, with its version read once (`recordedEmits`); an invalid name or version throws too. A
+ * node kind (held to `workKinds`) and an entry type (held to `emits.entries`) are checked and
+ * recorded the same way, a kind with its cursor (default `sequence`).
  */
 export function snapshotContributions(params: {
   manifest: ExtensionManifest;
@@ -147,6 +206,8 @@ export function snapshotContributions(params: {
     workKinds: contributions.workKinds,
     events: contributions.events,
     notices: contributions.notices,
+    nodeKinds: contributions.nodeKinds,
+    entries: contributions.entries,
   };
 
   // One copy of the one read: the grant, the section checks and the merge all use it, so a getter
@@ -171,8 +232,30 @@ export function snapshotContributions(params: {
     source: sources.notices,
     read: (notice: NoticeContribution) => ({ name: notice.topic, item: notice }),
   });
+  const nodeKinds = checkedList({
+    extension,
+    use: 'node kind',
+    allowed: manifest.workKinds,
+    declareIn: 'workKinds',
+    source: sources.nodeKinds,
+    read: (nodeKind: NodeKindContribution) => ({ name: nodeKind.kind, item: nodeKind }),
+  });
+  const entries = checkedList({
+    extension,
+    use: 'entry type',
+    allowed: manifest.emits.entries,
+    declareIn: 'emits.entries',
+    source: sources.entries,
+    read: (entry: EntryContribution) => ({ name: entry.type, item: entry }),
+  });
 
   return {
+    nodeKinds,
+    entries,
+    recorded: {
+      nodeKinds: recordedNodeKinds({ extension, entries: nodeKinds }),
+      entries: recordedEmits({ extension, entries }),
+    },
     returned: contributions,
     sources,
     events,
@@ -226,7 +309,47 @@ function changed(params: {
   throw new ExtensionContributionChangedError(params);
 }
 
-/** One list still as checked: same list, same length, same entries, each name still the same. */
+/** What a recorded contribution holds, as the drift check compares it; a cursor only for a node kind. */
+type RecordedFields = RecordedEmit & { cursor?: NodeKindCursor | undefined };
+
+/** Where a list's items now stand against what was recorded: `recorded[i]` belongs to entry `i`. */
+type RecordedCheck<TItem> = {
+  recorded: readonly RecordedFields[];
+  fieldsOf: (item: TItem) => Omit<RecordedFields, 'name'>;
+};
+
+/** The fields of an event, notice or entry type that the drift check compares: version and schema. */
+function unchanged(item: Versioned): Omit<RecordedFields, 'name'> {
+  return { version: item.version, schema: item.schema };
+}
+
+/** Throws unless `entry`'s item still has the version, cursor and schema recorded for it. */
+function assertRecordedUnchanged<TItem>(params: {
+  extension: string;
+  contribution: ContributionKind;
+  entry: CheckedEntry<TItem>;
+  check: RecordedCheck<TItem>;
+  index: number;
+}): void {
+  const { extension, contribution, entry, check, index } = params;
+  const was = check.recorded[index];
+  const now = check.fieldsOf(entry.item);
+
+  for (const field of ['version', 'cursor', 'schema'] as const) {
+    if (was?.[field] !== now[field]) {
+      changed({
+        extension,
+        contribution,
+        problem: `the ${field} of "${entry.name}" changed after the check`,
+      });
+    }
+  }
+}
+
+/**
+ * One list still as checked: same list, same length, same entries, each name still the same and,
+ * when `check` is given, each version, cursor and schema still as recorded.
+ */
 function assertListUnchanged<TItem>(params: {
   extension: string;
   contribution: ContributionKind;
@@ -234,8 +357,9 @@ function assertListUnchanged<TItem>(params: {
   current: readonly unknown[] | undefined;
   entries: readonly CheckedEntry<TItem>[];
   nameOf: (item: TItem) => string;
+  check?: RecordedCheck<TItem>;
 }): void {
-  const { extension, contribution, source, current, entries, nameOf } = params;
+  const { extension, contribution, source, current, entries, nameOf, check } = params;
 
   if (current !== source) changed({ extension, contribution, problem: 'the list was replaced' });
 
@@ -261,6 +385,8 @@ function assertListUnchanged<TItem>(params: {
     if (now !== entry.name) {
       changed({ extension, contribution, problem: `"${entry.name}" is now named "${now}"` });
     }
+
+    if (check) assertRecordedUnchanged({ extension, contribution, entry, check, index });
   });
 }
 
@@ -287,7 +413,8 @@ export function changedExtensions(contributed: readonly ContributedBy[]): Map<st
 
 /**
  * Throws an `ExtensionContributionChangedError` unless what the extension returned is still what
- * `snapshotContributions` checked: the same lists with the same entries, each named as it was.
+ * `snapshotContributions` checked: the same lists with the same entries, each named as it was and,
+ * for an event, notice, node kind or entry type, with the version, schema (and cursor) recorded.
  * Run it synchronously before merging, since the extension keeps its references.
  */
 function assertSnapshotUnchanged(params: {
@@ -336,6 +463,7 @@ function assertSnapshotUnchanged(params: {
     current: returned.events,
     entries: snapshot.events,
     nameOf: (event) => event.kind,
+    check: { recorded: snapshot.emittable.events, fieldsOf: unchanged },
   });
   assertListUnchanged({
     extension,
@@ -344,5 +472,27 @@ function assertSnapshotUnchanged(params: {
     current: returned.notices,
     entries: snapshot.notices,
     nameOf: (notice) => notice.topic,
+    check: { recorded: snapshot.emittable.notices, fieldsOf: unchanged },
+  });
+  assertListUnchanged({
+    extension,
+    contribution: 'node kind',
+    source: sources.nodeKinds,
+    current: returned.nodeKinds,
+    entries: snapshot.nodeKinds,
+    nameOf: (nodeKind) => nodeKind.kind,
+    check: {
+      recorded: snapshot.recorded.nodeKinds,
+      fieldsOf: (nodeKind) => ({ ...nodeKind, cursor: nodeKind.cursor ?? 'sequence' }),
+    },
+  });
+  assertListUnchanged({
+    extension,
+    contribution: 'entry type',
+    source: sources.entries,
+    current: returned.entries,
+    entries: snapshot.entries,
+    nameOf: (entry) => entry.type,
+    check: { recorded: snapshot.recorded.entries, fieldsOf: unchanged },
   });
 }

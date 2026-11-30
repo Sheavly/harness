@@ -15,13 +15,13 @@ import { orderHooks } from './hook-order.utils.js';
  * Keeps each name's owner, and throws a `ContributionCollisionError` naming both extensions when a
  * second one brings the same name. Contributions of one kind never shadow each other.
  */
-function mergeNamed<TItem>(params: {
+function mergeNamed<TEntry extends { name: string }>(params: {
   contribution: ContributionKind;
-  lists: readonly { extension: string; entries: readonly CheckedEntry<TItem>[] }[];
-}): CheckedEntry<TItem>[] {
+  lists: readonly { extension: string; entries: readonly TEntry[] }[];
+}): TEntry[] {
   const { contribution, lists } = params;
   const owners = new Map<string, string>();
-  const merged: CheckedEntry<TItem>[] = [];
+  const merged: TEntry[] = [];
 
   for (const { extension, entries } of lists) {
     for (const entry of entries) {
@@ -85,8 +85,8 @@ function mergeBase(contributed: readonly ContributedBy[]): string | undefined {
  * both extensions; hooks placed in a cycle throw a `HookOrderError`.
  */
 export function mergeContributions(contributed: readonly ContributedBy[]): MergedContributions {
-  const listsOf = <TItem>(
-    pick: (snapshot: ContributionSnapshot) => readonly CheckedEntry<TItem>[],
+  const listsOf = <TEntry extends { name: string }>(
+    pick: (snapshot: ContributionSnapshot) => readonly TEntry[],
   ) => contributed.map(({ extension, snapshot }) => ({ extension, entries: pick(snapshot) }));
 
   return {
@@ -111,5 +111,13 @@ export function mergeContributions(contributed: readonly ContributedBy[]): Merge
     notices: mergeNamed({ contribution: 'notice', lists: listsOf((s) => s.notices) }).map(
       ({ item }) => item,
     ),
+    nodeKinds: mergeNamed({
+      contribution: 'node kind',
+      lists: listsOf((s) => s.recorded.nodeKinds),
+    }),
+    entries: mergeNamed({
+      contribution: 'entry type',
+      lists: listsOf((s) => s.recorded.entries),
+    }),
   };
 }

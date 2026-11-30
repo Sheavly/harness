@@ -53,7 +53,11 @@ export type FakeExtensionFields = {
    * what `contributes` holds too; a test that omits one here and contributes it elsewhere
    * (`activate`) tests the refusal.
    */
-  emits?: { events?: readonly string[]; modelFacingNotices?: boolean };
+  emits?: {
+    events?: readonly string[];
+    entries?: readonly string[];
+    modelFacingNotices?: boolean;
+  };
   /**
    * What `activate` returns, declaring the names in it so a test does not repeat them. Used when
    * `activate` is not given; the names are declared either way.

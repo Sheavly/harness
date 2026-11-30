@@ -186,13 +186,17 @@ the app's choice and never an extension's.
 
 ## `emits`, and the reserved `serves`
 
-`emits: { events: string[]; modelFacingNotices: boolean }` declares what the extension may send
-to a session through `context.emit`. `events` lists exact event kinds, `<extension>.<kind>` with
-the manifest's name as the prefix (kebab parts, no wildcard). `modelFacingNotices: true` allows
+`emits: { events: string[]; entries: string[]; modelFacingNotices: boolean }` declares what the
+extension may send to a session through `context.emit`, and the entry types of its nodes'
+channels. `events` lists exact event kinds, `<extension>.<kind>` with the manifest's name as the
+prefix (kebab parts, no wildcard). `entries` lists exact entry types the same way, each in the
+extension's namespace, once, at most 1000. `modelFacingNotices: true` allows
 notices to the model; their topics are not listed, but each is `<extension>.<name>` too. The
-code supplies the schema of each: `activate` returns `events: [{ kind, version, schema }]` and
-`notices: [{ topic, version, schema }]`, and the host holds both to the manifest (see
-[what the host enforces](#what-the-host-enforces)).
+code supplies the schema of each: `activate` returns `events: [{ kind, version, schema }]`,
+`entries: [{ type, version, schema }]` and `notices: [{ topic, version, schema }]`, and the host
+holds them to the manifest (see [what the host enforces](#what-the-host-enforces)). The node kinds
+come from `workKinds`: `activate` returns `nodeKinds: [{ kind, version, schema, cursor? }]` for
+kinds `workKinds` declares (see [node kinds](node-kinds.md)).
 
 `serves: { actions: string[] }` is validated (action names are `<extension>.<kind>`) but **not
 enforced by the host**: actions do not exist in the harness yet. It is in the schema so a manifest
@@ -319,7 +323,13 @@ the name (`ExtensionUndeclaredError`).
   `ExtensionContributionChangedError`, and its dependents are rolled back too. The same holds for
   `events` (each `kind` must be listed exactly in `emits.events`) and `notices` (needs
   `emits.modelFacingNotices: true`, and each `topic` must start with `<extension>.`), whose lists
-  the re-verification covers, and whose names collide like any other contribution.
+  the re-verification covers, and whose names collide like any other contribution. So do
+  `nodeKinds` (each `kind` must be declared in `workKinds`, exactly or by a wildcard) and
+  `entries` (each `type` listed exactly in `emits.entries`): the host also refuses a name outside
+  `<extension>.<name>`, a `version` that is not a positive safe integer, a `schema` that is not a
+  zod schema and a `cursor` that is not `sequence` or `byte`, and records the names, versions,
+  schemas and cursors. The re-verification of an event, notice, node kind or entry type also
+  compares each item's `version`, `schema` (by identity) and `cursor` with what was recorded.
 - **After `activate` returns, for the system prompt**: each contributed instruction `name` must be
   listed in `instructions`, the manifest must list `system-prompt:extend` (any section) and
   `system-prompt:replace` (a `baseInstructions`), and every text must be a non-blank string of at
@@ -342,8 +352,9 @@ the name (`ExtensionUndeclaredError`).
   caps (`invalid-envelope`). The kind or topic in a message is quoted and truncated. Without an
   emit sink from the app, an emit throws.
 - **Contributions are armed from what was recorded.** Each event kind and notice topic must be
-  `<extension>.<name>` in the extension's namespace and each `version` a positive integer, or the
-  activation fails (`invalid-contribution`), naming the extension. The emitter is armed from the
+  `<extension>.<name>` in the extension's namespace, each `version` a positive safe integer and each
+  `schema` a zod schema (an object with a `safeParse` function), or the activation fails
+  (`invalid-contribution`), naming the extension. The emitter is armed from the
   names and versions read once at that check, never from the live objects (a schema is held by
   reference).
 - **`emit` ends with the extension.** The host disarms it wherever it stops, drops or fails the

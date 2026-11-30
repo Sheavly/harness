@@ -1,6 +1,12 @@
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
-import type { EventContribution, ExtensionEmit, NoticeContribution } from '../emit/emit.types.js';
+import type {
+  EntryContribution,
+  EventContribution,
+  ExtensionEmit,
+  NodeKindContribution,
+  NoticeContribution,
+} from '../emit/emit.types.js';
 import type { ExtensionManifest } from '../manifest/manifest.types.js';
 
 /** What an extension can contribute or provide, as named in collision messages. */
@@ -12,6 +18,8 @@ export type ContributionKind =
   | 'service'
   | 'event'
   | 'notice'
+  | 'node kind'
+  | 'entry type'
   | 'instruction'
   | 'base instructions';
 
@@ -168,6 +176,8 @@ export type UndeclaredUse =
   | 'work kind'
   | 'event'
   | 'notice'
+  | 'node kind'
+  | 'entry type'
   | 'instruction'
   | 'grant';
 
@@ -226,6 +236,10 @@ export type Contributions = {
   events?: readonly EventContribution[] | undefined;
   /** Notice topics it may emit (`context.emit.notice`); needs `emits.modelFacingNotices`. */
   notices?: readonly NoticeContribution[] | undefined;
+  /** Node kinds it declares and records; each must be a work kind its manifest declares. */
+  nodeKinds?: readonly NodeKindContribution[] | undefined;
+  /** Entry types of its nodes' channels; each must be in the manifest's `emits.entries`. */
+  entries?: readonly EntryContribution[] | undefined;
 };
 
 /** What `activate` receives. */

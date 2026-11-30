@@ -1,10 +1,13 @@
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type {
+  EntryContribution,
   EventContribution,
+  NodeKindContribution,
   ExtensionEmitSink,
   NoticeContribution,
   RecordedEmit,
+  RecordedNodeKind,
 } from '../emit/emit.types.js';
 import type { ExtensionActivationError } from '../errors/extension.errors.js';
 import type {
@@ -80,6 +83,10 @@ export type MergedContributions = {
   workKinds: readonly WorkKindContribution[];
   events: readonly EventContribution[];
   notices: readonly NoticeContribution[];
+  /** The node kinds as recorded at the check (names, versions, cursors), one owner each. */
+  nodeKinds: readonly RecordedNodeKind[];
+  /** The entry types as recorded at the check, one owner each. */
+  entries: readonly RecordedEmit[];
 };
 
 /** A setting an activated extension declared, with the value in effect. */
@@ -131,6 +138,8 @@ export type ContributionSnapshot = {
     workKinds: Contributions['workKinds'];
     events: Contributions['events'];
     notices: Contributions['notices'];
+    nodeKinds: Contributions['nodeKinds'];
+    entries: Contributions['entries'];
   };
   tools: readonly CheckedEntry<Tool>[];
   hooks: readonly CheckedEntry<RecordedHook>[];
@@ -146,6 +155,10 @@ export type ContributionSnapshot = {
    * the version read once and validated. Never re-read from the live objects.
    */
   emittable: { events: readonly RecordedEmit[]; notices: readonly RecordedEmit[] };
+  nodeKinds: readonly CheckedEntry<NodeKindContribution>[];
+  entries: readonly CheckedEntry<EntryContribution>[];
+  /** The node kinds and entry types by recorded name, version and cursor, read once. */
+  recorded: { nodeKinds: readonly RecordedNodeKind[]; entries: readonly RecordedEmit[] };
 };
 
 /** One extension's checked contributions, with whose they are. */
