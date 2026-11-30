@@ -11,6 +11,11 @@ type NodeFailure =
   | 'inconsistent_node'
   | 'too_many_nodes'
   | 'invalid_node_kind'
+  | 'not_an_extension_node'
+  | 'node_closed'
+  | 'entry_quota'
+  | 'invalid_entry_type'
+  | 'entries_need_sequence'
   | 'cursor_out_of_range'
   | 'duplicate_channel';
 
@@ -18,8 +23,13 @@ type NodeFailure =
  * A node operation was refused: an unknown or released node, a move the node machine does not
  * allow, an agent-only move on another kind, an outcome that does not give the state, a release
  * of a node that is still open, a node past the bound the tree's snapshot holds
- * (`too_many_nodes`), a task's node kind that is not `<extension>.<name>` (`invalid_node_kind`), a channel position the log cannot start at, or a second writer for a channel
- * of the conversation itself (`duplicate_channel`).
+ * (`too_many_nodes`), a task's node kind that is not `<extension>.<name>` (`invalid_node_kind`), a
+ * channel position the log cannot start at, or a second writer for a channel of the conversation
+ * itself (`duplicate_channel`). For an extension's node: a node that is not one (`not_an_extension_node`),
+ * one that ended and takes nothing more (`node_closed`), an entry past the node's quota
+ * (`entry_quota`, the node's or its extension's lifetime budget), an entry whose type is not in the
+ * node's extension namespace (`invalid_entry_type`) and an entry on a channel that counts bytes
+ * (`entries_need_sequence`).
  */
 export class NodeError extends Error {
   override name = 'NodeError';

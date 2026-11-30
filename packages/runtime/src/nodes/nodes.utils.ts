@@ -1,9 +1,21 @@
+import { jsonBytes } from '@sheavly/protocol/extension/extension.utils';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import { BLANK_PATTERN, MAX_NODE_CALL_ID_CHARS } from '@sheavly/protocol/node/node.constants';
+import {
+  BLANK_PATTERN,
+  MAX_NODE_CALL_ID_CHARS,
+  MAX_NODE_STATUS_CHARS,
+  MAX_NODE_TITLE_CHARS,
+} from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
-import { HEAD_FACTOR, NOT_ONE_LINE } from './nodes.constants.js';
-import type { ExtensionNodeKind, NodeRecord, NodeState } from './nodes.types.js';
+import { DEFAULT_EXTENSION_SHAPE, HEAD_FACTOR, NOT_ONE_LINE, UNTITLED } from './nodes.constants.js';
+import type {
+  ExtensionFields,
+  ExtensionNodeKind,
+  NodeRecord,
+  NodeState,
+  RestoredNode,
+} from './nodes.types.js';
 
 /**
  * `text` as a node's title or status on the wire: the characters a line cannot hold become spaces,
@@ -27,7 +39,7 @@ export function oneLineOf(params: { text: string; max: number }): string | undef
  * a local server may send any string, and one node over the cap would fail every snapshot of the
  * tree. A session keeps the id it was given (`SessionNodes`); the node's is for display.
  */
-export function callIdOnNode(callId: CallId): CallId {
+function callIdOnNode(callId: CallId): CallId {
   return callIdSchema.parse(callId.slice(0, MAX_NODE_CALL_ID_CHARS));
 }
 
@@ -38,6 +50,103 @@ export function callIdOnNode(callId: CallId): CallId {
  */
 export function isExtensionNodeKind(name: string): name is ExtensionNodeKind {
   return /^[^.]+\.[^.].*$/u.test(name);
+}
+
+/**
+ * The record of a node with the given `id`: its title and status made one line, and, for a kind
+ * an extension adds, an empty body in the shape it was contributed with. It does not check that the
+ * pieces agree (`isConsistentNode`) or that its parent exists.
+ */
+export function newNodeRecord(
+  params: RestoredNode & { id: NodeId; startedAt: number },
+): NodeRecord {
+  const { id, kind, parent, title, state, startedAt } = params;
+  const status =
+    params.status === undefined
+      ? undefined
+      : oneLineOf({ text: params.status, max: MAX_NODE_STATUS_CHARS });
+
+  return {
+    id,
+    kind,
+    title: oneLineOf({ text: title, max: MAX_NODE_TITLE_CHARS }) ?? UNTITLED,
+    state,
+    startedAt,
+    ...(parent && { parent }),
+    ...(status !== undefined && { status }),
+    ...(params.endedAt !== undefined && { endedAt: params.endedAt }),
+    ...(params.spawnedBy !== undefined && { spawnedBy: callIdOnNode(params.spawnedBy) }),
+    ...(params.modelId && { modelId: params.modelId }),
+    ...(params.effort && { effort: params.effort }),
+    ...(params.lastOutcome && { lastOutcome: params.lastOutcome }),
+    ...(isExtensionNodeKind(kind) && {
+      body: { ...DEFAULT_EXTENSION_SHAPE, ...params.shape, data: {} },
+    }),
+  };
+}
+
+/** `node` as a copy a caller may keep: its extension body, which the registry replaces and never edits, is copied too. */
+export function copyOfNode(node: NodeRecord): NodeRecord {
+  return { ...node, ...(node.body && { body: { ...node.body } }) };
+}
+
+/** The extension a node of kind `<extension>.<name>` belongs to: the namespace of its kind. */
+export function extensionOfKind(kind: string): string {
+  const dot = kind.indexOf('.');
+
+  return dot < 0 ? kind : kind.slice(0, dot);
+}
+
+/** The part of `fields` that differs from what `node` holds: nothing in it means nothing would change. */
+export function changedExtensionFields(params: {
+  node: NodeRecord;
+  fields: ExtensionFields;
+}): ExtensionFields {
+  const { node, fields } = params;
+  const { body } = node;
+
+  return {
+    ...(fields.title !== undefined && fields.title !== node.title && { title: fields.title }),
+    ...(fields.status !== undefined && fields.status !== node.status && { status: fields.status }),
+    ...(fields.data !== undefined &&
+      JSON.stringify(fields.data) !== JSON.stringify(body?.data) && { data: fields.data }),
+    ...(fields.text !== undefined && fields.text !== body?.text && { text: fields.text }),
+  };
+}
+
+/**
+ * What changing `fields` costs against the entry quotas: the UTF-8 bytes of the fields, a `data`
+ * as its JSON. One change counts as one entry, whatever it holds.
+ */
+export function extensionFieldsBytes(fields: ExtensionFields): number {
+  const encoder = new TextEncoder();
+  const { title, status, text, data } = fields;
+  const strings = [title, status, text].filter((value) => value !== undefined);
+
+  return (
+    strings.reduce((sum, value) => sum + encoder.encode(value).length, 0) +
+    (data === undefined ? 0 : jsonBytes(data))
+  );
+}
+
+/**
+ * Puts `fields` on `node`, the live record. A node with no extension body takes no `data` or
+ * `text`. The fields were checked by the caller, so a title is kept as given, not made one line.
+ */
+export function applyExtensionFields(params: { node: NodeRecord; fields: ExtensionFields }): void {
+  const { node, fields } = params;
+  const { body } = node;
+
+  if (fields.title !== undefined) node.title = fields.title;
+  if (fields.status !== undefined) node.status = fields.status;
+
+  if (body && (fields.data !== undefined || fields.text !== undefined)) {
+    node.body = {
+      ...body,
+      ...(fields.data !== undefined && { data: fields.data }),
+      ...(fields.text !== undefined && { text: fields.text }),
+    };
+  }
 }
 
 /** Whether a node in `state` is still open: running, or idle between prompts (an agent's). */

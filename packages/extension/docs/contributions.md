@@ -23,7 +23,11 @@ names, versions and cursors, and two extensions bringing one name collide
 (`ContributionCollisionError` naming both). A work kind's `completion` must be `finite` or
 `service` and, like the rest, may not change after the check. An extension starts a node of a kind
 it contributed through the `background-tasks` scope, which needs a work kind of the same name
-(see [node kinds](node-kinds.md#starting-a-node)); stopping the extension does not cancel it.
+(see [node kinds](node-kinds.md#starting-a-node)); stopping the extension does not cancel it. What
+the host recorded of a node kind (its version, schema and cursor) and of an entry type (its
+version and schema) is what checks a node's `data` and the entries written with `emit.entry`, never
+the item the extension still holds. An entry type named `opened` or `closed` cannot be listed in
+`emits.entries` (not `<extension>.<name>`), and contributing one fails the activation.
 
 ## System-prompt sections
 

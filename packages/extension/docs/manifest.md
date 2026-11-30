@@ -197,7 +197,10 @@ code supplies the schema of each: `activate` returns `events: [{ kind, version, 
 holds them to the manifest (see [what the host enforces](#what-the-host-enforces)). The node kinds
 come from `workKinds`: `activate` returns `nodeKinds: [{ kind, version, schema, cursor? }]` for
 kinds `workKinds` declares, and the extension starts a node of one through the background tasks
-service it holds a grant for (see [node kinds](node-kinds.md)).
+service it holds a grant for (see [node kinds](node-kinds.md)). It writes entries on that node's
+channel with `context.emit.entry({ node, type, data, text })`, which needs no grant: the `type`
+must be listed in `entries` and contributed. `opened` and `closed` are written by the host, are not
+`<extension>.<name>` and so can be listed in no manifest.
 
 `serves: { actions: string[] }` is validated (action names are `<extension>.<kind>`) but **not
 enforced by the host**: actions do not exist in the harness yet. It is in the schema so a manifest

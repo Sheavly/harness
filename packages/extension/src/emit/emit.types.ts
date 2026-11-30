@@ -1,5 +1,7 @@
 import type { CursorKind } from '@sheavly/protocol/channel/channel.types';
+import type { extensionEntryBodySchema } from '@sheavly/protocol/channel/channel.validator';
 import type { AgentEventBody } from '@sheavly/protocol/event/event.types';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { PersistentNotice } from '@sheavly/protocol/notice/notice.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { z } from 'zod';
@@ -30,7 +32,18 @@ export type ExtensionEmission =
       /** The session whose model is told; absent means the conversation's main session. */
       session?: SessionRef['id'] | undefined;
       notice: ExtensionNotice;
+    }
+  | {
+      kind: 'entry';
+      /** The extension that emitted it, as the host knows it: the sink checks the node is its own. */
+      extension: string;
+      /** The node whose channel the entry goes on. */
+      node: NodeId;
+      entry: ExtensionEntry;
     };
+
+/** What an extension writes on its node's channel, as the channel stores it: type, version, data, text. */
+export type ExtensionEntry = z.infer<typeof extensionEntryBodySchema>;
 
 /**
  * What the app supplies (`ExtensionHostOptions.emit`) to carry an emission to its session. It
@@ -139,6 +152,16 @@ export type ExtensionEmit = {
    * like `event`, and when the manifest's `emits.modelFacingNotices` is not true.
    */
   notice: (params: EmitBase & { topic: string; data: unknown }) => void;
+  /**
+   * Writes an entry on the channel of `node`, a node this extension started. Throws like `event`
+   * (before `activate` passed the check, after the host stopped the extension, no sink), when
+   * `type` is not an entry type the extension contributed and declared in `emits.entries` (the
+   * host's own `opened` and `closed` never are), when `node` is not a node id, when `data` fails
+   * its schema or `data` and `text` fail the protocol's caps. A node that is not this extension's,
+   * one that ended, one whose channel counts bytes and one past its quota are refused by the sink
+   * (`NodeError`). The version, the extension's name and the cursor are the host's.
+   */
+  entry: (params: { node: NodeId; type: string; data: unknown; text: string }) => void;
 };
 
 /** An extension's emit capability, and the switches the host flips around its life. */
@@ -151,6 +174,7 @@ export type Emitter = {
   arm: (contributions: {
     events: readonly RecordedEmit[];
     notices: readonly RecordedEmit[];
+    entries: readonly RecordedEmit[];
   }) => void;
   /**
    * Ends the capability for good: every later `emit` throws an `ExtensionEmitError` with failure

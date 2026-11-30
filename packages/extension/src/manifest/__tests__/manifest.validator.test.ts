@@ -361,7 +361,8 @@ describe('the extension manifest schema', () => {
       expect(problems({ name: 'notes', emits: { entries } })).toEqual(expected);
     });
 
-    it.each(['row', 'notes.Row', 'notes.*', 'notes.a.b', 'notes.'])(
+    // `opened` and `closed` are written only by the host, so no manifest may name them.
+    it.each(['row', 'opened', 'closed', 'updated', 'notes.Row', 'notes.*', 'notes.a.b', 'notes.'])(
       'refuse the entry type %j, which is not <extension>.<name>',
       (entry) => {
         expect(problemPaths({ name: 'notes', emits: { entries: [entry] } })).toContain(

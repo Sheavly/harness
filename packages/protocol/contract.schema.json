@@ -1948,6 +1948,23 @@
             "text": { "type": "string", "minLength": 1, "maxLength": 16384 }
           },
           "required": ["cursor", "at", "channel", "type", "offset", "text"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cursor": { "$ref": "#/$defs/Cursor" },
+            "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "channel": { "$ref": "#/$defs/NodeId" },
+            "type": {
+              "type": "string",
+              "maxLength": 257,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+            },
+            "version": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+            "data": { "$ref": "#/$defs/JsonValue" },
+            "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+          },
+          "required": ["cursor", "at", "channel", "type", "version", "data", "text"]
         }
       ]
     },

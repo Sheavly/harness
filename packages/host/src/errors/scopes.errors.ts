@@ -60,6 +60,32 @@ export class NodeKindNotContributedError extends Error {
 }
 
 /**
+ * An extension set a field on its node that the node cannot take, and the node keeps what it had:
+ * a title or status that is not one line of plain text within the cap (a newline, a control or
+ * format character, only blank, or too long); a `data`, `text` or title that together would not
+ * fit an entry of the tree channel; or a `data` or `text` for a node whose kind the extension no
+ * longer contributes. The message names the extension, the field and the problem, which the caller
+ * words from limits and issue codes and never from the value.
+ */
+export class NodeFieldInvalidError extends Error {
+  override name = 'NodeFieldInvalidError';
+  readonly extension: string;
+  readonly field: 'title' | 'status' | 'data' | 'text';
+
+  constructor(params: {
+    extension: string;
+    field: 'title' | 'status' | 'data' | 'text';
+    problem: string;
+  }) {
+    const { extension, field, problem } = params;
+
+    super(`Extension "${extension}" cannot set the ${field} of its node: ${problem}`);
+    this.extension = extension;
+    this.field = field;
+  }
+}
+
+/**
  * A scope already holds the most it may (`MAX_SCOPE_CHILDREN` sub-agents not yet released): the
  * limit keeps one extension from filling the nodes the whole conversation shares.
  */

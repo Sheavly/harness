@@ -1,6 +1,7 @@
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ChannelLog } from '@sheavly/core/store/store.types';
-import type { ConversationChannelName } from '@sheavly/protocol/channel/channel.types';
+import type { ConversationChannelName, CursorKind } from '@sheavly/protocol/channel/channel.types';
+import type { JsonValue } from '@sheavly/protocol/extension/extension.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
@@ -71,11 +72,37 @@ export type ExtensionNodeKind = `${string}.${string}`;
 export type NodeKind = 'agent' | 'command' | 'service' | ExtensionNodeKind;
 
 /**
+ * The shape an extension's node kind was contributed with, which the node is started with: the
+ * version of its `data` and how its channel numbers its entries.
+ */
+export type ExtensionNodeShape = { version: number; cursor: CursorKind };
+
+/**
+ * What a node of an extension's kind holds beyond the common fields: its shape, and what the
+ * extension set through the host's checked paths. Until it sets `text`, the node's title stands in
+ * for it on the wire.
+ */
+export type ExtensionBody = ExtensionNodeShape & { data: JsonValue; text?: string };
+
+/** What an extension may set on its node, once the host checked each field. */
+export type ExtensionFields = {
+  title?: string | undefined;
+  status?: string | undefined;
+  data?: JsonValue | undefined;
+  text?: string | undefined;
+};
+
+/** What an extension writes on its node's channel: the type it contributed, and the entry's content. */
+export type ExtensionEntryBody = { type: string; version: number; data: JsonValue; text: string };
+
+/**
  * What the registry keeps of one node. Every method that returns a node hands out a copy, never
  * the live record. The entries of a channel are not copied per reader: they are shared, and read
  * only by contract (`ReadableChannel` has no way to append).
  */
 export type NodeRecord = {
+  /** Only a node of an extension's kind has one. */
+  body?: ExtensionBody;
   id: NodeId;
   kind: NodeKind;
   /**
@@ -100,6 +127,11 @@ export type NodeRecord = {
 /** What starts a node. A node always starts `running`, or as it was, when restored. */
 export type OpenNode = {
   kind: NodeKind;
+  /**
+   * For a node of an extension's kind, the shape it was contributed with. Left out, the node is
+   * version 1 with a sequence cursor: only a host scope that checked the kind sets it.
+   */
+  shape?: ExtensionNodeShape | undefined;
   parent?: NodeId | undefined;
   title: string;
   spawnedBy?: CallId | undefined;
@@ -121,13 +153,15 @@ export type RestoredNode = OpenNode & {
  * node's channel, `closed` its last; `updated` is a change while it lives (idle, running again, its
  * status or model). The tree channel carries every node's entries.
  */
-export type NodeEntry = {
-  /** The entry's position in its channel: 0, 1, 2, … with no gap. */
-  cursor: number;
-  at: number;
-  type: 'opened' | 'updated' | 'closed';
-  node: NodeRecord;
-};
+export type NodeEntry = { cursor: number; at: number } & NodeEntryContent;
+
+/**
+ * What an entry says, before the channel numbers it. An `entry` is what an extension wrote on its
+ * node's channel; it is on that channel only, never on the tree.
+ */
+export type NodeEntryContent =
+  | { type: 'opened' | 'updated' | 'closed'; node: NodeRecord }
+  | { type: 'entry'; node: NodeRecord; entry: ExtensionEntryBody };
 
 /**
  * Where a conversation's node channels are kept, when they are: the log of a channel by name (a

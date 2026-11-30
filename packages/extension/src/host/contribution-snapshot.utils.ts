@@ -20,6 +20,7 @@ import type {
   HookContribution,
   InstructionContribution,
   RecordedWorkKind,
+  StartableNodeKind,
   UndeclaredUse,
   WorkKindContribution,
 } from '../extension/extension.types.js';
@@ -208,15 +209,20 @@ function recordedWorkKinds(params: {
 
 /**
  * The node kinds the extension may start work of: those it contributed as a node kind and also as
- * a work kind of the same name, which is where the completion comes from, as recorded at the check.
+ * a work kind of the same name, which is where the completion comes from, each with the version,
+ * schema and cursor recorded at the check.
  */
 export function startableNodeKinds(
   recorded: Pick<ContributionSnapshot['recorded'], 'nodeKinds' | 'workKinds'>,
-): readonly RecordedWorkKind[] {
+): readonly StartableNodeKind[] {
   const { nodeKinds, workKinds } = recorded;
 
   return Object.freeze(
-    nodeKinds.flatMap(({ name }) => workKinds.filter((workKind) => workKind.name === name)),
+    nodeKinds.flatMap((nodeKind) =>
+      workKinds
+        .filter((workKind) => workKind.name === nodeKind.name)
+        .map(({ completion }) => Object.freeze({ ...nodeKind, completion })),
+    ),
   );
 }
 

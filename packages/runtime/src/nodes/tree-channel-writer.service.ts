@@ -30,6 +30,7 @@ import {
   approvalCancelledEntry,
   approvalRequestedEntry,
   approvalResolvedEntry,
+  extensionNodeEntry,
   lostNodeEntry,
   promptRefusedEntry,
   promptStartedEntry,
@@ -195,17 +196,25 @@ export class TreeChannelWriter
     }
   }
 
-  /** An agent opened, changed or closed. A node of another kind is not on this channel here. */
+  /**
+   * An agent, or a node of an extension's kind, opened, changed or closed. A command or a service
+   * is on this channel through its task, and what an extension wrote on its node's channel is not
+   * on this one.
+   */
   #agent(entry: NodeEntry): void {
     const { node } = entry;
 
-    if (node.kind !== 'agent') return;
+    if (entry.type === 'entry' || (node.kind !== 'agent' && !node.body)) return;
 
     const type = { opened: 'node_opened', updated: 'node_updated', closed: 'node_closed' }[
       entry.type
     ] as 'node_opened' | 'node_updated' | 'node_closed';
 
-    this.tell((stamp) => agentNodeEntry({ ...stamp, type, node }));
+    this.tell((stamp) =>
+      node.body
+        ? extensionNodeEntry({ ...stamp, type, node })
+        : agentNodeEntry({ ...stamp, type, node }),
+    );
   }
 
   /** What the approval registry says: asked for, answered, or given up. */

@@ -53,15 +53,21 @@ const lineSchema = (max: number) =>
     .regex(SINGLE_LINE_PATTERN, 'must be one line of plain text')
     .refine((text) => !BLANK_PATTERN.test(text), { error: 'must not be blank' });
 
+/** A node's title: one line of plain text, at most `MAX_NODE_TITLE_CHARS`. */
+export const nodeTitleSchema = lineSchema(MAX_NODE_TITLE_CHARS);
+
+/** A node's status text: one line of plain text, at most `MAX_NODE_STATUS_CHARS`. */
+export const nodeStatusSchema = lineSchema(MAX_NODE_STATUS_CHARS);
+
 /** What every node has, of any kind. The host owns the id, parent, state, times and link. */
 const commonShape = {
   id: nodeIdSchema,
   /** The node that started this one: none for the root. */
   parent: nodeIdSchema.exactOptional(),
-  title: lineSchema(MAX_NODE_TITLE_CHARS),
+  title: nodeTitleSchema,
   state: nodeStateSchema,
   /** What the node says it is doing now (an agent's `report_status`): text, never a state. */
-  status: lineSchema(MAX_NODE_STATUS_CHARS).exactOptional(),
+  status: nodeStatusSchema.exactOptional(),
   startedAt: timestampSchema,
   endedAt: timestampSchema.exactOptional(),
   /** The tool call, in the parent's history, that started it. */

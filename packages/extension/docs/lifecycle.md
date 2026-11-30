@@ -108,9 +108,10 @@ manifest only while the extension is `merged`. It is empty while the extension i
 extension also contributes before the collision check), and empty again in every final state.
 `ServiceConsumer.contributedNodeKinds()` reads the same state: the node kinds the extension may
 start work of (each a contributed node kind with a contributed work kind of the same name, and its
-completion), recorded at the check and held while `merged`. Entering a final state disarms the
-extension's scopes, which refuses new calls; it does not cancel the nodes the extension started,
-which stay `running` until their work ends or something cancels them.
+completion, and the version, schema and cursor of the node kind), recorded at the check and held
+while `merged`. Entering a final state disarms the extension's scopes and its emitter, which
+refuses new calls (`setNode`, `emit.entry` and the rest, `deactivated`); it does not cancel the
+nodes the extension started, which stay `running` until their work ends or something cancels them.
 
 ## Failure isolation
 

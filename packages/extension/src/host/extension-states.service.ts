@@ -1,5 +1,5 @@
 import { ExtensionStateError } from '../errors/extension.errors.js';
-import type { RecordedWorkKind } from '../extension/extension.types.js';
+import type { StartableNodeKind } from '../extension/extension.types.js';
 import type { ExtensionLife, ExtensionState } from './extension-state.types.js';
 import { canMove } from './extension-state.utils.js';
 
@@ -27,7 +27,7 @@ export class ExtensionStates {
   verify(params: {
     extension: string;
     tools: readonly string[];
-    nodeKinds: readonly RecordedWorkKind[];
+    nodeKinds: readonly StartableNodeKind[];
   }): void {
     const { extension, tools, nodeKinds } = params;
 
@@ -63,7 +63,7 @@ export class ExtensionStates {
   }
 
   /** The node kinds the extension may start work of, once the merge passed; empty in every other state. */
-  contributedNodeKinds(extension: string): readonly RecordedWorkKind[] {
+  contributedNodeKinds(extension: string): readonly StartableNodeKind[] {
     const life = this.#lives.get(extension);
 
     return life?.state === 'merged' ? life.nodeKinds : [];

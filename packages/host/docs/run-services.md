@@ -28,7 +28,7 @@ manifest declares, like a third-party one.
 | -------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SESSION_INFO`             | `session-info`     | `session:read`: `get`, `list`, `isReleased`, `releasedStarts`, `onLifecycle`                                                                                              | message content, inboxes, every write, the registry                                                                                                 |
 | `CHILD_SESSIONS`           | `child-sessions`   | `sub-agent:create`: `startChild`, `setModel`, `runChild`; `sub-agent:message`: `send`; `sub-agent:observe`: `onUpdate`; `sub-agent:report`: `report`                      | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeEntries`, `stream`, notices, inboxes, `'user'` as a sender, any session it did not start |
-| `BACKGROUND_TASKS`         | `background-tasks` | `task:start`: `start`; `task:read`: `get`, `report`, `list`, `observe`; `task:cancel`: `cancel`, `group`                                                                  | other extensions' tasks, `cancelAll`, `cancelSession`, deliveries, `release*`                                                                       |
+| `BACKGROUND_TASKS`         | `background-tasks` | `task:start`: `start`, `setNode`; `task:read`: `get`, `report`, `list`, `observe`, `nodeOf`; `task:cancel`: `cancel`, `group`                                             | other extensions' tasks, `cancelAll`, `cancelSession`, deliveries, `release*`                                                                       |
 | `TASK_CONTROL`             | `task-control`     | `task:read-any`: `getOwned`, `list`, `report`; `task:cancel-any`: `cancel`, `group`                                                                                       | `start`, `cancelAll`, `cancelSession`, deliveries, `release*`; every call needs a `sessionId`                                                       |
 | `OUTPUT_READER`            | `output-reader`    | `output:read`: `log`, `read`, `search`                                                                                                                                    | `create`; absent when the app has no output store                                                                                                   |
 | `OUTPUT_CAPTURE`           | `output-capture`   | `output:capture`: `create`                                                                                                                                                | reading; absent when the app has no output store                                                                                                    |
@@ -42,7 +42,20 @@ manifest declares, like a third-party one.
 (with a work kind of the same name, which gives the completion) and throws
 `NodeKindNotContributedError` for any other, before a node or task exists. It needs `task:start`
 only; reading and cancelling such a node is `task:read` and `task:cancel` over the tasks the scope
-started, and it has no output (`output:read` is for commands). See
+started, and it has no output (`output:read` is for commands). The node starts with the version and
+cursor the host recorded for the kind (a `nodeShape` the caller passes is dropped).
+`nodeOf(taskId)` (`task:read`) names the node of an owned task, and `setNode({ node, title, status,
+data, text })` (`task:start`) sets what it shows: a node the scope did not start, an unknown id and
+a value that is no node id are one and the same `NodeError` (`unknown_node`); a title or status
+that is not one line within the cap is a `NodeFieldInvalidError`; `data` and `text` are checked as
+an emit's are (`ExtensionEmitError`, paths and never values); every field is checked before one is
+set, and each field of the call is read once. A change whose title, status, `data` and `text`
+would not fit one tree entry, and a `data` or `text` for a node whose kind the extension no longer
+contributes, are a `NodeFieldInvalidError` and set nothing. A change that alters something counts
+against the node's quota and the extension's lifetime budget as one entry plus its bytes
+(`NodeError`, `entry_quota`, before anything is set); one that alters nothing is free. Entries on the node's channel are not a scope method:
+`context.emit.entry` writes them, held to the manifest's `emits.entries`, through the app's emit
+sink, which refuses a node that is not of the emitting extension's namespace. See
 [node kinds](../../extension/docs/node-kinds.md#starting-a-node).
 
 An extension may only hold a grant of a service it reads (`services.requires` or `optional`): a
@@ -176,7 +189,7 @@ sub-agent is one agent node, a command or service a node under the session that 
 grants keep their meaning: they name what an extension may do to its own sessions and tasks, and
 `-any` what it may do to the sessions and tasks of a session id it names (the service cannot check that id, as above). No scope hands out the node
 registry, or a node id of someone else's: an extension that wants one for its own work asks for it
-through the scope that started the work (a scoped node service for extension kinds is #433's).
+through the scope that started the work (`nodeOf`, for the kinds the extension contributed).
 
 **A release reaches an extension through `session-info`.** `onLifecycle` delivers
 `session_released` when the run releases a session: the loop does it for a sub-agent as its report
@@ -191,7 +204,8 @@ former announces it.
 **What a node's writer controls is not printed to the model as it is.** A title, a status, a
 command or an error that a model, a tool or an extension wrote is printed through `escapedLine`, and
 a body (a task's output, a sub-agent's report) through `escapeTags`. The `data` an extension's node
-kind will carry (#433; no node has any today) is for front ends and must never be printed.
+kind carries (and the `text` and status it sets with `setNode`) is for front ends and must never be
+printed: nothing the loop or the task tools read of a task includes it.
 `harness/no-unescaped-model-text` fails the direct cases of the fields above; the cases it does not
 see, and the text it does not cover (a tool's own error message, for one), are listed in
 [the rules](../../eslint-config/docs/rules.md), and a test that passes a closing tag and a newline

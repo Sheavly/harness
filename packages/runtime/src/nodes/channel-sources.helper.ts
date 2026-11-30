@@ -22,6 +22,15 @@ export function followSources(params: {
 
   nodes.tree.follow((entry) => {
     writer.followAgent(entry);
+    writer.followExtensionNode(entry);
+
+    // What an extension writes is on its node's own channel, never on the tree. The node's channel
+    // already holds its `opened` entry when the tree announces it, so only what follows is heard.
+    if (entry.type === 'opened' && entry.node.body) {
+      nodes.channel(entry.node.id).follow((own) => {
+        writer.followExtensionNode(own);
+      }, 'now');
+    }
   }, 'now');
   tasks.observe(({ update, nodeId }) => {
     const node = tasks.nodes.get(nodeId);

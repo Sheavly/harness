@@ -6,6 +6,7 @@ import type {
   ExtensionEmit,
   NodeKindContribution,
   NoticeContribution,
+  RecordedNodeKind,
 } from '../emit/emit.types.js';
 import type { ExtensionManifest } from '../manifest/manifest.types.js';
 
@@ -63,7 +64,7 @@ export type ServiceConsumer = {
    * like `contributedTools`: empty while `activate` runs and once the extension is stopped, rolled
    * back or failed.
    */
-  readonly contributedNodeKinds: () => readonly RecordedWorkKind[];
+  readonly contributedNodeKinds: () => readonly StartableNodeKind[];
 };
 
 /** What a service factory builds for one extension: the value it reads and how to switch it off. */
@@ -156,6 +157,13 @@ export type WorkKindContribution = {
  * read once, frozen, never read again from the object the extension holds.
  */
 export type RecordedWorkKind = Pick<WorkKindContribution, 'name' | 'completion'>;
+
+/**
+ * A node kind the extension may start, as the host recorded it: the node kind's name, version,
+ * schema and cursor, and the completion of the work kind of the same name. Read once at the check,
+ * frozen, never read again from the objects the extension holds.
+ */
+export type StartableNodeKind = RecordedNodeKind & Pick<RecordedWorkKind, 'completion'>;
 
 /** The values a setting can have. */
 export type SettingValue = string | number | boolean;

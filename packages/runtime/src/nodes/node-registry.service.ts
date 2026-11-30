@@ -1,11 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { now } from '@sheavly/core/clock/clock.helper';
+import { isInNamespace, jsonBytes } from '@sheavly/protocol/extension/extension.utils';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
-import {
-  MAX_NODE_STATUS_CHARS,
-  MAX_NODE_TITLE_CHARS,
-  MAX_TREE_NODES,
-} from '@sheavly/protocol/node/node.constants';
+import { MAX_NODE_STATUS_CHARS, MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { isConsistentNode } from '@sheavly/protocol/node/node.utils';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
@@ -14,20 +11,27 @@ import { NODE_STATE_OF_OUTCOME } from '@sheavly/protocol/status/status.constants
 import { canTransition } from '@sheavly/protocol/status/status.utils';
 import { NodeError } from '../errors/nodes.errors.js';
 import { ChannelLog } from './channel-log.service.js';
-import { UNTITLED } from './nodes.constants.js';
+import { EntryQuota } from './entry-quota.service.js';
 import type {
-  NodeEntry,
+  ExtensionEntryBody,
+  ExtensionFields,
   NodeRecord,
   NodeState,
   OpenNode,
   ReadableChannel,
   RestoredNode,
 } from './nodes.types.js';
+import { extensionNodeFitsTree } from './tree-channel-entries.utils.js';
 import {
-  callIdOnNode,
+  applyExtensionFields,
+  changedExtensionFields,
+  copyOfNode,
   depthOf,
+  extensionFieldsBytes,
+  extensionOfKind,
   isOpenState,
   isVisibleTo,
+  newNodeRecord,
   oneLineOf,
   subtreeOf,
 } from './nodes.utils.js';
@@ -51,6 +55,7 @@ export class NodeRegistry {
   readonly #channels = new Map<NodeId, ChannelLog>();
   readonly #tree = new ChannelLog();
   readonly #released = new Set<NodeId>();
+  readonly #quota = new EntryQuota();
 
   /** What exists and what changed, for every node: the channel a sidebar reads. */
   get tree(): ReadableChannel {
@@ -72,20 +77,20 @@ export class NodeRegistry {
 
     if (!isOpenState(node.state)) this.#append({ type: 'closed', node });
 
-    return { ...node };
+    return copyOfNode(node);
   }
 
   get(id: NodeId): NodeRecord | undefined {
     const node = this.#nodes.get(id);
 
-    return node && { ...node };
+    return node && copyOfNode(node);
   }
 
   /** Every node, or with a `caller` only what it started and what nobody did. */
   list(caller?: NodeId): NodeRecord[] {
     return [...this.#nodes.values()]
       .filter((node) => isVisibleTo({ node, caller }))
-      .map((node) => ({ ...node }));
+      .map(copyOfNode);
   }
 
   /** The nodes `id` started directly. */
@@ -101,7 +106,7 @@ export class NodeRegistry {
       found.push(this.#require(next));
     }
 
-    return found.map((node) => ({ ...node }));
+    return found.map(copyOfNode);
   }
 
   /** How deep `id` is: the main agent is 1, a sub-agent of it 2. */
@@ -157,6 +162,98 @@ export class NodeRegistry {
     this.#append({ type: 'updated', node });
 
     return true;
+  }
+
+  /**
+   * Sets what an extension's node shows: its title, status text, `data` and `text`, each as given:
+   * the host checked them before, so unlike an agent's status they are not made one line here. A
+   * change is announced on the tree as an update. Returns whether anything changed. Throws
+   * `not_an_extension_node` for a node that holds no extension body, `node_closed` for one that
+   * ended, which takes no more changes, and `entry_quota` when the change would pass the node's
+   * quota or its extension's lifetime budget (`EntryQuota`): a change that alters something counts
+   * as one entry plus the bytes of the fields it alters, one that alters nothing is free, and a
+   * refused one sets nothing. The caller checked the fields, and that they fit the tree
+   * (`extensionFieldsFit`).
+   */
+  setExtensionFields(params: { id: NodeId; fields: ExtensionFields }): boolean {
+    const node = this.#require(params.id);
+
+    if (!node.body) {
+      throw new NodeError({
+        reason: 'not_an_extension_node',
+        nodeId: node.id,
+        message: `Node ${node.id} is a ${node.kind}: it has no extension fields`,
+      });
+    }
+
+    if (!isOpenState(node.state)) throw this.#ended(node);
+
+    const changed = changedExtensionFields({ node, fields: params.fields });
+
+    if (Object.keys(changed).length === 0) return false;
+
+    this.#quota.take({
+      nodeId: node.id,
+      extension: extensionOfKind(node.kind),
+      bytes: extensionFieldsBytes(changed),
+    });
+    applyExtensionFields({ node, fields: changed });
+    this.#append({ type: 'updated', node });
+
+    return true;
+  }
+
+  /**
+   * Whether the tree could carry node `id` whole with `fields` set: its entry at its widest is at
+   * most `MAX_TREE_ENTRY_CHARS`. Changes nothing. Throws like `get` for an unknown node; meant for
+   * a node of an extension's kind.
+   */
+  extensionFieldsFit(params: { id: NodeId; fields: ExtensionFields }): boolean {
+    const candidate = copyOfNode(this.#require(params.id));
+
+    applyExtensionFields({ node: candidate, fields: params.fields });
+
+    return extensionNodeFitsTree(candidate);
+  }
+
+  /**
+   * Writes `entry` on the channel of node `id`, which must be a node of a kind in `extension`'s
+   * namespace: another extension's node, a built-in node, an unknown one and a released one are all
+   * refused as `unknown_node`, so the answer says nothing about which exist. The entry goes on the
+   * node's own channel and never on the tree. Throws `node_closed` once the node ended,
+   * `invalid_entry_type` for an entry type outside `extension`'s namespace, `entries_need_sequence`
+   * for a node whose channel counts bytes, and `entry_quota` past the node's quota or the
+   * extension's lifetime budget (`EntryQuota`). The caller checked the entry's `data` and `text`.
+   */
+  emitEntry(params: { extension: string; id: NodeId; entry: ExtensionEntryBody }): void {
+    const { extension, id, entry } = params;
+    const node = this.#nodes.get(id);
+
+    if (!node?.body || !isInNamespace({ extension, name: node.kind })) {
+      throw new NodeError({ reason: 'unknown_node', nodeId: id, message: `No node ${id}` });
+    }
+
+    if (!isOpenState(node.state)) throw this.#ended(node);
+
+    if (!isInNamespace({ extension, name: entry.type })) {
+      throw new NodeError({
+        reason: 'invalid_entry_type',
+        nodeId: id,
+        message: `An entry on node ${id} must have a type in the namespace of its extension`,
+      });
+    }
+
+    if (node.body.cursor !== 'sequence') {
+      throw new NodeError({
+        reason: 'entries_need_sequence',
+        nodeId: id,
+        message: `Node ${id} counts its channel in bytes: only a numbered channel takes entries`,
+      });
+    }
+
+    this.#quota.take({ nodeId: id, extension, bytes: jsonBytes(entry) });
+    // Not on the tree: a node's entries must not push the lifecycle out of the tree's log.
+    this.#channels.get(id)?.append({ type: 'entry', node, entry });
   }
 
   /**
@@ -242,6 +339,7 @@ export class NodeRegistry {
     for (const node of subtree) {
       this.#nodes.delete(node.id);
       this.#channels.delete(node.id);
+      this.#quota.forget(node.id);
       this.#released.add(node.id);
     }
 
@@ -250,7 +348,7 @@ export class NodeRegistry {
 
   /** `id` and every node under it, as copies, `id` first. Throws for an unknown or released node. */
   subtree(id: NodeId): NodeRecord[] {
-    return subtreeOf({ id: this.#require(id).id, nodes: this.#nodes }).map((node) => ({ ...node }));
+    return subtreeOf({ id: this.#require(id).id, nodes: this.#nodes }).map(copyOfNode);
   }
 
   /** Whether `id` was a node of this registry that has since been released. */
@@ -259,11 +357,7 @@ export class NodeRegistry {
   }
 
   #add(params: RestoredNode & { state: NodeState; startedAt: number }): NodeRecord {
-    const { kind, parent, title, state, startedAt } = params;
-    const status =
-      params.status === undefined
-        ? undefined
-        : oneLineOf({ text: params.status, max: MAX_NODE_STATUS_CHARS });
+    const { parent, state } = params;
 
     if (parent !== undefined) this.#require(parent);
 
@@ -276,20 +370,7 @@ export class NodeRegistry {
       });
     }
 
-    const node: NodeRecord = {
-      id: nodeIdSchema.parse(randomUUID()),
-      kind,
-      title: oneLineOf({ text: title, max: MAX_NODE_TITLE_CHARS }) ?? UNTITLED,
-      state,
-      startedAt,
-      ...(parent && { parent }),
-      ...(status !== undefined && { status }),
-      ...(params.endedAt !== undefined && { endedAt: params.endedAt }),
-      ...(params.spawnedBy !== undefined && { spawnedBy: callIdOnNode(params.spawnedBy) }),
-      ...(params.modelId && { modelId: params.modelId }),
-      ...(params.effort && { effort: params.effort }),
-      ...(params.lastOutcome && { lastOutcome: params.lastOutcome }),
-    };
+    const node = newNodeRecord({ id: nodeIdSchema.parse(randomUUID()), ...params });
 
     if (!isConsistentNode(node)) {
       throw new NodeError({
@@ -302,7 +383,7 @@ export class NodeRegistry {
     this.#channels.set(node.id, new ChannelLog());
     this.#append({ type: 'opened', node });
 
-    return { ...node };
+    return copyOfNode(node);
   }
 
   #close(params: { node: NodeRecord; state: NodeState; outcome?: RunOutcome }): boolean {
@@ -333,9 +414,17 @@ export class NodeRegistry {
     node.state = to;
   }
 
-  #append(params: { type: NodeEntry['type']; node: NodeRecord }): void {
+  #append(params: { type: 'opened' | 'updated' | 'closed'; node: NodeRecord }): void {
     this.#channels.get(params.node.id)?.append(params);
     this.#tree.append(params);
+  }
+
+  #ended(node: NodeRecord): NodeError {
+    return new NodeError({
+      reason: 'node_closed',
+      nodeId: node.id,
+      message: `Node ${node.id} is ${node.state}: it takes no more changes or entries`,
+    });
   }
 
   #require(id: NodeId): NodeRecord {

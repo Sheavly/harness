@@ -66,6 +66,8 @@ export function openBackendRun(params: {
   /** Keeps the run's combined stream in this store, and `resume` carries on a stored one. */
   entries?: EntryStore;
   resume?: StoredLog;
+  /** Where the run's node, tree and usage channels are stored: the wire a client reads. */
+  channels?: Parameters<typeof createBackendHarness>[0]['channels'];
 }) {
   return createBackendHarness({
     provider: routedProvider(params.scripts ?? { go: [say('done')] }),
@@ -92,5 +94,6 @@ export function openBackendRun(params: {
     omitInstructionSections: params.omitInstructionSections,
     entries: params.entries,
     resume: params.resume,
+    channels: params.channels,
   });
 }

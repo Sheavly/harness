@@ -1,7 +1,7 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import { NodeError } from '../errors/nodes.errors.js';
 import { MAX_CHANNEL_ENTRIES } from './nodes.constants.js';
-import type { ChannelStart, NodeEntry, NodeRecord, ReadableChannel } from './nodes.types.js';
+import type { ChannelStart, NodeEntry, NodeEntryContent, ReadableChannel } from './nodes.types.js';
 
 /**
  * One channel's entries, in memory, numbered 0, 1, 2, … with no gap. Only the newest
@@ -18,11 +18,11 @@ export class ChannelLog implements ReadableChannel {
     return this.#first + this.#entries.length;
   }
 
-  append(params: { type: NodeEntry['type']; node: NodeRecord }): NodeEntry {
+  append(params: NodeEntryContent): NodeEntry {
     const entry: NodeEntry = {
       cursor: this.next,
       at: now(),
-      type: params.type,
+      ...params,
       node: { ...params.node },
     };
 
