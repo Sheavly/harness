@@ -129,7 +129,7 @@ export function withReplace(params: {
  * Test-only: the migrations of `real` with the methods in `changed` in place of its own (a method
  * of a store's migrations lives on its prototype, so spreading it would lose it).
  */
-function withMigrations(params: {
+export function withMigrations(params: {
   real: ChannelMigrations;
   changed: Partial<ChannelMigrations>;
 }): ChannelMigrations {

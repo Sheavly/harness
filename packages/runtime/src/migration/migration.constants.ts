@@ -5,6 +5,21 @@
  */
 export const MAX_PENDING_STARTS = 256;
 
+/**
+ * The most characters of the reason a failed migration keeps (a store's reason or an error's name):
+ * what a store accepts of it, so a long name cannot make the record unwritable.
+ */
+export const MAX_FAILURE_REASON_CHARS = 128;
+
+/**
+ * The revision the record of unreadable channels is stamped with, and the only one this code
+ * trusts: a record of another revision is read as if there were none. Bump it whenever the
+ * transform, the reader of the earlier form or what counts as unreadable changes in a way that
+ * could turn an unreadable channel readable or a failure into a success, so that what an earlier
+ * release found unreadable is read again, since the channels themselves never change.
+ */
+export const UNREADABLE_RECORD_REVISION = 1;
+
 /** Why the transform leaves out an entry or an item it could not place, counted in the result. */
 export const DROP_REASONS = [
   /** A replaced event whose payload is not the one the loop sends. */

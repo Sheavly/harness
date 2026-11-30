@@ -90,7 +90,8 @@ earlier form of one conversation to the item form, as a unit, through the store'
 the one process that serves it, before the conversation has nodes or writers and before the repair
 of lost channels, so what that repair closes as `lost` is closed in the item form (a call that never
 settled is already an `interrupted` item). It returns a `ChannelMigrationResult`: `migrated`,
-`rewritten`, `unreadable`, the totals of `dropped` and `unmapped` by reason, and `redone`.
+`rewritten`, `unreadable`, the totals of `dropped` and `unmapped` by reason, `redone`, `skipped` (the
+channels it did not read this run, see "What is remembered") and `skippedAfterFailure`.
 
 1. **Look.** The conversation's own channels (`tree`, `usage`) are not looked at. Each other
    channel is read for its first entry only, and the read stops there. An `opened` entry of an
@@ -125,7 +126,7 @@ the cursors named.
 
 A `StoreError` of the replacement (a quota, a failed disk, an invalid log) rejects `run`, with the
 conversation as it was or, after the first original was moved, with the store's marker, and the host
-announces it and goes on. The next run finds the marker and finishes the job: the channels are
+announces it, keeps the failure (`keepFailure`) and goes on. The next run finds the marker and finishes the job: the channels are
 exactly those of the marker (`pending()`), no others (the originals an earlier finished run kept,
 which `originals()` also names, are not redone and are not touched), read with `readOriginal`, which
 reads the live log of one whose original is not kept yet;
@@ -133,8 +134,9 @@ a channel that cannot be transformed any more is carried over as it was, so no o
 and the replacement runs even when nothing is left to transform. Finished, the next run finds no
 candidate.
 
-An agent channel that stays in the earlier form (unreadable) is looked at again on every run, which
-reports it again; the migration of the others is not held back by it. Its descendants stay in the
+An agent channel that stays in the earlier form (unreadable) is reported by every run, and the
+migration of the others is not held back by it (it is read again only when it changed: see "What is
+remembered"). Its descendants stay in the
 earlier form with it (`parent_unreadable`), unchanged byte for byte: their `spawnedAt` names a
 position of an earlier-form log that is still the one there. Migrated apart, a child would keep
 its link when its parent is repaired and migrated later (a store replaces a channel once), and the
@@ -144,9 +146,57 @@ chain does not touch an unreadable channel migrates as usual. The walk up the ch
 channel, so the work is linear in the number of channels, however long a chain is.
 Replay and the stored listing never run this: the readers take both forms.
 
-Any error of the run, a `StoreError` or not, is caught by the host, which announces it once with a
-fixed sentence and serves the channels as they were. The migration puts no stored content in a log,
+Any error of the run, a `StoreError` or not, is caught by the host, which announces it with a
+fixed sentence (once: not again while a kept failure is skipped; for one that is not kept the sentence says the next open tries again) and serves the channels as they were. The migration puts no stored content in a log,
 an announcement or an error message; its errors carry channel names (which are node ids) and paths.
+
+## What is remembered
+
+The dry pass reads every candidate in full, so a conversation with a channel that cannot be read
+(a 4 GB log with a damaged last line) would pay for that read at every open. The store keeps a
+record beside the conversation (`unreadable()`, `noteUnreadable()`, `statChannels()` of
+`ChannelMigrations`): the unreadable candidates, each with the size and modification time it had.
+
+- **Skip.** In a run that is not a redo and has candidates, `run` reads the record and the stat of
+  each channel before the dry pass. A candidate whose size and modification time both equal the
+  record's is not read: it is listed in `unreadable` with the reason `known_unreadable` (not one of
+  the transform's own reasons) and in `skipped`, and its descendants are held back as for any
+  unreadable channel. A channel that changed in either is read again.
+- **Write.** After the dry pass the record is the set of unreadable candidates (those the
+  transform could not read and those carried over as known) with their stat now. It is written
+  only when that set or a stat differs from what is kept, and a run with no unreadable candidate
+  removes a record that is there. A held descendant is not a candidate and is not recorded.
+- **Failure.** When the host catches a failure of the whole run that retrying cannot cure (a
+  `StoreError` of reason `invalid`, or an unexpected error that is a bug) it keeps it
+  (`recordMigrationFailure`: a reason or error name, never a message, and the stat of every node
+  channel). The next run that is not a redo and finds every channel with the same stat does nothing
+  and returns `skippedAfterFailure: true`; a change of any channel, an added or a removed one, runs
+  it again, and a run that gets through replaces the failure with what it found. A failure that can
+  pass (a `quota`, a `failed` disk, any other reason) is not kept, so every open tries again, as
+  it did before the record existed; a reason the store gains later is not kept either until the
+  host names it.
+- **Never read in a redo.** A run that finishes an earlier one reads the originals it kept for
+  exactly the channels it began with, whatever the record says, and does not skip by it. When it
+  gets through it removes a record that is there, a failure kept by the run it finished included.
+- **Too many.** A record that names more channels than the store allows (`MAX_MARKER_CHANNELS`) is
+  not kept, and one that is there is removed: the channels are read at the next open. It never
+  fails the migration.
+- **Only reading is skipped.** A record never decides what is replaced: a skipped channel stays in the
+  earlier form, and what was read is migrated as ever. A record that is wrong (edited by hand, or
+  kept for a log that was changed back to the same size and time) costs a channel left in the
+  earlier form or a read, never data. One that cannot be used is no record, and the channels are
+  read; one that cannot be written is not an error.
+- **Revision.** The record is stamped with `UNREADABLE_RECORD_REVISION`, and a record of any other
+  revision is read as if there were none: every channel is read, and the next write replaces it. A
+  release that changes how a channel is read or migrated bumps the revision, so what an earlier
+  release found unreadable (or a failure its transform raised) is read again, since the channels
+  themselves never change. The constant's comment says when to bump it. The store keeps the number
+  as it was given and does not look at it.
+- **Best effort at the end.** The removal of a record after a redo that succeeded never fails
+  `run`: the migration has already succeeded and the record is only a hint, so an error of reading
+  or removing it is dropped.
+- **Time is not a trigger.** Nothing retries after a while: a channel is read again, or a failed
+  migration is tried again, when a size or a modification time changes.
 
 ## Not all or none
 
@@ -159,11 +209,22 @@ any other marker is unusable (see the store's design).
 
 ## Known limits
 
-- An open waits for the migration to finish; there is no timeout.
+- An open waits for the migration to finish; there is no timeout. It waits for one migration, once
+  per conversation. An unreadable channel and a failure that retrying cannot cure are recorded and
+  not tried again until a channel changes; a quota or an I/O failure is not recorded and is tried
+  at every open. That is a known cost: a failure that retrying can cure (`quota`, `failed`, an I/O
+  error) is not recorded, so a conversation whose migrated channel is over the channel size limit
+  repeats both passes at every open, as it did before the record existed. Only a failure retrying
+  cannot cure is recorded.
 - A channel that cannot be read (or one below it in the `spawnedAt` chain) stays in the earlier
-  form. A channel whose migration fails does too. Nothing records a failure, so every open reads
-  each of the conversation's agent channels fully again.
-- A failure is announced on the conversation's stream and is not written to the server's log.
+  form. A recorded failure does too. Both are recorded with the size and modification time of the
+  logs, and read again only when one changes.
+- A channel written after it was recorded is read once more even when it was not repaired. A record
+  that matches a channel's size and modification time makes the migration skip reading it, so an
+  outside repair that keeps both leaves the channel unmigrated until it changes: the record can
+  only make the migration read less.
+- A failure is announced on the conversation's stream when it is found or changes, and the host
+  also tells the app, which the backend writes to the conversation's log.
 - A cut-off last line of a stopped server is trimmed only by the repair that runs after the
   migration, so a channel with one is migrated at the next open.
 - The originals double the disk use of the migrated channels, for as long as the conversation exists.

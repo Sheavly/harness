@@ -1,4 +1,9 @@
-import type { ChannelEntry, ChannelReplacement } from '@sheavly/core/store/store.types';
+import type {
+  ChannelEntry,
+  ChannelReplacement,
+  ChannelStat,
+  UnreadableRecord,
+} from '@sheavly/core/store/store.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { ItemId } from '@sheavly/protocol/item/item.types';
 import type { ChannelPosition } from '../nodes/nodes.types.js';
@@ -89,11 +94,13 @@ export type ChannelProfile = {
  * A channel left in the earlier form, and why: a log the transform cannot read, a read the store
  * failed, or (`parent_unreadable`) a parent, or an ancestor up its `spawnedAt` chain, that is an
  * unreadable agent channel or a chain that loops: migrating it would renumber the link its
- * children keep under them if that ancestor is repaired later.
+ * children keep under them if that ancestor is repaired later. `known_unreadable` is a channel an
+ * earlier run found unreadable and that has not changed since (the store's record holds its size
+ * and modification time): it is not read again.
  */
 export type UnreadableChannel = {
   channel: string;
-  reason: UnreadableReason | 'store_read' | 'parent_unreadable';
+  reason: UnreadableReason | 'store_read' | 'parent_unreadable' | 'known_unreadable';
 };
 
 /** What `migrateAgentChannels` did: nothing at all when every list is empty and `redone` is false. */
@@ -110,6 +117,19 @@ export type ChannelMigrationResult = {
   unmapped: Record<UnmappedReason, number>;
   /** An unfinished replacement of an earlier run was run again. */
   redone: boolean;
+  /** The channels not read this run because an earlier run found them unreadable and they did not change. */
+  skipped: string[];
+  /** The earlier run failed as a whole and no channel changed since, so nothing was tried. */
+  skippedAfterFailure: boolean;
+};
+
+/**
+ * What the store remembers of earlier runs, as one run reads it before it reads any channel: the
+ * record, and the stat of each channel it looks at.
+ */
+export type RememberedRuns = {
+  record: UnreadableRecord | undefined;
+  stats: ChannelStat[];
 };
 
 /** What reading a whole agent channel through the transform came to: its result, or why it cannot be read. */
