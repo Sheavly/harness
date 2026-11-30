@@ -12,6 +12,7 @@ import { publishQueueUpdate } from './queue-notices.helper.js';
 import { ConversationQueues } from './queues.service.js';
 import { noteRunStartedByPrompt, promptTextOf } from './run-start.helper.js';
 import { announceStorageFailure } from './storage.helper.js';
+import { titleSessionFrom } from './titling.helper.js';
 
 /** How a conversation's storage is checked before a prompt: `Conversations` owns the keepers. */
 type StorageChecks = {
@@ -53,16 +54,25 @@ export class ConversationInputs {
   readonly #preparing = new Map<ConversationId, Promise<void>>();
   /** Each conversation's running prompt's stop switch. */
   readonly #running = new Map<ConversationId, AbortController>();
+  /**
+   * The live conversations whose first prompt has not titled them yet. Every prompt goes through
+   * `#send`, which a conversation runs one at a time, so a check and a change here do not race.
+   */
+  readonly #untitled = new Set<ConversationId>();
   readonly #storage: StorageChecks;
+  readonly #keepTitle: (params: { id: ConversationId; title: string }) => void;
   readonly #onPromptFailure: ((failure: PromptFailure) => void) | undefined;
 
   constructor(params: {
     store: ConversationStore | undefined;
     storage: StorageChecks;
+    /** Keeps the title a conversation took from its first prompt where the conversation is kept. */
+    keepTitle: (params: { id: ConversationId; title: string }) => void;
     onPromptFailure?: ((failure: PromptFailure) => void) | undefined;
   }) {
     this.#queues = new ConversationQueues({ store: params.store });
     this.#storage = params.storage;
+    this.#keepTitle = params.keepTitle;
     this.#onPromptFailure = params.onPromptFailure;
   }
 
@@ -77,9 +87,18 @@ export class ConversationInputs {
     return this.#queues.read(id);
   }
 
-  /** Gives conversation `id`, now live as `live`, its queue: `restored` lines wait, parked. */
-  open(params: { id: ConversationId; live: LiveConversation; restored: readonly string[] }): void {
-    const { id, live, restored } = params;
+  /**
+   * Gives conversation `id`, now live as `live`, its queue: `restored` lines wait, parked. Its
+   * first prompt titles it unless it is `titled` already: a reopened one, or one that started from
+   * messages.
+   */
+  open(params: {
+    id: ConversationId;
+    live: LiveConversation;
+    restored: readonly string[];
+    titled: boolean;
+  }): void {
+    const { id, live, restored, titled } = params;
     const queue: PromptQueue = new PromptQueue({
       restored,
       conversation: live.conversation,
@@ -96,6 +115,8 @@ export class ConversationInputs {
     });
 
     this.#lines.set(id, queue);
+    if (titled) this.#untitled.delete(id);
+    else this.#untitled.add(id);
   }
 
   /** Stops conversation `id`'s prompt as it closes, and forgets its queue: its lines stay stored. */
@@ -104,6 +125,7 @@ export class ConversationInputs {
 
     if (queue) this.#closing.set(id, queue.settled());
     this.#lines.delete(id);
+    this.#untitled.delete(id);
     this.stop(id);
   }
 
@@ -245,6 +267,7 @@ export class ConversationInputs {
 
         // Every user prompt that starts says so on its agent's channel, whoever sent it.
         noteRunStartedByPrompt({ live, prompt });
+        this.#titleFromFirstPrompt({ id, live, prompt });
         onStarted?.();
 
         return started;
@@ -257,6 +280,27 @@ export class ConversationInputs {
       text: prepared.text,
       ...(prepared.parts && { parts: prepared.parts }),
     };
+  }
+
+  /**
+   * Titles an untitled conversation from what the user typed, once. A prompt with nothing to make
+   * a title of (only control characters) leaves it untitled, so a later prompt may title it.
+   */
+  #titleFromFirstPrompt(params: {
+    id: ConversationId;
+    live: LiveConversation;
+    prompt: SendPromptRequest;
+  }): void {
+    const { id, live, prompt } = params;
+
+    if (!this.#untitled.has(id)) return;
+
+    const title = titleSessionFrom({ live, typed: promptTextOf(prompt) });
+
+    if (title === undefined) return;
+
+    this.#untitled.delete(id);
+    this.#keepTitle({ id, title });
   }
 
   /**

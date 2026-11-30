@@ -136,7 +136,16 @@ stream is numbered on from the last stored entry, a tool call that never returne
 placeholder result, and a sub-agent that was running is `interrupted`. A sub-agent whose report
 never reached the history gets an `agent-report` notice appended (its report read back from its
 stored history, empty for one that did not complete), which the model sees at the next prompt;
-reopening starts no run. If storage fails, the
+reopening starts no run. The app gives a conversation's main session a title (the backend's is
+`Conversation`), and the host replaces it once, from the first prompt: the first line of what the
+user typed with something in it (a prompt's `parts` as typed, a skill as `/name`, never the
+expanded skill text), with escape and control characters removed, white space collapsed and cut at
+a word boundary to `MAX_CONVERSATION_TITLE_CHARS` (80). A conversation started from `messages` takes
+its first user message; a prompt with nothing left to title leaves the title, and the next one may
+set it. The session and the stored index both change, so `list()`, `details()` and `listStored()`
+agree, and a reopen keeps it. A conversation stored with the default title (`Conversation`) is
+titled when it is reopened, from the first user message of its history; one never reopened keeps
+the default. The title is never logged or reported to the app's callbacks. If storage fails, the
 conversation takes no more prompts (`storage_failed`) instead of carrying on unrecorded. With no
 store, nothing is kept and everything behaves as before.
 

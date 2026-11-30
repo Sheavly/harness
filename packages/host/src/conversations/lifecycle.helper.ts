@@ -3,7 +3,9 @@ import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { AgentChannelMigration } from '@sheavly/runtime/migration/agent-channel-migration.service';
 import { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
+import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { ConversationsError } from '../errors/conversations.errors.js';
 import type {
   LiveConversation,
   StoredChannelMigration,
@@ -17,17 +19,37 @@ import {
 } from './conversations.utils.js';
 import type { ConversationKeeper } from './keeper.service.js';
 import { announceStorageFailure } from './storage.helper.js';
+import { titleSessionFromHistory } from './titling.helper.js';
+
+/** The `store` a reopen of conversation `id` reads; `not_found` when the host keeps none. */
+export function requireStore(params: {
+  store: ConversationStore | undefined;
+  id: ConversationId;
+}): ConversationStore {
+  if (params.store) return params.store;
+
+  throw new ConversationsError({
+    reason: 'not_found',
+    message: `No stored conversation ${params.id}: this host keeps none`,
+  });
+}
 
 /**
  * Writes the index entry a new conversation starts with, now that its title and model exist, and
- * records the model on the main session: the first `session_model` of its stream.
+ * records the model on the main session: the first `session_model` of its stream. A conversation
+ * that starts from `messages` is titled from the first user message among them, so its entry
+ * starts with that title. Returns whether it was titled: one that was not is still untitled, for
+ * its first prompt to title.
  */
 export function beginConversation(params: {
   id: ConversationId;
   live: LiveConversation;
   keeper: ConversationKeeper | undefined;
-}): void {
-  const { id, live, keeper } = params;
+  messages?: readonly HistoryMessage[] | undefined;
+}): { titled: boolean } {
+  const { id, live, keeper, messages = [] } = params;
+  const title = titleSessionFromHistory({ live, messages });
+
   const summary = summaryOf({ id, live });
   const { model, workspace, profile } = live.run.details();
   const effort = model.effort ?? 'medium';
@@ -48,6 +70,8 @@ export function beginConversation(params: {
     startedAt: summary.startedAt,
     updatedAt: now(),
   });
+
+  return { titled: title !== undefined };
 }
 
 /**

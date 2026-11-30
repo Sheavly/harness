@@ -1,0 +1,74 @@
+import { BLANK_PATTERN } from '@sheavly/protocol/node/node.constants';
+import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
+import { partsText } from '@sheavly/protocol/message/message.utils';
+import {
+  MAX_CONVERSATION_TITLE_CHARS,
+  TITLE_DROPPED_CHARACTERS,
+  TITLE_ESCAPE_SEQUENCE_SOURCE,
+  TITLE_LINE_BREAKS,
+  TITLE_LINE_CHARS,
+  TITLE_SCAN_CHARS,
+  TITLE_WHITE_SPACE,
+} from './conversations.constants.js';
+
+const ESCAPE_SEQUENCES = new RegExp(TITLE_ESCAPE_SEQUENCE_SOURCE, 'gu');
+
+/** One line of a prompt as plain text: no escape sequence, no control or format character. */
+function cleanedLine(line: string): string {
+  const cleaned = line
+    .replace(ESCAPE_SEQUENCES, '')
+    .replace(TITLE_DROPPED_CHARACTERS, '')
+    .replace(TITLE_WHITE_SPACE, ' ')
+    .trim();
+
+  return BLANK_PATTERN.test(cleaned) ? '' : cleaned;
+}
+
+/**
+ * Cuts `line` to the cap at the last space within it, so no word is split; a first word longer
+ * than the cap is cut at the cap. Counted in code points, so a surrogate pair is never halved.
+ */
+function cutAtWord(line: string): string {
+  const points = Array.from(line);
+
+  if (points.length <= MAX_CONVERSATION_TITLE_CHARS) return line;
+
+  // One past the cap: a space there ends a word that fits exactly.
+  const head = points.slice(0, MAX_CONVERSATION_TITLE_CHARS + 1);
+  const space = head.lastIndexOf(' ');
+
+  return space > 0
+    ? head.slice(0, space).join('')
+    : points.slice(0, MAX_CONVERSATION_TITLE_CHARS).join('');
+}
+
+/**
+ * The title a conversation takes from what its user typed: the first line with something in it,
+ * with escape sequences, control and format characters removed, white space collapsed, and cut to
+ * `MAX_CONVERSATION_TITLE_CHARS` at a word boundary. Undefined when nothing is left (an empty
+ * prompt, one of only control characters). The result is one line of plain text the protocol
+ * accepts as a node title, though a title is never a safe identity: look-alike letters stay.
+ */
+export function conversationTitleOf(typed: string): string | undefined {
+  // Cut before cleaning, never after: a unit cut in half (a lone surrogate) is dropped by the
+  // cleaner, so the bounds never leave one in a title.
+  for (const raw of typed.slice(0, TITLE_SCAN_CHARS).split(TITLE_LINE_BREAKS)) {
+    const line = cleanedLine(raw.slice(0, TITLE_LINE_CHARS));
+
+    if (line !== '') return cutAtWord(line);
+  }
+
+  return undefined;
+}
+
+/**
+ * What the user typed in the first user message of `messages`: its `parts` as typed when it ran
+ * skills (never the expanded content the model read), else its text. Undefined with no user message.
+ */
+export function firstTypedText(messages: readonly HistoryMessage[]): string | undefined {
+  for (const message of messages) {
+    if (message.role === 'user') return message.parts ? partsText(message.parts) : message.content;
+  }
+
+  return undefined;
+}
