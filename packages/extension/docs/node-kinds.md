@@ -1,17 +1,15 @@
 # Node kinds an extension contributes
 
-**Built: declaring and recording a kind and its entry types** (`nodeKinds` and `entries` in
-`activate`, `emits.entries` in the manifest), and **starting a node of the kind** through the
-background-task scope (see "Starting a node" below). **Specification, not built: everything else
-below**, which includes `emit.entry`, setting a node's `data`, `text` and status text, the quotas
-and the title and status caps; a node of an extension's kind is in the run's node registry (and so
-in the node tree the host reads), and it is not yet written to the conversation's tree channel or
-a channel of its own. The wire model ([wire-model.md](../../protocol/docs/wire-model.md))
-has nodes of three built-in kinds, `agent`, `command` and `service`, and lets an extension add
-kinds of its own. This page says how, so that the work in
-[#433](https://github.com/Sheavly/harness/issues/433) starts from a written design; it leaves
-that issue the questions it names. It follows the
-constraints of decision 5 of [#438](https://github.com/Sheavly/harness/issues/438), and it is built
+An extension can add a kind of node: it declares the kind, contributes its wire shape and its entry
+types, starts nodes of it, sets what they show, and writes entries on their channels. **Built:**
+declaring and recording a kind and its entry types (`nodeKinds` and `entries` in `activate`,
+`emits.entries` in the manifest); starting a node of the kind through the background-task scope;
+setting the node's title, status text, `data` and `text` (`setNode`); writing entries on its own
+channel (`emit.entry`); the quota of a node; the node and its channel on the wire. **Not built:**
+a `byte` cursor kind takes no entries (see "Cursors"), and the loop and the task tools do not read
+a node's fields yet (see "What a kind sets"). The wire model
+([wire-model.md](../../protocol/docs/wire-model.md)) has nodes of three built-in kinds, `agent`,
+`command` and `service`, and lets an extension add kinds of its own. This page says how. It is built
 on what an extension already has: declared work kinds, the `emits` mechanism for events, the
 scoped `background-tasks` service with its grants, and the trust gate on project code.
 
@@ -109,23 +107,54 @@ tasks.start({ ...finiteWork({ command, description, sessionId, run }), nodeKind:
 - **Disarming does not cancel.** Stopping the extension (disarming its scopes) refuses new calls
   and does not cancel the nodes it started: they stay `running` until their work ends or something
   cancels them (a cancel of the session's tasks, the user, or the end of the run).
-- **The cursor** recorded with the kind is not used yet: a node of an extension's kind has no
-  channel of its own to number, since writing entries on its channel is the `emit.entry` work below.
+- **The shape on the wire.** The node carries the `version` the kind was contributed with (the
+  host's record, never the work's) and the cursor kind recorded with it, which decides how its
+  channel is numbered (see "Cursors"). The caller's work cannot set either: a `nodeShape` it passes
+  is dropped.
+- **Finding the node.** `tasks.nodeOf(task.id)` (`task:read`, owned tasks only) names the node a
+  task is, the id `setNode` and `emit.entry` take.
 
 ## What a kind sets, and what the host owns
 
 Every node has the common fields: id, parent, kind, title, state, times, and the link to the
 tool call that spawned it. The host owns the id, parent, state, times and link. The extension
-sets, through its node scope, the **title**, a **status text**, a plain-text **`text`** fallback
-and a kind-specific **`data`**.
+sets, through its node scope (`tasks.setNode`, the grant `task:start`), the **title**, a **status
+text**, a plain-text **`text`** fallback and a kind-specific **`data`**, each only when given; a
+field it leaves out stays as it was, and a refused field leaves every field as it was.
 
-- **`data`** is JSON the extension's own schema checked, at most `MAX_EXTENSION_DATA_BYTES`
-  (16384) bytes serialized, as for `extension_event`. **`text`** is 1 to `MAX_EXTENSION_TEXT_CHARS`
-  (2000) characters of plain text. Both are checked at each set, and a failure is an
-  `ExtensionEmitError` naming the issue paths and never the values.
-- **The title and the status text are bounded too.** Each is single-line plain text with a
-  character cap set in the protocol's constants (the same order as `text`). What is refused when
-  it is set is the class the terminal already escapes (`plainTerminalText`: control and format
+```ts
+const node = tasks.nodeOf(task.id);
+tasks.setNode({
+  node,
+  title: 'Syncing notes',
+  status: 'half way',
+  data: { done: 5 },
+  text: 'Half done',
+});
+emit.entry({ node, type: 'notes.progress', data: { done: 5 }, text: 'Five notes done' });
+```
+
+- **`data`** is JSON the schema recorded for the node's kind checked, at most
+  `MAX_EXTENSION_DATA_BYTES` (16384) bytes serialized, as for `extension_event`. **`text`** is 1 to
+  `MAX_EXTENSION_TEXT_CHARS` (2000) characters of text; it is not made plain, so a front end
+  escapes it. Both are checked at each set, and a failure is an `ExtensionEmitError` naming the
+  issue paths and never the values. Until the extension sets a `text`, the node's title stands in
+  for it on the wire, since the protocol requires one.
+- **The node's wire form.** Besides the common fields the node has `version`, `data` (`{}` until
+  set) and `text`. The tree channel carries each change as `node_updated`. An entry of the tree
+  holds at most 16,384 characters of JSON, and the tree always carries the node whole: a `setNode`
+  whose title, status, `data` and `text` together would not fit one tree entry (measured for the
+  node's widest entry, the closed one) is refused with a `NodeFieldInvalidError` naming the field
+  (`data`, else `text`, else the title or status of the call), and the node keeps what it had, so
+  a `data` of 16 KiB with a long `text` can be refused though each is within its own cap. The
+  node's own channel opened with `data: {}` and does not repeat later changes, so a `data` set
+  after the start is on the tree only. Only a node read back from a conversation stored by another
+  release can carry a `null` there.
+- **The title and the status text are bounded too.** Each is single-line plain text of at most 200
+  characters (`MAX_NODE_TITLE_CHARS`, `MAX_NODE_STATUS_CHARS`). An extension that sets one that
+  breaks the rule is refused with a `NodeFieldInvalidError`, which names the field and the
+  schema's issue codes and never the value, and the node keeps the old one; a built-in node's
+  status is made one line and cut instead. What is refused is the class the terminal already escapes (`plainTerminalText`: control and format
   characters and the line and paragraph separators), and newline and tab with them, since a
   title with a newline would draw as several lines and could pass for a prompt of its own. That
   refuses a zero-width joiner too, and so some emoji sequences. A front end still shows both
@@ -137,41 +166,92 @@ and a kind-specific **`data`**.
   `description` are in the running-tasks and task-finished notices, where the title and command
   are only escaped and kept to one line (`escapeTags`) and the output and a report are fenced as
   data. The task tools (`task_status`, `await_tasks`) return a task as a plain, unfenced tool
-  result, and a sub-agent's last status and report reach its parent the same way. When the loop
-  and the tools read a node instead of a task (#424), a node's title and status text written by
-  an extension are untrusted data in each of those places, and **must be escaped at least as
-  they are today, and fenced where a body is**, never inserted as prompt text. That is a
-  requirement on #424, which this page cannot enforce.
+  result, and a sub-agent's last status and report reach its parent the same way. The loop and the
+  tools still read a task, not a node, so what an extension sets with `setNode` reaches no prompt.
+  When they read a node, its title and status text written by an extension are untrusted data in
+  each of those places, and **must be escaped at least as they are today, and fenced where a body
+  is**, never inserted as prompt text. That is a requirement on that change, which this page cannot
+  enforce.
 - **The states are the host's and are the same for every kind**: `running`, `completed`,
   `failed`, `cancelled`, `lost` (`idle` is for agents). An extension cannot add a state, because
   every front end has to understand state. It can add status text.
 - **Entries on the node's channel** go through `emit.entry({ node, type, data, text })`, a
-  capability of the same kind as `emit.event`: held to the manifest's `emits`, checked against the
-  contribution's schema and the same caps, and disarmed when the extension stops. **`node` must be
-  a node the calling extension started**: an entry for any other node, another extension's or a
-  built-in's, is refused, so an extension cannot write into a node it does not own. `opened` and
-  `closed` are written only by the host, and `emit.entry` cannot produce them, so an extension
-  cannot forge a state or an end. An entry after the node's `closed` is refused, so a channel
-  ends where it says it does. The caps above are per entry, so a node also has a quota on the
-  number of its entries and their total bytes, and an entry past it is refused with a typed
-  error: without one a node could grow the conversation's log without bound. An entry's
-  cursor is one of the two built-in kinds: a gapless sequence, or, for a kind that streams bytes,
-  a byte offset. The kind chooses at registration, and cannot invent a third.
+  capability of the same kind as `emit.event`: held to the manifest's `emits.entries`, checked
+  against the contribution's schema and the same caps (`data` at most 16,384 bytes, `text` 1 to
+  2,000 characters), and disarmed when the extension stops. The type must be one the extension
+  contributed and declared, read from the host's record (never from the live item); the host's
+  `opened` and `closed`, another extension's types and the harness's names are never declared, so
+  they are refused (`ExtensionUndeclaredError`, or `ExtensionEmitError` for one declared and not
+  contributed). A `node` that is not a node id, `data` that fails the schema or the caps, and
+  `text` outside its range are refused with an `ExtensionEmitError` that names issue paths and
+  never values. Each field of the call is read once.
+- **Ownership.** `node` must be a node of a kind in the calling extension's own namespace, which
+  only that extension could start (the scope starts only kinds recorded as its own). Another
+  extension's node, a built-in node, an unknown id and a released one are refused alike
+  (`NodeError`, `unknown_node`), so the answer is no oracle for which nodes exist. An entry after
+  the node ended is refused (`node_closed`), so a channel ends where it says it does.
+- **The quota.** A node holds at most `MAX_NODE_ENTRIES` (1,000) entries and `MAX_NODE_ENTRY_BYTES`
+  (1 MiB) of them together, each counted as its serialized JSON; the entry past either is refused
+  (`NodeError`, `entry_quota`) and counts for nothing, so the node stays usable for entries that
+  fit. The host's `opened` and `closed` do not count. A change `setNode` applies counts too: one
+  entry plus the UTF-8 bytes of the fields it changes (a call that changes nothing is free), and
+  a refused one sets nothing.
+- **The lifetime budget.** The per-node quota goes when the node is released, so each extension
+  also has a budget for the whole conversation, on all its nodes together, released ones included:
+  `MAX_EXTENSION_ENTRIES_TOTAL` (20,000) entries and `MAX_EXTENSION_ENTRY_BYTES_TOTAL` (32 MiB),
+  in `packages/runtime/src/nodes/nodes.constants.ts`. The entries of `emit.entry` and the changes
+  of `setNode` both count. The one past either total is refused with the same `entry_quota`, the
+  message naming the budget (the node's or the extension's) and its limit, and counts for nothing.
+  Two consequences to plan for: a node whose extension changes its status or data a thousand
+  times has used its quota, so a later change, its last status included, is refused (the node's
+  own end is written by the host and is never counted, so it still ends); and an extension that
+  writes large entries on many nodes can use its bytes budget well before its entries budget, so
+  keep what a node reports small and put a summary in its final status. The counts are kept in
+  memory for the conversation and start again at zero when it is reopened.
+- **The type of an entry** must be in the namespace of the extension of the node. The manifest
+  holds `emits.entries` to that namespace, so another extension's type cannot be declared or
+  contributed, and the registry refuses an entry of any other type as well (`NodeError`,
+  `invalid_entry_type`).
+- **`data` is copied once.** `emit.entry` and `setNode` take the schema's output as a plain JSON
+  copy and check and send that copy only, so a getter that answers differently the second time
+  decides nothing, even under a schema as permissive as `z.any()`.
+- **A kind no longer contributed.** `setNode` with a `data` or `text` for a node whose kind the
+  extension no longer contributes is refused with a `NodeFieldInvalidError` and sets nothing; a
+  title or status alone is still applied.
+
+## Cursors
+
+A kind's cursor is `sequence` (the default) or `byte`. A `sequence` channel is `opened` at `s0`, the
+extension's entries at `s1`, `s2`, …, and `closed`. A `byte` channel counts bytes of a stream the
+host does not carry for an extension: it opens at `b0` and closes at `b0`, and `emit.entry` on it is
+refused (`NodeError`, `entries_need_sequence`), so only the numbered form has entries today.
+
+## The node on the wire
+
+The node is on the tree channel as `node_opened`, `node_updated` and `node_closed` with `version`,
+`data` and `text`, so every subscriber of the tree sees it and a stored conversation keeps it. It
+has a channel of its own (named by its id), the same as any node's: `opened` (the node as it
+started, with `spawnedAt` linking it to its parent's channel), each entry the extension wrote as
+`{ channel, cursor, at, type, version, data, text }`, and `closed` with the node's final state.
+Who may follow it is who may follow any node channel of the conversation: its clients. A
+subscriber, a late one and a replay use the channel machinery every node has. The extension's own
+reads stay `task:read`'s: it reads its tasks, and nothing it reads through a scope returns a node's
+entries or any command's output. A conversation reopened after a restart closes the node's channel
+and its tree entry as `lost`, as for any node.
 
 ## Grants
 
-**No new grant.** Starting a node of the extension's own kind is `task:start`; reading its own is
-`task:read`; cancelling its own is `task:cancel`. They keep their meaning when the scoped
-service is made over the node registry (#423, #424). Reading or cancelling another extension's
-nodes is `task:read-any` and `task:cancel-any`, as today. `emit.entry` needs no grant, as
-`emit.event` needs none: it is gated by the manifest's `emits`. A new grant is added only when a
-kind does something these do not, and as a new capability, never a widened one.
+**No new grant.** Starting a node of the extension's own kind is `task:start`, and so is
+`setNode`, which shapes the node it started; naming a node (`nodeOf`) and reading its own tasks is
+`task:read`; cancelling its own is `task:cancel`. Reading or cancelling another extension's nodes
+is `task:read-any` and `task:cancel-any`, as today. `emit.entry` needs no grant, as `emit.event`
+needs none: it is gated by the manifest's `emits`. A new grant is added only when a kind does
+something these do not, and as a new capability, never a widened one.
 
-`task:read` reads the node's own state and channel entries, which are its own work. It does not
-become a way to read a command's complete output: that stays `output:read`, and the channel that
-serves a command's output (#428) must not let `task:read` read another extension's command output
-that `output:read` would refuse. The `-any` verbs keep today's trust: they take a session id the
-caller names and the service cannot check it.
+`task:read` reads the node's own state, which is its own work. It does not become a way to read a
+command's complete output: that stays `output:read`, and `task:read` returns no output log. The
+`-any` verbs keep today's trust: they take a session id the caller names and the service cannot
+check it.
 
 ## Trust
 

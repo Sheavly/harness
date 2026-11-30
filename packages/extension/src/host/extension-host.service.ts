@@ -205,7 +205,7 @@ export class ExtensionHost {
 
       // Armed only from the recorded names and versions of the checked snapshot, never from the
       // live objects the extension still holds.
-      emitter.arm(snapshot.emittable);
+      emitter.arm({ ...snapshot.emittable, entries: snapshot.recorded.entries });
       // Verified is not merged: the names are attributable only once the merge passed.
       this.#states.verify({
         extension: extension.name,

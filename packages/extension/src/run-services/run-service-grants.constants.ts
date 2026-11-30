@@ -38,6 +38,8 @@ export const RUN_SERVICE_GRANTS = {
     report: 'task:read',
     list: 'task:read',
     observe: 'task:read',
+    nodeOf: 'task:read',
+    setNode: 'task:start',
     cancel: 'task:cancel',
     group: 'task:cancel',
   },

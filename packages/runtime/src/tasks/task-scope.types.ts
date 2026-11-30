@@ -1,3 +1,4 @@
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskId, TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { TaskObserver } from './tasks.types.js';
@@ -30,6 +31,26 @@ export type BackgroundTaskScope = TaskStarter & {
   group(params: { ids: TaskId[]; reason: string; sessionId: SessionId }): void;
   /** Observes the start and end of owned tasks only; returns a function that stops it. */
   observe(observer: TaskObserver): () => void;
+  /**
+   * The node an owned task is, the id `emit.entry` and `setNode` take; undefined for a task this
+   * scope does not own.
+   */
+  nodeOf(id: TaskId): NodeId | undefined;
+  /**
+   * Sets what a node this scope started shows: its `title` and `status` (one line, at most 200
+   * characters each) and its `data` (checked by the schema its kind was contributed with) and
+   * `text` (1 to 2,000 characters). A field left out is left as it was, and a field that fails
+   * leaves every field as it was. Throws when the node is not one of an owned task of an extension
+   * kind (unknown, as for any other extension's), when it ended, or for a field that is refused,
+   * naming the field and never its value.
+   */
+  setNode(params: {
+    node: NodeId;
+    title?: string | undefined;
+    status?: string | undefined;
+    data?: unknown;
+    text?: string | undefined;
+  }): void;
 };
 
 /**

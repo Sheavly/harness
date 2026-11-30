@@ -517,8 +517,28 @@ changes.
   (`apps/backend/src/harness/__tests__/third-party-node-kind-start.test.ts`). The host checks the
   name against what it recorded for this extension and refuses any other with
   `NodeKindNotContributedError`; the node's kind comes from that record, never from the work.
-  The work's `run` gets the cancel `signal`. There is no `emit.entry` yet, and the node is in the
-  node registry, not yet on the tree channel.
+  The work's `run` gets the cancel `signal`.
+- Showing the node and writing on its channel (the canonical path end to end: declare the kind and
+  entry types in the manifest and `activate`, start the node, name it, set it, emit on it;
+  `apps/backend/src/harness/__tests__/third-party-node-entries.test.ts`): get the node id with
+  `tasks.nodeOf(task.id)` (`task:read`); set its fields with `tasks.setNode({ node, title, status,
+data, text })` (`task:start`; a field left out stays, one refused leaves all): the title and
+  status are one line of at most 200 characters and an offender is a `NodeFieldInvalidError`
+  (never the value), `data` is parsed by the schema of the kind and capped at 16 KiB and `text` is
+  1 to 2,000 characters (an `ExtensionEmitError` with paths, never values); write on the node's own
+  channel with `context.emit.entry({ node, type, data, text })`, for a type listed in
+  `emits.entries` and contributed, never `opened` or `closed` (the host's). The node must be one
+  the extension started: any other is `unknown_node`; an entry after the node ended is
+  `node_closed`; a node holds at most 1,000 entries and 1 MiB of them, and an extension at most
+  20,000 entries and 32 MiB in a conversation over its life, released nodes included (`entry_quota`;
+  a `setNode` change that alters something counts as one entry plus its bytes), and a kind
+  with a `byte` cursor takes no entries (`entries_need_sequence`); an entry type outside the
+  extension's namespace is `invalid_entry_type`. A `setNode` whose title, status, `data` and `text`
+  would not fit one tree entry, or that sets `data` or `text` for a kind no longer contributed, is
+  a `NodeFieldInvalidError` and sets nothing. The node is on the tree channel
+  with `version`, `data` and `text` and has a channel of its own; a front end that does not know the
+  kind shows it from the common fields and `text`. Stopping the extension disarms `emit.entry` and
+  does not cancel the node.
 - The run's own state: `SESSION_INFO`, `CHILD_SESSIONS`, `MAIN_SESSION`, `MODEL`, `INSTRUCTIONS`
   (a live `{ text }` view: read `.text` when you need the prompt, each time, never cache it as a
   string) and `services.find(OUTPUT_READER)` / `find(OUTPUT_CAPTURE)` (absent without an output store),

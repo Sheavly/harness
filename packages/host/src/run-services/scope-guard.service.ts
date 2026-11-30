@@ -1,7 +1,7 @@
 import { requireGrant } from '@sheavly/extension/extension/grants.utils';
 import type {
-  RecordedWorkKind,
   ServiceConsumer,
+  StartableNodeKind,
 } from '@sheavly/extension/extension/extension.types';
 import { ScopeDeactivatedError } from '@sheavly/extension/errors/scopes.errors';
 import type {
@@ -23,7 +23,7 @@ export class ScopeGuard<TService extends GrantedService> {
   readonly #service: TService;
   readonly #grants: readonly string[];
   readonly #contributedTools: () => readonly string[];
-  readonly #contributedNodeKinds: () => readonly RecordedWorkKind[];
+  readonly #contributedNodeKinds: () => readonly StartableNodeKind[];
   readonly #stops = new Set<() => void>();
   #armed = true;
 
@@ -49,7 +49,7 @@ export class ScopeGuard<TService extends GrantedService> {
    * The node kinds the extension may start work of, as the host recorded them with each work
    * kind's completion: empty while `activate` runs and once the extension is stopped. Read live.
    */
-  get contributedNodeKinds(): readonly RecordedWorkKind[] {
+  get contributedNodeKinds(): readonly StartableNodeKind[] {
     return this.#contributedNodeKinds();
   }
 

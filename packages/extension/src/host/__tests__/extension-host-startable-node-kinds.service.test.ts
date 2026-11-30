@@ -52,9 +52,10 @@ describe('ServiceConsumer.contributedNodeKinds', () => {
     });
 
     expect(during).toEqual([[]]);
+    // Each also carries what the host recorded of the node kind: its version, schema and cursor.
     expect(startable()).toEqual([
-      { name: 'one.sync', completion: 'finite' },
-      { name: 'one.daemon', completion: 'service' },
+      { name: 'one.sync', completion: 'finite', version: 1, schema: shape, cursor: 'sequence' },
+      { name: 'one.daemon', completion: 'service', version: 1, schema: shape, cursor: 'sequence' },
     ]);
   });
 

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ExtensionStateError } from '../../errors/extension.errors.js';
 import { EXTENSION_STATES } from '../extension-state.constants.js';
 import type { ExtensionState } from '../extension-state.types.js';
@@ -103,7 +104,9 @@ describe('ExtensionStates', () => {
 
   it('holds the startable node kinds only while merged', () => {
     const states = new ExtensionStates(['one']);
-    const kinds = [{ name: 'one.sync', completion: 'finite' } as const];
+    const kinds = [
+      { name: 'one.sync', completion: 'finite', version: 1, schema: z.json(), cursor: 'sequence' },
+    ] as const;
 
     states.move({ extension: 'one', to: 'activating' });
     states.verify({ extension: 'one', tools: [], nodeKinds: kinds });

@@ -1,4 +1,4 @@
-import type { RecordedWorkKind } from '../extension/extension.types.js';
+import type { StartableNodeKind } from '../extension/extension.types.js';
 import type { EXTENSION_STATES } from './extension-state.constants.js';
 
 /** Where one extension is in the host: see `EXTENSION_TRANSITIONS`. */
@@ -14,5 +14,5 @@ export type ExtensionLife =
   | {
       state: 'verified' | 'merged';
       tools: readonly string[];
-      nodeKinds: readonly RecordedWorkKind[];
+      nodeKinds: readonly StartableNodeKind[];
     };

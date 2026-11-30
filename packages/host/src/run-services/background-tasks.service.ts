@@ -1,7 +1,12 @@
+import { checkedNodeBody } from '@sheavly/extension/emit/emit.utils';
 import type { BackgroundTaskScope } from '@sheavly/extension/run-services/run-services.types';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
+import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
+import { NodeError } from '@sheavly/runtime/errors/nodes.errors';
 import { TaskError } from '@sheavly/runtime/errors/tasks.errors';
+import type { ExtensionFields } from '@sheavly/runtime/nodes/nodes.types';
 import { isExtensionNodeKind } from '@sheavly/runtime/nodes/nodes.utils';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
@@ -9,12 +14,16 @@ import type { TaskObserver } from '@sheavly/runtime/tasks/tasks.types';
 import { missingTaskMessage } from '@sheavly/runtime/tasks/tasks.utils';
 import type { WorkDefinition } from '@sheavly/runtime/tasks/work.types';
 import { finiteWork, serviceWork, startWork } from '@sheavly/runtime/tasks/work.utils';
-import { NodeKindNotContributedError } from '../errors/scopes.errors.js';
+import { NodeFieldInvalidError, NodeKindNotContributedError } from '../errors/scopes.errors.js';
+import { checkedLine, oversizedField } from './node-fields.utils.js';
 import { requireOpenSession } from './open-session.helper.js';
 import type { ScopeGuard } from './scope-guard.service.js';
 
-/** The work a caller passed, copied once: plain values, no `nodeKind`. */
-type WorkSnapshot = Omit<WorkDefinition, 'nodeKind'>;
+/**
+ * The work a caller passed, copied once: plain values, no `nodeKind` and no `nodeShape`, which only
+ * the scope sets from what the host recorded.
+ */
+type WorkSnapshot = Omit<WorkDefinition, 'nodeKind' | 'nodeShape'>;
 
 /**
  * `BackgroundTaskScope` for one extension. It remembers the ids of the tasks it started (a
@@ -66,8 +75,9 @@ export class BackgroundTasksScope implements BackgroundTaskScope {
 
     // The caller's object is read here and never again: `nodeKind` once, every other field once by
     // the rest copy. A getter can answer differently each time, and what was checked must be what
-    // starts, so everything below works with these two values.
-    const { nodeKind, ...snapshot } = given;
+    // starts, so everything below works with these two values. A `nodeShape` the caller passed is
+    // dropped: the version and cursor of a kind are the host's record, not the extension's word.
+    const { nodeKind, nodeShape: _shape, ...snapshot } = given;
     // Before anything starts: a kind the extension did not contribute opens no node and no task.
     const work =
       nodeKind === undefined
@@ -122,6 +132,58 @@ export class BackgroundTasksScope implements BackgroundTaskScope {
     });
   };
 
+  nodeOf: BackgroundTaskScope['nodeOf'] = (id) => {
+    this.#guard.enter('nodeOf');
+
+    return this.#owned.has(id) ? this.#registry.nodeIdOf(id) : undefined;
+  };
+
+  setNode: BackgroundTaskScope['setNode'] = (given) => {
+    this.#guard.enter('setNode');
+
+    // Each field of the caller's object is read once; the checks and the change use these copies.
+    const { node, title, status, data, text } = given;
+    const id = this.#ownedNode(node);
+    const { extension } = this.#guard;
+    const kind = this.#guard.contributedNodeKinds.find(
+      (each) => each.name === this.#registry.nodes.get(id)?.kind,
+    );
+
+    // A kind the extension no longer contributes has no schema for `data` and no record to hold
+    // `text` to: refuse them rather than drop them while the title is applied.
+    if (!kind && (data !== undefined || text !== undefined)) {
+      throw new NodeFieldInvalidError({
+        extension,
+        field: data === undefined ? 'text' : 'data',
+        problem:
+          'its node is of a kind this extension does not contribute, which holds no data or text',
+      });
+    }
+
+    // Every field is checked, and fits the tree and the quotas, before any is set, so a refusal
+    // leaves the node as it was.
+    const fields: ExtensionFields = {
+      ...(title !== undefined && {
+        title: checkedLine({ extension, field: 'title', value: title }),
+      }),
+      ...(status !== undefined && {
+        status: checkedLine({ extension, field: 'status', value: status }),
+      }),
+      ...(kind && checkedNodeBody({ extension, emitted: kind.name, recorded: kind, data, text })),
+    };
+
+    if (!this.#registry.nodes.extensionFieldsFit({ id, fields })) {
+      throw new NodeFieldInvalidError({
+        extension,
+        field: oversizedField(fields),
+        problem:
+          'the title, status, data and text of a node together must fit in one entry of the tree channel, which is what a front end reads',
+      });
+    }
+
+    this.#registry.nodes.setExtensionFields({ id, fields });
+  };
+
   cancel: BackgroundTaskScope['cancel'] = async (id) => {
     this.#guard.enter('cancel');
 
@@ -141,6 +203,27 @@ export class BackgroundTasksScope implements BackgroundTaskScope {
 
     this.#registry.group(params);
   };
+
+  /**
+   * `node` as a node id of a task this scope started. Anything else (a value that is no node id,
+   * another extension's node, a node that does not exist) is refused with the same `NodeError`, so
+   * the answer says nothing about which nodes exist, and the value is never printed.
+   */
+  #ownedNode(node: unknown): NodeId {
+    const parsed = nodeIdSchema.safeParse(node);
+
+    if (
+      parsed.success &&
+      [...this.#owned].some((id) => this.#registry.nodeIdOf(id) === parsed.data)
+    ) {
+      return parsed.data;
+    }
+
+    throw new NodeError({
+      reason: 'unknown_node',
+      message: 'No such node: this scope started no node of that id',
+    });
+  }
 
   /**
    * `work`, with the session it says it runs kept only when this extension's own child-sessions
@@ -174,7 +257,11 @@ export class BackgroundTasksScope implements BackgroundTaskScope {
 
     const build = recorded.completion === 'service' ? serviceWork : finiteWork;
 
-    return { ...build(rest), nodeKind: recorded.name };
+    return {
+      ...build(rest),
+      nodeKind: recorded.name,
+      nodeShape: { version: recorded.version, cursor: recorded.cursor },
+    };
   }
 
   /** Delivers the queue in order, unless a `start` is running or an outer drain is already at it. */
