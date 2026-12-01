@@ -94,11 +94,13 @@ export async function rest(frames: AsyncGenerator<SubscribeFrame>) {
 }
 
 /**
- * Test-only: a frame as one line: its channel, then `type cursor`, `end:reason cursor` for an end,
- * or `live` for a live frame, which has no cursor.
+ * Test-only: a frame as one line: its channel, then `type cursor`, `end:reason cursor` for an end
+ * and `replayed -` for a replay marker that has no cursor, or `live` for a live frame.
  */
 export const line = (frame: SubscribeFrame) => {
   if (frame.type === 'end') return `${frame.channel} end:${frame.reason} ${frame.cursor ?? '-'}`;
+
+  if (frame.type === 'replayed') return `${frame.channel} replayed ${frame.cursor ?? '-'}`;
 
   return frame.type === 'live'
     ? `${frame.channel} live`
@@ -108,6 +110,8 @@ export const line = (frame: SubscribeFrame) => {
 /** Test-only: a frame as `type cursor`; an end frame has `end:reason`, and a live frame, which has no cursor, `live`. */
 export const tag = (frame: SubscribeFrame) => {
   if (frame.type === 'end') return `end:${frame.reason}`;
+
+  if (frame.type === 'replayed') return `replayed ${frame.cursor ?? '-'}`;
 
   return frame.type === 'live' ? frame.type : `${frame.type} ${frame.cursor}`;
 };

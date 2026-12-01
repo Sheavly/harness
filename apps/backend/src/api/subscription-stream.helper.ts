@@ -5,6 +5,7 @@ import {
   END_EVENT,
   HEAD_EVENT,
   LIVE_EVENT,
+  REPLAYED_EVENT,
   SNAPSHOT_EVENT,
 } from '@sheavly/protocol/subscription/subscription.constants';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
@@ -17,12 +18,13 @@ type FrameSource = {
 };
 
 /**
- * The event name a frame travels under: `head`, `end`, `snapshot` and `live` for the frames that
- * are not entries, else `entry`.
+ * The event name a frame travels under: `head`, `replayed`, `end`, `snapshot` and `live` for the
+ * frames that are not entries, else `entry`.
  */
 function eventOf(frame: SubscribeFrame): string {
   if (
     frame.type === HEAD_EVENT ||
+    frame.type === REPLAYED_EVENT ||
     frame.type === END_EVENT ||
     frame.type === SNAPSHOT_EVENT ||
     frame.type === LIVE_EVENT
@@ -35,7 +37,7 @@ function eventOf(frame: SubscribeFrame): string {
 
 /**
  * A subscription's frames as server-sent events, one `data` JSON per frame under its event name
- * (`entry`, `head`, `end`, `snapshot` or `live`) and no `id`: one id cannot carry the cursors of
+ * (`entry`, `head`, `replayed`, `end`, `snapshot` or `live`) and no `id`: one id cannot carry the cursors of
  * several channels, so a client keeps each channel's last cursor and sends them again on a
  * reconnect (a `live` frame has no cursor to keep). The stream ends
  * when the subscription does (every channel ended) or when the client leaves, and the subscription

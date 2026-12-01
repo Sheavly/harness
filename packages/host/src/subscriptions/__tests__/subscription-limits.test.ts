@@ -53,8 +53,12 @@ describe('what a conversation’s subscriptions hold together', () => {
     const last = await open({ world, channels: [[main, 's2']], pool });
 
     expect(closed).toBeLessThanOrEqual(opened);
-    expect(plain(await rest(again.frames()))).toHaveLength(5);
-    expect(plain(await rest(last.frames()))).toEqual(['closed s3', 'end:completed s3']);
+    expect(plain(await rest(again.frames()))).toHaveLength(6);
+    expect(plain(await rest(last.frames()))).toEqual([
+      'closed s3',
+      'replayed s3',
+      'end:completed s3',
+    ]);
   });
 
   it('gives back what waits when a subscription is closed unread', async () => {
@@ -71,7 +75,7 @@ describe('what a conversation’s subscriptions hold together', () => {
     // All of it was given back, so a subscription of the same size fits again.
     const next = await open({ world, channels: [[main, 'start']], pool });
 
-    expect(plain(await rest(next.frames()))).toHaveLength(5);
+    expect(plain(await rest(next.frames()))).toHaveLength(6);
   });
 
   it('cuts a channel off when its live frames do not fit, and the cut says where it resumes', async () => {
@@ -90,7 +94,11 @@ describe('what a conversation’s subscriptions hold together', () => {
     world.sessions.idle({ id: world.main.id, outcome: 'completed' });
     await world.writer.flush();
 
-    expect(plain(await rest(subscription.frames()))).toEqual(['opened s0', 'end:cut_off s0']);
+    expect(plain(await rest(subscription.frames()))).toEqual([
+      'opened s0',
+      'replayed s0',
+      'end:cut_off s0',
+    ]);
   });
 
   it('always has room for the end of a channel, however much is held', async () => {
@@ -105,7 +113,7 @@ describe('what a conversation’s subscriptions hold together', () => {
     const subscription = await open({
       world,
       channels: [[main, 'start']],
-      pool: new HeldBytes(opened + (await sizes()).at(-2)!),
+      pool: new HeldBytes(opened + (await sizes()).at(-3)!),
     });
 
     expect(plain(await rest(subscription.frames())).at(-1)).toBe('end:completed s1');
@@ -170,7 +178,7 @@ describe('a node that has ended and whose last entry is not stored yet', () => {
 
     store.release();
 
-    expect(plain(await rest(frames))).toEqual(['closed s1', 'end:completed s1']);
+    expect(plain(await rest(frames))).toEqual(['replayed s0', 'closed s1', 'end:completed s1']);
   });
 });
 

@@ -331,6 +331,16 @@ channel's last cursor and sends them again as `from` when it reconnects.
   after that cursor follow as `entry` frames.
 - **`head`**: a channel asked from `now` opens with where it stands, the cursor of its newest entry,
   so a client that hears nothing before the connection drops can still resume after it.
+- **`replayed`**: where the replay of a channel ended. A channel asked from `start`, a cursor or a
+  tail sends its stored history, then this frame (`{ "type": "replayed", "channel", "cursor" }`,
+  the cursor of the last entry replayed, none when there was none), then only what is stored or
+  told after it: nothing before it is missing or comes again after it, even an entry stored while
+  the history was being read. A channel that has ended sends it before its `end`. A request that is
+  refused sends none. `now` sends the `head` frame instead, and `snapshot` none. A client that
+  follows several channels knows a replay is complete once it has this frame of each, and can merge
+  them by the order stamp (`compareEntryOrder`) before it goes on. It is an addition older clients
+  that skip a frame of a type they do not know ignore, and one built before that rule cannot read
+  a stream that holds it.
 - **`live`**: what an item says as it happens and the channel does not store: an item started
   (`item_started`) or a message's text grew (`item_delta`). It has no cursor, and no `id` like every
   frame, so a client's last cursor for a channel is never one of its and a resume by cursor does not

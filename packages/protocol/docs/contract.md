@@ -48,7 +48,7 @@ answer of the node message and prompt routes.
 They are in `contract.schema.json` by name (`NodeInfo`, `Cursor`, `ChannelBoundary`,
 `ChannelEntry`, `ChannelLog`, `ItemId`, `Item`, `ItemEvent`, `TreeChannelEntry`, `TreeSnapshot`,
 `SubscribeRequest`,
-`ChannelHeadFrame`, `ChannelEndFrame`, `SubscribeFrame`, `MessageNodeRequest`, `PromptSent`).
+`ChannelHeadFrame`, `ChannelReplayedFrame`, `ChannelEndFrame`, `SubscribeFrame`, `MessageNodeRequest`, `PromptSent`).
 JSON Schema cannot say what a refinement says, so a client that is not TypeScript reads the
 shapes, patterns and caps from it and takes the rest from the zod schemas and this page: the
 state, end and outcome of a node agreeing; a snapshot's links; a request's duplicates, `snapshot`
@@ -128,9 +128,12 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   `tail` of at most `MAX_TAIL_BYTES` (the output store's read bound) and at most `MAX_TAIL` entries
   on a channel of the conversation itself, and `approvals` only with the tree channel. A cursor the
   log cannot start at is `cursor_out_of_range`, which only the server can tell. What a frame of its
-  stream holds is `SubscribeFrame`, one of five: an entry of a channel (event `entry`, a node's or
+  stream holds is `SubscribeFrame`, one of six: an entry of a channel (event `entry`, a node's or
   one of the conversation's own; the envelope carries its own channel and cursor),
   `ChannelHeadFrame` (event `head`: where a channel stood when a subscription at `now` opened),
+  `ChannelReplayedFrame` (event `replayed`: where the replay of a channel ended, with the cursor of
+  the last entry replayed, sent after the history of a subscription from `start`, a cursor or a
+  tail),
   `ChannelEndFrame` (event `end`: that channel ended, as `completed`, `cut_off` or `failed`, with the
   last cursor delivered), or a snapshot (`TreeSnapshot` or `UsageSnapshot`, event `snapshot`: the
   view as it stands, sent first for `from: snapshot`), or `LiveFrame` (event `live`: what an item
@@ -195,7 +198,9 @@ conversation is first opened. The protocol is not frozen until the model is buil
 #438), and nothing is published. An entry type added to the tree channel while the line is not
 frozen is not a version bump: a client skips an entry type it does not know, and a build from
 before that rule cannot read a replay that holds one (`server_restarted`, in
-[a restart](wire-model.md#a-restart)). There is no compatibility reader, as above: a one-time migration
+[a restart](wire-model.md#a-restart)). The same holds for a frame type added to the subscribe
+stream: the `replayed` frame (the end of a channel's replay) is no version bump, a client with the
+skip rule ignores it, and a build from before the rule cannot read a stream that holds it. There is no compatibility reader, as above: a one-time migration
 of a stored conversation, when it is first opened (#437 for the layout, and the one that moves a
 channel of the earlier form to the item form), is not one. This repository has no `.changeset` yet; when it has, the change is written in its
 changeset. Every workspace that depends on the protocol names the new version (`^0.1.0`), since a

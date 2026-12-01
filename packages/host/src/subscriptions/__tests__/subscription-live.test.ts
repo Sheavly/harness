@@ -77,6 +77,7 @@ describe('the items of a channel, sent as live frames', () => {
     // The completed message is the stored entry's (`item s1`), not a live frame; the open tool,
     // which never completed, leaves no entry and ends with its node.
     expect(shown(await rest(frames))).toEqual([
+      'replayed s0',
       'live start message #1',
       'live delta #1 @0 "Hello"',
       'live start tool_call #2 read_file',
@@ -95,6 +96,7 @@ describe('the items of a channel, sent as live frames', () => {
     expect(shown(await rest(await framesAfterFlush(world)))).toEqual([
       'opened s0',
       'closed s1',
+      'replayed s1',
       'end:completed s1',
     ]);
   });
@@ -121,6 +123,7 @@ describe('the items of a channel, sent as live frames', () => {
 
     expect(shown(await rest(frames))).toEqual([
       'opened s0',
+      'replayed s0',
       'live start message #1',
       'end:failed s0',
     ]);
@@ -129,10 +132,10 @@ describe('the items of a channel, sent as live frames', () => {
 
 describe('the items in progress, told when a subscription starts', () => {
   it.each([
-    ['start', ['opened s0', 'updated s1']],
-    ['s0', ['updated s1']],
+    ['start', ['opened s0', 'updated s1', 'replayed s1']],
+    ['s0', ['updated s1', 'replayed s1']],
     ['now', ['head s1']],
-    ['s1', []],
+    ['s1', ['replayed -']],
   ])(
     'are a start and one delta from 0 with all the text so far, after the history from %s',
     async (from, history) => {
@@ -165,8 +168,9 @@ describe('the items in progress, told when a subscription starts', () => {
 
     publishItem({ world, event: messageStarted(1) });
 
-    expect(shown(await take(await framesAfterFlush(world), 2))).toEqual([
+    expect(shown(await take(await framesAfterFlush(world), 3))).toEqual([
       'opened s0',
+      'replayed s0',
       'live start message #1',
     ]);
   });
@@ -187,6 +191,7 @@ describe('the items in progress, told when a subscription starts', () => {
 
     expect(shown(await rest(frames))).toEqual([
       'opened s0',
+      'replayed s0',
       'live start message #1',
       'live delta #1 @0 "Hiya"',
       'updated s1',
@@ -210,7 +215,11 @@ describe('the items in progress, told when a subscription starts', () => {
       pool: new HeldBytes(opened + 10),
     });
 
-    expect(shown(await rest(tight.frames()))).toEqual(['opened s0', 'end:cut_off s0']);
+    expect(shown(await rest(tight.frames()))).toEqual([
+      'opened s0',
+      'replayed s0',
+      'end:cut_off s0',
+    ]);
   });
 });
 
@@ -233,7 +242,12 @@ describe('a consumer that does not keep up with the live frames', () => {
 
     flood(world);
 
-    expect(shown(await rest(frames))).toEqual(['opened s0', 'updated s1', 'end:cut_off s1']);
+    expect(shown(await rest(frames))).toEqual([
+      'opened s0',
+      'updated s1',
+      'replayed s1',
+      'end:cut_off s1',
+    ]);
   });
 
   it('resumes after what it was given, when it had read the history before the flood', async () => {
@@ -247,6 +261,6 @@ describe('a consumer that does not keep up with the live frames', () => {
 
     flood(world);
 
-    expect(shown(await rest(frames))).toEqual(['end:cut_off s1']);
+    expect(shown(await rest(frames))).toEqual(['replayed s1', 'end:cut_off s1']);
   });
 });

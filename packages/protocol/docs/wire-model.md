@@ -363,7 +363,8 @@ history of a node that has ended it is when the node ended, so no output entry i
 - **Positions.** `start`: `opened`, all the output, then `closed` once the node has ended. A
   cursor `b<n>`: the bytes from `n`, never `opened` again; one past the end is
   `cursor_out_of_range`. `tail:<n>`: the last `n` bytes, with `opened` only when they reach the
-  first. `now`: a `head` frame at the size the output stands, then what comes.
+  first. `now`: a `head` frame at the size the output stands, then what comes. Every position but
+  `now` ends its history with the `replayed` frame (after `closed` when the node has ended).
 - **History is bounded as any history is.** What a request reads is charged to its 8 MiB and to the
   conversation's pool, so a `start` on an output too large for a request is refused (`bad_request`),
   never cut: the client asks from a cursor or a tail. A read that could not fit even as the cheapest
@@ -418,7 +419,7 @@ each frame is one envelope: it carries its **channel and its cursor**, except th
 which has no cursor. A closed channel delivers what remains and then completes. A slow consumer is
 cut off per channel and resumes from its cursor.
 
-A stream has five kinds of frame, each a JSON `data` with no `id` (`SubscribeFrame`):
+A stream has six kinds of frame, each a JSON `data` with no `id` (`SubscribeFrame`):
 
 - **`entry`**: one entry of a channel, as it is stored (`opened`, an agent's `updated`, `closed`,
   as `ChannelEntry` says; on the tree channel, `TreeChannelEntry`). Its own `channel` and `cursor`
@@ -432,6 +433,24 @@ A stream has five kinds of frame, each a JSON `data` with no `id` (`SubscribeFra
   the cursor of its newest entry, sent first, once per such channel. A client that hears no entry
   before the connection drops still has a cursor to resume after, and misses nothing written
   meanwhile. It is not an entry of the channel's log.
+- **`replayed`** (`ChannelReplayedFrame`): where the replay of a channel ended, `{ type:
+'replayed', channel, cursor? }`. It is sent once for every channel whose position replays
+  history (`start`, a cursor or `tail:<n>`), after the last entry of that history and before
+  anything the channel received after it, so every frame of the channel after it is live, and none
+  is missing or repeated across it: the history is what the subscription read when it began, and an
+  entry stored while it was read comes after the marker, never before. `cursor` is that of the last
+  entry replayed, and absent when no entry was (a cursor that is the channel's newest entry, so
+  nothing follows it). A channel that has ended still sends it before its `end`, since `closed` is
+  in its history. A request whose history is refused (over the read bound, a cursor out of range, a
+  position of the wrong kind) is refused before the stream opens and sends none. `now` sends the
+  `head` frame and no marker, and `snapshot` sends the view, which is the whole of what it holds,
+  and no marker. A client uses it to know that a replay is complete: it holds every entry of the
+  channel up to the marker, so it can merge the replays of several channels in the order the
+  entries happened (`compareEntryOrder`) before it goes on with what follows, with no probe
+  request to learn where each ends. It is a frame of its own and not a second `head`, because a
+  channel with nothing to replay has no cursor to give, and a `head` has one by its schema. It is
+  not an entry of the channel's log. A client that resumes after a drop gets another from the
+  history it replays again, which a client that has the first need not act on.
 - **`live`** (`LiveFrame`): `{ type: 'live', channel, event }`, where `event` is an `item_started`
   or an `item_delta` (`ItemEvent`, above). It has **no cursor and no frame id**, and its schema is
   strict, so a cursor on it is refused: it is outside the cursor rules. A client's progress for the
@@ -445,9 +464,13 @@ A stream has five kinds of frame, each a JSON `data` with no `id` (`SubscribeFra
   with it, or the conversation's subscriptions hold as much as they may. `failed`: no more of its
   entries will come, because storing the channel failed or no writer has it; a reopened
   conversation closes it as `lost`. `cursor` is
-  that of the last frame delivered for the channel, an entry's or the head's, absent when none
+  that of the last frame delivered for the channel, an entry's, the head's or the replay marker's, absent when none
   was, and the client resumes after it, or asks again from its position when there is none. The
   other channels go on, and the stream closes after the last one ends.
+
+The `replayed` frame is an addition, not a version bump: a client built with the rule that skips a
+frame of a type it does not know reads a stream that holds it, and one built before that rule fails
+at it, as at `server_restarted`.
 
 The server keeps no resumable state: what a connection holds (a place in a queue, the flag below)
 goes with it. A frame's id cannot carry several cursors, so `Last-Event-ID` is no longer used for

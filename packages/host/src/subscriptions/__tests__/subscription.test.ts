@@ -25,8 +25,9 @@ describe('a subscription to a channel being written', () => {
 
     expect(plain(await take(frames, 2))).toEqual(['opened s0', 'updated s1']);
 
-    // The channel closes, so it ends, and with it the frames.
+    // The history ends at the marker; the channel closes, so it ends, and with it the frames.
     expect(await finishLife({ world, frames })).toEqual([
+      'replayed s1',
       'updated s2',
       'closed s3',
       'end:completed s3',
@@ -35,8 +36,8 @@ describe('a subscription to a channel being written', () => {
 
   it.each([
     ['now', ['head s1', 'updated s2', 'closed s3', 'end:completed s3']],
-    ['s0', ['updated s1', 'updated s2', 'closed s3', 'end:completed s3']],
-    ['tail:1', ['updated s1', 'updated s2', 'closed s3', 'end:completed s3']],
+    ['s0', ['updated s1', 'replayed s1', 'updated s2', 'closed s3', 'end:completed s3']],
+    ['tail:1', ['updated s1', 'replayed s1', 'updated s2', 'closed s3', 'end:completed s3']],
   ])('starts a live channel at %s', async (from, expected) => {
     const { world, main } = await idleAgent();
     const frames = (await open({ world, channels: [[main, from]] })).frames();
@@ -45,8 +46,8 @@ describe('a subscription to a channel being written', () => {
   });
 
   it.each([
-    ['tail:2', ['updated s2', 'closed s3', 'end:completed s3']],
-    ['s1', ['updated s2', 'closed s3', 'end:completed s3']],
+    ['tail:2', ['updated s2', 'closed s3', 'replayed s3', 'end:completed s3']],
+    ['s1', ['updated s2', 'closed s3', 'replayed s3', 'end:completed s3']],
     ['now', ['head s3', 'end:completed s3']],
   ])('starts a channel that closed at %s, and says it is over', async (from, expected) => {
     const { world, main } = agent();
@@ -75,7 +76,16 @@ describe('a subscription to a channel being written', () => {
 });
 
 describe('what is written while the history is read', () => {
-  const lives = ['opened s0', 'updated s1', 'updated s2', 'closed s3', 'end:completed s3'];
+  // The history is the channel as the read held it (`opened s0`), the marker ends it, and what was
+  // written meanwhile comes after the marker, once.
+  const lives = [
+    'opened s0',
+    'replayed s0',
+    'updated s1',
+    'updated s2',
+    'closed s3',
+    'end:completed s3',
+  ];
 
   it.each(['before', 'after'] as const)(
     'is sent once, with no gap, when the read took the channel as it was %s the writes',
@@ -105,6 +115,7 @@ describe('what is written while the history is read', () => {
 
     expect(plain(await rest((await opening).frames()))).toEqual([
       'opened s0',
+      'replayed s0',
       'updated s1',
       'closed s2',
       'end:completed s2',
@@ -118,7 +129,11 @@ describe('what is written while the history is read', () => {
     await world.writer.flush();
     store.release();
 
-    expect(plain(await rest((await opening).frames()))).toEqual(['opened s0', 'end:cut_off s0']);
+    expect(plain(await rest((await opening).frames()))).toEqual([
+      'opened s0',
+      'replayed s0',
+      'end:cut_off s0',
+    ]);
   });
 });
 
@@ -156,6 +171,7 @@ describe('several channels in one subscription', () => {
     ]);
     expect(of(child)).toEqual([
       `${child} opened s0`,
+      `${child} replayed s0`,
       `${child} closed s1`,
       `${child} end:completed s1`,
     ]);
@@ -187,10 +203,12 @@ describe('several channels in one subscription', () => {
     // the last entry the consumer got. The child's channel goes on to its end.
     expect(heard.filter((each) => each.startsWith(main))).toEqual([
       `${main} opened s0`,
+      `${main} replayed s0`,
       `${main} end:cut_off s0`,
     ]);
     expect(heard.filter((each) => each.startsWith(childNode))).toEqual([
       `${childNode} opened s0`,
+      `${childNode} replayed s0`,
       `${childNode} closed s1`,
       `${childNode} end:completed s1`,
     ]);
@@ -212,7 +230,7 @@ describe('a channel that stops being written', () => {
     store.failWith(new Error('disk gone'));
     world.sessions.idle({ id: world.main.id, outcome: 'completed' });
 
-    expect(plain(await rest(frames))).toEqual(['end:failed s0']);
+    expect(plain(await rest(frames))).toEqual(['replayed s0', 'end:failed s0']);
   });
 
   const orphan = (cursor: string, type: string, more: object = {}) => ({
@@ -232,7 +250,7 @@ describe('a channel that stops being written', () => {
       .append(orphan('s0', 'opened', { node: orphanNode }));
 
     for (const [from, expected] of [
-      ['start', ['opened s0', 'end:failed s0']],
+      ['start', ['opened s0', 'replayed s0', 'end:failed s0']],
       ['now', ['head s0', 'end:failed s0']],
     ] as const) {
       const subscription = await open({ world, channels: [['orphan', from]] });

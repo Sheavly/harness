@@ -97,8 +97,9 @@ async function pauseAfter(params: {
 
 /**
  * Follows the channels of conversation `id` that `subscriptions` name (`QUERY /subscribe`), and
- * yields their frames: an entry of a channel, where a channel stood (`head`), the tree as it
- * stands (`snapshot`), what an item says as it happens (`live`, which has no cursor: it is yielded
+ * yields their frames: an entry of a channel, where a channel stood (`head`), where the replay of
+ * a channel ended (`replayed`, once per channel: what follows it is live; a connection that
+ * resumes sends another, which is not yielded again), the tree as it stands (`snapshot`), what an item says as it happens (`live`, which has no cursor: it is yielded
  * as it comes and moves nothing) and the end of a channel (`end`, `completed` or `failed`). The
  * server keeps no state, so the client does: it holds the cursor of the last frame of each channel, and a dropped
  * connection (or a channel the server cut off because this reader did not keep up) is opened again

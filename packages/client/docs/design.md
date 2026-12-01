@@ -156,7 +156,8 @@ const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // P
 
 - `subscribeChannels({ client, id, subscriptions, approvals?, signal })` (`client/`) is the base:
   the frames of the channels, each once. Entries and `head` and `snapshot` frames are given as they
-  came; a channel that ended `completed` or `failed` ends with an `end` frame, and the generator
+  came, and so is the first `replayed` frame of a channel, which says its replay ended and moves no
+  cursor (a resumed connection replays again and sends another, which is not given again); a channel that ended `completed` or `failed` ends with an `end` frame, and the generator
   ends when every channel has. It resolves once the server accepted the first connection.
 - **Resuming.** A dropped connection is opened again with each channel that has not ended asked
   from the cursor of its last frame (a channel with no frame yet is asked as it was first asked, so a

@@ -53,6 +53,12 @@ describe('following a conversation’s channels over HTTP', () => {
       stored.map((entry) => ({ type: entry.type, cursor: entry.cursor })),
     );
 
+    // Then the marker of where the replay ended: the last entry that was stored.
+    expect(await next()).toMatchObject({
+      event: 'replayed',
+      frame: { type: 'replayed', channel, cursor: stored.at(-1)?.cursor },
+    });
+
     // The conversation closes: its agent's channel ends with a `closed` entry, and then the stream.
     expect((await api.request(`/conversations/${id}`, { method: 'DELETE' })).status).toBe(204);
 

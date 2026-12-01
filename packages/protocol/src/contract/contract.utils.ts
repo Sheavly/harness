@@ -125,6 +125,7 @@ import {
 import {
   channelEndFrameSchema,
   channelHeadFrameSchema,
+  channelReplayedFrameSchema,
   liveFrameSchema,
   subscribeFrameSchema,
   subscribeFromSchema,
@@ -237,6 +238,7 @@ function contractSchemas(): Record<string, z.ZodType> {
     SubscribeFrom: subscribeFromSchema,
     SubscribeRequest: subscribeRequestSchema,
     ChannelHeadFrame: channelHeadFrameSchema,
+    ChannelReplayedFrame: channelReplayedFrameSchema,
     ChannelEndFrame: channelEndFrameSchema,
     LiveFrame: liveFrameSchema,
     SubscribeFrame: subscribeFrameSchema,

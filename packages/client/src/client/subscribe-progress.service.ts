@@ -17,6 +17,8 @@ type ChannelProgress = {
   closed: boolean;
   /** The server cut it off for this connection: it is asked again from its cursor. */
   cutOff: boolean;
+  /** The reader was told where its replay ended (`replayed`): later connections do not tell it again. */
+  replayed: boolean;
 };
 
 /** Whether `cursor` is past `last` in its channel; cursors of two kinds are never compared. */
@@ -24,6 +26,15 @@ function isAfter(params: { cursor: string; last: string }): boolean {
   const { cursor, last } = params;
 
   return cursorKind(cursor) !== cursorKind(last) || cursorNumber(cursor) > cursorNumber(last);
+}
+
+/**
+ * Whether a channel first asked for at `from` has its history replayed, and so ends it with a
+ * `replayed` marker: `start`, a cursor and a `tail` do; `now` and `snapshot` do not. Decided from the
+ * original request only, so a reconnect from a cursor never makes a `now` channel yield a marker.
+ */
+function replaysHistory(from: string): boolean {
+  return from !== 'now' && from !== 'snapshot';
 }
 
 /**
@@ -46,6 +57,7 @@ export class SubscribeProgress {
         ended: false,
         closed: false,
         cutOff: false,
+        replayed: !replaysHistory(from),
       });
     }
   }
@@ -80,7 +92,7 @@ export class SubscribeProgress {
    * Takes `frame` in, and returns it when the reader is to see it: a frame already delivered (the
    * connection resumed a little before the cursor), a frame of a channel that was not asked for and
    * a cut-off (the client's to handle, not the reader's) are not returned. A live frame is returned
-   * as it is and moves nothing, since it has no cursor.
+   * as it is and moves nothing, since it has no cursor; so is the first `replayed` of a channel.
    */
   accept(frame: SubscribeFrame): SubscribeFrame | undefined {
     const progress = this.#channels.get(frame.channel);
@@ -97,6 +109,16 @@ export class SubscribeProgress {
 
     // A live frame has no cursor: it is neither dropped as delivered nor a position to resume from.
     if (frame.type === 'live') return frame;
+
+    // Its cursor is that of the last entry replayed, which the entries moved the channel to already:
+    // it moves nothing. A later connection replays too and sends another, which is not told again.
+    if (frame.type === 'replayed') {
+      if (progress.replayed) return undefined;
+
+      progress.replayed = true;
+
+      return frame;
+    }
 
     if (frame.type === 'head') return this.#moveTo({ progress, frame, closes: false });
 

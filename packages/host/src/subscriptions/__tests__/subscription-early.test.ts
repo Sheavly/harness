@@ -48,6 +48,7 @@ describe('what is stored while the history is read, in bytes as well as in frame
 
     expect(await framesWhileRead(count)).toEqual([
       'opened s0',
+      'replayed s0',
       ...Array.from({ length: count }, (_unused, index) => `event s${String(index + 1)}`),
       `closed s${String(count + 1)}`,
       `end:completed s${String(count + 1)}`,
@@ -58,6 +59,6 @@ describe('what is stored while the history is read, in bytes as well as in frame
     // Far fewer entries than the frame cap: only their size is too much.
     const count = Math.ceil(MAX_EARLY_BYTES / RESULT_CHARS) + 1;
 
-    expect(await framesWhileRead(count)).toEqual(['opened s0', 'end:cut_off s0']);
+    expect(await framesWhileRead(count)).toEqual(['opened s0', 'replayed s0', 'end:cut_off s0']);
   });
 });

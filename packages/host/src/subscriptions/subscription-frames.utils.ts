@@ -6,12 +6,14 @@ import {
   END_EVENT,
   HEAD_EVENT,
   LIVE_EVENT,
+  REPLAYED_EVENT,
 } from '@sheavly/protocol/subscription/subscription.constants';
 import { conversationEntrySchema } from '@sheavly/protocol/subscription/subscription.utils';
 import type {
   ChannelEndFrame,
   ChannelHeadFrame,
   ChannelName,
+  ChannelReplayedFrame,
   LiveFrame,
   ServedEntry,
   SubscribeFrame,
@@ -55,6 +57,16 @@ export function headFrame(params: { channel: ChannelName; cursor: string }): Cha
   return { type: HEAD_EVENT, channel: params.channel, cursor: params.cursor };
 }
 
+/** The replay of `channel` ended at `cursor`, the last entry it held; none when it held none. */
+export function replayedFrame(params: {
+  channel: ChannelName;
+  cursor: string | undefined;
+}): ChannelReplayedFrame {
+  const { channel, cursor } = params;
+
+  return { type: REPLAYED_EVENT, channel, ...(cursor !== undefined && { cursor }) };
+}
+
 /** `channel` ended for this subscription, with the last cursor it was sent, when it was sent one. */
 export function endFrame(params: {
   channel: ChannelName;
@@ -68,13 +80,20 @@ export function endFrame(params: {
 
 /**
  * What a frame counts against the conversation's held bytes: the JSON of an entry, of a snapshot
- * or of a live frame. The two control frames count nothing, so an `end` can always be queued
+ * or of a live frame. The control frames count nothing, so an `end` can always be queued
  * however much is held.
  */
 export function bytesOfFrame(frame: SubscribeFrame): number {
-  return frame.type === HEAD_EVENT || frame.type === END_EVENT ? 0 : JSON.stringify(frame).length;
+  const control =
+    frame.type === HEAD_EVENT || frame.type === REPLAYED_EVENT || frame.type === END_EVENT;
+
+  return control ? 0 : JSON.stringify(frame).length;
 }
 
-/** The cursor a frame carries: an entry's, a head's, or an end's when it has one. A live frame has none. */
+/**
+ * The cursor a frame carries: an entry's, a head's, a replayed marker's or an end's when it has
+ * one. A live frame has none. The marker's cursor is the last replayed entry's and is deliberately
+ * read as a resume cursor, so a change to what the marker's cursor means must change this too.
+ */
 export const cursorOfFrame = (frame: SubscribeFrame): string | undefined =>
   'cursor' in frame ? frame.cursor : undefined;
