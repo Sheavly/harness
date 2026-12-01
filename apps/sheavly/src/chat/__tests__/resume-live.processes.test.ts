@@ -1,35 +1,15 @@
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createClient } from '@sheavly/client/client/client.helper';
-import { setUpTestProfile } from '@sheavly/client/testing/test-profile.fake';
 import { useFinderScenarios } from '../../testing/finder-scenarios.fake.js';
 
 // A launcher (the tmux client) creates each conversation through the API, so it holds the id
 // before any chat exists, and starts `sheavly chat --resume <id>` in the pane. `--resume` on a
 // conversation that is already live attaches to it as it is (nothing is reopened) and draws what it
-// holds before the chat goes on. No input: a chat with no terminal reads its
-// end at once, so one prompt runs and the chat ends, and closes the conversation.
+// holds before the chat goes on. No input: a chat with no terminal reads its end at once, so one
+// prompt runs and the chat ends, and closes the conversation, as input that simply ends does.
 const scenarios = useFinderScenarios();
-const { cli } = scenarios;
-
-/** What `sheavly chat` ended with: its exit, and what it printed on each stream. */
-async function chat(args: readonly string[], env: Record<string, string> = {}) {
-  const made = await cli.startAndWaitForExit(env, ['chat', ...args]);
-
-  return { exit: await made.exited, out: made.stdout(), err: made.stderr() };
-}
-
-/** A running server with one fake model, and the client a launcher would use for it. */
-async function serverWithModel() {
-  const server = await cli.start({}, ['serve']);
-  const model = await scenarios.fakeModel();
-  const backend = { url: server.url, token: cli.folders().token };
-
-  await setUpTestProfile({ backend, definition: { model: 'fake', baseUrl: model.baseUrl } });
-
-  return { client: createClient(backend), model };
-}
+const { cli, chat, serverWithModel } = scenarios;
 
 /** A folder next to the project, which exists. */
 async function otherFolder(): Promise<string> {

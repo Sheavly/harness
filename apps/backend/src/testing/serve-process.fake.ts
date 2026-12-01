@@ -24,15 +24,20 @@ type Listened = { url: string } | { failure: string };
  * `--input-type=module --eval …`), `serve.ts` by default, and each call's `args` come after it
  * (another command line that starts a server, or runs something else, passes its own). Each
  * child's stdin is a pipe left open, as a UI holds a backend's (`SERVER_EXIT_WITH_PARENT` reads
- * it); with `stdin: 'closed'` it is ended as the child starts, so a command that reads input (a
- * chat with no terminal) reads its end at once.
+ * it); with `stdin: 'closed'` it is ended as the child starts (after the `input` a call gives it), so
+ * a command that reads input (a chat with no terminal) reads that and then its end.
  */
 export function useServeProcesses(
   options: { entry?: readonly string[]; stdin?: 'open' | 'closed' } = {},
 ): {
   folders: () => ServeFolders;
   start: (extra?: Extra, args?: readonly string[]) => Promise<ServeProcess>;
-  startAndWaitForExit: (extra?: Extra, args?: readonly string[]) => Promise<ServeProcess>;
+  startAndWaitForExit: (
+    extra?: Extra,
+    args?: readonly string[],
+    /** What a `stdin: 'closed'` child reads before its input ends (nothing by default). */
+    input?: string,
+  ) => Promise<ServeProcess>;
   /** Spawns the server and returns at once, for a test that acts while it is still starting. */
   begin: (extra?: Extra, args?: readonly string[]) => ServeProcess;
 } {
@@ -73,6 +78,7 @@ export function useServeProcesses(
   function launch(
     extra: Extra,
     args: readonly string[],
+    input?: string,
   ): { process: ServeProcess; listening: Promise<Listened> } {
     const { home, xdg, project, token, base } = folders();
     const env: Extra = {
@@ -93,7 +99,7 @@ export function useServeProcesses(
 
     // Ended rather than spawned as 'ignore': the child reads its end of input all the same, and
     // every stream stays a pipe, which is what `spawn` types `stdout` and `stderr` as present for.
-    if (options.stdin === 'closed') child.stdin.end();
+    if (options.stdin === 'closed') child.stdin.end(input);
 
     let out = '';
     let err = '';
@@ -151,8 +157,8 @@ export function useServeProcesses(
       return { ...made, url: result.url };
     },
     begin: (extra = {}, args = []) => launch(extra, args).process,
-    startAndWaitForExit: async (extra = {}, args = []) => {
-      const { process: made } = launch(extra, args);
+    startAndWaitForExit: async (extra = {}, args = [], input) => {
+      const { process: made } = launch(extra, args, input);
 
       await made.exited;
 
