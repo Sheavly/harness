@@ -115,5 +115,19 @@ export const MAX_CUT_TOOL_CHARS = 200;
  */
 export const NODE_CANCEL_WAIT_MS = 10_000;
 
+/**
+ * How many channels' newest entries are read at once when a reopened conversation finds the
+ * highest `order` it stored: a conversation has up to 5,000 channels, and each takes one small read.
+ */
+export const ORDER_READ_BATCH = 32;
+
+/**
+ * What a reopened conversation adds to the highest `order` it could read when it could not read
+ * every channel's newest entry (one is damaged, or the disk failed): the unread channel may hold
+ * numbers above the rest, so the counter starts this far past, and a number is never repeated or
+ * below one stored unless that channel holds a million more entries than the whole of the others.
+ */
+export const UNREADABLE_ORDER_GUARD = 1_000_000;
+
 /** The largest byte offset a cursor may hold: fifteen digits, so it reads back exactly. */
 export const MAX_BYTE_OFFSET = 999_999_999_999_999;

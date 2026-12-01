@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
-import type { ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
-import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
-import type { UsageSnapshot, UsageView } from '@sheavly/protocol/usage/usage.types';
+import type { UsageSnapshot } from '@sheavly/protocol/usage/usage.types';
 import { SubscriptionHub } from '../subscriptions/subscription-hub.service.js';
 import type { Subscription } from '../subscriptions/subscription.service.js';
 import { snapshotOfChannel } from '../subscriptions/conversation-snapshot.helper.js';
@@ -19,6 +17,7 @@ import type {
   CreateConversation,
   LiveConversation,
   PromptFailure,
+  ResumedStorage,
   SentPrompt,
   StartConversationParams,
   StoredChannelsProblem,
@@ -162,7 +161,7 @@ export class Conversations {
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
     const store = requireStore({ store: this.#store, id });
-    const { stored, logged, messages, resume, resumedTree, resumedUsage } =
+    const { stored, logged, messages, resume, resumedTree, resumedUsage, order } =
       await readStoredConversation({ store, id });
 
     // Before this process has a node or a writer of its own: the stored agent channels are moved to
@@ -172,6 +171,7 @@ export class Conversations {
     const repaired = await repairStoredChannels({
       store,
       id,
+      order,
       onProblem: this.#onStoredChannelsProblem,
     });
 
@@ -179,7 +179,7 @@ export class Conversations {
     // anything is live, rather than leave a conversation without its queue.
     const restored = await this.#inputs.stored(id);
     const keeper = this.#keeperFor(id);
-    const resumed = { tree: resumedTree, usage: resumedUsage };
+    const resumed = { tree: resumedTree, usage: resumedUsage, order };
     const storage = keeper && this.#storageFor({ id, keeper, resumed }).storage;
     const live = await this.#create({
       id,
@@ -293,7 +293,7 @@ export class Conversations {
   #storageFor(params: {
     id: ConversationId;
     keeper: ConversationKeeper | undefined;
-    resumed?: { tree?: ResumedTree | undefined; usage?: ResumedChannel<UsageView> | undefined };
+    resumed?: ResumedStorage;
   }) {
     const { id, keeper, resumed } = params;
 

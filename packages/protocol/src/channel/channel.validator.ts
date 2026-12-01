@@ -39,6 +39,7 @@ import {
   cursorSchema,
   entrySchema,
   isAfterOpened,
+  orderSchema,
   sequenceCursorSchema,
 } from './cursor.validator.js';
 import { nodeItemSchema } from './item-entry.validator.js';
@@ -406,6 +407,7 @@ export const channelLogSchema = z
     z.looseObject({
       cursor: cursorSchema,
       at: timestampSchema,
+      order: orderSchema.exactOptional(),
       channel: channelNameSchema,
       type: z.string().min(1).max(MAX_ENTRY_TYPE_CHARS),
     }),

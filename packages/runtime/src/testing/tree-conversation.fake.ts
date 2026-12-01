@@ -2,6 +2,7 @@ import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import type { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { ApprovalRegistry } from '../approvals/approvals.service.js';
+import { ConversationOrder } from '../nodes/conversation-order.service.js';
 import type { ResumedTree } from '../nodes/nodes.types.js';
 import { TreeChannelWriter } from '../nodes/tree-channel-writer.service.js';
 import { readChannel } from './stored-channels.fake.js';
@@ -13,9 +14,13 @@ import { conversation, conversationId } from './stored-conversation.fake.js';
  * want of one. `treeFailures` hears what the tree writer reports; the node channels' is `failures`.
  */
 export function treeConversation(
-  params: { store?: MemoryConversationStore; resumed?: ResumedTree | undefined } = {},
+  params: {
+    store?: MemoryConversationStore;
+    resumed?: ResumedTree | undefined;
+    order?: ConversationOrder;
+  } = {},
 ) {
-  const world = conversation({ ...(params.store && { store: params.store }) });
+  const world = conversation(params);
   const approvals = new ApprovalRegistry();
   const treeFailures: StoreError[] = [];
 
@@ -27,6 +32,7 @@ export function treeConversation(
     approvals,
     nodeIdOf: (session) => world.sessions.nodeIdOf(session),
     storage: {
+      order: world.order,
       log: (channel) => world.store.channel({ id: conversationId, channel }),
       onFailure: (failure) => treeFailures.push(failure),
       resumedTree: params.resumed,
@@ -43,7 +49,9 @@ export function treeConversation(
 export async function reopenedTreeConversation(store: MemoryConversationStore) {
   const resumed = await TreeChannelWriter.readStored({ store, id: conversationId });
 
-  return treeConversation({ store, resumed });
+  const order = await ConversationOrder.readStored({ store, id: conversationId });
+
+  return treeConversation({ store, resumed, order });
 }
 
 /** Test-only: every entry of the tree channel, once the writes so far have landed. */

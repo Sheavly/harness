@@ -3,6 +3,7 @@ import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { ConversationOrder } from '../nodes/conversation-order.service.js';
 import { NodeChannelWriter } from '../nodes/node-channel-writer.service.js';
 import { SessionRegistry } from '../sessions/sessions.service.js';
 import { TaskRegistry } from '../tasks/tasks.service.js';
@@ -20,9 +21,12 @@ export function conversation(
   params: {
     store?: MemoryConversationStore;
     attempts?: string[] | undefined;
+    /** The write order its channels share: one made from the store for a reopened conversation. */
+    order?: ConversationOrder;
   } = {},
 ) {
   const store = params.store ?? new MemoryConversationStore();
+  const order = params.order ?? new ConversationOrder();
   const sessions = new SessionRegistry();
   const tasks = new TaskRegistry(sessions.nodeOwners);
   const main = sessions.startMain({ title: 'Main', id: sessionIdSchema.parse('main') });
@@ -33,6 +37,7 @@ export function conversation(
     events: sessions,
     items: sessions,
     storage: {
+      order,
       log: (channel) => {
         const log = store.channel({ id: conversationId, channel });
 
@@ -58,7 +63,7 @@ export function conversation(
     return node;
   };
 
-  return { store, sessions, tasks, main, writer, failures, nodeOf };
+  return { store, order, sessions, tasks, main, writer, failures, nodeOf };
 }
 
 /** Test-only: a conversation whose store takes one channel only: a sub-agent's is one too many. */

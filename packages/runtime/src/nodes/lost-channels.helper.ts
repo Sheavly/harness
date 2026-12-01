@@ -6,6 +6,7 @@ import {
   isConversationChannel,
 } from '@sheavly/protocol/channel/channel.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import type { ConversationOrder } from './conversation-order.service.js';
 import { isKnownChannelFormat } from './item-entry.utils.js';
 import { byteCursor, lostEntry, sequenceCursor } from './node-channel-entries.utils.js';
 import type { LostChannels } from './nodes.types.js';
@@ -34,15 +35,16 @@ export async function closeLostChannels(params: {
   store: Pick<ConversationStore, 'channel' | 'channels'>;
   id: ConversationId;
   at: number;
+  order: ConversationOrder;
 }): Promise<LostChannels> {
-  const { store, id, at } = params;
+  const { store, id, at, order } = params;
   const result: LostChannels = { closed: [], full: [], unsupported: [], failed: [] };
 
   for (const channel of await store.channels(id)) {
     if (isConversationChannel(channel)) continue;
 
     try {
-      const repair = await closeOne({ log: store.channel({ id, channel }), channel, at });
+      const repair = await closeOne({ log: store.channel({ id, channel }), channel, at, order });
 
       if (repair === 'closed') result.closed.push(channel);
       else if (repair === 'unsupported') result.unsupported.push(channel);
@@ -70,15 +72,16 @@ async function closeOne(params: {
   log: ReturnType<ConversationStore['channel']>;
   channel: string;
   at: number;
+  order: ConversationOrder;
 }): Promise<'closed' | 'unsupported' | 'left'> {
-  const { log, channel, at } = params;
+  const { log, channel, at, order } = params;
   const last = await lastEntryOf(log);
 
   if (!last || last.type === 'closed') return 'left';
 
   if (!(await hasKnownFormat(log))) return 'unsupported';
 
-  await log.append(lostEntry({ channel, cursor: lostCursor(last), at }));
+  await log.append(order.stamp(lostEntry({ channel, cursor: lostCursor(last), at })));
 
   return 'closed';
 }

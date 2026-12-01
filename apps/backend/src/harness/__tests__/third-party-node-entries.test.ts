@@ -16,6 +16,7 @@ import { channelEntrySchema } from '@sheavly/protocol/channel/channel.validator'
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { NodeError } from '@sheavly/runtime/errors/nodes.errors';
+import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import { readChannel, shapeOf } from '@sheavly/runtime/testing/stored-channels.fake';
 import { finiteWork } from '@sheavly/runtime/tasks/work.utils';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
@@ -74,7 +75,7 @@ async function running() {
   const other = extensionNamed('other');
   const harness = await open({
     extensions: [notes.extension, other.extension],
-    channels: { log: (channel) => store.channel({ id, channel }) },
+    channels: { order: new ConversationOrder(), log: (channel) => store.channel({ id, channel }) },
   });
   const task = notes.tasks().start({
     ...finiteWork({
@@ -169,7 +170,7 @@ describe('a third party writes the channel of its own node', () => {
       ['data', 'id', 'kind', 'parent', 'startedAt', 'state', 'text', 'title', 'version'].sort(),
     );
     expect(Object.keys(entry ?? {}).sort()).toEqual(
-      ['at', 'channel', 'cursor', 'data', 'text', 'type', 'version'].sort(),
+      ['at', 'channel', 'cursor', 'data', 'order', 'text', 'type', 'version'].sort(),
     );
   });
 

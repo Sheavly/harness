@@ -10,6 +10,7 @@ import type {
 import { emptyUsageFigures } from '@sheavly/protocol/usage/usage.utils';
 import { readChannel, shapeOf } from '../../testing/stored-channels.fake.js';
 import { conversationId } from '../../testing/stored-conversation.fake.js';
+import { ConversationOrder } from '../conversation-order.service.js';
 import type { ChannelEvent } from '../nodes.types.js';
 import { readStoredChannel } from '../stored-channel.helper.js';
 import { StoredChannel } from '../stored-channel.service.js';
@@ -53,6 +54,7 @@ function world(
   const channel = new TestChannel({
     ...usageChannelRules,
     log: store.channel({ id: conversationId, channel: 'usage' }),
+    order: new ConversationOrder(),
     onFailure: (failure) => failures.push(failure),
     resumed: params.resumed,
   });

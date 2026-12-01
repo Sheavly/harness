@@ -2,6 +2,7 @@ import { now } from '@sheavly/core/clock/clock.helper';
 import { readHistoryEntries } from '@sheavly/core/store/history-log.helper';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
+import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import { TreeChannelWriter } from '@sheavly/runtime/nodes/tree-channel-writer.service';
 import { UsageChannelWriter } from '@sheavly/runtime/nodes/usage-channel-writer.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
@@ -65,8 +66,11 @@ export async function readStoredConversation(params: {
   const resumedTree = await TreeChannelWriter.readStored({ store, id });
   // The same for the usage channel: what each node used before, so the total still covers it.
   const resumedUsage = await UsageChannelWriter.readStored({ store, id });
+  // One past the highest `order` any stored channel holds, the ones this reopen reads no more of included.
+  const order = await ConversationOrder.readStored({ store, id });
 
   return {
+    order,
     stored,
     logged: logged.length,
     messages: [...repaired, ...owed],

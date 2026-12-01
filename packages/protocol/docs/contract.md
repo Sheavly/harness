@@ -72,7 +72,9 @@ and `approvals` rules and its caps by channel; and the reserved extension names.
   state by `NODE_STATE_OF_OUTCOME`: `interrupted` is `cancelled`, and the three limits are
   `failed`.
 - **A channel** (`channel/`): the entries of one node's channel, and the conversation's `tree`
-  channel, in one envelope of `channel`, `cursor`, `at` and `type`. A cursor is opaque text: `s`
+  channel, in one envelope of `channel`, `cursor`, `at`, an optional `order` and `type`. `order` is a durable
+  entry's place in its conversation's write order, a merge key and never a cursor; an entry stored
+  before it existed has none (`compareEntryOrder` sorts a log that mixes both). A cursor is opaque text: `s`
   and a position for a channel that numbers its entries, `b` and a byte offset for the output of
   a command or a service, at most fifteen digits. A channel starts with an `opened` entry and ends
   with a `closed` one; `channelLogSchema` checks that the entries of one channel have that shape

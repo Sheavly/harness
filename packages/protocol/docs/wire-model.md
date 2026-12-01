@@ -90,11 +90,13 @@ The lifecycle as a state machine is written in the `sheavly` skill's state-machi
 Each node has one channel. Every entry has the same envelope:
 
 ```
-{ channel, cursor, at, type, ... }
+{ channel, cursor, at, order?, type, ... }
 ```
 
 - `channel` names the node's channel; `at` is when the entry was written (epoch milliseconds,
-  like `timestampSchema`); `type` says what the rest of the entry holds.
+  like `timestampSchema`); `type` says what the rest of the entry holds. `order`, when present, is
+  the entry's place in its conversation's write order (see "Ordering"): optional, and on durable
+  entries only.
 - **The cursor is defined by the channel**, and a client never builds one. It is opaque text with
   its kind in the first letter, so a client keeps it whole and sends it back, and a cursor of the
   wrong kind for its channel can be told apart. Two kinds exist: `s` and a gapless position
@@ -577,9 +579,44 @@ built; cancelling one node is new: no route does it today.
 channels, causality is carried by links (the child's `opened` records the parent's cursor), and
 `at` is enough for display. This reverses the "one ordered stream" goal of #21 and #23.
 
-There is **no per-conversation order stamp for now.** One can be added to durable entries, assigned
-by an in-process counter and never used as a cursor, when a consumer needs a merged order, such as
-a replay or an export tool.
+**The write order stamp.** A consumer that draws several channels together in the order things
+happened, such as a replay or an export tool, needs more than `at`, which ties (an approval asked
+in the same millisecond as an item) and drifts. Every durable entry of a conversation's channels
+(the tree, an agent's, the usage channel, a command's or a service's `opened` and `closed`, and the
+channel of a node of a kind an extension adds) may carry `order`: a non-negative safe integer from
+one counter for the conversation, strictly increasing across all its channels, so a reader sorts
+entries of any channels by it.
+
+- **What it is.** A merge key. It is not a cursor: a client never sends it, a subscription never
+  starts from it, and a channel's own cursor stays its only position. It is not an id either, and it
+  is not unique across conversations: compare only entries of one conversation.
+- **When it is given.** By the one counter of the conversation's process, when a writer is told an
+  entry, in the same step that numbers it, so the order is the order things were decided in. The
+  stores complete two channels' writes in either order, and an entry told earlier on one channel
+  can reach the disk after one told later on another: its `order` is still the lower. A number
+  may be missing from the sequence (an entry told for a channel that had already failed takes one
+  and is never stored), so a reader relies on the order and never on the numbers being gapless.
+- **A reopen continues it.** The reopened conversation's counter starts one past the highest `order`
+  any of its stored channels holds, read from the newest entry of each channel (one small read per
+  channel, including ones that ended long ago), so it never goes back or repeats, and the entries
+  the reopen itself writes (a lost node's `closed`, the tree's `server_restarted`) are stamped
+  from it. A channel whose newest entry cannot be read leaves a number unknown, and the counter
+  then starts 1,000,000 past the highest it did read. A conversation stored without any stamp
+  starts at 0. The counter never goes past `Number.MAX_SAFE_INTEGER`, the most an `order` may be:
+  it saturates there, and once it has, entries tie on `order` and are ordered by `at`, channel
+  name and cursor. **A limit.** That it never repeats or goes back after a reopen holds as long as
+  no release that does not stamp writes to the conversation after it was stamped. If one does, a
+  later release may repeat an `order` that is stored, and a replay then orders those entries by
+  `at`, channel and cursor among equals only.
+- **An entry with none.** An entry stored before the stamp existed has no `order`, and so has any
+  entry a client builds, and the output entries a subscription makes from the output store (they
+  are not stored in the channel and are not stamped). A reader ordering a mixed log puts an entry
+  with none before every entry that has one, since everything stored before the stamp was written
+  before any stamped entry, and orders entries with none by `at`, then channel name, then cursor
+  (`compareEntryOrder` in `@sheavly/protocol`). Two stamped entries go by `order`, even
+  when `at` disagrees, and by `at`, channel name and cursor only when their `order` is equal.
+- **Compatibility.** The field is optional and a client that does not know it ignores it: the
+  entry schemas drop an unknown key, and none is strict. It changes no version.
 
 ## A restart
 
@@ -622,6 +659,8 @@ as running that is not. A stored tree channel that cannot be gone on from (an en
 that ends in `closed`) is not written: the conversation still reopens, and the failure is told once
 as `storage_failed`. The usage channel goes on from where it was the same way, with each node it
 recorded kept under its id, so the total still covers the earlier nodes; it fails as the tree does.
+The conversation's write order goes on too (see "Ordering"), from the highest `order` stored on any
+channel, whether or not the reopen reads that channel otherwise.
 
 ## Storage
 
@@ -638,7 +677,9 @@ for an agent and `closed`; the tree channel and the usage channel are stored bes
 (`channels/tree.jsonl` and `channels/usage.jsonl`, numbered from `s0`, never closed while their
 conversation exists, so a reopen can go on from them), and so is the channel of a node of a kind an
 extension adds, with the entries the extension wrote. A stored line
-is one entry of at most 64 KiB, so a command longer than that is shortened in its `opened` entry.
+is one entry of at most 64 KiB, so a command longer than that is shortened in its `opened` entry;
+a line may hold the entry's `order`, which the store keeps as given and refuses when it is not a
+whole number from 0.
 Retention is per channel: 4 GiB for a channel, 32 GiB and 5,000 channels for a conversation, and a
 channel that refuses an entry for a limit takes no more. A conversation used for weeks keeps its
 story in one channel, which the store reads from a tail or a cursor without reading the rest. The layout, the rules and the limits are

@@ -31,8 +31,10 @@ export type HistoryLog = {
 
 /**
  * One entry of a channel as it is stored: what every entry has (the channel it belongs to, its
- * cursor, its type and when it was written) and whatever else the type holds. The store keeps an
- * entry as it was given and never looks past those four fields.
+ * cursor, its type and when it was written) and whatever else the type holds, among it the
+ * conversation's write order stamp (`order`, a whole number from 0, when the writer gave one). The
+ * store keeps an entry as it was given and never looks past those four fields, but for `order`,
+ * which it refuses when it is not a whole number.
  */
 export type ChannelEntry = ChannelHead & { at: number } & Record<string, unknown>;
 

@@ -38,6 +38,29 @@ describe('entries that stay', () => {
     expect(entries.slice(1)).toEqual(old.slice(1));
   });
 
+  it('keep the order stamp they carry, though the cursors are numbered again', async () => {
+    const stamped = agentLog([
+      { type: 'updated', node: { id: agent(), kind: 'agent' }, order: 7 },
+      ev(loopBody.text('hi')),
+      {
+        type: 'run_started',
+        cause: 'wake',
+        messageId: '11111111-1111-4111-8111-111111111111',
+        order: 9,
+      },
+      { type: 'closed', state: 'completed', order: 12 },
+    ]);
+    const { entries } = await runTransform({ entries: stamped });
+
+    expect(entries.map((entry) => `${entry.type} ${entry.cursor} ${String(entry.order)}`)).toEqual([
+      'opened s0 undefined',
+      'updated s1 7',
+      'item s2 undefined',
+      'run_started s3 9',
+      'closed s4 12',
+    ]);
+  });
+
   it('are numbered again from s0 with no gap, items and a well formed log included', async () => {
     const { entries } = await runTransform({
       entries: agentLog([

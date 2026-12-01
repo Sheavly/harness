@@ -9,6 +9,7 @@ import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { callIdSchema, messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { MAX_QUEUED_LINE_CHARS } from '@sheavly/protocol/server/server.constants';
 import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
+import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import { conversationId } from '@sheavly/runtime/testing/stored-conversation.fake';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
@@ -27,7 +28,10 @@ async function world(replies: StreamEvent[][]) {
   const store = new MemoryConversationStore();
   const run = scopeRun({
     runSession,
-    channels: { log: (channel) => store.channel({ id: conversationId, channel }) },
+    channels: {
+      order: new ConversationOrder(),
+      log: (channel) => store.channel({ id: conversationId, channel }),
+    },
   });
   const scripted = scriptedProvider(replies);
   const sent: ProviderRequest['messages'][] = [];

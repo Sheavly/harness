@@ -14,6 +14,7 @@ import type { TaskId } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import type { PublishedItem } from '../sessions/sessions.types.js';
+import type { ConversationOrder } from './conversation-order.service.js';
 import type { ChannelStamp, ResumedChannel } from './stored-channel.types.js';
 
 /**
@@ -171,6 +172,12 @@ export type NodeEntryContent =
  */
 export type NodeChannelStorage = {
   log: (channel: string) => ChannelLog;
+  /**
+   * The conversation's write order (`ConversationOrder`): every writer of its channels stamps the
+   * entries it is told with it, so one counter orders them all. A reopened conversation's is made
+   * from what its channels stored (`ConversationOrder.readStored`).
+   */
+  order: ConversationOrder;
   onFailure?: ((failure: StoreError) => void) | undefined;
   /**
    * What the stored tree channel left when the conversation was reopened (`TreeChannelWriter.readStored`):

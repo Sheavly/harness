@@ -6,6 +6,7 @@ import {
   logIn,
   storedState,
 } from '../../testing/earlier-conversation.fake.js';
+import { ConversationOrder } from '../../nodes/conversation-order.service.js';
 import { NodeChannelWriter } from '../../nodes/node-channel-writer.service.js';
 import { transcriptOf } from '../../testing/transcript.fake.js';
 import { AgentChannelMigration } from '../agent-channel-migration.service.js';
@@ -186,7 +187,12 @@ describe('migrating an earlier-form conversation', () => {
 
   it('leaves the channels still open to the repair, which closes them as lost in the item form', async () => {
     const { store, id, channels, after } = await migrated();
-    const repair = await NodeChannelWriter.closeLost({ store, id, at: 99 });
+    const repair = await NodeChannelWriter.closeLost({
+      store,
+      id,
+      at: 99,
+      order: await ConversationOrder.readStored({ store, id }),
+    });
     const main = logIn({ state: await storedState({ store, id }), channel: channels.main });
 
     expect(repair.closed.toSorted()).toEqual([channels.main, channels.writer].toSorted());

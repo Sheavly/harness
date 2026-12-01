@@ -1,6 +1,7 @@
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelLog } from '@sheavly/core/store/store.types';
 import type { ConversationChannelName } from '@sheavly/protocol/channel/channel.types';
+import type { ConversationOrder } from './conversation-order.service.js';
 
 /** The place and time every entry of a conversation's own channel has, whatever else it holds. */
 export type StoredEntry = { type: string; cursor: string; at: number };
@@ -31,6 +32,8 @@ export type EntrySchema<Entry> = {
 export type StoredChannelOptions<Entry extends StoredEntry, View, Snapshot> = {
   name: ConversationChannelName;
   log: ChannelLog;
+  /** The conversation's write order, which stamps each entry told. */
+  order: ConversationOrder;
   /** The channel's contract: an entry it does not accept is never stored. */
   schema: EntrySchema<Entry>;
   /** The view before any entry. */

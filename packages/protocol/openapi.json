@@ -1532,6 +1532,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "usage" },
               "type": { "type": "string", "const": "opened" },
               "earlierUncounted": { "type": "boolean", "const": true }
@@ -1543,6 +1544,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "usage" },
               "type": { "type": "string", "const": "closed" }
             },
@@ -1554,6 +1556,7 @@
               "channel": { "type": "string", "const": "usage" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "node_usage" },
               "usage": { "$ref": "#/components/schemas/NodeUsage" },
               "total": { "$ref": "#/components/schemas/UsageFigures" },
@@ -3018,6 +3021,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "opened" },
               "node": { "$ref": "#/components/schemas/NodeInfo" },
@@ -3038,6 +3042,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "closed" },
               "state": { "type": "string", "enum": ["completed", "failed", "cancelled", "lost"] },
@@ -3065,6 +3070,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "tree" },
               "type": { "type": "string", "const": "opened" }
             },
@@ -3075,6 +3081,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "tree" },
               "type": { "type": "string", "const": "closed" }
             },
@@ -3085,6 +3092,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "usage" },
               "type": { "type": "string", "const": "opened" },
               "earlierUncounted": { "type": "boolean", "const": true }
@@ -3096,6 +3104,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "usage" },
               "type": { "type": "string", "const": "closed" }
             },
@@ -3111,6 +3120,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "updated" },
               "node": { "$ref": "#/components/schemas/NodeInfo" }
@@ -3122,6 +3132,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "run_started" },
               "cause": { "type": "string", "enum": ["prompt", "wake"] },
@@ -3135,6 +3146,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "event" },
               "event": { "$ref": "#/components/schemas/EntryEvent" },
@@ -3148,6 +3160,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "event_omitted" },
               "eventType": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -3175,6 +3188,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "item" },
               "item": { "$ref": "#/components/schemas/Item" },
@@ -3187,6 +3201,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": { "type": "string", "const": "output" },
               "offset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
@@ -3199,6 +3214,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "$ref": "#/components/schemas/NodeId" },
               "type": {
                 "type": "string",
@@ -3220,6 +3236,7 @@
           "properties": {
             "cursor": { "$ref": "#/components/schemas/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/components/schemas/ChannelName" },
             "type": { "type": "string", "minLength": 1, "maxLength": 128 }
           },
@@ -3387,6 +3404,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "tree" },
               "type": { "type": "string", "const": "opened" }
             },
@@ -3397,6 +3415,7 @@
             "properties": {
               "cursor": { "$ref": "#/components/schemas/Cursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "tree" },
               "type": { "type": "string", "const": "closed" }
             },
@@ -3408,6 +3427,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "node_opened" },
               "node": { "$ref": "#/components/schemas/NodeInfo" }
             },
@@ -3419,6 +3439,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "node_updated" },
               "node": { "$ref": "#/components/schemas/NodeInfo" }
             },
@@ -3430,6 +3451,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "node_closed" },
               "node": { "$ref": "#/components/schemas/NodeInfo" }
             },
@@ -3441,6 +3463,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "approval_requested" },
               "node": { "$ref": "#/components/schemas/NodeId" },
               "request": { "$ref": "#/components/schemas/ApprovalRequest" }
@@ -3453,6 +3476,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "approval_resolved" },
               "node": { "$ref": "#/components/schemas/NodeId" },
               "id": { "$ref": "#/components/schemas/ApprovalId" },
@@ -3466,6 +3490,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "approval_cancelled" },
               "node": { "$ref": "#/components/schemas/NodeId" },
               "id": { "$ref": "#/components/schemas/ApprovalId" }
@@ -3478,6 +3503,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "queue_changed" },
               "queued": {
                 "maxItems": 100,
@@ -3498,6 +3524,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "prompt_started" },
               "messageId": { "$ref": "#/components/schemas/ModelId" },
               "text": { "type": "string", "maxLength": 20000 },
@@ -3515,6 +3542,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "prompt_refused" },
               "messageId": { "$ref": "#/components/schemas/ModelId" },
               "text": { "type": "string", "maxLength": 20000 },
@@ -3533,6 +3561,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "storage_failed" },
               "error": { "type": "string", "maxLength": 2000 }
             },
@@ -3544,6 +3573,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "server_restarted" },
               "lostNodes": {
                 "maxItems": 20,
@@ -3585,6 +3615,7 @@
               "channel": { "type": "string", "const": "tree" },
               "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "type": { "type": "string", "const": "extension_event" },
               "extension": {
                 "type": "string",

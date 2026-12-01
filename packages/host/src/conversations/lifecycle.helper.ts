@@ -2,6 +2,7 @@ import { now } from '@sheavly/core/clock/clock.helper';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { AgentChannelMigration } from '@sheavly/runtime/migration/agent-channel-migration.service';
+import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -197,15 +198,22 @@ export function announceChannelFailures(params: {
 export async function repairStoredChannels(params: {
   store: ConversationStore;
   id: ConversationId;
+  /** The conversation's write order, which stamps the `closed` entries the repair adds. */
+  order: ConversationOrder;
   onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
 }): Promise<{
   migration: StoredChannelMigration;
   repairs: { channel: string; failure: StoreError }[];
   unsupported: string[];
 }> {
-  const { store, id } = params;
+  const { store, id, order } = params;
   const migration = await migrateStoredChannels(params);
-  const { failed, unsupported } = await NodeChannelWriter.closeLost({ store, id, at: now() });
+  const { failed, unsupported } = await NodeChannelWriter.closeLost({
+    store,
+    id,
+    at: now(),
+    order,
+  });
 
   return { migration, repairs: failed, unsupported };
 }

@@ -10,6 +10,14 @@ export type CursorKind = 'sequence' | 'byte';
 /** The name of one of the conversation's own channels, as opposed to a node's. */
 export type ConversationChannelName = (typeof CONVERSATION_CHANNEL_NAMES)[number];
 
+/** What `compareEntryOrder` reads of an entry: where it is, when it was written, and its stamp if any. */
+export type EntryPlace = {
+  channel: string;
+  cursor: string;
+  at: number;
+  order?: number | undefined;
+};
+
 /** What a channel's log is checked by, whatever else an entry holds. */
 export type ChannelHead = {
   channel: string;

@@ -125,7 +125,7 @@ export class StoredChannel<Entry extends StoredEntry, View, Snapshot extends Con
   protected tell(build: (stamp: ChannelStamp) => ChannelEntry): void {
     if (this.#ended || this.#stopped) return;
 
-    const entry = build({ position: this.#next, at: now() });
+    const entry = this.#options.order.stamp(build({ position: this.#next, at: now() }));
 
     this.#next += 1;
     this.#written = this.#written.then(() => this.#store(entry));

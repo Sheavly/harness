@@ -49,6 +49,23 @@ export function describeChannelLog(params: { name: string; make: () => Conversat
       expect(stored).toEqual(LIFE);
     });
 
+    it('keeps the order stamp of an entry as it was given, and refuses one that is not a whole number from 0', async () => {
+      const store = make();
+      const log = store.channel({ id: first, channel: 'main' });
+
+      await log.append({ ...OPENED, order: 7 });
+      await expect(log.append({ ...UPDATED, order: -1 })).rejects.toMatchObject({
+        reason: 'invalid',
+      });
+      await log.append(UPDATED);
+
+      const stored: unknown[] = [];
+
+      for await (const each of log.read({ tail: 2 })) stored.push(each);
+
+      expect(stored).toEqual([{ ...OPENED, order: 7 }, UPDATED]);
+    });
+
     it('says what a channel holds, without reading it: how many entries and the newest', async () => {
       const store = make();
       const log = store.channel({ id: first, channel: 'main' });

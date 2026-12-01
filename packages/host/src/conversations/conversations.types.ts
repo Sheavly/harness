@@ -3,6 +3,7 @@ import type { Conversation } from '../conversation/conversation.types.js';
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { DocumentStore, EntryStore, HistoryLog } from '@sheavly/core/store/store.types';
+import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import type { NodeChannelStorage, ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
 import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
@@ -203,6 +204,14 @@ export type StoredChannelMigration = {
  */
 export type TitleSource = NonNullable<StoredConversation['titleSource']>;
 
+/** What the stored channels of a reopened conversation left, for its writers to go on from. */
+export type ResumedStorage = {
+  tree?: ResumedTree | undefined;
+  usage?: ResumedChannel<UsageView> | undefined;
+  /** The write order it goes on with (`ConversationOrder.readStored`). */
+  order?: ConversationOrder | undefined;
+};
+
 /** What reopening a stored conversation starts from. */
 export type StoredConversationState = {
   /** Its index entry as stored. */
@@ -217,4 +226,6 @@ export type StoredConversationState = {
   resumedTree: ResumedTree | undefined;
   /** Where its stored usage channel stands, for the usage writer to go on from; none stored yet. */
   resumedUsage: ResumedChannel<UsageView> | undefined;
+  /** The write order, one past the highest any stored channel holds, for every writer to stamp with. */
+  order: ConversationOrder;
 };

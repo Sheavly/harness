@@ -2,6 +2,7 @@ import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import type { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { ConversationOrder } from '../nodes/conversation-order.service.js';
 import type { ResumedChannel } from '../nodes/stored-channel.types.js';
 import { UsageChannelWriter } from '../nodes/usage-channel-writer.service.js';
 import { readChannel } from './stored-channels.fake.js';
@@ -20,14 +21,16 @@ export function usageConversation(
     reopened?: boolean;
     /** The window the main agent's next call runs against, read live; none gives the writer none. */
     windowOf?: () => number | undefined;
+    order?: ConversationOrder;
   } = {},
 ) {
-  const world = conversation({ ...(params.store && { store: params.store }) });
+  const world = conversation(params);
   const usageFailures: StoreError[] = [];
   const usage = UsageChannelWriter.attach({
     nodes: world.sessions.nodes,
     events: world.sessions,
     storage: {
+      order: world.order,
       log: (channel) => world.store.channel({ id: conversationId, channel }),
       onFailure: (failure) => usageFailures.push(failure),
       resumedUsage: params.resumed,
@@ -48,8 +51,15 @@ export async function reopenedUsageConversation(
   windowOf?: () => number | undefined,
 ) {
   const resumed = await UsageChannelWriter.readStored({ store, id: conversationId });
+  const order = await ConversationOrder.readStored({ store, id: conversationId });
 
-  return usageConversation({ store, resumed, reopened: true, ...(windowOf && { windowOf }) });
+  return usageConversation({
+    store,
+    resumed,
+    order,
+    reopened: true,
+    ...(windowOf && { windowOf }),
+  });
 }
 
 /** Test-only: every entry of the usage channel, once the writes so far have landed. */

@@ -11,6 +11,7 @@ import type {
 } from '@sheavly/protocol/usage/usage.types';
 import { emptyUsageFigures } from '@sheavly/protocol/usage/usage.utils';
 import { NodeUsageLedger } from '../usage/node-usage.service.js';
+import type { ConversationOrder } from './conversation-order.service.js';
 import type { NodeRegistry } from './node-registry.service.js';
 import type { ConversationChannel, EventSource, NodeChannelStorage } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
@@ -43,6 +44,7 @@ export class UsageChannelWriter
 
   constructor(params: {
     log: ChannelLog;
+    order: ConversationOrder;
     /** Whether a node is open: the record of one that is not may be dropped when too many are kept. */
     isOpen: (node: NodeId) => boolean;
     onFailure?: ((failure: StoreError) => void) | undefined;
@@ -52,7 +54,13 @@ export class UsageChannelWriter
   }) {
     const { resumed } = params;
 
-    super({ ...usageChannelRules, log: params.log, onFailure: params.onFailure, resumed });
+    super({
+      ...usageChannelRules,
+      log: params.log,
+      order: params.order,
+      onFailure: params.onFailure,
+      resumed,
+    });
     this.#ledger = new NodeUsageLedger({
       isOpen: params.isOpen,
       ...(resumed && 'view' in resumed && { initial: resumed.view }),
@@ -96,6 +104,7 @@ export class UsageChannelWriter
     const { nodes, events, storage, windowOf } = params;
     const writer = new UsageChannelWriter({
       log: storage.log(USAGE_CHANNEL_NAME),
+      order: storage.order,
       isOpen: (node) => {
         const state = nodes.get(node)?.state;
 
