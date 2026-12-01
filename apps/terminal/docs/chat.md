@@ -1,5 +1,8 @@
 # The chat
 
+One sub-agent of a running conversation is shown on its own, read-only and drawn as this chat draws
+it, by [`follow`](follow.md).
+
 ## Chat diagnostics
 
 Kept chats have a private `log.jsonl` beside `history.jsonl` and `stream.jsonl` under
