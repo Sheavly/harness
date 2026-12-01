@@ -37,5 +37,5 @@ export type ChannelEndFrame = z.infer<typeof channelEndFrameSchema>;
 /** What an item says as it happens, with no cursor: an item started, or a message's text grew. */
 export type LiveFrame = z.infer<typeof liveFrameSchema>;
 
-/** One frame of a subscribe stream: an entry, a head, an end, a snapshot, or a live frame. */
+/** One frame of a subscribe stream: an entry, a head, a replayed, an end, a snapshot, or a live frame. */
 export type SubscribeFrame = z.infer<typeof subscribeFrameSchema>;

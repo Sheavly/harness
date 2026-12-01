@@ -2449,6 +2449,15 @@
       },
       "required": ["type", "channel", "cursor"]
     },
+    "ChannelReplayedFrame": {
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "const": "replayed" },
+        "channel": { "$ref": "#/$defs/ChannelName" },
+        "cursor": { "$ref": "#/$defs/Cursor" }
+      },
+      "required": ["type", "channel"]
+    },
     "ChannelEndFrame": {
       "type": "object",
       "properties": {
@@ -2528,6 +2537,7 @@
         { "$ref": "#/$defs/TreeChannelEntry" },
         { "$ref": "#/$defs/UsageChannelEntry" },
         { "$ref": "#/$defs/ChannelHeadFrame" },
+        { "$ref": "#/$defs/ChannelReplayedFrame" },
         { "$ref": "#/$defs/ChannelEndFrame" },
         { "$ref": "#/$defs/LiveFrame" },
         { "$ref": "#/$defs/TreeSnapshot" },

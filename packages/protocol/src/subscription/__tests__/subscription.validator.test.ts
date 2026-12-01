@@ -10,11 +10,13 @@ import {
   MAX_SUBSCRIPTIONS,
   MAX_TAIL,
   MAX_TAIL_BYTES,
+  REPLAYED_EVENT,
   SNAPSHOT_EVENT,
 } from '../subscription.constants.js';
 import {
   channelEndFrameSchema,
   channelHeadFrameSchema,
+  channelReplayedFrameSchema,
   subscribeFrameSchema,
   subscribeFromSchema,
   subscribeRequestSchema,
@@ -150,6 +152,14 @@ describe('a frame of a subscribe stream', () => {
     ['the tree as it stands', snapshot],
     ['where a channel stood at now', { type: HEAD_EVENT, channel: 'agent-1', cursor: 's7' }],
     [
+      'where the replay of a channel ended',
+      { type: REPLAYED_EVENT, channel: 'agent-1', cursor: 's7' },
+    ],
+    [
+      'where the replay of a channel with no history ended',
+      { type: REPLAYED_EVENT, channel: 't1' },
+    ],
+    [
       'the end of a channel that closed',
       { type: END_EVENT, channel: 'agent-1', reason: 'completed', cursor: 's9' },
     ],
@@ -175,6 +185,15 @@ describe('a frame of a subscribe stream', () => {
       'a head frame of a cursor that is not one',
       { type: HEAD_EVENT, channel: 'agent-1', cursor: '7' },
     ],
+    [
+      'a replayed frame of a cursor that is not one',
+      { type: REPLAYED_EVENT, channel: 'agent-1', cursor: '7' },
+    ],
+    [
+      'a replayed frame of a channel that is not a name',
+      { type: REPLAYED_EVENT, channel: 'a/b', cursor: 's7' },
+    ],
+    ['a replayed frame with no channel', { type: REPLAYED_EVENT, cursor: 's7' }],
     [
       'an end frame with a reason it does not have',
       { type: END_EVENT, channel: 'agent-1', reason: 'timeout' },
@@ -234,8 +253,25 @@ describe('a frame of a subscribe stream', () => {
     ).toBe(false);
   });
 
-  it('names its event the way its data names its type, for the three frames that are not entries', () => {
-    expect([HEAD_EVENT, END_EVENT, SNAPSHOT_EVENT]).toEqual(['head', 'end', 'snapshot']);
+  it('keeps the replayed frame apart from the head frame, an entry and the end', () => {
+    const replayed = { type: REPLAYED_EVENT, channel: 'agent-1', cursor: 's7' };
+
+    expect(channelReplayedFrameSchema.safeParse(replayed).success).toBe(true);
+    expect(channelReplayedFrameSchema.safeParse(opened).success).toBe(false);
+    expect(channelReplayedFrameSchema.safeParse({ ...replayed, type: HEAD_EVENT }).success).toBe(
+      false,
+    );
+    expect(channelHeadFrameSchema.safeParse(replayed).success).toBe(false);
+    expect(channelEndFrameSchema.safeParse(replayed).success).toBe(false);
+  });
+
+  it('names its event the way its data names its type, for the frames that are not entries', () => {
+    expect([HEAD_EVENT, REPLAYED_EVENT, END_EVENT, SNAPSHOT_EVENT]).toEqual([
+      'head',
+      'replayed',
+      'end',
+      'snapshot',
+    ]);
     expect(CHANNEL_END_REASONS).toEqual(['completed', 'cut_off', 'failed']);
   });
 });

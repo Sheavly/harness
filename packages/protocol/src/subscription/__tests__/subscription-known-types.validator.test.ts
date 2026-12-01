@@ -5,6 +5,7 @@ describe('KNOWN_FRAME_TYPES', () => {
   it('holds the types of the frames, of the tree entries and of the node entries, as the schemas name them', () => {
     for (const type of [
       'head',
+      'replayed',
       'end',
       'live',
       'snapshot',

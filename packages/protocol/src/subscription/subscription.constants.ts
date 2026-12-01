@@ -28,6 +28,13 @@ export const TAIL_PREFIX = 'tail:';
  */
 export const HEAD_EVENT = 'head';
 
+/**
+ * The event name, and the `type`, of the frame that marks where the replay of one channel ends:
+ * the history a subscription from `start`, a cursor or a tail sent, and where the channel stood
+ * after it.
+ */
+export const REPLAYED_EVENT = 'replayed';
+
 /** The event name, and the `type`, of the frame that ends one channel of a subscription. */
 export const END_EVENT = 'end';
 

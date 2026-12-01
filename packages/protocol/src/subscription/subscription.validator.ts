@@ -14,6 +14,7 @@ import {
   LIVE_EVENT,
   MAX_SUBSCRIPTIONS,
   MAX_TAIL_BYTES,
+  REPLAYED_EVENT,
   TAIL_PATTERN,
 } from './subscription.constants.js';
 import { literalTypesOf, tailCount, tailLimit } from './subscription.utils.js';
@@ -116,6 +117,20 @@ export const channelHeadFrameSchema = z.object({
 });
 
 /**
+ * Where the replay of one channel ended: sent once, after the history a subscription from `start`,
+ * a cursor or a tail sent for it and before anything the channel received after, so every frame
+ * of the channel after it is live and none is missing or repeated across it. `cursor` is that of
+ * the last entry replayed; absent when no entry was (a channel with no history, or nothing after
+ * the cursor asked for). Not an entry: it is not in the channel's log. A reader that has the
+ * `replayed` frame of every channel it follows holds each one's whole history.
+ */
+export const channelReplayedFrameSchema = z.object({
+  type: z.literal(REPLAYED_EVENT),
+  channel: channelNameSchema,
+  cursor: cursorSchema.exactOptional(),
+});
+
+/**
  * One channel of a subscription ended (`CHANNEL_END_REASONS`), and no more frames of it follow;
  * the others go on, and the stream closes after the last. `cursor` is the cursor of the last frame
  * delivered for it, an entry's or the head's: a client that was cut off resumes after it. Absent
@@ -142,18 +157,19 @@ export const liveFrameSchema = z.strictObject({
 
 /**
  * What one frame of a subscribe stream holds, as JSON: an entry of a channel (event `entry`; its
- * envelope carries its own channel and cursor), where a channel stood (`head`), the end of a
- * channel (`end`), a conversation channel's view as it stands (`snapshot`: the tree's or
- * usage's), or what an item says as it happens (`live`, which has no cursor). An entry is a node's
- * channel's, or one of the conversation's own channels'. A frame has no `id`: one id cannot carry
- * several cursors, so a client keeps the last cursor of each channel and sends them again on a
- * reconnect.
+ * envelope carries its own channel and cursor), where a channel stood (`head`), where the replay
+ * of a channel ended (`replayed`), the end of a channel (`end`), a conversation channel's view as
+ * it stands (`snapshot`: the tree's or usage's), or what an item says as it happens (`live`, which
+ * has no cursor). An entry is a node's channel's, or one of the conversation's own channels'. A
+ * frame has no `id`: one id cannot carry several cursors, so a client keeps the last cursor of
+ * each channel and sends them again on a reconnect.
  */
 export const subscribeFrameSchema = z.union([
   channelEntrySchema,
   treeChannelEntrySchema,
   usageChannelEntrySchema,
   channelHeadFrameSchema,
+  channelReplayedFrameSchema,
   channelEndFrameSchema,
   liveFrameSchema,
   treeSnapshotSchema,

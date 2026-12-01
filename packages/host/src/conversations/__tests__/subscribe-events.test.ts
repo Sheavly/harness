@@ -12,10 +12,15 @@ import { heardFrom, subscribeTo } from '../../testing/channel-frames.fake.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
 import { refusalOf, requestOf } from '../../testing/subscription-world.fake.js';
 
-/** The cursors of the entries among `frames`: everything but the head, the end and a live frame. */
+/** The cursors of the entries among `frames`: everything but the control frames and a live frame. */
 const cursorsOf = (frames: SubscribeFrame[]) =>
   frames.flatMap((frame) =>
-    frame.type === 'head' || frame.type === 'end' || frame.type === 'live' ? [] : [frame.cursor],
+    frame.type === 'head' ||
+    frame.type === 'replayed' ||
+    frame.type === 'end' ||
+    frame.type === 'live'
+      ? []
+      : [frame.cursor],
   );
 
 /** A frame as `type cursor`, or `event cursor eventType` for an entry that wraps an event. */
