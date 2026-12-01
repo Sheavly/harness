@@ -13,6 +13,7 @@ import type { TaskRegistry } from '../tasks/tasks.service.js';
 import { ChannelFollowers } from './channel-followers.service.js';
 import { followSources } from './channel-sources.helper.js';
 import { ChannelWrites } from './channel-writes.service.js';
+import type { ConversationOrder } from './conversation-order.service.js';
 import { isReplacedByItem, itemEntry } from './item-entry.utils.js';
 import { closeLostChannels } from './lost-channels.helper.js';
 import {
@@ -139,6 +140,8 @@ export class NodeChannelWriter {
     store: Pick<ConversationStore, 'channel' | 'channels'>;
     id: ConversationId;
     at: number;
+    /** The conversation's write order, which stamps each `closed` entry (`ConversationOrder.readStored`). */
+    order: ConversationOrder;
   }): Promise<LostChannels> {
     return closeLostChannels(params);
   }

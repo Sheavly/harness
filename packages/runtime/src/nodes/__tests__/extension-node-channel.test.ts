@@ -13,6 +13,7 @@ import {
   treeConversation,
   treeEntriesOf,
 } from '../../testing/tree-conversation.fake.js';
+import { ConversationOrder } from '../conversation-order.service.js';
 import { NodeChannelWriter } from '../node-channel-writer.service.js';
 import type { ChannelEvent } from '../nodes.types.js';
 
@@ -110,7 +111,7 @@ describe('the channel of a node of an extension’s kind', () => {
     expect(opened?.node).not.toHaveProperty('body');
     expect(opened?.node).not.toHaveProperty('cursor');
     expect(Object.keys(entry ?? {}).sort()).toEqual(
-      ['at', 'channel', 'cursor', 'data', 'text', 'type', 'version'].sort(),
+      ['at', 'channel', 'cursor', 'data', 'order', 'text', 'type', 'version'].sort(),
     );
     expect(onTree?.node).not.toHaveProperty('body');
   });
@@ -218,7 +219,12 @@ describe('a node of an extension’s kind when the conversation is reopened', ()
     await world.writer.flush();
     await world.tree.flush();
 
-    const lost = await NodeChannelWriter.closeLost({ store, id: conversationId, at: 1 });
+    const lost = await NodeChannelWriter.closeLost({
+      store,
+      id: conversationId,
+      at: 1,
+      order: await ConversationOrder.readStored({ store, id: conversationId }),
+    });
     const reopened = await reopenedTreeConversation(store);
     const channel = await entriesOf({ world: reopened, channel: node.id });
     const tree = await treeEntriesOf(reopened);

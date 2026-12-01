@@ -13,6 +13,7 @@ import { TaskRegistry } from '../../tasks/tasks.service.js';
 import { startControlledTask } from '../../testing/controlled-task.fake.js';
 import { shapeOf } from '../../testing/stored-channels.fake.js';
 import { conversation, conversationId, entriesOf } from '../../testing/stored-conversation.fake.js';
+import { ConversationOrder } from '../conversation-order.service.js';
 import { NodeChannelWriter } from '../node-channel-writer.service.js';
 import { NodeRegistry } from '../node-registry.service.js';
 
@@ -206,7 +207,7 @@ describe('an agent’s channel in the store', () => {
       tasks,
       // No session runs here, so there are no items to hear.
       items: { subscribeItems: () => () => undefined, nodeIdOf: () => undefined },
-      storage: { log: (channel) => store.channel({ id, channel }) },
+      storage: { order: new ConversationOrder(), log: (channel) => store.channel({ id, channel }) },
     });
 
     return { store, writer, nodes, main, cut, done };

@@ -61,7 +61,9 @@ export class ChannelWrites {
     entry: ChannelEntry;
     parent?: { channel?: string; state?: Begun };
   }): void {
-    const { state, entry, parent } = params;
+    const { state, parent } = params;
+    // Stamped as it is told, not when the disk gets to it: the order is the order things were decided.
+    const entry = this.#storage.order.stamp(params.entry);
 
     this.#written = this.#written.then(async () => {
       if (!state.broken) await this.#store({ state, entry, parent });

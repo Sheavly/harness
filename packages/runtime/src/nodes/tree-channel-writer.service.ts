@@ -15,6 +15,7 @@ import { applyTreeEntry, emptyTree, treeSnapshotOf } from '@sheavly/protocol/tre
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import type { ApprovalRegistry } from '../approvals/approvals.service.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
+import type { ConversationOrder } from './conversation-order.service.js';
 import type { NodeRegistry } from './node-registry.service.js';
 import type {
   ConversationChannel,
@@ -62,6 +63,7 @@ export class TreeChannelWriter
 
   constructor(storage: {
     log: ChannelLog;
+    order: ConversationOrder;
     onFailure?: ((failure: StoreError) => void) | undefined;
     resumed?: ResumedTree | undefined;
   }) {
@@ -70,6 +72,7 @@ export class TreeChannelWriter
     super({
       name: TREE_CHANNEL_NAME,
       log: storage.log,
+      order: storage.order,
       schema: treeChannelEntrySchema,
       empty: emptyTree(),
       apply: ({ view, entry }) => applyTreeEntry({ tree: view, entry }),
@@ -123,6 +126,7 @@ export class TreeChannelWriter
     const { nodes, tasks, approvals, nodeIdOf, storage } = params;
     const writer = new TreeChannelWriter({
       log: storage.log(TREE_CHANNEL_NAME),
+      order: storage.order,
       onFailure: storage.onFailure,
       resumed: storage.resumedTree,
     });

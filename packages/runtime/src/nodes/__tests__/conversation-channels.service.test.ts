@@ -4,6 +4,7 @@ import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fak
 import { conversationId } from '../../testing/stored-conversation.fake.js';
 import type { NodeError } from '../../errors/nodes.errors.js';
 import { ConversationChannels } from '../conversation-channels.service.js';
+import { ConversationOrder } from '../conversation-order.service.js';
 import type { ConversationChannel } from '../nodes.types.js';
 import { TreeChannelWriter } from '../tree-channel-writer.service.js';
 
@@ -11,7 +12,10 @@ import { TreeChannelWriter } from '../tree-channel-writer.service.js';
 function realTree() {
   const store = new MemoryConversationStore();
 
-  return new TreeChannelWriter({ log: store.channel({ id: conversationId, channel: 'tree' }) });
+  return new TreeChannelWriter({
+    log: store.channel({ id: conversationId, channel: 'tree' }),
+    order: new ConversationOrder(),
+  });
 }
 
 /** A channel that only counts what it is asked, and has failed with `failure` if it is given one. */

@@ -1,11 +1,9 @@
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
-import type { ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
-import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
-import type { UsageView } from '@sheavly/protocol/usage/usage.types';
+import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { LiveConversation, StorageOf } from './conversations.types.js';
+import type { LiveConversation, ResumedStorage, StorageOf } from './conversations.types.js';
 import type { ConversationKeeper } from './keeper.service.js';
 
 /** Throws `storage_failed` for conversation `id` when `failure` is set; nothing otherwise. */
@@ -55,10 +53,7 @@ export function storageOf(params: {
   id: ConversationId;
   onChannelFailure: (failure: StoreError) => void;
   /** What the stored channels left, for a reopened conversation's writers to go on from. */
-  resumed?: {
-    tree?: ResumedTree | undefined;
-    usage?: ResumedChannel<UsageView> | undefined;
-  };
+  resumed?: ResumedStorage;
 }): StorageOf {
   const { store, keeper, id, onChannelFailure, resumed } = params;
   const told = new Set<string>();
@@ -71,6 +66,8 @@ export function storageOf(params: {
       shell: store.shell(id),
       outputs: store.outputs(id),
       channels: {
+        // One counter for every channel of the conversation: a new one starts at 0.
+        order: resumed?.order ?? new ConversationOrder(),
         log: (channel) => store.channel({ id, channel }),
         onFailure: (failure) => {
           if (told.has(failure.message)) return;

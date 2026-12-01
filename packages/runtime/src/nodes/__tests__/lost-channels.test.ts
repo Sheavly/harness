@@ -7,6 +7,7 @@ import {
   conversationId,
   entriesOf as storedOf,
 } from '../../testing/stored-conversation.fake.js';
+import { ConversationOrder } from '../conversation-order.service.js';
 import { NodeChannelWriter } from '../node-channel-writer.service.js';
 import { describe, expect, it } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
@@ -17,8 +18,9 @@ import { conversationIdSchema } from '@sheavly/protocol/server/server.validator'
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 
-const closeLostChannels = async (params: Parameters<typeof NodeChannelWriter.closeLost>[0]) =>
-  NodeChannelWriter.closeLost(params);
+const closeLostChannels = async (
+  params: Omit<Parameters<typeof NodeChannelWriter.closeLost>[0], 'order'>,
+) => NodeChannelWriter.closeLost({ ...params, order: new ConversationOrder() });
 
 const id = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000e1');
 const clock = useFixedClock();
@@ -65,6 +67,7 @@ describe('closing the channels a stopped server left open', () => {
       channel: 'agent-1',
       cursor: 's2',
       at: clock.at,
+      order: 0,
       type: 'closed',
       state: 'lost',
     });

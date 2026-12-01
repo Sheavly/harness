@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
+import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import { conversationId } from '@sheavly/runtime/testing/stored-conversation.fake';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
@@ -26,7 +27,10 @@ function conversationWithWake(
     title: 'Build',
     provider: routedProvider({ build: [say('Waiting for the build.'), say('The build passed.')] }),
     ...(store && {
-      channels: { log: (channel) => store.channel({ id: conversationId, channel }) },
+      channels: {
+        order: new ConversationOrder(),
+        log: (channel) => store.channel({ id: conversationId, channel }),
+      },
     }),
   });
   const ended = { runs: 0 };
