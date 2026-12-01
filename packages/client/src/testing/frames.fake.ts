@@ -184,6 +184,18 @@ export const agentItem = (params: { name: string; n: number; item: object; messa
     ...(params.messageId !== undefined && { messageId: params.messageId }),
   });
 
+/**
+ * An entry with the stamp that says when it was decided (`order`) and, when given, when it was
+ * written (`at`), as a host that stamps writes it. Without `order` it stays as it was: an entry
+ * stored before stamping existed.
+ */
+export const stamped = (params: { entry: SubscribeFrame; order?: number; at?: number }) =>
+  frame({
+    ...params.entry,
+    ...(params.order !== undefined && { order: params.order }),
+    ...(params.at !== undefined && { at: params.at }),
+  });
+
 /** A channel ended: `completed` (nothing follows), `failed`, or `cut_off` (resume after `cursor`). */
 export const endedAs = (params: {
   name: string;

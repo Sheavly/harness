@@ -1,13 +1,13 @@
-import { MAX_TREE_NODES, TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
+import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
-import { applyTreeEntry, emptyTree } from '@sheavly/protocol/tree/tree.utils';
+import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import { treeChannelEntrySchema, treeSnapshotSchema } from '@sheavly/protocol/tree/tree.validator';
 import type { createClient } from '../client/client.helper.js';
 import { followChannelView } from '../client/follow-view.helper.js';
-import { AnswerError } from '../errors/client.errors.js';
 import type { TreeEntryListener, WatchedTree } from './tree.types.js';
+import { foldTreeEntry } from './tree-fold.utils.js';
 
 /**
  * `tree` after `frame`: the tree's snapshot is the tree as it stands and replaces it, an entry of
@@ -35,19 +35,7 @@ function foldFrame(params: {
 
   if (!entry.success) return tree;
 
-  const next = applyTreeEntry({ tree, entry: entry.data });
-
-  // A snapshot holds at most this many nodes and as many approvals, and a host's registries refuse
-  // past them: a server that sends entries for more is off the contract. The protocol's rule drops
-  // an ended node nothing hangs from, but keeps open nodes and the parents of kept ones, which a
-  // hostile server can pile up without end (each entry also costs a pass over all of them), so the
-  // client does not keep what it sends.
-  if (next.nodes.length > MAX_TREE_NODES || next.approvals.length > MAX_TREE_NODES) {
-    throw new AnswerError({
-      route: 'streamChannels',
-      cause: `the tree holds more than ${String(MAX_TREE_NODES)} nodes or approvals`,
-    });
-  }
+  const next = foldTreeEntry({ tree, entry: entry.data });
 
   onEntry?.({ entry: entry.data, before: tree, after: next });
 
