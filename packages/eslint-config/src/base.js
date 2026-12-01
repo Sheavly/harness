@@ -63,6 +63,20 @@ function testFilesOf(tsconfigRootDir) {
   return testOnly ? [...TEST_FILES, ...SOURCE_FILES] : TEST_FILES;
 }
 
+/**
+ * Whether the workspace owns the user's stored data (`sheavly.storedData: "owner"` in its
+ * package.json, the backend): it is the one front-end workspace that reads and writes it, so
+ * `harness/no-stored-data-access` is not enabled there.
+ */
+function ownsStoredData(tsconfigRootDir) {
+  const manifest = path.join(tsconfigRootDir, 'package.json');
+
+  return (
+    existsSync(manifest) &&
+    JSON.parse(readFileSync(manifest, 'utf8')).sheavly?.storedData === 'owner'
+  );
+}
+
 /** Whether the workspace's package.json lists `@sheavly/logger`: it logs failures with it. */
 function usesLogger(tsconfigRootDir) {
   const manifest = path.join(tsconfigRootDir, 'package.json');
@@ -253,6 +267,17 @@ export function baseConfig(params) {
       ignores: testFiles,
       rules: { 'harness/server-through-finder': 'error' },
     },
+    // --- A front end (an app, an extension) reads no stored data: it uses the API. The backend,
+    // which owns the data, says so in its manifest and has the rule off as a whole ---
+    ...((isApp || isExtension) && !ownsStoredData(tsconfigRootDir)
+      ? [
+          {
+            files: SOURCE_FILES,
+            ignores: testFiles,
+            rules: { 'harness/no-stored-data-access': 'error' },
+          },
+        ]
+      : []),
     // --- A file changed whole goes through LockedChange, not a bare in-process queue ---
     {
       files: SOURCE_FILES,

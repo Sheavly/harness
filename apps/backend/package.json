@@ -12,7 +12,8 @@
   "type": "module",
   "license": "Apache-2.0",
   "sheavly": {
-    "domain": "coding"
+    "domain": "coding",
+    "storedData": "owner"
   },
   "private": true,
   "dependencies": {
