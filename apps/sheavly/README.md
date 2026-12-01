@@ -24,6 +24,10 @@ the one command that may start a server: with none running and a terminal to ask
 short-lived one on loopback for the wizard and stops it afterwards, so a first run, or a pane of
 another front end, needs no second terminal; a chat still needs `sheavly serve` or
 `sheavly service install` afterwards.
+Leaving a chat (`/exit`, Ctrl+D, Ctrl+C, closing the window) detaches: the conversation keeps
+going on the server, `sheavly chat --resume <id>` comes back to it, and `/stop` and `/close` stop
+a run and end the conversation
+([the terminal's chat](../terminal/docs/chat.md#leaving-the-chat)).
 `connection --json` prints that server's token, so its output is a secret and it refuses to write
 to a terminal: pipe it to the program that reads it. That program should run
 `node apps/sheavly/dist/cli.js connection --json`, since `npm run` may print its own banner

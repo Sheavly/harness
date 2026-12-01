@@ -81,10 +81,14 @@ several (a settings error lists its issues).
   from another front end attached to it), draws what it already holds and starts no other, so the
   launcher holds the id before the chat exists and `sheavly` adds no flag or file for it
   ([the terminal's doc](../../terminal/docs/chat.md#a-chat-on-a-conversation-another-program-created)
-  has what a launcher must know: one chat per conversation, since the chat's end closes it; the
-  folder and profile are fixed at creation; and trust the folder before creating the
-  conversation, since hooks load then). `chat/__tests__/resume-live.processes.test.ts` pins it,
-  with two chats started at once in one folder.
+  has what a launcher must know: leaving a chat detaches, so the conversation stays live and a
+  launcher that wants it to end with the pane closes it itself (`DELETE /conversations/{id}`; the
+  chat closes only for `/close`, piped input that simply ends, or a failure); the folder and
+  profile are fixed at creation; and trust the folder before creating the conversation, since
+  hooks load then). `chat/__tests__/resume-live.processes.test.ts` pins attaching, with two chats
+  started at once in one folder, and `chat/__tests__/detach-live.processes.test.ts` pins that
+  `/exit` leaves the conversation live with its run and queue and `/close` ends it. `sheavly chat`
+  never starts a server, so leaving it never stops one.
 
 - **`connection --json`** prints how to reach the user's running server as one line of JSON on
   stdout, for a front end in another repo (the tmux client) that must not read the home folder or
