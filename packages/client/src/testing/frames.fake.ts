@@ -136,6 +136,17 @@ export const commandClosed = (params: { name: string; bytes: number }) =>
 export const headAt = (params: { name: string; cursor: string }) =>
   frame({ type: 'head', channel: params.name, cursor: params.cursor });
 
+/**
+ * Where the replay of a channel ended, as the server sends it after the history of a subscription
+ * from `start`, a cursor or a tail: at `cursor`, the last entry replayed, or with none.
+ */
+export const replayedAt = (params: { name: string; cursor?: string }) =>
+  frame({
+    type: 'replayed',
+    channel: params.name,
+    ...(params.cursor !== undefined && { cursor: params.cursor }),
+  });
+
 /** What an item says as it happens: a message of `name`'s channel started. It has no cursor. */
 export const liveMessageStarted = (params: { name: string; itemId: string }): LiveFrame =>
   liveFrameSchema.parse({
