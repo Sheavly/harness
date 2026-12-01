@@ -1,12 +1,14 @@
 import path from 'node:path';
 import { createClient } from '@sheavly/client/client/client.helper';
-import type { FoundBackend } from '../client/client.types.js';
+import type { Backend, FoundBackend } from '../client/client.types.js';
 import { profileArgs } from '../client/profile-args.utils.js';
-import { closeSession, openSession } from '../client/session.helper.js';
+import { openSession } from '../client/session.helper.js';
 import { SetupError } from '../errors/setup.errors.js';
 import { abortingStop, interruptOnCtrlC } from '../interrupt/interrupt.helper.js';
 import { prepareSetup } from '../setup/setup.helper.js';
 import { startScreenChat } from '../tui/screen-chat.helper.js';
+import type { Leave, PendingWork } from './chat.types.js';
+import { createLeave } from './leave.helper.js';
 import { runLineChat } from './line-chat.helper.js';
 
 /**
@@ -16,6 +18,10 @@ import { runLineChat } from './line-chat.helper.js';
  * npm. Throws what could not start: a `SetupError`, a `BackendError`; `reportChatFailure` says
  * how those end the process. With `server` (a backend the caller found and verified) it connects
  * to that one, as it does to `BACKEND_URL`, and never starts or stops a backend.
+ *
+ * Leaving detaches (the conversation goes on) except for `/close`, input that simply ends and a
+ * chat that fails, which close it; a backend this terminal started stops either way, and the
+ * conversation with it (`createLeave`).
  */
 export async function runTerminalChat(
   params: { env?: NodeJS.ProcessEnv; args?: readonly string[]; server?: FoundBackend } = {},
@@ -40,54 +46,100 @@ export async function runTerminalChat(
   }
 
   const { backend, conversation, details, renderer, prompt: firstPrompt, resumed } = session;
-  let closing: Promise<void> | undefined;
-  const end = () => (closing ??= closeSession({ backend, conversation }));
-  const onHangup = () => void end().finally(() => process.exit(129));
-  const onTerminate = () => void end().finally(() => process.exit(143));
+  const subscriptions = new AbortController();
+  // What the chat would leave going; the route that runs says how to read it.
+  let pending: () => PendingWork = () => ({ running: false, queued: 0 });
+  const track = (read: () => PendingWork) => void (pending = read);
+  const leave = createLeave({
+    backend,
+    conversation,
+    write,
+    output: process.stdout,
+    subscriptions,
+    pending: () => pending(),
+  });
+  // A hangup or a terminate signal leaves the way `/exit` does: the conversation goes on. The
+  // handlers stay until the last leave has finished, so a signal during it waits for that same
+  // leave (it runs once) and a second one is ignored, rather than killing the process mid-close.
+  let signalled = false;
+  const onSignal = (code: number) => {
+    if (signalled) return;
+    signalled = true;
+    void leave('detach').finally(() => process.exit(code));
+  };
+  const onHangup = () => onSignal(129);
+  const onTerminate = () => onSignal(143);
+  // A chat that fails ends the conversation, as it did before leaving could detach.
+  let how: Leave = 'close';
 
-  process.once('SIGHUP', onHangup);
-  process.once('SIGTERM', onTerminate);
+  process.on('SIGHUP', onHangup);
+  process.on('SIGTERM', onTerminate);
+
+  const leaveAndRelease = async () => {
+    try {
+      await leave(how);
+    } finally {
+      process.off('SIGHUP', onHangup);
+      process.off('SIGTERM', onTerminate);
+    }
+  };
 
   try {
-    if (interactive && !env.SHEAVLY_PLAIN) {
-      const skills = (await conversation.skills()).map(({ name, description }) => ({
-        name,
-        description,
-      }));
-      const { terminal = {} } = await createClient(backend).call('getSetup', {});
-      const chat = await startScreenChat({
-        conversation,
-        details,
-        skills,
-        firstPrompt,
-        resumed,
-        reducedMotion: terminal.reducedMotion ?? false,
-        bell: terminal.bell ?? false,
-      });
-
-      try {
-        await chat.finished;
-      } finally {
-        await chat.stop();
-      }
-    } else {
-      await runLineChat({
-        conversation,
-        details,
-        renderer,
-        write,
-        firstPrompt,
-        resumed,
-        forceQuit: end,
-      });
-    }
+    how =
+      interactive && !env.SHEAVLY_PLAIN
+        ? await runScreen({ backend, session, subscriptions: subscriptions.signal, track })
+        : await runLineChat({
+            conversation,
+            details,
+            renderer,
+            write,
+            firstPrompt,
+            resumed,
+            // A second, deliberate Ctrl+C leaves at once, as the screen's does.
+            forceQuit: () => leave('detach'),
+            signal: subscriptions.signal,
+            // Input that ends is a typed Ctrl+D only when stdin is a terminal, whatever stdout is.
+            typed: process.stdin.isTTY,
+            track,
+          });
   } finally {
-    process.off('SIGHUP', onHangup);
-    process.off('SIGTERM', onTerminate);
-    await end();
+    await leaveAndRelease();
   }
+}
 
-  write('→ conversation ended\n');
+/** Runs the screen chat until the user leaves, and returns how. Its own part ends either way. */
+async function runScreen(params: {
+  backend: Backend;
+  session: Awaited<ReturnType<typeof openSession>>;
+  subscriptions: AbortSignal;
+  /** Given how to read the work the chat would leave going. */
+  track: (pending: () => PendingWork) => void;
+}): Promise<Leave> {
+  const { backend, session, subscriptions, track } = params;
+  const { conversation, details, prompt: firstPrompt, resumed } = session;
+  const skills = (await conversation.skills()).map(({ name, description }) => ({
+    name,
+    description,
+  }));
+  const { terminal = {} } = await createClient(backend).call('getSetup', {});
+  const chat = await startScreenChat({
+    conversation,
+    details,
+    skills,
+    firstPrompt,
+    resumed,
+    reducedMotion: terminal.reducedMotion ?? false,
+    bell: terminal.bell ?? false,
+    signal: subscriptions,
+  });
+
+  track(chat.pending);
+
+  try {
+    return await chat.finished;
+  } finally {
+    chat.stop();
+  }
 }
 
 /**

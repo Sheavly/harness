@@ -91,7 +91,7 @@ describe('--resume: attach to a live conversation, reopen a stored one', () => {
     expect(names()).toEqual(['getConversation']);
   });
 
-  it('is closed when the chat ends, as every chat’s conversation is: a resumed live one included', async () => {
+  it('is closed by `closeSession`, the way a one-shot entry point or `/close` ends it: a resumed live one included', async () => {
     const { backend, names } = backendWith({ live: true });
     const conversation = await openConversation({ backend, resume: FAKE_CONVERSATION });
 

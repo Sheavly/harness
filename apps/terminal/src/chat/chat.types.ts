@@ -17,12 +17,29 @@ export type Describer = {
 };
 
 /**
+ * How a chat ends. `detach` leaves the conversation running on the backend (its run, tasks and
+ * queued lines go on) and only ends this terminal's own part; `close` ends the conversation.
+ */
+export type Leave = 'detach' | 'close';
+
+/**
+ * The work a chat leaves going on the backend when it detaches: whether a main run goes, and how
+ * many lines wait in the backend's queue.
+ */
+export type PendingWork = { running: boolean; queued: number };
+
+/**
  * What the user typed at the chat prompt: one of the chat's commands (`/exit`, `/help`,
  * `/model [name]`), a message to send (trimmed, and running any skills it mentions), or nothing.
  */
 export type ChatInput =
   | { kind: 'prompt'; text: string }
+  /** `/exit` and `/quit`: leave the chat and keep the conversation going. */
   | { kind: 'exit' }
+  /** `/close`: end the conversation. */
+  | { kind: 'close' }
+  /** `/stop`: stop the running prompt and keep the conversation. */
+  | { kind: 'stop' }
   | { kind: 'help' }
   /** `/model` lists the models; `/model <name>` switches to one. */
   | { kind: 'model'; name: string | undefined }

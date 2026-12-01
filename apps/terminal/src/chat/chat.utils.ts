@@ -1,11 +1,11 @@
 import { completeSkillMention } from '@sheavly/coding/skills/skills.utils';
-import { CHAT_COMMANDS, EXIT_COMMANDS } from './chat.constants.js';
-import type { ModelChoice } from '@sheavly/protocol/server/server.types';
+import { CHAT_COMMANDS, EXIT_COMMANDS, GONE_TERMINAL_CODES } from './chat.constants.js';
+import type { ConversationId, ModelChoice } from '@sheavly/protocol/server/server.types';
 import type { ModelId } from '@sheavly/protocol/model/model.types';
 import type { SkillInfo } from '@sheavly/protocol/skill/skill.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ChatItem } from '../client/transcript.types.js';
-import type { ChatInput, RunState } from './chat.types.js';
+import type { ChatInput, PendingWork, RunState } from './chat.types.js';
 
 /**
  * The originating message of a main run that failed, for the user to look up in the
@@ -22,6 +22,39 @@ export function runStateOf(event: EntryEvent): RunState | undefined {
   return { state: event.state, groupedTasks: event.groupedTasks };
 }
 
+/** Whether `caughtError` is writing to a terminal that is gone, as after a hangup. */
+export function isGoneTerminal(caughtError: unknown): boolean {
+  return (
+    caughtError instanceof Error &&
+    'code' in caughtError &&
+    typeof caughtError.code === 'string' &&
+    GONE_TERMINAL_CODES.includes(caughtError.code)
+  );
+}
+
+/**
+ * What the terminal says when it detaches from a conversation it did not start. When a run goes
+ * or lines wait, the line says so, as nobody is attached to watch them, and how to stop or end
+ * it; otherwise it only says how to come back. Always one line.
+ */
+export function detachedLine(params: { id: ConversationId; pending: PendingWork }): string {
+  const { id, pending } = params;
+  const going = [
+    ...(pending.running ? ['a run is still going'] : []),
+    ...(pending.queued > 0
+      ? [pending.queued === 1 ? '1 line is queued' : `${pending.queued} lines are queued`]
+      : []),
+  ];
+
+  if (going.length === 0) {
+    return `→ detached from conversation ${id} (resume with --resume ${id}, end it with /close)\n`;
+  }
+
+  const stop = pending.running ? '/stop stops it, ' : '';
+
+  return `→ detached from conversation ${id}; ${going.join(' and ')}. ${stop}/close ends the conversation, resume with --resume ${id}\n`;
+}
+
 /**
  * Reads one line of chat input: the chat's own commands, or a message to send. A message can
  * mention skills (`/<name>`) anywhere in it; `skillRequest` runs them.
@@ -32,10 +65,14 @@ export function parseChatInput(line: string): ChatInput {
   if (text === '') return { kind: 'empty' };
   if (EXIT_COMMANDS.includes(text)) return { kind: 'exit' };
   if (text === '/help') return { kind: 'help' };
+  if (text === '/stop') return { kind: 'stop' };
+  if (text === '/close') return { kind: 'close' };
 
   const [command, ...rest] = text.split(/\s+/);
 
-  if (command === '/help') return { kind: 'usage', message: '/help takes no arguments.' };
+  if (command === '/help' || command === '/stop' || command === '/close') {
+    return { kind: 'usage', message: `${command} takes no arguments.` };
+  }
 
   if ((command === '/model' || command === '/effort') && rest.length > 1) {
     return { kind: 'usage', message: `${command} takes at most one name.` };

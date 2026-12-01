@@ -129,7 +129,7 @@ export function recordingChat(
     onThinking: (value) => thinking.push(value),
     onTools: (running: readonly RunningTool[]) =>
       tools.push(running.map(({ description }) => description)),
-    onExit: () => told.push('exit'),
+    onExit: (how) => told.push(`leave ${how}`),
   });
 
   return {

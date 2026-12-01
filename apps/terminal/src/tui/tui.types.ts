@@ -5,6 +5,7 @@ import type {
 } from '@sheavly/protocol/approval/approval.types';
 import type { PermissionMode } from '@sheavly/protocol/permission/permission.types';
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
+import type { Leave, PendingWork } from '../chat/chat.types.js';
 import type { RunningTool } from '../render/render.types.js';
 import type { ContextFill, UsageFigures } from '@sheavly/protocol/usage/usage.types';
 
@@ -23,10 +24,18 @@ export type ApprovalOutcome =
 
 /** What a running screen chat gives back: wait for it to end, and end it. */
 export type ScreenChat = {
-  /** Resolves when the user left (`/exit`, or Ctrl+C twice). */
-  finished: Promise<void>;
-  /** Stops what the chat started on the backend and leaves the terminal as it was. */
-  stop: () => Promise<void>;
+  /**
+   * Resolves with how the user left: `close` for `/close`, `detach` for `/exit`, `/quit`, Ctrl+D
+   * and Ctrl+C pressed again.
+   */
+  finished: Promise<Leave>;
+  /**
+   * Ends the screen's own subscriptions and leaves the terminal as it was. It touches nothing on
+   * the backend: the run, the tasks and the lines waiting go on.
+   */
+  stop: () => void;
+  /** The work that goes on if the user detaches now: the run going and the lines waiting. */
+  pending: () => PendingWork;
 };
 
 /** What the line under the conversation says. */

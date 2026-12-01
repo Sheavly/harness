@@ -15,9 +15,11 @@ describe('parseChatInput', () => {
     expect(parseChatInput('   ')).toEqual({ kind: 'empty' });
   });
 
-  it('reads /exit, /quit and /help, and sends any other line, skills and all', () => {
+  it('reads /exit, /quit, /stop, /close and /help, and sends any other line, skills and all', () => {
     expect(parseChatInput('/exit')).toEqual({ kind: 'exit' });
     expect(parseChatInput(' /quit ')).toEqual({ kind: 'exit' });
+    expect(parseChatInput('/stop')).toEqual({ kind: 'stop' });
+    expect(parseChatInput('/close')).toEqual({ kind: 'close' });
     expect(parseChatInput('/help')).toEqual({ kind: 'help' });
     expect(parseChatInput(' /git submit ')).toEqual({ kind: 'prompt', text: '/git submit' });
     expect(parseChatInput('then /git submit')).toEqual({
@@ -45,7 +47,7 @@ describe('parseChatInput', () => {
     expect(parseChatInput('/model  claude ')).toEqual({ kind: 'model', name: 'claude' });
   });
 
-  it.each(['/model a b', '/effort a b', '/help x'])(
+  it.each(['/model a b', '/effort a b', '/help x', '/stop x', '/close x'])(
     'rejects %s instead of sending it to the model',
     (line) => {
       expect(parseChatInput(line)).toMatchObject({ kind: 'usage' });
@@ -133,12 +135,14 @@ describe('completeChatLine', () => {
     expect(completeChatLine({ before: '/', skills })).toEqual([
       [
         '/changes',
+        '/close',
         '/effort',
         '/errors',
         '/exit',
         '/help',
         '/model',
         '/quit',
+        '/stop',
         '/git',
         '/help-docs',
         '/review',
