@@ -49,6 +49,7 @@ describe('a command’s output on its channel', () => {
     expect(plain(all)).toEqual([
       'opened b0',
       'output b8',
+      'replayed b8',
       'output b13',
       'closed b13',
       'end:completed b13',
@@ -65,7 +66,13 @@ describe('a command’s output on its channel', () => {
 
     const all = await rest((await subscribeTo(command, 'start')).frames());
 
-    expect(plain(all)).toEqual(['opened b0', 'output b5', 'closed b5', 'end:completed b5']);
+    expect(plain(all)).toEqual([
+      'opened b0',
+      'output b5',
+      'closed b5',
+      'replayed b5',
+      'end:completed b5',
+    ]);
     expect(all.find((frame) => frame.type === 'closed')).toMatchObject({
       state: 'completed',
       exitCode: 0,
@@ -142,6 +149,16 @@ describe('the join of what is stored with what the command prints', () => {
 
     expect(outputOf(all).text).toBe('abcdefgh');
     expect(outputOf(all).entries.map((entry) => entry.offset)).toEqual([0, 4]);
+    // The replay ends with a marker at a byte cursor, of the kind the entries carry, at the end of
+    // the history and not an ordinal; the chunk told while the read waited comes after it.
+    expect(plain(all)).toEqual([
+      'opened b0',
+      'output b4',
+      'replayed b4',
+      'output b8',
+      'closed b8',
+      'end:completed b8',
+    ]);
   });
 
   it('cuts a told chunk the read already held the start of, so the bytes it sends are exactly the ones after', async () => {
@@ -231,7 +248,7 @@ describe('where a request for the output starts', () => {
       (await subscribeTo(command, entry && 'cursor' in entry ? entry.cursor : 'b0')).frames(),
     );
 
-    expect(plain(resumed)).toEqual(['output b9', 'closed b9', 'end:completed b9']);
+    expect(plain(resumed)).toEqual(['output b9', 'closed b9', 'replayed b9', 'end:completed b9']);
     expect(outputOf(resumed).text).toBe('ghi');
   });
 });
@@ -270,7 +287,13 @@ describe('a command whose output was not all kept', () => {
 
     const all = await rest((await subscribeTo(command, 'start')).frames());
 
-    expect(plain(all)).toEqual(['opened b0', 'output b23', 'closed b23', 'end:completed b23']);
+    expect(plain(all)).toEqual([
+      'opened b0',
+      'output b23',
+      'closed b23',
+      'replayed b23',
+      'end:completed b23',
+    ]);
   });
 });
 
@@ -297,7 +320,11 @@ describe('a consumer that does not keep up', () => {
 
     expect(outputOf(resumed).text).toBe(chunk.repeat(3));
     expect(contiguous(outputOf(resumed).entries)).toBe(true);
-    expect(plain(resumed).slice(-2)).toEqual(['closed b49152', 'end:completed b49152']);
+    expect(plain(resumed).slice(-3)).toEqual([
+      'closed b49152',
+      'replayed b49152',
+      'end:completed b49152',
+    ]);
   });
 });
 

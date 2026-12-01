@@ -45,7 +45,12 @@ describe('a channel that is cut off while what was told during the history read 
     await command.finish();
 
     // The end is the last frame: what was left of what was told is not sent behind it.
-    expect(plain(await rest(frames))).toEqual(['opened b0', 'output b4', 'end:cut_off b4']);
+    expect(plain(await rest(frames))).toEqual([
+      'opened b0',
+      'output b4',
+      'replayed b4',
+      'end:cut_off b4',
+    ]);
 
     const resumed = await rest((await subscribeTo(command, 'b4')).frames());
     const text = resumed.flatMap((frame) => (frame.type === 'output' ? [frame.text] : []));

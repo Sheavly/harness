@@ -27,6 +27,8 @@ const cursorsOf = (frames: SubscribeFrame[]) =>
 const tag = (frame: SubscribeFrame) => {
   if (frame.type === 'end') return `end:${frame.reason}`;
 
+  if (frame.type === 'replayed') return `replayed ${frame.cursor ?? '-'}`;
+
   if (frame.type === 'live') return 'live';
 
   if (frame.type === 'event') return `event ${frame.cursor} ${frame.event.type}`;
@@ -178,7 +180,16 @@ describe('subscribing to the main agent’s channel of a conversation that ran',
     const frames = await heardFrom({ conversations, id, channel, from: 'start' });
     const entries = await readChannel({ store, id, channel });
 
-    expect(frames.map(tag)).toEqual([...entries.map(frameTagOf), 'end:completed']);
+    const closed = entries.slice(-1).map(frameTagOf);
+    const history = entries.slice(0, -1);
+
+    // The conversation closes after the history was read: its `closed` entry comes after the marker.
+    expect(frames.map(tag)).toEqual([
+      ...history.map(frameTagOf),
+      `replayed ${history.at(-1)?.cursor ?? '-'}`,
+      ...closed,
+      'end:completed',
+    ]);
   });
 
   it.each([

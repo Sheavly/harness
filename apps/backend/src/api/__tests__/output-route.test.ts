@@ -30,6 +30,7 @@ describe('a command’s output, over HTTP', () => {
     const next = framesOf(await subscribe(world, command.node, 'start'));
     const opened = await next();
     const stored = await next();
+    const replayed = await next();
 
     command.print('done\n');
 
@@ -47,6 +48,11 @@ describe('a command’s output, over HTTP', () => {
     expect(stored).toMatchObject({
       event: 'entry',
       frame: { type: 'output', offset: 0, text: 'building\n', cursor: 'b9' },
+    });
+    // The history ends where the output stood when it was read; what comes after is live.
+    expect(replayed).toMatchObject({
+      event: 'replayed',
+      frame: { type: 'replayed', channel: command.node, cursor: 'b9' },
     });
     expect(live).toMatchObject({
       event: 'entry',
@@ -146,6 +152,10 @@ describe('a command’s output, over HTTP', () => {
     expect(await next()).toMatchObject({ frame: { type: 'output', cursor: 'b23' } });
     expect(await next()).toMatchObject({
       frame: { type: 'closed', state: 'lost', cursor: 'b23' },
+    });
+    expect(await next()).toMatchObject({
+      event: 'replayed',
+      frame: { type: 'replayed', cursor: 'b23' },
     });
     expect(await next()).toMatchObject({ frame: { type: 'end', reason: 'completed' } });
   });

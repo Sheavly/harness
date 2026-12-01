@@ -5,6 +5,7 @@ import type { UsageChannelEntry, UsageSnapshot } from '../usage/usage.types.js';
 import type {
   channelEndFrameSchema,
   channelHeadFrameSchema,
+  channelReplayedFrameSchema,
   liveFrameSchema,
   subscribeFrameSchema,
   subscribeRequestSchema,
@@ -30,6 +31,9 @@ export type ConversationSnapshot = TreeSnapshot | UsageSnapshot;
 
 /** Where a channel stood when a subscription at `now` opened. */
 export type ChannelHeadFrame = z.infer<typeof channelHeadFrameSchema>;
+
+/** Where the replay of one channel ended, and the cursor of the last entry it held. */
+export type ChannelReplayedFrame = z.infer<typeof channelReplayedFrameSchema>;
 
 /** One channel of a subscription ended, and why. */
 export type ChannelEndFrame = z.infer<typeof channelEndFrameSchema>;

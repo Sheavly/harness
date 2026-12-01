@@ -82,7 +82,7 @@ describe('a reader that draws the text of a message from live frames, by the off
       const heard = await rest(frames);
 
       // What it was told once it joined is the message so far, in one delta from 0.
-      expect(shown(heard).slice(1, 3)).toEqual([
+      expect(shown(heard).slice(2, 4)).toEqual([
         'live start message #1',
         'live delta #1 @0 "Hello "',
       ]);
@@ -105,7 +105,8 @@ describe('a reader that draws the text of a message from live frames, by the off
     publishItem({ world, event: messageStarted(MESSAGE) });
     say({ world, pieces: ['Hello '] });
     await world.writer.flush();
-    reader.feed(await take(firstFrames, 3));
+    // `opened`, the marker, the message's start and its first delta.
+    reader.feed(await take(firstFrames, 4));
 
     // The connection is lost; more is said while it is away, some of it still in the window.
     first.close();
@@ -115,9 +116,14 @@ describe('a reader that draws the text of a message from live frames, by the off
 
     const frames = await subscribeFrom({ world, from: 's0' });
 
-    const snapshot = await take(frames, 2);
+    // Nothing is stored after `s0`, so the marker has no cursor; the message so far follows it.
+    const snapshot = await take(frames, 3);
 
-    expect(shown(snapshot)).toEqual(['live start message #1', 'live delta #1 @0 "Hello wor"']);
+    expect(shown(snapshot)).toEqual([
+      'replayed -',
+      'live start message #1',
+      'live delta #1 @0 "Hello wor"',
+    ]);
 
     reader.feed(snapshot);
 
@@ -154,7 +160,13 @@ describe('a reader that draws the text of a message from live frames, by the off
     reader.feed(heard);
 
     // The message is its stored entry (`item s1`); no live frame tells of it, so the reader has none.
-    expect(shown(heard)).toEqual(['opened s0', 'item s1', 'closed s2', 'end:completed s2']);
+    expect(shown(heard)).toEqual([
+      'opened s0',
+      'item s1',
+      'replayed s1',
+      'closed s2',
+      'end:completed s2',
+    ]);
     expect(reader.textOf(itemIdOf(MESSAGE))).toBeUndefined();
   });
 });

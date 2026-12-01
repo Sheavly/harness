@@ -93,8 +93,13 @@ describe('subscribing to a conversation’s channels', () => {
     const entries = await readChannel({ store, id, channel });
 
     expect(entries.at(-1)?.type).toBe('closed');
+    // The conversation closed after the history was read: `closed` comes after the marker.
+    const history = entries.slice(0, -1);
+
     expect(heard.map(tag)).toEqual([
-      ...entries.map((each) => `${each.type} ${each.cursor}`),
+      ...history.map((each) => `${each.type} ${each.cursor}`),
+      `replayed ${history.at(-1)?.cursor ?? '-'}`,
+      `closed ${entries.at(-1)?.cursor ?? '-'}`,
       'end:completed',
     ]);
     expect(heard.at(-1)).toMatchObject({ cursor: entries.at(-1)?.cursor });

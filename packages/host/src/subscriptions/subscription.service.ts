@@ -14,7 +14,7 @@ import { keepEarlyEvent } from './early-events.helper.js';
 import { FrameQueue } from './frame-queue.service.js';
 import type { HeldBytes } from './held-bytes.service.js';
 import { isWritten, selectHistory } from './history-selection.helper.js';
-import { closedAt } from './output-chunks.utils.js';
+import { entryAfterOutput } from './closed-output.helper.js';
 import { OutputTail } from './output-tail.service.js';
 import { tooMuchHeld } from './subscription-read.helper.js';
 import {
@@ -24,6 +24,7 @@ import {
   entryFrame,
   headFrame,
   liveFrame,
+  replayedFrame,
 } from './subscription-frames.utils.js';
 import { MAX_QUEUED_FRAMES, OUTPUT_BATCH_MS } from './subscriptions.constants.js';
 import type {
@@ -301,7 +302,8 @@ export class Subscription {
   }
 
   /**
-   * Queues what the read holds of a channel: its head for `now`, the tree's view, the entries.
+   * Queues what the read holds of a channel: its head for `now`, the tree's view, the entries,
+   * and for a position that replays them the frame that says where the replay ended.
    * False when an entry is not one the contract knows, which ended the channel as failed. Throws
    * when the history does not fit in the pool: history is not cut, the request is refused.
    */
@@ -329,6 +331,15 @@ export class Subscription {
         return false;
       }
 
+      if (!this.#enqueue({ channel, frame, live: false })) throw tooMuchHeld();
+    }
+
+    // Queued in the same step as the history and before anything told meanwhile is drained: what
+    // follows it for this channel is live, and none of it was in the history.
+    if (from !== 'now' && from !== 'snapshot') {
+      const frame = replayedFrame({ channel, cursor: selection.entries.at(-1)?.cursor });
+
+      // Refused like an entry: a marker dropped silently would leave its client waiting for the end.
       if (!this.#enqueue({ channel, frame, live: false })) throw tooMuchHeld();
     }
 
@@ -362,7 +373,7 @@ export class Subscription {
 
     if (event.ordinal < state.acceptFrom) return;
 
-    const entry = this.#afterOutput({ state, entry: event.entry });
+    const entry = entryAfterOutput({ state, entry: event.entry });
 
     // Sending what waited can end the channel (the consumer is too slow for it).
     if (state.ended) return;
@@ -402,21 +413,6 @@ export class Subscription {
 
       if (this.#states.get(channel)?.ended) return;
     }
-  }
-
-  /**
-   * The entry a channel's writer told, for a channel with output: a `closed` entry comes after all
-   * of the output (what waits to be batched is sent first), and stands where the output ended. The
-   * capture closes before the node ends, so every chunk was told before this entry.
-   */
-  #afterOutput(params: { state: ChannelState; entry: ChannelEntry }): ChannelEntry {
-    const { state, entry } = params;
-
-    if (!state.tail || entry.type !== 'closed') return entry;
-
-    state.tail.flush();
-
-    return closedAt({ entry, end: state.tail.taken });
   }
 
   /** Queues a frame of `channel`, counted against the pool; false, queuing nothing, if it does not fit. */
