@@ -286,6 +286,19 @@ describe('closing and reopening a conversation, for its tree', () => {
   });
 });
 
+/** A connection that claims again answers the approval that waits, and its asker goes on. */
+async function answeredByNewClaim(params: { world: Kept; waiting: Promise<unknown> }) {
+  const { world, waiting } = params;
+  const again = await world.conversations.subscribe({
+    id: world.id,
+    request: claimingApprovals(),
+  });
+
+  answerWaitingApproval(world.harness);
+  await waiting;
+  again.close();
+}
+
 describe('a connection that claims to answer approvals', () => {
   it('counts as someone listening for as long as it is open, and each connection on its own', async () => {
     const world = await kept();
@@ -306,7 +319,7 @@ describe('a connection that claims to answer approvals', () => {
     expect(approvals.listening).toBe(false);
   });
 
-  it('makes an approval wait for an answer while it is open, and be refused at once once it is not', async () => {
+  it('makes an approval wait for an answer while it is open, and keeps one asked after it left waiting for a connection that claims again', async () => {
     const world = await kept();
     const subscription = await world.conversations.subscribe({
       id: world.id,
@@ -320,9 +333,13 @@ describe('a connection that claims to answer approvals', () => {
 
     subscription.close();
 
-    expect(await refusalOf(askUnheardApproval(world.harness))).toMatchObject({
-      reason: 'no_listener',
-    });
+    // Someone claimed once, so a request with no one attached waits instead of being refused.
+    const later = askUnheardApproval(world.harness);
+
+    expect(world.harness.approvals.listening).toBe(false);
+    expect(world.harness.approvals.pending()).toHaveLength(1);
+
+    await answeredByNewClaim({ world, waiting: later });
   });
 
   it('does not listen for a request that makes no claim, which only watches the tree', async () => {
@@ -339,17 +356,49 @@ describe('a connection that claims to answer approvals', () => {
     subscription.close();
   });
 
-  it('stops listening when the request is refused, whatever it was refused for', async () => {
-    const world = await kept();
-    const refusal = await refusalOf(
+  /** A claim for a channel the conversation does not have: refused, with what it was refused for. */
+  const refusedClaim = (world: Kept) =>
+    refusalOf(
       world.conversations.subscribe({
         id: world.id,
         request: claimingApprovals([['agent-9', 'start']]),
       }),
     );
 
-    expect(refusal).toMatchObject({ reason: 'not_found' });
+  it('stops listening when the request is refused, and does not make later requests wait: they are refused as before', async () => {
+    const world = await kept();
+
+    expect(await refusedClaim(world)).toMatchObject({ reason: 'not_found' });
     expect(world.harness.approvals.listening).toBe(false);
+    expect(world.harness.approvals.askable).toBe(false);
+    expect(await refusalOf(askUnheardApproval(world.harness))).toMatchObject({
+      reason: 'no_listener',
+    });
+  });
+
+  it('leaves a request asked while the refused claim was being read pending, never resolved', async () => {
+    const world = await kept();
+    const refused = refusedClaim(world);
+    // The claim listens from the start, so this request is taken while it reads.
+    const waiting = askUnheardApproval(world.harness);
+
+    expect(await refused).toMatchObject({ reason: 'not_found' });
+    expect(world.harness.approvals.listening).toBe(false);
+    expect(world.harness.approvals.pending()).toHaveLength(1);
+    await answeredByNewClaim({ world, waiting });
+  });
+
+  it('is confirmed once the subscription is open: the conversation keeps asking after it closes', async () => {
+    const world = await kept();
+    const subscription = await world.conversations.subscribe({
+      id: world.id,
+      request: claimingApprovals(),
+    });
+
+    subscription.close();
+
+    expect(world.harness.approvals.listening).toBe(false);
+    expect(world.harness.approvals.askable).toBe(true);
   });
 });
 

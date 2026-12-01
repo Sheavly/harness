@@ -11,7 +11,8 @@ import { isAfter } from './api.utils.js';
  * A conversation's combined stream as server-sent events: each entry `filter` picks, after
  * `lastEventId` when a client resumes, as one `entry` frame whose `id` is its `seq`. With
  * `answersApprovals`, the client counts as someone who can answer them while it is open, so a
- * request waits for its answer; a client that didn't say so never makes one wait. It ends when the
+ * request waits for its answer, and once the stream has started the conversation keeps asking
+ * after it leaves; a client that didn't say so never makes one wait. It ends when the
  * client leaves. A stream that starts from now first sends a head frame (see below). A heartbeat
  * comment keeps a quiet stream open through proxies. Disconnecting only ends this subscription:
  * what runs goes on.
@@ -45,14 +46,19 @@ export function streamEntries(params: {
       wake?.();
     }, filter);
     // Listening makes an approval wait for an answer; the answer comes as its own request.
+    const approver = () => undefined;
     const stopListening = answersApprovals
-      ? live.harness.approvals.subscribe(() => undefined)
+      ? live.harness.approvals.subscribe(approver)
       : () => undefined;
     const heartbeat = setInterval(() => void stream.write(': heartbeat\n\n'), HEARTBEAT_MS);
 
     stream.onAbort(end);
 
     try {
+      // The stream is open and valid: only now does the claim keep the conversation asking after
+      // the client leaves. A client already gone leaves the flag as it was.
+      if (answersApprovals && !ended) live.harness.approvals.confirmApprover(approver);
+
       // A live stream that starts from now says where "now" is, as a frame with an `id` and nothing
       // else (SSE sets the last event id from it), so a client that gets no entry before the
       // connection drops can still resume after it and not miss what is made meanwhile.

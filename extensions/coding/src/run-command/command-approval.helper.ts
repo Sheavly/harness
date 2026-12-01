@@ -168,7 +168,7 @@ export async function confirmCommand(params: {
 
   const listed = concerns.map(({ argument, reason }) => `- ${argument}: ${reason}`).join('\n');
 
-  if (!approvals?.listening) {
+  if (!approvals?.canAsk) {
     throw new CommandRefusedError({
       reason: 'needs_approval',
       command,

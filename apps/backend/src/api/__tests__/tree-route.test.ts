@@ -101,7 +101,7 @@ describe('the tree of a conversation, over HTTP', () => {
     await waiting;
   });
 
-  it('lets a client answer approvals through a subscription: one asked meanwhile waits, and is refused at once after it leaves', async () => {
+  it('lets a client answer approvals through a subscription: one asked meanwhile waits, and so does one asked after it leaves', async () => {
     const world = await servedConversation({ servers });
     const { approvals } = world.harness;
     const leave = new AbortController();
@@ -133,9 +133,12 @@ describe('the tree of a conversation, over HTTP', () => {
     leave.abort();
     await until(() => !approvals.listening);
 
-    await expect(askUnheardApproval(world.harness)).rejects.toMatchObject({
-      reason: 'no_listener',
-    });
+    // The client claimed once, so one asked after it left waits (see detached-approval.test.ts).
+    const later = askUnheardApproval(world.harness);
+
+    expect(approvals.pending()).toHaveLength(1);
+    answerWaitingApproval(world.harness);
+    await later;
   });
 
   it('is refused a claim to answer approvals without the tree, where an approval is seen, as a bad request', async () => {

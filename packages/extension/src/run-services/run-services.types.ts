@@ -29,14 +29,18 @@ export type ExtensionApprovalRequest = Pick<
 
 /**
  * What an extension may do with approvals (the `approval:request` grant): ask the user, and read
- * whether anyone is there to answer. Answering belongs to the UI and the app, so the registry's
+ * whether a request would be taken (`canAsk`). Answering belongs to the UI and the app, so the registry's
  * `respond` (and `subscribe`, `observe`, `pending`, `screen`) is not here. Approvals still appear
  * in the run's combined stream, which no scoped service exposes.
  */
 export type ApprovalRequester = {
   request: (params: ExtensionApprovalRequest) => ReturnType<ApprovalRegistry['request']>;
-  /** Whether a UI is subscribed to answer: without one, a request is refused at once. */
-  readonly listening: boolean;
+  /**
+   * Whether a request is taken rather than refused: a UI is attached to answer, or an accepted one
+   * was and may attach again, so the request waits. True with nobody attached at the moment; false
+   * only when none ever was, and a request is then refused at once.
+   */
+  readonly canAsk: boolean;
 };
 
 /**

@@ -224,7 +224,7 @@ is split by responsibility only when it does several jobs, not to fit a number. 
   manifest with grants no call uses reports nothing. Review-only, not reported and not claimed as
   covered: a scope passed around (as a function argument without an annotation), destructured
   methods (`const { list } = scope`), a method read without a call (`const f = scope.list`, and the
-  `approvals.listening` flag), a computed key (`scope[name]()`), a scope stored on an object or a
+  `approvals.canAsk` flag), a computed key (`scope[name]()`), a scope stored on an object or a
   class field, a copy of the scope (`const t = s`), a `services` object that is not named in a call
   the rule sees, a service an extension PROVIDES (`sub-agents` with `sub-agent:share`: its keys are
   not in the mapping, so the rule ignores them; see #380), an `any`-typed value, a variable

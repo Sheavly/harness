@@ -37,18 +37,22 @@ describe('approvalRequesterOf', () => {
     expect(asked).toHaveLength(0);
   });
 
-  it('reflects whether the registry has a listener', () => {
+  it('reflects whether the registry takes a request: no listener ever, or one that has since left', () => {
     const registry = new ApprovalRegistry();
     const requester = approvalRequesterOf(registry);
 
-    expect(requester.listening).toBe(false);
+    const listener = () => undefined;
 
-    const unsubscribe = registry.subscribe(() => undefined);
+    expect(requester.canAsk).toBe(false);
 
-    expect(requester.listening).toBe(true);
+    const unsubscribe = registry.subscribe(listener);
 
+    expect(requester.canAsk).toBe(true);
+
+    registry.confirmApprover(listener);
     unsubscribe();
 
-    expect(requester.listening).toBe(false);
+    // An approver was accepted once, so a request waits for the next one instead of being refused.
+    expect(requester.canAsk).toBe(true);
   });
 });

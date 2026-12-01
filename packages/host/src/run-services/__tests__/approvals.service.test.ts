@@ -213,13 +213,40 @@ describe('the approvals service', () => {
 
     const scope = run.servicesOf('asker').get(APPROVALS);
 
-    expect(scope.listening).toBe(false);
+    expect(scope.canAsk).toBe(false);
     await expect(scope.request(request())).rejects.toThrow(/No one is listening/);
 
     const stop = run.harness.approvals.subscribe(() => undefined);
 
-    expect(scope.listening).toBe(true);
+    expect(scope.canAsk).toBe(true);
     stop();
+    // Attached but never accepted as an approver: nothing is kept once it leaves.
+    expect(scope.canAsk).toBe(false);
+  });
+
+  it('keeps `canAsk` true once an approver was accepted, and its request waits for a UI that returns', async () => {
+    const run = scopeRun();
+
+    await run.activate([asker]);
+
+    const scope = run.servicesOf('asker').get(APPROVALS);
+    const listener = () => undefined;
+    const stop = run.harness.approvals.subscribe(listener);
+
+    run.harness.approvals.confirmApprover(listener);
+    stop();
+
+    expect(scope.canAsk).toBe(true);
+
+    const answer = scope.request(request());
+    const [waiting] = run.harness.approvals.pending();
+
+    if (!waiting) throw new Error('the request did not wait');
+
+    run.harness.approvals.subscribe(() => undefined);
+    run.harness.approvals.respond({ id: waiting.id, response: { decision: 'skip' } });
+
+    await expect(answer).resolves.toEqual({ decision: 'skip' });
   });
 
   it('is request-only: no respond, subscribe, observe, pending or screen, and frozen', async () => {
@@ -238,7 +265,7 @@ describe('the approvals service', () => {
     }
   });
 
-  it('refuses request and listening without approval:request, naming the extension and the grant', async () => {
+  it('refuses request and listening without approval:request (and `canAsk`), naming the extension and the grant', async () => {
     const run = scopeRun();
 
     await run.activate([blind]);
@@ -247,7 +274,7 @@ describe('the approvals service', () => {
 
     await expect(scope.request(request())).rejects.toThrow(ExtensionUndeclaredError);
     await expect(scope.request(request())).rejects.toThrow(/blind.*approval:request/s);
-    expect(() => scope.listening).toThrow(/approval:request/);
+    expect(() => scope.canAsk).toThrow(/approval:request/);
   });
 
   it('throws deactivated after the host stops the extension', async () => {
@@ -258,6 +285,6 @@ describe('the approvals service', () => {
     await deactivate();
 
     await expect(scope.request(request())).rejects.toThrow(ScopeDeactivatedError);
-    expect(() => scope.listening).toThrow(ScopeDeactivatedError);
+    expect(() => scope.canAsk).toThrow(ScopeDeactivatedError);
   });
 });

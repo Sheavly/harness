@@ -1,6 +1,7 @@
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
+import type { Tool } from '@sheavly/core/tool/tool.types';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { blockTool } from '@sheavly/runtime/testing/block-tool.fake';
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
@@ -15,6 +16,7 @@ import type {
   StoredChannelsProblem,
 } from '../conversations/conversations.types.js';
 import { createHarness } from '../host/host.helper.js';
+import type { Harness } from '../host/host.types.js';
 import { twoModelRun } from './run.fake.js';
 import { reviewSkill } from './skills.fake.js';
 import { harnessStorageOptions } from './storage-options.fake.js';
@@ -74,6 +76,8 @@ export function scriptedConversations(params: {
   /** Skills of its own, for a test that controls when a prompt is prepared. */
   skills?: ConversationSkills;
   store?: ConversationStore;
+  /** The tools of each conversation, built on its harness (default: only the `block` tool). */
+  tools?: (harness: Harness) => Tool[];
   /** What a reopen finds wrong with the stored agent channels. */
   onStoredChannelsProblem?: (problem: StoredChannelsProblem) => void;
 }) {
@@ -107,7 +111,7 @@ export function scriptedConversations(params: {
         conversation: createConversation({
           harness,
           run: streamAgent,
-          tools: [blockTool],
+          tools: params.tools?.(harness) ?? [blockTool],
           messages: messages ?? [],
           ...(storage && {
             keepHistory: storage.keepHistory,

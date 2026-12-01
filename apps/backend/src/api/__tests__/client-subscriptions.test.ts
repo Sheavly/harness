@@ -10,7 +10,10 @@ import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
-import { askUnheardApproval } from '@sheavly/runtime/testing/tree-actions.fake';
+import {
+  answerWaitingApproval,
+  askUnheardApproval,
+} from '@sheavly/runtime/testing/tree-actions.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { cuttingFetch } from '../../testing/cutting-fetch.fake.js';
 import { useOpenedServers } from '../../testing/opened-servers.fake.js';
@@ -173,7 +176,7 @@ describe('a node, followed through the client', () => {
 });
 
 describe('approvals, answered through the tree channel', () => {
-  it('waits for an answer while the client is connected, tells of it with the node that asked, and is refused once it is gone', async () => {
+  it('waits for an answer while the client is connected, tells of it with the node that asked, and keeps waiting once it is gone', async () => {
     const world = await servedConversation({ servers });
     const stop = new AbortController();
     const told: TreeApproval[] = [];
@@ -215,9 +218,12 @@ describe('approvals, answered through the tree channel', () => {
     await watch.ended;
     await until(() => !world.harness.approvals.listening);
 
-    await expect(askUnheardApproval(world.harness)).rejects.toMatchObject({
-      reason: 'no_listener',
-    });
+    // The client claimed once, so a request made with none attached waits instead of being refused.
+    const later = askUnheardApproval(world.harness);
+
+    expect(world.harness.approvals.pending()).toHaveLength(1);
+    answerWaitingApproval(world.harness);
+    await later;
   });
 });
 

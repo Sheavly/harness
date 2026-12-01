@@ -95,7 +95,7 @@ describe.each(PROBE_KINDS)('$label extension with every grant', ({ origin }) => 
     const { approvals } = probe.scopes();
 
     expect(typeof approvals.request).toBe('function');
-    expect(typeof approvals.listening).toBe('boolean');
+    expect(typeof approvals.canAsk).toBe('boolean');
 
     for (const name of ['respond', 'subscribe', 'observe', 'pending', 'screen']) {
       expect(name in approvals, name).toBe(false);
