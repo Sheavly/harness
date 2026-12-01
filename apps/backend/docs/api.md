@@ -551,8 +551,16 @@ entry of the channel.
 The tree channel holds, besides the nodes' lifecycle (`node_opened`, `node_updated`, `node_closed`)
 and the approvals asked for and answered or given up, the conversation's own notices: its queue, a
 queued line starting (`prompt_started`) or refused (`prompt_refused`), each with the message id it
-was accepted with, the ids a client's edit dropped (`dropped` on `queue_changed`), and a storage
-failure. The fields of an entry with no bound of their own near what a store keeps are cut so the
+was accepted with, the ids a client's edit dropped (`dropped` on `queue_changed`), a storage
+failure, and, once per reopen that found work the server left unfinished, `server_restarted`: the
+nodes closed as `lost` by id and kind (at most 20, with `lostNodeCount` the true total) and
+`approvalsGivenUp`, written after those closes and before the reopened conversation's own main
+agent opens. A reopen that found nothing unfinished writes none, and a snapshot does not hold it:
+a client reads it from the tree channel's `start`. A client skips an entry type it does not know;
+one built before that rule cannot read a tree replay that holds `server_restarted` (its subscribe
+stream fails at the entry; a client that attached with a snapshot after the entry was written, or
+is connected live, is not affected), and a release without the entry cannot go on from a stored tree
+that holds one (it tells `storage_failed` once and does not extend the tree). The fields of an entry with no bound of their own near what a store keeps are cut so the
 entry is 16 KiB of JSON or less: an approval's command, concerns, tool name and call id (the call id
 to 200 characters), a command's command, output, description, reason and error, and the message of
 an answer. An approval's command is the

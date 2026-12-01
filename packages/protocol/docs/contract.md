@@ -190,7 +190,10 @@ the break the model makes, which the issues that follow complete. The item model
 ([the item lifecycle](#the-item-lifecycle)) is part of this break and has no second bump: its
 change to what a channel stores is a stored-data change, which a migration moves when a
 conversation is first opened. The protocol is not frozen until the model is built (decision 9 of
-#438), and nothing is published. There is no compatibility reader, as above: a one-time migration
+#438), and nothing is published. An entry type added to the tree channel while the line is not
+frozen is not a version bump: a client skips an entry type it does not know, and a build from
+before that rule cannot read a replay that holds one (`server_restarted`, in
+[a restart](wire-model.md#a-restart)). There is no compatibility reader, as above: a one-time migration
 of a stored conversation, when it is first opened (#437 for the layout, and the one that moves a
 channel of the earlier form to the item form), is not one. This repository has no `.changeset` yet; when it has, the change is written in its
 changeset. Every workspace that depends on the protocol names the new version (`^0.1.0`), since a
