@@ -108,16 +108,26 @@ const commandNodeSchema = z.object({ ...workShape, kind: z.literal('command') })
 /** A service is never awaited and may outlive a run. */
 const serviceNodeSchema = z.object({ ...workShape, kind: z.literal('service') });
 
+/** The kind an extension contributes: `<extension>.<name>`, not in a namespace that is ours. */
+const extensionNodeKindSchema = extensionQualifiedNameSchema.refine(
+  (kind) => !isReservedExtensionName(kind),
+  { error: `its extension is one of ${RESERVED_EXTENSION_NAMES.join(', ')}, which are ours` },
+);
+
+/** What kind a node is: `agent`, `command`, `service`, or an extension's `<extension>.<name>`. */
+export const nodeKindSchema = z.union([
+  z.enum(['agent', 'command', 'service']),
+  extensionNodeKindSchema,
+]);
+
 /**
- * A kind an extension contributes: `<extension>.<name>`. A front end that does not know the kind
- * shows it from the common fields and `text`, and `data` is for one that does. `data` is JSON the
- * extension's own schema checked, capped as an extension event's is.
+ * A node of a kind an extension contributes. A front end that does not know the kind shows it from
+ * the common fields and `text`, and `data` is for one that does. `data` is JSON the extension's own
+ * schema checked, capped as an extension event's is.
  */
 const extensionNodeSchema = z.object({
   ...commonShape,
-  kind: extensionQualifiedNameSchema.refine((kind) => !isReservedExtensionName(kind), {
-    error: `its extension is one of ${RESERVED_EXTENSION_NAMES.join(', ')}, which are ours`,
-  }),
+  kind: extensionNodeKindSchema,
   version: extensionEnvelopeShape.version,
   data: extensionEnvelopeShape.data,
   text: extensionEnvelopeShape.text,

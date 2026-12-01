@@ -18,6 +18,7 @@ describe('KNOWN_FRAME_TYPES', () => {
       'output',
       'node_opened',
       'node_closed',
+      'server_restarted',
       'node_usage',
     ]) {
       expect(KNOWN_FRAME_TYPES.has(type), type).toBe(true);
@@ -32,6 +33,7 @@ describe('isUnknownFrameType', () => {
 
   it('is false for a known type, even when the frame is malformed: parsing says so', () => {
     expect(isUnknownFrameType({ type: 'node_closed' })).toBe(false);
+    expect(isUnknownFrameType({ type: 'server_restarted' })).toBe(false);
   });
 
   it('is false for an extension entry type, which the schema checks', () => {

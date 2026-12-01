@@ -131,6 +131,7 @@ export function applyTreeEntry(params: { tree: TreeView; entry: TreeChannelEntry
     case 'prompt_started':
     case 'prompt_refused':
     case 'storage_failed':
+    case 'server_restarted':
     case 'extension_event':
       return tree;
   }

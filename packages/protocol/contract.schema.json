@@ -2287,6 +2287,47 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "type": { "type": "string", "const": "server_restarted" },
+            "lostNodes": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "$ref": "#/$defs/NodeId" },
+                  "kind": {
+                    "anyOf": [
+                      { "type": "string", "enum": ["agent", "command", "service"] },
+                      {
+                        "type": "string",
+                        "maxLength": 257,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      }
+                    ]
+                  }
+                },
+                "required": ["id", "kind"]
+              }
+            },
+            "lostNodeCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "approvalsGivenUp": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          },
+          "required": [
+            "channel",
+            "cursor",
+            "at",
+            "type",
+            "lostNodes",
+            "lostNodeCount",
+            "approvalsGivenUp"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "channel": { "type": "string", "const": "tree" },
+            "cursor": { "$ref": "#/$defs/SequenceCursor" },
+            "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "extension_event" },
             "extension": {
               "type": "string",
