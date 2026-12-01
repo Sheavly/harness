@@ -13,6 +13,7 @@ import {
   MAX_NODE_ERROR_CHARS,
   MAX_NODE_OUTPUT_CHARS,
   MAX_NODE_REASON_CHARS,
+  MAX_RESTART_LOST_NODES,
   TREE_CHANNEL_NAME,
 } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
@@ -446,6 +447,25 @@ export function promptRefusedEntry(params: TreeStamp & Omit<PromptRefused, 'type
     error: head({ text: params.error, length: MAX_NODE_ERROR_CHARS }),
     queued: cutLines({ queued: params.queued, limit }),
   }));
+}
+
+/**
+ * The server restarted: what a reopen found unfinished. It lists the first
+ * `MAX_RESTART_LOST_NODES` of `lost` by id and kind and counts them all, so its size has a bound
+ * whatever the tree held; a node's title and text are not repeated, the tree has them.
+ */
+export function serverRestartedEntry(
+  params: TreeStamp & { lost: TreeView['nodes']; approvalsGivenUp: number },
+): ChannelEntry {
+  const { lost, approvalsGivenUp } = params;
+
+  return {
+    ...stamped(params),
+    type: 'server_restarted',
+    lostNodes: lost.slice(0, MAX_RESTART_LOST_NODES).map(({ id, kind }) => ({ id, kind })),
+    lostNodeCount: lost.length,
+    approvalsGivenUp,
+  };
 }
 
 /** The conversation could not be stored. Said once; it ends no run. */
