@@ -40,6 +40,7 @@ export const logLook: Look = {
   runFailed: (error) => `\n✗ Model run failed: ${error}\n`,
   hookFailed: ({ hook, handler, error }) => `\n✗ hook ${hook} failed in ${handler}: ${error}\n`,
   storageFailed: (error) => `\n✗ chat could not be saved: ${error}\n`,
+  serverRestarted: (text) => `\n${text}\n`,
   modelConnection: (connection) => {
     if (connection.state === 'restored') return '\n✓ reconnected\n';
 

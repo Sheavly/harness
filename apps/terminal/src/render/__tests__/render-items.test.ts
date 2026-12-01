@@ -225,6 +225,25 @@ describe('Renderer.item: notices', () => {
     ).toBe('\n⬡ acme: Deploy finished\n');
   });
 
+  it.each([
+    [3, 1, 'server restarted: 3 nodes lost, 1 approval given up'],
+    [1, 2, 'server restarted: 1 node lost, 2 approvals given up'],
+    [0, 1, 'server restarted: 1 approval given up'],
+    [2, 0, 'server restarted: 2 nodes lost'],
+  ])(
+    'draws a restart that lost %i nodes and gave up %i approvals as one line',
+    (nodes, given, text) => {
+      const item: ChatItem = {
+        type: 'server_restarted',
+        lostNodeCount: nodes,
+        approvalsGivenUp: given,
+      };
+
+      expect(written(item)).toBe(`\n${text}\n`);
+      expect(drawn({ look: createChatLook(), draw: (r) => r.item(item) }).out()).toBe(`${text}\n`);
+    },
+  );
+
   it('leaves to the chat the items only it reads: a run’s start, the queue and a refused line', () => {
     const message = messageIdSchema.parse('00000000-0000-4000-8000-000000000001');
     const items: ChatItem[] = [

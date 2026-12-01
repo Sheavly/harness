@@ -39,7 +39,7 @@ export async function runTerminalChat(
     return;
   }
 
-  const { backend, conversation, details, renderer, prompt: firstPrompt } = session;
+  const { backend, conversation, details, renderer, prompt: firstPrompt, resumed } = session;
   let closing: Promise<void> | undefined;
   const end = () => (closing ??= closeSession({ backend, conversation }));
   const onHangup = () => void end().finally(() => process.exit(129));
@@ -60,6 +60,7 @@ export async function runTerminalChat(
         details,
         skills,
         firstPrompt,
+        resumed,
         reducedMotion: terminal.reducedMotion ?? false,
         bell: terminal.bell ?? false,
       });
@@ -76,6 +77,7 @@ export async function runTerminalChat(
         renderer,
         write,
         firstPrompt,
+        resumed,
         forceQuit: end,
       });
     }

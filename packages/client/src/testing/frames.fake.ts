@@ -256,15 +256,14 @@ export const treeSnapshot = (params: {
     approvals: params.approvals ?? [],
   });
 
-/** An agent's channel closes as entry `n`: it completed. */
-export const agentClosed = (params: { name: string; n: number }) =>
+/** An agent's channel closes as entry `n`: it completed, or was `lost` (a restart cut it off). */
+export const agentClosed = (params: { name: string; n: number; lost?: boolean }) =>
   frame({
     channel: params.name,
     cursor: `s${String(params.n)}`,
     at: params.n,
     type: 'closed',
-    state: 'completed',
-    outcome: 'completed',
+    ...(params.lost ? { state: 'lost' } : { state: 'completed', outcome: 'completed' }),
   });
 
 /** A command's channel opens: the node, running. Its cursor is `b0`. */

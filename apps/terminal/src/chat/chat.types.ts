@@ -59,6 +59,14 @@ export type ChatRun = { cause: RunStartCause; messageId: MessageId; stopAsked: b
 export type RunState = { state: 'working' | 'waiting'; groupedTasks: number };
 
 /**
+ * What a UI does around a replay of what happened while it was away: `begin` before the first
+ * item (it turns off what must not happen for the past: the bell, a refresh at each run's end) and
+ * `end` after the last (it turns them on and refreshes once). The replay is drawn between them
+ * with no wait, so nothing else runs in it.
+ */
+export type Quiet = { begin: () => void; end: () => void };
+
+/**
  * What a view of the transcript decides when `ItemHearing` has drawn an item: a run starts or
  * ends (its `done`), the tree tells of the queue, and the running tools or the model's thinking
  * change.

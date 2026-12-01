@@ -10,6 +10,7 @@ export class TerminalBell {
   readonly #tools = new Map<RunningTool['id'], ReturnType<typeof setTimeout> | undefined>();
   #active = false;
   #stopped = false;
+  #silenced = false;
 
   constructor(params: { enabled: boolean; write: Write }) {
     this.#enabled = params.enabled;
@@ -77,6 +78,20 @@ export class TerminalBell {
     }
   }
 
+  /**
+   * Mutes every ring until `listen`, for a replay of what already happened: its replies and tools
+   * were seen, or could not be attended to, long ago. A turn that goes on past the replay is still
+   * tracked, so its end rings as live.
+   */
+  silence(): void {
+    this.#silenced = true;
+  }
+
+  /** Ends `silence`: what happens from now on rings as it always does. */
+  listen(): void {
+    this.#silenced = false;
+  }
+
   /** Permanently silences this chat and releases its timers, including after a renderer failure. */
   stop(): void {
     this.#stopped = true;
@@ -99,6 +114,6 @@ export class TerminalBell {
   }
 
   #ring(): void {
-    if (this.#enabled && !this.#stopped) this.#write('\u0007');
+    if (this.#enabled && !this.#stopped && !this.#silenced) this.#write('\u0007');
   }
 }

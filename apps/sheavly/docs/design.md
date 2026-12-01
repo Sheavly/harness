@@ -77,8 +77,9 @@ several (a settings error lists its issues).
 
   A launcher in another repo (the tmux client) that must know which conversation each of its chats
   is creates the conversation through the API and starts `sheavly chat --resume <id>`: the chat
-  joins a live conversation as it is and starts no other, so the launcher holds the id before the
-  chat exists and `sheavly` adds no flag or file for it
+  attaches to a live conversation as it is (it reopens only a stored one, and takes nothing over
+  from another front end attached to it), draws what it already holds and starts no other, so the
+  launcher holds the id before the chat exists and `sheavly` adds no flag or file for it
   ([the terminal's doc](../../terminal/docs/chat.md#a-chat-on-a-conversation-another-program-created)
   has what a launcher must know: one chat per conversation, since the chat's end closes it; the
   folder and profile are fixed at creation; and trust the folder before creating the

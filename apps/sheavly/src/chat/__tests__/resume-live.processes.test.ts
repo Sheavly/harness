@@ -1,13 +1,14 @@
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createClient } from '@sheavly/client/client/client.helper';
 import { setUpTestProfile } from '@sheavly/client/testing/test-profile.fake';
 import { useFinderScenarios } from '../../testing/finder-scenarios.fake.js';
 
 // A launcher (the tmux client) creates each conversation through the API, so it holds the id
 // before any chat exists, and starts `sheavly chat --resume <id>` in the pane. `--resume` on a
-// conversation that is already live joins it as it is. No input: a chat with no terminal reads its
+// conversation that is already live attaches to it as it is (nothing is reopened) and draws what it
+// holds before the chat goes on. No input: a chat with no terminal reads its
 // end at once, so one prompt runs and the chat ends, and closes the conversation.
 const scenarios = useFinderScenarios();
 const { cli } = scenarios;
@@ -63,6 +64,31 @@ describe.skipIf(process.platform === 'win32')(
       const { conversations } = await client.call('queryStoredConversations', { body: {} });
 
       expect(conversations.map((conversation) => conversation.id)).toEqual([id]);
+    }, 90_000);
+
+    it('draws what the live conversation already holds before it answers the new prompt, and never repeats it', async () => {
+      const { client, model } = await serverWithModel();
+      const { id } = await client.call('startConversation', {
+        body: { workspace: cli.folders().project },
+      });
+
+      // A launcher's own client talks in it before the chat joins.
+      await client.call('sendPrompt', { id, body: { text: 'an earlier line' } });
+      await vi.waitFor(
+        async () => {
+          expect(JSON.stringify(await client.call('getMessages', { id }))).toContain(model.reply);
+        },
+        { timeout: 30_000 },
+      );
+
+      const result = await chat(['--resume', id, 'say hello']);
+      const drawn = result.out.split(model.reply).length - 1;
+
+      expect(result.exit.code).toBe(0);
+      // The earlier reply, replayed from the conversation's start, and the new one, live.
+      expect(drawn).toBe(2);
+      expect(result.out).not.toContain('earlier items not shown');
+      expect(model.listener.everything()).toContain('say hello');
     }, 90_000);
 
     it('keeps two chats started at once in one folder on their own conversations', async () => {

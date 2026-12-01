@@ -17,8 +17,9 @@ import { trustFolderOnAttached } from './trust-attached.helper.js';
  * `env` and `--trust` from `args`, its output written as it comes), a new conversation on it, its
  * details and a renderer. A backend that was already running (`BACKEND_URL`, or a `server` the
  * caller found) gets `--trust` sent to it for this terminal's folder before the conversation opens,
- * and that same folder is the conversation's workspace (`trustFolderOnAttached`). `prompt` is the
- * rest of `args`.
+ * and that same folder is the conversation's workspace (`trustFolderOnAttached`). `--resume`
+ * takes a live conversation as it is, whoever else is attached to it, and reopens a stored one.
+ * `prompt` is the rest of `args`.
  * Prints what the run is: the model, the workspace, the permission mode and why `.sheavly/` hooks
  * didn't load.
  */
@@ -39,6 +40,8 @@ export async function openSession(params: {
   details: ConversationDetails;
   renderer: Renderer;
   prompt: string;
+  /** Whether `--resume` named the conversation: the chat draws what it holds before it starts. */
+  resumed: boolean;
 }> {
   const { env, args, write } = params;
   const resume = resumeArgs(args);
@@ -85,7 +88,10 @@ export async function openSession(params: {
       });
     }
 
-    return await describeSession({ backend, conversation, args: chosen.args, write });
+    return {
+      ...(await describeSession({ backend, conversation, args: chosen.args, write })),
+      resumed: resume.id !== undefined,
+    };
   } catch (caughtError) {
     await closeSession({ backend, conversation });
     throw caughtError;

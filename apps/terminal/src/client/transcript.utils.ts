@@ -1,4 +1,6 @@
+import type { AttachedEntry, AttachedSource } from '@sheavly/client/attach/attach.types';
 import type { NodeChannelEntry } from '@sheavly/client/nodes/nodes.types';
+import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { LiveFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { TreeChannelEntry, TreeView } from '@sheavly/protocol/tree/tree.types';
@@ -86,6 +88,26 @@ export function itemOfAgentEntry(entry: NodeChannelEntry): ChatItem | undefined 
     default:
       return undefined;
   }
+}
+
+/** Whether `entry` is of the tree channel, which `itemsOfTreeEntry` reads; the rest are an agent's. */
+function isTreeEntry(entry: AttachedSource): entry is TreeChannelEntry {
+  return entry.channel === TREE_CHANNEL_NAME;
+}
+
+/**
+ * The items an entry of an attached conversation shows, as `watchTranscript` tells them for the
+ * same entry: a tree entry through `itemsOfTreeEntry` with the trees around it, an agent's entry
+ * through `itemOfAgentEntry`.
+ */
+export function itemsOfAttachedEntry(attached: AttachedEntry): ChatItem[] {
+  const { entry, before, after } = attached;
+
+  if (isTreeEntry(entry)) return itemsOfTreeEntry({ entry, before, after });
+
+  const item = itemOfAgentEntry(entry);
+
+  return item ? [item] : [];
 }
 
 /** The item a live frame of the main agent's channel shows: what an item says as it happens. */
@@ -286,6 +308,16 @@ export function itemsOfTreeEntry(params: {
       ];
     case 'storage_failed':
       return [{ type: 'storage_failed', error: entry.error }];
+    case 'server_restarted':
+      if (entry.lostNodeCount === 0 && entry.approvalsGivenUp === 0) return [];
+
+      return [
+        {
+          type: 'server_restarted',
+          lostNodeCount: entry.lostNodeCount,
+          approvalsGivenUp: entry.approvalsGivenUp,
+        },
+      ];
     case 'extension_event':
       return [
         {

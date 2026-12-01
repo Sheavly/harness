@@ -1,4 +1,6 @@
 import { watchTreeApprovals } from '@sheavly/client/approvals/watch-tree-approvals.helper';
+import { attachChannels } from '@sheavly/client/attach/attach-channels.helper';
+import type { Attached } from '@sheavly/client/attach/attach.types';
 import { createClient } from '@sheavly/client/client/client.helper';
 import { followConversation } from '@sheavly/client/client/follow.helper';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
@@ -89,6 +91,42 @@ export class RemoteConversation {
     const { id } = await client.call('reopenConversation', { id: params.id });
 
     return new RemoteConversation(client, id);
+  }
+
+  /**
+   * Takes hold of the conversation `id` when it is live, as it is: nothing is reopened, started or
+   * taken over from a front end attached to it. Undefined when it is not live (`not_found`: a
+   * stored one is reopened, not joined); any other refusal throws.
+   */
+  static async join(params: {
+    backend: Backend;
+    id: ConversationId;
+  }): Promise<RemoteConversation | undefined> {
+    const client = clientFor(params.backend);
+
+    try {
+      await client.call('getConversation', { id: params.id });
+    } catch (caughtError) {
+      if (caughtError instanceof RefusedError && caughtError.code === 'not_found') return undefined;
+
+      throw caughtError;
+    }
+
+    return new RemoteConversation(client, params.id);
+  }
+
+  /** Reopens this conversation from its saved history, which a live one answers with no change. */
+  async reopenStored(): Promise<void> {
+    await this.#client.call('reopenConversation', { id: this.id });
+  }
+
+  /**
+   * The conversation read from its start, then followed (`attachChannels`): the merged history to
+   * draw, and what happens next. It reopens and closes nothing; a conversation that is not live is
+   * a `RefusedError` `not_found`.
+   */
+  attachChannels(signal: AbortSignal): Promise<Attached> {
+    return attachChannels({ client: this.#client, id: this.id, signal });
   }
 
   /** How many background nodes the tree says still run: commands, sub-agents and services. */

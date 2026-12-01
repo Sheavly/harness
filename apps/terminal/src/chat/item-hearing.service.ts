@@ -88,6 +88,7 @@ export class ItemHearing {
       case 'agent':
       case 'extension_node':
       case 'storage_failed':
+      case 'server_restarted':
       case 'extension_event':
         this.#renderer.item(item);
         this.reportLiveState();

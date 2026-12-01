@@ -306,8 +306,8 @@ you` keeps its own words.
   all `-`. It ends with `… N more changed lines` after 500 rows. A line wider than the screen is
   cut with `…`, so it never wraps away from its number, and terminal escapes in the file's text
   are dropped. A rewrite too large to compare shows only how many lines it covers. Only the
-  changes the terminal has seen are kept: a conversation reopened with `--resume` starts with the
-  ones made after it opened. Every change keeps its number, path and counts for the whole
+  changes the terminal has seen are kept: a conversation resumed with `--resume` has the ones its
+  replay draws and the ones made after it opened. Every change keeps its number, path and counts for the whole
   session, but the files' text is kept only up to 8 million characters across changes (at most
   about 16 MB: a JavaScript string takes one or two bytes a character). Past that the oldest
   changes lose their text first and `/changes #<n>` shows their header and `text no longer
@@ -415,9 +415,64 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   but the backend still stops: its stdin, a pipe from the chat, closes.
 
 The settings are the demo's ([the demo](demo.md#settings)). Conversations are kept by the backend
-across restarts. `npm run dev:terminal -- --resume <conversation-id>` reopens one under its own id,
-with its saved history, workspace and model selection. An optional message after the id is sent
-as the next prompt. A failed prompt keeps completed tool work and the user's message.
+across restarts. `npm run dev:terminal -- --resume <conversation-id>` resumes one under its own id,
+with its history, workspace and model selection ([how it attaches](#resuming-a-conversation)). An
+optional message after the id is sent as the next prompt. A failed prompt keeps completed tool
+work and the user's message.
+
+### Resuming a conversation
+
+`--resume <id>` asks the server for the conversation (`GET /conversations/{id}`):
+
+- **Live** (it is running on the server: one a client created and nobody has talked in yet, one
+  another front end is attached to or following, or one this machine left running): the chat
+  **attaches** to it as it is. Nothing is reopened, started or taken over, and the chat runs on
+  what the server says of it (its folder, model and permission mode), not on a new start.
+- **Not live** (the server answers `not_found`): the chat **reopens** it from its saved history,
+  as a stored conversation always was.
+- A conversation that closes between the question and the attach is reopened once and read again;
+  an id no conversation has fails the chat in one line.
+
+Either way the screen then draws what the conversation holds, so it does not start blank: it
+reads the conversation's tree and its main agent's channels from the start
+(`attachChannels` in `@sheavly/client`), merges them in the order things happened and draws every
+entry through the chat's own drawing (the same items, rows and placement of a sub-agent's card
+under the call that started it as when the chat is there), then follows what comes next from the
+same connection, so nothing is drawn twice and nothing is missing between the two. What it
+shows, in that order: the messages sent (`›`, once each, from the run that answered them), the
+replies, steps and results, finished tasks and sub-agent reports, refused lines (`✗ <line>:
+<why>`), notices of the conversation, and, when the server restarted since, one line saying what
+did not survive: `server restarted: 2 nodes lost, 1 approval given up` (each part only when it is
+not none, singular for one; a restart that lost nothing draws no line). A turn the server's
+restart cut off ends where its channel was closed, marked as failed for the terminal's shell
+integration, and the chat is ready for the next line; it has no row of its own, the restart line
+tells what happened. A turn still going stays going. The feed after the replay stops (`✗ lost
+the live feed`) only when the tree's channel or the newest main agent's channel ends; the end of
+an earlier main agent's channel, which a reopen closed, is expected and ignored.
+
+What the replay does not do and does not show:
+
+- **It makes no sound and refreshes nothing for the past.** The terminal bell stays silent for
+  everything in the replay (a reply that completed, a tool that ran long) and rings as usual for
+  what happens after it, and the status line's model and branch are read once when the replay is
+  drawn, not at each run's end.
+- **Approvals come from the approval stream, not from the replay.** The replay draws nothing for
+  a request or its answer. A request still waiting is asked as it is live (with the bell), below
+  the history it concerns, and can be answered; one answered while the chat was away is not asked again and is not shown. A
+  request waiting never times out.
+- **The queue and the status line are read as they stand**: the waiting lines come from the
+  server after the replay, and the usage and background counts as in every chat.
+- **What only this screen said is not replayed**: the startup banner and profile lines, the
+  output of `/` commands, notices of the screen (a permission mode, a lost connection) and
+  background commands' output. A sent message is drawn from the text the server kept, which a
+  line over the queue's length limit (`MAX_QUEUED_LINE_CHARS`) has cut.
+- **A long history is cut**: when the server's history is more than one request reads, the chat
+  draws the last part and says `N earlier items not shown` first; a conversation reopened more
+  often than one request names says `N earlier sessions not shown`.
+- **The plain line chat** draws the replay too, as text, with no echo of the user's lines (it
+  never has one).
+
+Quitting closes the conversation, as it always has: a resumed live conversation included.
 
 A conversation resumed with `--resume` runs on the profile it started on. A `--profile` given
 with it that names another profile is ignored, and the terminal says so before it reopens
@@ -453,9 +508,11 @@ up, and it needs neither the home folder nor the chat's output (the banner line
 `→ conversation <id>` is for people, and a launcher should not depend on it). This is the
 supported way for another program to learn a chat's conversation id.
 
-`--resume` on a conversation that is already live joins it as it is (reopening a live
-conversation changes nothing) and starts no second one. An id no conversation has fails the chat
-in one line and starts none. Things a launcher must know:
+`--resume` on a conversation that is already live attaches to it as it is, even when the launcher
+or another front end is attached to it too: nothing is reopened, started or taken over, and the
+chat draws what the conversation holds first ([resuming](#resuming-a-conversation)). It starts no
+second one. An id no conversation has fails the chat in one line and starts none. Things a
+launcher must know:
 
 - **One chat per conversation.** The chat's end closes its conversation: it leaves the live ones
   and is kept as closed, so the launcher's own later calls on it get `not_found` until it reopens
@@ -486,7 +543,8 @@ in one line and starts none. Things a launcher must know:
   trusted stays trusted.
 
 `resume-live.processes.test.ts` (`apps/sheavly/src/chat/__tests__/`) runs the real command on a
-real server for joining, two chats at once, a missing id and the trust cases above, and checks
+real server for attaching, the replay of what a live conversation already holds (in the plain
+line chat), two chats at once, a missing id and the trust cases above, and checks
 that trust after creation changes nothing for a live conversation. It does not cover the
 `--profile` notice, setup failing before the join, a refused `--trust`, a failed or killed chat
 leaving the conversation live, or two chats on one id; the close at exit is relied on by its

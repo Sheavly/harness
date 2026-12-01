@@ -97,6 +97,26 @@ describe('itemsOfTreeEntry: the conversation’s notices', () => {
     ]);
   });
 
+  it('shows a restart with what it lost and gave up, and nothing for one that lost nothing', () => {
+    const restarted = (lostNodeCount: number, approvalsGivenUp: number) =>
+      shown({
+        type: 'server_restarted',
+        fields: {
+          lostNodes: lostNodeCount > 0 ? [{ id: 'job', kind: 'command' }] : [],
+          lostNodeCount,
+          approvalsGivenUp,
+        },
+      });
+
+    expect(restarted(1, 2)).toEqual([
+      { type: 'server_restarted', lostNodeCount: 1, approvalsGivenUp: 2 },
+    ]);
+    expect(restarted(0, 1)).toEqual([
+      { type: 'server_restarted', lostNodeCount: 0, approvalsGivenUp: 1 },
+    ]);
+    expect(restarted(0, 0)).toEqual([]);
+  });
+
   it('shows nothing for the channel’s own opening and closing or for an approval, which has its own watcher', () => {
     expect(shown({ type: 'closed' })).toEqual([]);
     expect(

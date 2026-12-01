@@ -128,6 +128,22 @@ describe('TerminalBell', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('rings for nothing while it is silenced, and as always once it listens again', () => {
+    const { bell, write } = open();
+
+    bell.silence();
+    bell.replyCompleted();
+    bell.startTurn();
+    bell.watchTools([tool('old', 4000)]);
+    advance(2000);
+    expect(write).not.toHaveBeenCalled();
+
+    bell.listen();
+    bell.startTurn();
+    bell.replyCompleted();
+    expect(write.mock.calls).toEqual([['\u0007']]);
+  });
+
   it('silences a closed chat permanently and releases its timers', () => {
     const { bell, write } = open();
 
