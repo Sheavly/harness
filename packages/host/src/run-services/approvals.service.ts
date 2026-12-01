@@ -64,7 +64,7 @@ function cleanConcerns(concerns: unknown): ApprovalConcern[] {
 
 /**
  * `ApprovalRequester` for one extension: it asks the user to approve something and reads whether
- * anyone is there to answer, both under `approval:request`. Answering belongs to the UI and the
+ * a request would be taken (`canAsk`), both under `approval:request`. Answering belongs to the UI and the
  * app, so `respond`, `subscribe`, `observe`, `pending` and `screen` are not here.
  *
  * The scope builds the request itself from the fields it takes. By default `tool` names the
@@ -90,13 +90,13 @@ function cleanConcerns(concerns: unknown): ApprovalConcern[] {
  */
 export class ApprovalsScope implements ApprovalRequester {
   readonly #guard: ScopeGuard<'approvals'>;
-  readonly #registry: Pick<ApprovalRegistry, 'request' | 'listening'>;
+  readonly #registry: Pick<ApprovalRegistry, 'request' | 'askable'>;
 
   readonly #sessions: Pick<SessionRegistry, 'get'>;
 
   constructor(params: {
     guard: ScopeGuard<'approvals'>;
-    registry: Pick<ApprovalRegistry, 'request' | 'listening'>;
+    registry: Pick<ApprovalRegistry, 'request' | 'askable'>;
     sessions: Pick<SessionRegistry, 'get'>;
   }) {
     this.#guard = params.guard;
@@ -156,10 +156,13 @@ export class ApprovalsScope implements ApprovalRequester {
     return parseKeepRequest(params);
   }
 
-  /** Whether a UI is subscribed to answer: without one, a request is refused at once. */
-  get listening(): boolean {
-    this.#guard.enter('listening');
+  /**
+   * Whether a request is taken rather than refused at once: a UI is attached to answer, or an
+   * accepted one was and may attach again, so the request waits. Not "is someone attached now".
+   */
+  get canAsk(): boolean {
+    this.#guard.enter('canAsk');
 
-    return this.#registry.listening;
+    return this.#registry.askable;
   }
 }

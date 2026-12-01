@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import { runTool } from '@sheavly/core/tool/tool.helper';
@@ -235,5 +235,40 @@ describe('approval flow without a UI', () => {
     expect(result).toMatchObject({ isError: true });
     expect(result.content).toContain("Command refused, it needs the user's approval");
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it('a UI that has left: the command waits for the next one instead of being refused, and runs once it approves', async () => {
+    const approvals = new ApprovalRegistry();
+    const marker = path.join(temp.base, 'touched-later');
+
+    const first = () => undefined;
+    const leave = approvals.subscribe(first);
+
+    // An accepted approver, as an open subscription is; one that was never accepted leaves no trace.
+    approvals.confirmApprover(first);
+    leave();
+
+    const running = runTool({
+      tools: [tool(approvals, testPermissions({ mode: 'always_ask' }))],
+      call: {
+        id: callIdSchema.parse('2'),
+        name: 'run_command',
+        input: { description: 'touching', command: `touch ${marker}` },
+      },
+      signal: new AbortController().signal,
+    });
+
+    await vi.waitFor(() => expect(approvals.pending()).toHaveLength(1));
+    expect(existsSync(marker)).toBe(false);
+
+    const [waiting] = approvals.pending();
+
+    if (!waiting) throw new Error('the command did not wait');
+
+    approvals.subscribe(() => undefined);
+    approvals.respond({ id: waiting.id, response: { decision: 'approve' } });
+
+    expect(await running).toMatchObject({ isError: false });
+    expect(existsSync(marker)).toBe(true);
   });
 });

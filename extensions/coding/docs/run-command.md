@@ -75,8 +75,9 @@ needs its own grant. One question covers all unapproved commands, and skipping i
 - **Skip with a message** includes the user's alternative direction in the refusal.
 
 `ApprovalRequest.keeps` lists the grants being offered. Entries are saved before execution;
-if saving fails, the command does not run. With no listening UI, an unapproved command fails
-immediately rather than running unattended.
+if saving fails, the command does not run. When no UI was ever accepted as an approver
+for the conversation (`canAsk` is false), an unapproved command fails immediately rather than
+running unattended; once one has been, the command waits for an answer, with no timeout, also while none is attached.
 
 The approvals service accepts at most 20 entries of at most 500 characters. When a line proposes
 more (more than 20 distinct unlisted base commands) or a longer entry, the prompt offers no entries

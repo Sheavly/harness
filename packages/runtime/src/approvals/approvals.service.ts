@@ -79,6 +79,8 @@ export class ApprovalRegistry {
   #states = new ApprovalStates();
   #screeners = new Set<Screener>();
   #listeners = new Set<Listener>();
+  /** Set by the first `confirmApprover` and never cleared: kept for the registry's life. */
+  #hadListener = false;
   /** Record updates (the combined stream) but can't answer, so they never make `listening` true. */
   #observers = new Set<Listener>();
   /** Updates waiting to be heard, while an earlier one is still being delivered. */
@@ -96,15 +98,26 @@ export class ApprovalRegistry {
     this.#newId = options.newId ?? (() => approvalIdSchema.parse(`a-${randomUUID()}`));
   }
 
-  /** True while someone subscribes, i.e. a request can be answered at all. */
+  /** True while someone subscribes, i.e. a request can be answered right now. */
   get listening(): boolean {
     return this.#listeners.size > 0;
   }
 
   /**
-   * Announces a request and waits for its answer. Rejects if `signal` aborts first (and tells
-   * subscribers it was cancelled), or right away if no one is listening. `options` is what the
-   * user may answer (run, skip, skip with a message unless the caller offers more); `respond`
+   * True when a request is taken instead of refused: someone is attached, or an accepted approver
+   * was (`confirmApprover`), so one may attach again. The one rule for refusing a request for
+   * want of an answerer; `listening` alone is only who is attached now.
+   */
+  get askable(): boolean {
+    return this.listening || this.#hadListener;
+  }
+
+  /**
+   * Announces a request and waits for its answer, with no timeout. Rejects if `signal` aborts
+   * first (and tells subscribers it was cancelled), or right away if it is not `askable`: no one
+   * is attached and no accepted approver ever was. Once one has, a request made while none is
+   * attached waits, and a client that subscribes later can read it (`pending`) and answer it.
+   * `options` is what the user may answer (run, skip, skip with a message unless the caller offers more); `respond`
    * refuses any other.
    */
   request(params: {
@@ -270,7 +283,7 @@ export class ApprovalRegistry {
       return Promise.reject(signal.reason as Error);
     }
 
-    if (!this.listening) {
+    if (!this.askable) {
       this.#states.move({ id: request.id, to: 'expired' });
 
       return Promise.reject(
@@ -388,7 +401,8 @@ export class ApprovalRegistry {
 
   /**
    * Calls `observer` for every update from now on, before the listeners, without counting as
-   * someone who can answer: with only observers, a request still fails closed (`no_listener`).
+   * someone who can answer: with only observers and no listener ever, a request still fails
+   * closed (`no_listener`).
    * For a record of approvals, such as the combined stream. Returns a function that stops it.
    */
   observe(observer: Listener): () => void {
@@ -399,13 +413,30 @@ export class ApprovalRegistry {
     };
   }
 
-  /** Calls `listener` for every update from now on. Returns a function that stops it. */
+  /**
+   * Calls `listener` for every update from now on and counts it in `listening`, so a request made
+   * while it is attached waits. Returns a function that stops it. Stopping leaves a request
+   * already waiting pending, never cancelled or answered by the registry: a request made while an
+   * unconfirmed listener was attached stays pending when that listener leaves, and a later
+   * approver can answer it. Subscribing alone does not make the registry `askable` once it is
+   * gone: that is `confirmApprover`.
+   */
   subscribe(listener: Listener): () => void {
     this.#listeners.add(listener);
 
     return () => {
       this.#listeners.delete(listener);
     };
+  }
+
+  /**
+   * Records that `listener`, still attached through `subscribe`, was accepted as an approver: a
+   * client whose subscription is open and valid. From then on the registry stays `askable` for its
+   * life. A claim that was refused, or that ended before this call, never confirms, so it cannot
+   * make later requests wait. Does nothing for a listener that is not attached.
+   */
+  confirmApprover(listener: Listener): void {
+    if (this.#listeners.has(listener)) this.#hadListener = true;
   }
 
   /**

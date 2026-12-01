@@ -24,17 +24,23 @@ const noSuchChannel = () =>
  * that is listening, so a request for approval waits for an answer instead of being refused for want
  * of one, for as long as the connection is open. A claim, not a check: the same as the
  * conversation's own stream makes with its flag. Returns the way to stop listening, which is safe to
- * call more than once and does nothing for a request that makes no claim.
+ * call more than once, and `confirm`, which records the claim as accepted (the conversation then
+ * keeps asking after the claimant leaves). Both do nothing for a request that makes no claim.
  */
-function listenForApprovals(params: {
-  live: LiveConversation;
-  request: SubscribeRequest;
-}): () => void {
+function listenForApprovals(params: { live: LiveConversation; request: SubscribeRequest }): {
+  stop: () => void;
+  confirm: () => void;
+} {
   const { live, request } = params;
 
-  if (request.approvals !== true) return () => undefined;
+  if (request.approvals !== true) return { stop: () => undefined, confirm: () => undefined };
 
-  return live.harness.approvals.subscribe(() => undefined);
+  const listener = () => undefined;
+
+  return {
+    stop: live.harness.approvals.subscribe(listener),
+    confirm: () => live.harness.approvals.confirmApprover(listener),
+  };
 }
 
 /**
@@ -69,7 +75,8 @@ export class SubscriptionHub {
    * (`too_many_subscriptions`). An aborted `signal` stops the read. The request is parsed again, so
    * a caller that built one by hand gets the contract's bounds too (a ZodError for one it refuses,
    * such as `approvals` with no tree channel). A request with `approvals: true` counts as someone
-   * who can answer approvals until the subscription closes, or the request is refused. The caller
+   * who can answer approvals until the subscription closes, or the request is refused; only an
+   * opened subscription makes the conversation keep asking after it leaves. The caller
    * closes what it gets.
    */
   async open(params: {
@@ -81,12 +88,13 @@ export class SubscriptionHub {
     const { id, live, signal } = params;
     const request = subscribeRequestSchema.parse(params.request);
     const { pool, release: releaseConnection } = this.#reserve(id);
-    // Listening from the moment the request is accepted: an approval asked while its history is
-    // read waits too. Given back with the connection, whichever way the subscription ends.
-    const stopListening = listenForApprovals({ live, request });
+    // Listening before the request is validated: an approval asked while its history is read waits
+    // too. Only a subscription that opens confirms the approver, so a refused claim never makes
+    // later requests wait; a request already waiting when it is refused stays pending.
+    const approver = listenForApprovals({ live, request });
     const release = () => {
       releaseConnection();
-      stopListening();
+      approver.stop();
     };
 
     try {
@@ -100,7 +108,7 @@ export class SubscriptionHub {
 
       signal?.throwIfAborted();
 
-      return await Subscription.open({
+      const subscription = await Subscription.open({
         writer: live.harness.nodeChannels,
         conversation: live.harness.conversationChannels,
         output: this.#outputOf({ id, live }),
@@ -110,6 +118,10 @@ export class SubscriptionHub {
         signal,
         onClose: release,
       });
+
+      approver.confirm();
+
+      return subscription;
     } catch (caughtError) {
       release();
       throw caughtError;

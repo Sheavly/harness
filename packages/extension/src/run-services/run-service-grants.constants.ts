@@ -62,7 +62,7 @@ export const RUN_SERVICE_GRANTS = {
         keeps: 'approval:keep',
       },
     },
-    listening: 'approval:request',
+    canAsk: 'approval:request',
   },
   'output-reader': {
     log: 'output:read',

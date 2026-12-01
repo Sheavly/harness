@@ -354,13 +354,16 @@ conversation's node, an unknown id, and the tree of a conversation that keeps no
 
 A request that claims to answer approvals (`approvals: true`, which needs the tree channel, where an
 approval is seen) counts as someone who answers them for as long as its connection is open: a tool
-that asks while one is connected waits for an answer, and with none connected the approval is
-refused at once (see [Approvals](#approvals)). The claim counts from the moment the request is
-accepted, before its history is read, and is given back whichever way the connection ends: the
+that asks while one is connected waits for an answer. A conversation that has had an accepted claim
+keeps a request waiting, with no timeout, while none is connected, and one that never had one
+refuses it at once (see [Approvals](#approvals)). The claim counts from the moment the request is
+received, before its history is read, and is given back whichever way the connection ends: the
 client leaves, a refusal (`not_found`, a position, `too_many_subscriptions`) or a read that fails.
-It is a claim, not a check: any token holder may make it. Answer with
-`POST /conversations/:id/approvals/:approval`. A conversation that closes ends the tree channel's
-subscriptions as `failed` (its writer stopped; the channel is not closed, and a reopen goes on from
+Only a claim that is accepted, once the subscription is open, makes the conversation count as
+having had an approver: a refused claim leaves that as it was, so a request for a channel that does
+not exist never makes later requests wait. It is a claim, not a check: any token holder may make
+it. Answer with `POST /conversations/:id/approvals/:approval`. A conversation that closes ends the
+tree channel's subscriptions as `failed` (its writer stopped; the channel is not closed, and a reopen goes on from
 it).
 
 ## An agent's run
@@ -667,8 +670,16 @@ events of the call that asked. A client answers with `POST /approvals/:approval`
 will answer says so when it opens the stream (`QUERY /stream` with `approvals: true`), or the tree
 channel's subscription (`QUERY /subscribe` with `approvals: true`, which shows each waiting approval
 with the node that asked); while at least one such connection is open, a request waits for an
-answer. With none open, it is refused at once, as in a headless run: a script that only sends prompts, or a UI that never answers, never
-leaves a run waiting on an approval no one will give.
+answer. A conversation that has had such a connection accepted (a stream that started, a
+subscription that opened; a refused claim does not count), for as long as the server keeps it live,
+keeps a request waiting with none open: the call that asked does not go on and nothing answers
+for the user, with no timeout, until a client answers, the call is interrupted or its session
+ends. The waiting approval is in the tree channel's `snapshot` (and its log), so a client that
+claims `approvals` again reads it and answers it; the first answer wins and a second gets
+`unknown_approval`. A conversation that never had one refuses a request at once, as in a headless
+run: a script that only sends prompts, or a UI that never answers, never leaves a run waiting on
+an approval no one will give. After a server restart a conversation counts as having had no
+approver until a client claims again, and every approval left waiting is given up.
 
 ## Errors
 
@@ -676,7 +687,7 @@ Every failure is `{ error: { code, message } }` (`ServerError`):
 
 | Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `bad_request`            | a body that doesn't parse or is over 5 MB, or an approval answer its request didn't offer; a handshake body over 1 KB, or a nonce that is missing, shorter than 22 or longer than 86 characters, or not unpadded base64url (the message never repeats the nonce); a `QUERY /subscribe` for a position its channel cannot be asked for (a tail over 1,000 entries on an agent's channel or 65,536 bytes on a command's, a cursor of the other kind) or for more than 8 MiB of stored history, or a claim to answer approvals (`approvals: true`), which is not supported yet; a command to a node its kind cannot take (cancel an extension's node, message a command, a service or a sub-agent), or a message with no text or over 20,000 characters; a title that is not one line of plain text, is blank, holds a character that draws nothing or is over 80 characters (the message never repeats the title) |
+| 400    | `bad_request`            | a body that doesn't parse or is over 5 MB, or an approval answer its request didn't offer; a handshake body over 1 KB, or a nonce that is missing, shorter than 22 or longer than 86 characters, or not unpadded base64url (the message never repeats the nonce); a `QUERY /subscribe` for a position its channel cannot be asked for (a tail over 1,000 entries on an agent's channel or 65,536 bytes on a command's, a cursor of the other kind) or for more than 8 MiB of stored history, or a claim to answer approvals (`approvals: true`) without a tree subscription; a command to a node its kind cannot take (cancel an extension's node, message a command, a service or a sub-agent), or a message with no text or over 20,000 characters; a title that is not one line of plain text, is blank, holds a character that draws nothing or is over 80 characters (the message never repeats the title) |
 | 401    | `unauthorized`           | no token, or a wrong one, on any route but `GET /health` and `QUERY /handshake`; also an unknown path, an `OPTIONS` request and another method on those two paths                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 403    | `forbidden`              | a request whose `Host` is not one of the server's names, or that carries an `Origin` the server does not list, on any route, before the token is looked at; also a setup that hands out access on a server that listens beyond this machine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 404    | `not_found`              | no such conversation (or route), or one already closed; for `QUERY /subscribe`, a channel the conversation does not have, whatever the reason; for `GET /tree` and `GET /usage`, a conversation whose host keeps no tree or no usage; for a command to a node, one the conversation never had, one of another conversation, or an id that is not a node's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

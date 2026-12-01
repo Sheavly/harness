@@ -12,7 +12,7 @@ registry (`state(id)`), and reaches a terminal state once:
 | `requested` | waiting for an answer                                                   | answered, cancelled, expired |
 | `answered`  | `respond`, or a screener's answer                                       | final                        |
 | `cancelled` | its call was interrupted, or its session ended (`cancelSession`)        | final                        |
-| `expired`   | failed closed: nobody was listening, or a listener threw on the request | final                        |
+| `expired`   | failed closed: no one ever listened, or a listener threw on the request | final                        |
 
 A refused move changes nothing: `respond` for an id that is not `requested` throws `unknown_id`
 and names its state, so a UI that answers late can tell "someone answered first" from "never
@@ -69,12 +69,23 @@ with one of:
 `respond` validates the answer with zod and throws for a malformed one, a decision not offered,
 or an id that isn't waiting (an `ApprovalRequestError`); `pending()` lists open requests for a UI
 that connects late.
-With no subscriber (a headless run, the demo, the workbook) those commands are refused right away
-instead of waiting. A refused or skipped command fails the tool call with a `CommandRefusedError`
+With no subscriber and no accepted approver ever (a headless run, the demo, the workbook) those
+commands are refused right away instead of waiting. `subscribe` counts a listener while it is
+attached, so a request made then waits; `confirmApprover(listener)` records that the claim was
+accepted (a subscription that opened, a stream that started). Once one was, the registry stays
+`askable` for good: a request made while none is attached waits, with no timeout, in `pending()`,
+and a UI that subscribes later answers it. A claim that is refused, or that ends before it is
+confirmed, leaves the flag as it was. A request already waiting when its subscriber leaves
+waits too, a confirmed one or not (a request made while an unconfirmed claim was attached stays
+pending when that claim is refused and may be answered by a later one); only an answer, an
+abort, `cancelSession` or a listener that throws settles it.
+`listening` on the registry is only whether someone is attached now; the extension-facing rule is
+the scope's `canAsk` (the registry's `askable`), true with nobody attached once an approver was
+accepted. A refused or skipped command fails the tool call with a `CommandRefusedError`
 (`reason: 'needs_approval' | 'skipped'`), whose message is what the model reads.
 
 `observe` hears every update too, first, but doesn't count as someone who can answer: with only
-observers, a request is still refused. `createHarness` observes its registry to put each update
+observers and no subscriber ever, a request is still refused. `createHarness` observes its registry to put each update
 in the sessions' combined stream (`kind: 'approval'`, under the session whose tool asked, the
 main session for a call outside the loop), so a UI following the stream sees approvals in order
 with the events of the call that asked, and a replay shows which still wait.

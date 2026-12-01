@@ -47,7 +47,7 @@ function guardedCalls(params: { probe: ReturnType<typeof scopeProbe>; main: Sess
     ['output:read', () => reader?.read(noRequest)],
     ['output:capture', () => capture?.create()],
     ['approval:request', () => approvals.request(noRequest)],
-    ['approval:request', () => approvals.listening],
+    ['approval:request', () => approvals.canAsk],
   ] as const;
 }
 
@@ -167,7 +167,7 @@ describe.each(PROBE_KINDS)('$label extension', ({ origin }) => {
       () => child.startChild({ parentId: id, startedByCall: callIdSchema.parse('c'), title: 't' }),
       () => tasks.list(),
       () => control.list(id),
-      () => approvals.listening,
+      () => approvals.canAsk,
       () => model.stream(noRequest),
     ];
     const isDeactivated = (call: () => unknown) => {

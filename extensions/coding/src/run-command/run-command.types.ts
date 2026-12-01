@@ -22,8 +22,8 @@ export type CommandPermissions = {
   allowSession?(entry: AllowEntry): Promise<void>;
 };
 
-/** What the command tools use of the approvals contract: ask, and whether anyone is there to answer. */
-export type CommandApprovals = Pick<ApprovalRequester, 'request' | 'listening'>;
+/** What the command tools use of the approvals contract: ask, and whether a request would be taken. */
+export type CommandApprovals = Pick<ApprovalRequester, 'request' | 'canAsk'>;
 
 /** A capture that started, or the reason none did. The command runs either way. */
 export type Capture = { writer: OutputWriter } | { unavailable: string } | undefined;

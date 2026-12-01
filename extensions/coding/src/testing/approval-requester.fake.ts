@@ -2,9 +2,10 @@ import type { ApprovalRequester } from '@sheavly/extension/run-services/run-serv
 import type { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 
 /**
- * A real registry as the `ApprovalRequester` an extension gets: requests and `listening` go to the
- * registry as they are. The registry requires the asking tool, which coding's calls always name;
- * a call that does not is refused, as no default exists in production to stand in for it.
+ * A real registry as the `ApprovalRequester` an extension gets: requests go to the registry as
+ * they are, and `canAsk` is whether it takes one (`askable`), as the host's scope reads it. The
+ * registry requires the asking tool, which coding's calls always name; a call that does not is
+ * refused, as no default exists in production to stand in for it.
  */
 export function approvalRequesterOf(registry: ApprovalRegistry): ApprovalRequester {
   return {
@@ -20,8 +21,8 @@ export function approvalRequesterOf(registry: ApprovalRegistry): ApprovalRequest
         ...(keeps !== undefined && { keeps }),
       });
     },
-    get listening() {
-      return registry.listening;
+    get canAsk() {
+      return registry.askable;
     },
   };
 }
