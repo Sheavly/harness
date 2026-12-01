@@ -286,6 +286,16 @@ export function itemsOfTreeEntry(params: {
       ];
     case 'storage_failed':
       return [{ type: 'storage_failed', error: entry.error }];
+    case 'server_restarted':
+      if (entry.lostNodeCount === 0 && entry.approvalsGivenUp === 0) return [];
+
+      return [
+        {
+          type: 'server_restarted',
+          lostNodeCount: entry.lostNodeCount,
+          approvalsGivenUp: entry.approvalsGivenUp,
+        },
+      ];
     case 'extension_event':
       return [
         {

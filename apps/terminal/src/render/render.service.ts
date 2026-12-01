@@ -9,16 +9,15 @@ import { logLook } from './log-look.utils.js';
 import type { Expandable, Look, ReplySink, RunningTool, Section, Write } from './render.types.js';
 import { noticeLine } from './notice-line.utils.js';
 import {
-  commandLine,
   commandOf,
-  firstLine,
   oneLine,
-  seconds,
   shownTaskId,
   terminalConnection,
   toolNameLine,
   toolTitle,
 } from './render.utils.js';
+import { taskCompletedLine } from './task-completed.utils.js';
+import { restartText } from './restart-notice.utils.js';
 import { cardLine, sessionLine } from './sub-agent.utils.js';
 import { drawToolResult } from './tool-result.helper.js';
 import { MAX_EXTENSION_TEXT_CHARS } from '@sheavly/protocol/extension/extension.constants';
@@ -147,6 +146,9 @@ export class Renderer {
         break;
       case 'extension_event':
         this.#extensionEvent(item);
+        break;
+      case 'server_restarted':
+        this.#activity(this.look.serverRestarted(restartText(item)));
         break;
       case 'run_started':
       case 'queue_changed':
@@ -394,16 +396,6 @@ export class Renderer {
   }
 
   #taskCompleted({ task }: EventOf<'task_completed'>): void {
-    this.#activity(
-      this.look.taskCompleted({
-        ok: task.status === 'completed',
-        id: shownTaskId(task.id),
-        status: task.status,
-        exit: task.exitCode === undefined ? '' : ` · exit ${task.exitCode ?? '?'}`,
-        elapsed: seconds((task.endedAt ?? now()) - task.startedAt),
-        command: commandLine(task.command),
-        output: firstLine(task.error ?? task.output.split('\n').filter(Boolean).at(-1) ?? ''),
-      }),
-    );
+    this.#activity(taskCompletedLine({ look: this.look, task, at: now() }));
   }
 }

@@ -137,6 +137,8 @@ export type Look = {
   runFailed: (error: string) => string;
   hookFailed: (params: { hook: string; handler: string; error: string }) => string;
   storageFailed: (error: string) => string;
+  /** The server restarted and gave up work (`restartText`: one line). */
+  serverRestarted: (text: string) => string;
   /** A model call waiting for the network or retrying its provider, or through again (`restored`). */
   modelConnection: (connection: ModelConnection) => string;
   /** An extension's event as its plain-text fallback, one line; never chosen by the event's kind. */

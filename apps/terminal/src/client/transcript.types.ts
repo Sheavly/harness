@@ -97,6 +97,11 @@ export type ChatItem =
       TreeEntryOf<'extension_event'>,
       'extension' | 'kind' | 'version' | 'data' | 'text'
     >)
+  /** The server restarted and a reopen gave up work it left unfinished; never made for a restart that lost nothing. */
+  | ({ type: 'server_restarted' } & Pick<
+      TreeEntryOf<'server_restarted'>,
+      'lostNodeCount' | 'approvalsGivenUp'
+    >)
   /** A sub-agent of the main agent started, said something new it is doing, or ended. */
   | { type: 'agent'; change: 'started' | 'status' | 'ended'; agent: SubAgentCard }
   /** A node of a kind an extension adds started, changed what it shows, or ended. */
