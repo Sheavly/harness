@@ -583,6 +583,41 @@ throw e; logger.warn(…)` is fine). A function inside the catch is its own scop
   override that turns a rule off outside those places (the credential store's folder for the
   file name, `apps/backend` for the import), and fails one that covers a whole workspace, so
   widening an exception means editing that test, where review sees it.
+- **Stored data** (`harness/no-stored-data-access`, the source of `apps/*` and `extensions/*`
+  except the backend; tests and fakes are exempt, and `packages/*` is not covered: the workspace
+  package reads storage on purpose): a front end reads no stored data, it asks the backend through
+  the API (`@sheavly/client`). Imports are denied by default: any module of `@sheavly/storage` is
+  refused (static, type-only, `export … from`, `export *`, `import('…')` with a literal or a
+  template literal; a template with an expression after the package prefix is reported, one that
+  starts with an expression cannot be known and passes), so a module added to storage is refused
+  with no edit here. The rule denies every module except the finder, `@sheavly/storage/server-finder/*`
+  (and the server's own modules `discovery-file`, `server-lock` and `server-runtime`, which
+  `harness/server-through-finder` reads in every import form). The key holders
+  (`credential-store`, `profile-registry`) are denied here too, because
+  `harness/no-key-holder-import` reads only import declarations and `import()`: the other rules
+  may report the same import as well. Names are refused too: the home
+  variable (in a string, a template piece, `process.env.<name>`, `env['<name>']` or a key) and a
+  stored file's name (`index.json`, `history.jsonl`, `stream.jsonl`) as a whole string or the last
+  segment of a path, in any case; a sentence that only mentions a name, or another `.json` file,
+  passes. The backend is exempt through its manifest, `sheavly.storedData: "owner"` in
+  `apps/backend/package.json` (`npm pkg set sheavly.storedData=owner -w apps/backend`): the rule
+  is not enabled for a workspace with it, so no whole-workspace `files:` override exists. The
+  other exceptions are `files:` overrides with a reason in the app's own `eslint.config.js`:
+  `apps/terminal` replay (`src/replay/**`, reads a conversation's files with no server) and
+  workbook (`src/workbook/**`, a developer tool with its own recorded runs); `apps/sheavly`
+  `doctor` (reports on a home when no server runs), `service` (writes the service's own file in
+  the home and puts the home into the unit), `apps/sheavly/src/serve/serve.constants.ts` (the help text
+  names the home variable) and `apps/sheavly/src/chat/find-server.helper.ts` (the finder needs the
+  home path). `workspace-coverage.test.js` fails an override outside that list, and a listed
+  exception that no longer exists or no longer has its override. The names covered are the home
+  variable and the stored files' names `index.json`, `history.jsonl` and `stream.jsonl` only;
+  other stored files' names and the home's folder names are not detected. A file in a `testing/`
+  or `__tests__/` folder is exempt by the repo's test-file convention. What the rule does not
+  catch is left to review: `require` and `createRequire`, `import x = require()`,
+  `import.meta.resolve`, an import whose specifier is a variable (or a `+` chain), a relative path
+  into the storage package's files, `node_modules/@sheavly/storage/...`, indirect access through
+  another package (an app that imports `@sheavly/workspace`, which uses storage), a stored file
+  name built from pieces, and another repository's front end.
 - **Discovery path** (`harness/no-discovery-path`, source files; tests plant and read the file by
   name and are exempt): no string or template piece containing the runtime-directory environment
   variable's name or the discovery file's name (`process.env.<name>`, `env['<name>']`,

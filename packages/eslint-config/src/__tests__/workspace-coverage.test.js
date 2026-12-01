@@ -103,6 +103,47 @@ const DISCOVERY_PATH_FILES =
   /^packages[/\\](storage[/\\]src[/\\](server-runtime|discovery-file)[/\\]|protocol[/\\]src[/\\]discovery[/\\])/;
 /** The one workspace allowed to import the credential store. */
 const BACKEND_FILES = /^apps[/\\]backend[/\\]/;
+const STORED_DATA_RULE = 'harness/no-stored-data-access';
+/**
+ * The only files of a front end (`apps/*`, `extensions/*`) that may read stored data, each with
+ * why: the backend is exempt through `sheavly.storedData: "owner"` in its manifest, not listed
+ * here. A new exception is a line here (and a `files:` override with a reason in the app's own
+ * eslint.config.js), so review sees it; the tests below fail an override that is not listed, and
+ * a listed one that no longer exists or has no override.
+ */
+const STORED_DATA_EXCEPTIONS = [
+  {
+    files: /^apps[/\\]terminal[/\\]src[/\\]replay[/\\]/,
+    reason: 'replay reads a conversation stream with no server (`npm run replay`)',
+  },
+  {
+    files: /^apps[/\\]terminal[/\\]src[/\\]workbook[/\\]/,
+    reason: 'the workbook is a developer tool that keeps its own recorded runs',
+  },
+  {
+    files: /^apps[/\\]sheavly[/\\]src[/\\]doctor[/\\]/,
+    reason: 'doctor reports on a home when no server runs',
+  },
+  {
+    files: /^apps[/\\]sheavly[/\\]src[/\\]service[/\\]/,
+    reason: "the service's own file lives in the home, and its unit names the home variable",
+  },
+  {
+    files: /^apps[/\\]sheavly[/\\]src[/\\]chat[/\\]find-server\.helper\.ts$/,
+    reason: 'the finder is given the home path',
+  },
+  {
+    files: /^apps[/\\]sheavly[/\\]src[/\\]serve[/\\]serve\.constants\.ts$/,
+    reason: 'the serve help text names the home variable the server reads',
+  },
+];
+/**
+ * How many override blocks each front end's eslint.config.js has for the rule: one per group of
+ * the exceptions above that it lists together. Counted by `ruleMentions`, so a block written in
+ * another layout or with another value still has to be listed here.
+ */
+const STORED_DATA_OVERRIDE_BLOCKS = { 'apps/sheavly': 1, 'apps/terminal': 1 };
+const STORED_DATA_ALLOWED = new RegExp(STORED_DATA_EXCEPTIONS.map((e) => e.files.source).join('|'));
 /**
  * The only source files that may write a file by hand: the storage primitives every store writes
  * through (the one-server lock, its runtime folder and the discovery file, which make and remove
@@ -159,17 +200,64 @@ function sourceFiles(dir) {
   return typescriptFiles(dir).filter((file) => !/[/\\](__tests__|testing)[/\\]/.test(file));
 }
 
+const isFrontEnd = (dir) => isApp(dir) || path.basename(path.dirname(dir)) === 'extensions';
+const ownsStoredData = (dir) =>
+  readJson(path.join(dir, 'package.json')).sheavly?.storedData === 'owner';
+
+/**
+ * The lines of `text` (an eslint.config.js) that turn the stored-data rule off in a block with no
+ * comment right above it. Reads the config as prettier writes it: a block opens with `  {` on its
+ * own line, and its reason is the comment line before that. It checks that a reason is there, not
+ * what it says.
+ */
+function overridesWithoutReason(text) {
+  const lines = text.split('\n');
+  const bare = [];
+
+  lines.forEach((line, index) => {
+    if (!line.includes(`'${STORED_DATA_RULE}': 'off'`)) return;
+
+    const opening = lines.slice(0, index).findLastIndex((other) => /^ {2}\{$/.test(other));
+
+    if (opening < 1 || !/^\s*\/\//.test(lines[opening - 1])) bare.push(index + 1);
+  });
+
+  return bare;
+}
+
+/**
+ * The lines of `text` that name the stored-data rule outside a `//` comment, whatever the value,
+ * quoting or layout: the code that configures it, which `overridesWithoutReason` reads only in
+ * prettier's layout.
+ */
+function ruleMentions(text) {
+  return text
+    .split('\n')
+    .filter((line) => line.includes('no-stored-data-access') && !/^\s*\/\//.test(line)).length;
+}
+
 const WORKSPACES = workspaceDirs(REPO_ROOT);
 const BASELINE = await baselineRules();
 const TEST_ONLY_BASELINE = await baselineRules({ testOnly: true });
 const APP_BASELINE = await baselineRules({ app: true });
 
-/** What a workspace of this kind gets from the shared config alone. */
+/**
+ * What a workspace of this kind gets from the shared config alone. The one that owns the stored
+ * data (`sheavly.storedData`) is not given the rule that keeps front ends off it.
+ */
 function baselineFor(dir) {
   if (isTestOnly(dir)) return TEST_ONLY_BASELINE;
+  if (!isApp(dir)) return BASELINE;
 
-  return isApp(dir) ? APP_BASELINE : BASELINE;
+  return ownsStoredData(dir)
+    ? APP_BASELINE.filter((rule) => rule !== STORED_DATA_RULE)
+    : APP_BASELINE;
 }
+
+it('gives an app the stored-data rule, and a package not', () => {
+  expect(APP_BASELINE).toContain(STORED_DATA_RULE);
+  expect(BASELINE).not.toContain(STORED_DATA_RULE);
+});
 
 it('reads the packages and the apps from the root workspaces', () => {
   expect(WORKSPACES.some((dir) => isApp(dir))).toBe(true);
@@ -289,6 +377,21 @@ describe.each(WORKSPACES.map((dir) => [path.relative(REPO_ROOT, dir) || '.', dir
       ).toEqual([]);
     });
 
+    // A front end reads no stored data: the rule is on for every source file but the listed
+    // exceptions, and the backend is exempt as a whole through its manifest flag. A
+    // whole-workspace override fails here, and so does a flag on any other workspace.
+    it.skipIf(!isFrontEnd(dir))('keeps stored data behind the backend', async () => {
+      expect(
+        await filesWithRuleOff({
+          dir,
+          rule: STORED_DATA_RULE,
+          allowed: ownsStoredData(dir) ? BACKEND_FILES : STORED_DATA_ALLOWED,
+          sourceOnly: true,
+        }),
+        `${name} lets files read stored data. Use the API (@sheavly/client); a justified exception is a \`files:\` override with a reason in its eslint.config.js and a line in STORED_DATA_EXCEPTIONS; only apps/backend sets sheavly.storedData.`,
+      ).toEqual([]);
+    });
+
     // Files are written in a few named places. Pinned here, so an override that widens the
     // exception (a whole workspace, its tests, one more file) fails this instead of passing
     // quietly: a new writer is added to `FILE_WRITERS` in review, with a reason.
@@ -329,3 +432,94 @@ describe.each(WORKSPACES.map((dir) => [path.relative(REPO_ROOT, dir) || '.', dir
     });
   },
 );
+
+describe('stored data exceptions', () => {
+  const frontEnds = WORKSPACES.filter((dir) => isFrontEnd(dir));
+  const toRepoPath = (file) => path.relative(REPO_ROOT, file);
+
+  it('lets only the backend own the stored data', () => {
+    expect(frontEnds.filter((dir) => ownsStoredData(dir)).map(toRepoPath)).toEqual([
+      'apps/backend',
+    ]);
+  });
+
+  it.each(STORED_DATA_EXCEPTIONS.map((exception) => [exception.reason, exception]))(
+    'keeps the exception for %s: it has files, each with the rule off',
+    async (reason, exception) => {
+      const files = frontEnds
+        .flatMap((dir) => sourceFiles(path.join(dir, 'src')))
+        .map(toRepoPath)
+        .filter((file) => exception.files.test(file));
+      const on = [];
+
+      for (const file of files) {
+        const dir = frontEnds.find((other) => file.startsWith(toRepoPath(other)));
+        const { rules } = await configFor(dir, path.join(REPO_ROOT, file));
+
+        if (isOn(rules[STORED_DATA_RULE])) on.push(file);
+      }
+
+      expect(files, 'A listed exception with no files is stale: remove it.').not.toEqual([]);
+      expect(on, 'A listed exception needs its files: override in the app config.').toEqual([]);
+    },
+  );
+
+  it('allows a path only when it is listed', () => {
+    for (const file of [
+      'apps/sheavly/src/doctor/profile-check.helper.ts',
+      'apps/sheavly/src/service/install.helper.ts',
+      'apps/sheavly/src/chat/find-server.helper.ts',
+      'apps/terminal/src/replay/stream-text.utils.ts',
+      'apps\\terminal\\src\\workbook\\store.service.ts',
+    ]) {
+      expect(STORED_DATA_ALLOWED.test(file), file).toBe(true);
+    }
+
+    for (const file of [
+      'apps/terminal/src/chat/chat.helper.ts',
+      'apps/terminal/src/replay-tools/x.helper.ts',
+      'apps/sheavly/src/serve/serve.helper.ts',
+      'apps/sheavly/src/chat/find-server.helper.tsx',
+      'apps/sheavly/src/chat/chat.helper.ts',
+      'apps/vscode/src/x.helper.ts',
+      'extensions/coding/src/files/files.helper.ts',
+    ]) {
+      expect(STORED_DATA_ALLOWED.test(file), file).toBe(false);
+    }
+  });
+
+  // Independent of formatting: a block that `overridesWithoutReason` cannot read (another layout,
+  // a double-quoted key, an array value) is still counted, and must be in the table above.
+  it('lists every override of the rule in a front end config', () => {
+    expect(ruleMentions("  rules: { 'harness/no-stored-data-access': 'off' },")).toBe(1);
+    expect(ruleMentions('rules:{"harness/no-stored-data-access":["off"]}')).toBe(1);
+    expect(ruleMentions('// the rule `harness/no-stored-data-access`\nrules: {}')).toBe(0);
+
+    for (const dir of frontEnds) {
+      const text = readFileSync(path.join(dir, 'eslint.config.js'), 'utf8');
+
+      expect(
+        ruleMentions(text),
+        `${toRepoPath(dir)}/eslint.config.js configures the rule a different number of times than STORED_DATA_OVERRIDE_BLOCKS lists.`,
+      ).toBe(STORED_DATA_OVERRIDE_BLOCKS[toRepoPath(dir)] ?? 0);
+    }
+  });
+
+  it('gives every override in an app config a comment above it', () => {
+    const rule = `'${STORED_DATA_RULE}': 'off'`;
+    const reasoned = `  // Why.\n  {\n    files: ['src/a/**'],\n    rules: { ${rule} },\n  },`;
+
+    expect(overridesWithoutReason(reasoned)).toEqual([]);
+    expect(overridesWithoutReason(reasoned.replace('  // Why.\n', ''))).toEqual([3]);
+    expect(overridesWithoutReason(`  {\n    rules: { ${rule} },\n  },`)).toEqual([2]);
+
+    for (const dir of frontEnds) {
+      const text = readFileSync(path.join(dir, 'eslint.config.js'), 'utf8');
+
+      expect(
+        overridesWithoutReason(text),
+        `${toRepoPath(dir)}/eslint.config.js turns the rule off without a reason comment above the override.`,
+      ).toEqual([]);
+    }
+  });
+});

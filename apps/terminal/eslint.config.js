@@ -43,6 +43,14 @@ export default defineConfig([
     ],
     rules: { 'harness/no-direct-file-writes': 'off' },
   },
+  // The chat and the TUI use only the API. Two developer tools read stored data with no server:
+  // replay reads a conversation's stream file (`npm run replay`), and the workbook keeps its own
+  // recorded runs in `DocumentFile`s (`harness/no-stored-data-access`). Both folders are exempt
+  // whole, so a file added later is too: new code there must not read stored data it does not need.
+  {
+    files: ['src/replay/**', 'src/workbook/**'],
+    rules: { 'harness/no-stored-data-access': 'off' },
+  },
   // The code that starts the terminal's own backend never reads the discovery file or takes the
   // lock, so a development terminal cannot attach to a stable server.
   connectBackendConfinement,

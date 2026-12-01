@@ -716,25 +716,36 @@ below.
   ([#280](https://github.com/Sheavly/harness/issues/280)). It is a tool of this repository and not
   part of the `sheavly` command; nothing outside this repository may rely on it or on the formats
   it reads. It stays on whatever format the harness stores, and is updated with it (it moves to
-  channel logs with [#432](https://github.com/Sheavly/harness/issues/432)). The lint rule planned
-  to keep the apps off the stored files will name it as an exception, with a `files:` override
-  that gives its reason ([#452](https://github.com/Sheavly/harness/issues/452), not built). The
-  terminal's workbook, also a developer tool, keeps its own recorded runs and is not a front end
-  either.
+  channel logs with [#432](https://github.com/Sheavly/harness/issues/432)). The lint rule that
+  keeps the apps off the stored files (`harness/no-stored-data-access`, below) names it as an
+  exception, with a `files:` override that gives its reason. The terminal's workbook, also a
+  developer tool, keeps its own recorded runs and is not a front end either; it is an exception
+  the same way.
 - **The agent reads past conversations through the API.**
   [#199](https://github.com/Sheavly/harness/issues/199) would describe the stored format to the
   agent so that it reads old conversations with its file tools. That conflicts with the rule that
   stored files are private. The agent reads a past conversation through the API
   ([#451](https://github.com/Sheavly/harness/issues/451)), and #199 is rewritten around it.
-- **What enforces it.** Inside this repository lint can keep our own apps off the stored files
-  ([#452](https://github.com/Sheavly/harness/issues/452), not built). It cannot police other
-  repositories: the tmux client
+- **What enforces it.** Inside this repository the lint rule `harness/no-stored-data-access`
+  ([#452](https://github.com/Sheavly/harness/issues/452)) keeps the source of `apps/*` and
+  `extensions/*` off the stored files. It refuses, by default, every import of a module of
+  `@sheavly/storage` except the finder (`server-finder/`; the server's own modules are
+  `harness/server-through-finder`'s), and a string, template piece or identifier that names the home
+  variable or a stored file (`index.json`, `history.jsonl`, `stream.jsonl`). A module added to
+  storage is refused until it is allowed on purpose. The backend, which owns the data, is exempt
+  through `sheavly.storedData: "owner"` in its manifest; tests and `packages/*` are not covered.
+  The exceptions are `files:` overrides, each with its reason in the app's own `eslint.config.js`
+  and listed in `workspace-coverage.test.js`, which fails an override that is not listed: replay
+  and the workbook (`apps/terminal`), `doctor` and `service` (`apps/sheavly`), and the finder's
+  caller in the launcher, which passes it the home path. `require`, a name built from pieces,
+  access through another package and the other limits in `packages/eslint-config/docs/rules.md`
+  are left to review. Lint cannot police other repositories: the tmux client
   ([Sheavly/tmux-cli#1](https://github.com/Sheavly/tmux-cli/issues/1)) and any other front end are
   bound by this written rule only.
 
 What is true today: the terminal reads no harness data from disk, apart from its replay and
-workbook tools; the discovery file is read by the `sheavly` launcher (`chat`, `doctor` and
-`connection`) through the finder, which hands the terminal its connection. `apps/vscode` holds only
+workbook tools, and lint holds it to that; the discovery file is read by the `sheavly` launcher
+(`chat`, `doctor` and `connection`) through the finder, which hands the terminal its connection. `apps/vscode` holds only
 a README, and there is no web app. Nothing stops a program outside this repository from reading
 the home; this rule says it must not.
 
