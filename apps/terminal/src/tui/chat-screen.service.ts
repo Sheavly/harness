@@ -1,23 +1,18 @@
 import { matchesKey, type Editor, type TUI } from '@earendil-works/pi-tui';
 import { now } from '@sheavly/core/clock/clock.helper';
-import { plainTerminalText } from '../render/terminal-text.utils.js';
 import type { ApprovalRequest } from '@sheavly/protocol/approval/approval.types';
 import type { ApprovalAsker } from '../client/client.types.js';
 import { CHAT_COMMANDS } from '../chat/chat.constants.js';
 import type { TurnOutcome } from '../chat/chat.types.js';
-import type { ShellMark } from '../marks/marks.types.js';
-import { CodeFence } from '../markdown/code-fence.service.js';
-import { MarkdownStream } from '../markdown/markdown-stream.service.js';
-import { renderMarkdown } from '../markdown/render-markdown.utils.js';
 import type { ReplySink } from '../render/render.types.js';
 import type { Palette } from '../theme/theme.types.js';
 import type { ChatView } from './chat-view.types.js';
 import { createClassicView } from './classic-view.helper.js';
 import { ApprovalPrompt } from './approval-prompt.service.js';
 import { QUIT_WINDOW_MS } from './tui.constants.js';
-import { LineBuffer } from './line-buffer.service.js';
+import { TranscriptSink } from './transcript-sink.service.js';
 import type { ApprovalAnswer, ApprovalOutcome, StatusInfo } from './tui.types.js';
-import { approvalText, echoText, queueText } from './view.utils.js';
+import { approvalText, queueText } from './view.utils.js';
 
 /** Keys the screen reads before the editor does. `undefined` leaves the key to the editor. */
 type KeyResult = { consume: true } | undefined;
@@ -38,23 +33,11 @@ type KeyResult = { consume: true } | undefined;
 export class ChatScreen {
   readonly #view: ChatView;
   readonly #editor: Editor;
-  readonly #lines = new LineBuffer();
-  readonly #markdown = new MarkdownStream({
-    render: (markdown) =>
-      renderMarkdown({
-        markdown,
-        width: this.#view.columns,
-        plain: this.#view.plain === true,
-        palette: this.#view.palette,
-      }),
-    drawFence: (info) =>
-      new CodeFence({
-        info,
-        width: this.#view.columns,
-        plain: this.#view.plain === true,
-        palette: this.#view.palette,
-      }),
-  });
+  readonly #sink: TranscriptSink;
+  /** Where the conversation's text goes: the `Renderer`'s and the session's `write`. */
+  readonly write: (text: string) => void;
+  /** Where the model's reply goes, drawn as Markdown a block at a time: the `Renderer`'s `reply`. */
+  readonly reply: ReplySink;
   readonly #prompt = new ApprovalPrompt();
   readonly #callbacks: {
     onSubmit: (line: string) => void;
@@ -65,8 +48,6 @@ export class ChatScreen {
   };
   #info: StatusInfo;
   #quitArmedAt = 0;
-  /** How the last turn ended, until the first row after it closes it for the terminal. */
-  #ended: 'done' | 'failed' | undefined;
 
   constructor(
     params: ({ tui: TUI; view?: never } | { view: ChatView; tui?: never }) & {
@@ -91,6 +72,9 @@ export class ChatScreen {
     this.#view =
       params.view ??
       createClassicView({ tui: params.tui, commands, cwd, ...(palette && { palette }) });
+    this.#sink = new TranscriptSink(this.#view);
+    this.write = this.#sink.write;
+    this.reply = this.#sink.reply;
     this.#info = status;
     this.#callbacks = { onSubmit, onStop, onAnswer, onQuit, onExpand };
     this.#editor = this.#view.editor;
@@ -109,59 +93,23 @@ export class ChatScreen {
 
   /** Stops, leaving the terminal as it was; the conversation stays in its scrollback. */
   stop(): void {
-    this.#flushTail();
+    this.#sink.flush();
     this.#view.stop();
   }
 
-  /**
-   * Where text for the conversation goes: the `Renderer`'s and the session's `write`. A reply in
-   * progress is paused first, so what is written here comes after all of it; a code block it
-   * interrupts is reopened by the reply's next text.
-   */
-  readonly write = (text: string): void => {
-    // Paused, not ended: a code block this interrupts carries on after it.
-    this.#show(this.#markdown.pause());
-    this.#show(text);
-  };
-
-  /**
-   * Where the model's reply goes, drawn as Markdown a block at a time: the `Renderer`'s `reply`.
-   * The block being written shows as plain text until it is complete.
-   */
-  readonly reply: ReplySink = {
-    write: (text) => this.#show(this.#markdown.push(text)),
-    end: () => this.#endReply(),
-  };
-
   /** Shows a line the screen itself says (a notice), apart from the conversation's text. */
   notice(text: string): void {
-    this.#flushTail();
-    this.#print(this.#view.palette.paint.text.secondary(plainTerminalText(text)));
-    this.#view.requestRender();
+    this.#sink.notice(text);
   }
 
-  /**
-   * Shows a message the user sent, set apart from the reply that follows it. The message is
-   * marked as a prompt and the blank row under it as where the output starts, so a terminal can
-   * jump between messages.
-   */
+  /** Shows a message the user sent, set apart from the reply that follows it. */
   echo(text: string): void {
-    this.#flushTail();
-
-    const rows = echoText({ text, palette: this.#view.palette }).split('\n');
-
-    rows.forEach((row, index) => {
-      if (index === 1) this.#print(row, 'prompt');
-      else if (index === rows.length - 1) this.#print(row, 'output');
-      else this.#print(row);
-    });
-
-    this.#view.requestRender();
+    this.#sink.echo(text);
   }
 
   /** The message that was shown ended; the next row written closes it for the terminal. */
   endTurn(outcome: TurnOutcome): void {
-    this.#ended = outcome === 'completed' ? 'done' : 'failed';
+    this.#sink.endTurn(outcome);
   }
 
   /** Changes what the status line says. */
@@ -191,48 +139,6 @@ export class ChatScreen {
   /** Whether an approval waits for the user. */
   get asking(): boolean {
     return this.#prompt.current !== undefined;
-  }
-
-  /**
-   * Adds a row to the history. A turn that ended is closed (OSC 133 `D`) at the first row after
-   * it, as a shell closes a command with its next prompt. A row with a mark of its own would
-   * take that place, so one never comes first after a turn (`echo` starts with a blank row).
-   */
-  #print(line: string, mark?: ShellMark): void {
-    const end = this.#ended;
-
-    this.#ended = undefined;
-    this.#view.print(line, mark ?? end);
-  }
-
-  /** A block the user asked for (a diff), set apart from the text around it by blank lines. */
-  #printBlock(text: string): void {
-    this.#flushTail();
-    this.#print('');
-
-    for (const line of text.split('\n')) this.#print(line);
-    this.#print('');
-    this.#view.requestRender();
-  }
-
-  /** Prints the lines `text` finishes; the unfinished ones stay in the live area. */
-  #show(text: string): void {
-    for (const line of this.#lines.push(text)) this.#print(line);
-    this.#view.setLive(this.#lines.tail + this.#markdown.pending);
-    this.#view.requestRender();
-  }
-
-  #endReply(): void {
-    this.#show(this.#markdown.flush());
-  }
-
-  #flushTail(): void {
-    this.#endReply();
-
-    const tail = this.#lines.flush();
-
-    if (tail !== undefined) this.#print(tail);
-    this.#view.setLive('');
   }
 
   #refresh(): void {
@@ -268,7 +174,7 @@ export class ChatScreen {
     if (matchesKey(data, 'ctrl+c')) return this.#interrupt();
 
     if (matchesKey(data, 'ctrl+o')) {
-      this.#printBlock(this.#callbacks.onExpand());
+      this.#sink.block(this.#callbacks.onExpand());
 
       return { consume: true };
     }

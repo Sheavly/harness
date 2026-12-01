@@ -3,7 +3,9 @@ import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { RemoteConversation } from '../client/conversation.service.js';
 import type { LinkFile } from '../changes/changes.types.js';
+import type { ChatItem } from '../client/transcript.types.js';
 import type { Renderer } from '../render/render.service.js';
+import type { RunningTool } from '../render/render.types.js';
 import type { Palette } from '../theme/theme.types.js';
 
 /** What a chat needs to print about the file changes and failures its renderer has seen. */
@@ -55,3 +57,19 @@ export type ChatRun = { cause: RunStartCause; messageId: MessageId; stopAsked: b
 
 /** The main run's `run_state` event, as the chat tells a UI. */
 export type RunState = { state: 'working' | 'waiting'; groupedTasks: number };
+
+/**
+ * What a view of the transcript decides when `ItemHearing` has drawn an item: a run starts or
+ * ends (its `done`), the tree tells of the queue, and the running tools or the model's thinking
+ * change.
+ */
+export type HearingHooks = {
+  onRunStart: (start: Extract<ChatItem, { type: 'run_started' }>) => void;
+  onRunEnd: (outcome: TurnOutcome) => void;
+  onNotice: (
+    item: Extract<ChatItem, { type: 'queue_changed' | 'prompt_started' | 'prompt_refused' }>,
+  ) => void;
+  onRunState: (state: RunState) => void;
+  onThinking: (thinking: boolean) => void;
+  onTools: (tools: readonly RunningTool[]) => void;
+};
