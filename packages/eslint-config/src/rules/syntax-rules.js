@@ -1,5 +1,6 @@
 // Conventions written as AST selectors, each under its own rule ID, so a
 // `files:` override can switch one off without restating the others.
+import { SERVER_INTERNAL_MODULES } from '../server-modules.js';
 
 const PARAMS_OBJECT_MESSAGE =
   'Functions with more than one input take a single `params` object, destructured on the first line: `function f(params: { a: A; b: B }) { const { a, b } = params; }`.';
@@ -39,6 +40,27 @@ const RUNTIME_VARIABLE_NAME = '/^XDG_RUNTIME_DI[R]$/';
  */
 const KEY_HOLDER_MODULES =
   '/^@sheavly\\u002Fstorage\\u002F(credential-store|profile-registry)\\u002F/';
+
+/**
+ * Every module of `@sheavly/storage` but the finder, so a module added to storage is refused until
+ * it is allowed here on purpose. The server's own modules are left to `server-through-finder`,
+ * which reads every import form (exports and templates too); the key holders are not left to
+ * `no-key-holder-import`, which reads only import declarations and `import()`, so this rule
+ * denies them on every form. Another rule may report the same import too.
+ */
+const STORED_DATA_MODULES = `/^@sheavly\\u002Fstorage(\\u002F(?!(server-finder|${SERVER_INTERNAL_MODULES.join('|')})\\u002F)|$)/`;
+/** The home variable, anywhere in a string, or as an identifier (`process.env.<name>`). */
+const HOME_NAME = '/SHEAVLY_HOM[E]/';
+const HOME_VARIABLE_NAME = '/^SHEAVLY_HOM[E]$/';
+/**
+ * A stored file's name as the last part of a path, in any case: the whole string, or what follows
+ * a `/` or `\`. A message that only mentions a name in a sentence is not a path and passes.
+ */
+const STORED_FILE_PATH = '/(^|[\\\\\\u002F])(inde[x]\\.json|histor[y]\\.jsonl|strea[m]\\.jsonl)$/i';
+const STORED_DATA_IMPORT_MESSAGE =
+  "A front end reads no stored data: it talks to the backend through the API (`@sheavly/client`), and finds the server with `findRunningServer` (`@sheavly/storage/server-finder/*`) or `sheavly connection --json`. Only the finder's module of `@sheavly/storage` is imported outside the backend and packages; a new storage module is refused until it is allowed on purpose. A tool that must read the home with no server running (a developer tool, `doctor`, `setup`, `service`) is a `files:` override with its reason in this workspace's eslint.config.js.";
+const STORED_DATA_NAME_MESSAGE =
+  "A front end does not name the home variable or a conversation's stored files: it reads what it shows through the API (`@sheavly/client`), and finds the server with `findRunningServer` or `sheavly connection --json`. Code that manages the home (a developer tool, `doctor`, `setup`, `service`) is a `files:` override with its reason in this workspace's eslint.config.js.";
 
 /** The helper that appends instruction context, by path or package subpath, `.js` or not. */
 const INSTRUCTION_CONTEXT_MODULE = '/(^|\\u002F)instruction-context\\.helper(\\.js)?$/';
@@ -138,6 +160,28 @@ export const SYNTAX_RULES = {
       selector: `ImportDeclaration[source.value=${KEY_HOLDER_MODULES}], ImportExpression[source.value=${KEY_HOLDER_MODULES}]`,
       message:
         "Only the backend app (apps/backend) imports the credential store or the profile registry: it is where a key is read and handed to a provider. Other code never holds a key: a UI sets one through the backend's API, and a package is given what it needs as an option. In the backend, turn this rule off for the one module that holds keys, with a `files:` override and its reason in apps/backend/eslint.config.js.",
+    },
+  ],
+  // A front end (an app, an extension) reads no stored data: the user's conversations, config and
+  // profiles are the backend's, served over the API, so a second reader would bypass its checks
+  // and break against a server on another machine. Imports of `@sheavly/storage` are denied by
+  // default (every form: static, re-export, `import()` with a literal or a template, whatever
+  // follows its first piece; type-only too), except the finder; names are refused as a string,
+  // template piece or identifier. A template that starts with an expression cannot be known and
+  // passes. The limits (`require`, names built from pieces…) are listed in rules.md. The backend
+  // is exempt by its manifest (`sheavly.storedData`), and `packages/*` and tests are not covered.
+  // The regexes are spelled so this file does not contain the names it forbids.
+  'no-stored-data-access': [
+    {
+      selector: [
+        `:matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=${STORED_DATA_MODULES}]`,
+        `ImportExpression[source.type='TemplateLiteral'][source.quasis.0.value.cooked=${STORED_DATA_MODULES}]`,
+      ].join(', '),
+      message: STORED_DATA_IMPORT_MESSAGE,
+    },
+    {
+      selector: `Literal[value=${HOME_NAME}], TemplateElement[value.cooked=${HOME_NAME}], Identifier[name=${HOME_VARIABLE_NAME}], Literal[value=${STORED_FILE_PATH}], TemplateElement[value.cooked=${STORED_FILE_PATH}]`,
+      message: STORED_DATA_NAME_MESSAGE,
     },
   ],
   // The folder where the server holds its lock and publishes its discovery file is resolved in one
