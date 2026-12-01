@@ -2,6 +2,7 @@ import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { Contributions, Services } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { fakeExtension, fakeTool } from '@sheavly/extension/testing/extension.fake';
+import type { NodeChannelStorage } from '@sheavly/runtime/nodes/nodes.types';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import { createHarness } from '../host/host.helper.js';
 import { runServices } from '../run-services/run-services.helper.js';
@@ -32,8 +33,14 @@ type ScopedExtension = {
  * of the services one of them was given, so a test calls the scopes the way an extension would,
  * and the `deactivate` it returns stops them as the host does at the end of a session.
  */
-export function scopeRun(options: { outputs?: OutputStore; runSession?: RunLoop } = {}) {
-  const harness = createHarness({ provider: routedProvider({ go: [say('ok')] }), title: 'go' });
+export function scopeRun(
+  options: { outputs?: OutputStore; runSession?: RunLoop; channels?: NodeChannelStorage } = {},
+) {
+  const harness = createHarness({
+    provider: routedProvider({ go: [say('ok')] }),
+    title: 'go',
+    ...(options.channels && { channels: options.channels }),
+  });
   const seen = new Map<string, Services>();
 
   return {

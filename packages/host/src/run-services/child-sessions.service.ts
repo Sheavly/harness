@@ -1,6 +1,7 @@
 import type { ChildSessionScope } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
 import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
+import type { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { ChildRunningError, ScopeLimitError } from '../errors/scopes.errors.js';
@@ -22,6 +23,7 @@ export class ChildSessionsScope implements ChildSessionScope {
   readonly #tasks: TaskRegistry;
   readonly #main: SessionRef;
   readonly #runLoop: RunLoop;
+  readonly #channels: NodeChannelWriter | undefined;
   /** Private frozen records: only copies of them ever leave the scope. */
   readonly #owned = new Map<SessionId, SessionRef>();
   /** The children with a `runChild` in flight: a second run on one is refused. */
@@ -35,8 +37,11 @@ export class ChildSessionsScope implements ChildSessionScope {
     tasks: TaskRegistry;
     main: SessionRef;
     runLoop: RunLoop;
+    /** The conversation's node channels, when it keeps them: each child's says what it was asked. */
+    channels?: NodeChannelWriter | undefined;
     started?: Set<SessionId>;
   }) {
+    this.#channels = params.channels;
     this.#started = params.started ?? new Set();
     this.#guard = params.guard;
     this.#registry = params.registry;
@@ -117,6 +122,7 @@ export class ChildSessionsScope implements ChildSessionScope {
         tasks: this.#tasks,
         child,
         run,
+        channels: this.#channels,
       });
     } finally {
       this.#running.delete(child.id);

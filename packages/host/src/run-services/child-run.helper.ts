@@ -3,8 +3,10 @@ import type {
   RunChildResult,
 } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
+import type { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
+import { noteChildRunStarted } from './child-task.helper.js';
 import type { RunLoop } from './run-services.types.js';
 
 /**
@@ -20,12 +22,15 @@ export async function runChildLoop(params: {
   tasks: TaskRegistry;
   child: SessionRef;
   run: Omit<RunChildParams, 'child'>;
+  /** The conversation's node channels: the child's channel is told what it was asked. */
+  channels?: NodeChannelWriter | undefined;
 }): Promise<RunChildResult> {
-  const { runLoop, registry, tasks, child, run } = params;
+  const { runLoop, registry, tasks, child, run, channels } = params;
   const { provider, tools, hooks, instructions, messages, signal, summary, keepHistory, onRunEnd } =
     run;
 
   keepHistory?.(messages);
+  noteChildRunStarted({ channels, registry, child, messages });
 
   let result: RunChildResult;
 

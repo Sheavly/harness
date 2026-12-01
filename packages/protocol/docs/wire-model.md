@@ -207,20 +207,34 @@ its own `type`. Every loop event but `storage_failed` and `extension_event` is o
 (`TREE_ONLY_EVENT_TYPES`, which stay on the tree channel); a test over the event union fails when a
 loop event is added without deciding which it is.
 
-- **A run's start is on the main agent's channel.** Each run of the main agent starts with a
+- **A run's start is on the agent's channel.** Each run of the main agent starts with a
   `run_started` entry, before the run's events and its `done`, so a client that follows only that
   channel reads `run_started`, the run's events, `done`, and again for the next run, in one order (a
-  cursor of another channel orders nothing against this one). A sub-agent's channel holds its one
-  run and has no such entry. Its `cause` is `prompt` (a user's prompt, sent directly or started from
-  the queue) or `wake` (the run the conversation starts itself to deliver finished background
-  work); its `messageId` is the user message the run answers, which for a wake is the one it goes
-  on from. A wake with no such message yet (a reopened conversation's first run, before any prompt
-  in this process) writes none. A prompt's entry holds the prompt's `text` as the user wrote it, at
-  most `MAX_QUEUED_LINE_CHARS` and shorter when its JSON would not fit a stored entry (so it can be
-  a shorter prefix than the tree channel's `prompt_started` holds); a wake's has none. The text is
-  the user's and is untrusted like any text a channel carries. The schema allows the entry on any
-  agent's channel, numbered after `opened`: a command's or a service's channel counts bytes, and the
-  conversation's own channels have no such entry.
+  cursor of another channel orders nothing against this one). Its `cause` is `prompt` (a user's
+  prompt, sent directly or started from the queue) or `wake` (the run the conversation starts itself
+  to deliver finished background work); its `messageId` is the user message the run answers, which
+  for a wake is the one it goes on from. A wake with no such message yet (a reopened conversation's
+  first run, before any prompt in this process) writes none. A prompt's entry holds the prompt's
+  `text` as the user wrote it, at most `MAX_QUEUED_LINE_CHARS` and shorter when its JSON would not
+  fit a stored entry (so it can be a shorter prefix than the tree channel's `prompt_started`
+  holds); a wake's has none.
+
+  A sub-agent's channel holds its one run, and it begins with the task it was asked as that run's
+  start: a `prompt` `run_started` after `opened` and before any item or event (an `updated` entry
+  of the node may come between `opened` and it), whose `text` is the task as the agent that started
+  it wrote it (cut as a prompt's is) and whose `messageId` is the history message that holds the
+  task. A client that follows only a sub-agent's channel reads what
+  it was asked and what it did with no other channel. The entry is a record: the model is sent the
+  task through the sub-agent's history, once. A sub-agent that ends at once has its task and its
+  `closed`. A sub-agent's channel stored by an older release has no such entry: it is read as it
+  is, and a client shows that run without its task (it may take the task from the `task` input of
+  the call that started the sub-agent, on the parent's channel).
+
+  The text is untrusted like any text a channel carries: a main agent's is what the user typed, and
+  a sub-agent's is what a model, or an extension that started it, wrote. The schema allows the entry
+  on any agent's channel, numbered after `opened`: a command's or a service's channel counts bytes,
+  and the conversation's own channels have no such entry.
+
 - **An event too large to store** (a store keeps an entry of `MAX_CHANNEL_ENTRY_CHARS`, 64 KiB of
   JSON, and refuses a longer one) is stored as `event_omitted`: the event's `eventType`, its `seq`
   and its `size` in characters, never its content. An event of one tool call (`tool_call_started`,

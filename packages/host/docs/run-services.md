@@ -90,7 +90,9 @@ sub-agent) sees them.
   registry's state, so changing one changes nothing in the run; they are not frozen.
 - **`runChild`.** It owns the call into the loop. `runServices` is given the loop's `runSession`
   and the scope builds `{ registry, ref: child }`, passes the run's full session and task
-  registries to it, keeps the history as `keepHistory` is told, and cancels the child's own tasks
+  registries to it, keeps the history as `keepHistory` is told, says on the child's node channel
+  what it was asked before the loop runs (a `run_started` for the seed's last message, when it is
+  a user message with an id; a record only, the model is sent the history), and cancels the child's own tasks
   (`cancelSession`) when the run ends, however it ends. The extension never holds a registry, the
   loop or a `RunSession`. It refuses a child that is not owned, that has ended, or whose run has
   not returned yet (`ChildRunningError`; the flag clears however the run ends). `onRunEnd` is
