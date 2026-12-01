@@ -2,13 +2,23 @@ import type { RunningTool } from '../render/render.types.js';
 import { oneLine } from '../render/render.utils.js';
 import { bold } from '../render/style.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
-import type { Palette } from '../theme/theme.types.js';
+import type { Palette, Theme } from '../theme/theme.types.js';
 import type { ApprovalPrompt } from './approval-prompt.service.js';
 import type { StatusInfo } from './tui.types.js';
 import { usageText } from '../usage/usage.utils.js';
 import { approvalLiteral } from './approval-literal.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 import { ECHO_MAX_LINES, RUNNING_TOOL_MAX } from './tui.constants.js';
+
+/** The colour of the state's word and icon: ready is calm, an ended agent quiet, the rest warns. */
+export function stateColor(params: { state: StatusInfo['state']; colors: Theme }): string {
+  const { state, colors } = params;
+
+  if (state === 'ready') return colors.status.success;
+  if (state === 'ended') return colors.text.secondary;
+
+  return colors.status.warning;
+}
 
 /**
  * A message the user sent, as the conversation shows it: a blank line, the text after a `›`, and
@@ -172,6 +182,7 @@ export function statusText(params: { info: StatusInfo; palette?: Palette }): str
     awaiting_tasks: status.warning(
       `● ${statusLabel({ state: 'awaiting_tasks', thinking: undefined, awaitedTasks: info.awaitedTasks, queued: info.queued })}`,
     ),
+    ended: text.secondary('● ended'),
   }[info.state];
   const tasks = backgroundText({
     tasks: info.tasks,

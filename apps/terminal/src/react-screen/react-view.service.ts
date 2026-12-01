@@ -1,8 +1,9 @@
 import { createElement } from 'react';
 import { render, type Instance } from 'ink';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
-import type { Terminal, TuiInputListener } from '@earendil-works/pi-tui';
-import type { ChatView, EditorOptions } from '../tui/chat-view.types.js';
+import type { Editor, TuiInputListener } from '@earendil-works/pi-tui';
+import { ReadOnlyViewError } from '../errors/view.errors.js';
+import type { ChatView } from '../tui/chat-view.types.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
 import type { StatusInfo } from '../tui/tui.types.js';
@@ -13,12 +14,12 @@ import { carryMark } from '../marks/marks.utils.js';
 import { EditorHost } from './editor-host.service.js';
 import { editorFrame, liveLayout, transcriptRows } from './layout.utils.js';
 import { ReactScreen } from './react-screen.component.js';
-import type { ReactScreenProps, TranscriptLine } from './react-screen.types.js';
+import type { ReactScreenProps, ReactViewParams, TranscriptLine } from './react-screen.types.js';
 
 /** React/Ink owns output; pi supplies only the established editor and keyboard protocol. */
 export class ReactView implements ChatView {
-  readonly editor;
   readonly palette: Palette;
+  readonly #editor: Editor | undefined;
   readonly #host: EditorHost;
   readonly #history: TranscriptLine[] = [];
   readonly #stdout: NodeJS.WritableStream;
@@ -29,21 +30,25 @@ export class ReactView implements ChatView {
   #queue = '';
   #status: StatusInfo;
 
-  constructor(
-    params: EditorOptions & {
-      terminal: Terminal;
-      status: StatusInfo;
-      stdout?: NodeJS.WritableStream;
-      reducedMotion?: boolean;
-    },
-  ) {
+  /** A `readOnly` view builds no editor, so it has nothing to type in and no editor input. */
+  constructor(params: ReactViewParams) {
     this.#stdout = restoringMarks(params.stdout ?? process.stdout);
     this.#status = params.status;
     this.#reducedMotion = params.reducedMotion ?? false;
     this.palette = params.palette ?? defaultPalette;
     this.#host = new EditorHost({ terminal: params.terminal, draw: () => this.#draw() });
-    this.editor = createChatEditor({ ...params, tui: this.#host });
-    this.#host.addChild(this.editor);
+
+    if (params.readOnly) return;
+
+    this.#editor = createChatEditor({ ...params, tui: this.#host });
+    this.#host.addChild(this.#editor);
+  }
+
+  /** The editor the user types in; a read-only view has none and throws `ReadOnlyViewError`. */
+  get editor(): Editor {
+    if (!this.#editor) throw new ReadOnlyViewError();
+
+    return this.#editor;
   }
 
   /** Starts drawing; a second call while running does nothing, so no Ink instance is leaked. */
@@ -144,7 +149,7 @@ export class ReactView implements ChatView {
   /** The source frame, before Ink commits history or positions the live region. */
   get snapshot(): ReactScreenProps {
     const { columns, rows } = this.#host.terminal;
-    const editor = editorFrame(this.editor.render(Math.max(1, columns)));
+    const editor = editorFrame(this.#editor?.render(Math.max(1, columns)) ?? []);
 
     return {
       // Static memoizes by array identity, so an appended frame needs a fresh array.

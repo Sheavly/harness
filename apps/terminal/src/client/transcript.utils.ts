@@ -2,7 +2,7 @@ import type { NodeChannelEntry } from '@sheavly/client/nodes/nodes.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { LiveFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { TreeChannelEntry, TreeView } from '@sheavly/protocol/tree/tree.types';
-import type { ChatItem, SubAgentCard } from './transcript.types.js';
+import type { ChatItem, ParentIndex, SubAgentCard } from './transcript.types.js';
 
 type TreeNode = TreeView['nodes'][number];
 
@@ -13,7 +13,7 @@ type AgentNode = Extract<TreeNode, { kind: 'agent' }>;
  * Whether `node` is an agent. An extension's kind is `<extension>.<name>`, never a built-in name,
  * so the kind alone says it, though the type of the extension's node does not rule `agent` out.
  */
-const isAgent = (node: TreeNode): node is AgentNode => node.kind === 'agent';
+export const isAgent = (node: TreeNode): node is AgentNode => node.kind === 'agent';
 
 /** A node of a kind an extension adds: the one kind that carries `text`. */
 type ExtensionNode = Extract<TreeNode, { text: string }>;
@@ -94,12 +94,25 @@ export function itemOfLiveFrame(frame: LiveFrame): ChatItem {
 }
 
 /**
- * The ids from `parent` up to the top of its parent chain, `parent` first. The walk stops after as
- * many nodes as the tree holds, so a chain in a circle (a hostile server's) ends.
+ * The parent of every node of `tree`. Build it once for a tree state and pass it to every
+ * `chainFrom` over that state, so a walk costs its depth and not the size of the tree.
  */
-function chainFrom(params: { parent: NodeId; tree: TreeView }): NodeId[] {
-  const { parent, tree } = params;
-  const parentOf = new Map(tree.nodes.map((node) => [node.id, node.parent]));
+export function parentIndexOf(tree: TreeView): ParentIndex {
+  return new Map(tree.nodes.map((node) => [node.id, node.parent]));
+}
+
+/**
+ * The ids from `parent` up to the top of its parent chain, `parent` first. The walk stops after as
+ * many nodes as the tree holds, so a chain in a circle (a hostile server's) ends. `parents` is the
+ * tree's index when the caller has one for this state; without it one is built for this call.
+ */
+export function chainFrom(params: {
+  parent: NodeId;
+  tree: TreeView;
+  parents?: ParentIndex;
+}): NodeId[] {
+  const { parent, tree, parents = parentIndexOf(tree) } = params;
+  const parentOf = parents;
   const chain: NodeId[] = [];
 
   for (
@@ -114,9 +127,14 @@ function chainFrom(params: { parent: NodeId; tree: TreeView }): NodeId[] {
 }
 
 /** The card of a sub-agent `node` (it has `parent`), placed by the parents in `tree`. */
-function cardOf(params: { node: AgentNode; parent: NodeId; tree: TreeView }): SubAgentCard {
-  const { node, parent, tree } = params;
-  const chain = chainFrom({ parent, tree });
+function cardOf(params: {
+  node: AgentNode;
+  parent: NodeId;
+  tree: TreeView;
+  parents?: ParentIndex;
+}): SubAgentCard {
+  const { node, parent, tree, parents } = params;
+  const chain = chainFrom({ parent, tree, ...(parents && { parents }) });
 
   return {
     id: node.id,
@@ -130,6 +148,27 @@ function cardOf(params: { node: AgentNode; parent: NodeId; tree: TreeView }): Su
     ...(node.lastOutcome !== undefined && { outcome: node.lastOutcome }),
     ...(node.spawnedBy !== undefined && { spawnedBy: node.spawnedBy }),
   };
+}
+
+/**
+ * The cards of the sub-agents `parent` has in `tree` as it stands: the start of each, and its end
+ * when it has ended. The tree tells of a sub-agent only as it changes, so a reader that comes
+ * later gets the ones that already exist here.
+ */
+export function agentCardsOf(params: { tree: TreeView; parent: NodeId }): ChatItem[] {
+  const { tree, parent } = params;
+  const parents = parentIndexOf(tree);
+
+  return tree.nodes.flatMap((node): ChatItem[] => {
+    if (!isAgent(node) || node.parent !== parent) return [];
+
+    const agent = cardOf({ node, parent, tree, parents });
+    const started: ChatItem = { type: 'agent', change: 'started', agent };
+
+    if (node.state === 'running' || node.state === 'idle') return [started];
+
+    return [started, { type: 'agent', change: 'ended', agent }];
+  });
 }
 
 /** How a node entry changes the sub-agent, or none: an update that says nothing new is no change. */

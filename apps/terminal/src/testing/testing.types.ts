@@ -8,4 +8,6 @@ export type FakeTerminal = Terminal & {
   readonly statuses: ProgramStatus[];
   /** Whether the program left it stopped. */
   readonly stopped: boolean;
+  /** How many times the program stopped it. */
+  readonly stops: number;
 };

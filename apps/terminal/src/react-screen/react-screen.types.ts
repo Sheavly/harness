@@ -1,7 +1,21 @@
-import type { Theme } from '../theme/theme.types.js';
+import type { Terminal } from '@earendil-works/pi-tui';
+import type { Palette, Theme } from '../theme/theme.types.js';
+import type { EditorOptions } from '../tui/chat-view.types.js';
 import type { StatusInfo } from '../tui/tui.types.js';
 
 export type TranscriptLine = { id: number; text: string };
+
+/**
+ * What a `ReactView` is made of: the terminal, the first status and how it draws, and either an
+ * editor's options or `readOnly`, a view with no editor, no prompt for the user and no input of its
+ * own: a screen that shows a conversation and takes no line.
+ */
+export type ReactViewParams = {
+  terminal: Terminal;
+  status: StatusInfo;
+  stdout?: NodeJS.WritableStream;
+  reducedMotion?: boolean;
+} & ((EditorOptions & { readOnly?: false }) | { readOnly: true; palette?: Palette });
 
 /** What the working indicator draws: the status, in the theme's colours. */
 export type ActivityProps = StatusInfo & { colors: Theme; reducedMotion?: boolean };

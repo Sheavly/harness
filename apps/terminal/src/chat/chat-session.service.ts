@@ -5,11 +5,18 @@ import type { Palette } from '../theme/theme.types.js';
 import { unknownPromptCommand } from './chat-prompt.helper.js';
 import type { LinkFile } from '../changes/changes.types.js';
 import type { ChatItem } from '../client/transcript.types.js';
-import { CardPlacer } from './card-placer.service.js';
 import { describeChanges, describeFailures, describeLatest } from './chat-describe.helper.js';
 import { CHAT_HELP, LINE_COLUMNS } from './chat.constants.js';
-import type { ChatConversation, ChatRun, Describer, RunState, TurnOutcome } from './chat.types.js';
-import { failedRunMessage, parseChatInput, runStateOf } from './chat.utils.js';
+import type {
+  ChatConversation,
+  ChatRun,
+  Describer,
+  HearingHooks,
+  RunState,
+  TurnOutcome,
+} from './chat.types.js';
+import { parseChatInput } from './chat.utils.js';
+import { ItemHearing } from './item-hearing.service.js';
 import type { StopResult } from '../interrupt/interrupt.types.js';
 import { describeFailure, plainTerminalText } from '../render/terminal-text.utils.js';
 import { runEffortCommand, runModelCommand } from './chat-model.helper.js';
@@ -28,23 +35,18 @@ import { OwedMessages } from './owed-messages.service.js';
  */
 export class ChatSession {
   readonly #conversation: ChatConversation;
-  readonly #renderer: Renderer;
   readonly #write: Write;
   readonly #onQueue: (queue: readonly string[]) => void;
   readonly #onBusy: (busy: boolean) => void;
   readonly #onSend: (text: string) => void;
   readonly #onTurnEnd: (outcome: TurnOutcome) => void;
   readonly #onReplyComplete: () => void;
-  readonly #onTools: (tools: readonly RunningTool[]) => void;
   readonly #onExit: () => void;
   readonly #describer: Describer;
-  readonly #onThinking: (thinking: boolean) => void;
-  readonly #onRunState: (state: RunState) => void;
-  readonly #placer = new CardPlacer();
+  /** Draws the feed's items, as every view of a transcript does. */
+  readonly #hearing: ItemHearing;
   /** The lines the backend accepted from this chat and has not finished with. */
   readonly #owed = new OwedMessages();
-  #reportedTools: readonly RunningTool[];
-  #reportedThinking = false;
   /** What the UI was last told, so `onBusy` fires on a change only. */
   #reportedBusy = false;
   /** From the main run's start on the feed to its `done`. */
@@ -91,17 +93,24 @@ export class ChatSession {
     palette?: Palette;
   }) {
     this.#conversation = params.conversation;
-    this.#renderer = params.renderer;
-    this.#reportedTools = params.renderer.running;
     this.#write = params.write;
     this.#onQueue = params.onQueue ?? (() => undefined);
     this.#onBusy = params.onBusy ?? (() => undefined);
     this.#onSend = params.onSend ?? (() => undefined);
     this.#onTurnEnd = params.onTurnEnd ?? (() => undefined);
     this.#onReplyComplete = params.onReplyComplete ?? (() => undefined);
-    this.#onTools = params.onTools ?? (() => undefined);
-    this.#onThinking = params.onThinking ?? (() => undefined);
-    this.#onRunState = params.onRunState ?? (() => undefined);
+    this.#hearing = new ItemHearing({
+      renderer: params.renderer,
+      write: params.write,
+      hooks: {
+        onRunStart: (start) => this.#startRun(start),
+        onRunEnd: (outcome) => this.#endRun(outcome),
+        onNotice: (notice) => this.#hearNotice(notice),
+        onRunState: params.onRunState ?? (() => undefined),
+        onThinking: params.onThinking ?? (() => undefined),
+        onTools: params.onTools ?? (() => undefined),
+      },
+    });
     this.#onExit = params.onExit;
     this.#describer = {
       renderer: params.renderer,
@@ -204,14 +213,14 @@ export class ChatSession {
    * it, which can be a later item.
    */
   hear(item: ChatItem): void {
-    for (const placed of this.#placer.place(item)) this.#hearPlaced(placed);
+    this.#hearing.hear(item);
     this.#settle();
   }
 
   /** The feed is lost for good: a run still going ended without its `done`, so it failed. */
   lostFeed(caughtError: unknown): void {
     this.#print(`✗ lost the live feed: ${describeFailure(caughtError)}`);
-    this.#drawHeldCards();
+    this.#hearing.drawHeldCards();
     if (this.#run) this.#endRun('failed');
     // Nothing more will be heard, so nothing the backend owes can arrive.
     this.#owed.clear();
@@ -291,12 +300,9 @@ export class ChatSession {
     return undefined;
   }
 
-  /** Shows one item the placer let through, in the order it gave them. */
-  #hearPlaced(item: ChatItem): void {
+  /** The tree's notices of the backend's queue: what waits, and what was refused. */
+  #hearNotice(item: Parameters<HearingHooks['onNotice']>[0]): void {
     switch (item.type) {
-      case 'run_started':
-        this.#startRun(item);
-        break;
       case 'queue_changed':
         this.#showQueue(item.queued);
         // Lines a client's edit took out of the queue neither start nor are refused.
@@ -310,34 +316,7 @@ export class ChatSession {
         this.#print(`✗ ${plainTerminalText(item.text)}: ${plainTerminalText(item.error)}`);
         this.#owed.settle(item.messageId);
         break;
-      case 'event':
-        this.#hearEvent(item);
-        break;
-      // An item draws like an event and never starts or ends a run: `run_started` and `done` do.
-      case 'item_event':
-      case 'event_omitted':
-      case 'agent':
-      case 'extension_node':
-      case 'storage_failed':
-      case 'extension_event':
-        this.#renderer.item(item);
-        this.#reportLiveState();
-        break;
     }
-  }
-
-  /** One loop event of the main agent: its state, its drawing, and the run's end at `done`. */
-  #hearEvent(item: Extract<ChatItem, { type: 'event' }>): void {
-    const runState = runStateOf(item.event);
-
-    if (runState) this.#onRunState(runState);
-    this.#renderer.item(item);
-
-    const message = failedRunMessage(item);
-
-    if (message) this.#print(`  message ${message}`);
-    this.#reportLiveState();
-    if (item.event.type === 'done') this.#endRun(item.event.reason);
   }
 
   #showQueue(queued: readonly string[]): void {
@@ -364,10 +343,7 @@ export class ChatSession {
     const run = this.#run;
 
     this.#run = undefined;
-    this.#drawHeldCards();
-    // A stopped or failed run can end without the result of a call that was running.
-    this.#renderer.clearRunning();
-    this.#reportLiveState();
+    this.#hearing.finishRun();
 
     if (run?.cause === 'prompt') {
       this.#owed.settle(run.messageId);
@@ -377,11 +353,6 @@ export class ChatSession {
     }
 
     this.#reportBusy();
-  }
-
-  /** Draws the cards still held for a call, which a run's end shows no more is coming. */
-  #drawHeldCards(): void {
-    for (const card of this.#placer.drain()) this.#renderer.item(card);
   }
 
   /** Resolves the `idle` waiters once nothing is handled, runs, or is owed by the backend. */
@@ -398,25 +369,5 @@ export class ChatSession {
     if (busy === this.#reportedBusy) return;
     this.#reportedBusy = busy;
     this.#onBusy(busy);
-  }
-
-  /** Tells the UI the running tools and whether the model thinks, for what changed since. */
-  #reportLiveState(): void {
-    this.#reportThinking();
-    this.#reportTools();
-  }
-
-  /** Tells the UI whether the model thinks, when that is not what it was last told. */
-  #reportThinking(): void {
-    if (this.#renderer.thinking === this.#reportedThinking) return;
-    this.#reportedThinking = this.#renderer.thinking;
-    this.#onThinking(this.#reportedThinking);
-  }
-
-  /** Tells the UI the running tools, when they are not the ones it was last told. */
-  #reportTools(): void {
-    if (this.#renderer.running === this.#reportedTools) return;
-    this.#reportedTools = this.#renderer.running;
-    this.#onTools(this.#reportedTools);
   }
 }

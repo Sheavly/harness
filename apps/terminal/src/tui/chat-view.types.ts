@@ -25,6 +25,12 @@ export type ChatView = {
   readonly canConfirm?: boolean;
 };
 
+/** What the transcript's text lands on: the rows of a view, without its editor or its keys. */
+export type SinkView = Pick<
+  ChatView,
+  'columns' | 'plain' | 'palette' | 'print' | 'setLive' | 'requestRender'
+>;
+
 export type EditorOptions = {
   commands: { name: string; description?: string }[];
   cwd: string;
