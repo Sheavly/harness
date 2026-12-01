@@ -4,6 +4,7 @@ import { watchTreeApprovals } from '@sheavly/client/approvals/watch-tree-approva
 import type { TreeApproval } from '@sheavly/client/approvals/approvals.types';
 import { createClient } from '@sheavly/client/client/client.helper';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
+import { subscribeChannels } from '@sheavly/client/client/subscribe.helper';
 import { followNode } from '@sheavly/client/nodes/follow-node.helper';
 import type { NodeChannelEntry } from '@sheavly/client/nodes/nodes.types';
 import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
@@ -171,6 +172,37 @@ describe('a node, followed through the client', () => {
 
     expect(textOf(seen)).toBe('one two three');
     expect(seen.at(-1)).toMatchObject({ type: 'closed', output: { status: 'complete' } });
+    expect(network.opened()).toBe(2);
+  });
+});
+
+describe('the end of a replay, read through the client', () => {
+  it('is told once, after the history, and a cut after it resumes with no gap and no repeat', async () => {
+    const world = await servedConversation({ servers });
+    const { client, network } = cuttableClient(world);
+    const command = await servedCommand(world);
+
+    command.print('one ');
+
+    const frames = await subscribeChannels({
+      client,
+      id: world.conversation,
+      subscriptions: [{ channel: nodeIdSchema.parse(command.node), from: 'start' }],
+      signal: new AbortController().signal,
+    });
+    const types: string[] = [];
+    const reading = (async () => {
+      for await (const frame of frames) types.push(frame.type);
+    })();
+
+    await until(() => types.includes('replayed'));
+    network.cut();
+    command.print('two ');
+    await command.finish();
+    await reading;
+
+    // The resumed connection replays what followed `output`, and its marker is not told again.
+    expect(types).toEqual(['opened', 'output', 'replayed', 'output', 'closed', 'end']);
     expect(network.opened()).toBe(2);
   });
 });
