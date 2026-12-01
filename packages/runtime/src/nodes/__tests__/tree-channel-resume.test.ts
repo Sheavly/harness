@@ -75,15 +75,22 @@ describe('the tree channel of a reopened conversation', () => {
       'approval_requested s4',
     ]);
     // What was stored stays, numbered on: the three nodes still open are lost, the approval that
-    // nobody can answer is given up, and this process's own main agent opens.
+    // nobody can answer is given up, the restart is told once, and this process's own main agent
+    // opens.
     expect(shapeOf(entries)).toEqual([
       ...stored,
       'node_closed s5',
       'node_closed s6',
       'node_closed s7',
       'approval_cancelled s8',
-      'node_opened s9',
+      'server_restarted s9',
+      'node_opened s10',
     ]);
+    expect(entries[9]).toMatchObject({
+      lostNodes: [{ kind: 'agent' }, { kind: 'agent' }, { kind: 'service' }],
+      lostNodeCount: 3,
+      approvalsGivenUp: 1,
+    });
     expect(entries.slice(5, 8).map((each) => (each.node as { state: string }).state)).toEqual([
       'lost',
       'lost',
@@ -91,7 +98,7 @@ describe('the tree channel of a reopened conversation', () => {
     ]);
     // The approval was the sub-agent's, which is the second node the stopped process opened.
     expect(entries[8]).toMatchObject({ node: (entries[2]?.node as { id: string }).id });
-    expect(entries[9]).toMatchObject({
+    expect(entries[10]).toMatchObject({
       node: { id: after.nodeOf(after.main.id), state: 'running' },
     });
     expect(entries.every((each) => treeChannelEntrySchema.safeParse(each).success)).toBe(true);
@@ -103,7 +110,7 @@ describe('the tree channel of a reopened conversation', () => {
     const snapshot = await after.tree.snapshot();
     const tree = await replayed(after);
 
-    expect(snapshot.cursor).toBe('s9');
+    expect(snapshot.cursor).toBe('s10');
     expect({ nodes: snapshot.nodes, approvals: snapshot.approvals }).toEqual(tree);
     expect(snapshot.approvals).toEqual([]);
     expect(snapshot.nodes.map(({ state }) => state)).toEqual(['lost', 'lost', 'lost', 'running']);
@@ -168,7 +175,7 @@ describe('the tree channel of a reopened conversation', () => {
     expect(after.treeFailures).toEqual([]);
     expect(after.tree.writing()).toBe(true);
     // The new process's own main agent is on the tree after them.
-    expect(shapeOf(entries).at(-1)).toBe('node_opened s5');
+    expect(shapeOf(entries).slice(-2)).toEqual(['server_restarted s5', 'node_opened s6']);
   });
 
   it('opens the channel for a conversation that has none stored yet', async () => {

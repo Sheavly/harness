@@ -13,12 +13,13 @@ import {
 import { isInNamespace } from '../extension/extension.utils.js';
 import {
   MAX_NODE_ERROR_CHARS,
+  MAX_RESTART_LOST_NODES,
   MAX_TREE_NODES,
   RESERVED_EXTENSION_NAMES,
   TREE_CHANNEL_NAME,
 } from '../node/node.constants.js';
 import { isReservedExtensionName } from '../node/node.utils.js';
-import { nodeIdSchema, nodeInfoSchema } from '../node/node.validator.js';
+import { nodeIdSchema, nodeInfoSchema, nodeKindSchema } from '../node/node.validator.js';
 import { MAX_QUEUED_LINE_CHARS } from '../server/server.constants.js';
 import {
   promptRefusedSchema,
@@ -114,6 +115,26 @@ const storageFailedEntrySchema = treeEntrySchema.extend({
 });
 
 /**
+ * The server restarted and a reopen found work it left unfinished. It names the nodes closed as
+ * `lost` by id and kind (the nodes are on the tree, so no title or text is repeated), at most
+ * `MAX_RESTART_LOST_NODES` of them with `lostNodeCount` the true total, and how many waiting
+ * approvals were given up. An event of the log, not tree state: a snapshot does not hold it.
+ */
+const serverRestartedEntrySchema = treeEntrySchema
+  .extend({
+    type: z.literal('server_restarted'),
+    lostNodes: z
+      .array(z.object({ id: nodeIdSchema, kind: nodeKindSchema }))
+      .max(MAX_RESTART_LOST_NODES),
+    lostNodeCount: z.int().min(0),
+    approvalsGivenUp: z.int().min(0),
+  })
+  .refine(({ lostNodes, lostNodeCount }) => lostNodeCount >= lostNodes.length, {
+    error: 'lostNodeCount is at least the nodes listed',
+    path: ['lostNodeCount'],
+  });
+
+/**
  * An extension's own event, outside any node: an open envelope, so a reader that does not know the
  * kind shows its `text`. The one an extension's node kind sends on that node's channel is its own.
  */
@@ -151,6 +172,7 @@ export const treeChannelEntrySchema = z.discriminatedUnion('type', [
   promptStartedEntrySchema,
   promptRefusedEntrySchema,
   storageFailedEntrySchema,
+  serverRestartedEntrySchema,
   extensionEventEntrySchema,
 ]);
 

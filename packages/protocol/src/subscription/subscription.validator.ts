@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { channelEntrySchema, channelNameSchema } from '../channel/channel.validator.js';
 import { cursorSchema } from '../channel/cursor.validator.js';
 import { cursorKind, isConversationChannel } from '../channel/channel.utils.js';
+import { extensionQualifiedNameSchema } from '../extension/extension.validator.js';
 import { itemDeltaEventSchema, itemStartedEventSchema } from '../item/item.validator.js';
 import { TREE_CHANNEL_NAME } from '../node/node.constants.js';
 import { treeChannelEntrySchema, treeSnapshotSchema } from '../tree/tree.validator.js';
@@ -15,7 +16,7 @@ import {
   MAX_TAIL_BYTES,
   TAIL_PATTERN,
 } from './subscription.constants.js';
-import { tailCount, tailLimit } from './subscription.utils.js';
+import { literalTypesOf, tailCount, tailLimit } from './subscription.utils.js';
 
 /**
  * Where in a channel to start. `start`: the first entry. `now`: nothing that is already there,
@@ -158,3 +159,25 @@ export const subscribeFrameSchema = z.union([
   treeSnapshotSchema,
   usageSnapshotSchema,
 ]);
+
+/** Every frame and entry type `subscribeFrameSchema` names as a literal, derived from it. */
+export const KNOWN_FRAME_TYPES: ReadonlySet<string> = new Set(literalTypesOf(subscribeFrameSchema));
+
+/**
+ * Whether `json` is a frame of a type this release does not know: a JSON object whose `type` is a
+ * string that is neither in `KNOWN_FRAME_TYPES` nor an extension's own entry type (`<extension>.<name>`,
+ * which no built-in type has, and which `subscribeFrameSchema` still checks). A reader skips such a
+ * frame so that a type added later does not stop it; a frame of a known type is parsed, and one that
+ * does not parse is malformed, not unknown.
+ */
+export function isUnknownFrameType(json: unknown): boolean {
+  if (typeof json !== 'object' || json === null || !('type' in json)) return false;
+
+  const { type } = json;
+
+  return (
+    typeof type === 'string' &&
+    !KNOWN_FRAME_TYPES.has(type) &&
+    !extensionQualifiedNameSchema.safeParse(type).success
+  );
+}

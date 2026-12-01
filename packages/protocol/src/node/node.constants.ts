@@ -92,6 +92,13 @@ export const MAX_NODE_ERROR_CHARS = 2_000;
 export const MAX_TREE_NODES = 1_000;
 
 /**
+ * The most nodes a restart notice lists by id and kind; the rest are only counted. Each listed node
+ * is at most about 420 characters of JSON (an id and an extension's qualified kind at their
+ * longest), so a full list stays near half of what an entry of the tree channel may hold.
+ */
+export const MAX_RESTART_LOST_NODES = 20;
+
+/**
  * The most entries an extension may write on one node's channel, `opened` and `closed` (the host's)
  * not counted. The host refuses one past it, so a node cannot grow the conversation's log without
  * bound.

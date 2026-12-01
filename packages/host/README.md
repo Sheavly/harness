@@ -209,7 +209,12 @@ and on the tree. `await conversations.tree(id)` is the tree as it stands (`TreeS
 cursor to follow from, for a client that connects late; it is the same tree a replay of the whole
 channel gives. Closing the conversation stops the writer and does not close the channel, which a
 reopen goes on from: the nodes the stopped process left open are closed as `lost` and its waiting
-approvals given up. A stored tree channel the reopen cannot go on from is not written and is told
+approvals given up, and one `server_restarted` entry says so (the lost nodes by id and kind, bounded,
+and the number of approvals given up) before the new main agent opens; a reopen that finds nothing
+unfinished writes none. A client built before the entry cannot read a tree replay that holds it,
+and a release without the entry cannot go on from a stored tree that holds one (it tells
+`storage_failed` once and does not extend the tree); a client skips an entry type it does not know.
+A stored tree channel the reopen cannot go on from is not written and is told
 once as `storage_failed`; `tree` then answers `storage_failed`. A write failure of a node channel or
 a channel of the conversation itself is announced once per conversation, since they share a disk.
 

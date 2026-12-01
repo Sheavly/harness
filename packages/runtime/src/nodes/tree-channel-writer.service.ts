@@ -35,6 +35,7 @@ import {
   promptRefusedEntry,
   promptStartedEntry,
   queueChangedEntry,
+  serverRestartedEntry,
   storageFailedEntry,
   treeOpenedEntry,
   workNodeEntry,
@@ -182,18 +183,26 @@ export class TreeChannelWriter
   /**
    * A reopened conversation finds, in the tree it goes on from, what the stopped process left: nodes
    * still open, which nobody saw end, are closed as `lost`, and approvals still waiting, which
-   * nobody can answer now, are given up. The channel then goes on with this process's own nodes.
+   * nobody can answer now, are given up. When there was either, one `server_restarted` entry says
+   * so after them. A tree with nothing unfinished writes none, so reopening a conversation that
+   * ended cleanly, again and again, is never told the server restarted. The channel then goes on
+   * with this process's own nodes.
    */
   #closeStale(): void {
     const { nodes, approvals } = this.view;
+    const lost = nodes.filter((node) => isOpenState(node.state));
 
-    for (const node of nodes) {
-      if (isOpenState(node.state)) this.tell((stamp) => lostNodeEntry({ ...stamp, node }));
-    }
+    for (const node of lost) this.tell((stamp) => lostNodeEntry({ ...stamp, node }));
 
     for (const { node, request } of approvals) {
       this.tell((stamp) => approvalCancelledEntry({ ...stamp, node, id: request.id }));
     }
+
+    if (lost.length === 0 && approvals.length === 0) return;
+
+    this.tell((stamp) =>
+      serverRestartedEntry({ ...stamp, lost, approvalsGivenUp: approvals.length }),
+    );
   }
 
   /**

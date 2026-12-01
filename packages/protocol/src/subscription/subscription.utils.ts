@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ConversationChannelName, CursorKind } from '../channel/channel.types.js';
 import { treeChannelEntrySchema } from '../tree/tree.validator.js';
 import { usageChannelEntrySchema } from '../usage/usage-channel.validator.js';
@@ -15,6 +16,22 @@ export function conversationEntrySchema(name: ConversationChannelName) {
     case 'usage':
       return usageChannelEntrySchema;
   }
+}
+
+/**
+ * The `type` literals a schema of frames or entries names, through its unions and objects: a member
+ * whose `type` is not a literal (an extension's own entry type) names none.
+ */
+export function literalTypesOf(schema: z.core.$ZodType): string[] {
+  if (schema instanceof z.ZodUnion) return schema.options.flatMap(literalTypesOf);
+
+  if (schema instanceof z.ZodObject) {
+    const type: unknown = schema.shape.type;
+
+    return type instanceof z.ZodLiteral && typeof type.value === 'string' ? [type.value] : [];
+  }
+
+  return [];
 }
 
 /** The `n` of a `tail:<n>` position, or undefined for a position that is not a tail. */

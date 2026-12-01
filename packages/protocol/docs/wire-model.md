@@ -586,7 +586,8 @@ a replay or an export tool.
 When a conversation is reopened, every node that was not finished when the server stopped is closed
 as `lost`: a `closed` entry is written to its channel, and the tree channel records the state
 change. A channel with no `closed` entry in a conversation that is not live is repaired at that
-point. The restart notice #399 describes stays; `lost` is what a client reads to know it.
+point. The conversation says so once on the tree channel (`server_restarted`, below), and a node
+that is `lost` is what a client reads for each one.
 
 What is built: the host closes every node channel the store holds with no `closed` entry, before
 the reopened conversation has a node of its own, with state `lost`, no outcome and no exit code,
@@ -595,9 +596,29 @@ once: a channel that ends in `closed` is left alone, so reopening again changes 
 the store refuses another entry for, being at a limit, is left as it is, and reads as lost. The
 tree channel is stored too and goes on from where it was: each node the stopped process left open
 is closed on it as `lost` (a `node_closed` entry with the node as the tree last had it), and each
-approval it left waiting is given up (`approval_cancelled`), since nobody can answer it now. This
-process's own main agent opens after them, so a snapshot after a reopen shows no node as running that
-is not. A stored tree channel that cannot be gone on from (an entry no client could read, or one
+approval it left waiting is given up (`approval_cancelled`), since nobody can answer it now. When
+the reopen closed at least one node as `lost` or gave up at least one approval, one
+`server_restarted` entry follows those entries, before the reopened conversation's own main agent
+opens. It holds `lostNodes`, the nodes closed as lost by `id` and `kind` (at most
+`MAX_RESTART_LOST_NODES`, 20, in the order they were closed; a client has each node, title
+included, from the tree), `lostNodeCount`, how many were closed as lost in all (at least the
+nodes listed, more when the list was cut), and `approvalsGivenUp`, how many waiting approvals were
+given up. It holds no title and no text, and stays far under what an entry of the tree channel
+may hold. It is written only when the reopen found nodes still open or approvals still waiting: a
+conversation whose nodes all ended, closed by a person and reopened any number of times, gets
+none, and a conversation that is already live is not touched. It is an event of the log and not
+tree state, so a snapshot does not hold it: a client that wants it reads the tree from `start`,
+where it comes in order between the entries that closed the nodes and the new main agent's
+opening. A client reading the subscribe stream skips an entry of a type it does not know and goes
+on, so an entry type added to the tree channel does not stop it; a frame of a known type that does
+not parse still ends the stream. A client built before that rule cannot read a tree replay that
+holds `server_restarted`: its subscribe stream fails at the entry. A client that attaches with a
+snapshot taken after the entry was written is not affected (a snapshot does not hold it), and a
+client already connected live is not either. The 0.1.0 line is not frozen and nothing outside this
+repository ships a client, so the entry is not a version bump. The limit goes the other way for a
+release without the entry: it cannot go on from a stored tree that holds one, tells
+`storage_failed` once and does not extend the tree. This process's own main agent opens after them, so a snapshot after a reopen shows no node
+as running that is not. A stored tree channel that cannot be gone on from (an entry no client could read, or one
 that ends in `closed`) is not written: the conversation still reopens, and the failure is told once
 as `storage_failed`. The usage channel goes on from where it was the same way, with each node it
 recorded kept under its id, so the total still covers the earlier nodes; it fails as the tree does.
