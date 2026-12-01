@@ -227,6 +227,16 @@ export class ChatSession {
     this.#settle();
   }
 
+  /**
+   * A replayed run whose channel closed with no `done` was cut off (the server died): it ended
+   * failed, as a run does that did not finish. No notice, the connection is fine; none when no
+   * run goes.
+   */
+  endLostRun(): void {
+    if (this.#run) this.#endRun('failed');
+    this.#settle();
+  }
+
   async #handle(line: string): Promise<void> {
     // A line typed after `/exit` is dropped with what waited.
     if (this.#ended) return;

@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
 import { ChatSession } from './chat-session.service.js';
 import { completeChatLine } from './chat.utils.js';
+import { followAttached } from './follow-attached.helper.js';
 import { followTranscript } from './follow-transcript.helper.js';
 import type { RemoteConversation } from '../client/conversation.service.js';
 import { interruptOnCtrlC } from '../interrupt/interrupt.helper.js';
@@ -23,12 +24,14 @@ export async function runLineChat(params: {
   renderer: Renderer;
   write: (text: string) => void;
   firstPrompt: string | undefined;
+  /** The conversation was resumed: what it holds is written first. */
+  resumed?: boolean;
   /** Ends the conversation and its backend when a second, deliberate Ctrl+C asks to leave. */
   forceQuit: () => Promise<void>;
   /** Exits the process after `forceQuit`; the process's own unless a test stands in. */
   exit?: (code: number) => void;
 }): Promise<void> {
-  const { conversation, details, renderer, write, firstPrompt, forceQuit, exit } = params;
+  const { conversation, details, renderer, write, firstPrompt, resumed, forceQuit, exit } = params;
 
   if (details.models.length > 0) {
     write(
@@ -85,7 +88,16 @@ export async function runLineChat(params: {
 
   try {
     // Every run's output comes through the feed, so losing it ends what was running.
-    await followTranscript({ conversation, session, signal: following.signal });
+    if (resumed) {
+      await followAttached({
+        conversation,
+        session,
+        notice: (text) => write(`${text}\n`),
+        signal: following.signal,
+      });
+    } else {
+      await followTranscript({ conversation, session, signal: following.signal });
+    }
 
     if (firstPrompt) session.submit(firstPrompt);
 

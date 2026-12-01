@@ -33,6 +33,8 @@ const WRITES = Object.entries(API_ROUTES)
 
 /** A backend that knows `WORK` (ready) and `HOME` (not ready), and one stored conversation on `HOME`. */
 function session(overrides: FakeHandlers = {}) {
+  // The stored conversation is not live until it is reopened: only a live one answers a get.
+  let storedLive = false;
   const server = fakeServer({
     getProfile: ({ params }) => {
       const id = profileIdSchema.parse(params.profile);
@@ -43,8 +45,18 @@ function session(overrides: FakeHandlers = {}) {
       return { id, name: found.name, ready: found.ready, models: [] };
     },
     startConversation: () => ({ id: FAKE_CONVERSATION }),
-    reopenConversation: () => ({ id: STORED }),
-    getConversation: () => ({ ...fakeConversationDetails('/work'), profile: WORK }),
+    reopenConversation: () => {
+      storedLive = true;
+
+      return { id: STORED };
+    },
+    getConversation: ({ params }) => {
+      if (params.id === STORED && !storedLive) {
+        return { refuse: { status: 404, code: 'not_found', message: 'No conversation' } };
+      }
+
+      return { ...fakeConversationDetails('/work'), profile: WORK };
+    },
     queryStoredConversations: () => ({
       conversations: [
         {

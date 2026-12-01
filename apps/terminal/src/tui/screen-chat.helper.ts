@@ -3,9 +3,11 @@ import { answerWhileWaiting } from '@sheavly/client/approvals/approvals.helper';
 import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
 import { ChatSession } from '../chat/chat-session.service.js';
+import { followAttached } from '../chat/follow-attached.helper.js';
 import { followTranscript } from '../chat/follow-transcript.helper.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
 import { TerminalBell } from '../bell/bell.service.js';
+import { ReplayQuiet } from './replay-quiet.service.js';
 import { ScrollbackTerminal } from './scrollback-terminal.service.js';
 import type { AskedApproval } from '../client/client.types.js';
 import type { RemoteConversation } from '../client/conversation.service.js';
@@ -33,6 +35,8 @@ export async function startScreenChat(params: {
   details: ConversationDetails;
   skills: { name: string; description?: string }[];
   firstPrompt: string | undefined;
+  /** The conversation was resumed: what it holds is drawn first, with no bell and no refresh. */
+  resumed?: boolean;
   reducedMotion?: boolean;
   bell?: boolean;
 }): Promise<ScreenChat> {
@@ -87,6 +91,8 @@ export async function startScreenChat(params: {
   const renderer = new Renderer(screen.write, createChatLook(palette), screen.reply);
   let leave: () => void = () => undefined;
   const finished = new Promise<void>((resolve) => (leave = resolve));
+  // What a resumed conversation's replay turns off: nothing in it is news.
+  const quiet = new ReplayQuiet({ bell, refresh: () => refreshStatus({ conversation, screen }) });
   const session: ChatSession = new ChatSession({
     conversation,
     renderer,
@@ -116,38 +122,41 @@ export async function startScreenChat(params: {
     onBusy: (busy) => {
       screen.setStatus({ state: busy ? 'working' : 'ready', ...(busy ? {} : { thinking: false }) });
 
-      if (!busy) {
-        void conversation
-          .details()
-          .then((details) => {
-            screen.setStatus({
-              model: details.model.name,
-              modelEffort: details.model.effort ?? 'medium',
-              // Cleared when the root was, so the badge never outlives it.
-              workingBranch: branchOf(details).workingBranch,
-            });
-          })
-          .catch((caughtError: unknown) =>
-            screen.notice(`Could not refresh model: ${describeFailure(caughtError)}`),
-          );
-      }
+      // A replayed run's end is the past: the status is refreshed once, after the replay.
+      if (!busy && !quiet.replaying) refreshStatus({ conversation, screen });
     },
     onExit: () => leave(),
   });
 
   // The approvals come from the conversation's tree.
-  const { ended } = await conversation.watchApprovals({
-    onApproval: (asked) => askApproval({ asked, screen, bell }),
-    onGone: (id) => forgetApproval({ id, screen, bell }),
-    signal: watching.signal,
-  });
+  const watchApprovals = async (): Promise<void> => {
+    const { ended } = await conversation.watchApprovals({
+      onApproval: (asked) => askApproval({ asked, screen, bell }),
+      onGone: (id) => forgetApproval({ id, screen, bell }),
+      signal: watching.signal,
+    });
 
-  void ended.catch((caughtError: unknown) => {
-    screen.notice(`✗ lost the approval stream: ${describeFailure(caughtError)}`);
-  });
+    void ended.catch((caughtError: unknown) => {
+      screen.notice(`✗ lost the approval stream: ${describeFailure(caughtError)}`);
+    });
+  };
 
-  // Every run's output comes here: the user's lines, and the runs the backend starts itself.
-  await followTranscript({ conversation, session, signal: watching.signal });
+  // Every run's output comes here: the user's lines, and the runs the backend starts itself. A
+  // resumed conversation first draws what it holds, with what must not repeat turned off, and
+  // only then listens for approvals: one already waiting is asked below the history it concerns.
+  if (params.resumed) {
+    await followAttached({
+      conversation,
+      session,
+      notice: (text) => screen.notice(text),
+      quiet,
+      afterReplay: watchApprovals,
+      signal: watching.signal,
+    });
+  } else {
+    await watchApprovals();
+    await followTranscript({ conversation, session, signal: watching.signal });
+  }
 
   // The status line's counts of background work come from the conversation's tree.
   const background = await conversation.watchBackground({
@@ -177,6 +186,25 @@ export async function startScreenChat(params: {
       screen.stop();
     },
   };
+}
+
+/** Reads the model and the working branch again, which a run can change, into the status line. */
+function refreshStatus(params: { conversation: RemoteConversation; screen: ChatScreen }): void {
+  const { conversation, screen } = params;
+
+  void conversation
+    .details()
+    .then((details) => {
+      screen.setStatus({
+        model: details.model.name,
+        modelEffort: details.model.effort ?? 'medium',
+        // Cleared when the root was, so the badge never outlives it.
+        workingBranch: branchOf(details).workingBranch,
+      });
+    })
+    .catch((caughtError: unknown) =>
+      screen.notice(`Could not refresh model: ${describeFailure(caughtError)}`),
+    );
 }
 
 /**

@@ -6,11 +6,12 @@ import type { Backend } from './client.types.js';
 import { RemoteConversation } from './conversation.service.js';
 
 /**
- * The one way a terminal entry point gets its conversation: reopens the saved `resume` (its own
- * history, workspace and model), or starts a new one, empty or continuing `messages`, with the
+ * The one way a terminal entry point gets its conversation: `resume` taken as it is when it is
+ * live (a front end may be attached to it: nothing is reopened or taken over), else reopened from
+ * its saved history, workspace and model; or a new one, empty or continuing `messages`, with the
  * options a new conversation takes. They are not read when resuming.
  */
-export function openConversation(params: {
+export async function openConversation(params: {
   backend: Backend;
   resume?: ConversationId | undefined;
   messages?: ClientHistoryMessage[];
@@ -22,7 +23,12 @@ export function openConversation(params: {
 }): Promise<RemoteConversation> {
   const { backend, resume, messages, workspace, model, effort, profile } = params;
 
-  if (resume) return RemoteConversation.reopen({ backend, id: resume });
+  if (resume) {
+    return (
+      (await RemoteConversation.join({ backend, id: resume })) ??
+      RemoteConversation.reopen({ backend, id: resume })
+    );
+  }
 
   return RemoteConversation.open({
     backend,
