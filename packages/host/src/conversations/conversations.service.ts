@@ -3,7 +3,6 @@ import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
 import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
 import type { UsageSnapshot, UsageView } from '@sheavly/protocol/usage/usage.types';
-import { ConversationsError } from '../errors/conversations.errors.js';
 import { SubscriptionHub } from '../subscriptions/subscription-hub.service.js';
 import type { Subscription } from '../subscriptions/subscription.service.js';
 import { snapshotOfChannel } from '../subscriptions/conversation-snapshot.helper.js';
@@ -14,7 +13,7 @@ import { InFlight } from './in-flight.service.js';
 import { ConversationInputs } from './inputs.service.js';
 import { switchModel } from './model-switch.helper.js';
 import { cancelNode, messageNode } from './node-commands.helper.js';
-import { readStoredConversation } from './stored-conversation.helper.js';
+import { listStoredConversations, readStoredConversation } from './stored-conversation.helper.js';
 import { ModelChanges } from './model-changes.service.js';
 import type {
   CreateConversation,
@@ -29,12 +28,14 @@ import {
   beginConversation,
   closeLiveConversation,
   repairStoredChannels,
+  requireLive,
   requireStore,
 } from './lifecycle.helper.js';
 import { announceStorageFailure, refuseWhenStorageFailed, storageOf } from './storage.helper.js';
 
-import { interruptedIfAbandoned, matchesStored, summaryOf } from './conversations.utils.js';
-import { hasTitle, withTitleFromHistory } from './titling.helper.js';
+import { summaryOf } from './conversations.utils.js';
+import { renameConversation, validTitleOf } from './rename.helper.js';
+import { withTitleFromHistory } from './titling.helper.js';
 import type { ApprovalId, ApprovalResponse } from '@sheavly/protocol/approval/approval.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
@@ -103,7 +104,8 @@ export class Conversations {
         recover: (id) => this.#recoverStorage(id),
         assertHealthy: (id) => this.#assertStorageHealthy(id),
       },
-      keepTitle: ({ id, title }) => this.#keepers.get(id)?.keepIndex({ title }),
+      keepTitle: ({ id, title }) =>
+        this.#keepers.get(id)?.keepIndex({ title, titleSource: 'prompt' }),
       onPromptFailure: params.onPromptFailure,
     });
   }
@@ -195,7 +197,7 @@ export class Conversations {
     const reopened = withTitleFromHistory({ stored, live, messages });
 
     // One still on the default title (no prompt yet, or no user message) is titled by its next prompt.
-    this.#inputs.open({ id, live, restored, titled: hasTitle(reopened) });
+    this.#inputs.open({ id, live, restored, titleSource: reopened.titleSource });
     keeper?.begin({ ...reopened, status: 'open' });
     keeper?.resumeWith({ logged, messages });
     announceChannelFailures({ live, ...repaired });
@@ -217,26 +219,16 @@ export class Conversations {
       profile?: string | undefined;
     } = {},
   ): Promise<StoredConversation[]> {
-    const stored = (await this.#store?.list()) ?? [];
-    const wanted = stored.filter((each) => matchesStored({ stored: each, ...params }));
-
-    return wanted.map((conversation) =>
-      interruptedIfAbandoned({ conversation, isLive: this.#live.has(conversation.id) }),
-    );
+    return listStoredConversations({
+      store: this.#store,
+      isLive: (id) => this.#live.has(id),
+      ...params,
+    });
   }
 
   /** The conversation `id`, or a `not_found` error. */
   get(id: ConversationId): LiveConversation {
-    const live = this.#live.get(id);
-
-    if (!live) {
-      throw new ConversationsError({
-        reason: 'not_found',
-        message: `No conversation ${id}: it was closed, or never started`,
-      });
-    }
-
-    return live;
+    return requireLive({ live: this.#live, id });
   }
 
   /**
@@ -274,6 +266,23 @@ export class Conversations {
       change: () =>
         switchModel({ id, live: this.get(id), keepers: this.#keepers, modelId, effort }),
     });
+  }
+
+  /**
+   * Gives live conversation `id` the title `title`, as a client chose it: its main session records
+   * it, a kept conversation's index follows (so a reopen finds it), and no automatic title (its
+   * first prompt's, a reopen's) ever replaces it. Throws `bad_request` for a title that is not
+   * one line of plain text, not blank, with no invisible character, and at most
+   * `MAX_CONVERSATION_TITLE_CHARS` characters: it is refused, never rewritten, and the message
+   * does not repeat it. `not_found` when no conversation is live under the id. The last of two
+   * renames wins.
+   */
+  rename(params: { id: ConversationId; title: string }): void {
+    const title = validTitleOf(params.title);
+    const live = this.get(params.id);
+
+    renameConversation({ id: params.id, live, keepers: this.#keepers, title });
+    this.#inputs.setTitleSource({ id: params.id, source: 'user' });
   }
 
   /**

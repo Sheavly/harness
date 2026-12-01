@@ -7,7 +7,7 @@
  * queue (`cannot_queue`), a command went to a node that has ended (`node_ended`: it exists, and
  * nothing can be sent to it any more, apart from `not_found` for one that is not there), or a
  * command asked what the node's kind cannot do (`bad_request`: cancel an extension's node, message
- * a command).
+ * a command) or a title a client gave a conversation that is not one a title may be.
  */
 type ConversationFailure =
   | 'not_found'

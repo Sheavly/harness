@@ -44,6 +44,13 @@ export const SINGLE_LINE_PATTERN = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}]+$/u
  */
 export const BLANK_PATTERN = /^[\s\u115F\u3164\uFFA0\u2800]*$/u;
 
+/**
+ * A character that draws nothing and is not white space: the fillers, the combining grapheme
+ * joiner, the variation selectors, U+180E and the like. A conversation's title may hold none, and
+ * the cleaner that titles a conversation from a prompt drops them.
+ */
+export const DEFAULT_IGNORABLE_PATTERN = /\p{Default_Ignorable_Code_Point}/u;
+
 /** The longest a node's title may be, in characters. */
 export const MAX_NODE_TITLE_CHARS = 200;
 

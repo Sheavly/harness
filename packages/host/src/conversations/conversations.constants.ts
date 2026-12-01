@@ -36,9 +36,6 @@ export const RECORDED_STORE_REASONS: readonly StoreError['reason'][] = ['invalid
 /** The title of a conversation that has no prompt yet, and of an older one nothing has titled. */
 export const DEFAULT_CONVERSATION_TITLE = 'Conversation';
 
-/** The most characters (code points) a conversation's title takes from its first prompt. */
-export const MAX_CONVERSATION_TITLE_CHARS = 80;
-
 /** Where a prompt's lines end: CRLF, LF, CR, the line and paragraph separators and NEL. */
 export const TITLE_LINE_BREAKS = /\r\n|[\n\r\u2028\u2029\u0085]/u;
 
@@ -66,13 +63,13 @@ export const TITLE_LINE_CHARS = 1000;
 
 /**
  * What a title drops that is not white space: control and format characters (bidi overrides,
- * zero-width characters), lone surrogates, private-use characters, the tag characters and the
- * default-ignorable ones (fillers, the combining grapheme joiner, variation selectors), which
- * draw nothing. Dropping an emoji variation selector may change how an emoji is drawn: acceptable
- * in a title.
+ * zero-width characters), lone surrogates, private-use characters and the tag characters. The
+ * default-ignorable ones (fillers, the combining grapheme joiner, variation selectors) are the
+ * protocol's `DEFAULT_IGNORABLE_PATTERN`, dropped as well: dropping an emoji variation selector may
+ * change how an emoji is drawn, which is acceptable in a title.
  */
 export const TITLE_DROPPED_CHARACTERS =
-  /(?!\p{White_Space})[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}]/gu;
+  /(?!\p{White_Space})[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u{E0000}-\u{E007F}]/gu;
 
 /** A run of white space, which a title makes one space. */
 export const TITLE_WHITE_SPACE = /\p{White_Space}+/gu;

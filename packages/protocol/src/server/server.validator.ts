@@ -5,6 +5,8 @@ import { lowercaseUuidSchema } from '../id/id.validator.js';
 import { clientHistoryMessageSchema, historyMessageSchema } from '../history/history.validator.js';
 import { promptPartSchema } from '../message/message.validator.js';
 import { adapterKindSchema, modelEffortSchema, modelIdSchema } from '../model/model.validator.js';
+import { DEFAULT_IGNORABLE_PATTERN } from '../node/node.constants.js';
+import { lineSchema } from '../node/node.validator.js';
 import { permissionModeSchema } from '../permission/permission.validator.js';
 import { profileIdSchema } from '../profile/profile.validator.js';
 import { sessionIdSchema } from '../session/session.validator.js';
@@ -12,6 +14,8 @@ import { skillInfoSchema } from '../skill/skill.validator.js';
 import { timestampSchema } from '../time/time.validator.js';
 import {
   MAX_IGNORED_SETTING_FILE_CHARS,
+  MAX_CONVERSATION_TITLE_CHARS,
+  MAX_CONVERSATION_TITLE_LOOSE_CHARS,
   MAX_IGNORED_SETTINGS,
   MAX_QUEUED_CHARS,
   MAX_QUEUED_LINE_CHARS,
@@ -24,6 +28,35 @@ import {
  * same); a plain string on the wire.
  */
 export const conversationIdSchema = lowercaseUuidSchema.brand<'ConversationId'>();
+
+/** Whether the first check has refused a title for length: past twice the bound in UTF-16 units. */
+const isRefusedAlready = (title: string): boolean =>
+  title.length > MAX_CONVERSATION_TITLE_LOOSE_CHARS * 2;
+
+/** Whether a title within the first check's reach is at most the cap, or past the loose bound. */
+const isWithinCapOrRefusedAlready = (title: string): boolean => {
+  const codePoints = Array.from(title).length;
+
+  return (
+    codePoints <= MAX_CONVERSATION_TITLE_CHARS || codePoints > MAX_CONVERSATION_TITLE_LOOSE_CHARS
+  );
+};
+
+/**
+ * A title a client gives a conversation: one line of plain text, not blank, with no character that
+ * draws nothing, and at most `MAX_CONVERSATION_TITLE_CHARS` code points. It is refused when it is
+ * not that, never trimmed or rewritten, and no message repeats it (a title can hold a secret).
+ * The first check bounds the title loosely, so a title of the cap's worth of code points always
+ * reaches the exact count; a title past that bound is already refused, so the two later checks
+ * pass it unscanned rather than read an arbitrarily large string.
+ */
+export const conversationTitleSchema = lineSchema(MAX_CONVERSATION_TITLE_LOOSE_CHARS)
+  .refine((title) => isRefusedAlready(title) || !DEFAULT_IGNORABLE_PATTERN.test(title), {
+    error: 'must not hold a character that draws nothing',
+  })
+  .refine((title) => isRefusedAlready(title) || isWithinCapOrRefusedAlready(title), {
+    error: `must be at most ${String(MAX_CONVERSATION_TITLE_CHARS)} characters`,
+  });
 
 /**
  * `POST /conversations`: start one, empty or continuing saved history. `workspace` is the folder
@@ -157,6 +190,12 @@ export const switchModelRequestSchema = z.object({
   /** Omitted: restore the effort last used with this model in the profile. */
   effort: modelEffortSchema.exactOptional(),
 });
+
+/**
+ * `PUT /conversations/:id/title`: the title the conversation has from now on. It is refused when
+ * it is not a valid title, never trimmed or rewritten, and no automatic title replaces it.
+ */
+export const renameConversationRequestSchema = z.object({ title: conversationTitleSchema });
 
 /**
  * `POST /conversations/:id/prompts`: a prompt as `text` (a script; `/<name>`

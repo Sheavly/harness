@@ -8,8 +8,30 @@ import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { StoredConversationState } from './conversations.types.js';
-import { repairHistory } from './conversations.utils.js';
+import type { StoredConversation } from '@sheavly/protocol/store/store.types';
+import { interruptedIfAbandoned, matchesStored, repairHistory } from './conversations.utils.js';
 import { owedAgentReports } from './restored-reports.helper.js';
+
+/**
+ * The conversations `store` lists that match the filters, oldest first, a conversation marked open
+ * that `isLive` does not own being `interrupted`. `search` matches the title, ignoring case.
+ */
+export async function listStoredConversations(params: {
+  store: ConversationStore | undefined;
+  isLive: (id: ConversationId) => boolean;
+  search?: string | undefined;
+  workspace?: string | undefined;
+  profile?: string | undefined;
+}): Promise<StoredConversation[]> {
+  const { store, isLive, ...filters } = params;
+  const stored = (await store?.list()) ?? [];
+
+  return stored
+    .filter((each) => matchesStored({ stored: each, ...filters }))
+    .map((conversation) =>
+      interruptedIfAbandoned({ conversation, isLive: isLive(conversation.id) }),
+    );
+}
 
 /**
  * Reads everything reopening conversation `id` needs from `store`. Throws `not_found` when the

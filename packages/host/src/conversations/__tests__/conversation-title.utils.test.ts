@@ -1,6 +1,6 @@
 import { SINGLE_LINE_PATTERN } from '@sheavly/protocol/node/node.constants';
+import { MAX_CONVERSATION_TITLE_CHARS } from '@sheavly/protocol/server/server.constants';
 import { describe, expect, it } from 'vitest';
-import { MAX_CONVERSATION_TITLE_CHARS } from '../conversations.constants.js';
 import { conversationTitleOf, firstTypedText } from '../conversation-title.utils.js';
 
 const CAP = MAX_CONVERSATION_TITLE_CHARS;

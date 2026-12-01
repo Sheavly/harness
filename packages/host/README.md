@@ -147,7 +147,17 @@ title leaves the title, and the next one may set it. The session and the stored 
 so `list()`, `details()` and `listStored()` agree, and a reopen keeps it. A conversation stored
 with the default title (`Conversation`) is titled when it is reopened, from the first user message
 of its history; one whose history has none (a conversation closed before any prompt) is titled by
-its first prompt after the reopen, and one never reopened keeps the default. The title is never logged or reported to the app's callbacks. If storage fails, the
+its first prompt after the reopen, and one never reopened keeps the default. Each conversation
+has a title source, `default` (untitled), `prompt` or `user`, kept in its index entry as
+`titleSource` (an entry stored without it reads as `default` for the default title and `prompt`
+for any other): only a title still `default` is set by a prompt, and `canRetitle` says which
+sources an automatic title may replace (`default` and `prompt`). `rename({ id, title })` gives a
+live conversation a title of its own: the title must be what `conversationTitleSchema` accepts
+(one line of plain text, not blank, no character that draws nothing, at most
+`MAX_CONVERSATION_TITLE_CHARS` code points), else `bad_request` with a message that never repeats
+it; the session and the index follow (`titleSource: 'user'`, even for the title it had), a title
+a user chose is never replaced by an automatic one, even when it is exactly `Conversation`, and
+`not_found` is for a conversation that is not live. The title is never logged or reported to the app's callbacks. If storage fails, the
 conversation takes no more prompts (`storage_failed`) instead of carrying on unrecorded. With no
 store, nothing is kept and everything behaves as before.
 

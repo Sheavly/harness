@@ -1,9 +1,6 @@
+import { MAX_CONVERSATION_TITLE_CHARS } from '@sheavly/protocol/server/server.constants';
 import { describe, expect, it } from 'vitest';
-import {
-  MAX_CONVERSATION_TITLE_CHARS,
-  TITLE_LINE_CHARS,
-  TITLE_SCAN_CHARS,
-} from '../conversations.constants.js';
+import { TITLE_LINE_CHARS, TITLE_SCAN_CHARS } from '../conversations.constants.js';
 import { conversationTitleOf } from '../conversation-title.utils.js';
 
 const CAP = MAX_CONVERSATION_TITLE_CHARS;

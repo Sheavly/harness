@@ -4,6 +4,7 @@ import {
   conversationsResponseSchema,
   messagesResponseSchema,
   queuedPromptsSchema,
+  renameConversationRequestSchema,
   yieldPromptResponseSchema,
   sendPromptRequestSchema,
   skillsQuerySchema,
@@ -101,6 +102,14 @@ export const API_ROUTES = {
     path: '/conversations/{id}/model',
     summary: 'Switch to one of its models, from the next model call',
     body: switchModelRequestSchema,
+    response: { status: 204 },
+  },
+  renameConversation: {
+    effect: 'change',
+    method: 'put',
+    path: '/conversations/{id}/title',
+    summary: 'Give it a title of your own, which no automatic title replaces',
+    body: renameConversationRequestSchema,
     response: { status: 204 },
   },
   getMessages: {

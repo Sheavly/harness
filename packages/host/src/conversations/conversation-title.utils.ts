@@ -1,8 +1,11 @@
-import { BLANK_PATTERN } from '@sheavly/protocol/node/node.constants';
+import { BLANK_PATTERN, DEFAULT_IGNORABLE_PATTERN } from '@sheavly/protocol/node/node.constants';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { partsText } from '@sheavly/protocol/message/message.utils';
+import { MAX_CONVERSATION_TITLE_CHARS } from '@sheavly/protocol/server/server.constants';
+import type { StoredConversation } from '@sheavly/protocol/store/store.types';
+import type { TitleSource } from './conversations.types.js';
 import {
-  MAX_CONVERSATION_TITLE_CHARS,
+  DEFAULT_CONVERSATION_TITLE,
   TITLE_DROPPED_CHARACTERS,
   TITLE_ESCAPE_SEQUENCE_SOURCE,
   TITLE_LINE_BREAKS,
@@ -12,12 +15,14 @@ import {
 } from './conversations.constants.js';
 
 const ESCAPE_SEQUENCES = new RegExp(TITLE_ESCAPE_SEQUENCE_SOURCE, 'gu');
+const DEFAULT_IGNORABLES = new RegExp(DEFAULT_IGNORABLE_PATTERN.source, 'gu');
 
 /** One line of a prompt as plain text: no escape sequence, no control or format character. */
 function cleanedLine(line: string): string {
   const cleaned = line
     .replace(ESCAPE_SEQUENCES, '')
     .replace(TITLE_DROPPED_CHARACTERS, '')
+    .replace(DEFAULT_IGNORABLES, '')
     .replace(TITLE_WHITE_SPACE, ' ')
     .trim();
 
@@ -59,6 +64,21 @@ export function conversationTitleOf(typed: string): string | undefined {
   }
 
   return undefined;
+}
+
+/** Whether an automatic title may replace a title from `source`: one a user chose is never. */
+export function canRetitle(source: TitleSource): boolean {
+  return source === 'default' || source === 'prompt';
+}
+
+/**
+ * Where `stored`'s title came from: what the index says, or for an entry stored without it, the
+ * default title means none yet and any other title came from a prompt.
+ */
+export function titleSourceOf(stored: StoredConversation): TitleSource {
+  if (stored.titleSource !== undefined) return stored.titleSource;
+
+  return stored.title === DEFAULT_CONVERSATION_TITLE ? 'default' : 'prompt';
 }
 
 /**
