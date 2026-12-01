@@ -136,6 +136,23 @@ tells followers each entry with its place in the log, and ends on a failed write
 `UsageChannelWriter` are each a `StoredChannel` plus what tells it entries, and both are a
 `ConversationChannel`, which `ConversationChannels` holds by name for the host.
 
+`ConversationOrder` (`nodes/`) is the conversation's write order: one counter, given to every
+writer as `NodeChannelStorage.order`, whose `stamp(entry)` is the one place an entry gets its
+`order`. `StoredChannel.tell` (the tree and the usage channel) and `ChannelWrites.write` (every node
+channel: an agent's, a command's, a service's and an extension node's) call it as the entry is
+told, so a writer built on either stamps with no code of its own; `closeLost`, which appends
+the `closed` entry of a lost node at reopen, takes the counter too. A new conversation starts at 0, and a
+reopened one at `ConversationOrder.readStored({ store, id })`: one past the highest `order` in the
+newest entry of each stored channel, one small read each, `ORDER_READ_BATCH` at a time. A channel
+that cannot be read, or a store that cannot list them, starts the counter `UNREADABLE_ORDER_GUARD`
+past the highest it did read. The counter saturates at `Number.MAX_SAFE_INTEGER` (in `stamp` and in
+the seeding), where entries tie on `order` and are ordered by `at`, channel and cursor. That it never
+repeats or goes back after a reopen holds as long as no release that does not stamp writes to the
+conversation after it was stamped; if one does, a later release may repeat a stored `order`, and a
+replay then orders those entries by `at`, channel and cursor among equals only. The migration of an earlier-form channel keeps the `order` of the
+entries it passes through. The order is the one the writers were told in, not the order the disk
+finished.
+
 `UsageChannelWriter.attach({ nodes, events, storage })` stores the conversation's usage channel from
 the loop's `usage` and `turn_end` events as the sessions publish them (`events` is the registry's
 `subscribeEntries` and `nodeIdOf`). `NodeUsageLedger` (`usage/`) is the one place usage is counted:

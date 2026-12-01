@@ -82,7 +82,14 @@ a line holds its keys in the schema's order, not the caller's. Then it has to be
 (`channelAppendProblem`): the first entry is `opened` at
 cursor 0; a sequence goes on by one and a byte offset never goes back, in one kind of cursor;
 nothing opens twice, nothing follows `closed`, and an entry of another channel is not this one's;
-or it is `out_of_order` and not written. Which kind of cursor a node's channel uses is the
+or it is `out_of_order` and not written. An entry may carry the conversation's write order (`order`, a whole number from 0, stamped by the
+writers, never used as a cursor); the stored line schema accepts and omits it, and an `order` that
+is not a whole number from 0 is `invalid`. The store keeps no counter: a reopen finds the highest
+by reading the newest entry of each channel (`{ tail: 1 }`), and never past `Number.MAX_SAFE_INTEGER`, where
+entries tie on `order` and are ordered by `at`, channel and cursor. That the counter never repeats or goes
+back holds as long as no release that does not stamp writes to the conversation after it was stamped; if
+one does, a later release may repeat a stored `order`, and a replay then orders those entries by `at`,
+channel and cursor among equals only. Which kind of cursor a node's channel uses is the
 writer's: the store keeps one kind, it does not look at the node. The file is read once in a
 process (after a line cut off by a crash is trimmed) for how many lines it holds, the last of them
 and where blocks of lines start, which are then kept and kept current by every append, and appends
