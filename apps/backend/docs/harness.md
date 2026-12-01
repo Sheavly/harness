@@ -92,7 +92,7 @@ keys are exported by `@sheavly/extension/run-services/run-services.utils`:
 | `SESSION_INFO`, `CHILD_SESSIONS`                 | Read-only session metadata; the sub-agents the extension started                             |
 | `BACKGROUND_TASKS`, `TASK_CONTROL`               | The tasks the extension started; any task of the calling session                             |
 | `MODEL`                                          | The run's provider, for model calls                                                          |
-| `APPROVALS`                                      | Where a tool asks the user for approval (`request` and `listening` only)                     |
+| `APPROVALS`                                      | Where a tool asks the user for approval (`request` and `canAsk` only)                        |
 | `OUTPUT_READER`, `OUTPUT_CAPTURE` (with a store) | Reading EVERY command's complete output (may hold secrets); creating a capture (`find` them) |
 
 Each is built per extension and checks the `grants` its `sheavly.json` declares; none is a

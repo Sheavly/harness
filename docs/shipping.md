@@ -260,10 +260,11 @@ closing every conversation when it stops, stay as they are today.
   title before it attaches.
 - **Work that arrives while nobody is attached waits.** An approval request stays pending, with no
   timeout, and is shown on resume; the agent does not go on without it, and nothing answers it
-  for the user. Today an approval is refused at once when no client is listening for approvals, so
-  this is a change to the backend: a conversation an interactive front end has attached to keeps
-  its approvals pending while detached, and a conversation that no approver ever attached to, such
-  as a scripted prompt, keeps today's refusal, so scripts do not hang. The agent's question tool
+  for the user. This part is built: a conversation that has had an approver (a client whose claim of
+  `approvals` was accepted: a refused claim does not count) keeps its approvals pending while none
+  is attached, with no timeout, and one that no approver ever attached to, such as a scripted prompt, refuses a request at once, so scripts do not
+  hang. The flag lives in the live conversation's approvals and starts false again after a server
+  restart, which gives up every waiting approval. The agent's question tool
   follows the same rule. A waiting conversation is never closed or evicted because it waits, so
   the retention of [#45](https://github.com/Sheavly/harness/issues/45) must exclude conversations
   with a pending approval or running tasks. Finished background tasks and sub-agent reports are
