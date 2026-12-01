@@ -3,6 +3,7 @@ import type { FakeHandlers } from '@sheavly/client/testing/testing.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { Backend } from '../client/client.types.js';
 import { RemoteConversation } from '../client/conversation.service.js';
 import { nodeFeeds, routeChannels } from './channels-feed.fake.js';
 import { liveFeed, promptStarted } from './live-feed.fake.js';
@@ -71,19 +72,24 @@ export async function openOnFake(params: {
     stopPrompt: () => undefined,
     ...params.handlers,
   });
-  const conversation = await RemoteConversation.open({
-    backend: {
-      url: 'http://backend.test',
-      token: 't',
-      stop: async () => undefined,
-      fetch: async (input, init) =>
-        endsOnAbort({ response: await server.fetch(input, init), signal: init?.signal }),
-      // A stream that drops is lost at once: a test's fake stream ends on purpose.
-      reconnect: { attempts: 0 },
-    },
-  });
+  const conversation = await RemoteConversation.open({ backend: backendOver(server) });
 
   return { conversation, server, feed, tree, nodes, usage };
+}
+
+/**
+ * Test-only: a backend that is `server`, a fake one: its streams end when the request is aborted,
+ * and one that drops is lost at once, since a test's fake stream ends on purpose.
+ */
+export function backendOver(server: ReturnType<typeof fakeServer>): Backend {
+  return {
+    url: 'http://backend.test',
+    token: 't',
+    stop: async () => undefined,
+    fetch: async (input, init) =>
+      endsOnAbort({ response: await server.fetch(input, init), signal: init?.signal }),
+    reconnect: { attempts: 0 },
+  };
 }
 
 /**

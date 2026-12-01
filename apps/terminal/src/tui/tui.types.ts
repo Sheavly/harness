@@ -33,16 +33,18 @@ export type ScreenChat = {
 export type StatusInfo = {
   /**
    * `waiting` is for the user's approval; `awaiting_tasks` is the run held open for the
-   * `awaitedTasks` tasks the agent grouped, with no spinner.
+   * `awaitedTasks` tasks the agent grouped, with no spinner; `ended` is an agent that ended for
+   * good, which only a view that follows one sub-agent shows.
    */
-  state: 'ready' | 'working' | 'waiting' | 'awaiting_tasks';
+  state: 'ready' | 'working' | 'waiting' | 'awaiting_tasks' | 'ended';
   /** Grouped tasks the held run still waits on; only read in `awaiting_tasks`. */
   awaitedTasks?: number;
   /** Lines waiting in the backend's queue; none when absent. */
   queued?: number;
   model: string;
   modelEffort?: ModelEffort;
-  mode: PermissionMode;
+  /** The permission mode of the conversation, or `read-only` for a view that cannot act on it. */
+  mode: PermissionMode | 'read-only';
   /**
    * The branch of the folder the agents work in, once they chose one: shown once here so paths
    * need not repeat the worktree. A detached HEAD shows as its own label.

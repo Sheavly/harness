@@ -25,6 +25,8 @@ export function nodeFeed(name: string) {
   const live = liveFeed<SubscribeFrame>();
   const kept: { n: number; frame: SubscribeFrame }[] = [];
   let n = 0;
+  /** How the channel ended, once it has: a subscriber that comes later is told it after the entries. */
+  let over: SubscribeFrame | undefined;
 
   /** Stores the next entry, made as entry number `n`, and sends it to the subscribers. */
   const publish = (make: (number: number) => SubscribeFrame) => {
@@ -49,6 +51,13 @@ export function nodeFeed(name: string) {
 
     async function* read(): AsyncGenerator<SubscribeFrame> {
       yield* first;
+
+      if (over) {
+        yield over;
+
+        return;
+      }
+
       yield* after;
     }
 
@@ -84,10 +93,14 @@ export function nodeFeed(name: string) {
     /** Ends the channel as it does when the agent ends: its `closed` entry, then `completed`. */
     closed: () => {
       publish((number) => agentClosed({ name, n: number }));
-      live.publish(endedAs({ name, reason: 'completed' }));
+      over = endedAs({ name, reason: 'completed' });
+      live.publish(over);
     },
     /** Ends the channel `failed`, as it does when storing it failed or its conversation closed. */
-    failed: () => live.publish(endedAs({ name, reason: 'failed' })),
+    failed: () => {
+      over = endedAs({ name, reason: 'failed' });
+      live.publish(over);
+    },
   };
 }
 

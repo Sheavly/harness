@@ -1,6 +1,6 @@
 import { Text, useAnimation } from 'ink';
 import { now } from '@sheavly/core/clock/clock.helper';
-import { backgroundText, runningToolsText, statusLabel } from '../tui/view.utils.js';
+import { backgroundText, runningToolsText, stateColor, statusLabel } from '../tui/view.utils.js';
 import type { ActivityProps } from './react-screen.types.js';
 import { usageText } from '../usage/usage.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
@@ -38,10 +38,15 @@ export function Activity(props: ActivityProps) {
 
   return (
     <Text wrap="truncate-end">
-      <Text color={state === 'ready' ? colors.status.success : colors.status.warning}>
+      <Text color={stateColor({ state, colors })}>
         {icon} {label}
       </Text>
-      {working && <Text color={secondary}> · {Math.floor(time / 1000)}s · Ctrl+C to stop</Text>}
+      {working && (
+        <Text color={secondary}>
+          {' '}
+          · {Math.floor(time / 1000)}s · Ctrl+C to {mode === 'read-only' ? 'leave' : 'stop'}
+        </Text>
+      )}
       {running && <Text color={secondary}> · {running}</Text>}
       <Text color={secondary}>
         {' '}

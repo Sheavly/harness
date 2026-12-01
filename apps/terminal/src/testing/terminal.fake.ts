@@ -10,6 +10,7 @@ export function fakeTerminal(columns = 80, rows = 24): FakeTerminal {
   let onInput: (data: string) => void = () => undefined;
   const statuses: ProgramStatus[] = [];
   let stopped = false;
+  let stops = 0;
 
   return {
     start: (input) => {
@@ -18,6 +19,7 @@ export function fakeTerminal(columns = 80, rows = 24): FakeTerminal {
     },
     stop: () => {
       stopped = true;
+      stops += 1;
     },
     drainInput: () => Promise.resolve(),
     write: () => undefined,
@@ -45,6 +47,9 @@ export function fakeTerminal(columns = 80, rows = 24): FakeTerminal {
     statuses,
     get stopped() {
       return stopped;
+    },
+    get stops() {
+      return stops;
     },
   };
 }

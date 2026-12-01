@@ -9,6 +9,9 @@ import type { TreeChannelEntry, TreeView } from '@sheavly/protocol/tree/tree.typ
 /** The entry of the tree channel of type `Type`. */
 type TreeEntryOf<Type extends TreeChannelEntry['type']> = Extract<TreeChannelEntry, { type: Type }>;
 
+/** Each node of a tree and its parent, found by id. */
+export type ParentIndex = ReadonlyMap<NodeId, NodeId | undefined>;
+
 /**
  * A sub-agent as a card shows it: who it is, how deep it sits (as a session's depth counts it: the
  * main agent is at depth 1, its child at 2) and the top of its parent chain, with what it says it
