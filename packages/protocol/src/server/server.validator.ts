@@ -192,6 +192,12 @@ export const switchModelRequestSchema = z.object({
 });
 
 /**
+ * `PUT /conversations/:id/title`: the title the conversation has from now on. It is refused when
+ * it is not a valid title, never trimmed or rewritten, and no automatic title replaces it.
+ */
+export const renameConversationRequestSchema = z.object({ title: conversationTitleSchema });
+
+/**
  * `POST /conversations/:id/prompts`: a prompt as `text` (a script; `/<name>`
  * mentions in it run those skills) or as `parts` (a UI; exactly the skills picked run).
  * One or the other.

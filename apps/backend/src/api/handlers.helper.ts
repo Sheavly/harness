@@ -78,6 +78,11 @@ export function apiHandlers(
 
       return c.body(null, 204);
     },
+    renameConversation: ({ c, id, body }) => {
+      conversations.rename({ id, title: body.title });
+
+      return c.body(null, 204);
+    },
     getMessages: ({ c, id }) => c.json({ messages: [...conversations.messages(id)] }),
     querySkills: async ({ c, id, body }) =>
       c.json({

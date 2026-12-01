@@ -2798,6 +2798,17 @@
       },
       "required": ["id"]
     },
+    "RenameConversationRequest": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Cs}\\p{Co}]+$"
+        }
+      },
+      "required": ["title"]
+    },
     "SendPromptRequest": {
       "oneOf": [
         {

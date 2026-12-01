@@ -11,6 +11,8 @@ import { storeLogs } from '../../testing/logs.fake.js';
 const PRIVATE_TITLE = 'private title that must not be logged';
 /** A first prompt, which becomes the conversation's title. */
 const PRIVATE_PROMPT = 'private prompt that titles the conversation';
+/** A title a client chose with a rename. */
+const PRIVATE_NAME = 'private name a client gave the conversation';
 
 const loggedSchema = z.looseObject({
   event: z.string(),
@@ -102,6 +104,32 @@ describe('what a reopen logs about the stored channels of a conversation', () =>
 
       expect((await api.conversations.listStored())[0]?.title).toBe(PRIVATE_PROMPT);
       expect(text).not.toContain(PRIVATE_PROMPT);
+    } finally {
+      await api.conversations.closeAll();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('never writes a title a client chose, in a line about the channels or any other', async () => {
+    const { root, id, api } = await conversationWithUnreadableChannel();
+
+    try {
+      await api.conversations.reopen(id);
+      expect(
+        (
+          await api.request(`/conversations/${id}/title`, {
+            method: 'PUT',
+            body: { title: PRIVATE_NAME },
+          })
+        ).status,
+      ).toBe(204);
+      await api.conversations.close(id);
+      await api.conversations.reopen(id);
+
+      const { text } = await problemLines({ root, id, count: 2 });
+
+      expect((await api.conversations.listStored())[0]?.title).toBe(PRIVATE_NAME);
+      expect(text).not.toContain(PRIVATE_NAME);
     } finally {
       await api.conversations.closeAll();
       await rm(root, { recursive: true, force: true });

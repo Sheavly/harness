@@ -119,6 +119,32 @@
         }
       }
     },
+    "/conversations/{id}/title": {
+      "put": {
+        "operationId": "renameConversation",
+        "summary": "Give it a title of your own, which no automatic title replaces",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RenameConversationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      }
+    },
     "/conversations/{id}/messages": {
       "get": {
         "operationId": "getMessages",
@@ -4059,6 +4085,17 @@
           "effort": { "$ref": "#/components/schemas/ModelEffort" }
         },
         "required": ["id"]
+      },
+      "RenameConversationRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Cs}\\p{Co}]+$"
+          }
+        },
+        "required": ["title"]
       },
       "SendPromptRequest": {
         "oneOf": [
