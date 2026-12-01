@@ -213,6 +213,10 @@ const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // P
   `AnswerError`). A one-off look is the typed call `client.call('getUsage', { id })`. The
   conversation's details carry no usage: this and that call are where a UI reads it, as the
   terminal's status line does.
+- `watchNodeUsage({ client, id, node, onChange, signal })` (`usage/`) is `watchUsage` for one node:
+  `onChange` is told that node's record (`undefined` while it has none, and again when the backend
+  stops keeping it) each time it changes, and nothing for another node's change. A record with no
+  calls is told as it is: a main agent holds the window its first call will run against.
 - `followNode({ client, id, node, from?, onLive?, signal })` (`nodes/`) reads one node's channel to its
   `closed` entry: an agent's `updated` entries, a command's or a service's output in pieces at byte
   offsets. It throws `ChannelFailedError` when the channel ended `failed`, since what was read is not
