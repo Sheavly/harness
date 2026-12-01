@@ -226,6 +226,48 @@ const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // P
   node's channel, in order with the entries, as the generator is read; without it they are skipped.
   A live frame has no cursor, so a reconnect can tell one again, and the reader settles it by the
   offsets the frame carries. The backend sends them for an agent's channel.
+- `attachChannels({ client, id, signal })` (`attach/`) reads a running conversation from its start and
+  carries on live over the same subscription. It makes at most three requests: the tree's snapshot
+  (`from: snapshot`), left as soon as it is read, to learn the main agents' lineage (every agent
+  with no parent: a reopen makes a new node and closes the old one `lost`; the snapshot keeps the
+  `lost` ones, but a main agent the registry has dropped from the tree is not replayed); then one
+  request for the tree and each of those agents' channels `from: start` or, when the server refuses
+  that as over what a request reads (`bad_request`), `tail:1000` (`MAX_TAIL`) of each, with the tree
+  folded from the snapshot already read. The host uses `bad_request` for other refusals too, but the
+  client builds a well-formed request itself, so another `bad_request` fails the tail request as
+  well and is thrown from it: nothing is hidden. A tail may reach tree entries at or before the
+  snapshot's cursor: they are replayed but not folded over the snapshot, so no intermediate tree
+  shows a node the snapshot has closed as open. It resolves once every channel's `replayed` marker has arrived, with
+  `{ replay, tree, truncated, notShown?, earlierMainAgents, live }`.
+  - **The replay** is every entry of all those channels that arrives before the LAST channel's
+    marker, whichever channel it is of (the channels' histories are read at different moments, so an
+    entry told after its own channel's marker can be older than one replayed from another), then
+    sorted with `compareEntryOrder` (no stamp first, then `order`, `at`, channel, cursor; the sort
+    is stable) and folded through the tree. Each is `{ entry, before, after }`: the entry as it came
+    (`channel`, `cursor`, `at`, `order`) and the tree before and after it (the same object for
+    anything but a tree entry that changes the tree), which is what a feed hands the code that places
+    a sub-agent's card where its parent called the tool.
+  - **`live`** is what follows, in the order it arrives: an entry (`kind: 'entry'`, with `before` and
+    `after`, the fold going on), a `live` frame (an item as it happens) and the `end` of a channel,
+    which is passed on whatever its reason. The live frames and ends that arrived before the last
+    marker are released first, in arrival order, except the live frames of an item that a completed
+    `item` entry of the replay already says (a live frame carries its `itemId`, the entry its
+    `item.id`): a delta after its item is complete would be stale. Frames of an item still open stay.
+    Only frames after the last marker go straight through. Within a channel, arrival order is the
+    order written; across channels the replay's sort decides, so near the seam entries are drawn in
+    `order`. Nothing is repeated or missing at the boundary, since the server sends each marker after
+    its channel's history and before anything later. `live` holds the connection: read it to its end or abort `signal`.
+  - **Resuming** is `subscribeChannels`': a drop in the replay or in `live` resumes from each
+    channel's cursor, and the marker of a channel the first connection never reached is the resumed
+    connection's.
+  - **Truncation.** A tail result has `truncated: true` and `notShown`, the entries before the tails
+    (each channel's entries are numbered, so it is known), when some are not shown. A conversation of
+    more main agents than a request may name (31, the tree takes the 32nd channel) is read for the
+    newest 31, and `earlierMainAgents` is how many are left out.
+  - **Failures.** A refusal is thrown as it is: `not_found` for a conversation that is not running
+    (reopening is the caller's), `cursor_out_of_range`. A channel that ends `failed` while any
+    channel's replay is incomplete, before or after its own marker, throws `ChannelFailedError`; an abort in the replay throws the signal's reason, and in `live`
+    ends it quietly. It never sets `approvals`, reopens or closes anything.
 - `watchTreeApprovals({ client, id, onApproval, onGone?, signal })` (`approvals/`) follows the tree
   as one that answers approvals, so a tool that asks waits for the user instead of being refused, and
   tells of each approval once with the node that asked (`TreeApproval`), and when it no longer waits.
