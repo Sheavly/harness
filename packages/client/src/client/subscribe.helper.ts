@@ -3,7 +3,10 @@ import type {
   SubscribeFrame,
   SubscribeRequest,
 } from '@sheavly/protocol/subscription/subscription.types';
-import { subscribeFrameSchema } from '@sheavly/protocol/subscription/subscription.validator';
+import {
+  isUnknownFrameType,
+  subscribeFrameSchema,
+} from '@sheavly/protocol/subscription/subscription.validator';
 import { StreamEndedError } from '../errors/client.errors.js';
 import type { createClient } from './client.helper.js';
 import type { ReconnectProgress } from './client.types.js';
@@ -16,7 +19,11 @@ import { MAX_SUBSCRIBE_FRAME_CHARS } from './subscribe.constants.js';
 /** One open stream: its body, and the way to leave it. */
 type OpenedStream = { body: ReadableStream<Uint8Array>; leave: AbortController };
 
-/** The frames of a subscribe stream, each parsed with the protocol's schema; a comment is none. */
+/**
+ * The frames of a subscribe stream, each parsed with the protocol's schema; a comment is none. A
+ * frame of a type this release does not know is skipped, so a type added later does not stop the
+ * stream; a frame of a known type that does not parse, or one that is no object, throws.
+ */
 async function* readSubscribeFrames(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<SubscribeFrame> {
@@ -25,7 +32,11 @@ async function* readSubscribeFrames(
     route: 'streamChannels',
     maxFrameChars: MAX_SUBSCRIBE_FRAME_CHARS,
   })) {
-    if (data !== undefined) yield subscribeFrameSchema.parse(JSON.parse(data));
+    if (data === undefined) continue;
+
+    const json: unknown = JSON.parse(data);
+
+    if (!isUnknownFrameType(json)) yield subscribeFrameSchema.parse(json);
   }
 }
 
