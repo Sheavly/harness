@@ -23,8 +23,19 @@ export const byteCursorSchema = z
 /** A cursor of either kind. Which kind a channel has is the channel's, and a client never builds one. */
 export const cursorSchema = z.union([sequenceCursorSchema, byteCursorSchema]);
 
-/** What every entry of every channel has: where it is and when it was written. */
-export const entrySchema = z.object({ cursor: cursorSchema, at: timestampSchema });
+/**
+ * The stamp a durable entry may carry: a position in the one write order of its conversation,
+ * across all its channels. A merge key for a reader that draws several channels together
+ * (`compareEntryOrder`), never a cursor and never an id; absent on an entry stored without one.
+ */
+export const orderSchema = z.int().nonnegative();
+
+/** What every entry of every channel has: where it is and when it was written, and its order stamp if it has one. */
+export const entrySchema = z.object({
+  cursor: cursorSchema,
+  at: timestampSchema,
+  order: orderSchema.exactOptional(),
+});
 
 /** Whether `cursor` numbers an entry after the first: what an agent's entries between its `opened` and `closed` have. */
 export const isAfterOpened = (cursor: string) =>

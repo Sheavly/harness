@@ -145,8 +145,15 @@ describe('the restart entry as it is written', () => {
       (option) => option.shape.type.value === 'server_restarted',
     );
 
-    expect(Object.keys(restart ?? {}).sort()).toEqual(Object.keys(schema?.shape ?? {}).sort());
-    expect(Object.keys(restart ?? {}).sort()).toEqual([
+    // The order stamp is an optional merge key every durable entry may carry: it says nothing of
+    // what the notice holds, so it is left out of the comparison.
+    const keysOf = (value: object) =>
+      Object.keys(value)
+        .filter((key) => key !== 'order')
+        .sort();
+
+    expect(keysOf(restart ?? {})).toEqual(keysOf(schema?.shape ?? {}));
+    expect(keysOf(restart ?? {})).toEqual([
       'approvalsGivenUp',
       'at',
       'channel',

@@ -344,6 +344,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "usage" },
             "type": { "type": "string", "const": "opened" },
             "earlierUncounted": { "type": "boolean", "const": true }
@@ -355,6 +356,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "usage" },
             "type": { "type": "string", "const": "closed" }
           },
@@ -366,6 +368,7 @@
             "channel": { "type": "string", "const": "usage" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "node_usage" },
             "usage": { "$ref": "#/$defs/NodeUsage" },
             "total": { "$ref": "#/$defs/UsageFigures" },
@@ -1773,6 +1776,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "opened" },
             "node": { "$ref": "#/$defs/NodeInfo" },
@@ -1793,6 +1797,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "closed" },
             "state": { "type": "string", "enum": ["completed", "failed", "cancelled", "lost"] },
@@ -1820,6 +1825,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "tree" },
             "type": { "type": "string", "const": "opened" }
           },
@@ -1830,6 +1836,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "tree" },
             "type": { "type": "string", "const": "closed" }
           },
@@ -1840,6 +1847,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "usage" },
             "type": { "type": "string", "const": "opened" },
             "earlierUncounted": { "type": "boolean", "const": true }
@@ -1851,6 +1859,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "usage" },
             "type": { "type": "string", "const": "closed" }
           },
@@ -1866,6 +1875,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "updated" },
             "node": { "$ref": "#/$defs/NodeInfo" }
@@ -1877,6 +1887,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "run_started" },
             "cause": { "type": "string", "enum": ["prompt", "wake"] },
@@ -1890,6 +1901,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "event" },
             "event": { "$ref": "#/$defs/EntryEvent" },
@@ -1903,6 +1915,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "event_omitted" },
             "eventType": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -1930,6 +1943,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "item" },
             "item": { "$ref": "#/$defs/Item" },
@@ -1942,6 +1956,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": { "type": "string", "const": "output" },
             "offset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
@@ -1954,6 +1969,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "$ref": "#/$defs/NodeId" },
             "type": {
               "type": "string",
@@ -1975,6 +1991,7 @@
         "properties": {
           "cursor": { "$ref": "#/$defs/Cursor" },
           "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
           "channel": { "$ref": "#/$defs/ChannelName" },
           "type": { "type": "string", "minLength": 1, "maxLength": 128 }
         },
@@ -2134,6 +2151,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "tree" },
             "type": { "type": "string", "const": "opened" }
           },
@@ -2144,6 +2162,7 @@
           "properties": {
             "cursor": { "$ref": "#/$defs/Cursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "channel": { "type": "string", "const": "tree" },
             "type": { "type": "string", "const": "closed" }
           },
@@ -2155,6 +2174,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "node_opened" },
             "node": { "$ref": "#/$defs/NodeInfo" }
           },
@@ -2166,6 +2186,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "node_updated" },
             "node": { "$ref": "#/$defs/NodeInfo" }
           },
@@ -2177,6 +2198,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "node_closed" },
             "node": { "$ref": "#/$defs/NodeInfo" }
           },
@@ -2188,6 +2210,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "approval_requested" },
             "node": { "$ref": "#/$defs/NodeId" },
             "request": { "$ref": "#/$defs/ApprovalRequest" }
@@ -2200,6 +2223,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "approval_resolved" },
             "node": { "$ref": "#/$defs/NodeId" },
             "id": { "$ref": "#/$defs/ApprovalId" },
@@ -2213,6 +2237,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "approval_cancelled" },
             "node": { "$ref": "#/$defs/NodeId" },
             "id": { "$ref": "#/$defs/ApprovalId" }
@@ -2225,6 +2250,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "queue_changed" },
             "queued": {
               "maxItems": 100,
@@ -2241,6 +2267,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "prompt_started" },
             "messageId": { "$ref": "#/$defs/ModelId" },
             "text": { "type": "string", "maxLength": 20000 },
@@ -2258,6 +2285,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "prompt_refused" },
             "messageId": { "$ref": "#/$defs/ModelId" },
             "text": { "type": "string", "maxLength": 20000 },
@@ -2276,6 +2304,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "storage_failed" },
             "error": { "type": "string", "maxLength": 2000 }
           },
@@ -2287,6 +2316,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "server_restarted" },
             "lostNodes": {
               "maxItems": 20,
@@ -2328,6 +2358,7 @@
             "channel": { "type": "string", "const": "tree" },
             "cursor": { "$ref": "#/$defs/SequenceCursor" },
             "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
             "type": { "type": "string", "const": "extension_event" },
             "extension": {
               "type": "string",

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { usageClosedSchema, usageOpenedSchema } from '../channel/channel.validator.js';
-import { sequenceCursorSchema } from '../channel/cursor.validator.js';
+import { orderSchema, sequenceCursorSchema } from '../channel/cursor.validator.js';
 import { MAX_TREE_NODES, USAGE_CHANNEL_NAME } from '../node/node.constants.js';
 import { nodeIdSchema } from '../node/node.validator.js';
 import { timestampSchema } from '../time/time.validator.js';
@@ -21,6 +21,7 @@ const usageEntrySchema = z.object({
   channel: z.literal(USAGE_CHANNEL_NAME),
   cursor: sequenceCursorSchema,
   at: timestampSchema,
+  order: orderSchema.exactOptional(),
 });
 
 /**

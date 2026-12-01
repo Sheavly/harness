@@ -5,7 +5,7 @@ import {
   approvalResponseSchema,
 } from '../approval/approval.validator.js';
 import { treeClosedSchema, treeOpenedSchema } from '../channel/channel.validator.js';
-import { sequenceCursorSchema } from '../channel/cursor.validator.js';
+import { orderSchema, sequenceCursorSchema } from '../channel/cursor.validator.js';
 import {
   extensionEnvelopeShape,
   extensionQualifiedNameSchema,
@@ -35,6 +35,7 @@ const treeEntrySchema = z.object({
   channel: z.literal(TREE_CHANNEL_NAME),
   cursor: sequenceCursorSchema,
   at: timestampSchema,
+  order: orderSchema.exactOptional(),
 });
 
 /** Whether `state` is one a node ends in. */
