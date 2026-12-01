@@ -197,6 +197,12 @@ export type StoredChannelMigration = {
   unreadable: number;
 };
 
+/**
+ * Where a live conversation's title came from: `default` (none yet; its first prompt titles it),
+ * `prompt` (made from a prompt) or `user` (a client chose it; nothing replaces it).
+ */
+export type TitleSource = NonNullable<StoredConversation['titleSource']>;
+
 /** What reopening a stored conversation starts from. */
 export type StoredConversationState = {
   /** Its index entry as stored. */

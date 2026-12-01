@@ -2958,6 +2958,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/ModelId" },
         "title": { "type": "string" },
+        "titleSource": { "type": "string", "enum": ["default", "prompt", "user"] },
         "modelId": { "$ref": "#/$defs/ModelId" },
         "effort": { "$ref": "#/$defs/ModelEffort" },
         "workspace": { "type": "string" },

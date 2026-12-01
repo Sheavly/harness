@@ -4233,6 +4233,7 @@
         "properties": {
           "id": { "$ref": "#/components/schemas/ModelId" },
           "title": { "type": "string" },
+          "titleSource": { "type": "string", "enum": ["default", "prompt", "user"] },
           "modelId": { "$ref": "#/components/schemas/ModelId" },
           "effort": { "$ref": "#/components/schemas/ModelEffort" },
           "workspace": { "type": "string" },

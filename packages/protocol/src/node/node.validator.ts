@@ -45,8 +45,11 @@ export const nodeIdSchema = z
 /** Where a node is: its one lifecycle, whatever its kind. */
 export const nodeStateSchema = z.enum(NODE_STATES);
 
-/** What an extension or the harness sets as a node's title or status: one line, capped. */
-const lineSchema = (max: number) =>
+/**
+ * One line of plain text, not blank, at most `max` UTF-16 units: what an extension or the harness
+ * sets as a node's title or status. Its messages never repeat the value.
+ */
+export const lineSchema = (max: number) =>
   z
     .string()
     .max(max)

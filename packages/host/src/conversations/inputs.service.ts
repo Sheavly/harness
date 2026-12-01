@@ -5,7 +5,12 @@ import type { PromptSent } from '@sheavly/protocol/node-command/node-command.typ
 import type { ConversationId, SendPromptRequest } from '@sheavly/protocol/server/server.types';
 import { mintMessageId } from '../conversation/message-id.helper.js';
 import { ConversationsError } from '../errors/conversations.errors.js';
-import type { LiveConversation, PromptFailure, SentPrompt } from './conversations.types.js';
+import type {
+  LiveConversation,
+  PromptFailure,
+  SentPrompt,
+  TitleSource,
+} from './conversations.types.js';
 import { prepareForSend, refuseOverlappingSend, releaseOnAbort } from './prompt.helper.js';
 import { PromptQueue } from './prompt-queue.service.js';
 import { publishQueueUpdate } from './queue-notices.helper.js';
@@ -55,10 +60,11 @@ export class ConversationInputs {
   /** Each conversation's running prompt's stop switch. */
   readonly #running = new Map<ConversationId, AbortController>();
   /**
-   * The live conversations whose first prompt has not titled them yet. Every prompt goes through
-   * `#send`, which a conversation runs one at a time, so a check and a change here do not race.
+   * Where each live conversation's title came from. A first prompt titles only one still on
+   * `default`. Every prompt goes through `#send`, which a conversation runs one at a time, so a
+   * check and a change here do not race.
    */
-  readonly #untitled = new Set<ConversationId>();
+  readonly #titleSources = new Map<ConversationId, TitleSource>();
   readonly #storage: StorageChecks;
   readonly #keepTitle: (params: { id: ConversationId; title: string }) => void;
   readonly #onPromptFailure: ((failure: PromptFailure) => void) | undefined;
@@ -89,16 +95,16 @@ export class ConversationInputs {
 
   /**
    * Gives conversation `id`, now live as `live`, its queue: `restored` lines wait, parked. Its
-   * first prompt titles it unless it is `titled` already: a reopened one, or one that started from
-   * messages.
+   * first prompt titles it only while its `titleSource` is `default`: not a reopened one that has
+   * a title, one that started from messages, or one a user named.
    */
   open(params: {
     id: ConversationId;
     live: LiveConversation;
     restored: readonly string[];
-    titled: boolean;
+    titleSource: TitleSource;
   }): void {
-    const { id, live, restored, titled } = params;
+    const { id, live, restored, titleSource } = params;
     const queue: PromptQueue = new PromptQueue({
       restored,
       conversation: live.conversation,
@@ -115,8 +121,12 @@ export class ConversationInputs {
     });
 
     this.#lines.set(id, queue);
-    if (titled) this.#untitled.delete(id);
-    else this.#untitled.add(id);
+    this.#titleSources.set(id, titleSource);
+  }
+
+  /** Records where live conversation `id`'s title came from; a conversation closed meanwhile is left out. */
+  setTitleSource(params: { id: ConversationId; source: TitleSource }): void {
+    if (this.#titleSources.has(params.id)) this.#titleSources.set(params.id, params.source);
   }
 
   /** Stops conversation `id`'s prompt as it closes, and forgets its queue: its lines stay stored. */
@@ -125,7 +135,7 @@ export class ConversationInputs {
 
     if (queue) this.#closing.set(id, queue.settled());
     this.#lines.delete(id);
-    this.#untitled.delete(id);
+    this.#titleSources.delete(id);
     this.stop(id);
   }
 
@@ -283,8 +293,9 @@ export class ConversationInputs {
   }
 
   /**
-   * Titles an untitled conversation from what the user typed, once. A prompt with nothing to make
-   * a title of (only control characters) leaves it untitled, so a later prompt may title it.
+   * Titles a conversation still on the `default` title from what the user typed, once: a title a
+   * user chose is never replaced. A prompt with nothing to make a title of (only control
+   * characters) leaves it untitled, so a later prompt may title it.
    */
   #titleFromFirstPrompt(params: {
     id: ConversationId;
@@ -293,13 +304,13 @@ export class ConversationInputs {
   }): void {
     const { id, live, prompt } = params;
 
-    if (!this.#untitled.has(id)) return;
+    if (this.#titleSources.get(id) !== 'default') return;
 
     const title = titleSessionFrom({ live, typed: promptTextOf(prompt) });
 
     if (title === undefined) return;
 
-    this.#untitled.delete(id);
+    this.#titleSources.set(id, 'prompt');
     this.#keepTitle({ id, title });
   }
 

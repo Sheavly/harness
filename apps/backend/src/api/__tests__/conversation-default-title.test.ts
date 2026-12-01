@@ -40,9 +40,12 @@ describe('the title the backend gives a conversation with no prompt', () => {
     await collect((await first.conversations.send({ id, prompt: { text: 'Real prompt' } })).events);
     await first.conversations.closeAll();
 
-    // As an older release stored it: the backend's own default title, and a history with a prompt.
+    // As an older release stored it: the backend's own default title, no title source, and a
+    // history with a prompt.
     for (const { file, entry } of await indexesUnder(home)) {
-      await writeFile(file, JSON.stringify({ ...entry, title: backendDefault }));
+      const { titleSource: _kept, ...older } = entry;
+
+      await writeFile(file, JSON.stringify({ ...older, title: backendDefault }));
     }
 
     const second = testBackend({ home, workspace: folders.app, fetch });

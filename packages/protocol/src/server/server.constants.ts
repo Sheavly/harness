@@ -13,5 +13,14 @@ export const MAX_QUEUED_CHARS = 100_000;
  */
 export const MAX_IGNORED_SETTING_FILE_CHARS = 8192;
 
+/** The most characters (code points) a conversation's title may hold. */
+export const MAX_CONVERSATION_TITLE_CHARS = 80;
+
+/**
+ * The loose bound on a conversation's title on the wire, which the first check counts: twice the
+ * cap, so the exact count is made only on a title within it.
+ */
+export const MAX_CONVERSATION_TITLE_LOOSE_CHARS = MAX_CONVERSATION_TITLE_CHARS * 2;
+
 /** The most ignored settings entries listed in a conversation's details; the rest are only counted. */
 export const MAX_IGNORED_SETTINGS = 20;

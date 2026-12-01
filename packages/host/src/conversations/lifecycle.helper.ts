@@ -10,6 +10,7 @@ import type {
   LiveConversation,
   StoredChannelMigration,
   StoredChannelsProblem,
+  TitleSource,
 } from './conversations.types.js';
 import {
   migrationFailure,
@@ -34,25 +35,41 @@ export function requireStore(params: {
   });
 }
 
+/** The conversation `id` among `live`, or a `not_found` error. */
+export function requireLive(params: {
+  live: ReadonlyMap<ConversationId, LiveConversation>;
+  id: ConversationId;
+}): LiveConversation {
+  const found = params.live.get(params.id);
+
+  if (found) return found;
+
+  throw new ConversationsError({
+    reason: 'not_found',
+    message: `No conversation ${params.id}: it was closed, or never started`,
+  });
+}
+
 /**
  * Writes the index entry a new conversation starts with, now that its title and model exist, and
  * records the model on the main session: the first `session_model` of its stream. A conversation
  * that starts from `messages` is titled from the first user message among them, so its entry
- * starts with that title. Returns whether it was titled: one that was not is still untitled, for
- * its first prompt to title.
+ * starts with that title. Returns the title's source: `prompt` when the seed gave one, else
+ * `default`, for its first prompt to title.
  */
 export function beginConversation(params: {
   id: ConversationId;
   live: LiveConversation;
   keeper: ConversationKeeper | undefined;
   messages?: readonly HistoryMessage[] | undefined;
-}): { titled: boolean } {
+}): { titleSource: TitleSource } {
   const { id, live, keeper, messages = [] } = params;
   const title = titleSessionFromHistory({ live, messages });
 
   const summary = summaryOf({ id, live });
   const { model, workspace, profile } = live.run.details();
   const effort = model.effort ?? 'medium';
+  const titleSource = title === undefined ? 'default' : 'prompt';
 
   live.harness.sessions.setModel({
     id: live.harness.mainSession.id,
@@ -62,6 +79,7 @@ export function beginConversation(params: {
   keeper?.begin({
     id,
     title: summary.title,
+    titleSource,
     modelId: model.id,
     effort,
     workspace,
@@ -71,7 +89,7 @@ export function beginConversation(params: {
     updatedAt: now(),
   });
 
-  return { titled: title !== undefined };
+  return { titleSource };
 }
 
 /**

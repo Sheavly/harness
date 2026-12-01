@@ -12,12 +12,20 @@ import { timestampSchema } from '../time/time.validator.js';
 const storedStatusSchema = z.enum(['open', 'closed', 'interrupted']);
 
 /**
+ * Where a conversation's title came from: `default` (none yet), `prompt` (made from a prompt) or
+ * `user` (a client chose it, and nothing replaces it).
+ */
+const titleSourceSchema = z.enum(['default', 'prompt', 'user']);
+
+/**
  * A stored conversation, as the store lists it: enough for a UI to show past chats and pick one
  * to reopen. Its entries are read separately, so listing stays cheap however long they are.
  */
 export const storedConversationSchema = z.object({
   id: conversationIdSchema,
   title: z.string(),
+  /** Where the title came from; absent in an entry stored before it was kept. */
+  titleSource: titleSourceSchema.exactOptional(),
   /** The model it ran on last, by its id; a name is a label and could be shared or renamed. */
   modelId: modelIdSchema,
   /** Restoring uses this, never the profile's newer selection. */
