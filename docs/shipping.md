@@ -236,28 +236,29 @@ location and the file where a workspace chooses are decided by that issue,
 
 ### A terminal leaving and resuming
 
-None of this is built; [#399](https://github.com/Sheavly/harness/issues/399) builds it. Today a
-terminal closes its conversation when it exits, which stops the conversation's prompts, tasks and
-processes, and `--resume` reopens a saved conversation from its history. With a server that stays
-up that is the wrong default, so the decision is the opposite: a conversation outlives the terminal
-that started it. Detaching means leaving without closing. Closing a conversation, and the server
-closing every conversation when it stops, stay as they are today.
+[#399](https://github.com/Sheavly/harness/issues/399) built this, except what each item below
+says is not built. With a server that stays up, a conversation outlives the terminal that started
+it. Detaching means leaving without closing. Closing a conversation, and the server closing every
+conversation when it stops, are as they were.
 
-- **Exiting detaches.** Closing the terminal, Ctrl+C at the prompt and `/exit` leave the
-  conversation running on the server, with its tasks and processes. Stopping it is a separate,
-  explicit command, and a way to list what is running, and which of those wait on the user, keeps
-  work the user cannot see from being invisible. Both are the `conversations` commands of
-  [#392](https://github.com/Sheavly/harness/issues/392). A conversation that fails or is
-  rate-limited while detached behaves as an attached one: the run ends and the conversation stays
-  live and idle, and resume shows the outcome.
-- **`--resume` attaches.** It attaches to the conversation when it is still live, rebuilds the
+- **Exiting detaches.** `/exit`, `/quit`, Ctrl+D, Ctrl+C at an idle prompt, a hangup and a
+  terminate signal leave the conversation running on the server, with its tasks, processes and
+  queued lines, and the terminal prints how to come back. Stopping is explicit: `/stop` stops the
+  run and `/close` ends the conversation. A terminal that started its own backend still stops it
+  when it leaves, since a conversation cannot outlive its backend, and piped input that simply ends
+  closes its conversation. A way to list what is running, and which of those wait on the user, keeps
+  work the user cannot see from being invisible; it is the `conversations` commands of
+  [#392](https://github.com/Sheavly/harness/issues/392) and is not built. A conversation that fails
+  or is rate-limited while detached behaves as an attached one: the run ends and the conversation
+  stays live and idle, and resume shows the outcome.
+- **`--resume <id>` attaches.** It attaches to the conversation when it is still live, rebuilds the
   screen from the replayed stream, including what happened while it was gone, and then follows it
   live. It makes no sound and repeats no side effect for what it replays. It reopens from the saved
-  history only when the conversation is not live. The stream already supports this: a client can
-  ask for a replay from the start, which is sent whole however long the conversation is, and
-  continue after the last entry it saw. Without an id it resumes the conversation of the current
-  profile with the latest activity in the real path of the current folder, and prints its id and
-  title before it attaches.
+  history only when the conversation is not live. The replay is read whole when the history fits the
+  server's read bound, and from the last entries, with a line saying that earlier items are not
+  shown, when it does not. `--resume` without an id, which would resume the conversation of the
+  current profile with the latest activity in the real path of the current folder and print its id
+  and title before it attaches, is not built.
 - **Work that arrives while nobody is attached waits.** An approval request stays pending, with no
   timeout, and is shown on resume; the agent does not go on without it, and nothing answers it
   for the user. This part is built: a conversation that has had an approver (a client whose claim of
@@ -292,8 +293,9 @@ closing every conversation when it stops, stay as they are today.
 - **A server restart is shown in the chat.** Stopping or restarting the server stops what was
   running, which cannot be recovered. Resume then reopens from the saved history, and the server
   writes a notice into that history, once and at that point, so every front end shows the same
-  transcript. It says that the server restarted and lists what did not survive: running tasks,
-  sub-agents and processes, and a pending approval.
+  transcript. It says that the server restarted and lists what did not survive: the nodes closed as
+  lost, by id and kind, and how many pending approvals were given up. The terminal draws it as one
+  line, `server restarted: 2 nodes lost, 1 approval given up`.
 
 ### The discovery file
 
