@@ -52,7 +52,7 @@ BACKEND_URL set it never falls back to a server it finds.
 
 Commands:
   list [--json]               Your conversations, newest first: id, state, last active, title
-  rename <id> <title...>      Give a running conversation a title of your own
+  rename <id> <title...>      Give a conversation, running or stored, a title of your own
   resume <id>                 Open the chat on it (\`sheavly chat --resume <id>\`)
   delete <id> [--yes]         Delete a stored conversation for good; asks first unless --yes
 
@@ -65,7 +65,8 @@ the epoch.
 An <id> is the whole id or the start of it: at least 4 characters, matched against your
 conversations without regard to case. A start that matches none, or more than one, is refused
 and says which. \`rename\` joins the words after the id into the title, so quotes are optional.
-\`rename\` works on a running conversation only: the server refuses a stored one.
+\`rename\` works on a running and on a stored conversation; renaming a stored one does not change
+its last activity.
 
 \`delete\` is permanent. It asks \`[y/N]\` on a terminal, and without one it refuses unless you
 pass --yes. Any answer but y or yes (or the end of the input) prints \`not deleted\` and exits 1. It refuses a running conversation and never closes one: resume it and type /close

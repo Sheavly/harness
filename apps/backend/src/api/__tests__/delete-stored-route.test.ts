@@ -1,61 +1,19 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
-import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
-import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
-import { seedFakeModel } from '../../testing/seed-model.fake.js';
-import { testBackend } from '../../testing/backend.fake.js';
+import {
+  OTHER_PROFILE,
+  closedStoredConversation as closedConversation,
+  storedBackend,
+  storedListing,
+} from '../../testing/stored-routes.fake.js';
 
-const OTHER_PROFILE = profileIdSchema.parse('9d2c7e10-6a4b-4f38-b1e5-5c0a8d3f2b71');
-const OTHER_MODEL = modelIdSchema.parse('9d2c7e10-6a4b-4f38-b1e5-5c0a8d3f2b72');
 const UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
 
 const folders = useTempFolders({ prefix: 'delete-stored-', names: ['app'] });
 const home = () => path.join(folders.base, 'sheavly');
-
-/** The real backend on a real file store, with the default profile ready and a second one. */
-async function backend() {
-  const made = testBackend({
-    home: home(),
-    workspace: folders.app,
-    fetch: fakeFetch([{ type: 'response.output_text.delta', delta: 'hi' }]).fetch,
-  });
-
-  await seedFakeModel(made);
-  await made.setup.putProfile({ id: OTHER_PROFILE, name: 'Home' });
-  await made.setup.putModel({
-    profile: OTHER_PROFILE,
-    id: OTHER_MODEL,
-    model: { name: 'Home', adapter: 'openai', definition: { model: 'gpt-home' } },
-  });
-  await made.setup.putCredential({
-    profile: OTHER_PROFILE,
-    model: OTHER_MODEL,
-    secrets: { apiKey: 'key-home' },
-  });
-
-  return made;
-}
-
-/** A conversation that ran one prompt and was closed, kept under `profile` (the default if none). */
-async function closedConversation(params: {
-  made: Awaited<ReturnType<typeof backend>>;
-  profile?: typeof OTHER_PROFILE;
-}) {
-  const { made, profile } = params;
-  const { id } = await made.client.call('startConversation', {
-    body: profile ? { profile } : {},
-  });
-
-  await (
-    await made.call(`/conversations/${id}/prompts`, { method: 'POST', body: { text: 'hi' } })
-  ).text();
-  await made.client.send('closeConversation', { id });
-
-  return id;
-}
+const backend = async () => storedBackend(folders);
 
 /** Every file and folder under the backend's home whose path names conversation `id`. */
 async function leftOf(id: string): Promise<string[]> {
@@ -63,9 +21,7 @@ async function leftOf(id: string): Promise<string[]> {
 }
 
 const storedIds = async (made: Awaited<ReturnType<typeof backend>>) =>
-  (await made.client.call('queryStoredConversations', { body: {} })).conversations.map(
-    (stored) => stored.id,
-  );
+  (await storedListing(made)).map((stored) => stored.id);
 
 describe('DELETE /stored-conversations/:id', () => {
   it('removes a closed conversation from disk, and it is no longer listed or reopenable', async () => {

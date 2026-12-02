@@ -3,22 +3,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import { CONVERSATION, READER, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
+import { OTHER, firstRecord, openStore } from '../../testing/open-store.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
-import { FileConversationStore } from '../conversation-store.service.js';
+import type { FileConversationStore } from '../conversation-store.service.js';
 
 const temp = useTempFolder('file-conversation-delete-');
 /** Root ignores file modes, so a mode can't make a removal fail there. */
 const canChmod = process.platform !== 'win32' && process.getuid?.() !== 0;
-const OTHER = conversationIdSchema.parse('00000000-0000-4000-8000-000000000002');
-const RECORD = { seq: 0, entry: { role: 'user' as const, content: 'hi' } };
-
-/** A store on the temp folder, and the folder its conversations are kept in. */
-function open() {
-  const store = new FileConversationStore({ folder: temp.path(), onProblem: () => undefined });
-
-  return { store, conversations: path.join(temp.path(), 'conversations') };
-}
+const open = () => openStore(temp.path());
 
 /** Every file and folder under `root`, as paths relative to it, sorted. */
 async function everythingUnder(root: string): Promise<string[]> {
@@ -34,8 +26,8 @@ async function keepEverything(params: {
 
   await store.writeIndex(indexOf(id, 1));
   await store.entries(id).append(entry(0));
-  await store.history({ id }).append([RECORD]);
-  await store.history({ id, session: READER }).append([RECORD]);
+  await store.history({ id }).append([firstRecord()]);
+  await store.history({ id, session: READER }).append([firstRecord()]);
   await store.channel({ id, channel: 'main' }).append({
     channel: 'main',
     type: 'opened',

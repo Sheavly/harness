@@ -571,6 +571,32 @@
         }
       }
     },
+    "/stored-conversations/{id}/title": {
+      "put": {
+        "operationId": "renameStoredConversation",
+        "summary": "Give a kept conversation a title of your own, which no automatic title replaces and which leaves its updatedAt; a live one is conversation_live, an unknown one not_found",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RenameConversationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Done" },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      }
+    },
     "/setup": {
       "get": {
         "operationId": "getSetup",

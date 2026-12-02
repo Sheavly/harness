@@ -159,11 +159,13 @@ state, workspace, profile, startedAt, updatedAt }` with the whole title and the 
     refused with exit 1 and a message that says which: `no conversation matches "<id>"`, or
     `"<id>" matches N conversations: <short id> "<title>", …` (the first five).
   - **`rename <id> <title...>`** joins the words after the id with single spaces and sends them
-    to `PUT /conversations/{id}/title`. The server decides what a title may be and answers a bad
-    one with a `400` that does not repeat it; the command prints that message and exits 1. The
-    route renames a live conversation only (`not_found` for one that is only stored), so for a
-    stored one the command says so and that `resume` opens it again, and leaving its chat with
-    `/exit` keeps it running; it never reopens, renames and closes on its own.
+    to `PUT /conversations/{id}/title` for a running conversation (the listing says `open`, the
+    same test `list` and `delete` use) and to `PUT /stored-conversations/{id}/title` for any other,
+    which leaves its last activity as it was. The server decides what a title may be and answers a
+    bad one with a `400` that does not repeat it; the command prints that message and exits 1. A
+    conversation that started running since the listing is refused by the stored route
+    (`conversation_live`): the command prints the server's message and says to run it again,
+    which then renames it live. It never reopens, renames and closes on its own.
   - **`resume <id>`** runs `runChat` with `--resume <full id>` and the server it found (none when
     `BACKEND_URL` is set), the entry `chat` uses, so the chat attaches to a running conversation and reopens a stored one; a chat
     that cannot run ends as `chat` ends (`reportFailure`).
@@ -188,6 +190,7 @@ state, workspace, profile, startedAt, updatedAt }` with the whole title and the 
     whole, as a JSON string, which escapes control characters itself.
   - **Tests.** `__tests__/` runs the real command line on a real server with a fake model
     (`list-rename`, `delete`, `resume-and-refusals` process tests: an id prefix, the running mark,
+    `rename` of a running and of a stored conversation,
     `--json`, the refusals, no server, the help; `backend-url`: a closed `BACKEND_URL` fails and
     touches nothing on the found server, and `resume` hands the chat no server then). The `[y/N]` prompt is the real reader on streams
     the test controls (`delete-prompt.helper.test.ts`, `ask.helper.test.ts`), since a process test has no terminal; the

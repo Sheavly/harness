@@ -72,6 +72,7 @@ describe('MemoryConversationStore', () => {
       () =>
         store.history({ id, session }).append([{ seq: 0, entry: { role: 'user', content: 'hi' } }]),
       () => store.delete(id),
+      () => store.rename({ id, title: 'Mine' }),
     ]) {
       await expect(write()).rejects.toBeInstanceOf(StoreError);
       await expect(write()).rejects.toMatchObject({ reason: 'failed', cause: disk });

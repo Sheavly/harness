@@ -36,7 +36,9 @@ import {
   QUEUE_FILE,
   SHELL_FILE,
 } from './conversation-store.constants.js';
+import { StoreError } from '@sheavly/core/errors/store.errors';
 import { asStoreError, conversationFolder, historyLogFile } from './conversation-store.utils.js';
+import { renameIndexFile } from './rename-index.helper.js';
 import { ConversationChannels } from './conversation-channels.service.js';
 import { documentStoreOf } from './document-store.helper.js';
 import { EntryFile } from './entry-file.service.js';
@@ -231,6 +233,24 @@ export class FileConversationStore implements ConversationStore {
 
     try {
       await writeJsonFile({ file, value: conversation });
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
+  }
+
+  /**
+   * Changes only the title and its source in the index of conversation `id`; see
+   * `ConversationStore.rename`. A deleted conversation is `not_found`, as one never kept.
+   */
+  async rename(params: { id: ConversationId; title: string }): Promise<void> {
+    const { id, title } = params;
+
+    try {
+      if (this.#deleted.has(id)) {
+        throw new StoreError({ reason: 'not_found', message: `Conversation ${id} was deleted` });
+      }
+
+      await renameIndexFile({ file: path.join(this.#folderOf(id), INDEX_FILE), id, title });
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }

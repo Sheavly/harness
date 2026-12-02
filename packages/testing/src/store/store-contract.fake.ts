@@ -110,6 +110,39 @@ export function describeConversationStore(params: { name: string; make: () => Co
       ]);
     });
 
+    it('renames one index entry: the title and its source change, nothing else does', async () => {
+      const store = make();
+
+      await store.writeIndex({ ...indexOf(id, 10), updatedAt: 99, titleSource: 'prompt' });
+      await store.writeIndex(indexOf(other, 20));
+      await store.entries(id).append(entry(0));
+
+      await store.rename({ id, title: 'Mine' });
+
+      expect(await store.list()).toEqual([
+        { ...indexOf(id, 10, 'Mine'), updatedAt: 99, titleSource: 'user' },
+        indexOf(other, 20),
+      ]);
+      expect(await seqsOf({ store })).toEqual([0]);
+    });
+
+    it('refuses to rename a conversation it has no index for, or one it deleted', async () => {
+      const store = make();
+
+      await expect(store.rename({ id, title: 'Mine' })).rejects.toMatchObject({
+        name: 'StoreError',
+        reason: 'not_found',
+      });
+
+      await store.writeIndex(indexOf(id, 10));
+      await store.delete(id);
+
+      await expect(store.rename({ id, title: 'Mine' })).rejects.toMatchObject({
+        reason: 'not_found',
+      });
+      expect(await store.list()).toEqual([]);
+    });
+
     it('appends history records in seq order, reads from any seq, and keeps sessions apart', async () => {
       const store = make();
       const record = (seq: number) => ({

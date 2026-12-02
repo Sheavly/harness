@@ -51,6 +51,11 @@ export function withTitleFromHistory(params: {
   const { stored, live, messages } = params;
   const titleSource = titleSourceOf(stored);
 
+  // A conversation renamed while stored changed its index only: the stream is not written while no
+  // process owns it. The index's user title wins over a different title the stream holds; the
+  // session skips only an identical title, so that one is not written again.
+  if (titleSource === 'user') setMainSessionTitle({ live, title: stored.title });
+
   if (titleSource !== 'default') return { ...stored, titleSource };
 
   const title = titleSessionFromHistory({ live, messages });

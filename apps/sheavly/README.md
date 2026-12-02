@@ -67,8 +67,8 @@ characters of each id, the state (`running`: live on the server, so a chat you l
 can be found; `stored`: kept on disk), the local time of the last activity as `2026-12-01 14:32`
 and the title cut at 60 characters. `--json` prints one line holding an array of
 `{ id, title, state, workspace, profile, startedAt, updatedAt }`, the whole title and the times in
-milliseconds since the epoch. `rename` works on a running conversation only: the server refuses a
-stored one, and `resume` opens it again first. `delete` is permanent and refuses a running
+milliseconds since the epoch. `rename` works on a running and on a stored conversation, and
+renaming a stored one leaves its last activity as it was. `delete` is permanent and refuses a running
 conversation (end it with `/close` in its chat first); it asks `[y/N]` on a terminal and, with no
 terminal on stdin, refuses unless `--yes` is given. Any answer but `y` or `yes`, and the end of
 the input (Ctrl+D), prints `not deleted` on stderr and exits 1, so a script can test the

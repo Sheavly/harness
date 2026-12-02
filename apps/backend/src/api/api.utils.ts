@@ -22,7 +22,8 @@ const CONVERSATION_FAILURES: Record<ConversationsError['reason'], (message: stri
     cannot_queue: (message) => ({ status: 409, code: 'cannot_queue', message }),
     // The node exists and is over: not `not_found`, which says it never was, in this conversation.
     node_ended: (message) => ({ status: 409, code: 'node_ended', message }),
-    // A stored conversation that is live or being reopened is not deleted: close it first.
+    // A stored conversation that is live, being reopened or being closed is not deleted or renamed
+    // as stored: its keeper still writes it.
     conversation_live: (message) => ({ status: 409, code: 'conversation_live', message }),
     // A command the node's kind cannot take (cancel an extension's node, message a command).
     bad_request: (message) => ({ status: 400, code: 'bad_request', message }),

@@ -152,6 +152,11 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   `conversation_live`; one nothing keeps, a second delete included, is `not_found`. A new route and
   a new error code are additions, not a wire break: a client built before them never calls the
   route, so the protocol version does not change.
+- **Renaming a kept conversation** (`PUT /stored-conversations/{id}/title`) takes the body of
+  `PUT /conversations/{id}/title` (`RenameConversationRequest`, one schema for both) and answers
+  `204`. A conversation that is live, being reopened or being closed is refused with
+  `conversation_live` (a live one is renamed through the live route); one nothing keeps is
+  `not_found`. It is a new route, so the protocol version does not change.
 
 ## Version
 
@@ -583,6 +588,7 @@ operation carries `security: []`:
 | `QUERY /stored-conversations`                        | bearer | `StoredConversationsQuery`  | `StoredConversationsResponse` |
 | `POST /stored-conversations/{id}/reopen`             | bearer | none                        | `StartConversationResponse`   |
 | `DELETE /stored-conversations/{id}`                  | bearer | none                        | nothing (`204`)               |
+| `PUT /stored-conversations/{id}/title`               | bearer | `RenameConversationRequest` | nothing (`204`)               |
 | `GET /setup`                                         | bearer | none                        | `Setup`                       |
 | `GET /adapters`                                      | bearer | none                        | `AdaptersResponse`            |
 | `GET /setup/models`                                  | bearer | none                        | `ModelCatalogResponse`        |

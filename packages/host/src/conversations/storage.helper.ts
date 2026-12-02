@@ -7,7 +7,7 @@ import type { LiveConversation, ResumedStorage, StorageOf } from './conversation
 import type { ConversationKeeper } from './keeper.service.js';
 
 /** Throws `storage_failed` for conversation `id` when `failure` is set; nothing otherwise. */
-export function refuseWhenStorageFailed(params: {
+function refuseWhenStorageFailed(params: {
   id: ConversationId;
   failure: StoreError | undefined;
 }): void {
@@ -20,6 +20,34 @@ export function refuseWhenStorageFailed(params: {
     message: `Conversation ${id} could not be stored (${failure.message}), so it takes no more prompts rather than carry on unrecorded`,
     cause: failure,
   });
+}
+
+/**
+ * What the host asks of each live conversation's storage, by id: whether a write failed, a retry
+ * of it (so a disk that has recovered does not refuse prompts for good), and a refusal with
+ * `storage_failed` while one is failed. `live` throws `not_found` for a conversation that is not
+ * live; the failure is its keeper's or its sessions', and none when the host keeps nothing.
+ */
+export function storageHealthOf(params: {
+  keepers: ReadonlyMap<ConversationId, ConversationKeeper>;
+  live: (id: ConversationId) => LiveConversation;
+}) {
+  const { keepers, live } = params;
+  const failureOf = (id: ConversationId) =>
+    keepers.get(id)?.failure ?? live(id).harness.sessions.storageFailure;
+
+  return {
+    failed: (id: ConversationId) => failureOf(id) !== undefined,
+    recover: async (id: ConversationId) => {
+      if (!failureOf(id)) return;
+
+      await keepers.get(id)?.recover();
+      await live(id).harness.sessions.recoverStore();
+    },
+    assertHealthy: (id: ConversationId) => {
+      refuseWhenStorageFailed({ id, failure: failureOf(id) });
+    },
+  };
 }
 
 /**

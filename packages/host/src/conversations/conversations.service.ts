@@ -30,7 +30,7 @@ import {
   requireLive,
   requireStore,
 } from './lifecycle.helper.js';
-import { announceStorageFailure, refuseWhenStorageFailed, storageOf } from './storage.helper.js';
+import { announceStorageFailure, storageHealthOf, storageOf } from './storage.helper.js';
 
 import { summaryOf } from './conversations.utils.js';
 import { renameConversation, validTitleOf } from './rename.helper.js';
@@ -68,6 +68,8 @@ export class Conversations {
   /** Each live conversation's keeper, when the host has a store. */
   readonly #keepers = new Map<ConversationId, ConversationKeeper>();
   readonly #modelChanges = new ModelChanges();
+  /** Whether a live conversation's storage failed, and the retry of it. */
+  readonly #health = storageHealthOf({ keepers: this.#keepers, live: (id) => this.get(id) });
   /** The prompt each conversation is preparing, and the lines waiting in its queue. */
   readonly #inputs: ConversationInputs;
   /** The reopens, closes and deletes under way, which never overlap on one conversation. */
@@ -97,11 +99,7 @@ export class Conversations {
     this.#subscriptions = new SubscriptionHub({ store: params.store });
     this.#inputs = new ConversationInputs({
       store: params.store,
-      storage: {
-        failed: (id) => this.#storageFailureOf(id) !== undefined,
-        recover: (id) => this.#recoverStorage(id),
-        assertHealthy: (id) => this.#assertStorageHealthy(id),
-      },
+      storage: this.#health,
       keepTitle: ({ id, title }) =>
         this.#keepers.get(id)?.keepIndex({ title, titleSource: 'prompt' }),
       onPromptFailure: params.onPromptFailure,
@@ -165,6 +163,24 @@ export class Conversations {
     const store = requireStore({ store: this.#store, id });
 
     await this.#stored.delete({ store, id, isLive: () => this.#live.has(id) });
+  }
+
+  /**
+   * Gives stored conversation `id` the title `title`, as a client chose it, in its index only:
+   * `titleSource` becomes `user` so no automatic title replaces it, a reopen shows it, and
+   * `updatedAt` stays (a name is not activity, unlike a live rename). Throws `bad_request` for a
+   * title `rename` refuses, `conversation_live` for a conversation that is live, being reopened or
+   * being closed (its keeper writes its index: rename it with `rename`), and `not_found` when the
+   * host keeps no such conversation. Two renames of one id run in turn and the last wins; a reopen
+   * that arrives during one waits for it, and a delete and a rename of one id resolve in the order
+   * they began.
+   */
+  async renameStored(params: { id: ConversationId; title: string }): Promise<void> {
+    const { id } = params;
+    const title = validTitleOf(params.title);
+    const store = requireStore({ store: this.#store, id });
+
+    await this.#stored.rename({ store, id, title, isLive: () => this.#live.has(id) });
   }
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
@@ -335,14 +351,6 @@ export class Conversations {
   }
 
   /**
-   * The failure that stops conversation `id` taking a prompt: its history, index or stream could
-   * not be stored. Undefined when storage is fine or the host keeps nothing.
-   */
-  #storageFailureOf(id: ConversationId) {
-    return this.#keepers.get(id)?.failure ?? this.get(id).harness.sessions.storageFailure;
-  }
-
-  /**
    * Sends the next prompt: runs the skills it mentions or picks (when the conversation has
    * skills), then starts it. Its events are the caller's to iterate; the combined stream has them
    * too. Throws `session_running` while another runs, `unknown_skill` for a picked skill no one
@@ -372,21 +380,9 @@ export class Conversations {
 
   /** Asks conversation `id`'s running prompt to end at its completion point; false if none runs. */
   yieldPrompt(id: ConversationId): boolean {
-    this.#assertStorageHealthy(id);
+    this.#health.assertHealthy(id);
 
     return this.get(id).conversation.yieldPrompt();
-  }
-
-  /** Tries a failed write again, so a disk that has recovered does not refuse prompts for good. */
-  async #recoverStorage(id: ConversationId): Promise<void> {
-    if (!this.#storageFailureOf(id)) return;
-
-    await this.#keepers.get(id)?.recover();
-    await this.get(id).harness.sessions.recoverStore();
-  }
-
-  #assertStorageHealthy(id: ConversationId): void {
-    refuseWhenStorageFailed({ id, failure: this.#storageFailureOf(id) });
   }
 
   /** Stops conversation `id`'s running prompt, if one runs; its history stays valid. */

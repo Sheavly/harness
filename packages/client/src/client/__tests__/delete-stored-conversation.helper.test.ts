@@ -1,16 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import { fakeServer } from '../../testing/fake-server.fake.js';
-import { createClient } from '../client.helper.js';
+import { clientOn, fakeServer } from '../../testing/fake-server.fake.js';
 
 const ID = conversationIdSchema.parse('3b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a99');
-
-const clientOn = (server: ReturnType<typeof fakeServer>) =>
-  createClient({
-    url: 'http://server.test',
-    token: 'secret-token-0123456789',
-    fetch: server.fetch,
-  });
 
 describe('the typed call deleteStoredConversation', () => {
   it('sends DELETE /stored-conversations/{id} and answers nothing on 204', async () => {
