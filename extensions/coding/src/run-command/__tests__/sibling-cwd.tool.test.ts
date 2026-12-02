@@ -9,6 +9,7 @@ import {
   useTempRepo,
 } from '@sheavly/workspace/testing/git-repo.fake';
 import { testProcesses } from '@sheavly/process/testing/process-runner.fake';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
 
@@ -29,6 +30,7 @@ const run = async (input: {
           ? await Workspace.open(repo.main, { env: input.env })
           : await openWithWorktrees(repo.main),
         permissions: testPermissions({ mode: 'ask', allow: input.allow ?? [] }),
+        askQueue: new AskQueue(),
       }),
     ],
     call: {

@@ -7,6 +7,7 @@ import { runAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { Workspace } from '@sheavly/workspace/workspace/workspace.service';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { runTool } from '@sheavly/core/tool/tool.helper';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import type { RunCommandOptions } from '../run-command.types.js';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
@@ -35,6 +36,7 @@ const toolWith = (options: RunOptions = {}) =>
     processes: testProcesses(),
     workspace,
     permissions: testPermissions(),
+    askQueue: new AskQueue(),
     ...options,
   });
 

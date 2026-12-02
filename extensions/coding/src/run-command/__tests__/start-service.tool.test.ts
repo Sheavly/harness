@@ -7,6 +7,7 @@ import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
 import { testProcesses } from '@sheavly/process/testing/process-runner.fake';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
 import { testPermissions } from '../../testing/permissions.fake.js';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import type { RunCommandOptions } from '../run-command.types.js';
 import { createStartServiceTool } from '../start-service.tool.js';
@@ -25,6 +26,7 @@ function serviceOptions(overrides: Partial<RunCommandOptions> = {}): RunCommandO
     processes: testProcesses(),
     workspace: temp.workspace,
     permissions: testPermissions({ mode: 'allow_all' }),
+    askQueue: new AskQueue(),
     ...overrides,
   };
 }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AskQueue } from '@sheavly/coding/run-command/ask-queue.service';
 import { createRunCommandTool } from '@sheavly/coding/run-command/run-command.tool';
 import { createStartServiceTool } from '@sheavly/coding/run-command/start-service.tool';
 import type { RunCommandOptions } from '@sheavly/coding/run-command/run-command.types';
@@ -72,7 +73,13 @@ describe('sub-agent command permissions resolving after parent interruption', ()
       const controller = new AbortController();
       const child = instrumentChild({
         create,
-        options: { workspace: temp.workspace, permissions, processes, tasks },
+        options: {
+          workspace: temp.workspace,
+          permissions,
+          processes,
+          tasks,
+          askQueue: new AskQueue(),
+        },
       });
       const runChild = vi.fn(runSession);
       const provider = routedProvider({

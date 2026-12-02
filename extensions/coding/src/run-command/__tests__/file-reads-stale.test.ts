@@ -11,6 +11,7 @@ import { createDeleteFileTool } from '../../delete-file/delete-file.tool.js';
 import { createEditFileTool } from '../../edit-file/edit-file.tool.js';
 import { createReadFileTool } from '../../read-file/read-file.tool.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 
 // `FileReads` keeps a hash of what the agent was shown of a file. A command does not clear it:
@@ -42,6 +43,7 @@ const call = (name: string, input: Record<string, unknown>) => {
         workspace: temp.workspace,
         processes: testProcesses(),
         permissions: testPermissions({ mode: 'allow_all' }),
+        askQueue: new AskQueue(),
       }),
     ],
     call: { id: callIdSchema.parse('1'), name, input: { description: name, ...input } },

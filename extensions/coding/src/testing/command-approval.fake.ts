@@ -1,5 +1,6 @@
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { answeringUi } from '@sheavly/runtime/testing/approvals.fake';
+import { AskQueue } from '../run-command/ask-queue.service.js';
 import { parseCommand } from '../run-command/allow-list.utils.js';
 import { confirmCommand } from '../run-command/command-approval.helper.js';
 import type { CommandPermissions } from '../run-command/run-command.types.js';
@@ -24,6 +25,7 @@ export function commandConfirmer() {
       approvals: approvalRequesterOf(ui.approvals),
       call: { callId: callIdSchema.parse('approval-test') },
       signal: new AbortController().signal,
+      askQueue: new AskQueue(),
     });
   };
 }

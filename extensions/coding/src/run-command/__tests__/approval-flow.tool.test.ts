@@ -9,6 +9,7 @@ import { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { createStartServiceTool } from '../start-service.tool.js';
 import type { ApprovalResponse, ApprovalUpdate } from '@sheavly/protocol/approval/approval.types';
@@ -37,6 +38,7 @@ const tool = (approvals: ApprovalRegistry, permissions = testPermissions({ mode:
     workspace: temp.workspace,
     permissions,
     approvals: approvalRequesterOf(approvals),
+    askQueue: new AskQueue(),
   });
 
 /** The model asks for `command` once, then ends. Records what each model call was sent. */
@@ -113,6 +115,7 @@ describe('approval flow through the loop', () => {
         workspace: temp.workspace,
         permissions: testPermissions({ mode: 'always_ask' }),
         approvals: approvalRequesterOf(approvals),
+        askQueue: new AskQueue(),
         tasks: new TaskRegistry(),
       };
       const result = await runTool({

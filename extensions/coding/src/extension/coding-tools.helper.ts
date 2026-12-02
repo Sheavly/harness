@@ -6,6 +6,7 @@ import { createGlobTool } from '../glob/glob.tool.js';
 import { createGrepTool } from '../grep/grep.tool.js';
 import { createReadFileTool } from '../read-file/read-file.tool.js';
 import { createReadSkillTool } from '../read-skill/read-skill.tool.js';
+import { AskQueue } from '../run-command/ask-queue.service.js';
 import { createRunCommandTool } from '../run-command/run-command.tool.js';
 import { createStartServiceTool } from '../run-command/start-service.tool.js';
 import type { CommandPermissions } from '../run-command/run-command.types.js';
@@ -47,7 +48,19 @@ export function createCommandTools(params: {
 }) {
   const { parts, workingRoots, permissions, outputs } = params;
   const { workspace, tasks, approvals, processes } = parts;
-  const options = { workspace, workingRoots, permissions, tasks, approvals, processes, outputs };
+  // One queue for both tools (and the sub-agents they are shared with): a grant the user gives to
+  // one question applies to the lines queued behind it, whichever tool they came from.
+  const askQueue = new AskQueue();
+  const options = {
+    workspace,
+    workingRoots,
+    permissions,
+    tasks,
+    approvals,
+    processes,
+    outputs,
+    askQueue,
+  };
 
   return [createRunCommandTool(options), createStartServiceTool(options)];
 }
