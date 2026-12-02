@@ -63,6 +63,15 @@ tree; the session id is the key that stays the same when a conversation is reope
 task's agent without the tool call id, which a provider repeats. `nodeId` is optional in the schema
 only so that a stream stored before it existed still reads.
 
+**Node ids.** An id the node registry mints is the letter of the node's kind and a number: `a1` for
+an agent, `c4` for a command, `s5` for a service, `x6` for a kind an extension adds. The number is
+one counter for the conversation, shared by every kind, that starts at 1 and only goes up, so an id
+is never taken again once its node has been released or its conversation reopened. The id is short
+so a model can write it. The letter is for a reader and nothing branches on it: the node's `kind`
+is its kind. Only `node-id.utils` builds or reads the form. An id stored before ids were short (a
+lowercase UUID) is still a node id, and is only not read as a counter. An id is unique within its
+conversation, not across conversations.
+
 - **Kinds.** `agent`, `command` and `service` are built in. An extension can contribute kinds named
   `<extension>.<name>`. Such a node has, beside the common fields, the `version` of its `data`
   shape, the `data` (JSON its extension's schema checked, at most 16 KiB) and a `text` fallback of

@@ -28,6 +28,31 @@ export const NODE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 export const MAX_NODE_ID_CHARS = 128;
 
 /**
+ * The letter a built-in node's id starts with. It is for whoever reads an id (`a1` is an agent);
+ * nothing branches on it, since the node's `kind` is its kind.
+ */
+export const BUILT_IN_NODE_ID_PREFIXES = { agent: 'a', command: 'c', service: 's' } as const;
+
+/** The letter the id of a node of a kind an extension contributes starts with. */
+export const EXTENSION_NODE_ID_PREFIX = 'x';
+
+/**
+ * An id the node registry minted: a kind's letter (`BUILT_IN_NODE_ID_PREFIXES` and
+ * `EXTENSION_NODE_ID_PREFIX`) and the counter, a whole number from 1 of at most 15 digits, so it
+ * is read back exactly. A test holds the letters to those constants. An id that is not of this
+ * form (a UUID a conversation stored earlier, a test's name) is still a node id.
+ */
+export const COUNTER_NODE_ID_PATTERN = /^[acsx]([1-9][0-9]{0,14})$/;
+
+/**
+ * The last number a counter id can hold: fifteen digits, the most `COUNTER_NODE_ID_PATTERN` reads
+ * back. A registry that would mint the number after it refuses instead (`NodeIds`), since an id it
+ * could not read again would not be counted when a conversation is reopened. A test holds it to the
+ * pattern.
+ */
+export const MAX_NODE_COUNTER = 999_999_999_999_999;
+
+/**
  * One line of plain text: none of the characters the terminal escapes (control characters, which
  * include newline and tab, format characters such as a zero-width joiner, and the line and
  * paragraph separators), and no lone surrogate or private-use character, which are not text. A
