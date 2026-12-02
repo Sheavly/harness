@@ -6,7 +6,7 @@
  *   node apps/sheavly/dist/cli.js      after `npm run build`
  *
  * `sheavly --version`, `sheavly --help`, `sheavly serve`, `sheavly service`, `sheavly chat`,
- * `sheavly connection`, `sheavly setup` and `sheavly doctor`: see apps/sheavly/docs/design.md. An
+ * `sheavly connection`, `sheavly conversations`, `sheavly setup` and `sheavly doctor`: see apps/sheavly/docs/design.md. An
  * uncaught error is one line and a non-zero exit code; the stack only with SHEAVLY_DEBUG set. This
  * file wires the commands to the process; the table, the help and the exit codes are `dispatch`.
  */
@@ -20,6 +20,7 @@ import { runTerminalSetup } from '@sheavly/terminal/setup/run-setup.helper';
 import { createChatCommand } from './chat/chat.helper.js';
 import { findChatServer, findVerifiedServer } from './chat/find-server.helper.js';
 import { createConnectionCommand } from './connection/connection.helper.js';
+import { createConversationsCommand } from './conversations/conversations.helper.js';
 import { dispatch } from './dispatch/dispatch.helper.js';
 import { createDoctorCommand } from './doctor/doctor.helper.js';
 import { createServeCommand } from './serve/serve.helper.js';
@@ -52,6 +53,14 @@ const code = await dispatch({
       streams,
       // `isTTY` is undefined, not false, when stdout is a pipe or a file: falsy either way.
       outputIsTerminal: process.stdout.isTTY,
+    }),
+    createConversationsCommand({
+      findServer: findChatServer,
+      runChat: runTerminalChat,
+      reportFailure: reportChatFailure,
+      interactive: process.stdin.isTTY && process.stdout.isTTY,
+      confirm: askYesNo,
+      streams,
     }),
     createDoctorCommand({
       nodeVersion: process.versions.node,
