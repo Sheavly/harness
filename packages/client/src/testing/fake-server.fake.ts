@@ -3,6 +3,7 @@ import { API_ROUTES, ENTRY_EVENT } from '@sheavly/protocol/api/api.constants';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
+import { createClient } from '../client/client.helper.js';
 import type { FakeCall, FakeHandlers, FakeRefusal } from './testing.types.js';
 
 /** A route of the API, as a fake matches a request against it. */
@@ -97,6 +98,14 @@ export function fakeServer(handlers: FakeHandlers) {
 
   return { fetch, calls };
 }
+
+/** Test-only: a client of `server`, with a token of the shape the real one has. */
+export const clientOn = (server: ReturnType<typeof fakeServer>) =>
+  createClient({
+    url: 'http://server.test',
+    token: 'secret-token-0123456789',
+    fetch: server.fetch,
+  });
 
 /** What the fake answers route `name`: its handler's answer, checked, or `not_found`. */
 async function answer(params: {
