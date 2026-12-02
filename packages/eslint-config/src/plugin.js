@@ -17,6 +17,7 @@ import { kindContents } from './rules/kind-contents.js';
 import { layoutRule } from './rules/layout.js';
 import { noBarrel } from './rules/no-barrel.js';
 import { noBrandCast } from './rules/no-brand-cast.js';
+import { noAdhocNodeId } from './rules/no-adhoc-node-id.js';
 import { noAdhocTaskKind } from './rules/no-adhoc-task-kind.js';
 import { noDirectTaskStart } from './rules/no-direct-task-start.js';
 import { logErrorAsValue } from './rules/log-error-as-value.js';
@@ -68,6 +69,7 @@ const RULES = {
   layout: layoutRule,
   'log-error-as-value': logErrorAsValue,
   'log-event-name': logEventName,
+  'no-adhoc-node-id': noAdhocNodeId,
   'no-adhoc-task-kind': noAdhocTaskKind,
   'no-failure-output-in-catch': noFailureOutputInCatch,
   'no-log-and-throw': noLogAndThrow,
