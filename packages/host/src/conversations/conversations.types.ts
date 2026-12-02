@@ -4,6 +4,7 @@ import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { DocumentStore, EntryStore, HistoryLog } from '@sheavly/core/store/store.types';
 import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
+import type { NodeIds } from '@sheavly/runtime/nodes/node-ids.service';
 import type { NodeChannelStorage, ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
 import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
@@ -210,6 +211,8 @@ export type ResumedStorage = {
   usage?: ResumedChannel<UsageView> | undefined;
   /** The write order it goes on with (`ConversationOrder.readStored`). */
   order?: ConversationOrder | undefined;
+  /** The node counter it goes on with (`NodeIds.readStored`), so no new id is a stored one. */
+  ids: NodeIds;
 };
 
 /** What reopening a stored conversation starts from. */
@@ -228,4 +231,6 @@ export type StoredConversationState = {
   resumedUsage: ResumedChannel<UsageView> | undefined;
   /** The write order, one past the highest any stored channel holds, for every writer to stamp with. */
   order: ConversationOrder;
+  /** The node counter, past the highest number a stored channel or the tree names, for the registry to mint from. */
+  ids: NodeIds;
 };

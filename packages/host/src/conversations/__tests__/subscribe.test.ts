@@ -13,6 +13,7 @@ import {
   NO_SUCH_CHANNEL,
 } from '../../subscriptions/subscriptions.constants.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
+import { startSecondAgent } from '../../testing/second-agent.fake.js';
 import { ranOnePrompt } from '../../testing/stored-conversation.fake.js';
 import { refusalOf, requestOf, tag } from '../../testing/subscription-world.fake.js';
 import type { Conversations } from '../conversations.service.js';
@@ -132,13 +133,18 @@ describe('a channel the conversation does not have', () => {
     const { store, id, conversations } = await stored();
     const other = await conversations.start();
 
-    await conversations.get(other).harness.nodeChannels?.flush();
+    // Ids are numbered in each conversation: the other's channel is one this conversation does
+    // not have when its number is past this one's, so give the other a second agent.
+    await startSecondAgent(conversations.get(other).harness);
 
-    const [foreign = ''] = await nodeChannelsOf({ store, id: other });
+    const mine = await nodeChannelsOf({ store, id });
+    const foreign = (await nodeChannelsOf({ store, id: other })).find(
+      (name) => !mine.includes(name),
+    );
 
-    expect(foreign).not.toBe('');
+    expect(foreign).toBeDefined();
 
-    for (const name of [foreign, 'no-such-node']) {
+    for (const name of [foreign ?? '', 'no-such-node']) {
       const refusal = await refusalOf(conversations.subscribe({ id, request: requestOf(name) }));
 
       expect(refusal).toBeInstanceOf(ConversationsError);
