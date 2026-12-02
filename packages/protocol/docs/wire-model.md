@@ -577,15 +577,18 @@ effects arrive on the channels.
   API yet. A command, a service and an extension's node are no agent (`400`).
 - **A command to a node that ended** is `node_ended` (`409`), apart from a node that is not there
   (`404 not_found`). A node that ended counts as ended after it is released too: a conversation
-  releases a finished node once its end is reported, soon after it ends, and the registry remembers
-  the ids it released. **After a restart and a reopen the nodes of the first life are history**: the
-  tree lists them (the main agent `lost`, an ended command as it ended), but a command to one is
-  `404 not_found`, since the reopened conversation's live nodes are new ones; the live main agent's
-  node comes from the tree and from the answer of a prompt (seen on a real server, not a gap the
-  commands close yet). The node is resolved inside the conversation the path names, as a channel is: a node
-  of another conversation is `not_found` too, as is an id that is not a node id's shape, and
-  existence is decided before `node_ended`, so a client learns nothing about a node it cannot
-  reach.
+  releases a finished node once its end is reported, soon after it ends. The registry keeps no set
+  of released ids: ids are numbered by one counter that only goes up, so an id whose number was
+  issued and that no live node has is a node that ended, in this life or an earlier one.
+  **After a restart and a reopen the nodes of the first life are history**: the tree lists them
+  (the main agent `lost`, an ended command as it ended), and a command to one is `409 node_ended`,
+  since the reopened conversation's live nodes are new ones, numbered past them; the live main
+  agent's node comes from the tree and from the answer of a prompt (seen on a real server, not a
+  gap the commands close yet). The node is resolved inside the conversation the path names, as a
+  channel is, and ids are numbered in each conversation: an id another conversation also numbered
+  is this conversation's own node, and one this conversation never issued is `not_found`, as is an
+  id that is not a node id's shape. Existence is decided before `node_ended`, so a client learns
+  nothing about a node it cannot reach.
 - **Stop, yield and the approval answer stay as they are.**
 - Any token holder may command any node of any conversation the server keeps, as it may read it
   (see "Who may read what"): there is no scope yet.

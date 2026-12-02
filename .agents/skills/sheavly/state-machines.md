@@ -167,6 +167,21 @@ session and task rows describe what those views report.
 - **A terminal state is reached once**, and the node's channel ends with one `closed` entry that
   carries it, the outcome and, for a command, the exit code. Cleanup runs on every path into it:
   a cancel, a failure and `lost` alike.
+- **A node's id is minted from one counter that only goes up** (`NodeIds`,
+  `packages/runtime/src/nodes/`): the letter of its kind and a number (`a1`, `c4`, `s5`, `x6`; the
+  protocol's `nodeIdTextFor` builds the text, `counterOfNodeId` reads it back), shared by every
+  kind and spent only when the registry accepts the node. So an id is never taken again, and the
+  registry keeps no set of released ids: `isReleased(id)` is an id whose number was issued and that no
+  live node has. A reopened conversation starts the counter past the highest number its stored
+  channels and tree name (`NodeIds.readStored`, handed to the registry as `NodeChannelStorage.ids`),
+  so no id it mints is the name of a channel an earlier life stored, and an id of an earlier life reads
+  as ended. Ids are numbered in each conversation, so one that another conversation also numbered is
+  this conversation's own. The letter is for a reader: nothing branches on it. A counter has
+  fifteen digits (`MAX_NODE_COUNTER`): past the last, opening a node is refused (`ids_exhausted`)
+  rather than minted as an id that could not be read back, and a counter cannot start from a number
+  that is not whole or is negative (`invalid_counter`). The channels of a reopened conversation
+  (`NodeChannelStorage`, `NodeCounterStorage`) are a union that requires the counter, so a reopened
+  conversation without one does not typecheck.
 - **`lost` is not a live transition.** It is written only when a conversation is reopened, for a
   node whose channel has no `closed` entry because the server stopped, so it is reached from
   `running` or `idle` and never while the node is live. The registry writes it only through
