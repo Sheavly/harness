@@ -253,6 +253,13 @@ export type ConversationStore = {
   /** Writes `conversation`'s index entry, replacing the one stored for its `id`. */
   writeIndex(conversation: StoredConversation): Promise<void>;
   /**
+   * Gives the stored conversation `id` the title `title`, chosen by a person (`titleSource`
+   * `user`), and changes nothing else: not its `updatedAt`, not its other files. For a conversation
+   * no live keeper writes; a live one's keeper owns its index. Rejects with `not_found` when the
+   * store has no index entry for `id`, and `failed` when it cannot write it.
+   */
+  rename(params: { id: ConversationId; title: string }): Promise<void>;
+  /**
    * Removes the conversation, its entries, its history, its sub-agents' histories and its index
    * entry. A conversation not stored is fine.
    */

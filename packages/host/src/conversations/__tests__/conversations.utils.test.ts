@@ -14,6 +14,7 @@ const CASES: { reason: StoreError['reason']; kept: boolean }[] = [
   { reason: 'failed', kept: false },
   { reason: 'out_of_order', kept: false },
   { reason: 'cursor_out_of_range', kept: false },
+  { reason: 'not_found', kept: false },
 ];
 
 /** A `Record` over the reasons: a reason the store gains is a compile error here until it is listed. */
@@ -23,6 +24,7 @@ const EVERY_REASON: Record<StoreError['reason'], true> = {
   failed: true,
   out_of_order: true,
   cursor_out_of_range: true,
+  not_found: true,
 };
 
 describe('which migration failures are recorded', () => {

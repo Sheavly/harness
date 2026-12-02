@@ -12,6 +12,8 @@ type StoreFailure =
   | 'cursor_out_of_range'
   /** A channel or its conversation is past a limit: the entry was not stored, and none will be. */
   | 'quota'
+  /** The conversation the call changes has no index entry: it was deleted, or never kept. */
+  | 'not_found'
   /** Storage itself failed (disk full, permissions, unreadable data); see `cause`. */
   | 'failed';
 

@@ -138,6 +138,21 @@ export class MemoryConversationStore implements ConversationStore {
     this.#index.set(conversation.id, conversation);
   }
 
+  async rename(params: { id: ConversationId; title: string }): Promise<void> {
+    const stored = this.#index.get(params.id);
+
+    this.#assertWritable();
+
+    if (!stored) {
+      throw new StoreError({
+        reason: 'not_found',
+        message: `No stored conversation ${params.id}: it was deleted, or never kept`,
+      });
+    }
+
+    this.#index.set(params.id, { ...stored, title: params.title, titleSource: 'user' });
+  }
+
   async delete(id: ConversationId): Promise<void> {
     this.#assertWritable();
     this.#entries.delete(id);

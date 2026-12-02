@@ -227,6 +227,19 @@ export class PlacedConversationStore implements ConversationStore {
     await (await this.#placed(conversation.id)).store.writeIndex(conversation);
   }
 
+  async rename(params: { id: ConversationId; title: string }): Promise<void> {
+    const home = await this.#homeOf(params.id);
+
+    if (!home) {
+      throw new StoreError({
+        reason: 'not_found',
+        message: `No stored conversation ${params.id}: it was deleted, or never kept`,
+      });
+    }
+
+    await home.store.rename(params);
+  }
+
   async delete(id: ConversationId): Promise<void> {
     const home = await this.#homeOf(id);
 
