@@ -7,6 +7,7 @@ import { openWithWorktrees, useTempRepo } from '@sheavly/workspace/testing/git-r
 import { agentIdFor } from '@sheavly/workspace/testing/file-reads.fake';
 import { testProcesses } from '@sheavly/process/testing/process-runner.fake';
 import { Workspace } from '@sheavly/workspace/workspace/workspace.service';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
 
@@ -35,6 +36,7 @@ const runIn = (input: { workspace: Workspace; command: string; cwd?: string; mod
         workspace: input.workspace,
         // `pwd` is built in; `ask` mode makes the rest need a grant.
         permissions: testPermissions({ mode: input.mode ?? 'ask' }),
+        askQueue: new AskQueue(),
       }),
     ],
     call: {

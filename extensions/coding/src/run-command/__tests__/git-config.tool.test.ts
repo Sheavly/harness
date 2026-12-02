@@ -7,6 +7,7 @@ import { runTool } from '@sheavly/core/tool/tool.helper';
 import { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 import { approveEverything } from '@sheavly/runtime/testing/approvals.fake';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { safeGitArgs } from '../run-command.utils.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
@@ -70,6 +71,7 @@ const run = (command: string) =>
         workspace: temp.workspace,
         permissions: testPermissions(),
         approvals: approvalRequesterOf(approveAll()),
+        askQueue: new AskQueue(),
       }),
     ],
     call: {
@@ -116,6 +118,7 @@ describe('run_command in a repo without commits', () => {
       processes: testProcesses(),
       workspace: fresh.workspace,
       permissions: testPermissions({ allow: ['git status *', 'git diff *'] }),
+      askQueue: new AskQueue(),
     });
 
     for (const command of ['git status -sb', 'git diff --stat --cached']) {

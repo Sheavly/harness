@@ -14,6 +14,7 @@ export function createRunCommandTool({
   timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS,
   tasks,
   approvals,
+  askQueue,
   outputs,
   processes,
 }: RunCommandOptions) {
@@ -39,7 +40,7 @@ export function createRunCommandTool({
         tool: 'run_command',
         command,
         cwd,
-        options: { workspace, workingRoots, permissions, approvals },
+        options: { workspace, workingRoots, permissions, approvals, askQueue },
         signal,
         context,
       });

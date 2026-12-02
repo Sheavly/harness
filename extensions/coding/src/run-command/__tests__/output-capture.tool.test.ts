@@ -11,6 +11,7 @@ import { createOutputTools } from '@sheavly/tools/output/output.tool';
 import { testProcesses } from '@sheavly/process/testing/process-runner.fake';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
 import { testPermissions } from '../../testing/permissions.fake.js';
+import { AskQueue } from '../ask-queue.service.js';
 import { runForeground } from '../foreground.helper.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { createStartServiceTool } from '../start-service.tool.js';
@@ -29,6 +30,7 @@ function setup(outputs: MemoryOutputStore | undefined = new MemoryOutputStore())
     processes: testProcesses(),
     workspace: temp.workspace,
     permissions: testPermissions({ mode: 'allow_all' }),
+    askQueue: new AskQueue(),
     tasks,
     outputs,
   };
@@ -173,6 +175,7 @@ describe('run_command output capture', () => {
         processes: testProcesses(),
         workspace: temp.workspace,
         permissions: testPermissions({ mode: 'allow_all' }),
+        askQueue: new AskQueue(),
       }),
     ]);
     const result = textOf(await run('c1', 'run_command', { command: 'echo hi' }));
@@ -212,6 +215,7 @@ describe('run_command output capture', () => {
         processes: testProcesses(),
         workspace: temp.workspace,
         permissions: testPermissions({ mode: 'allow_all' }),
+        askQueue: new AskQueue(),
         outputs,
         timeoutMs: 600,
       }),

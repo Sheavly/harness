@@ -17,6 +17,7 @@ import { createEditFileTool } from '../../edit-file/edit-file.tool.js';
 import { createGlobTool } from '../../glob/glob.tool.js';
 import { createGrepTool } from '../../grep/grep.tool.js';
 import { createReadFileTool } from '../../read-file/read-file.tool.js';
+import { AskQueue } from '../../run-command/ask-queue.service.js';
 import { createRunCommandTool } from '../../run-command/run-command.tool.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
 import { createWriteFileTool } from '../../write-file/write-file.tool.js';
@@ -132,6 +133,7 @@ describe('a working root whose folder is gone', () => {
       workingRoots,
       processes: testProcesses(),
       permissions: testPermissions({ mode: 'ask', allow: ['pwd'] }),
+      askQueue: new AskQueue(),
     });
     const result = await call(tool, { command: 'pwd' });
 
@@ -271,6 +273,7 @@ describe('run_command with a working root', () => {
       workingRoots,
       processes: testProcesses(),
       permissions: testPermissions({ mode: 'ask', allow: ['pwd'] }),
+      askQueue: new AskQueue(),
     });
 
     await workingRoots.set(repo.worktree);

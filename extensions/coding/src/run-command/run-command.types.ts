@@ -6,6 +6,7 @@ import type {
 } from '@sheavly/extension/run-services/run-services.types';
 import type { AllowEntry, Permissions } from '@sheavly/protocol/permission/permission.types';
 import type { ProcessRunner } from '@sheavly/process/process/process.service';
+import type { AskQueue } from './ask-queue.service.js';
 import type { WorkingRoots } from '@sheavly/workspace/working-root/working-roots.service';
 import type { Workspace } from '@sheavly/workspace/workspace/workspace.service';
 
@@ -34,7 +35,7 @@ export type CommandToolName = 'run_command' | 'start_service';
 /** The options the steps before a command starts need: the same for every tool that runs one. */
 export type CommandLaunchOptions = Pick<
   RunCommandOptions,
-  'workspace' | 'workingRoots' | 'permissions' | 'approvals'
+  'workspace' | 'workingRoots' | 'permissions' | 'approvals' | 'askQueue'
 >;
 
 export type RunCommandOptions = {
@@ -43,6 +44,13 @@ export type RunCommandOptions = {
   workingRoots?: WorkingRoots | undefined;
   /** What the user allows here: see `CommandPermissions`. */
   permissions: CommandPermissions;
+  /**
+   * Makes the lines that need the user's say be asked about one at a time, each re-checked against
+   * the grants once it is its turn. Required, and shared between every tool that asks under the
+   * same `permissions`: a queue of its own would not see a grant given to a question of another
+   * tool, so the lines queued behind it would be asked again.
+   */
+  askQueue: AskQueue;
   /** Applies to foreground commands. Background tasks run until they exit or are cancelled. */
   timeoutMs?: number;
   /** Enables `background: true`. Without it, every command runs in the foreground. */

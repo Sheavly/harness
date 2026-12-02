@@ -10,6 +10,7 @@ import { keepsFit } from '@sheavly/extension/approval/approval-keeps.utils';
 import type { ScriptStep } from '@sheavly/process/process/process.types';
 import { CommandRefusedError } from '../errors/run-command.errors.js';
 import { BUILT_IN_ALLOW } from './allow-list.constants.js';
+import type { AskQueue } from './ask-queue.service.js';
 import { isAllowed } from './allow-list.utils.js';
 import { suggestEntry } from './allow-entry.utils.js';
 import { gitWorktreeSubcommand } from './command-base.utils.js';
@@ -125,6 +126,10 @@ function ungrantableConcerns(params: {
  * reaches (`outsideCwd`), and `git worktree add|move|repair`. Both are asked every time,
  * with every command of the line, and their answer is never kept as a grant.
  *
+ * Questions are asked one at a time (`askQueue`), and the grants are read again when a line's turn
+ * comes: lines queued behind one the user answered with "always allow" or "allow for this
+ * session" run without a question if that grant now covers them.
+ *
  * Entries the approvals service would refuse (too many, or one too long) are not offered: the line
  * is asked about with approve, skip and skip_with_message only, as when there is nothing to keep.
  *
@@ -142,6 +147,8 @@ export async function confirmCommand(params: {
   approvals: CommandApprovals | undefined;
   call: { callId: CallId; sessionId?: SessionId | undefined };
   signal: AbortSignal;
+  /** Shared by every tool asking under `permissions`, so lines are asked about one at a time. */
+  askQueue: AskQueue;
   /**
    * The folder the line runs in when no grant reaches it: outside the workspace root and not in a
    * verified sibling worktree (those share the root's mode and allow list), so the scratch folder.
@@ -150,10 +157,51 @@ export async function confirmCommand(params: {
    */
   outsideCwd?: string | undefined;
 }): Promise<void> {
-  const { tool, command, steps, permissions, approvals, call, signal, outsideCwd } = params;
+  const { command, steps, permissions, approvals, signal, outsideCwd, askQueue } = params;
+  const first = await openQuestion({ steps, permissions, outsideCwd });
+
+  if (!first) return;
+
+  if (!approvals?.canAsk) {
+    throw new CommandRefusedError({
+      reason: 'needs_approval',
+      command,
+      message: `Command refused, it needs the user's approval: ${command}\n${listConcerns(first.concerns)}`,
+    });
+  }
+
+  // The user's answer to an earlier question may grant what this line needs, so the grants are
+  // read again once it is this line's turn, and a line they now cover is not asked about.
+  await askQueue.run({
+    signal,
+    task: async () => {
+      const question = await openQuestion({ steps, permissions, outsideCwd });
+
+      if (question) await askUser({ ...params, approvals, question });
+    },
+  });
+}
+
+/** What is left to decide for a line, once grants and the folder are taken into account. */
+type Question = {
+  concerns: ApprovalConcern[];
+  /** The entries `always_allow` would keep. */
+  proposed: AllowEntry[];
+  /** Whether the line has a concern no grant answers, so nothing is offered to keep. */
+  hasUngrantable: boolean;
+  mode: AskingMode;
+};
+
+/** The question the grants now in force leave for `steps`, or `undefined` when none does. */
+async function openQuestion(params: {
+  steps: readonly ScriptStep[];
+  permissions: CommandPermissions;
+  outsideCwd: string | undefined;
+}): Promise<Question | undefined> {
+  const { steps, permissions, outsideCwd } = params;
   const { mode, allow } = await permissions.read();
 
-  if (mode === 'allow_all') return;
+  if (mode === 'allow_all') return undefined;
 
   const unlisted = stepsNeedingAnswer({
     steps,
@@ -164,21 +212,31 @@ export async function confirmCommand(params: {
   const alwaysAsked = ungrantableConcerns({ steps, outsideCwd });
   const concerns = [...alwaysAsked, ...lineConcerns];
 
-  if (concerns.length === 0) return;
+  if (concerns.length === 0) return undefined;
 
-  const listed = concerns.map(({ argument, reason }) => `- ${argument}: ${reason}`).join('\n');
+  return { concerns, proposed, hasUngrantable: alwaysAsked.length > 0, mode };
+}
 
-  if (!approvals?.canAsk) {
-    throw new CommandRefusedError({
-      reason: 'needs_approval',
-      command,
-      message: `Command refused, it needs the user's approval: ${command}\n${listed}`,
-    });
-  }
+function listConcerns(concerns: readonly ApprovalConcern[]): string {
+  return concerns.map(({ argument, reason }) => `- ${argument}: ${reason}`).join('\n');
+}
+
+/** Asks the user about `question`, keeps what they grant, and throws when they skip. */
+async function askUser(params: {
+  tool: CommandToolName;
+  command: string;
+  permissions: CommandPermissions;
+  approvals: CommandApprovals;
+  call: { callId: CallId; sessionId?: SessionId | undefined };
+  signal: AbortSignal;
+  question: Question;
+}): Promise<void> {
+  const { tool, command, permissions, approvals, call, signal, question } = params;
+  const { concerns, proposed, hasUngrantable, mode } = question;
+  const listed = listConcerns(concerns);
 
   // Entries the scope would refuse are not offered: the line is asked about once, with nothing to keep.
-  const entries =
-    mode === 'ask' && alwaysAsked.length === 0 && keepsFit(proposed) ? proposed : undefined;
+  const entries = mode === 'ask' && !hasUngrantable && keepsFit(proposed) ? proposed : undefined;
   const response = await approvals.request({
     ...call,
     tool,

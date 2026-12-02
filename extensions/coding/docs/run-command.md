@@ -74,6 +74,14 @@ needs its own grant. One question covers all unapproved commands, and skipping i
 - **Skip** refuses the line and tells the model not to retry.
 - **Skip with a message** includes the user's alternative direction in the refusal.
 
+Lines that need a question are asked about one at a time, in the order they came, through one
+`AskQueue` shared by `run_command`, `start_service` and the sub-agents that share them. The grants
+are read again when a line's turn comes, so a line queued behind one answered with **Allow for
+this session** or **Always allow** runs without a question when that grant now covers it. A line
+the grant does not cover (another base command, a folder outside the workspace, a
+`git worktree` change) is still asked about, and so is every line after **Run once**, which
+grants nothing. A call interrupted while it waits its turn is dropped without asking.
+
 `ApprovalRequest.keeps` lists the grants being offered. Entries are saved before execution;
 if saving fails, the command does not run. When no UI was ever accepted as an approver
 for the conversation (`canAsk` is false), an unapproved command fails immediately rather than

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { CommandRefusedError } from '../../errors/run-command.errors.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
+import { AskQueue } from '../ask-queue.service.js';
 import { confirmCommand } from '../command-approval.helper.js';
 import { commandBase } from '../command-base.utils.js';
 
@@ -18,6 +19,7 @@ const confirm = (outsideCwd?: string) =>
     approvals: undefined,
     call,
     signal,
+    askQueue: new AskQueue(),
     outsideCwd,
   });
 
@@ -30,6 +32,7 @@ const confirmGit = (argv: [string, ...string[]], mode: 'ask' | 'allow_all' = 'as
     approvals: undefined,
     call,
     signal,
+    askQueue: new AskQueue(),
   });
 
 describe('confirmCommand with a folder outside the workspace root', () => {

@@ -33,7 +33,7 @@ export async function prepareCommand(params: {
   context: ToolContext;
 }): Promise<Omit<ScriptParams, 'signal'>> {
   const { tool, command, cwd, options, signal, context } = params;
-  const { workspace, workingRoots, permissions, approvals } = options;
+  const { workspace, workingRoots, permissions, approvals, askQueue } = options;
   const parsed = parseCommand(command);
 
   if (!parsed.ok) {
@@ -55,6 +55,7 @@ export async function prepareCommand(params: {
     approvals,
     call: { callId: context.callId, sessionId: context.session?.id },
     signal,
+    askQueue,
     outsideCwd: outsideGrantedFolder({ workspace, commandCwd }),
   });
 

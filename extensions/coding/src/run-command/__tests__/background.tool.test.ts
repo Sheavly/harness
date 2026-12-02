@@ -8,6 +8,7 @@ import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { runTool } from '@sheavly/core/tool/tool.helper';
 import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { createStartServiceTool } from '../start-service.tool.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
@@ -41,6 +42,7 @@ function setup() {
           processes: testProcesses(),
           workspace: temp.workspace,
           permissions: testPermissions({ mode: 'allow_all' }),
+          askQueue: new AskQueue(),
           tasks,
         }),
         ...createTaskTools(tasks),
@@ -126,6 +128,7 @@ describe('background run_command', () => {
       const options = {
         workspace: temp.workspace,
         permissions,
+        askQueue: new AskQueue(),
         processes,
         tasks,
       };
@@ -204,6 +207,7 @@ describe('background run_command', () => {
       processes: testProcesses(),
       workspace: temp.workspace,
       permissions,
+      askQueue: new AskQueue(),
     });
 
     tasks = new TaskRegistry();
@@ -227,6 +231,7 @@ describe('background run_command', () => {
       processes: testProcesses(),
       workspace: temp.workspace,
       permissions: testPermissions({ mode: 'allow_all' }),
+      askQueue: new AskQueue(),
     });
 
     tasks = new TaskRegistry();
@@ -246,6 +251,7 @@ describe('background run_command', () => {
       processes: testProcesses(),
       workspace: temp.workspace,
       permissions: testPermissions(),
+      askQueue: new AskQueue(),
       tasks,
     });
     const result = await runTool({

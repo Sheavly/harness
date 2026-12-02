@@ -17,6 +17,7 @@ export function createStartServiceTool({
   permissions,
   tasks,
   approvals,
+  askQueue,
   outputs,
   processes,
 }: RunCommandOptions) {
@@ -36,7 +37,7 @@ export function createStartServiceTool({
         tool: 'start_service',
         command,
         cwd,
-        options: { workspace, workingRoots, permissions, approvals },
+        options: { workspace, workingRoots, permissions, approvals, askQueue },
         signal,
         context,
       });

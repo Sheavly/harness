@@ -10,6 +10,7 @@ import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
 import { testProcesses } from '@sheavly/process/testing/process-runner.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
+import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { createStartServiceTool } from '../start-service.tool.js';
 import { testPermissions } from '../../testing/permissions.fake.js';
@@ -64,6 +65,7 @@ function setup(toolName: 'run_command' | 'start_service' = 'run_command') {
   const options = {
     workspace: temp.workspace,
     permissions: testPermissions({ mode: 'allow_all' }),
+    askQueue: new AskQueue(),
     processes,
     tasks,
   };
