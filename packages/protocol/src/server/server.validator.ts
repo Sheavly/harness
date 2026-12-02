@@ -285,6 +285,11 @@ export const serverErrorCodeSchema = z.enum([
    * `completed`, `failed`, `cancelled` or `lost`. A node that does not exist is `not_found`.
    */
   'node_ended',
+  /**
+   * Deleting a stored conversation that is live, or being reopened: it can still write, so close it
+   * first (`DELETE /conversations/{id}`) and ask again. A conversation that is not stored is `not_found`.
+   */
+  'conversation_live',
   'unknown_model',
   'storage_failed',
   /** No profile with a usable model yet: a UI onboards the user (profiles, models, keys) first. */

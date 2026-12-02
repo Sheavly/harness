@@ -50,6 +50,11 @@ export function apiHandlers(
         }),
       }),
     reopenConversation: async ({ c, id }) => c.json({ id: await conversations.reopen(id) }),
+    deleteStoredConversation: async ({ c, id }) => {
+      await conversations.deleteStored(id);
+
+      return c.body(null, 204);
+    },
     startConversation: async ({ c, body }) =>
       c.json(
         {

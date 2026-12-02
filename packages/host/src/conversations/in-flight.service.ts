@@ -21,6 +21,11 @@ export class InFlight<TKey, TResult> {
     }
   }
 
+  /** Whether a call for `key` is running now. */
+  has(key: TKey): boolean {
+    return this.#running.has(key);
+  }
+
   /**
    * Waits for the running call for `key`, if there is one, however it ends: the caller that started
    * it is the one to hear of a failure. Resolves at once when nothing runs for `key`.

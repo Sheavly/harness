@@ -241,6 +241,14 @@ export const API_ROUTES = {
     summary: 'Bring a kept conversation back under its own id, continuing from its history',
     response: { status: 200, schema: startConversationResponseSchema },
   },
+  deleteStoredConversation: {
+    effect: 'change',
+    method: 'delete',
+    path: '/stored-conversations/{id}',
+    summary:
+      'Delete a kept conversation for good, with its histories, channels and outputs; a live one is conversation_live, an unknown one not_found',
+    response: { status: 204 },
+  },
   ...SETUP_ROUTES,
   ...FOLDER_ROUTES,
   ...PUBLIC_ROUTES,

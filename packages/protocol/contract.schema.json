@@ -3012,6 +3012,7 @@
         "unknown_approval",
         "cursor_out_of_range",
         "node_ended",
+        "conversation_live",
         "unknown_model",
         "storage_failed",
         "not_set_up",

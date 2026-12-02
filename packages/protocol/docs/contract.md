@@ -147,6 +147,11 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   and, for a prompt that started, the id of its user message; it is the answer of
   `POST …/prompts`. A command to a node that ended is `node_ended`. Cancelling a node has no body
   and no answer.
+- **Deleting a kept conversation** (`DELETE /stored-conversations/{id}`) answers `204` with no
+  body. A conversation that is live or being reopened is refused with the error code
+  `conversation_live`; one nothing keeps, a second delete included, is `not_found`. A new route and
+  a new error code are additions, not a wire break: a client built before them never calls the
+  route, so the protocol version does not change.
 
 ## Version
 
@@ -577,6 +582,7 @@ operation carries `security: []`:
 | `GET /conversations/{id}/usage`                      | bearer | none                        | `UsageSnapshot`               |
 | `QUERY /stored-conversations`                        | bearer | `StoredConversationsQuery`  | `StoredConversationsResponse` |
 | `POST /stored-conversations/{id}/reopen`             | bearer | none                        | `StartConversationResponse`   |
+| `DELETE /stored-conversations/{id}`                  | bearer | none                        | nothing (`204`)               |
 | `GET /setup`                                         | bearer | none                        | `Setup`                       |
 | `GET /adapters`                                      | bearer | none                        | `AdaptersResponse`            |
 | `GET /setup/models`                                  | bearer | none                        | `ModelCatalogResponse`        |
