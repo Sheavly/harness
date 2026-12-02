@@ -45,6 +45,15 @@ export class ServiceError extends Error {
   override name = 'ServiceError';
 }
 
+/**
+ * `sheavly conversations` could not do what it was asked: an id that matches no conversation or
+ * several, a delete that needs `--yes` or that the user declined, or a refusal by the server, whose own words it carries.
+ * One line; any title in it is already escaped.
+ */
+export class ConversationsError extends Error {
+  override name = 'ConversationsError';
+}
+
 /** The command line's own `package.json` could not be read or has no version. */
 export class VersionError extends Error {
   override name = 'VersionError';

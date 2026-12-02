@@ -114,7 +114,20 @@ export function useFinderScenarios() {
 
       await setUpTestProfile({ backend, definition: { model: 'fake', baseUrl: model.baseUrl } });
 
-      return { client: createClient(backend), model };
+      return { client: createClient(backend), model, server };
+    },
+    /**
+     * What `sheavly conversations <args>` ended with: its exit and what it printed on each stream.
+     * `input` is what its stdin holds before it ends (nothing by default).
+     */
+    conversations: async (
+      args: readonly string[],
+      env: Record<string, string> = {},
+      input?: string,
+    ) => {
+      const made = await cli.startAndWaitForExit(env, ['conversations', ...args], input);
+
+      return { exit: await made.exited, out: made.stdout(), err: made.stderr() };
     },
     /**
      * What `sheavly chat` ended with: its exit and what it printed on each stream. `input` is what
