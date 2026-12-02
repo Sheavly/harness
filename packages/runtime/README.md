@@ -104,8 +104,9 @@ import { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 its id reaches. `target(nodeId)` is the main agent (its session), a sub-agent (its session and its
 task), a command or a service (its task), or `other` (an extension's kind); it throws
 `NodeCommandError` as `unknown_node` for a node this conversation never had, and `node_ended` for
-one that has ended, a released one included (the registry remembers the ids it released), decided
-in that order. `cancel` kills a command, a service or a sub-agent through its task and waits for it
+one that has ended, a released one included (an id the registry issued that no live node has,
+`isReleased`: it follows from `NodeIds`, the counter the ids are minted from, which only goes up and
+which a reopened conversation starts past the ids it stored), decided in that order. `cancel` kills a command, a service or a sub-agent through its task and waits for it
 to exit, for at most `NODE_CANCEL_WAIT_MS` (a process that cannot be killed never ends its task);
 the main agent is refused (`cannot_cancel`), since its stop is the conversation's prompt switch.
 `message` queues the text for the main agent as the user, and refuses a sub-agent (only the agent

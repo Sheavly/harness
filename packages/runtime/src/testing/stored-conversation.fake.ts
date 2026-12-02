@@ -5,6 +5,8 @@ import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { ConversationOrder } from '../nodes/conversation-order.service.js';
 import { NodeChannelWriter } from '../nodes/node-channel-writer.service.js';
+import type { NodeIds } from '../nodes/node-ids.service.js';
+import { NodeRegistry } from '../nodes/node-registry.service.js';
 import { SessionRegistry } from '../sessions/sessions.service.js';
 import { TaskRegistry } from '../tasks/tasks.service.js';
 import { readChannel } from './stored-channels.fake.js';
@@ -23,11 +25,15 @@ export function conversation(
     attempts?: string[] | undefined;
     /** The write order its channels share: one made from the store for a reopened conversation. */
     order?: ConversationOrder;
+    /** The node counter of the conversation: one made from the store for a reopened conversation. */
+    ids?: NodeIds;
   } = {},
 ) {
   const store = params.store ?? new MemoryConversationStore();
   const order = params.order ?? new ConversationOrder();
-  const sessions = new SessionRegistry();
+  const sessions = new SessionRegistry({
+    nodes: new NodeRegistry({ ...(params.ids && { ids: params.ids }) }),
+  });
   const tasks = new TaskRegistry(sessions.nodeOwners);
   const main = sessions.startMain({ title: 'Main', id: sessionIdSchema.parse('main') });
   const failures: StoreError[] = [];
