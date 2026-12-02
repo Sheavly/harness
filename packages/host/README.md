@@ -136,7 +136,13 @@ stream is numbered on from the last stored entry, a tool call that never returne
 placeholder result, and a sub-agent that was running is `interrupted`. A sub-agent whose report
 never reached the history gets an `agent-report` notice appended (its report read back from its
 stored history, empty for one that did not complete), which the model sees at the next prompt;
-reopening starts no run. The app gives a conversation's main session a title (the backend's is
+reopening starts no run. `deleteStored(id)` removes a stored conversation for good, through the
+store's `delete`: it waits for one that is closing, refuses one that is live or being reopened
+(`ConversationsError` `conversation_live`: close it first), and answers `not_found` for one the
+store does not keep, so a second delete is `not_found`. A delete and a reopen of one id never
+overlap (`StoredAccess`): a delete that arrives during a reopen is refused. A reopen that arrives
+while the delete is still checking wins, and the delete is refused as being reopened; one that
+arrives once the removal has started waits for it and finds nothing (`not_found`). The app gives a conversation's main session a title (the backend's is
 `Conversation`), and the host replaces it once, from the first prompt: the first line of what the
 user typed with something in it (a prompt's `parts` as typed, a skill as `/name`, never the
 expanded skill text), with escape and control characters removed, white space collapsed and cut at

@@ -21,7 +21,11 @@ import { storedConversationIndexSchema } from '../legacy-effort/legacy-effort.va
 import { listFolderNames } from '../listing/listing.helper.js';
 import type { FileProblem, ListedFile } from '../listing/listing.types.js';
 import { splitListed } from '../listing/listing.utils.js';
-import { assertSafeRoot, removeFolder } from '../safe-path/safe-path.helper.js';
+import {
+  assertSafeRoot,
+  removeFolder,
+  removeFolderContentsExcept,
+} from '../safe-path/safe-path.helper.js';
 import { FileOutputStore } from '../output-store/output-store.service.js';
 import {
   CONVERSATIONS_FOLDER,
@@ -248,6 +252,9 @@ export class FileConversationStore implements ConversationStore {
       await outputs.retire();
       await this.#streams.get(id)?.forget();
       await this.#channels.get(id)?.forget();
+      // The index goes last: a removal that stops partway leaves the conversation listed, so it
+      // can be deleted again, instead of unlisted with its history still on disk.
+      await removeFolderContentsExcept({ root: this.#folder, folder, keep: INDEX_FILE });
       await removeFolder({ root: this.#folder, folder });
       await this.#forgetLogs(id);
       this.#streams.delete(id);
@@ -257,7 +264,11 @@ export class FileConversationStore implements ConversationStore {
       // The retired store stays: a new `outputs(id)` must not hand out a store that could make
       // the folder again. A conversation id is a fresh UUID each time, so it is never reused.
     } catch (caughtError) {
-      // Nothing was deleted, so the conversation keeps storing output and its log.
+      // Part of the removal may have run: captures were ended, the stream and channel counts were
+      // forgotten (counted again from disk on the next append) and some files may be gone. The index
+      // is removed last, so the conversation is still listed and can be deleted again. It accepts
+      // output and log lines again, which may recreate a file in its folder; the folder itself is
+      // still there, so nothing is left stray.
       outputs.resume();
       this.#deleted.delete(id);
       throw asStoreError(caughtError);

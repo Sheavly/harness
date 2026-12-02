@@ -553,6 +553,24 @@
         }
       }
     },
+    "/stored-conversations/{id}": {
+      "delete": {
+        "operationId": "deleteStoredConversation",
+        "summary": "Delete a kept conversation for good, with its histories, channels and outputs; a live one is conversation_live, an unknown one not_found",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "204": { "description": "Done" },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      }
+    },
     "/setup": {
       "get": {
         "operationId": "getSetup",
@@ -4313,6 +4331,7 @@
           "unknown_approval",
           "cursor_out_of_range",
           "node_ended",
+          "conversation_live",
           "unknown_model",
           "storage_failed",
           "not_set_up",

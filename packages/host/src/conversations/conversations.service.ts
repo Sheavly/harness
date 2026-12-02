@@ -7,7 +7,7 @@ import { snapshotOfChannel } from '../subscriptions/conversation-snapshot.helper
 import { detailsOf } from './details.helper.js';
 import { skillsOf } from './skills.helper.js';
 import { ConversationKeeper } from './keeper.service.js';
-import { InFlight } from './in-flight.service.js';
+import { StoredAccess } from './stored-access.service.js';
 import { ConversationInputs } from './inputs.service.js';
 import { switchModel } from './model-switch.helper.js';
 import { cancelNode, messageNode } from './node-commands.helper.js';
@@ -70,9 +70,8 @@ export class Conversations {
   readonly #modelChanges = new ModelChanges();
   /** The prompt each conversation is preparing, and the lines waiting in its queue. */
   readonly #inputs: ConversationInputs;
-  readonly #reopening = new InFlight<ConversationId, ConversationId>();
-  /** Each conversation being closed: no longer live, but its writes are not all done. */
-  readonly #closing = new InFlight<ConversationId, void>();
+  /** The reopens, closes and deletes under way, which never overlap on one conversation. */
+  readonly #stored = new StoredAccess();
   readonly #subscriptions: SubscriptionHub;
 
   constructor(params: {
@@ -146,17 +145,26 @@ export class Conversations {
   async reopen(id: ConversationId): Promise<ConversationId> {
     if (this.#live.has(id)) return id;
 
-    // A conversation being closed is no longer live, but its stream, history and channels are
-    // still being written: reading them now would find the old process in the middle of its ending
-    // and call a node that is about to close lost. Wait for it, however it ends: the caller of
-    // `close` is the one to hear of a failure.
-    await this.#closing.settled(id);
+    return this.#stored.reopen({
+      id,
+      isLive: () => this.#live.has(id),
+      read: () => this.#reopenStored(id),
+    });
+  }
 
-    // Another reopen may have finished while this one waited.
-    if (this.#live.has(id)) return id;
+  /**
+   * Deletes stored conversation `id` for good: its index entry, stream, histories, channels and
+   * kept outputs, with nothing kept to restore it. A conversation that is closing is waited for.
+   * Throws `conversation_live` for one that is live or being reopened (close it first), and
+   * `not_found` when the host keeps no such conversation, which a second delete is. A delete and a
+   * reopen of one id never overlap: a reopen that arrives while the delete is still checking wins,
+   * and the delete is refused as being reopened; one that arrives once the removal has started
+   * waits for it and finds nothing (`not_found`).
+   */
+  async deleteStored(id: ConversationId): Promise<void> {
+    const store = requireStore({ store: this.#store, id });
 
-    // Two reopens at once would both log the repair placeholder: they share one.
-    return this.#reopening.run({ key: id, start: () => this.#reopenStored(id) });
+    await this.#stored.delete({ store, id, isLive: () => this.#live.has(id) });
   }
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
@@ -504,10 +512,7 @@ export class Conversations {
 
     try {
       // Until it has written everything, a reopen waits for it (see `reopen`).
-      await this.#closing.run({
-        key: id,
-        start: async () => closeLiveConversation({ live, keeper }),
-      });
+      await this.#stored.close({ id, close: async () => closeLiveConversation({ live, keeper }) });
     } finally {
       // Whether or not closing worked: the conversation is gone, so a reopen builds a keeper of its
       // own and does not reuse one that may hold the failure that stopped it.

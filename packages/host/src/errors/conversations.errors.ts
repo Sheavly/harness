@@ -7,7 +7,9 @@
  * queue (`cannot_queue`), a command went to a node that has ended (`node_ended`: it exists, and
  * nothing can be sent to it any more, apart from `not_found` for one that is not there), or a
  * command asked what the node's kind cannot do (`bad_request`: cancel an extension's node, message
- * a command) or a title a client gave a conversation that is not one a title may be.
+ * a command) or a title a client gave a conversation that is not one a title may be. Deleting a
+ * stored conversation that is live, or being reopened, is `conversation_live`: a live one can
+ * still write, and a write after the delete would make its folder again.
  */
 type ConversationFailure =
   | 'not_found'
@@ -17,6 +19,7 @@ type ConversationFailure =
   | 'not_set_up'
   | 'cannot_queue'
   | 'node_ended'
+  | 'conversation_live'
   | 'bad_request';
 
 export class ConversationsError extends Error {

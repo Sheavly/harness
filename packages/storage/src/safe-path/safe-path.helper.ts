@@ -1,4 +1,4 @@
-import { realpath, rm } from 'node:fs/promises';
+import { lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { z } from 'zod';
@@ -67,16 +67,60 @@ export async function removeFolder(params: {
   folder: string;
   home?: string;
 }): Promise<void> {
+  const target = await checkedRemovalTarget(params);
+
+  await removeRecursively(target);
+}
+
+/**
+ * Deletes everything inside `folder` except its entry named `keep`, under the checks of
+ * `removeFolder` (same refusals, same links: a link inside is removed as the link, never
+ * followed). A folder that is not there is fine. It stops at the first entry it can't remove, so a
+ * failure leaves `keep` and `folder` in place; `removeFolder` then finishes the job. Throws what
+ * `removeFolder` throws.
+ */
+export async function removeFolderContentsExcept(params: {
+  root: string;
+  folder: string;
+  keep: string;
+  home?: string;
+}): Promise<void> {
+  const target = await checkedRemovalTarget(params);
+  let names: string[];
+
+  try {
+    // A folder that is a link is left for `removeFolder`, which removes the link alone.
+    if ((await lstat(target)).isSymbolicLink()) return;
+    names = await readdir(target);
+  } catch (caughtError) {
+    if (isMissingPath(caughtError)) return;
+    throw new StorageFileError({ file: target, cause: caughtError });
+  }
+
+  for (const name of names) {
+    if (name !== params.keep) await removeRecursively(path.join(target, name));
+  }
+}
+
+/** The path `removeFolder` may delete, once every refusal has been checked. */
+async function checkedRemovalTarget(params: {
+  root: string;
+  folder: string;
+  home?: string;
+}): Promise<string> {
   const { root, folder, home = homedir() } = params;
   const reason = unsafeRemovalReason({ root, folder, home });
 
   if (reason) throw new UnsafePathError({ target: folder, reason });
 
-  // What is deleted is what was checked: the path with its `..` applied, not as it was written.
-  const target = path.resolve(folder);
-
   await assertRealFolderIsSafe({ folder: root, target: folder });
 
+  // What is deleted is what was checked: the path with its `..` applied, not as it was written.
+  return path.resolve(folder);
+}
+
+/** `rm -rf` of `target`: a link is removed as the link only. */
+async function removeRecursively(target: string): Promise<void> {
   try {
     await rm(target, {
       recursive: true,
