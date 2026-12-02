@@ -34,3 +34,9 @@ export const TOKEN_ECHO_CHARS = 8;
 
 /** The workspace whose `serve` script the terminal runs to start a backend. */
 export const BACKEND_PACKAGE = '@sheavly/backend';
+
+/** The start of the one-argument form of the flag: `--resume=<id>` means `--resume <id>`. */
+export const RESUME_JOINED_PREFIX = '--resume=';
+
+/** How many characters of a conversation's title the `--resume` line shows. */
+export const RESUMING_TITLE_MAX = 80;

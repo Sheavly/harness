@@ -1,8 +1,9 @@
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
 import type { ModelId } from '@sheavly/protocol/model/model.types';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { BackendError } from '../errors/backend.errors.js';
+import { resolveResume } from './latest-conversation.helper.js';
 import { profileArgs } from './profile-args.utils.js';
+import { resumeArgs } from './resume-args.utils.js';
 import { describeProfile, settleProfile } from './session-profile.helper.js';
 import { Renderer } from '../render/render.service.js';
 import { projectTrustNotice } from '../render/render.utils.js';
@@ -18,7 +19,9 @@ import { trustFolderOnAttached } from './trust-attached.helper.js';
  * details and a renderer. A backend that was already running (`BACKEND_URL`, or a `server` the
  * caller found) gets `--trust` sent to it for this terminal's folder before the conversation opens,
  * and that same folder is the conversation's workspace (`trustFolderOnAttached`). `--resume`
- * takes a live conversation as it is, whoever else is attached to it, and reopens a stored one.
+ * takes a live conversation as it is, whoever else is attached to it, and reopens a stored one;
+ * with no id it first picks the latest conversation of the folder (`resolveResume`), and throws
+ * when there is none, before anything is started.
  * `prompt` is the rest of `args`.
  * Prints what the run is: the model, the workspace, the permission mode and why `.sheavly/` hooks
  * didn't load.
@@ -66,9 +69,17 @@ export async function openSession(params: {
       write,
     });
 
+    // A bare `--resume` is answered before anything else opens: none found ends the run here.
+    const resumeId = await resolveResume({
+      backend,
+      resume: resume.resume,
+      workspace,
+      profile: chosen.profile,
+      write,
+    });
     const profile = await settleProfile({
       backend,
-      resume: resume.id,
+      resume: resumeId,
       requested: chosen.profile,
       write,
     });
@@ -77,12 +88,12 @@ export async function openSession(params: {
 
     conversation = await openConversation({
       backend,
-      resume: resume.id,
+      resume: resumeId,
       workspace,
       profile,
     });
 
-    if (!resume.id && model && !(await conversation.useModel(model))) {
+    if (!resumeId && model && !(await conversation.useModel(model))) {
       throw new BackendError({
         message: 'The selected model is no longer available. Run with --setup again.',
       });
@@ -90,7 +101,7 @@ export async function openSession(params: {
 
     return {
       ...(await describeSession({ backend, conversation, args: chosen.args, write })),
-      resumed: resume.id !== undefined,
+      resumed: resumeId !== undefined,
     };
   } catch (caughtError) {
     await closeSession({ backend, conversation });
@@ -119,23 +130,6 @@ export async function closeSession(params: {
 /** A found backend as the terminal holds one it only connected to: nothing to stop on the way out. */
 export function attachedTo(server: FoundBackend): Backend {
   return { url: server.url, token: server.token, attached: true, stop: async () => undefined };
-}
-
-function resumeArgs(args: readonly string[]) {
-  const index = args.indexOf('--resume');
-
-  if (index === -1) return { id: undefined, args };
-
-  const parsed = conversationIdSchema.safeParse(args[index + 1]);
-
-  if (!parsed.success) {
-    throw new BackendError({ message: '--resume requires a conversation id (a lowercase UUID)' });
-  }
-
-  return {
-    id: parsed.data,
-    args: args.filter((_, position) => position !== index && position !== index + 1),
-  };
 }
 
 async function describeSession(params: {
