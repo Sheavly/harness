@@ -1,96 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { NodeCommandError } from '../../errors/node-commands.errors.js';
 import {
   MAX_QUEUED_MESSAGE_CHARS,
   MAX_QUEUED_MESSAGES,
 } from '../../sessions/sessions.constants.js';
-import type { StartTask } from '../../tasks/tasks.types.js';
-import { startControlledTask } from '../../testing/controlled-task.fake.js';
-import { conversation as baseConversation } from '../../testing/stored-conversation.fake.js';
-import { NodeCommands } from '../node-commands.service.js';
-
-const CALL = callIdSchema.parse('call_1');
-
-/** A run that goes on until it is aborted, as a stopped command or a sub-agent does. */
-const UNTIL_ABORTED: StartTask['run'] = ({ signal }) =>
-  new Promise((resolve) => {
-    signal.addEventListener('abort', () => resolve({ exitCode: null }), { once: true });
-  });
-
-/** A conversation with a main agent and a sub-agent it started, and the commands to its nodes. */
-function conversation(cancelWaitMs?: number) {
-  const world = baseConversation();
-  const { sessions, tasks, main } = world;
-  const child = sessions.startChild({ parentId: main.id, startedByCall: CALL, title: 'sub' });
-
-  return {
-    sessions,
-    tasks,
-    main,
-    child,
-    mainNode: world.nodeOf(main.id),
-    commands: new NodeCommands({ sessions, tasks, cancelWaitMs }),
-  };
-}
+import {
+  commandsWorld as conversation,
+  extensionNode,
+  refusalOf,
+  startStuckWork,
+  startSubAgent,
+  startWork,
+} from '../../testing/node-commands-world.fake.js';
 
 type World = ReturnType<typeof conversation>;
-
-/** A running sub-agent: the work of its session, as `start_agent` starts it. */
-function startSubAgent(world: World) {
-  const task = world.tasks.start({
-    command: 'sub-agent: sub',
-    description: 'sub',
-    callId: CALL,
-    sessionId: world.main.id,
-    agentSessionId: world.child.id,
-    backgroundKind: 'agent',
-    run: UNTIL_ABORTED,
-  });
-  const node = world.sessions.nodeIdOf(world.child.id);
-
-  if (!node) throw new Error('the sub-agent has no node');
-
-  return { task, node };
-}
-
-/** A command or a service the main agent started, which runs until it is cancelled or finishes. */
-function startWork(params: { world: World; kind: 'task' | 'service' }) {
-  const { world, kind } = params;
-  const started = startControlledTask({
-    tasks: world.tasks,
-    sessionId: world.main.id,
-    callId: CALL,
-    backgroundKind: kind,
-  });
-  const node = world.tasks.nodeIdOf(started.task.id);
-
-  if (!node) throw new Error('the work has no node');
-
-  return { ...started, node };
-}
-
-/** A node an extension added, which nothing can cancel or message. */
-function extensionNode(world: World) {
-  return world.sessions.nodes.open({
-    kind: 'notes.sync',
-    title: 'Sync',
-    parent: world.mainNode,
-  }).id;
-}
-
-/** What `run` throws, as the error, or undefined when it does not throw. */
-function refusalOf(run: () => unknown): NodeCommandError | undefined {
-  try {
-    run();
-  } catch (caughtError) {
-    if (caughtError instanceof NodeCommandError) return caughtError;
-
-    throw caughtError;
-  }
-
-  return undefined;
-}
 
 /** A function that messages the main agent and answers what it was refused for, if it was. */
 function messagingMain(world: World): (text: string) => string | undefined {
@@ -204,21 +127,26 @@ describe('cancelling a node', () => {
   });
 
   it('answers once it has waited, the kill sent, for a process that cannot be killed and never ends its task', async () => {
-    const world = conversation(20);
-    const task = world.tasks.start({
-      command: 'stuck',
-      description: 'stuck',
-      callId: CALL,
-      sessionId: world.main.id,
-      // Ignores the abort, as a process that left its group and holds its output open does.
-      run: () => new Promise(() => undefined),
-    });
-    const node = world.tasks.nodeIdOf(task.id) ?? world.mainNode;
+    const world = conversation({ cancelWaitMs: 20 });
+    const { task, node } = startStuckWork(world);
 
-    await world.commands.cancel({ nodeId: node, target: world.commands.target(node) });
+    const result = await world.commands.cancel({
+      nodeId: node,
+      target: world.commands.target(node),
+    });
 
     // The answer came, though the task is still running: the node's channel says when it ends.
+    expect(result).toEqual({ ended: false });
     expect(world.tasks.get(task.id)?.status).toBe('running');
+  });
+
+  it('says a command that exited in time has ended', async () => {
+    const world = conversation();
+    const command = startWork({ world, kind: 'task' });
+
+    await expect(
+      world.commands.cancel({ nodeId: command.node, target: world.commands.target(command.node) }),
+    ).resolves.toEqual({ ended: true });
   });
 
   it('says a sub-agent that no task runs has nothing to cancel', async () => {

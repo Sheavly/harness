@@ -5,8 +5,9 @@ import { NodeCommandError } from '../errors/node-commands.errors.js';
 import type { SessionRegistry } from '../sessions/sessions.service.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
 import { SessionError } from '../errors/sessions.errors.js';
+import { MAX_QUEUED_MESSAGE_CHARS, MAX_QUEUED_MESSAGES } from '../sessions/sessions.constants.js';
 import { NODE_CANCEL_WAIT_MS } from './nodes.constants.js';
-import type { NodeRecord, NodeTarget } from './nodes.types.js';
+import type { NodeCancelResult, NodeRecord, NodeTarget } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
 
 /**
@@ -72,19 +73,20 @@ export class NodeCommands {
   }
 
   /**
-   * Cancels a command, a service, work of an extension's kind or a sub-agent with the kill the agents' `cancel_task` has, and
-   * waits until it has exited, for at most `NODE_CANCEL_WAIT_MS`: a process that cannot be killed
-   * never ends its task, and the answer is then that the kill was sent. The main agent is stopped by
-   * the conversation (its prompt's stop switch), which this does not hold, so it is refused here, as
-   * is a kind nothing can cancel.
+   * Cancels a command, a service, work of an extension's kind or a sub-agent with the kill the
+   * agents' `cancel_task` has, and waits until it has exited, for at most `cancelWaitMs`
+   * (`NODE_CANCEL_WAIT_MS`). `ended` says whether it had by then: a process that cannot be killed
+   * never ends its task, and the answer is then that the kill was sent (`ended: false`). Unlike an
+   * agent's own cancel, this one is reported: the agent that started the task is told it was
+   * cancelled, as it is of a task that finished. The main agent is stopped by the conversation (its
+   * prompt's stop switch), which this does not hold, so it is refused here, as is a kind nothing
+   * can cancel.
    */
-  async cancel(params: { nodeId: NodeId; target: NodeTarget }): Promise<void> {
+  async cancel(params: { nodeId: NodeId; target: NodeTarget }): Promise<NodeCancelResult> {
     const { nodeId, target } = params;
 
     if (target.kind === 'work' || target.kind === 'sub-agent') {
-      await this.#exitedOrWaited(this.#tasks.cancel(target.taskId));
-
-      return;
+      return { ended: await this.#exitedOrWaited(this.#tasks.cancelByUser(target.taskId)) };
     }
 
     throw new NodeCommandError({
@@ -133,13 +135,13 @@ export class NodeCommands {
     return `Node ${nodeId} is of a kind (${target.kind === 'other' ? target.nodeKind : target.kind}) that cannot be cancelled`;
   }
 
-  /** Waits for `exited`, or until `cancelWaitMs` has passed, whichever is first. */
-  async #exitedOrWaited(exited: Promise<unknown>): Promise<void> {
-    const waited = Promise.withResolvers<undefined>();
-    const timer = setTimeout(() => waited.resolve(undefined), this.#cancelWaitMs);
+  /** Waits for `exited`, or until `cancelWaitMs` has passed: whether it exited first. */
+  async #exitedOrWaited(exited: Promise<unknown>): Promise<boolean> {
+    const waited = Promise.withResolvers<boolean>();
+    const timer = setTimeout(() => waited.resolve(false), this.#cancelWaitMs);
 
     try {
-      await Promise.race([exited, waited.promise]);
+      return await Promise.race([exited.then(() => true), waited.promise]);
     } finally {
       clearTimeout(timer);
     }
@@ -152,12 +154,21 @@ export class NodeCommands {
     try {
       this.#sessions.send({ id: sessionId, content: text, from: 'user' });
     } catch (caughtError) {
+      // The session's own messages name the session, an internal id: the client sent a node id.
       if (caughtError instanceof SessionError && caughtError.reason === 'inbox_full') {
-        throw new NodeCommandError({ reason: 'inbox_full', nodeId, message: caughtError.message });
+        throw new NodeCommandError({
+          reason: 'inbox_full',
+          nodeId,
+          message: `Node ${nodeId} already has messages waiting for its next model call (up to ${String(MAX_QUEUED_MESSAGES)}, or ${String(MAX_QUEUED_MESSAGE_CHARS)} characters): this one was not queued`,
+        });
       }
 
       if (caughtError instanceof SessionError && caughtError.reason === 'session_ended') {
-        throw new NodeCommandError({ reason: 'node_ended', nodeId, message: caughtError.message });
+        throw new NodeCommandError({
+          reason: 'node_ended',
+          nodeId,
+          message: `Node ${nodeId} has ended: nothing can be sent to it`,
+        });
       }
 
       throw caughtError;

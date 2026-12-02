@@ -1,6 +1,6 @@
 import { NodeCommandError } from '@sheavly/runtime/errors/node-commands.errors';
 import { NodeCommands } from '@sheavly/runtime/nodes/node-commands.service';
-import type { NodeTarget } from '@sheavly/runtime/nodes/nodes.types';
+import type { NodeCancelResult, NodeTarget } from '@sheavly/runtime/nodes/nodes.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { ConversationsError } from '../errors/conversations.errors.js';
@@ -35,13 +35,17 @@ function toConversationsError(error: unknown): unknown {
 }
 
 /** Resolves `raw` in the conversation, before anything is done: what it is, or why it cannot be. */
-function resolve(params: { live: LiveConversation; raw: string }): {
+function resolve(params: { live: LiveConversation; raw: string; cancelWaitMs?: number }): {
   commands: NodeCommands;
   nodeId: NodeId;
   target: NodeTarget;
 } {
   const { harness } = params.live;
-  const commands = new NodeCommands({ sessions: harness.sessions, tasks: harness.tasks });
+  const commands = new NodeCommands({
+    sessions: harness.sessions,
+    tasks: harness.tasks,
+    cancelWaitMs: params.cancelWaitMs,
+  });
   const nodeId = nodeIdOf(params.raw);
 
   try {
@@ -52,25 +56,33 @@ function resolve(params: { live: LiveConversation; raw: string }): {
 }
 
 /**
- * Cancels node `node` of `live`: a command, a service or a sub-agent is killed and waited for, and
- * the main agent is stopped as the conversation's `stop` does (`stopMain`). `not_found` for a node
- * it does not have, `node_ended` for one that has ended, `bad_request` for a kind nothing cancels.
+ * Cancels node `node` of `live`: a command, a service or a sub-agent is killed and waited for
+ * (`ended` says whether it exited in time), and the main agent is stopped as the conversation's
+ * `stop` does (`stopMain`), which only signals it: `ended` is false, as its run ends later.
+ * `not_found` for a node it does not have, `node_ended` for one that has ended or was released, in
+ * this life or an earlier one, `bad_request` for a kind nothing cancels.
  */
 export async function cancelNode(params: {
   live: LiveConversation;
   node: string;
   stopMain: () => void;
-}): Promise<void> {
-  const { commands, nodeId, target } = resolve({ live: params.live, raw: params.node });
+  /** How long to wait for the process to exit: `NODE_CANCEL_WAIT_MS` unless a test shortens it. */
+  cancelWaitMs?: number | undefined;
+}): Promise<NodeCancelResult> {
+  const { commands, nodeId, target } = resolve({
+    live: params.live,
+    raw: params.node,
+    ...(params.cancelWaitMs !== undefined && { cancelWaitMs: params.cancelWaitMs }),
+  });
 
   if (target.kind === 'main-agent') {
     params.stopMain();
 
-    return;
+    return { ended: false };
   }
 
   try {
-    await commands.cancel({ nodeId, target });
+    return await commands.cancel({ nodeId, target });
   } catch (caughtError) {
     throw toConversationsError(caughtError);
   }

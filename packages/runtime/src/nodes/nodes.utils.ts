@@ -8,6 +8,7 @@ import {
   MAX_NODE_TITLE_CHARS,
 } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
+import { NodeError } from '../errors/nodes.errors.js';
 import { DEFAULT_EXTENSION_SHAPE, HEAD_FACTOR, NOT_ONE_LINE, UNTITLED } from './nodes.constants.js';
 import type {
   ExtensionFields,
@@ -189,6 +190,15 @@ export function subtreeOf(params: {
   }
 
   return found;
+}
+
+/** The refusal of a change to a node that has ended. */
+export function closedNodeError(node: NodeRecord): NodeError {
+  return new NodeError({
+    reason: 'node_closed',
+    nodeId: node.id,
+    message: `Node ${node.id} is ${node.state}: it takes no more changes or entries`,
+  });
 }
 
 /** How many nodes lie between `node` and the root, counting both: the main agent is 1. */

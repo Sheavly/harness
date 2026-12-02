@@ -3,7 +3,7 @@ import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { Script } from '@sheavly/testing/provider/provider.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
-import { reply, testApi } from './api.fake.js';
+import { reply, testApiWith } from './api.fake.js';
 import type { useOpenedServers } from './opened-servers.fake.js';
 import { TEST_TOKEN } from './testing.constants.js';
 
@@ -17,9 +17,15 @@ export async function servedConversation(params: {
   servers: ReturnType<typeof useOpenedServers>;
   store?: ConversationStore;
   replies?: Script[];
+  /** How long a node's cancel waits for its process to exit: the runtime's wait unless given. */
+  cancelWaitMs?: number;
 }) {
   const store = params.store ?? new MemoryConversationStore();
-  const api = testApi({ go: params.replies ?? [reply('done')] }, store);
+  const api = testApiWith({
+    scripts: { go: params.replies ?? [reply('done')] },
+    store,
+    cancelWaitMs: params.cancelWaitMs,
+  });
   const url = await params.servers.listen(api.app.fetch);
   const client = createClient({ url, token: TEST_TOKEN });
   const id = await api.start();

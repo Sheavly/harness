@@ -15,6 +15,7 @@ import {
   switchModelRequestSchema,
 } from '../server/server.validator.js';
 import {
+  cancelNodeResponseSchema,
   messageNodeRequestSchema,
   promptSentSchema,
 } from '../node-command/node-command.validator.js';
@@ -172,8 +173,8 @@ export const API_ROUTES = {
     method: 'post',
     path: '/conversations/{id}/nodes/{node}/cancel',
     summary:
-      'Cancel one node, whatever its kind: a command or service is killed, a sub-agent stopped, the main agent as stop does; a node that has ended is node_ended',
-    response: { status: 204 },
+      'Cancel one node, whatever its kind: a command or service is killed, a sub-agent stopped, the main agent as stop does; answers whether the process had exited (ended) within the wait; a node that has ended, or an earlier life of the conversation had, is node_ended',
+    response: { status: 200, schema: cancelNodeResponseSchema },
   },
   messageNode: {
     effect: 'change',

@@ -35,6 +35,7 @@ import { announceStorageFailure, storageHealthOf, storageOf } from './storage.he
 import { summaryOf } from './conversations.utils.js';
 import { renameConversation, validTitleOf } from './rename.helper.js';
 import { withTitleFromHistory } from './titling.helper.js';
+import type { NodeCancelResult } from '@sheavly/runtime/nodes/nodes.types';
 import type { ApprovalId, ApprovalResponse } from '@sheavly/protocol/approval/approval.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
@@ -62,6 +63,7 @@ import type { TreeSnapshot } from '@sheavly/protocol/tree/tree.types';
  */
 export class Conversations {
   readonly #create: CreateConversation;
+  readonly #cancelWaitMs: number | undefined;
   readonly #store: ConversationStore | undefined;
   readonly #onStoredChannelsProblem: ((problem: StoredChannelsProblem) => void) | undefined;
   readonly #live = new Map<ConversationId, LiveConversation>();
@@ -92,7 +94,10 @@ export class Conversations {
      * awaits it, so the app logs it; one that throws does not stop the reopen.
      */
     onStoredChannelsProblem?: (problem: StoredChannelsProblem) => void;
+    /** How long a node's cancel waits for its process to exit; for tests, else the runtime's wait. */
+    cancelWaitMs?: number;
   }) {
+    this.#cancelWaitMs = params.cancelWaitMs;
     this.#create = params.create;
     this.#store = params.store;
     this.#onStoredChannelsProblem = params.onStoredChannelsProblem;
@@ -395,14 +400,17 @@ export class Conversations {
   /**
    * Cancels node `node` of conversation `id`, whatever its kind: a command or a service is killed,
    * a sub-agent stopped, and the main agent stopped as `stop` does. Waits until the process has
-   * exited. Throws `not_found` for a node the conversation does not have, `node_ended` for one
-   * that has ended and `bad_request` for a kind nothing can cancel.
+   * exited, for at most `NODE_CANCEL_WAIT_MS`: `ended` says whether it had. The main agent is only
+   * signalled, so its `ended` is false. Throws `not_found` for a node the conversation never had,
+   * `node_ended` for one that has ended or was released, including a node of an earlier life of a
+   * reopened conversation, and `bad_request` for a kind nothing can cancel.
    */
-  async cancelNode(params: { id: ConversationId; node: string }): Promise<void> {
-    await cancelNode({
+  async cancelNode(params: { id: ConversationId; node: string }): Promise<NodeCancelResult> {
+    return await cancelNode({
       live: this.get(params.id),
       node: params.node,
       stopMain: () => this.stop(params.id),
+      cancelWaitMs: this.#cancelWaitMs,
     });
   }
 

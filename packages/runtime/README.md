@@ -42,8 +42,12 @@ After validation succeeds, the explicit `reason` is stored on every member's `Ta
 on the delivery. It remains available through `get`, `list`, `byCallId` and `takeDeliveries`, even
 after delivery; these return independent snapshots. Rejected groups assign no reasons, and
 ungrouped tasks do not infer a reason from their command or description.
-Membership persists after delivery until each task is released. Ordinary requested cancellations
-remain silent. A task's status is what its run reported: a run that resolved with exit code 0 is
+Membership persists after delivery until each task is released. A cancellation by an agent
+(`cancel`, what `cancel_task` calls) remains silent: its caller knows. `cancelByUser(id)` is the
+cancel of a user's command (`NodeCommands.cancel`): it stops the task the same way but does not
+silence it, so an ungrouped task settles into a notice for the session that owns it, with the
+status `cancelled`, like any finished task, and a group member stays in its group's notice. A
+task's status is what its run reported: a run that resolved with exit code 0 is
 `completed` even when a cancel aborted its signal before the registry recorded the result, and
 `cancel` returns that status. Any other end after an abort is `cancelled`, for every work kind.
 Task observers still receive every start/end immediately, even for held groups.
@@ -106,9 +110,12 @@ task), a command or a service (its task), or `other` (an extension's kind); it t
 `NodeCommandError` as `unknown_node` for a node this conversation never had, and `node_ended` for
 one that has ended, a released one included (an id the registry issued that no live node has,
 `isReleased`: it follows from `NodeIds`, the counter the ids are minted from, which only goes up and
-which a reopened conversation starts past the ids it stored), decided in that order. `cancel` kills a command, a service or a sub-agent through its task and waits for it
-to exit, for at most `NODE_CANCEL_WAIT_MS` (a process that cannot be killed never ends its task);
-the main agent is refused (`cannot_cancel`), since its stop is the conversation's prompt switch.
+which a reopened conversation starts past the ids it stored), decided in that order. `cancel` kills
+a command, a service or a sub-agent through its task (`TaskRegistry.cancelByUser`, so its starter
+is told) and waits for it to exit, for at most `NODE_CANCEL_WAIT_MS`, and answers `{ ended }`: false
+when the kill was sent and the process had not exited (a process that cannot be killed never ends
+its task); the main agent is refused (`cannot_cancel`), since its stop is the conversation's prompt
+switch. A refusal's text names the node id it was given and never a session's.
 `message` queues the text for the main agent as the user, and refuses a sub-agent (only the agent
 that started it may message it), a command, a service and an extension's node (`cannot_message`),
 before anything is queued, and a full inbox (`inbox_full`): `SessionRegistry.send` holds at most
@@ -232,8 +239,8 @@ message ids. Entries already in the combined stream stay, and a subtree filter s
 (the registry keeps each released id and its parent). `isReleased(id)` tells a released id from an
 unknown one, a write to it throws `session_released`, and `releasedStarts()` lists them with their start times for readers of
 stored history. The main session is never released, and a reopened conversation restores all of
-its sessions. `TaskRegistry.release(id)` removes a task that finished and was reported, or was cancelled on
-request, with its output and report, and returns false for one still running or not yet reported;
+its sessions. `TaskRegistry.release(id)` removes a task that finished and was reported, or was cancelled by
+the agent (`cancel`), with its output and report, and returns false for one still running or not yet reported;
 `releaseFinished(sessionId?)` does it for every such task the session owns. Held or ready-but-undelivered group members
 cannot be released, including cancelled members; after delivery, each member can be released.
 

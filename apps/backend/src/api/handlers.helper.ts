@@ -115,11 +115,9 @@ export function apiHandlers(
     },
     // The node is in the path, resolved inside the conversation the path names: another
     // conversation's node is `not_found` here, as one that never was.
-    cancelNode: async ({ c, id }) => {
-      await conversations.cancelNode({ id, node: nodeOf(c) });
-
-      return c.body(null, 204);
-    },
+    // Answers whether the process had exited within the wait, not only that the kill was sent.
+    cancelNode: async ({ c, id }) =>
+      c.json(await conversations.cancelNode({ id, node: nodeOf(c) })),
     messageNode: ({ c, id, body }) => {
       conversations.messageNode({ id, node: nodeOf(c), text: body.text });
 

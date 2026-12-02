@@ -33,7 +33,7 @@ without one (the contract marks them `public`; every other route needs the token
 | `GET /conversations/:id/tree`                                                 | the tree as it stands: every node, ended ones included, every approval waiting, and the cursor to follow the tree channel from ([the tree](#the-tree))                                                                                                                                                                                               |
 | `GET /conversations/:id/usage`                                                | what the conversation has used: the total of every model call and each node's own, with the cursor to follow the usage channel from ([usage](#usage))                                                                                                                                                                                                |
 | `POST /conversations/:id/stop`                                                | `204`: the running prompt stops; history stays valid                                                                                                                                                                                                                                                                                                 |
-| `POST /conversations/:id/nodes/:node/cancel`                                  | `204`: the node is cancelled, whatever its kind, and has exited ([commands to a node](#commands-to-a-node))                                                                                                                                                                                                                                          |
+| `POST /conversations/:id/nodes/:node/cancel`                                  | `{ ended }`: the node is cancelled, whatever its kind; `ended` says whether it has exited ([commands to a node](#commands-to-a-node))                                                                                                                                                                                                                |
 | `POST /conversations/:id/nodes/:node/messages`, `{ text }`                    | `204`: the main agent is sent the text as the user, at its next model call ([commands to a node](#commands-to-a-node))                                                                                                                                                                                                                               |
 | `POST /conversations/:id/approvals/:approval`                                 | `204`: the waiting approval is answered                                                                                                                                                                                                                                                                                                              |
 | `GET /conversations/:id/messages`                                             | `{ messages }`: the history, valid to continue from                                                                                                                                                                                                                                                                                                  |
@@ -545,15 +545,17 @@ curl -X POST "$URL/conversations/$ID/nodes/$NODE/messages" -H "Authorization: Be
   -H 'Content-Type: application/json' -d '{"text":"look at the tests first"}'
 ```
 
-- **Cancel** answers `204`. A command or a service is killed and a sub-agent stopped, as the
-  agents' `cancel_task` does, and the request waits until the process has exited, **for at most 10
-  seconds**: a process that cannot be killed (one that left its process group and holds its output
-  open) never ends its task, and the answer is then that the kill was sent; the node's channel says
-  when it ended. The main agent is only signalled, as `POST /stop` does (its prompt ends soon after,
-  with its history valid), and with no prompt running that does nothing. A kind nothing can cancel
-  (an extension's) is `400 bad_request`. The agent that started a command or a sub-agent is **not
-  told** that it was cancelled: no notice is queued, as for any cancel, so it learns from the
-  node's end on the tree.
+- **Cancel** answers `200` with `{ "ended": boolean }`. A command or a service is killed and a
+  sub-agent stopped, as the agents' `cancel_task` does, and the request waits until the process has
+  exited, **for at most 10 seconds**. `ended: true` says it had exited. `ended: false` says the
+  kill was sent and the process had not exited in time, so it may still run: a process that cannot
+  be killed (one that left its process group and holds its output open) never ends its task; the
+  node's channel and the tree say when it ends. The main agent is only signalled, as `POST /stop`
+  does (its prompt ends soon after, with its history valid), so its answer is always `ended: false`,
+  and with no prompt running that does nothing. A kind nothing can cancel (an extension's) is
+  `400 bad_request`. The agent that started a command or a sub-agent the user cancelled **is told**:
+  it gets the ordinary notice of a finished task with the status `cancelled`, for its next turn
+  (see the wire model's "Commands"); its own `cancel_task` is not reported.
 - **A message** is `{ text }` (one to 20,000 characters), answered `204`. It reaches the **main
   agent** as the user's, at its next model call, or at its next prompt when it is idle. An inbox
   holds up to 100 messages and 400,000 characters together until the agent takes them: past that a
@@ -565,11 +567,13 @@ curl -X POST "$URL/conversations/$ID/nodes/$NODE/messages" -H "Authorization: Be
 - **A node that has ended** is `409 node_ended`, including one a conversation has already released
   (it does so soon after a finished command's end is reported). **After a restart and a reopen,
   the nodes of the first life are history**: the tree still lists them (the main agent as `lost`,
-  an ended command as it ended), but a command to one is `404 not_found`, and the live main agent
-  has a new node, which the tree and the answer of a prompt give. A node the conversation does not
-  have is `404 not_found`: one that never was, one of another conversation, and an id that is not a
-  node id's shape, all with one message, so a request learns nothing about a node it cannot reach.
-  Whether it exists is decided before whether it has ended.
+  an ended command as it ended), and a command to one is `409 node_ended` as well: node ids are
+  numbered by a counter that only goes up, so an id issued earlier that no live node has is ended.
+  The live main agent has a new node, numbered past them, which the tree and the answer of a
+  prompt give. A node the conversation never had is `404 not_found`: one never issued (numbered
+  past the counter), one of another conversation, and an id that is not a node id's shape, all
+  with one message, so a request learns nothing about a node it cannot reach. Whether it exists is decided before
+  whether it has ended. A refusal's message names the node the client sent, never an internal id.
 - **Who may send them**: any token holder, to any node of any conversation the server keeps, as it
   may read their output (see the Security notes): there is no scope yet.
 

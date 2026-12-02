@@ -145,8 +145,13 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
 - **A command** (`node-command/`): `MessageNodeRequest` is the text sent to an agent node, whose
   sender is the caller. `PromptSent` is the answer to a prompt sent: the node that carries the run
   and, for a prompt that started, the id of its user message; it is the answer of
-  `POST …/prompts`. A command to a node that ended is `node_ended`. Cancelling a node has no body
-  and no answer.
+  `POST …/prompts`. A command to a node that ended, was released, or is a node of an earlier life
+  of a reopened conversation is `node_ended`. Cancelling a node has no body and is answered with
+  `CancelNodeResponse`, `{ ended }`: whether its process had exited within the server's wait of 10
+  seconds (always false for the main agent, which is only signalled). It answered `204` with
+  nothing before; a body on a route that had none is not a wire break the version guide
+  ("Version") counts: the line is not frozen and nothing is published, and a client that only
+  checks for success reads it as before, so the protocol version does not change.
 - **Deleting a kept conversation** (`DELETE /stored-conversations/{id}`) answers `204` with no
   body. A conversation that is live or being reopened is refused with the error code
   `conversation_live`; one nothing keeps, a second delete included, is `not_found`. A new route and
@@ -578,7 +583,7 @@ operation carries `security: []`:
 | `GET /conversations/{id}/queue`                      | bearer | none                        | `QueuedPrompts`               |
 | `PUT /conversations/{id}/queue`                      | bearer | `QueuedPrompts`             | nothing (`204`)               |
 | `POST /conversations/{id}/stop`                      | bearer | none                        | nothing (`204`)               |
-| `POST /conversations/{id}/nodes/{node}/cancel`       | bearer | none                        | nothing (`204`)               |
+| `POST /conversations/{id}/nodes/{node}/cancel`       | bearer | none                        | `CancelNodeResponse`          |
 | `POST /conversations/{id}/nodes/{node}/messages`     | bearer | `MessageNodeRequest`        | nothing (`204`)               |
 | `POST /conversations/{id}/approvals/{approval}`      | bearer | `AnswerApprovalRequest`     | nothing (`204`)               |
 | `QUERY /conversations/{id}/stream`                   | bearer | `StreamQuery`               | `StreamEntry`s (SSE)          |

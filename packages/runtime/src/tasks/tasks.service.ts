@@ -24,6 +24,7 @@ import { ReleasedAgents } from './released-agents.service.js';
 import { SettleWaiters } from './settle-waiters.service.js';
 import { groupedPendingOf, hasPendingFiniteWork, runningTasksOf } from './running-tasks.helper.js';
 import { runTask } from './task-run.helper.js';
+import { stopEntry } from './task-stop.helper.js';
 import { isIssued, runningInfo, settledStatus } from './tasks.utils.js';
 import { isFiniteKind } from './work.utils.js';
 
@@ -325,19 +326,21 @@ export class TaskRegistry {
     return isIssued({ id, nextId: this.#nextId }) && !this.#tasks.has(id);
   }
 
-  /** Stops a task and waits for it to exit. Cancelled group members remain part of their notice. */
+  /**
+   * Stops a task and waits for it to exit. The caller asked for it and knows, so no notice follows
+   * (`cancelByUser` is the cancel that is reported). Cancelled group members remain part of their
+   * notice.
+   */
   async cancel(id: TaskId): Promise<TaskInfo | undefined> {
-    const entry = this.#tasks.get(id);
+    return this.#stop({ id, silent: true });
+  }
 
-    if (!entry) return undefined;
-
-    if (entry.info.status === 'running') {
-      entry.silent = true;
-      entry.controller.abort();
-      await entry.settled;
-    }
-
-    return { ...entry.info };
+  /**
+   * Stops a task the user cancelled and waits for it to exit. Unlike `cancel`, the agent that
+   * started it is told: it settles like any finished task, a notice for the owner's next turn.
+   */
+  async cancelByUser(id: TaskId): Promise<TaskInfo | undefined> {
+    return this.#stop({ id, silent: false });
   }
 
   /** Stops everything still running (main run shutdown). */
@@ -368,6 +371,12 @@ export class TaskRegistry {
 
   get settleWaiters(): number {
     return this.#settleWaiters.count;
+  }
+
+  async #stop(params: { id: TaskId; silent: boolean }): Promise<TaskInfo | undefined> {
+    const entry = this.#tasks.get(params.id);
+
+    return entry && (await stopEntry({ entry, silent: params.silent }));
   }
 
   #entry(id: TaskId): Entry {

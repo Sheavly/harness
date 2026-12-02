@@ -6,6 +6,26 @@ import type { servedConversation } from './served-conversation.fake.js';
 type Served = Awaited<ReturnType<typeof servedConversation>>;
 
 /**
+ * Test-only: a command the main agent of `world` started whose process ignores the kill, as one
+ * that left its group does: it never exits, so its task stays running after a cancel.
+ */
+export function servedStuckCommand(world: Served) {
+  const { harness } = world;
+  const task = harness.tasks.start({
+    command: 'stuck',
+    description: 'stuck',
+    callId: callIdSchema.parse('call_1'),
+    sessionId: harness.mainSession.id,
+    run: () => new Promise(() => undefined),
+  });
+  const node = harness.tasks.nodeIdOf(task.id);
+
+  if (!node) throw new Error('the command has no node');
+
+  return { node, taskId: task.id };
+}
+
+/**
  * Test-only: a command the main agent of `world` started and that goes on running, with its output
  * captured in the conversation's output store as `run_command`'s is. `node` is its channel, `print`
  * is what it writes, and `finish` ends it as a command that exited 0 and waits until its channel is
