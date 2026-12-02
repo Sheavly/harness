@@ -128,6 +128,70 @@ several (a settings error lists its issues).
   left-over file, impostor and other-protocol cases of `chat`'s tests, and searches stdout and
   stderr of each refusal for the token, with `SHEAVLY_DEBUG` set as well.
 
+- **`conversations`** lists, renames, resumes and deletes the conversations the user's server
+  holds (`conversations/`), through its API only (`queryStoredConversations`, the rename and
+  stored-delete routes and, for `resume`, the chat): the launcher reads no stored data. The group
+  is one command of the table; `conversations.helper.ts` names the subcommand and each
+  `<name>.helper.ts` takes its own arguments, so a wrong argument is a usage error (exit 2) before
+  any server is looked for. Only then is the server chosen (`select-server.helper.ts`) exactly as
+  `chat` chooses it: a non-empty `BACKEND_URL` names it, with `BACKEND_TOKEN`, through the
+  connection helper's `environmentConnection` (a bad URL or a missing token is a
+  `ConnectionError`, exit 1, naming the variable and never a value); only when it is unset does
+  `findChatServer` look, so with none it exits 1 with the finder's message and how to start one.
+  With `BACKEND_URL` set there is no fallback to a found server, so a destructive command never
+  reaches a different server than `sheavly chat` would open. Nothing verifies the named server
+  beforehand, as for `chat`: an unreachable one fails on the first call. `resume` hands the chat
+  the found server, and none when `BACKEND_URL` is set, so the terminal connects to that one
+  itself. `--help` or `-h` anywhere prints the group's help (the dispatcher does not
+  know subcommands), so `conversations list --help` shows all four, and a title that is `-h` or
+  `--help` cannot be given to `rename`.
+  - **`list [--json]`** prints the stored listing newest first (`updatedAt` descending, ties by
+    id): the first 8 characters of the id, the state, the local time of the last activity as
+    `2026-12-01 14:32` and the title. The state is `running` for an entry the server lists as
+    `open`, which it does only for a conversation a live conversation owns (an entry left `open`
+    by a process that died is listed `interrupted`), and `stored` for any other. Every folder and
+    profile is listed; there is no filter. `--json` prints one line, an array of `{ id, title,
+state, workspace, profile, startedAt, updatedAt }` with the whole title and the times in
+    milliseconds since the epoch, no colour. An empty list prints `no conversations` (`[]` as JSON).
+  - **An id** is the whole id or its start: at least 4 characters of hex digits and dashes, in
+    any case, matched against the stored listing (`resolve-id.utils.ts`). A shorter start, one that
+    matches nothing (a whole id that is not listed included) and one that matches several are
+    refused with exit 1 and a message that says which: `no conversation matches "<id>"`, or
+    `"<id>" matches N conversations: <short id> "<title>", …` (the first five).
+  - **`rename <id> <title...>`** joins the words after the id with single spaces and sends them
+    to `PUT /conversations/{id}/title`. The server decides what a title may be and answers a bad
+    one with a `400` that does not repeat it; the command prints that message and exits 1. The
+    route renames a live conversation only (`not_found` for one that is only stored), so for a
+    stored one the command says so and that `resume` opens it again, and leaving its chat with
+    `/exit` keeps it running; it never reopens, renames and closes on its own.
+  - **`resume <id>`** runs `runChat` with `--resume <full id>` and the server it found (none when
+    `BACKEND_URL` is set), the entry `chat` uses, so the chat attaches to a running conversation and reopens a stored one; a chat
+    that cannot run ends as `chat` ends (`reportFailure`).
+  - **`delete <id> [--yes]`** removes a stored conversation for good
+    (`DELETE /stored-conversations/{id}`). A running conversation is refused before anything is
+    asked, saying to resume it and end it with `/close`: the command never closes a conversation.
+    A conversation that started running since the listing is refused by the server
+    (`conversation_live`), whose message is printed with the same advice, and `storage_failed`
+    says to run the command again. Otherwise `--yes` deletes at once; on a terminal (stdin and
+    stdout) it asks `Delete "<title>" (<short id>)? This cannot be undone. [y/N]` and only `y` or
+    `yes` deletes; anything else, an empty line and the end of the input (the reader answers no
+    when the stream closes, so nothing hangs) included, prints `not deleted` on stderr and exits
+    1, so `if sheavly conversations delete …` is false for a decline; with no terminal
+    and no `--yes` it exits 1 saying to pass `--yes`, and deletes nothing.
+  - **Titles are data.** Every place a title or a typed id is printed (the list, the prompt, the
+    messages) goes through `escapeLine` (`escape-line.utils.ts`): white space runs, line breaks
+    included, become one space, control and format characters (ESC, BEL, bidirectional
+    overrides) are written as `\u001b`-style text, and in the list a title is cut at 60
+    characters and in a message at 80, with an ellipsis, an escape never cut through. The terminal
+    has the same rule for its own drawing (`modelLine`), which an app may not import, so this
+    folder holds its own. A server's refusal is escaped the same way. `--json` carries the title
+    whole, as a JSON string, which escapes control characters itself.
+  - **Tests.** `__tests__/` runs the real command line on a real server with a fake model
+    (`list-rename`, `delete`, `resume-and-refusals` process tests: an id prefix, the running mark,
+    `--json`, the refusals, no server, the help; `backend-url`: a closed `BACKEND_URL` fails and
+    touches nothing on the found server, and `resume` hands the chat no server then). The `[y/N]` prompt is the real reader on streams
+    the test controls (`delete-prompt.helper.test.ts`, `ask.helper.test.ts`), since a process test has no terminal; the
+    pure parts (`resolve-id`, `list-format`, `escape-line`) have their own tests.
 - **`service`** runs the server as a systemd user service on Linux: `install`, `uninstall`,
   `start`, `stop`, `restart`, `status` and `logs` (`service/`, see
   [the service](../../../docs/shipping.md#the-service)). Every program it runs (`systemctl`,
