@@ -256,9 +256,10 @@ conversation when it stops, are as they were.
   live. It makes no sound and repeats no side effect for what it replays. It reopens from the saved
   history only when the conversation is not live. The replay is read whole when the history fits the
   server's read bound, and from the last entries, with a line saying that earlier items are not
-  shown, when it does not. `--resume` without an id, which would resume the conversation of the
-  current profile with the latest activity in the real path of the current folder and print its id
-  and title before it attaches, is not built.
+  shown, when it does not. `--resume` without an id resumes the conversation with the latest
+  activity (its stored `updatedAt`, which follows its entries and changes to its title, model and
+  status) in the real path of the current folder on the current profile, prints its title and id
+  before it attaches, and ends with one line and exit code 1 when the folder has none.
 - **Work that arrives while nobody is attached waits.** An approval request stays pending, with no
   timeout, and is shown on resume; the agent does not go on without it, and nothing answers it
   for the user. This part is built: a conversation that has had an approver (a client whose claim of

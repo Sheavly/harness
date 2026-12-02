@@ -20,6 +20,7 @@ Options:
   --setup              Open the setup: profiles, models and keys
   --profile <id>       Run on that profile
   --resume <id>        Reopen a stored conversation, or join a live one another program made
+  --resume             The same for the latest conversation of this folder on the current profile
 
 The settings are environment variables: WORKSPACE_ROOT, SHOW_MODEL_CALLS and the rest of
 apps/terminal/docs/chat.md.

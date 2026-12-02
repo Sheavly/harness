@@ -14,6 +14,7 @@ any 8 characters of the token; [the backend it uses](docs/demo.md#the-backend)).
 npm run dev -w @sheavly/terminal                                   # a conversation you keep talking to
 npm run dev:terminal -- --setup                                    # add or update profiles, models and keys
 npm run dev:terminal -- --resume <conversation-id>                  # resume: attach to a live conversation, or reopen a saved one
+npm run dev:terminal -- --resume                                    # resume the latest conversation of this folder (its real path) on the current profile
 npm run dev:terminal -- --profile <profile-id>                     # start on a profile, for this run only
 npm run demo -- "Read package.json and tell me the project name"   # one prompt, printed as it happens
 npm run workbook -- list                                           # stored prompts and saved runs
