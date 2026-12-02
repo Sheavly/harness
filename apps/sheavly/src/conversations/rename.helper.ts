@@ -7,10 +7,12 @@ import { shortId } from './short-id.utils.js';
 import { clientFor, findStored, withServerWords } from './stored.helper.js';
 
 /**
- * `rename <id> <title...>`: gives a running conversation a title of its own, the words after the
- * id joined with single spaces. The server decides what a title may be and what may be renamed: a
- * refusal is printed in its words, and a title is never echoed from an error. A stored
- * conversation that is not running is refused by the server, so the hint says how to start it.
+ * `rename <id> <title...>`: gives a conversation a title of its own, the words after the id joined
+ * with single spaces. A running one is renamed through its live route and a stored one through the
+ * stored route, which leaves its last activity alone. The server decides what a title may be: a
+ * refusal is printed in its words, and a title is never echoed from an error. One that started
+ * running since the listing is refused by the stored route (`conversation_live`), and running the
+ * command again renames it live.
  */
 export async function renameConversation(params: ActionParams): Promise<void> {
   const { args, env, deps } = params;
@@ -26,12 +28,11 @@ export async function renameConversation(params: ActionParams): Promise<void> {
   const conversation = await findStored({ server, input });
   const title = words.join(' ');
 
+  const route = conversation.status === 'open' ? 'renameConversation' : 'renameStoredConversation';
+
   await withServerWords({
-    run: () =>
-      clientFor(server).send('renameConversation', { id: conversation.id, body: { title } }),
-    hints: {
-      not_found: `only a running conversation can be renamed: "sheavly conversations resume ${shortId(conversation.id)}" opens it again, and leaving its chat with /exit keeps it running`,
-    },
+    run: () => clientFor(server).send(route, { id: conversation.id, body: { title } }),
+    hints: { conversation_live: 'it is running now: run the same command again to rename it' },
   });
 
   deps.streams.out(

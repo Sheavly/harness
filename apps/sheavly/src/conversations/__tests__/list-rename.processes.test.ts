@@ -1,4 +1,3 @@
-import { RefusedError } from '@sheavly/client/errors/client.errors';
 import { describe, expect, it } from 'vitest';
 import { listedRows, seedThree } from '../../testing/conversations-world.fake.js';
 import { useFinderScenarios } from '../../testing/finder-scenarios.fake.js';
@@ -82,36 +81,50 @@ describe.skipIf(process.platform === 'win32')('sheavly conversations rename', ()
     expect(listed.find(({ id }) => id === running)?.title).toBe('my new name');
   }, 90_000);
 
-  it('refuses a bad title in the server’s own words, without the title, and changes nothing', async () => {
-    const { client, running } = await seeded();
-    const title = 'z'.repeat(81);
-    const said = await client.send('renameConversation', { id: running, body: { title } }).then(
-      () => '',
-      (caughtError: unknown) => (caughtError instanceof RefusedError ? caughtError.message : ''),
-    );
-    const result = await conversations(['rename', shortId(running), title]);
-    const listed = listedRows((await conversations(['list', '--json'])).out);
+  it.each([
+    ['a running', 'running', 'the running conversation'],
+    ['a stored', 'older', 'the older conversation'],
+  ] as const)(
+    'refuses a bad title for %s conversation in the server’s own words, without the title, and changes nothing',
+    async (_, which, kept) => {
+      const target = (await seeded())[which];
+      const title = 'z'.repeat(81);
+      const result = await conversations(['rename', shortId(target), title]);
+      const listed = listedRows((await conversations(['list', '--json'])).out);
 
-    expect(said).not.toBe('');
-    expect(result.exit.code).toBe(1);
-    expect(result.err).toBe(`sheavly: ${said}\n`);
-    expect(result.err).not.toContain(title);
-    expect(result.out).toBe('');
-    expect(listed.find(({ id }) => id === running)?.title).toBe('the running conversation');
+      expect(result.exit.code).toBe(1);
+      expect(result.err).toBe('sheavly: title: must be at most 80 characters\n');
+      expect(result.err).not.toContain(title);
+      expect(result.out).toBe('');
+      expect(listed.find(({ id }) => id === target)?.title).toBe(kept);
+    },
+    90_000,
+  );
+
+  it('names a stored conversation, which list shows with its last activity as it was', async () => {
+    const { older, newer, running } = await seeded();
+    const before = listedRows((await conversations(['list', '--json'])).out);
+    const result = await conversations(['rename', older.slice(0, 8), 'a', 'stored', 'name']);
+    const after = listedRows((await conversations(['list', '--json'])).out);
+
+    expect(result.exit.code).toBe(0);
+    expect(result.err).toBe('');
+    expect(result.out).toBe(`renamed ${shortId(older)} to "a stored name"\n`);
+    expect(after.map(({ id }) => id)).toEqual([running, newer, older]);
+    expect(after.find(({ id }) => id === older)).toEqual({
+      ...before.find(({ id }) => id === older),
+      title: 'a stored name',
+    });
+    expect(after.find(({ id }) => id === newer)).toEqual(before.find(({ id }) => id === newer));
   }, 90_000);
 
-  it('is refused by the server for a stored conversation that is not running, and says how to get one running', async () => {
+  it('keeps the stored name when the conversation is resumed', async () => {
     const { client, older } = await seeded();
-    const result = await conversations(['rename', older.slice(0, 8), 'new title']);
 
-    expect(result.exit.code).toBe(1);
-    expect(result.out).toBe('');
-    expect(result.err).toContain(`sheavly conversations resume ${shortId(older)}`);
-    expect(result.err).toContain('only a running conversation can be renamed');
+    await conversations(['rename', older.slice(0, 8), 'kept name']);
+    await client.call('reopenConversation', { id: older });
 
-    const { conversations: stored } = await client.call('queryStoredConversations', { body: {} });
-
-    expect(stored.find((each) => each.id === older)?.title).toBe('the older conversation');
+    expect((await client.call('getConversation', { id: older })).title).toBe('kept name');
   }, 90_000);
 
   it('needs an id and a title', async () => {
