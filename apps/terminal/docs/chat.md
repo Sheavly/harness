@@ -524,6 +524,38 @@ What the replay does not do and does not show:
 - **The plain line chat** draws the replay too, as text, with no echo of the user's lines (it
   never has one).
 
+`--resume` with no id picks the conversation itself: the most recently active one whose workspace
+is the current folder, on the current profile.
+
+- **The folder** is the chat's folder (`WORKSPACE_ROOT`, else the current one) as a real path
+  (symlinks resolved), the form a conversation's workspace is stored in. A conversation of a parent
+  or of a sub folder is not it, and a symlinked folder finds the conversation of its real path.
+- **The profile** is `--profile` when given, else the one the folder runs on (its binding, else
+  the default). A conversation of another profile is never picked; with no profile set up there is
+  nothing to resume: it prints the one line below and does not start the setup wizard.
+- **Most recently active** is the stored `updatedAt`; two with the same one are told apart by id.
+  `QUERY /stored-conversations` lists live conversations as well as closed ones, and a live
+  conversation's `updatedAt` follows its entries and changes to its title, model and status, so one
+  that was left running (detached) counts like any other, and renaming or closing an old
+  conversation makes it the latest. It is asked with the `workspace` and `profile` filters, so the answer holds only
+  the folder's conversations; the server does not page it.
+- **It says which one it picked**, before it attaches: `→ resuming <title> (<id>)`, the title as
+  one plain line cut at 80 characters (a title comes from a prompt, so line breaks and escape
+  sequences are escaped), or `→ resuming conversation <id>` for a conversation with no title.
+  Then it goes on as `--resume <id>` does: a live conversation is attached to, a stored one is
+  reopened.
+- **With none** it prints `no conversation to resume in <real path>` on one line, exits with 1 and
+  starts, reopens and attaches to nothing.
+
+A bare `--resume` is `--resume` at the end of the arguments or followed by another flag (an argument
+that starts with `-`, which stays an argument). A word after it that is not a conversation id fails
+the chat with `--resume requires a conversation id, or no value to resume the latest conversation
+of this folder`, so a mistyped id never resumes another conversation; the first message of a bare
+`--resume` therefore cannot follow it directly. `--resume=<id>` is read as `--resume <id>`: a whole
+argument that starts with `--resume=`, whose value must be an id, so `--resume=` and
+`--resume=<not an id>` fail with the same error. A word that merely contains `--resume=` is part of
+the prompt.
+
 Leaving a resumed conversation detaches from it like any other ([leaving](#leaving-the-chat)); the
 chat's start line says `→ conversation <id> (resume with --resume)`.
 
