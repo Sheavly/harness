@@ -154,6 +154,9 @@ await client.send('messageNode', { id, node, body: { text: 'look at the tests fi
 const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // PromptSent
 // A kept conversation is deleted for good; a live one is refused (`conversation_live`), an unknown one is `not_found`:
 await client.send('deleteStoredConversation', { id });
+// A kept conversation is named without reopening it, and keeps its last activity; a live one is refused
+// (`conversation_live`: `renameConversation` names it), an unknown one is `not_found`, a bad title `bad_request`:
+await client.send('renameStoredConversation', { id, body: { title: 'Release notes' } });
 ```
 
 - `subscribeChannels({ client, id, subscriptions, approvals?, signal })` (`client/`) is the base:
