@@ -59,7 +59,8 @@ wait with it.
   only for a server that proved it holds it, and it reads and probes only. It is covered by tests
   with real servers and real listeners. `sheavly chat`, `sheavly doctor`
   ([#392](https://github.com/Sheavly/harness/issues/392)) and `sheavly connection`
-  ([#414](https://github.com/Sheavly/harness/issues/414)) call it. Every workspace but the server
+  ([#414](https://github.com/Sheavly/harness/issues/414)) call it, and so does
+  `sheavly conversations`. Every workspace but the server
   reaches the server only through it, with `verifyServer`: `harness/server-through-finder` fails
   source that imports the discovery file, the lock or the runtime folder directly, or calls the
   finder without `verify: verifyServer`. `connectBackend` and
@@ -246,9 +247,9 @@ conversation when it stops, are as they were.
   queued lines, and the terminal prints how to come back. Stopping is explicit: `/stop` stops the
   run and `/close` ends the conversation. A terminal that started its own backend still stops it
   when it leaves, since a conversation cannot outlive its backend, and piped input that simply ends
-  closes its conversation. A way to list what is running, and which of those wait on the user, keeps
-  work the user cannot see from being invisible; it is the `conversations` commands of
-  [#392](https://github.com/Sheavly/harness/issues/392) and is not built. A conversation that fails
+  closes its conversation. `sheavly conversations list` shows what is running, marked, among the
+  stored conversations, so work the user cannot see is not invisible; which of those wait on the
+  user, and a notification when one does, is not built. A conversation that fails
   or is rate-limited while detached behaves as an attached one: the run ends and the conversation
   stays live and idle, and resume shows the outcome.
 - **`--resume <id>` attaches.** It attaches to the conversation when it is still live, rebuilds the
