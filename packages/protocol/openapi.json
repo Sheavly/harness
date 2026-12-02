@@ -317,13 +317,20 @@
     "/conversations/{id}/nodes/{node}/cancel": {
       "post": {
         "operationId": "cancelNode",
-        "summary": "Cancel one node, whatever its kind: a command or service is killed, a sub-agent stopped, the main agent as stop does; a node that has ended is node_ended",
+        "summary": "Cancel one node, whatever its kind: a command or service is killed, a sub-agent stopped, the main agent as stop does; answers whether the process had exited (ended) within the wait; a node that has ended, or an earlier life of the conversation had, is node_ended",
         "parameters": [
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
           { "name": "node", "in": "path", "required": true, "schema": { "type": "string" } }
         ],
         "responses": {
-          "204": { "description": "Done" },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CancelNodeResponse" }
+              }
+            }
+          },
           "default": {
             "description": "Refused: its `code` says why",
             "content": {
@@ -3853,6 +3860,11 @@
         "type": "object",
         "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 20000 } },
         "required": ["text"]
+      },
+      "CancelNodeResponse": {
+        "type": "object",
+        "properties": { "ended": { "type": "boolean" } },
+        "required": ["ended"]
       },
       "PromptSent": {
         "oneOf": [

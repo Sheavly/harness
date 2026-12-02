@@ -69,10 +69,13 @@ ones) and hands it to the run when the line starts. A client's edit of the queue
 keeps the id of a line it leaves, makes one for a new line, and says which lines it dropped.
 `cancelNode({ id, node })` and `messageNode({ id, node, text })` command a node by
 its id: a command, a service or a sub-agent is killed and waited for, the main agent is stopped as
-`stop` does and is the one node that takes the user's message. They resolve the node first
-(`NodeCommands`, runtime) and refuse as `ConversationsError`: `not_found` for a node the
-conversation does not have (another conversation's, one never made, an id of no node's shape),
-`node_ended` for one that ended (released ones too), `bad_request` for what its kind cannot do,
+`stop` does and is the one node that takes the user's message. `cancelNode` answers `{ ended }`:
+whether the process had exited within the wait (the main agent is only signalled, so false). A
+user's cancel is reported to the agent that started the node as a finished task. They resolve the
+node first (`NodeCommands`, runtime) and refuse as `ConversationsError`: `not_found` for a node the
+conversation never had (another conversation's, one never made, an id of no node's shape),
+`node_ended` for one that ended (released ones too, and the nodes of a reopened conversation's
+first life, by the counter the reopen read from the store), `bad_request` for what its kind cannot do,
 which includes messaging a sub-agent, as only the agent that started it may, and `cannot_queue` for
 a message to an agent whose inbox is full.
 

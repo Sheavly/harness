@@ -27,7 +27,7 @@ before them, or past the end, is `cursor_out_of_range` and is never clamped. `sn
 node and the position to read on from. A registry holds at most `MAX_TREE_NODES` nodes, ended ones
 included, since the snapshot holds them all: a node past it is refused (`too_many_nodes`). Room
 comes from releasing: at each turn boundary the loop releases the tasks it has delivered or that
-were cancelled in silence, and the sub-agent session of each (`TaskRegistry.takeReleasedAgents`,
+were cancelled by the agent in silence, and the sub-agent session of each (`TaskRegistry.takeReleasedAgents`,
 which `release` fills, since a released task would otherwise leave its finished session behind). A
 sub-agent started through an extension's `child-sessions` scope that no task of `start_agent` runs,
 and work that never ends, stay until something releases or ends them; one scope holds at most
@@ -248,7 +248,7 @@ A sub-agent whose parent was released but whose own release was never written (a
 two writes) comes back released too. The reopen still owes the report of a released sub-agent whose
 notice never reached the history (the loop releases a sub-agent as its notice enters the history, and
 a crash can keep the release and lose the write), except one that ended `interrupted`: a task
-cancelled on request is released with no notice by design. A stored log that
+cancelled by the agent itself is released with no notice by design. A stored log that
 is otherwise corrupt (a session whose parent was never stored, an id stored twice, an ended session
 with no end time) fails the reopen loudly with a `SessionError` or `NodeError` rather than being
 repaired.

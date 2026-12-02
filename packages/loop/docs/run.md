@@ -67,8 +67,12 @@ waits until the model has finished (`yieldEnds`). When the group settles, the mo
 receives its notice and answers it; the raised yield then ends the run at the next completion
 point, and the queued line starts as the next prompt. Cancelling a grouped task counts it as
 finished, but the combined notice waits for the remaining members and includes its cancelled
-status. Services that outlive a run are reported
-at the next prompt; grouping a service does not turn it into finite work.
+status. A task the agent cancelled itself (`cancel_task`) is silent: when it is all the run was
+waiting for, the run ends with nothing to report. A task the user cancelled (a command to its node)
+is not silent: it settles into a delivery, which ends the wait, so the model sees a `task-finished`
+notice with the status `cancelled` (an `agent-report` for a sub-agent) at its next model call, once.
+Services that outlive a run are reported at the next prompt; grouping a service does not turn it
+into finite work.
 
 **A finished task is a persistent notice.** For each task that finished, the loop emits
 `task_completed` (the snapshot), then a `harness_notice` carrying a typed notice, and stores the

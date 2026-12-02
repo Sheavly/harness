@@ -28,7 +28,7 @@ watch.ended.catch(showThatTheTreeIsNoLongerLive); // it rejects when the channel
 for await (const entry of await followNode({ client, id, node, signal })) show(entry);
 
 // Commands to a node are typed calls of the contract's routes: no wrapper.
-await client.send('cancelNode', { id, node });
+const { ended } = await client.call('cancelNode', { id, node }); // false: the kill was sent, the process may still run
 ```
 
 | Module       | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

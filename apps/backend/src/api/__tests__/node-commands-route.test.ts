@@ -3,8 +3,9 @@ import { MAX_QUEUED_MESSAGES } from '@sheavly/runtime/sessions/sessions.constant
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
 import { conversationIdSchema, serverErrorSchema } from '@sheavly/protocol/server/server.validator';
 import { testApi } from '../../testing/api.fake.js';
+import { mainNodeOf, postToNode, refusalOf } from '../../testing/node-route.fake.js';
 import { useOpenedServers } from '../../testing/opened-servers.fake.js';
-import { servedCommand } from '../../testing/served-command.fake.js';
+import { servedCommand, servedStuckCommand } from '../../testing/served-command.fake.js';
 import { servedConversation } from '../../testing/served-conversation.fake.js';
 
 // A command to a node over HTTP: cancel and message, by the node in the path, for each kind of
@@ -25,37 +26,7 @@ const BAD_REQUEST = { status: 400, code: 'bad_request' };
 
 type Served = Awaited<ReturnType<typeof servedConversation>>;
 
-/** The main agent's node of the conversation. */
-function mainNodeOf(world: Served): string {
-  const node = world.harness.sessions.nodeIdOf(world.harness.mainSession.id);
-
-  if (!node) throw new Error('the main agent has no node');
-
-  return node;
-}
-
-/** `POST …/nodes/{node}/{command}` in-process, as a client sends it, with the token. */
-function post(params: {
-  world: Served;
-  node: string;
-  command: 'cancel' | 'messages';
-  body?: unknown;
-}) {
-  const { world, node, command, body } = params;
-
-  return world.api.request(`/conversations/${world.id}/nodes/${node}/${command}`, {
-    method: 'POST',
-    ...(body !== undefined && { body }),
-  });
-}
-
-/** The status and error code a refused call answered. */
-async function refusalOf(response: Response) {
-  return {
-    status: response.status,
-    code: serverErrorSchema.parse(await response.json()).error.code,
-  };
-}
+const post = postToNode;
 
 /** A function that sends `command` to a node and answers what it was refused for. */
 function refusedFor(params: {
@@ -67,18 +38,33 @@ function refusedFor(params: {
 }
 
 describe('cancelling a node over HTTP', () => {
-  it('kills a command and a service, which the generated client does by name', async () => {
+  it('kills a command and a service and says they exited, which the generated client does by name', async () => {
     const world = await servedConversation({ servers });
     const command = await servedCommand(world);
     const service = await servedCommand(world, 'service');
 
-    await world.client.send('cancelNode', { id: world.id, node: command.node });
+    await expect(
+      world.client.call('cancelNode', { id: world.id, node: command.node }),
+    ).resolves.toEqual({ ended: true });
 
     const answer = await post({ world, node: service.node, command: 'cancel' });
 
-    expect(answer.status).toBe(204);
-    expect(world.harness.tasks.get(command.taskId)?.status).toBe('cancelled');
-    expect(world.harness.tasks.get(service.taskId)?.status).toBe('cancelled');
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ended: true });
+    // The conversation reports a cancelled task to the agent that started it and releases it, so
+    // it may already be gone: what it never is, is still running.
+    expect(world.harness.tasks.get(command.taskId)?.status).not.toBe('running');
+    expect(world.harness.tasks.get(service.taskId)?.status).not.toBe('running');
+  });
+
+  it('says the kill was sent when the process did not exit within the wait, and the task still runs', async () => {
+    const world = await servedConversation({ servers, cancelWaitMs: 20 });
+    const stuck = servedStuckCommand(world);
+    const answer = await post({ world, node: stuck.node, command: 'cancel' });
+
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ended: false });
+    expect(world.harness.tasks.get(stuck.taskId)?.status).toBe('running');
   });
 
   it('stops the main agent while it runs, as stop does, keeping history valid', async () => {
@@ -98,7 +84,9 @@ describe('cancelling a node over HTTP', () => {
           method: 'POST',
         });
 
-        expect(answer.status).toBe(204);
+        // Only signalled: its run ends after the answer, so it is not `ended`.
+        expect(answer.status).toBe(200);
+        expect(await answer.json()).toEqual({ ended: false });
       }
     }
 
@@ -207,7 +195,12 @@ describe('messaging a node over HTTP', () => {
 
     const refused = await post({ world, node, command: 'messages', body: { text: 'one more' } });
 
+    const { error } = serverErrorSchema.parse(await refused.clone().json());
+
     expect(await refusalOf(refused)).toEqual({ status: 409, code: 'cannot_queue' });
+    // The text names the node the client sent, never the session behind it.
+    expect(error.message).toContain(node);
+    expect(error.message).not.toContain(world.harness.mainSession.id);
     expect(world.harness.sessions.takeMessages(world.harness.mainSession.id)).toHaveLength(
       MAX_QUEUED_MESSAGES,
     );

@@ -557,15 +557,24 @@ run's entries all carry it. A client that replaced the queue's lines learns whic
 dropped by their ids (`dropped` on `queue_changed`). A command is addressed **by node**, and the
 effects arrive on the channels.
 
-- **Cancel**: `POST …/nodes/{node}/cancel`, no body, `204`. A command, a service and a sub-agent
-  are killed through their task, as the agents' `cancel_task` does, and the request waits until the
-  process has exited **for at most 10 seconds** (`NODE_CANCEL_WAIT_MS`): a process that cannot be
-  killed never ends its task, and the answer is then that the kill was sent. The main agent is only
-  signalled, as `POST …/stop` does (the conversation's one prompt switch), and with no prompt
-  running that does nothing. A kind nothing can cancel (an extension's) is `400 bad_request`. The
-  agent that started the node is **not told** it was cancelled (no notice is queued, as for any
-  cancel); it learns from the node's end on the tree. Whether the user's cancel should tell it is
-  open.
+- **Cancel**: `POST …/nodes/{node}/cancel`, no body, answers `200` with `{ ended: boolean }`
+  (`CancelNodeResponse`). A command, a service and a sub-agent are killed through their task, as
+  the agents' `cancel_task` does, and the request waits until the process has exited **for at most
+  10 seconds** (`NODE_CANCEL_WAIT_MS`). `ended` is **true** when the node's process or task had
+  exited by then, and **false** when it had not: the kill was sent and the process may still run (a
+  process that cannot be killed never ends its task), and the node's channel and the tree say when
+  it ends. The main agent is only signalled, as `POST …/stop` does (the conversation's one prompt
+  switch): its run ends after the answer and the request does not wait for it, so its `ended` is
+  always **false**, and with no prompt running the signal does nothing. A kind nothing can cancel
+  (an extension's) is `400 bad_request`.
+  **The agent that started a node the user cancelled is told.** The cancel is reported like any
+  finished task: the starting agent gets the ordinary notice of a finished task (`task-finished`,
+  or the `agent-report` of a sub-agent) with the task's status `cancelled`, queued for the session
+  that owns the task and no other, at its next turn boundary, and an idle agent is woken for it as
+  for a task that finished. A cancelled member of a group stays in the group's one notice, which
+  arrives when the last member has settled. The agent's own `cancel_task` is not reported: it asked,
+  so it knows. Without this, a run held open only by that task ended with no word of what
+  happened.
 - **Send a message**: `POST …/nodes/{node}/messages`, `{ text }`, `204`. The request
   (`MessageNodeRequest`) holds only the text: who sent it is the caller, which here is the user. The
   main agent takes it at its next model call. An inbox holds at most 100 messages and 400,000
@@ -588,7 +597,8 @@ effects arrive on the channels.
   channel is, and ids are numbered in each conversation: an id another conversation also numbered
   is this conversation's own node, and one this conversation never issued is `not_found`, as is an
   id that is not a node id's shape. Existence is decided before `node_ended`, so a client learns
-  nothing about a node it cannot reach.
+  nothing about a node it cannot reach. The text of a refusal names the node the client sent and
+  never an internal id (a session's).
 - **Stop, yield and the approval answer stay as they are.**
 - Any token holder may command any node of any conversation the server keeps, as it may read it
   (see "Who may read what"): there is no scope yet.

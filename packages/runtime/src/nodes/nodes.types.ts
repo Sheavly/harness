@@ -312,6 +312,13 @@ export type NodeTarget =
   | { kind: 'work'; taskId: TaskId }
   | { kind: 'other'; nodeKind: NodeKind };
 
+/**
+ * What a cancel of a node answers (`NodeCommands.cancel`): whether the node's task had exited when
+ * the answer was made. False means the kill was sent and the process had not exited within the
+ * wait, so it may still run.
+ */
+export type NodeCancelResult = { ended: boolean };
+
 /** Reads a channel's entries; the registry alone appends to it. */
 export type ReadableChannel = {
   /** The position the next entry will have. */

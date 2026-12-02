@@ -2549,6 +2549,11 @@
       "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 20000 } },
       "required": ["text"]
     },
+    "CancelNodeResponse": {
+      "type": "object",
+      "properties": { "ended": { "type": "boolean" } },
+      "required": ["ended"]
+    },
     "PromptSent": {
       "oneOf": [
         {

@@ -27,6 +27,8 @@ export function conversation(
     order?: ConversationOrder;
     /** The node counter of the conversation: one made from the store for a reopened conversation. */
     ids?: NodeIds;
+    /** The main session's id, for a test that looks for it in a text: the default is `main`. */
+    mainId?: string;
   } = {},
 ) {
   const store = params.store ?? new MemoryConversationStore();
@@ -35,7 +37,10 @@ export function conversation(
     nodes: new NodeRegistry({ ...(params.ids && { ids: params.ids }) }),
   });
   const tasks = new TaskRegistry(sessions.nodeOwners);
-  const main = sessions.startMain({ title: 'Main', id: sessionIdSchema.parse('main') });
+  const main = sessions.startMain({
+    title: 'Main',
+    id: sessionIdSchema.parse(params.mainId ?? 'main'),
+  });
   const failures: StoreError[] = [];
   const writer = NodeChannelWriter.attach({
     nodes: sessions.nodes,

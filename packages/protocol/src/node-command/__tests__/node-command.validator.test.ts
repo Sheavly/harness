@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { serverErrorCodeSchema } from '../../server/server.validator.js';
 import { MAX_NODE_MESSAGE_CHARS } from '../node-command.constants.js';
-import { messageNodeRequestSchema, promptSentSchema } from '../node-command.validator.js';
+import {
+  cancelNodeResponseSchema,
+  messageNodeRequestSchema,
+  promptSentSchema,
+} from '../node-command.validator.js';
 
 const MESSAGE_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -70,6 +74,21 @@ describe('the answer to a prompt sent', () => {
     ['a status it does not have', { status: 'refused', node: 'agent-1', queued: [] }],
   ])('is not %s', (_name, value) => {
     expect(promptSentSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('the answer to cancelling a node', () => {
+  it.each([[true], [false]])('says whether the process had exited: %s', (ended) => {
+    expect(cancelNodeResponseSchema.parse({ ended })).toEqual({ ended });
+  });
+
+  it.each([
+    ['no field', {}],
+    ['an ended that is not a boolean', { ended: 'yes' }],
+    ['an ended that is a number', { ended: 1 }],
+    ['nothing', undefined],
+  ])('is not %s', (_name, value) => {
+    expect(cancelNodeResponseSchema.safeParse(value).success).toBe(false);
   });
 });
 

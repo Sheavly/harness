@@ -24,6 +24,7 @@ import { extensionNodeFitsTree } from './tree-channel-entries.utils.js';
 import {
   applyExtensionFields,
   changedExtensionFields,
+  closedNodeError,
   copyOfNode,
   depthOf,
   extensionFieldsBytes,
@@ -210,7 +211,7 @@ export class NodeRegistry {
       });
     }
 
-    if (!isOpenState(node.state)) throw this.#ended(node);
+    if (!isOpenState(node.state)) throw closedNodeError(node);
 
     const changed = changedExtensionFields({ node, fields: params.fields });
 
@@ -257,7 +258,7 @@ export class NodeRegistry {
       throw new NodeError({ reason: 'unknown_node', nodeId: id, message: `No node ${id}` });
     }
 
-    if (!isOpenState(node.state)) throw this.#ended(node);
+    if (!isOpenState(node.state)) throw closedNodeError(node);
 
     if (!isInNamespace({ extension, name: entry.type })) {
       throw new NodeError({
@@ -445,14 +446,6 @@ export class NodeRegistry {
   #append(params: { type: 'opened' | 'updated' | 'closed'; node: NodeRecord }): void {
     this.#channels.get(params.node.id)?.append(params);
     this.#tree.append(params);
-  }
-
-  #ended(node: NodeRecord): NodeError {
-    return new NodeError({
-      reason: 'node_closed',
-      nodeId: node.id,
-      message: `Node ${node.id} is ${node.state}: it takes no more changes or entries`,
-    });
   }
 
   #require(id: NodeId): NodeRecord {

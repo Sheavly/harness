@@ -149,7 +149,8 @@ const entries = await followNode({ client, id, node, from: 'tail:200', signal: s
 for await (const entry of entries) show(entry);
 
 // Commands are typed calls of the contract's routes, no wrapper:
-await client.send('cancelNode', { id, node });
+// `ended` is whether the process had exited within the server's wait; false means the kill was sent and it may still run:
+const { ended } = await client.call('cancelNode', { id, node });
 await client.send('messageNode', { id, node, body: { text: 'look at the tests first' } });
 const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // PromptSent
 // A kept conversation is deleted for good; a live one is refused (`conversation_live`), an unknown one is `not_found`:

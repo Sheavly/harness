@@ -3,13 +3,13 @@ import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { startControlledTask } from '@sheavly/runtime/testing/controlled-task.fake';
-import { ConversationsError } from '../../errors/conversations.errors.js';
 import {
   blockedThenNext,
   say,
   scriptedConversations,
   stopWhenBlocked,
 } from '../../testing/conversations.fake.js';
+import { refusalReasonOf as refusalOf } from '../../testing/refusal-reason.fake.js';
 import type { Conversations } from '../conversations.service.js';
 
 const CALL = callIdSchema.parse('call_1');
@@ -42,19 +42,6 @@ function startWork(params: { world: World; kind: 'task' | 'service' }) {
   if (!node) throw new Error('the work has no node');
 
   return { ...work, node };
-}
-
-/** The reason a call is refused for, or undefined when it is not. */
-async function refusalOf(run: () => unknown): Promise<string | undefined> {
-  try {
-    await run();
-  } catch (caughtError) {
-    if (caughtError instanceof ConversationsError) return caughtError.reason;
-
-    throw caughtError;
-  }
-
-  return undefined;
 }
 
 describe('answering a prompt with ids', () => {
@@ -99,6 +86,17 @@ describe('cancelling a node of a conversation', () => {
     expect(tasks.get(service.task.id)?.status).toBe('cancelled');
   });
 
+  it('answers whether the process exited: a command and a service did, the main agent was only signalled', async () => {
+    const world = await started();
+    const command = startWork({ world, kind: 'task' });
+    const service = startWork({ world, kind: 'service' });
+    const cancel = (node: NodeId) => world.conversations.cancelNode({ id: world.id, node });
+
+    await expect(cancel(command.node)).resolves.toEqual({ ended: true });
+    await expect(cancel(service.node)).resolves.toEqual({ ended: true });
+    await expect(cancel(world.mainNode)).resolves.toEqual({ ended: false });
+  });
+
   it('stops a sub-agent through its task', async () => {
     const world = await started();
     const { sessions, mainSession, tasks } = world.live.harness;
@@ -134,7 +132,9 @@ describe('cancelling a node of a conversation', () => {
     const stopped = await stopWhenBlocked({
       conversations,
       id,
-      stop: () => conversations.cancelNode({ id, node }),
+      stop: async () => {
+        await conversations.cancelNode({ id, node });
+      },
     });
 
     expect(stopped).toEqual({ last: 'done', roles: ['user', 'assistant', 'tool'] });

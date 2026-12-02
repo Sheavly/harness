@@ -120,8 +120,9 @@ describe('openApiDocument', () => {
       effect: 'change',
       method: 'post',
       path: '/conversations/{id}/nodes/{node}/cancel',
-      response: { status: 204 },
+      response: { status: 200 },
     });
+    expect(API_ROUTES.cancelNode.response.schema.parse({ ended: false })).toEqual({ ended: false });
     expect('body' in API_ROUTES.cancelNode).toBe(false);
     expect(API_ROUTES.messageNode).toMatchObject({
       effect: 'change',

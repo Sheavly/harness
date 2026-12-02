@@ -87,7 +87,7 @@ describe('the tree, kept live through the client', () => {
     await until(() => shape(watch.tree()).includes('service running'));
 
     // Cancelled through the typed call for the route, which the contract gives the client.
-    await world.client.send('cancelNode', { id: world.id, node: service.node });
+    await world.client.call('cancelNode', { id: world.id, node: service.node });
     await until(() => shape(watch.tree()).includes('service cancelled'));
 
     const snapshot = await world.client.call('getTree', { id: world.id });
@@ -118,7 +118,7 @@ describe('the tree, kept live through the client', () => {
 
     const service = await servedCommand(world, 'service');
 
-    await world.client.send('cancelNode', { id: world.id, node: service.node });
+    await world.client.call('cancelNode', { id: world.id, node: service.node });
     await until(() => shape(watch.tree()).includes('service cancelled'));
 
     const fresh = await world.client.call('getTree', { id: world.id });

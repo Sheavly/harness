@@ -112,9 +112,27 @@ function testWorkspaces(params: {
 export function testApi(
   scripts: Record<string, Script[]>,
   store?: ConversationStore,
-  setup: ProfileSetup = testSetup({ home: path.join(tmpdir(), `sheavly-unused-${randomUUID()}`) }),
-  logs: BackendLogs = silentLogs(),
+  setup?: ProfileSetup,
+  logs?: BackendLogs,
 ) {
+  return testApiWith({ scripts, store, setup, logs });
+}
+
+/**
+ * Test-only: `testApi` with its parts named, and `cancelWaitMs`, how long a node's cancel waits for
+ * its process to exit (a test shortens it; the default is the runtime's).
+ */
+export function testApiWith(params: {
+  scripts: Record<string, Script[]>;
+  store?: ConversationStore | undefined;
+  setup?: ProfileSetup | undefined;
+  logs?: BackendLogs | undefined;
+  cancelWaitMs?: number | undefined;
+}) {
+  const { scripts, store, cancelWaitMs } = params;
+  const setup =
+    params.setup ?? testSetup({ home: path.join(tmpdir(), `sheavly-unused-${randomUUID()}`) });
+  const logs = params.logs ?? silentLogs();
   const unused = path.join(tmpdir(), `sheavly-unused-${randomUUID()}`);
   const workspaces = testWorkspaces({ home: unused });
   const permissions = new PermissionSetup({
@@ -125,6 +143,7 @@ export function testApi(
   });
   const conversations = new Conversations({
     ...(store && { store }),
+    ...(cancelWaitMs !== undefined && { cancelWaitMs }),
     onPromptFailure: ({ id, error }) =>
       logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
     onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),

@@ -119,6 +119,7 @@ import {
 import { itemEventSchema, itemIdSchema, itemSchema } from '../item/item.validator.js';
 import { treeChannelEntrySchema, treeSnapshotSchema } from '../tree/tree.validator.js';
 import {
+  cancelNodeResponseSchema,
   messageNodeRequestSchema,
   promptSentSchema,
 } from '../node-command/node-command.validator.js';
@@ -243,6 +244,7 @@ function contractSchemas(): Record<string, z.ZodType> {
     LiveFrame: liveFrameSchema,
     SubscribeFrame: subscribeFrameSchema,
     MessageNodeRequest: messageNodeRequestSchema,
+    CancelNodeResponse: cancelNodeResponseSchema,
     PromptSent: promptSentSchema,
     ApprovalConcern: approvalConcernSchema,
     ApprovalOption: approvalOptionSchema,
