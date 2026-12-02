@@ -468,7 +468,8 @@ the backend and prints `→ conversation ended`. A terminal that connected to a 
 
 The settings are the demo's ([the demo](demo.md#settings)). Conversations are kept by the backend
 across restarts. `npm run dev:terminal -- --resume <conversation-id>` resumes one under its own id,
-with its history, workspace and model selection ([how it attaches](#resuming-a-conversation)). An
+with its history, workspace and model selection ([how it attaches](#resuming-a-conversation)).
+`sheavly conversations list` shows the ids, and which conversations are still running. An
 optional message after the id is sent as the next prompt. A failed prompt keeps completed tool
 work and the user's message.
 
