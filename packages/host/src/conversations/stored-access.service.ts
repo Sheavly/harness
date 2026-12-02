@@ -2,20 +2,27 @@ import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { deleteStoredConversation } from './delete-stored.helper.js';
 import { InFlight } from './in-flight.service.js';
+import { refuseRenameWhenBusy, renameStoredConversation } from './rename-stored.helper.js';
 
 /**
- * Who is working on a stored conversation, by id, so a reopen, a close and a delete of one
- * conversation never overlap: a reopen reading what a delete is removing, or a delete removing the
+ * Who is working on a stored conversation, by id, so a reopen, a close, a delete and a rename of
+ * one conversation never overlap: a reopen reading what a delete is removing, or a delete removing the
  * folder of a conversation that is going live, would leave a live conversation without storage.
+ *
+ * Ordering rule: an operation waits only on operations registered BEFORE it, and takes them
+ * synchronously in its own call (`settled` and `#renamed` read their map when called, not when
+ * awaited). A later operation waits on this one instead, so no wait can ever form a cycle.
  */
 export class StoredAccess {
   readonly #reopening = new InFlight<ConversationId, ConversationId>();
   /** Each conversation being closed: no longer live, but its writes are not all done. */
   readonly #closing = new InFlight<ConversationId, void>();
   readonly #deleting = new InFlight<ConversationId, void>();
+  /** The last rename queued for each conversation: a later one runs after it, so the last wins. */
+  readonly #renaming = new Map<ConversationId, Promise<void>>();
 
   /**
-   * Reopens `id` with `read` once a close or a delete of it has ended, however it ended, and
+   * Reopens `id` with `read` once a close, a delete or a rename of it has ended, however it ended, and
    * answers `id` without reading when `isLive` then. Two reopens at once share one: both would log
    * the repair placeholder. It is registered before anything awaits, so a delete sees it.
    */
@@ -33,7 +40,12 @@ export class StoredAccess {
         // still being written: reading them now would find the old process in the middle of its
         // ending and call a node that is about to close lost. The caller of `close` is the one to
         // hear of a failure. A delete under way goes first, so the reopen finds it gone.
-        await Promise.all([this.#closing.settled(id), this.#deleting.settled(id)]);
+        // A rename under way goes first too, so the reopened conversation shows its title.
+        await Promise.all([
+          this.#closing.settled(id),
+          this.#deleting.settled(id),
+          this.#renamed(id),
+        ]);
 
         return isLive() ? id : read();
       },
@@ -60,7 +72,7 @@ export class StoredAccess {
     await this.#deleting.run({
       key: id,
       start: async () => {
-        await this.#closing.settled(id);
+        await Promise.all([this.#closing.settled(id), this.#renamed(id)]);
         await deleteStoredConversation({
           store,
           id,
@@ -68,5 +80,47 @@ export class StoredAccess {
         });
       },
     });
+  }
+
+  /**
+   * Renames stored conversation `id` in `store` to `title`, already validated. Refused with
+   * `conversation_live` when it is live, being reopened or being closed, at once. Two renames of
+   * one id run one after the other, so the last one asked wins and both succeed. A reopen that
+   * arrives while one runs waits for it; a delete that began first goes first, and the rename then
+   * finds nothing (`not_found`), while one that arrives during the rename waits for it.
+   */
+  async rename(params: {
+    store: ConversationStore;
+    id: ConversationId;
+    title: string;
+    isLive: () => boolean;
+  }): Promise<void> {
+    const { store, id, title, isLive } = params;
+
+    refuseRenameWhenBusy({
+      id,
+      isBusy: () => isLive() || this.#reopening.has(id) || this.#closing.has(id),
+    });
+
+    // Both predecessors are taken here, in this call, never in a later microtask: a delete that
+    // registers after this call waits for this rename, and must not be waited on by it. Queued
+    // before anything awaits, so a reopen or a delete that follows sees it. A reopen that arrives
+    // later waits for the last queued rename, so none is refused for a reopen it preceded; the
+    // live and reopen tests above cannot change in between.
+    const before = Promise.all([this.#renamed(id), this.#deleting.settled(id)]);
+    const turn = before.then(async () => renameStoredConversation({ store, id, title }));
+
+    this.#renaming.set(id, turn);
+
+    try {
+      await turn;
+    } finally {
+      if (this.#renaming.get(id) === turn) this.#renaming.delete(id);
+    }
+  }
+
+  /** Resolves when the last queued rename of `id` has ended, however it ended. */
+  async #renamed(id: ConversationId): Promise<void> {
+    await Promise.allSettled([this.#renaming.get(id)]);
   }
 }

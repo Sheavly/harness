@@ -55,6 +55,11 @@ export function apiHandlers(
 
       return c.body(null, 204);
     },
+    renameStoredConversation: async ({ c, id, body }) => {
+      await conversations.renameStored({ id, title: body.title });
+
+      return c.body(null, 204);
+    },
     startConversation: async ({ c, body }) =>
       c.json(
         {

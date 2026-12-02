@@ -2,11 +2,11 @@ import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fak
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 
 /** The calls of a store a test can hold. */
-type Held = 'list' | 'delete';
+type Held = 'list' | 'delete' | 'rename';
 
 /**
- * Test-only: a `MemoryConversationStore` whose `list` or `delete` can be held, so a test can have
- * a reopen or a delete in the middle of its work while another call arrives.
+ * Test-only: a `MemoryConversationStore` whose `list`, `delete` or `rename` can be held, so a test
+ * can have a reopen, a delete or a rename in the middle of its work while another call arrives.
  */
 export class GatedStore extends MemoryConversationStore {
   readonly #gates = new Map<Held, Promise<undefined>>();
@@ -40,6 +40,11 @@ export class GatedStore extends MemoryConversationStore {
   override async delete(id: ConversationId): Promise<void> {
     await this.#wait('delete');
     await super.delete(id);
+  }
+
+  override async rename(params: { id: ConversationId; title: string }): Promise<void> {
+    await this.#wait('rename');
+    await super.rename(params);
   }
 
   async #wait(call: Held): Promise<void> {

@@ -1,5 +1,5 @@
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
-import type { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
@@ -22,6 +22,33 @@ export async function ranOnePrompt(store: MemoryConversationStore) {
   await collect((await conversations.send({ id, prompt: { text: 'first' } })).events);
 
   return { id, conversations };
+}
+
+/** Test-only: a conversation on `store` that ran one prompt and was closed; its id. */
+export async function closedConversation(store: MemoryConversationStore): Promise<ConversationId> {
+  const { id, conversations } = await ranOnePrompt(store);
+
+  await conversations.close(id);
+
+  return id;
+}
+
+/**
+ * Test-only: a closed conversation on `store` and a host on the same store,
+ * which has not run it, as a host after a restart has not.
+ */
+export async function keptConversation<TStore extends MemoryConversationStore>(store: TStore) {
+  const id = await closedConversation(store);
+
+  return { store, id, conversations: scriptedConversations({ store, replies: [] }).conversations };
+}
+
+/** Test-only: a host whose store keeps nothing, and a host that keeps no store at all. */
+export function hostsKeepingNothing() {
+  return [
+    scriptedConversations({ store: new MemoryConversationStore(), replies: [] }).conversations,
+    scriptedConversations({ replies: [] }).conversations,
+  ];
 }
 
 /**

@@ -5,18 +5,14 @@ import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { scriptedConversations as setup } from '../../testing/conversations.fake.js';
 import { GatedStore } from '../../testing/gated-store.fake.js';
-import { ranOnePrompt } from '../../testing/stored-conversation.fake.js';
+import {
+  closedConversation,
+  hostsKeepingNothing,
+  keptConversation,
+  ranOnePrompt,
+} from '../../testing/stored-conversation.fake.js';
 
 const UNKNOWN = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000ff');
-
-/** A conversation that ran one prompt on `store` and was closed. */
-async function closedConversation(store: MemoryConversationStore) {
-  const { id, conversations } = await ranOnePrompt(store);
-
-  await conversations.close(id);
-
-  return id;
-}
 
 describe('Conversations.deleteStored', () => {
   it('removes a closed conversation whole: index, history, stream and channels', async () => {
@@ -82,9 +78,7 @@ describe('Conversations.deleteStored', () => {
   });
 
   it('answers storage_failed when the store cannot delete, and can delete once it can', async () => {
-    const store = new MemoryConversationStore();
-    const id = await closedConversation(store);
-    const { conversations } = setup({ store, replies: [] });
+    const { store, id, conversations } = await keptConversation(new MemoryConversationStore());
 
     store.failWith(new Error('EIO'));
 
@@ -100,15 +94,9 @@ describe('Conversations.deleteStored', () => {
   });
 
   it('answers not_found for an id nothing keeps, and for a host that keeps nothing', async () => {
-    const { conversations } = setup({ store: new MemoryConversationStore(), replies: [] });
-    const keepsNothing = setup({ replies: [] }).conversations;
-
-    await expect(conversations.deleteStored(UNKNOWN)).rejects.toMatchObject({
-      reason: 'not_found',
-    });
-    await expect(keepsNothing.deleteStored(UNKNOWN)).rejects.toMatchObject({
-      reason: 'not_found',
-    });
+    for (const host of hostsKeepingNothing()) {
+      await expect(host.deleteStored(UNKNOWN)).rejects.toMatchObject({ reason: 'not_found' });
+    }
   });
 });
 

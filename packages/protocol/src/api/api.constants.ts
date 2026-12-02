@@ -249,6 +249,15 @@ export const API_ROUTES = {
       'Delete a kept conversation for good, with its histories, channels and outputs; a live one is conversation_live, an unknown one not_found',
     response: { status: 204 },
   },
+  renameStoredConversation: {
+    effect: 'change',
+    method: 'put',
+    path: '/stored-conversations/{id}/title',
+    summary:
+      'Give a kept conversation a title of your own, which no automatic title replaces and which leaves its updatedAt; a live one is conversation_live, an unknown one not_found',
+    body: renameConversationRequestSchema,
+    response: { status: 204 },
+  },
   ...SETUP_ROUTES,
   ...FOLDER_ROUTES,
   ...PUBLIC_ROUTES,

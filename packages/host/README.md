@@ -142,7 +142,15 @@ store's `delete`: it waits for one that is closing, refuses one that is live or 
 store does not keep, so a second delete is `not_found`. A delete and a reopen of one id never
 overlap (`StoredAccess`): a delete that arrives during a reopen is refused. A reopen that arrives
 while the delete is still checking wins, and the delete is refused as being reopened; one that
-arrives once the removal has started waits for it and finds nothing (`not_found`). The app gives a conversation's main session a title (the backend's is
+arrives once the removal has started waits for it and finds nothing (`not_found`).
+`renameStored({ id, title })` gives a stored conversation a title of its own in its index only
+(`titleSource` `user`; the store's `rename`), under the validation `rename` uses (`bad_request`),
+and leaves its `updatedAt`, which a live `rename` moves. It refuses one that is live, being
+reopened or being closed (`conversation_live`: its keeper writes the index, so `rename` is the way)
+and answers `not_found` for one the store does not keep. `StoredAccess` runs two renames of one id
+in turn (the last wins), has a reopen that arrives during one wait for it, and orders a rename and a
+delete of one id as they began. A reopen of a conversation whose index title is a user's gives its
+main session that title, so every place it is shown agrees. The app gives a conversation's main session a title (the backend's is
 `Conversation`), and the host replaces it once, from the first prompt: the first line of what the
 user typed with something in it (a prompt's `parts` as typed, a skill as `/name`, never the
 expanded skill text), with escape and control characters removed, white space collapsed and cut at
