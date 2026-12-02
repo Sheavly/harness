@@ -144,6 +144,12 @@ describe('cancelling a node of a conversation', () => {
     const world = await started();
     const other = await started();
     const command = startWork({ world, kind: 'task' });
+
+    // Ids are numbered in each conversation, so another conversation's node is a node this one
+    // never had only when its number is past every one this one has issued.
+    startWork({ world: other, kind: 'task' });
+    startWork({ world: other, kind: 'task' });
+
     const foreign = startWork({ world: other, kind: 'task' });
     const cancel = (node: string) => () => world.conversations.cancelNode({ id: world.id, node });
 
@@ -155,6 +161,22 @@ describe('cancelling a node of a conversation', () => {
     expect(await refusalOf(cancel('no-such-node'))).toBe('not_found');
     // Not an id's shape at all: as a node nothing has.
     expect(await refusalOf(cancel('Not A Node!'))).toBe('not_found');
+  });
+
+  it('reads an id another conversation also numbered as this conversation’s own, which says nothing of the other', async () => {
+    const world = await started();
+    const other = await started();
+    const command = startWork({ world, kind: 'task' });
+    const same = startWork({ world: other, kind: 'task' });
+
+    command.finish(0);
+    await world.live.harness.tasks.nextSettled();
+
+    expect(same.node).toBe(command.node);
+    expect(
+      await refusalOf(() => world.conversations.cancelNode({ id: world.id, node: same.node })),
+    ).toBe('node_ended');
+    expect(other.live.harness.tasks.get(same.task.id)?.status).toBe('running');
   });
 
   it('is refused for a kind nothing can cancel', async () => {

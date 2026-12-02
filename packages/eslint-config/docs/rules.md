@@ -423,6 +423,20 @@ throw e; logger.warn(…)` is fine). A function inside the catch is its own scop
   `isMainSession` (`@sheavly/protocol/session/session.utils`); how the main run ended is asked of
   `runEnd` (`@sheavly/protocol/status/run-end.utils`). It sees only a comparison of a `.depth`
   member with the literal 1, so a depth copied into a variable first is left to review.
+- **A node's id** (`harness/no-adhoc-node-id`, source files): no `nodeIdSchema.parse`,
+  `.safeParse` or their async forms of a literal, a template, a concatenation, or a call that makes
+  text (`randomUUID()`, `String(n)`, `.toString()`, `.concat()`, `.join()`, `.padStart()`), with or
+  without a cast, `!`, `satisfies` or optional chain around it, up to two (`x as unknown as
+string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form is
+  the protocol's (`nodeIdTextFor` builds its text and `counterOfNodeId` reads it back,
+  `@sheavly/protocol/node/node-id.utils`), so a hand-built id is a second definition that drifts from
+  the counter and can take the name of a channel a stored conversation holds. A value that was given
+  (a channel name from a request, `params.get('node')`, an id off the wire) is parsed as it is and
+  passes, and so does an id `nodeIdTextFor` made. Tests and fakes are exempt by path (`__tests__/`,
+  any `testing/` folder, `*.test.*`, `*.fake.ts`). A value built in a variable first, a conditional
+  around a built value, more than two wrappers, a schema reached by another name (an aliased import,
+  `.array()`, `.pipe`) and a helper that builds the text elsewhere are left to review; a cast of the
+  built value to the id type itself is `harness/no-brand-cast`'s.
 - **Approvals no longer waiting** (`harness/no-adhoc-unknown-approval`, source files): no
   `'unknown_approval'` string (a plain template literal of it too). A UI's answer that finds its approval gone (answered elsewhere, or
   its call interrupted) is a normal end, forgiven once by `answerWhileWaiting`

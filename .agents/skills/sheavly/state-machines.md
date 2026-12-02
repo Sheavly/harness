@@ -167,6 +167,21 @@ session and task rows describe what those views report.
 - **A terminal state is reached once**, and the node's channel ends with one `closed` entry that
   carries it, the outcome and, for a command, the exit code. Cleanup runs on every path into it:
   a cancel, a failure and `lost` alike.
+- **A node's id is minted from one counter that only goes up** (`NodeIds`,
+  `packages/runtime/src/nodes/`): the letter of its kind and a number (`a1`, `c4`, `s5`, `x6`; the
+  protocol's `nodeIdTextFor` builds the text, `counterOfNodeId` reads it back), shared by every
+  kind and spent only when the registry accepts the node. So an id is never taken again, and the
+  registry keeps no set of released ids: `isReleased(id)` is an id whose number was issued and that no
+  live node has. A reopened conversation starts the counter past the highest number its stored
+  channels and tree name (`NodeIds.readStored`, handed to the registry as `NodeChannelStorage.ids`),
+  so no id it mints is the name of a channel an earlier life stored, and an id of an earlier life reads
+  as ended. Ids are numbered in each conversation, so one that another conversation also numbered is
+  this conversation's own. The letter is for a reader: nothing branches on it. A counter has
+  fifteen digits (`MAX_NODE_COUNTER`): past the last, opening a node is refused (`ids_exhausted`)
+  rather than minted as an id that could not be read back, and a counter cannot start from a number
+  that is not whole or is negative (`invalid_counter`). The channels of a reopened conversation
+  (`NodeChannelStorage`, `NodeCounterStorage`) are a union that requires the counter, so a reopened
+  conversation without one does not typecheck.
 - **`lost` is not a live transition.** It is written only when a conversation is reopened, for a
   node whose channel has no `closed` entry because the server stopped, so it is reached from
   `running` or `idle` and never while the node is live. The registry writes it only through
@@ -272,6 +287,7 @@ Generated from `STATUS_TABLE` (`packages/protocol/src/status/status.constants.ts
 ## Enforced
 
 - **One main-session definition** (`harness/no-adhoc-main-session`): no `session.depth === 1` in source. The main session is the one without a parent: `isMainSession` (`@sheavly/protocol/session/session.utils`). How the main run ended is `runEnd(entry)` (`@sheavly/protocol/status/run-end.utils`), never a hand-matched `done` or `session_idle`. It sees only a comparison of a `.depth` member with the literal 1; a depth copied into a variable first, or a `done` matched by hand, is review-only.
+- **One node-id form** (`harness/no-adhoc-node-id`): no `nodeIdSchema.parse` or `.safeParse` (async forms too) of a literal, a template, a concatenation or a call that makes text (`randomUUID()`, `String(n)`, `.toString()`, `.join()`) in source, an `as` around it included. The registry mints an id from `NodeIds` and `nodeIdTextFor` builds its text (`@sheavly/protocol/node/node-id.utils`); a value that was given (a channel name, an id off the wire) is parsed as it is and passes. Tests and fakes are exempt by path. An id built in a variable first, a conditional around a built value, and a schema reached by another name are review-only.
 - **One "no longer waiting" rule** (`harness/no-adhoc-unknown-approval`): no `'unknown_approval'` string in source. A UI's answer that finds its approval gone (answered elsewhere, or its call interrupted) is forgiven once, by `answerWhileWaiting` (`@sheavly/client/approvals/approvals.helper`), which the chat and the workbook's `CheckApprovals` use. The client helper, the protocol's error list and the backend's error mapping are `files:` overrides. It matches the literal only: the code read through a variable is review-only.
 - **One notice lifetime** (`harness/no-adhoc-notice-entry`): no `{ role: 'notice' }` entry written by hand in source. A notice kind is transient or persistent in `NOTICE_LIFETIMES` (`@sheavly/protocol/notice/notice.constants`), and `publishNotice` (`packages/loop/src/stream-agent/notice-publish.helper.ts`) sends the event and keeps the entry only for a persistent kind. A new kind is its schema plus one registry entry; `NOTICE_SAMPLES` (`@sheavly/testing/notice/notice-samples.fake`) then runs it through the formatter, history, stream and `publishNotice` tests. `publishNotice` and `noticeEntries` (the same file) are the one `files:` exception; restored reports use `noticeEntries`. An entry built from a variable role is review-only.
 - **The status lists** are derived from `STATUS_TABLE`; `status.utils.test.ts` pins every pair and that each enum equals its list, and `status-guide.test.ts` that the table above is the table.

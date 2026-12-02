@@ -3,6 +3,8 @@ import { readHistoryEntries } from '@sheavly/core/store/history-log.helper';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
+import { NodeIds } from '@sheavly/runtime/nodes/node-ids.service';
+import { treeNodeIdsOf } from '@sheavly/runtime/nodes/node-ids.utils';
 import { TreeChannelWriter } from '@sheavly/runtime/nodes/tree-channel-writer.service';
 import { UsageChannelWriter } from '@sheavly/runtime/nodes/usage-channel-writer.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
@@ -68,9 +70,13 @@ export async function readStoredConversation(params: {
   const resumedUsage = await UsageChannelWriter.readStored({ store, id });
   // One past the highest `order` any stored channel holds, the ones this reopen reads no more of included.
   const order = await ConversationOrder.readStored({ store, id });
+  // Past the highest node number a channel or the tree names: a node of a kind an extension adds
+  // keeps no channel, so only the tree says its id was used.
+  const ids = await NodeIds.readStored({ store, id, known: treeNodeIdsOf(resumedTree) });
 
   return {
     order,
+    ids,
     stored,
     logged: logged.length,
     messages: [...repaired, ...owed],

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import { conversationIdSchema, serverErrorSchema } from '@sheavly/protocol/server/server.validator';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
+import { startSecondAgent } from '@sheavly/host/testing/second-agent.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { useOpenedServers } from '../../testing/opened-servers.fake.js';
 import { servedConversation } from '../../testing/served-conversation.fake.js';
@@ -108,13 +109,20 @@ describe('a request the server cannot serve', () => {
   }
 
   it('is not found, the same for another conversation’s channel and an unknown one', async () => {
-    const { api, store, id, channel } = await served();
+    const { api, store, id, conversation, channel } = await served();
     const other = conversationIdSchema.parse(await api.start());
 
-    await api.conversations.get(other).harness.nodeChannels?.flush();
+    // Ids are numbered in each conversation: the other's channel is one this conversation does not
+    // have when its number is past this one's, so give the other a second agent.
+    await startSecondAgent(api.conversations.get(other).harness);
 
+    const mine = (await store.channels(conversation)).filter(
+      (name) => !isConversationChannel(name),
+    );
     const otherChannel =
-      (await store.channels(other)).find((name) => !isConversationChannel(name)) ?? '';
+      (await store.channels(other)).find(
+        (name) => !isConversationChannel(name) && !mine.includes(name),
+      ) ?? '';
     const answers = [];
 
     expect(otherChannel).not.toBe('');

@@ -2,6 +2,7 @@ import type { Provider } from '@sheavly/core/provider/provider.types';
 import { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 import { ConversationChannels } from '@sheavly/runtime/nodes/conversation-channels.service';
 import { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
+import { NodeRegistry } from '@sheavly/runtime/nodes/node-registry.service';
 import { TreeChannelWriter } from '@sheavly/runtime/nodes/tree-channel-writer.service';
 import { UsageChannelWriter } from '@sheavly/runtime/nodes/usage-channel-writer.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
@@ -38,6 +39,8 @@ export function createHarness(options: HarnessOptions): Harness {
   const sessions = new SessionRegistry({
     ...(options.entries && { store: options.entries }),
     ...(options.resume && { resume: options.resume }),
+    // A reopened conversation's counter starts past the ids its earlier life stored.
+    nodes: new NodeRegistry({ ...(options.channels?.ids && { ids: options.channels.ids }) }),
   });
   const mainSession = sessions.restoredMain() ?? sessions.startMain({ title: title.slice(0, 60) });
   const approvals = options.approvals ?? new ApprovalRegistry();

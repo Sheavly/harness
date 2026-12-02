@@ -185,7 +185,7 @@ export class Conversations {
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
     const store = requireStore({ store: this.#store, id });
-    const { stored, logged, messages, resume, resumedTree, resumedUsage, order } =
+    const { stored, logged, messages, resume, resumedTree, resumedUsage, order, ids } =
       await readStoredConversation({ store, id });
 
     // Before this process has a node or a writer of its own: the stored agent channels are moved to
@@ -203,7 +203,7 @@ export class Conversations {
     // anything is live, rather than leave a conversation without its queue.
     const restored = await this.#inputs.stored(id);
     const keeper = this.#keeperFor(id);
-    const resumed = { tree: resumedTree, usage: resumedUsage, order };
+    const resumed = { tree: resumedTree, usage: resumedUsage, order, ids };
     const storage = keeper && this.#storageFor({ id, keeper, resumed }).storage;
     const live = await this.#create({
       id,

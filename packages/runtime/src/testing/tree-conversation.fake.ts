@@ -3,6 +3,8 @@ import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import type { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { ApprovalRegistry } from '../approvals/approvals.service.js';
 import { ConversationOrder } from '../nodes/conversation-order.service.js';
+import { NodeIds } from '../nodes/node-ids.service.js';
+import { treeNodeIdsOf } from '../nodes/node-ids.utils.js';
 import type { ResumedTree } from '../nodes/nodes.types.js';
 import { TreeChannelWriter } from '../nodes/tree-channel-writer.service.js';
 import { readChannel } from './stored-channels.fake.js';
@@ -18,6 +20,7 @@ export function treeConversation(
     store?: MemoryConversationStore;
     resumed?: ResumedTree | undefined;
     order?: ConversationOrder;
+    ids?: NodeIds;
   } = {},
 ) {
   const world = conversation(params);
@@ -50,8 +53,13 @@ export async function reopenedTreeConversation(store: MemoryConversationStore) {
   const resumed = await TreeChannelWriter.readStored({ store, id: conversationId });
 
   const order = await ConversationOrder.readStored({ store, id: conversationId });
+  const ids = await NodeIds.readStored({
+    store,
+    id: conversationId,
+    known: treeNodeIdsOf(resumed),
+  });
 
-  return treeConversation({ store, resumed, order });
+  return treeConversation({ store, resumed, order, ids });
 }
 
 /** Test-only: every entry of the tree channel, once the writes so far have landed. */

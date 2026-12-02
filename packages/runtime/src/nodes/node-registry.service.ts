@@ -1,17 +1,16 @@
-import { randomUUID } from 'node:crypto';
 import { now } from '@sheavly/core/clock/clock.helper';
 import { isInNamespace, jsonBytes } from '@sheavly/protocol/extension/extension.utils';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import { MAX_NODE_STATUS_CHARS, MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { isConsistentNode } from '@sheavly/protocol/node/node.utils';
-import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import { NODE_STATE_OF_OUTCOME } from '@sheavly/protocol/status/status.constants';
 import { canTransition } from '@sheavly/protocol/status/status.utils';
 import { NodeError } from '../errors/nodes.errors.js';
 import { ChannelLog } from './channel-log.service.js';
 import { EntryQuota } from './entry-quota.service.js';
+import { NodeIds } from './node-ids.service.js';
 import type {
   ExtensionEntryBody,
   ExtensionFields,
@@ -48,15 +47,22 @@ type WorkEnd = Extract<NodeState, 'completed' | 'failed' | 'cancelled'>;
  * only what it owns, and the release rules of finished nodes.
  *
  * It appends each change to the node's own channel and to the conversation's tree channel
- * (`ReadableChannel`), in memory. A node's id is minted here and never reused, so one that was
- * released or left in a stored conversation is never taken by another.
+ * (`ReadableChannel`), in memory. A node's id is minted here from the conversation's `NodeIds`, a
+ * counter that only goes up, so an id is never taken again: not after its node is released, and,
+ * when a reopened conversation hands in the counter it read from its store, not by one of this life
+ * either.
  */
 export class NodeRegistry {
   readonly #nodes = new Map<NodeId, NodeRecord>();
   readonly #channels = new Map<NodeId, ChannelLog>();
   readonly #tree = new ChannelLog();
-  readonly #released = new Set<NodeId>();
   readonly #quota = new EntryQuota();
+  readonly #ids: NodeIds;
+
+  /** `ids` is `NodeIds.readStored` for a reopened conversation, and a new counter otherwise. */
+  constructor(options: { ids?: NodeIds } = {}) {
+    this.#ids = options.ids ?? new NodeIds();
+  }
 
   /** What exists and what changed, for every node: the channel a sidebar reads. */
   get tree(): ReadableChannel {
@@ -358,7 +364,6 @@ export class NodeRegistry {
       this.#nodes.delete(node.id);
       this.#channels.delete(node.id);
       this.#quota.forget(node.id);
-      this.#released.add(node.id);
     }
 
     return subtree;
@@ -369,9 +374,12 @@ export class NodeRegistry {
     return subtreeOf({ id: this.#require(id).id, nodes: this.#nodes }).map(copyOfNode);
   }
 
-  /** Whether `id` was a node of this registry that has since been released. */
+  /**
+   * Whether `id` was a node of this registry, or of the life a stored conversation had before it,
+   * that is not one now (`NodeIds.isReleased`).
+   */
   isReleased(id: NodeId): boolean {
-    return this.#released.has(id);
+    return this.#ids.isReleased({ id, live: this.#nodes.keys() });
   }
 
   #add(params: RestoredNode & { state: NodeState; startedAt: number }): NodeRecord {
@@ -388,7 +396,7 @@ export class NodeRegistry {
       });
     }
 
-    const node = newNodeRecord({ id: nodeIdSchema.parse(randomUUID()), ...params });
+    const node = newNodeRecord({ id: this.#ids.next(params.kind), ...params });
 
     if (!isConsistentNode(node)) {
       throw new NodeError({
@@ -397,6 +405,8 @@ export class NodeRegistry {
       });
     }
 
+    // Spent only now that the node is accepted: a refused start leaves no number to read as released.
+    this.#ids.spend();
     this.#nodes.set(node.id, node);
     this.#channels.set(node.id, new ChannelLog());
     this.#append({ type: 'opened', node });
@@ -468,7 +478,7 @@ export class NodeRegistry {
   }
 
   #missing(id: NodeId): NodeError {
-    return this.#released.has(id)
+    return this.isReleased(id)
       ? new NodeError({ reason: 'node_released', nodeId: id, message: `Node ${id} was released` })
       : new NodeError({ reason: 'unknown_node', nodeId: id, message: `No node ${id}` });
   }

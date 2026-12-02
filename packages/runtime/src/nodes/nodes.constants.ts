@@ -129,5 +129,13 @@ export const ORDER_READ_BATCH = 32;
  */
 export const UNREADABLE_ORDER_GUARD = 1_000_000;
 
+/**
+ * What a reopened conversation adds to the highest node number it could read when it could not list
+ * its stored channels (the store failed): a node whose channel is unseen may hold a number above the
+ * rest, so the counter starts this far past, far beyond the few thousand channels and nodes a
+ * conversation holds, and no new id is the name of a stored channel.
+ */
+export const UNREADABLE_NODE_ID_GUARD = 1_000_000;
+
 /** The largest byte offset a cursor may hold: fifteen digits, so it reads back exactly. */
 export const MAX_BYTE_OFFSET = 999_999_999_999_999;

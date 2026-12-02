@@ -15,6 +15,7 @@ import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import type { PublishedItem } from '../sessions/sessions.types.js';
 import type { ConversationOrder } from './conversation-order.service.js';
+import type { NodeIds } from './node-ids.service.js';
 import type { ChannelStamp, ResumedChannel } from './stored-channel.types.js';
 
 /**
@@ -191,13 +192,19 @@ export type NodeChannelStorage = {
    * conversation, and for one that has no usage channel stored yet.
    */
   resumedUsage?: ResumedChannel<UsageView> | undefined;
-  /**
-   * The conversation is one reopened from the store, not a new one. When it has no usage channel
-   * stored, the one the usage writer opens did not count what the conversation had already used,
-   * and says so (`earlierUncounted`), so its figures read as a lower bound.
-   */
-  reopened?: boolean | undefined;
-};
+} & NodeCounterStorage;
+
+/**
+ * Whether the conversation is a new one or one reopened from the store, and the node counter its
+ * registry mints ids from (`ids`). A new one starts at 1 (`ids` may still be given); a reopened one
+ * must hand in the counter its store left (`NodeIds.readStored`), so no id it mints is the name of
+ * a channel its earlier life stored: a reopened conversation with no counter is not representable.
+ * `reopened` also tells the usage writer that, when no usage channel is stored, the one it opens
+ * did not count what the conversation had already used (`earlierUncounted`), so its figures read
+ * as a lower bound.
+ */
+export type NodeCounterStorage =
+  { reopened?: false | undefined; ids?: NodeIds | undefined } | { reopened: true; ids: NodeIds };
 
 /**
  * The stored tree channel as a reopened conversation finds it: where it stands (`next` is the

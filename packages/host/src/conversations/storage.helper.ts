@@ -1,6 +1,7 @@
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
+import type { NodeCounterStorage } from '@sheavly/runtime/nodes/nodes.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { LiveConversation, ResumedStorage, StorageOf } from './conversations.types.js';
@@ -88,6 +89,9 @@ export function storageOf(params: {
 
   if (!keeper || !store) return {};
 
+  // A reopened conversation carries the counter its store left; a new one starts at 1.
+  const counter: NodeCounterStorage = resumed ? { reopened: true, ids: resumed.ids } : {};
+
   return {
     storage: {
       entries: store.entries(id),
@@ -105,7 +109,7 @@ export function storageOf(params: {
         },
         resumedTree: resumed?.tree,
         resumedUsage: resumed?.usage,
-        reopened: resumed !== undefined,
+        ...counter,
       },
       keepHistory: (messages) => keeper.keepHistory(messages),
       keepAgentHistory: (agent) => keeper.keepAgentHistory(agent),
