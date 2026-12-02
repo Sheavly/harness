@@ -6,6 +6,7 @@ import { lineChatDetails } from '../testing/line-chat.fake.js';
 import type { RemoteConversation } from '../../client/conversation.service.js';
 import { Renderer } from '../../render/render.service.js';
 import { SAME_KEYPRESS_MS } from '../../render/render.constants.js';
+import type { Leave, PendingWork } from '../chat.types.js';
 import { runLineChat } from '../line-chat.helper.js';
 
 const mocks = vi.hoisted(() => ({ input: vi.fn(), session: vi.fn() }));
@@ -21,11 +22,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-/** Real readline over private streams, with the session's pending work controlled by the test. */
-function lineChat(firstPrompt?: string) {
+/**
+ * Real readline over private streams, with the session's pending work controlled by the test.
+ * `terminal` is readline's own flag, which follows stdout; `typed` is whether stdin is a terminal.
+ */
+function lineChat(firstPrompt?: string, options: { terminal?: boolean; typed?: boolean } = {}) {
   const source = new PassThrough();
   const output = new PassThrough();
-  const input = createInterface({ input: source, output });
+  const input = createInterface({ input: source, output, terminal: options.terminal ?? false });
   const pending = Promise.withResolvers<undefined>();
   const conversation = {
     watchTranscript: vi.fn(async () => ({ ended: new Promise<void>(() => undefined) })),
@@ -33,16 +37,19 @@ function lineChat(firstPrompt?: string) {
   const session = {
     submit: vi.fn<(line: string) => void>(),
     idle: vi.fn(() => pending.promise),
+    handled: vi.fn(async () => undefined),
+    pending: { running: true, queued: 3 },
     finishInput: vi.fn(),
     stop: vi.fn<() => 'idle' | 'stopped' | 'stopping'>(() => 'idle'),
   };
   const write = vi.fn();
   const forceQuit = vi.fn(async () => undefined);
   const processExit = vi.fn<(code: number) => void>();
-  let exit: () => void = () => undefined;
+  const track = vi.fn<(pending: () => PendingWork) => void>();
+  let exit: (how: Leave) => void = () => undefined;
 
   mocks.input.mockReturnValue(input);
-  mocks.session.mockImplementation(function (params: { onExit: () => void }) {
+  mocks.session.mockImplementation(function (params: { onExit: (how: Leave) => void }) {
     exit = params.onExit;
 
     return session;
@@ -62,9 +69,12 @@ function lineChat(firstPrompt?: string) {
     firstPrompt,
     forceQuit,
     exit: processExit,
+    typed: options.typed ?? false,
+    track,
   });
 
   return {
+    track,
     source,
     input,
     pending,
@@ -73,7 +83,7 @@ function lineChat(firstPrompt?: string) {
     forceQuit,
     processExit,
     running,
-    exit: () => exit(),
+    exit: (how: Leave) => exit(how),
   };
 }
 
@@ -111,11 +121,11 @@ describe('runLineChat', () => {
     expect(chat.session.submit.mock.calls).toEqual([['one'], ['two']]);
     expect(finished).toBe(false);
     chat.pending.resolve(undefined);
-    await chat.running;
+    await expect(chat.running).resolves.toBe('close');
     expect(finished).toBe(true);
   });
 
-  it('closes a pending input read when a queued /exit eventually runs', async () => {
+  it('detaches on a queued /exit without waiting for the run, and closes the pending input read', async () => {
     const chat = lineChat('active');
     const closed = vi.fn();
 
@@ -123,13 +133,54 @@ describe('runLineChat', () => {
     chat.source.write('/exit\n');
     await vi.waitFor(() => expect(chat.session.submit).toHaveBeenCalledWith('/exit'));
     // A queued command can execute after the helper has already begun waiting for another line.
-    chat.exit();
-    await vi.waitFor(() => expect(chat.session.idle).toHaveBeenCalledOnce());
+    chat.exit('detach');
+    // The run is still pending: leaving does not wait for it, as it goes on on the backend.
+    await expect(chat.running).resolves.toBe('detach');
+    expect(chat.session.idle).not.toHaveBeenCalled();
     expect(closed).toHaveBeenCalledOnce();
     chat.source.write('ignored\n');
-    chat.pending.resolve(undefined);
-    await chat.running;
     expect(chat.session.submit.mock.calls).toEqual([['active'], ['/exit']]);
+  });
+
+  it('closes on /close without waiting for the run', async () => {
+    const chat = lineChat('active');
+
+    chat.source.write('/close\n');
+    await vi.waitFor(() => expect(chat.session.submit).toHaveBeenCalledWith('/close'));
+    chat.exit('close');
+    await expect(chat.running).resolves.toBe('close');
+    expect(chat.session.idle).not.toHaveBeenCalled();
+  });
+
+  it('detaches on Ctrl+D typed at a terminal (stdin a terminal), whose end of input is not a closed pipe', async () => {
+    const chat = lineChat('active', { terminal: true, typed: true });
+
+    chat.source.write('\u0004');
+    await expect(chat.running).resolves.toBe('detach');
+    expect(chat.session.idle).not.toHaveBeenCalled();
+  });
+
+  it('waits for the run and closes when piped input ends while stdout is a terminal', async () => {
+    // Readline's flag follows stdout, so it is true here though nobody typed the end of input.
+    const chat = lineChat('active', { terminal: true, typed: false });
+    let finished = false;
+
+    void chat.running.then(() => {
+      finished = true;
+    });
+    chat.source.end();
+    await vi.waitFor(() => expect(chat.session.idle).toHaveBeenCalledOnce());
+    expect(finished).toBe(false);
+    chat.pending.resolve(undefined);
+    await expect(chat.running).resolves.toBe('close');
+  });
+
+  it('tells how to read the work it would leave going', async () => {
+    const chat = lineChat();
+
+    expect(chat.track.mock.calls[0]?.[0]()).toEqual({ running: true, queued: 3 });
+    chat.input.emit('SIGINT');
+    await chat.running;
   });
 
   it('stops on Ctrl+C, ignores a duplicate keypress, then force-quits on a deliberate second press', async () => {
@@ -154,14 +205,13 @@ describe('runLineChat', () => {
     await chat.running;
   });
 
-  it('quits and closes input on Ctrl+C while idle', async () => {
+  it('detaches and closes input on Ctrl+C while idle', async () => {
     const chat = lineChat();
     const closed = vi.fn();
 
     chat.input.on('close', closed);
     chat.input.emit('SIGINT');
-    chat.pending.resolve(undefined);
-    await chat.running;
+    await expect(chat.running).resolves.toBe('detach');
     expect(closed).toHaveBeenCalledOnce();
     expect(chat.forceQuit).not.toHaveBeenCalled();
   });

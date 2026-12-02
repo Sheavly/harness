@@ -227,9 +227,9 @@ export class ChatScreen {
 
   /**
    * Ctrl+C: stops a running prompt (and skips what it waits on); a press while it is still
-   * stopping quits, which ends the conversation and its backend as every exit does. With nothing
-   * running, the first press only arms quit and a second within a moment quits, so one stray press
-   * never ends the conversation or answers an approval.
+   * stopping quits, which leaves the chat and keeps the conversation going, as every exit but
+   * `/close` does. With nothing running, the first press only arms quit and a second within a
+   * moment quits, so one stray press never leaves the chat or answers an approval.
    */
   #interrupt(): KeyResult {
     const stopped = this.#callbacks.onStop();

@@ -200,20 +200,6 @@ describe('ChatSession: commands', () => {
     expect(fake.submitted).toEqual(['please /review this']);
   });
 
-  it('leaves on /exit: tells the UI once, drops the backend’s queue, and handles nothing after', async () => {
-    const { session, fake, told } = recordingChat();
-
-    session.submit('/exit');
-    session.submit('never sent');
-    await session.idle();
-    session.submit('also never sent');
-    await session.idle();
-
-    expect(told).toEqual(['exit']);
-    expect(fake.submitted).toEqual([]);
-    expect(fake.queuesSet).toEqual([[]]);
-  });
-
   it('ignores an empty line', async () => {
     const { session, fake, output } = recordingChat();
 

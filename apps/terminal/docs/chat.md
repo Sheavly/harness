@@ -390,12 +390,12 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
 - A message has no turn limit: the model keeps working until it is done, so Ctrl+C is how you stop
   one that goes on (`MAX_TURNS` in the backend's environment sets a cap if you want one).
 - Ctrl+C stops the running message (and skips a question it waits on); history stays valid, and the
-  next message continues from it. With nothing running, Ctrl+C asks to be pressed again to quit,
-  so one stray press never ends the conversation. Pressed again while the message is still
-  stopping, it force-quits in the screen chat and the plain line chat alike: the conversation and
-  its backend are ended first (a backend that ignores SIGTERM is killed after ten seconds), then
-  the process exits 130. At the line chat's input line it quits. Ctrl+C during startup stops the
-  backend that is starting. Lines waiting are still sent after a stopped message; leaving drops them.
+  next message continues from it. `/stop` does the same from the prompt, keeping the conversation.
+  With nothing running, Ctrl+C asks to be pressed again to leave, so one stray press never leaves
+  the chat. Pressed again while the message is still stopping, it leaves the chat at once, as
+  [leaving](#leaving-the-chat) does (the screen chat), or, in the plain line chat, leaves and
+  exits 130. At the line chat's input line it leaves. Ctrl+C during startup stops the backend that
+  is starting. Lines waiting are still sent after a stopped message, and stay when you leave.
 - `/model` lists the models of your profile, with their ids, and `/model <id or name>` switches to
   one, from the next model call on, keeping the history
   ([models and keys](../../backend/docs/harness.md#models-and-keys)). The switch is made by
@@ -406,13 +406,65 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   with a `/name` no skill has is reported as an unknown command and not sent. Skills that didn't
   load are listed, with why, when the chat starts. Tab after a `/` completes skill names (and,
   at the start of the line, the chat's commands); press it twice to list them.
-- `/exit`, `/quit` or Ctrl+D (on an empty line) ends the conversation: it stops what it started
-  (background commands, sub-agents) and ends the session. `/help` lists this.
+- `/exit`, `/quit` and Ctrl+D (on an empty line) leave the chat and keep the conversation going;
+  `/stop` stops the running message and `/close` ends the conversation
+  ([leaving](#leaving-the-chat)). `/help` lists them.
 - Plain and piped input keeps reading lines while a prompt runs, sending them in order like the
-  interactive editor. End of input waits until every line the backend accepted has run.
-- Closing the terminal window or `kill` (SIGHUP, SIGTERM) closes the conversation and the
-  backend too, so its background commands don't outlive the chat. A `kill -9` can't be caught,
-  but the backend still stops: its stdin, a pipe from the chat, closes.
+  interactive editor. End of input waits until every line the backend accepted has run, then
+  closes the conversation.
+- Closing the terminal window or `kill` (SIGHUP, SIGTERM) leaves the chat the way `/exit` does, and
+  the process exits 129 or 143. A `kill -9` can't be caught: the chat's subscriptions end with its
+  connection and the conversation goes on, but a backend this terminal started stops, as its
+  stdin, a pipe from the chat, closes.
+
+### Leaving the chat
+
+Leaving **detaches**: the conversation, its tasks and processes, the run in progress and the lines
+waiting in its queue go on running on the backend, and only the terminal's own part ends (its
+subscriptions to the conversation, its approvals and its usage). A question waiting for an answer
+keeps waiting. The terminal prints one line with how to come back:
+
+```
+→ detached from conversation <id> (resume with --resume <id>, end it with /close)
+```
+
+When a run is still going, or lines are still queued, nobody is attached to watch them, so the
+line says so (still one line, naming only what applies):
+
+```
+→ detached from conversation <id>; a run is still going and 2 lines are queued. /stop stops it, /close ends the conversation, resume with --resume <id>
+→ detached from conversation <id>; 1 line is queued. /close ends the conversation, resume with --resume <id>
+```
+
+The run and the lines are read when leaving starts. `/stop` is only mentioned when a run goes.
+Failing to write the line (a hung-up terminal) never stops the leave: the conversation is still
+closed or left, and the process exits as it would.
+
+| You do                                                     | The conversation                                   |
+| ---------------------------------------------------------- | -------------------------------------------------- |
+| `/exit`, `/quit`, Ctrl+D on an empty line                  | detaches: it goes on                               |
+| Ctrl+C at an idle prompt, twice; Ctrl+C while stopping     | detaches                                           |
+| SIGHUP (closing the window), SIGTERM (`kill`)              | detaches, then the process exits 129 or 143        |
+| `/stop`, or Ctrl+C while a run goes                        | the run stops; the conversation and its queue stay |
+| `/close`                                                   | ends: it closes, its queued lines are dropped      |
+| the plain line chat: `/exit`, Ctrl+D with stdin a terminal | detaches, without waiting for the run              |
+| the plain line chat: input that simply ends, stdin piped   | closes, after every line sent has run              |
+| a failed chat                                              | closes                                             |
+
+Whether input that ends was typed is decided by **stdin**, not stdout: a piped `sheavly chat` and
+`sheavly chat 'do X' < /dev/null` end on a closed pipe, so they wait for the run and close even
+with stdout on a terminal; only an end of input at a stdin that is a terminal (Ctrl+D)
+detaches. A SIGHUP or SIGTERM keeps its handler until the last leave has finished: one that
+arrives during it waits for that same leave and then exits 129 or 143, and a second is ignored.
+
+`--setup` (the wizard alone opens no conversation), the [demo](demo.md) and the
+[workbook](workbook.md) are one-shot: each closes the conversation it opened.
+
+A terminal that **started its own backend** (`npm run dev:terminal` with no `BACKEND_URL`, no
+server given) cannot detach: that backend is a child that stops with the terminal, and a
+conversation cannot outlive its backend. Leaving it, whichever way, closes the conversation, stops
+the backend and prints `→ conversation ended`. A terminal that connected to a running backend (the
+`BACKEND_URL` or the server `sheavly chat` found) never stops it.
 
 The settings are the demo's ([the demo](demo.md#settings)). Conversations are kept by the backend
 across restarts. `npm run dev:terminal -- --resume <conversation-id>` resumes one under its own id,
@@ -472,7 +524,8 @@ What the replay does not do and does not show:
 - **The plain line chat** draws the replay too, as text, with no echo of the user's lines (it
   never has one).
 
-Quitting closes the conversation, as it always has: a resumed live conversation included.
+Leaving a resumed conversation detaches from it like any other ([leaving](#leaving-the-chat)); the
+chat's start line says `→ conversation <id> (resume with --resume)`.
 
 A conversation resumed with `--resume` runs on the profile it started on. A `--profile` given
 with it that names another profile is ignored, and the terminal says so before it reopens
@@ -514,14 +567,18 @@ chat draws what the conversation holds first ([resuming](#resuming-a-conversatio
 second one. An id no conversation has fails the chat in one line and starts none. Things a
 launcher must know:
 
-- **One chat per conversation.** The chat's end closes its conversation: it leaves the live ones
-  and is kept as closed, so the launcher's own later calls on it get `not_found` until it reopens
-  it (`POST /stored-conversations/{id}/reopen`). Reopening builds it again, so its project trust is
+- **The chat's end does not end the conversation.** Leaving a chat detaches
+  ([leaving](#leaving-the-chat)): the conversation stays live, with its run, its tasks and its
+  queued lines, and the launcher's own calls on it keep working. A launcher that wants a pane's
+  conversation to end with the pane closes it itself: it calls `DELETE /conversations/{id}` through
+  the API, or the user types `/close` in the chat. A closed conversation leaves the live ones and
+  is kept as closed, so later calls on it get `not_found` until it reopens it
+  (`POST /stored-conversations/{id}/reopen`). Reopening builds it again, so its project trust is
   judged again against the trust store and the folder's `.sheavly/` as they are then; its folder
-  and profile stay as created. A second chat joined to the same id is closed under it when the
-  first ends. A chat that fails before it joins (an unknown id, a refused `--trust`, a folder with
-  no ready profile), and one killed by SIGKILL, which no handler can catch, leaves a conversation
-  the launcher created live: the launcher closes it.
+  and profile stay as created. The chat closes the conversation only for `/close`, for piped
+  input that simply ends (a chat with no terminal and no `/exit`) and when it fails after it
+  joined. Several chats can join one id, and one leaving or closing ends only its own part,
+  except `/close`, which ends the conversation under the others.
 - **Folder and profile are fixed when the conversation is created.** `--profile` given with
   `--resume` is ignored, and the notice that says so is printed only for a conversation the store
   lists (live or closed) that runs on a different profile. Setup still runs for the chat's own
@@ -544,11 +601,12 @@ launcher must know:
 
 `resume-live.processes.test.ts` (`apps/sheavly/src/chat/__tests__/`) runs the real command on a
 real server for attaching, the replay of what a live conversation already holds (in the plain
-line chat), two chats at once, a missing id and the trust cases above, and checks
-that trust after creation changes nothing for a live conversation. It does not cover the
-`--profile` notice, setup failing before the join, a refused `--trust`, a failed or killed chat
-leaving the conversation live, or two chats on one id; the close at exit is relied on by its
-history check but not asserted by itself.
+line chat), two chats at once (each ends by its input ending, which closes), a missing id and the
+trust cases above, and checks that trust after creation changes nothing for a live conversation.
+`detach-live.processes.test.ts` runs `/exit` and `/close` on a conversation with a run going and a
+line queued: after `/exit` it is live, its run goes on and its queue is intact, and `--resume`
+finds it again; after `/close` it is gone from the live ones. Neither covers the `--profile`
+notice, setup failing before the join, a refused `--trust`, a killed chat, or two chats on one id.
 
 ## Setup
 

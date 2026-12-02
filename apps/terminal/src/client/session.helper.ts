@@ -99,9 +99,11 @@ export async function openSession(params: {
 }
 
 /**
- * The one way a terminal entry point ends a session: closes the conversation (it stops what the
- * conversation started), then stops the backend even when closing fails. A caller with two ways to
- * end (the normal one and a force quit) keeps the promise and calls this once.
+ * How a terminal entry point ends a conversation: closes it (it stops what the conversation
+ * started), then stops the backend even when closing fails. The one-shot entry points (the demo,
+ * a failed open) and the chat's `close` leave through it; the chat's `detach` does not (`createLeave`).
+ * A caller with two ways to end (the normal one and a force quit) keeps the promise and calls
+ * this once.
  */
 export async function closeSession(params: {
   backend: Backend;
@@ -145,7 +147,7 @@ async function describeSession(params: {
   const { backend, conversation, args, write } = params;
   const details = await conversation.details();
 
-  write(`→ conversation ${conversation.id} (reopen with --resume)\n`);
+  write(`→ conversation ${conversation.id} (resume with --resume)\n`);
   write(`→ profile ${await describeProfile({ backend, profile: details.profile })}\n`);
   write(`→ ${details.model.adapter} / ${details.model.model} in ${details.workspace}\n`);
 

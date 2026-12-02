@@ -6,12 +6,14 @@ import { unknownPromptCommand } from './chat-prompt.helper.js';
 import type { LinkFile } from '../changes/changes.types.js';
 import type { ChatItem } from '../client/transcript.types.js';
 import { describeChanges, describeFailures, describeLatest } from './chat-describe.helper.js';
-import { CHAT_HELP, LINE_COLUMNS } from './chat.constants.js';
+import { CHAT_HELP, LINE_COLUMNS, STOP_SAID } from './chat.constants.js';
 import type {
   ChatConversation,
   ChatRun,
   Describer,
   HearingHooks,
+  Leave,
+  PendingWork,
   RunState,
   TurnOutcome,
 } from './chat.types.js';
@@ -30,7 +32,7 @@ import { OwedMessages } from './owed-messages.service.js';
  * feed's items through `hear`. A UI decides what a key does (Ctrl+C is `stop`) and what to show;
  * this only does it.
  *
- * The chat's commands (`/help`, `/model`, `/exit`) and skills (`/<name>`) are read here, so every
+ * The chat's commands (`/help`, `/model`, `/stop`, `/exit`, `/close`) and skills (`/<name>`) are read here, so every
  * UI that has a text box treats them the same.
  */
 export class ChatSession {
@@ -41,7 +43,7 @@ export class ChatSession {
   readonly #onSend: (text: string) => void;
   readonly #onTurnEnd: (outcome: TurnOutcome) => void;
   readonly #onReplyComplete: () => void;
-  readonly #onExit: () => void;
+  readonly #onExit: (leave: Leave) => void;
   readonly #describer: Describer;
   /** Draws the feed's items, as every view of a transcript does. */
   readonly #hearing: ItemHearing;
@@ -85,8 +87,8 @@ export class ChatSession {
      * (0 when only ungrouped tasks or services remain).
      */
     onRunState?: (state: RunState) => void;
-    /** Told once, when the user asked to leave. */
-    onExit: () => void;
+    /** Told once, when the user asked to leave: `/exit` and `/quit` detach, `/close` ends it. */
+    onExit: (leave: Leave) => void;
     /** The terminal's width now, which a diff is cut to; a plain line terminal has none. */
     columns?: () => number;
     /** The colours of what `/changes` and `/errors` print; the default theme's if none. */
@@ -125,6 +127,11 @@ export class ChatSession {
     return this.#queued;
   }
 
+  /** The work that goes on if the chat detaches now: a run going, and the lines waiting. */
+  get pending(): PendingWork {
+    return { running: this.#run !== undefined, queued: this.#queued.length };
+  }
+
   /**
    * Handles a line after the ones typed before it: a chat command runs here at once, even while a
    * run goes; a prompt is sent to the backend, which starts it or queues it.
@@ -157,6 +164,11 @@ export class ChatSession {
     return describeLatest(this.#describer);
   }
 
+  /** Resolves when every line typed so far has been handled; a run one started may still go. */
+  handled(): Promise<void> {
+    return this.#work;
+  }
+
   /**
    * Resolves when no line typed is still being handled, no main run goes, and every line the
    * backend accepted from this chat has run, been refused or been taken out of the queue.
@@ -170,7 +182,8 @@ export class ChatSession {
 
   /**
    * Stops the main run going, the user's or the backend's own; its history stays valid. Lines
-   * waiting stay in the backend's queue and run after it: stopping a prompt is not leaving.
+   * waiting stay in the backend's queue and run after it: stopping a prompt is not leaving. This
+   * is what Ctrl+C does while a run goes and what `/stop` does.
    */
   stop(): StopResult {
     const run = this.#run;
@@ -195,7 +208,7 @@ export class ChatSession {
     this.#showQueue(lines);
   }
 
-  /** Drops the backend's waiting lines, which a user who is leaving does not want sent; once. */
+  /** Drops the backend's waiting lines, which a user who closes the conversation does not want sent; once. */
   dropQueued(): Promise<void> {
     this.#dropping ??= this.#conversation
       .setQueue([])
@@ -238,7 +251,7 @@ export class ChatSession {
   }
 
   async #handle(line: string): Promise<void> {
-    // A line typed after `/exit` is dropped with what waited.
+    // A line typed after `/exit` or `/close` is not handled.
     if (this.#ended) return;
 
     const parsed = parseChatInput(line);
@@ -246,8 +259,15 @@ export class ChatSession {
     switch (parsed.kind) {
       case 'exit':
         this.#ended = true;
-        void this.dropQueued();
-        this.#onExit();
+        this.#onExit('detach');
+        break;
+      case 'close':
+        this.#ended = true;
+        await this.dropQueued();
+        this.#onExit('close');
+        break;
+      case 'stop':
+        this.#print(STOP_SAID[this.stop()]);
         break;
       case 'help':
         this.#print(CHAT_HELP);

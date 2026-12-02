@@ -18,7 +18,7 @@ import { ReactView } from '../react-screen/react-view.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
 import { createClassicView } from './classic-view.helper.js';
 import { ChatScreen } from './chat-screen.service.js';
-import type { RunState } from '../chat/chat.types.js';
+import type { Leave, RunState } from '../chat/chat.types.js';
 import type { ApprovalAnswer, ScreenChat, StatusInfo } from './tui.types.js';
 
 /**
@@ -39,6 +39,8 @@ export async function startScreenChat(params: {
   resumed?: boolean;
   reducedMotion?: boolean;
   bell?: boolean;
+  /** Aborting it ends the screen's subscriptions, as a signal that detaches the chat does. */
+  signal?: AbortSignal;
 }): Promise<ScreenChat> {
   const { conversation, details, firstPrompt } = params;
   // Before anything is drawn: a theme that doesn't exist fails here, with the ones there are.
@@ -47,6 +49,9 @@ export async function startScreenChat(params: {
   configureHyperlinks(process.env);
 
   const watching = new AbortController();
+
+  params.signal?.addEventListener('abort', () => watching.abort(), { once: true });
+
   const status = {
     state: 'ready' as const,
     model: details.model.name,
@@ -85,12 +90,12 @@ export async function startScreenChat(params: {
       return session.stop();
     },
     onAnswer: (answer) => void answerApproval({ conversation, screen, answer }),
-    onQuit: () => leave(),
+    onQuit: () => leave('detach'),
     onExpand: () => session.describeLatest(),
   });
   const renderer = new Renderer(screen.write, createChatLook(palette), screen.reply);
-  let leave: () => void = () => undefined;
-  const finished = new Promise<void>((resolve) => (leave = resolve));
+  let leave: (how: Leave) => void = () => undefined;
+  const finished = new Promise<Leave>((resolve) => (leave = resolve));
   // What a resumed conversation's replay turns off: nothing in it is news.
   const quiet = new ReplayQuiet({ bell, refresh: () => refreshStatus({ conversation, screen }) });
   const session: ChatSession = new ChatSession({
@@ -125,7 +130,7 @@ export async function startScreenChat(params: {
       // A replayed run's end is the past: the status is refreshed once, after the replay.
       if (!busy && !quiet.replaying) refreshStatus({ conversation, screen });
     },
-    onExit: () => leave(),
+    onExit: (how) => leave(how),
   });
 
   // The approvals come from the conversation's tree.
@@ -176,13 +181,15 @@ export async function startScreenChat(params: {
   if (firstPrompt) session.submit(firstPrompt);
 
   return {
-    finished: view instanceof ReactView ? Promise.race([finished, view.finished]) : finished,
-    stop: async () => {
+    finished:
+      view instanceof ReactView
+        ? Promise.race([finished, view.finished.then((): Leave => 'detach')])
+        : finished,
+    pending: () => session.pending,
+    // Only this terminal's part ends: the run, the tasks and the lines waiting stay on the backend.
+    stop: () => {
       bell.stop();
       watching.abort();
-      // Leaving drops the lines waiting, however the user left (`/exit`, Ctrl+D, Ctrl+C).
-      await session.dropQueued();
-      session.stop();
       screen.stop();
     },
   };

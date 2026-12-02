@@ -8,6 +8,8 @@ import { useHeldServer } from '@sheavly/backend/testing/held-server.fake';
 import { useRecordingServers } from '@sheavly/backend/testing/recording-server.fake';
 import type { RecordingServer } from '@sheavly/backend/testing/recording-server.types';
 import { useServeProcesses } from '@sheavly/backend/testing/serve-process.fake';
+import { createClient } from '@sheavly/client/client/client.helper';
+import { setUpTestProfile } from '@sheavly/client/testing/test-profile.fake';
 import { handshakeProof } from '@sheavly/protocol/handshake/handshake.utils';
 import { instanceIdSchema } from '@sheavly/protocol/handshake/handshake.validator';
 
@@ -25,6 +27,26 @@ export function useFinderScenarios() {
   const cli = useServeProcesses({ entry: [CLI], stdin: 'closed' });
   const held = useHeldServer(cli.folders);
   const listeners = useRecordingServers();
+  const fakeModel = async (
+    options: { hold?: Promise<void> } = {},
+  ): Promise<{ baseUrl: string; listener: RecordingServer; reply: string }> => {
+    const reply = 'pong from the fake model';
+    const stream = [
+      { type: 'response.output_text.delta', delta: reply },
+      { type: 'response.completed', response: {} },
+    ];
+    const listener = await listeners.start(async () => {
+      await options.hold;
+
+      return {
+        status: 200,
+        contentType: 'text/event-stream',
+        body: stream.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''),
+      };
+    });
+
+    return { baseUrl: `${listener.url}/v1`, listener, reply };
+  };
 
   return {
     cli,
@@ -76,26 +98,32 @@ export function useFinderScenarios() {
     },
     /**
      * A model endpoint the test owns, on the OpenAI Responses route: every prompt is answered with
-     * `reply` as one line of streamed text, and the listener records what each prompt sent (the key
-     * included: a model's host is meant to receive it).
+     * `reply` as one line of streamed text (once `hold` settles, when given: a run that goes on),
+     * and the listener records what each prompt sent (the key included: a model's host is meant to
+     * receive it).
      */
-    fakeModel: async (): Promise<{
-      baseUrl: string;
-      listener: RecordingServer;
-      reply: string;
-    }> => {
-      const reply = 'pong from the fake model';
-      const stream = [
-        { type: 'response.output_text.delta', delta: reply },
-        { type: 'response.completed', response: {} },
-      ];
-      const listener = await listeners.start(() => ({
-        status: 200,
-        contentType: 'text/event-stream',
-        body: stream.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''),
-      }));
+    fakeModel,
+    /**
+     * A running server with one fake model (its answers held until `hold` settles, when given),
+     * and the client a launcher would use for it.
+     */
+    serverWithModel: async (options: { hold?: Promise<void> } = {}) => {
+      const server = await cli.start({}, ['serve']);
+      const model = await fakeModel(options);
+      const backend = { url: server.url, token: cli.folders().token };
 
-      return { baseUrl: `${listener.url}/v1`, listener, reply };
+      await setUpTestProfile({ backend, definition: { model: 'fake', baseUrl: model.baseUrl } });
+
+      return { client: createClient(backend), model };
+    },
+    /**
+     * What `sheavly chat` ended with: its exit and what it printed on each stream. `input` is what
+     * its stdin holds before it ends (nothing by default: a pipe that closes at once).
+     */
+    chat: async (args: readonly string[], env: Record<string, string> = {}, input?: string) => {
+      const made = await cli.startAndWaitForExit(env, ['chat', ...args], input);
+
+      return { exit: await made.exited, out: made.stdout(), err: made.stderr() };
     },
     /** Fails unless `listener` saw nothing but the handshake: the token was never sent to it. */
     expectNothingSecretSent: (listener: RecordingServer) => {

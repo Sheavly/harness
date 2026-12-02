@@ -2,7 +2,7 @@
 
 The terminal front end, with three entry points on [the backend](../backend/README.md): each
 starts a backend of its own (or connects to one running, `BACKEND_URL`), talks to it over HTTP
-like any other UI, and stops it on the way out. It never reads the server's discovery file
+like any other UI, and stops one it started on the way out (one it connected to is never stopped). It never reads the server's discovery file
 (lint enforces it in `client/`), so a development terminal does not attach to a stable server
 unless `BACKEND_URL` is set; with `BACKEND_URL`, its `--trust` is sent to that backend for the
 terminal's own folder before the conversation starts, and the conversation runs in that same
@@ -13,12 +13,21 @@ any 8 characters of the token; [the backend it uses](docs/demo.md#the-backend)).
 ```bash
 npm run dev -w @sheavly/terminal                                   # a conversation you keep talking to
 npm run dev:terminal -- --setup                                    # add or update profiles, models and keys
-npm run dev:terminal -- --resume <conversation-id>                  # attach to a live conversation, or reopen a saved one
+npm run dev:terminal -- --resume <conversation-id>                  # resume: attach to a live conversation, or reopen a saved one
 npm run dev:terminal -- --profile <profile-id>                     # start on a profile, for this run only
 npm run demo -- "Read package.json and tell me the project name"   # one prompt, printed as it happens
 npm run workbook -- list                                           # stored prompts and saved runs
 npm run replay -- last --summary                                   # a stored run or conversation, no model call
 ```
+
+Leaving the chat (`/exit`, `/quit`, Ctrl+D, Ctrl+C at an idle prompt, closing the window, `kill`)
+detaches: the conversation, its run, its tasks and its queued lines keep going on the backend, and
+the terminal prints `→ detached from conversation <id> (resume with --resume <id>, end it with /close)`.
+`/stop` stops the running prompt and `/close` ends the conversation. A terminal that started its own
+backend cannot detach, as the conversation cannot outlive that backend: it closes the conversation,
+stops the backend and says so. The plain line chat closes the conversation when piped input simply
+ends, and `--setup`, the demo and the workbook close theirs
+([leaving the chat](docs/chat.md#leaving-the-chat)).
 
 The chat guides an unconfigured workspace through setup before opening its first conversation:
 choose a profile, the model to add, then a supported hosting provider. Enter connection settings

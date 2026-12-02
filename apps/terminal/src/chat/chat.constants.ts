@@ -2,7 +2,8 @@
 export const CHAT_HELP = `Type a message and press Enter to send it. The conversation keeps its history.
 Keep typing while it works: what you send waits its turn.
 When it asks to run a command, choose with the arrows or a number and press Enter; Esc skips it.
-Ctrl+C stops the running prompt; pressed again with nothing running, it quits.
+Ctrl+C stops the running prompt; pressed again with nothing running, it leaves the chat.
+/stop stops the running prompt and keeps the conversation.
 /model lists the models of your profile; /model <name> switches to one from the next prompt on.
 /effort shows reasoning effort; /effort low|medium|high|extreme sets it and remembers it for this model.
 File changes show as one collapsed line. /changes lists the files this chat changed; /changes <file>,
@@ -11,7 +12,16 @@ is collapsed too: /errors lists them and /errors #<n> shows one in full. Ctrl+O 
 collapsed line, whether a change or a failure.
 Tab after / lists the skills (and these commands); type more to narrow them.
 /<skill> anywhere in a message runs that skill with the message, e.g. "/git submit" or "review this /review".
-/exit or Ctrl+D (on an empty line) ends the conversation and stops what it started.`;
+/exit, /quit or Ctrl+D (on an empty line) leaves the chat: the conversation, its tasks and the lines
+waiting keep going on the backend, and --resume <id> comes back to it.
+/close ends the conversation and stops what it started.`;
+
+/** What `/stop` says when it found a run to stop, one already stopping, or none. */
+export const STOP_SAID = {
+  stopped: '⏹ Stopping…',
+  stopping: 'Already stopping.',
+  idle: 'Nothing is running.',
+} as const;
 
 /** The width a diff is cut to where the terminal's isn't known (the plain line chat). */
 export const LINE_COLUMNS = 80;
@@ -28,13 +38,18 @@ export const MAX_RESOLVED_IDS = 64;
 /** A line that is one of these ends the chat. */
 export const EXIT_COMMANDS = ['/exit', '/quit'];
 
+/** The error codes of writing to a terminal that is gone (a hangup, a closed pipe). */
+export const GONE_TERMINAL_CODES = ['EPIPE', 'EIO', 'ERR_STREAM_DESTROYED'];
+
 /** The chat's own commands, offered by Tab completion at the start of a line. */
 export const CHAT_COMMANDS = [
   '/changes',
+  '/close',
   '/effort',
   '/errors',
   '/exit',
   '/help',
   '/model',
   '/quit',
+  '/stop',
 ];
