@@ -35,7 +35,8 @@ export async function awaitTask(params: {
     const woken = await waitForWake({ tasks, registry, id: ref.id, signal, yieldSignal });
 
     if (!woken) return false;
-    // Loop again: a task cancelled on request settles silently, with nothing to report.
+    // Loop again: a task the agent cancelled itself settles silently, with nothing to report. One
+    // the user cancelled is a delivery, which ends the wait.
   }
 
   // A yield that raced an ungrouped delivery wins: the delivery stays for the next run. Not when

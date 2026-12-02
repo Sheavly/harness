@@ -73,7 +73,7 @@ export function reportFinishedTasks(params: {
   tasks.releaseFinished(session.ref.id);
 
   // `finishedTaskNotice` found each sub-agent by its session, so the session can go only now: the
-  // session of every task released above, delivered or cancelled in silence (which no notice names,
+  // session of every task released above, delivered or cancelled by the agent in silence (no notice names it,
   // and nothing else would release). A failed or stopped sub-agent has no report, hence a
   // `task-finished` notice, and goes too. One with work still open under it stays, not retried.
   for (const agent of tasks.takeReleasedAgents(session.ref.id)) {
