@@ -25,7 +25,8 @@ short-lived one on loopback for the wizard and stops it afterwards, so a first r
 another front end, needs no second terminal; a chat still needs `sheavly serve` or
 `sheavly service install` afterwards.
 Leaving a chat (`/exit`, Ctrl+D, Ctrl+C, closing the window) detaches: the conversation keeps
-going on the server, `sheavly chat --resume <id>` comes back to it, and `/stop` and `/close` stop
+going on the server, `sheavly chat --resume <id>` comes back to it (`sheavly chat --resume` with no id, to the latest
+one of the current folder), and `/stop` and `/close` stop
 a run and end the conversation
 ([the terminal's chat](../terminal/docs/chat.md#leaving-the-chat)).
 `connection --json` prints that server's token, so its output is a secret and it refuses to write
