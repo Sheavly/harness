@@ -152,6 +152,8 @@ for await (const entry of entries) show(entry);
 await client.send('cancelNode', { id, node });
 await client.send('messageNode', { id, node, body: { text: 'look at the tests first' } });
 const sent = await client.call('sendPrompt', { id, body: { text: 'hi' } }); // PromptSent
+// A kept conversation is deleted for good; a live one is refused (`conversation_live`), an unknown one is `not_found`:
+await client.send('deleteStoredConversation', { id });
 ```
 
 - `subscribeChannels({ client, id, subscriptions, approvals?, signal })` (`client/`) is the base:
