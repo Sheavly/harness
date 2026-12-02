@@ -110,6 +110,9 @@ export type ChannelLimits = {
 /** One channel's new log for `ChannelMigrations.replace`: its entries, in order, streamed once. */
 export type ChannelReplacement = { channel: string; entries: AsyncIterable<ChannelEntry> };
 
+/** One channel of a new channel set (`ConversationStore.createChannels`): its name and its whole log, streamed once. */
+export type NewChannel = { channel: string; entries: AsyncIterable<ChannelEntry> };
+
 /**
  * The one-time, all-or-nothing replacement of some of a conversation's channel logs with new ones,
  * for a format change. The originals are kept, apart from the channels, until the conversation is
@@ -230,6 +233,30 @@ export type ConversationStore = {
    * the conversation is deleted.
    */
   migrateChannels(id: ConversationId): ChannelMigrations;
+  /**
+   * Creates every channel of conversation `id` at once, for a conversation that has none (its
+   * `channels` is empty), and says whether it did: `created: false` means it already had channels
+   * and nothing was changed, so a second call, or a run after one that finished, is a no-op.
+   *
+   * Each channel's entries are taken one at a time, lazily (a log is never held whole), and held to
+   * the rule an append is (`checkedChannelEntries`: `opened` first, cursors without a gap, no entry
+   * over `MAX_CHANNEL_ENTRY_CHARS`) and to the limits (`quota`). The set appears whole or not at all:
+   * a failure before the commit (an entry that breaks the rule, a limit, an iterable that throws,
+   * storage failing) leaves the conversation without channels and every other thing of it as it was,
+   * and rejects with a `StoreError` that names channels and counts, never what an entry holds. The
+   * commit is one rename; once it has happened the set is never removed. A `failed` after it (the
+   * folder sync that follows could not confirm the rename is durable) means the set exists, so a
+   * retry answers `created: false`; only a failure before the rename leaves `channels` absent. A set with no channel,
+   * a name twice, or a channel with no entry is `invalid`; a name that is not a node id or `tree` is
+   * `failed`; a conversation the store has no index entry for is `not_found`.
+   *
+   * It is for a conversation that is not live: nothing may be appending to its channels meanwhile
+   * (the reopen of a conversation, before it is created, is where it runs).
+   */
+  createChannels(params: {
+    id: ConversationId;
+    channels: readonly NewChannel[];
+  }): Promise<{ created: boolean }>;
   /**
    * Conversation `id`'s shell state (`shell.json`): where its agents work from. The same document
    * for every call with one `id`, so the main session and its sub-agents share it, and kept with

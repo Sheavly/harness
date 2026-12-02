@@ -8,6 +8,7 @@ import type {
   DocumentStore,
   EntryStore,
   HistoryLog,
+  NewChannel,
 } from '@sheavly/core/store/store.types';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
@@ -38,6 +39,7 @@ import {
 } from './conversation-store.constants.js';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import { asStoreError, conversationFolder, historyLogFile } from './conversation-store.utils.js';
+import { isRegularFile } from './channel-migration.helper.js';
 import { renameIndexFile } from './rename-index.helper.js';
 import { ConversationChannels } from './conversation-channels.service.js';
 import { documentStoreOf } from './document-store.helper.js';
@@ -136,6 +138,34 @@ export class FileConversationStore implements ConversationStore {
    */
   migrateChannels(id: ConversationId): ChannelMigrations {
     return this.#channelsOf(id).migrations();
+  }
+
+  /**
+   * Creates conversation `id`'s channels in one step, as `ConversationStore.createChannels` says: the
+   * set is staged in `channels.importing/` and made the channels by one rename, and a conversation
+   * that has channels is left as it is. A deleted conversation, or one with no index, is `not_found`.
+   */
+  async createChannels(params: {
+    id: ConversationId;
+    channels: readonly NewChannel[];
+  }): Promise<{ created: boolean }> {
+    const { id, channels } = params;
+
+    try {
+      if (
+        this.#deleted.has(id) ||
+        !(await isRegularFile(path.join(this.#folderOf(id), INDEX_FILE)))
+      ) {
+        throw new StoreError({
+          reason: 'not_found',
+          message: `No stored conversation ${id}: it was deleted, or never kept`,
+        });
+      }
+
+      return await this.#channelsOf(id).createSet({ channels });
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
   }
 
   #channelsOf(id: ConversationId): ConversationChannels {

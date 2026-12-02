@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { ChannelLimits } from '@sheavly/core/store/store.types';
+import type { ChannelLimits, NewChannel } from '@sheavly/core/store/store.types';
 import { assertChannelName } from '@sheavly/core/store/store.utils';
 import { channelNameSchema } from '@sheavly/protocol/channel/channel.validator';
 import { namedPath } from '../safe-path/safe-path.helper.js';
@@ -8,6 +8,8 @@ import { channelNamesIn } from './channel-migration.helper.js';
 import { ChannelMigration } from './channel-migration.service.js';
 import type { MigrationStepHook } from './channel-migration.types.js';
 import { ChannelQuota } from './channel-quota.service.js';
+import { createChannelSet } from './channel-set.helper.js';
+import type { ChannelSetStepHook } from './channel-set.types.js';
 import {
   CHANNEL_FULL_SUFFIX,
   CHANNEL_INDEX_SUFFIX,
@@ -50,6 +52,40 @@ export class ConversationChannels {
     });
   }
 
+  /**
+   * Creates this conversation's channels from `channels` when it has none (`createChannelSet`), and
+   * says whether it did. It runs on the `tree` channel's queue, after the appends already queued
+   * there and before any behind it, so two sets made at once are made one after the other (the
+   * second finds the first's channels); and before that slot ends every channel forgets what it
+   * kept and the count is made again from disk, so a conversation that had none and now has some is
+   * read and counted as it is, even when the call failed after the set was put in place. `step` is
+   * for a test.
+   */
+  async createSet(params: {
+    channels: readonly NewChannel[];
+    step?: ChannelSetStepHook;
+  }): Promise<{ created: boolean }> {
+    let result = { created: false };
+
+    await this.logOf('tree').changeFiles(async () => {
+      try {
+        result = await createChannelSet({
+          folder: this.#conversation,
+          channels: params.channels,
+          limits: this.#limits,
+          step: params.step,
+        });
+      } finally {
+        // Inside the slot, so no append on `tree` can reserve against counts of the old folder. Also
+        // after a failure: one after the commit leaves the set in place. The `tree` channel itself
+        // is forgotten when this slot ends, and waiting for its queue from inside it would never end.
+        await this.#forgetBesides('tree');
+      }
+    });
+
+    return result;
+  }
+
   /** The log of `channel`; throws a `StoreError` for a name that is not a node id or `tree`. */
   logOf(channel: string): ChannelFile {
     const known = this.#files.get(channel);
@@ -89,7 +125,14 @@ export class ConversationChannels {
    * appends already queued.
    */
   async forget(): Promise<void> {
-    for (const file of this.#files.values()) await file.forget();
+    await this.#forgetBesides(undefined);
+  }
+
+  /** `forget`, except for `except`, which the caller is running inside the queue of. */
+  async #forgetBesides(except: string | undefined): Promise<void> {
+    for (const [channel, file] of this.#files) {
+      if (channel !== except) await file.forget();
+    }
 
     this.#quota.forget();
   }

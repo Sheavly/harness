@@ -9,6 +9,7 @@ import type {
   DocumentStore,
   EntryStore,
   HistoryLog,
+  NewChannel,
 } from '@sheavly/core/store/store.types';
 import { assertChannelName } from '@sheavly/core/store/store.utils';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
@@ -117,6 +118,23 @@ export class PlacedConversationStore implements ConversationStore {
       unreadable: async () => (await migrations()).unreadable(),
       noteUnreadable: async (record) => (await migrations()).noteUnreadable(record),
     };
+  }
+
+  /** Creates a conversation's channels wherever it is kept; `not_found` for one nobody kept. */
+  async createChannels(params: {
+    id: ConversationId;
+    channels: readonly NewChannel[];
+  }): Promise<{ created: boolean }> {
+    const home = await this.#homeOf(params.id);
+
+    if (!home) {
+      throw new StoreError({
+        reason: 'not_found',
+        message: `No stored conversation ${params.id}: it was deleted, or never kept`,
+      });
+    }
+
+    return home.store.createChannels(params);
   }
 
   async *#readOriginal(params: { migrations: () => Promise<ChannelMigrations>; channel: string }) {
