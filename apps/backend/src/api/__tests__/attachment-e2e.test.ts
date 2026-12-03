@@ -3,7 +3,6 @@ import { readdir } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   attachmentReference,
@@ -288,32 +287,61 @@ describe('the size limits, over a real socket', () => {
     const chunk = Buffer.alloc(1024 * 1024);
     let written = 0;
     let answered: number | undefined;
+    let ended = 'open';
+    // Settles on the answer, or on the socket going away without one: a write that waits for a
+    // 'drain' the server's close makes impossible must not outlive either.
+    const over = Promise.withResolvers<string>();
+    const end = (how: string) => {
+      if (ended === 'open') ended = how;
+
+      over.resolve(how);
+    };
 
     request.on('response', (response) => {
       answered = response.statusCode;
       response.resume();
+      end('answered');
     });
-    request.on('error', () => undefined);
+    request.on('error', (caughtError: NodeJS.ErrnoException) =>
+      end(`error ${caughtError.code ?? caughtError.message}`),
+    );
+    request.on('close', () => end('closed'));
 
-    while (answered === undefined && written < limit) {
-      if (!request.write(chunk)) await new Promise((resolve) => request.once('drain', resolve));
-      written += chunk.byteLength;
-      await sleep(0);
+    const deadline = setTimeout(() => end('no answer within 10 s'), 10_000);
+
+    try {
+      while (ended === 'open' && written < limit) {
+        written += chunk.byteLength;
+
+        // The wait for room is raced against the end of the request: after the server answers and
+        // closes, a 'drain' may never come.
+        if (!request.write(chunk)) {
+          await Promise.race([
+            new Promise((resolve) => request.once('drain', resolve)),
+            over.promise,
+          ]);
+        }
+      }
+    } finally {
+      clearTimeout(deadline);
+      request.destroy();
     }
 
-    await until(() => answered !== undefined);
-    request.destroy();
-
-    return { answered, written };
+    // Written all of `limit` with no answer: the server never refused it.
+    return { answered, written, ended };
   }
 
   it('answers 413 as soon as an upload without a length passes the limit, and has read no more than the socket held', async () => {
     const world = await served();
     const { id } = await world.client.call('startConversation', { body: {} });
     const before = await everyPath();
-    const { answered, written } = await overflow({ world, id, limit: MAX_ATTACHMENT_BYTES * 4 });
+    const { answered, written, ended } = await overflow({
+      world,
+      id,
+      limit: MAX_ATTACHMENT_BYTES * 4,
+    });
 
-    expect(answered).toBe(413);
+    expect(answered, `no 413: written ${String(written)} bytes, request ${ended}`).toBe(413);
     // The client stopped writing when the answer came: the server never took the rest in.
     expect(written).toBeLessThan(MAX_ATTACHMENT_BYTES + 24 * 1024 * 1024);
     expect(await newPathsSince(before)).toEqual([]);
