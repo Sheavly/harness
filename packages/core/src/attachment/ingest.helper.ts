@@ -15,7 +15,7 @@ import {
 import { AttachmentError } from '../errors/attachment.errors.js';
 import { validate } from '../validation/validation.validator.js';
 import type { AttachmentTypes } from './attachment-types.service.js';
-import type { AttachmentBytes, AttachmentStore } from './attachment.types.js';
+import type { AttachmentBytes, AttachmentStore, LeftoverFile } from './attachment.types.js';
 import { undoPuts } from './ingest-rollback.helper.js';
 import { putChecked, recordOf } from './store-record.helper.js';
 
@@ -156,7 +156,9 @@ async function storeChecked(params: {
  * never leaves the valid ones before it behind. When a later put fails, or `signal` aborts after
  * some puts, the files this call stored are deleted (never a reference input, which was stored
  * before) and the original failure is thrown; see `undoPuts` for a delete that fails too. `put`
- * takes no signal, so one running at the abort finishes and is then deleted.
+ * takes no signal, so one running at the abort finishes and is then deleted. A file that cannot be
+ * deleted is told to `onLeftover` when the failure is not an `AttachmentError` (an abort's reason,
+ * which is thrown unchanged); an `AttachmentError` carries them on its `cause`.
  *
  * @throws AttachmentError `unsupported_type`, `invalid_attachment`, `quota_exceeded`, or
  * `not_found` for a reference that is not of this conversation; the signal's reason on abort.
@@ -166,8 +168,9 @@ export async function ingestAttachments(params: {
   store: AttachmentStore;
   inputs: readonly AttachmentInput[];
   signal?: AbortSignal | undefined;
+  onLeftover?: ((leftovers: readonly LeftoverFile[]) => void) | undefined;
 }): Promise<StoredAttachment[]> {
-  const { types, store, inputs, signal } = params;
+  const { types, store, inputs, signal, onLeftover } = params;
   const checked: Checked[] = [];
 
   for (const input of inputs) {
@@ -179,7 +182,7 @@ export async function ingestAttachments(params: {
   try {
     return await storeChecked({ store, checked, created, signal });
   } catch (caughtError) {
-    throw await undoPuts({ store, refs: created, failure: caughtError });
+    throw await undoPuts({ store, refs: created, failure: caughtError, onLeftover });
   }
 }
 

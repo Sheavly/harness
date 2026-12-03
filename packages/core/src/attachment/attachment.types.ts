@@ -87,6 +87,9 @@ export type AttachmentStore = {
  */
 export type RunAttachments = { types: AttachmentTypes; store: AttachmentStore };
 
+/** A file a rollback could not delete, and why. */
+export type LeftoverFile = { attachment: AttachmentRef; cause: unknown };
+
 /**
  * A file with its bytes in it, as a provider is given one: base64, ready for a request. It holds
  * no facts: those are text an extension wrote, and nothing a provider sends needs them.

@@ -286,6 +286,67 @@ describe('ingestAttachment with a signal', () => {
   });
 });
 
+describe('ingestAttachments when a delete fails', () => {
+  const failingDelete = (base: MemoryAttachments) =>
+    withDelete(base, {
+      delete: async () => {
+        throw new Error('Cannot delete.');
+      },
+    });
+
+  it('tells the leftovers of an abort to onLeftover and rethrows the abort unchanged', async () => {
+    const base = new MemoryAttachments();
+    const controller = new AbortController();
+    const reason = new DOMException('stopped', 'AbortError');
+    let puts = 0;
+    const store = withDelete(base, {
+      put: async (put) => {
+        puts += 1;
+
+        const stored = await base.put(put);
+
+        if (puts === 2) controller.abort(reason);
+
+        return stored;
+      },
+      delete: async () => {
+        throw new Error('Cannot delete.');
+      },
+    });
+    const told: unknown[] = [];
+
+    await expect(
+      ingestAttachments({
+        types,
+        store,
+        inputs: [png, png],
+        signal: controller.signal,
+        onLeftover: (leftovers) => told.push(...leftovers),
+      }),
+    ).rejects.toBe(reason);
+    expect(told).toHaveLength(2);
+    expect(told).toMatchObject([
+      { cause: { message: 'Cannot delete.' } },
+      { cause: { message: 'Cannot delete.' } },
+    ]);
+    expect(base.size).toBe(2);
+  });
+
+  it('does not call onLeftover for an attachment error, which holds them on its cause', async () => {
+    const base = new MemoryAttachments(1);
+    const told: unknown[] = [];
+    const failure = await ingestAttachments({
+      types,
+      store: failingDelete(base),
+      inputs: [png, png],
+      onLeftover: (leftovers) => told.push(...leftovers),
+    }).catch((caughtError: unknown) => caughtError);
+
+    expect(failure).toMatchObject({ reason: 'quota_exceeded' });
+    expect(told).toEqual([]);
+  });
+});
+
 describe('ingestAttachments', () => {
   it('keeps them in order, and leaves nothing when the quota refuses a later one', async () => {
     const store = new MemoryAttachments(2);
