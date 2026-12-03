@@ -1,6 +1,7 @@
 import { describeChannelLog } from '@sheavly/testing/store/channel-contract.fake';
 import { describeChannelLimits } from '@sheavly/testing/store/channel-limits-contract.fake';
 import { describeChannelMigrations } from '@sheavly/testing/store/channel-migration-contract.fake';
+import { describeChannelSets } from '@sheavly/testing/store/channel-set-contract.fake';
 import { describeConversationStore } from '@sheavly/testing/store/store-contract.fake';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FileConversationStore } from '../conversation-store.service.js';
@@ -24,6 +25,12 @@ describeChannelLimits({
 });
 
 describeChannelMigrations({
+  name: 'FileConversationStore',
+  make: (limits) =>
+    new FileConversationStore({ folder: temp.path(), onProblem: () => undefined, limits }),
+});
+
+describeChannelSets({
   name: 'FileConversationStore',
   make: (limits) =>
     new FileConversationStore({ folder: temp.path(), onProblem: () => undefined, limits }),

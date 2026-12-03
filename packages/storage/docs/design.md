@@ -301,6 +301,52 @@ follows it follows the contract another engine (a SQLite database, #246) is held
 states of a file are the file store's own tests, which stop a process at each step with a hook the
 migration class takes in its constructor (`MigrationStepHook`; a store passes none).
 
+### Creating a channel set
+
+`ConversationStore.createChannels({ id, channels })` makes every channel of a conversation that has
+none, all at once, and answers `{ created }`. Each channel is a name (a node id, `tree` or `usage`,
+checked as every channel name is) and its whole log as an `AsyncIterable`, which is taken one
+entry at a time: a log of any size is written without being held, and each entry is held to the
+rule an append is (`checkedChannelEntries`: `opened` first, cursors without a gap, no entry over
+`MAX_CHANNEL_ENTRY_CHARS`) and to the limits (one channel's bytes, the conversation's bytes, the
+number of channels: `quota`). It is for a conversation that is not live, the way `replace` is: it
+runs on the `tree` channel's queue, so two sets made at once are made one after the other, and
+before that queue slot ends, even when the call failed after the commit, every channel forgets what
+it kept and the quota counts again from disk, so a conversation that had none and now has some is read, appended to and counted as it is.
+
+Every log is written to `channels.importing/<channel>.jsonl` (files `0600`, the folder `0700`, each
+made new with `writeNewJsonLog` and synced), then read back: its entry count and its last cursor must
+equal what its iterable produced. Only then is the folder synced and renamed to `channels`. That one
+rename is the commit point, so a reader sees no channels or all of them. No `.idx` file is written:
+it is a cache that the first process to read a channel rebuilds, and a staged log is never the
+reason to trust one.
+
+- **Present.** A conversation whose `channels/` holds anything answers `created: false` and is not
+  touched (the files and their times stay as they were), so a second call, or a call after a run that
+  finished, is a no-op. A `channels/` with nothing in it holds no channel, as `channels()` says, and
+  is replaced; one that is a file or a link is refused (`failed`).
+- **A stray `channels.importing/`** (a run that died) is removed unread before anything is written:
+  it is only ever staging.
+- **A failure before the rename** (a quota, an entry that breaks the rule, an iterable that throws,
+  the disk, a log that does not verify) removes the staging folder, leaves `channels/` absent and
+  every other file of the conversation as it was, and rejects with a `StoreError` (`quota`,
+  `invalid`, `out_of_order` or `failed`). Its message names channels, cursors and counts, never what
+  an entry held and never a path; what an iterable or the disk threw is the error's `cause`. A
+  cleanup that also fails is an `AggregateError` with both.
+- **A failure after the rename** (the sync of the conversation folder) is `failed` too, but the set
+  is committed and is never removed: the staged files were synced before the rename, so a crash at
+  that point leaves no `channels/` or a whole one, and either is consistent. The caller learns that
+  the rename's durability could not be confirmed; a retry answers `created: false` because the set
+  is there.
+- **Not found.** A deleted conversation, and one with no index, is `not_found`; nothing is made.
+
+Whether a conversation has channels is `channels(id)` (the names of the logs it holds) or
+`migrateChannels(id).statChannels()` (each log's size and modification time); neither reads a log.
+The in-memory fake keeps the same contract, and a failed write told to it (`failWith`) fails the
+set before anything is kept, so it has no failure after the commit. `describeChannelSets` is the contract test both stores run; the staging folder, the modes and
+the cut-short writes are the file store's own tests, which fail a step with a hook
+(`ChannelSetStepHook`) that `ConversationChannels.createSet` takes and a store never gives.
+
 ## Concurrency and crashes
 
 - **One change at a time, in and across processes.** Every read-modify-write of a file (config,
@@ -376,6 +422,7 @@ replaced is decided once.
         outputs/                              # complete command output logs
         channels/<channel>.jsonl              # one channel's log: a node's, the tree's or usage's
         channels/<channel>.idx                # where its lines start, for a restart (a cache)
+        channels.importing/<channel>.jsonl    # only while a new channel set is written: staging, never read
         channels.before-items/<channel>.jsonl # a replaced channel's original, kept (not counted)
         channels.migrating.json               # only while a replacement runs or was cut short
         channels.unreadable.json              # what a migration could not do, with each log's stat (a hint)

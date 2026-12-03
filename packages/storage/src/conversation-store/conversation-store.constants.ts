@@ -63,6 +63,13 @@ export const CHANNEL_LOG_SUFFIX = '.jsonl';
 export const CHANNEL_ORIGINALS_FOLDER = 'channels.before-items';
 
 /**
+ * Where a new channel set is written, beside `channels`, before one rename makes it the channels:
+ * `channels.importing/<channel>.jsonl`. It is only ever staging: one found by a later run is
+ * removed unread, and no limit counts it and `channels()` does not list it.
+ */
+export const CHANNEL_STAGING_FOLDER = 'channels.importing';
+
+/**
  * What a migration of the channels leaves in the conversation's folder while it runs, and removes
  * last: which channels it replaces. A conversation found with it was cut short and is redone.
  */

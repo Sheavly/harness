@@ -4,6 +4,7 @@ import { MemoryConversationStore } from '../memory-store.fake.js';
 import { describeChannelLog } from '../channel-contract.fake.js';
 import { describeChannelLimits } from '../channel-limits-contract.fake.js';
 import { describeChannelMigrations } from '../channel-migration-contract.fake.js';
+import { describeChannelSets, logOf, newChannel } from '../channel-set-contract.fake.js';
 import {
   CONVERSATION as id,
   READER as session,
@@ -24,6 +25,11 @@ describeChannelLimits({
 });
 
 describeChannelMigrations({
+  name: 'MemoryConversationStore',
+  make: (limits) => new MemoryConversationStore({ limits }),
+});
+
+describeChannelSets({
   name: 'MemoryConversationStore',
   make: (limits) => new MemoryConversationStore({ limits }),
 });
@@ -73,6 +79,13 @@ describe('MemoryConversationStore', () => {
         store.history({ id, session }).append([{ seq: 0, entry: { role: 'user', content: 'hi' } }]),
       () => store.delete(id),
       () => store.rename({ id, title: 'Mine' }),
+      () =>
+        store.createChannels({
+          id,
+          channels: [
+            newChannel({ channel: 'main', entries: logOf({ channel: 'main', count: 1 }) }),
+          ],
+        }),
     ]) {
       await expect(write()).rejects.toBeInstanceOf(StoreError);
       await expect(write()).rejects.toMatchObject({ reason: 'failed', cause: disk });

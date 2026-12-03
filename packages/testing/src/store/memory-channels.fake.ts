@@ -6,12 +6,16 @@ import type {
   ChannelLog,
   ChannelMigrations,
   ChannelSummary,
+  NewChannel,
   UnreadableRecord,
 } from '@sheavly/core/store/store.types';
 import {
   assertChannelName,
+  assertNewChannels,
   channelAppendEntry,
   channelFromProblem,
+  checkedChannelEntries,
+  toStoreError,
 } from '@sheavly/core/store/store.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { MemoryChannelMigrations } from './memory-migrations.fake.js';
@@ -26,6 +30,39 @@ const UNLIMITED: ChannelLimits = {
 /** What an entry costs: its line in a file, so a limit means the same in memory as on a disk. */
 function sizeOf(entry: ChannelEntry): number {
   return Buffer.byteLength(JSON.stringify(entry)) + 1;
+}
+
+/**
+ * The entries of a new log as a store keeps them, checked as they are taken, within `room` bytes.
+ * What the iterable throws is the cause of the `StoreError`, never its message.
+ */
+async function stagedLog(params: {
+  channel: string;
+  entries: AsyncIterable<ChannelEntry>;
+  room: number;
+}): Promise<ChannelEntry[]> {
+  const { channel, entries, room } = params;
+  const kept: ChannelEntry[] = [];
+  let bytes = 0;
+
+  try {
+    for await (const entry of checkedChannelEntries({ channel, entries })) {
+      bytes += sizeOf(entry);
+
+      if (bytes > room) {
+        throw new StoreError({
+          reason: 'quota',
+          message: `A new log of channel ${channel} would be past what a channel or its conversation may hold`,
+        });
+      }
+
+      kept.push(entry);
+    }
+  } catch (caughtError) {
+    throw toStoreError({ error: caughtError, message: `Channel ${channel} could not be written` });
+  }
+
+  return kept;
 }
 
 /**
@@ -81,6 +118,47 @@ export class MemoryChannels {
       channelBytes: this.#limits.channelBytes,
       assertWritable: this.#assertWritable,
     });
+  }
+
+  /**
+   * Creates conversation `id`'s channels from `channels` when it has none, all or none: every log is
+   * checked and sized as it is taken, and nothing is kept until all of them were. Answers `created:
+   * false` for a conversation that has channels.
+   */
+  async createSet(params: {
+    id: ConversationId;
+    channels: readonly NewChannel[];
+  }): Promise<{ created: boolean }> {
+    const { id, channels } = params;
+
+    this.#assertWritable();
+    assertNewChannels({ channels, limits: this.#limits });
+
+    if (this.namesOf(id).length > 0) return { created: false };
+
+    const staged = new Map<string, ChannelEntry[]>();
+    let total = 0;
+
+    for (const { channel, entries } of channels) {
+      const room = Math.min(this.#limits.channelBytes, this.#limits.conversationBytes - total);
+      const kept = await stagedLog({ channel, entries, room });
+
+      total += kept.reduce((sum, entry) => sum + sizeOf(entry), 0);
+      staged.set(channel, kept);
+    }
+
+    for (const [channel, kept] of staged) {
+      const key = keyOf({ id, channel });
+
+      this.#logs.set(key, kept);
+      this.#bytes.set(
+        key,
+        kept.reduce((sum, entry) => sum + sizeOf(entry), 0),
+      );
+      this.#mtimes.set(key, (this.#ticks += 1));
+    }
+
+    return { created: true };
   }
 
   /** The channels conversation `id` has stored: each exists from its first stored entry. */

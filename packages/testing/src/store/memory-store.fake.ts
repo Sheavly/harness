@@ -8,6 +8,7 @@ import type {
   DocumentStore,
   EntryStore,
   HistoryLog,
+  NewChannel,
 } from '@sheavly/core/store/store.types';
 import { MemoryChannels } from './memory-channels.fake.js';
 import { MemoryOutputStore } from './memory-output.fake.js';
@@ -57,6 +58,22 @@ export class MemoryConversationStore implements ConversationStore {
 
   migrateChannels(id: ConversationId): ChannelMigrations {
     return this.#channels.migrationsOf(id);
+  }
+
+  async createChannels(params: {
+    id: ConversationId;
+    channels: readonly NewChannel[];
+  }): Promise<{ created: boolean }> {
+    this.#assertWritable();
+
+    if (!this.#index.has(params.id)) {
+      throw new StoreError({
+        reason: 'not_found',
+        message: `No stored conversation ${params.id}: it was deleted, or never kept`,
+      });
+    }
+
+    return this.#channels.createSet(params);
   }
 
   entries(id: ConversationId): EntryStore {

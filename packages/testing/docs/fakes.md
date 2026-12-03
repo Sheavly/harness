@@ -60,7 +60,8 @@ file store applies (`channelAppendProblem`, and `quota` at the limits it is give
 `new MemoryConversationStore({ limits })`). `describeChannelLog` and `describeChannelLimits` are the
 contract tests of that: a test file calls them with a `make` that returns an empty store, so the
 fake and a real store are held to one behaviour (`describeConversationStore` does the same for the
-rest of the store).
+rest of the store). `createChannels` makes a conversation's whole channel set at once; the fake
+keeps nothing of a set that fails, and `describeChannelSets` is its contract test.
 
 ## Not here
 

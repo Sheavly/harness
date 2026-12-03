@@ -9,7 +9,7 @@ import {
 import { channelLogSchema, channelNameSchema } from '@sheavly/protocol/channel/channel.validator';
 import { cursorSchema } from '@sheavly/protocol/channel/cursor.validator';
 import { MAX_TAIL } from '@sheavly/protocol/subscription/subscription.constants';
-import type { ChannelEntry, ChannelFrom } from './store.types.js';
+import type { ChannelEntry, ChannelFrom, ChannelLimits } from './store.types.js';
 
 /** Why `entry` cannot open a channel, or `undefined` when it can: `opened`, at the start. */
 function firstProblem(entry: ChannelHead): string | undefined {
@@ -197,8 +197,38 @@ export async function* checkedChannelEntries(params: {
  * names one that is not a node id or `tree`, before anything is read from or written for it.
  */
 export function assertChannelReplacements(channels: readonly { channel: string }[]): void {
+  assertDistinctChannels({ channels, subject: 'A replacement' });
+}
+
+/**
+ * Throws a `StoreError` for a new channel set that names no channel (`invalid`), names one twice
+ * (`invalid`), names one that is not a node id or `tree` (`failed`), or has more channels than a
+ * conversation may (`quota`), before anything is read from or written for it.
+ */
+export function assertNewChannels(params: {
+  channels: readonly { channel: string }[];
+  limits: Pick<ChannelLimits, 'conversationChannels'>;
+}): void {
+  const { channels, limits } = params;
+
+  assertDistinctChannels({ channels, subject: 'A channel set' });
+
+  if (channels.length > limits.conversationChannels) {
+    throw new StoreError({
+      reason: 'quota',
+      message: `A channel set of ${String(channels.length)} channels is past the ${String(limits.conversationChannels)} a conversation may have`,
+    });
+  }
+}
+
+function assertDistinctChannels(params: {
+  channels: readonly { channel: string }[];
+  subject: string;
+}): void {
+  const { channels, subject } = params;
+
   if (channels.length === 0) {
-    throw new StoreError({ reason: 'invalid', message: 'A replacement names no channel' });
+    throw new StoreError({ reason: 'invalid', message: `${subject} names no channel` });
   }
 
   const seen = new Set<string>();
@@ -209,7 +239,7 @@ export function assertChannelReplacements(channels: readonly { channel: string }
     if (seen.has(channel)) {
       throw new StoreError({
         reason: 'invalid',
-        message: `A replacement names channel ${channel} twice`,
+        message: `${subject} names channel ${channel} twice`,
       });
     }
 
