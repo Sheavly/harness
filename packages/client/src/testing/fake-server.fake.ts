@@ -5,7 +5,8 @@ import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { createClient } from '../client/client.helper.js';
 import type { DownloadedFile } from '../client/client.types.js';
-import type { FakeCall, FakeHandlers, FakeRefusal, FakeUpload } from './testing.types.js';
+import { fileResponse, isOverRawLimit, uploadOf } from './fake-file.fake.js';
+import type { FakeCall, FakeHandlers, FakeRefusal } from './testing.types.js';
 
 /** A route of the API, as a fake matches a request against it. */
 type Matcher = { name: RouteName; method: string; pattern: RegExp; params: string[] };
@@ -91,6 +92,11 @@ export function fakeServer(handlers: FakeHandlers) {
     );
     const call = { params, body: await bodyOf({ request, name: matcher.name }) };
 
+    // The real route reads at most its limit and refuses before any handler runs.
+    if (isOverRawLimit({ name: matcher.name, body: call.body })) {
+      return refusal({ status: 413, code: 'payload_too_large', message: 'The body is too large' });
+    }
+
     calls.push({ name: matcher.name, call });
 
     return answer({ name: matcher.name, call, handlers });
@@ -103,30 +109,11 @@ export function fakeServer(handlers: FakeHandlers) {
 async function bodyOf(params: { request: Request; name: RouteName }): Promise<unknown> {
   const { request, name } = params;
 
-  if ('rawBody' in API_ROUTES[name]) {
-    return {
-      bytes: new Uint8Array(await request.arrayBuffer()),
-      mediaType: request.headers.get('content-type') ?? '',
-      name: new URL(request.url).searchParams.get('name') ?? undefined,
-    } satisfies FakeUpload;
-  }
+  if ('rawBody' in API_ROUTES[name]) return uploadOf(request);
 
   const text = await request.text();
 
   return text ? (JSON.parse(text) as unknown) : undefined;
-}
-
-/** Test-only: the answer of a download route, with the headers the backend gives a file. */
-function fileResponse(file: DownloadedFile): Response {
-  return new Response(file.bytes as NonNullable<ConstructorParameters<typeof Response>[0]>, {
-    headers: {
-      'content-type': file.mediaType,
-      'content-length': String(file.bytes.byteLength),
-      ...(file.name !== undefined && {
-        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-      }),
-    },
-  });
 }
 
 /** Test-only: a client of `server`, with a token of the shape the real one has. */

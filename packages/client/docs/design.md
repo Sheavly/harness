@@ -31,8 +31,16 @@ for await (const entry of promptEntries({ client, id, prompt: { text: 'hi' } }))
   the media type is the request's `Content-Type`, the name goes in the query) and answers JSON,
   parsed as `call` does. `download`: a route that answers a file: its bytes (read to at most
   `MAX_ATTACHMENT_BYTES`: a longer one throws `AnswerTooLargeError`), the media type the backend
-  stored, and the name from its `Content-Disposition`, for showing and never a path to write to.
-  A file the backend refuses throws `AttachmentRefusedError` (a `RefusedError`), whose `reason`
+  stored, and the name from its `Content-Disposition` (`filename*`, UTF-8 only, decoded from
+  percent-encoded bytes, else the plain `filename`), for showing and never a path to write to:
+  it is cut to its last path component, stripped of control and bidirectional characters, capped
+  at 255 characters and `undefined` when empty, `.` or `..`. A caller that writes it to disk must
+  still choose its own path. The conversation id and reference are validated as UUIDs before the
+  URL is built (`InvalidParamError`), so `.` or `..` cannot normalise into another route. An
+  upload has a deadline and minimum rate (see `apps/backend` `docs/api.md`) and may be refused
+  with `request_timeout` (408) or `busy` (503): a plain `RefusedError` with that code.
+  A file the backend refuses on these two routes throws `AttachmentRefusedError` (a
+  `RefusedError`; the same codes on another route stay a `RefusedError`), whose `reason`
   is `payload_too_large`, `unsupported_type`, `invalid_attachment` or `quota_exceeded`; a failing
   disk is a plain `RefusedError` with `storage_failed`, so a UI tells a full conversation, a bad
   file and a fault apart. `inlineAttachment` and `attachmentReference` (`attachment/`) build the

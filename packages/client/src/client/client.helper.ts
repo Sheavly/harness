@@ -20,6 +20,7 @@ import type {
 } from './client.types.js';
 import { parseServerError } from './client.validator.js';
 import { fileNameOf } from './content-disposition.utils.js';
+import { checkAttachmentParams } from './path-params.helper.js';
 import { refusalError } from './refusal.helper.js';
 import { readEntries } from './entries.helper.js';
 import { PUBLIC_ANSWER_MAX_BYTES } from './public-answer.constants.js';
@@ -213,6 +214,9 @@ async function request(params: {
   call: Record<string, unknown>;
 }): Promise<Response> {
   const { options, name, call } = params;
+
+  checkAttachmentParams({ name, call });
+
   const route = API_ROUTES[name];
   const path = route.path.replace(/\{(\w+)\}/g, (_match, param: string) =>
     encodeURIComponent(String(call[param])),
@@ -250,6 +254,7 @@ async function request(params: {
   const refused = parseServerError(await readRefusal({ response, name }));
 
   throw refusalError({
+    name,
     status: response.status,
     code: refused?.error.code,
     message: refused?.error.message ?? `The backend answered ${String(response.status)}`,
