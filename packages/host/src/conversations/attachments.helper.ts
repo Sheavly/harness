@@ -27,6 +27,22 @@ import {
 } from './attachments.utils.js';
 
 /**
+ * The attachment types and store of `live`, which a conversation may not keep.
+ *
+ * @throws ConversationsError `bad_request` when the conversation keeps no attachments.
+ */
+export function requireAttachments(
+  live: LiveConversation,
+): NonNullable<LiveConversation['attachments']> {
+  if (live.attachments) return live.attachments;
+
+  throw new ConversationsError({
+    reason: 'bad_request',
+    message: 'This conversation keeps no attachments: send the prompt without them',
+  });
+}
+
+/**
  * Stores the attachments a prompt carries in conversation `live`'s attachment store and returns
  * the references its user message will hold, in order. It runs before the prompt is accepted: a
  * prompt that fails here has made no history entry, no stream entry and no run.
@@ -73,14 +89,7 @@ export async function ingestPromptAttachments(params: {
 
   if (inputs === undefined || inputs.length === 0) return [];
 
-  const { attachments } = live;
-
-  if (!attachments) {
-    throw new ConversationsError({
-      reason: 'bad_request',
-      message: 'This conversation keeps no attachments: send the prompt without them',
-    });
-  }
+  const attachments = requireAttachments(live);
 
   refuseOverMessageLimits(inputs);
 

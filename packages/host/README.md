@@ -89,13 +89,24 @@ references, never bytes. A new conversation cannot be started from history that 
 (`bad_request`): a reference belongs to the conversation that stored the file.
 
 A file can also be stored on its own, ahead of any prompt: `Conversations.uploadAttachment({ id,
-file, read, signal })` stores one file through the same gate, type check and quota as a prompt's
+file, read, signal })` stores one file through the same type check and quota as a prompt's
 (`PromptFiles.upload`, `conversations/upload.helper.ts`) and returns its reference; the file stays
-with the conversation whether or not a prompt ever names it. `read` supplies the bytes only when the
-upload has its turn in the gate, so a transport that streams a body holds at most
-`MAX_CONCURRENT_INGESTS` of them however many clients wait, and a media type no type takes is
-`unsupported_type` before `read` is called. A `signal` that aborts (the request went away) at any
-point leaves nothing stored and rejects `bad_request`, whatever `read` threw.
+with the conversation whether or not a prompt ever names it. The body is read first, in a reader
+stage (`BodyReaders`, `body-readers.service.ts`) ahead of the ingest gate: `read` is called only on
+its turn, one body per conversation at a time and `MAX_CONCURRENT_BODY_READS` (8) across the host,
+first come, first served, each wait ending with the `signal`. Only once the body is in memory does
+the upload take its ingest turn, so a stalled client holds a reader and never an ingest slot or its
+conversation's turn. A reader is kept until the ingest slot is won: at most 8 bodies are being read
+or waiting for a slot and `MAX_CONCURRENT_INGESTS` (4) being stored, 12 files of 32 MiB at worst.
+The idle timeout and the deadline of a body belong to the transport's `read`; the host bounds how
+many uploads it holds (`MAX_UPLOADS_PER_CONVERSATION` 8, `MAX_UPLOADS_IN_FLIGHT` 64, from the
+moment it takes one up until it ends): one past either is `ConversationsError` `busy`, before `read`.
+The bytes go to the store as they are (`ingestAttachmentBytes` in core, an internal input that is
+not part of the protocol's schemas), with no base64 round trip. A media type no type takes is
+`unsupported_type`, a conversation that keeps no attachments `bad_request`, and one whose storage
+failed `storage_failed` (as `send` refuses it), all before `read` is called. A `signal` that aborts
+(the request went away) at any point leaves nothing stored and rejects `bad_request`, whatever
+`read` threw.
 `readStoredAttachment({ live, ref })` (`conversations/upload.helper.ts`, with `Conversations.get(id)`
 for `live`) returns a file's record and bytes; a reference that is malformed, unknown, deleted or
 another conversation's is one `not_found` with one message.

@@ -8,8 +8,11 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { discardFiles, ingestPromptAttachments, refusedByStop } from './attachments.helper.js';
 import { ingestUploaded, refuseUntakenType } from './upload.helper.js';
 import type { UploadedFile } from './upload.types.js';
+import { BodyReaders } from './body-readers.service.js';
+import type { BodyReaderLimits } from './body-readers.types.js';
 import { IngestGate } from './ingest-gate.service.js';
 import type { LiveConversation, PromptFailure } from './conversations.types.js';
+import type { StorageChecks } from './inputs.types.js';
 
 /** What `store` is given. */
 type StoreParams = {
@@ -41,15 +44,23 @@ function leftoverFailure(leftovers: readonly LeftoverFile[]): AggregateError {
  */
 export class PromptFiles {
   readonly #gate = new IngestGate();
-  readonly #ready: (id: ConversationId) => Promise<void>;
+  readonly #readers: BodyReaders;
+  readonly #storage: Pick<StorageChecks, 'settled' | 'assertHealthy'>;
   readonly #onFailure: ((failure: PromptFailure) => void) | undefined;
 
   constructor(params: {
-    /** Resolves once conversation `id` is stored, which a file store needs before it keeps files. */
-    ready: (id: ConversationId) => Promise<void>;
+    /**
+     * `settled` resolves once conversation `id` is stored, which a file store needs before it keeps
+     * files; `assertHealthy` refuses an upload to a conversation whose storage failed, as a prompt
+     * is, before its body is read.
+     */
+    storage: Pick<StorageChecks, 'settled' | 'assertHealthy'>;
     onFailure?: ((failure: PromptFailure) => void) | undefined;
+    /** The reader stage's bounds, each its constant when left out (a test sets smaller ones). */
+    uploads?: BodyReaderLimits | undefined;
   }) {
-    this.#ready = params.ready;
+    this.#readers = new BodyReaders(params.uploads);
+    this.#storage = params.storage;
     this.#onFailure = params.onFailure;
   }
 
@@ -72,7 +83,7 @@ export class PromptFiles {
           live,
           inputs,
           signal,
-          ready: () => this.#ready(id),
+          ready: () => this.#storage.settled(id),
           onReferenced: referenced,
           // An abort's failure is thrown as it is, so a file it could not take back is told here.
           onLeftover: (leftovers) => this.#onFailure?.({ id, error: leftoverFailure(leftovers) }),
@@ -81,12 +92,18 @@ export class PromptFiles {
   }
 
   /**
-   * Stores one uploaded file of conversation `id` through the same gate, type check and quota as a
-   * prompt's file. `read` hands over the body only once the upload has its turn, so the host holds
-   * at most `MAX_CONCURRENT_INGESTS` bodies in memory however many clients are waiting; a
-   * media type the run does not take is refused before `read` is called. A request that goes away
-   * (`signal` aborts) in the line, while reading or while storing leaves nothing stored and is
-   * refused with `refusedByStop`'s reason, whatever `read` threw.
+   * Stores one uploaded file of conversation `id` through the same type check and quota as a
+   * prompt's file. The body is read first, through the reader stage (`BodyReaders`: one body per
+   * conversation at a time, `MAX_CONCURRENT_BODY_READS` in all, so `read` is called only on its
+   * turn), and only once it is in memory does the upload take its turn in the ingest gate: the
+   * network never holds an ingest slot or the conversation's turn. A reader slot is kept until the
+   * ingest slot is won, so at most `MAX_CONCURRENT_BODY_READS` bodies are being read or waiting and
+   * `MAX_CONCURRENT_INGESTS` being stored: the worst case in memory, whatever the clients do.
+   *
+   * A media type the run does not take, or a conversation that keeps no attachments, is refused
+   * before anything is read, and so is an upload past the caps on uploads held (`busy`). A request
+   * that goes away (`signal` aborts) in any line, while reading or while storing leaves nothing
+   * stored and is refused with `refusedByStop`'s reason, whatever `read` threw.
    */
   async upload(params: {
     id: ConversationId;
@@ -97,26 +114,42 @@ export class PromptFiles {
   }): Promise<StoredAttachment> {
     const { id, live, file, read, signal } = params;
 
+    this.#storage.assertHealthy(id);
     refuseUntakenType({ live, mediaType: file.mediaType });
 
+    const ticket = this.#readers.admit(id);
+    let freeReader: (() => void) | undefined;
+
     try {
+      const body = await ticket.readBody({ signal, read });
+
+      freeReader = body.freeReader;
+
       return await this.#gate.run({
         id,
         signal,
-        work: async () =>
-          ingestUploaded({
+        work: () => {
+          // The bytes are in the ingest slot's hands now: the next body may be read.
+          body.freeReader();
+
+          return ingestUploaded({
             live,
             file,
-            bytes: await read(),
+            bytes: body.bytes,
             signal,
-            ready: () => this.#ready(id),
+            ready: () => this.#storage.settled(id),
             onLeftover: (leftovers) => this.#onFailure?.({ id, error: leftoverFailure(leftovers) }),
-          }),
+          });
+        },
       });
     } catch (caughtError) {
       if (signal.aborted) throw refusedByStop(caughtError);
 
       throw caughtError;
+    } finally {
+      // A body that never won its ingest slot (aborted in the gate's line) still holds its reader.
+      freeReader?.();
+      ticket.end();
     }
   }
 

@@ -40,6 +40,30 @@ export const RECORDED_STORE_REASONS: readonly StoreError['reason'][] = ['invalid
  */
 export const MAX_CONCURRENT_INGESTS = 4;
 
+/**
+ * How many upload bodies the host reads at once, across every conversation. A body is read before
+ * its upload takes an ingest slot, so a slow client holds one of these and never an ingest slot or
+ * its conversation's turn. A reader slot is held until the upload has its ingest slot (the bytes
+ * wait in memory meanwhile), so at most this many bodies are being read or waiting for an ingest
+ * slot, and at most `MAX_CONCURRENT_INGESTS` more are being ingested: 12 files of 32 MiB, 384 MiB,
+ * in the worst case. The rest wait first come, first served.
+ */
+export const MAX_CONCURRENT_BODY_READS = 8;
+
+/**
+ * How many uploads one conversation holds at once, from the moment the host takes one up until it
+ * is stored or refused: one reads its body, the rest wait for it. A request past this is refused
+ * (`busy`) before its body is read.
+ */
+export const MAX_UPLOADS_PER_CONVERSATION = 8;
+
+/**
+ * How many uploads the host holds at once across every conversation (see
+ * `MAX_UPLOADS_PER_CONVERSATION`): the bound on waiting sockets, since a waiting upload has read
+ * nothing of its body. A request past this is refused (`busy`).
+ */
+export const MAX_UPLOADS_IN_FLIGHT = 64;
+
 /** The title of a conversation that has no prompt yet, and of an older one nothing has titled. */
 export const DEFAULT_CONVERSATION_TITLE = 'Conversation';
 

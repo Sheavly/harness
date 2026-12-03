@@ -398,12 +398,16 @@ export class Conversations {
   /**
    * Stores one file uploaded to conversation `id` and returns its reference, as the prompt's
    * attachments are stored (same gate, type check, facts from the bytes, quota), and the file stays
-   * with the conversation whether or not a prompt ever names it. `read` supplies the bytes once the
-   * upload has its turn in the gate, so only a few bodies are in memory at once. `signal` is the
-   * request's: when it aborts nothing is kept, and the call rejects with `bad_request`.
-   * Throws `not_found` for a conversation that is not live and an `AttachmentError`
-   * (`unsupported_type` before `read` is called, `invalid_attachment`, `quota_exceeded`,
-   * `unavailable`) for a file that cannot be kept.
+   * with the conversation whether or not a prompt ever names it. `read` supplies the whole body
+   * through a bounded reader stage (one body per conversation at a time, `MAX_CONCURRENT_BODY_READS`
+   * in all) and only then does the upload take its ingest turn, so a slow body never holds an
+   * ingest slot or the conversation's turn. `signal` is the request's: when it aborts, in a line,
+   * while reading or while storing, nothing is kept and the call rejects with `bad_request`.
+   * Throws `not_found` for a conversation that is not live, `storage_failed` for one whose storage
+   * failed (as `send` does), `busy` when the conversation or the host holds as many uploads as it
+   * takes (before `read`), `bad_request` for a conversation that keeps no attachments (before
+   * `read`) and an `AttachmentError` (`unsupported_type` before `read` is called,
+   * `invalid_attachment`, `quota_exceeded`, `unavailable`) for a file that cannot be kept.
    */
   async uploadAttachment(params: Omit<Parameters<ConversationInputs['upload']>[0], 'live'>) {
     return this.#inputs.upload({ ...params, live: this.get(params.id) });

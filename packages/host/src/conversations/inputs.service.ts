@@ -67,7 +67,7 @@ export class ConversationInputs {
   }) {
     this.#queues = new ConversationQueues({ store: params.store });
     this.#files = new PromptFiles({
-      ready: (id) => params.storage.settled(id),
+      storage: params.storage,
       onFailure: params.onPromptFailure,
     });
     this.#storage = params.storage;

@@ -1,26 +1,32 @@
 import type { LeftoverFile } from '@sheavly/core/attachment/attachment.types';
+import { ingestAttachmentBytes } from '@sheavly/core/attachment/ingest.helper';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
-import { ingestPromptAttachments } from './attachments.helper.js';
+import { requireAttachments } from './attachments.helper.js';
 import type { LiveConversation } from './conversations.types.js';
 import type { UploadedFile } from './upload.types.js';
 
 /**
- * Refuses a media type no attachment type of the conversation takes (`unsupported_type`), so an
- * upload of the wrong kind is told so before its body is read. A conversation with no attachments
- * is left to `ingestPromptAttachments`, which refuses it as a prompt's files are.
+ * Refuses an upload the conversation cannot take before its body is read: one to a conversation
+ * that keeps no attachments (`bad_request`, as a prompt's files are refused), and a media type no
+ * attachment type of the conversation takes (`unsupported_type`).
+ *
+ * @throws ConversationsError `bad_request`.
+ * @throws AttachmentError `unsupported_type`.
  */
 export function refuseUntakenType(params: { live: LiveConversation; mediaType: string }): void {
-  params.live.attachments?.types.require(params.mediaType);
+  requireAttachments(params.live).types.require(params.mediaType);
 }
 
 /**
- * Stores the bytes of one upload as `ingestPromptAttachments` stores a prompt's inline file, so the
- * type check, the facts read from the bytes and the quota are the same: the upload is the way in for
- * a file too large to send inline, never a way around a check.
+ * Stores the bytes of one upload through the same checks as `ingestPromptAttachments` applies to a
+ * prompt's inline file (the type for the media type, the facts read from the bytes, the quota), so
+ * the upload is the way in for a file too large to send inline, never a way around a check. The
+ * bytes are handed to the store as they are (`ingestAttachmentBytes`), with no base64 round trip.
  *
- * @throws AttachmentError as `ingestPromptAttachments` does.
+ * @throws ConversationsError `bad_request` when the conversation keeps no attachments.
+ * @throws AttachmentError as `ingestAttachmentBytes` does.
  */
 export async function ingestUploaded(params: {
   live: LiveConversation;
@@ -31,26 +37,18 @@ export async function ingestUploaded(params: {
   onLeftover: (leftovers: readonly LeftoverFile[]) => void;
 }): Promise<StoredAttachment> {
   const { live, file, bytes, signal, ready, onLeftover } = params;
-  const { mediaType, name } = file;
-  const [stored] = await ingestPromptAttachments({
-    live,
-    inputs: [
-      {
-        mediaType,
-        ...(name !== undefined && { name }),
-        data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'),
-      },
-    ],
+  const { types, store } = requireAttachments(live);
+
+  types.require(file.mediaType);
+  await ready();
+
+  return ingestAttachmentBytes({
+    types,
+    store,
+    file: { bytes, mediaType: file.mediaType, name: file.name },
     signal,
-    ready,
     onLeftover,
   });
-
-  if (!stored) {
-    throw new AttachmentError({ reason: 'unavailable', message: 'The attachment was not kept.' });
-  }
-
-  return stored;
 }
 
 /**
