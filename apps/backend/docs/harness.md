@@ -32,19 +32,21 @@ instructions), keeps the file locks (the `fileLocks` it is given, shared by ever
 its own) and gives them to the `coding` extension, which opens the workspace and its process
 runner itself. It then composes:
 
-| What                                                  | From              | Why                                                                                                                                                                   |
-| ----------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read_file`, `write_file`, `edit_file`, `delete_file` | `@sheavly/coding` | A coding agent works on files; all four share the run's `KeyedLocks` and `FileReads` (an edit needs a read first)                                                     |
-| `glob`, `grep`                                        | `@sheavly/coding` | Discover workspace files and search their contents with dedicated, confined tools rather than shell discovery                                                         |
-| `read_skill`                                          | `@sheavly/coding` | Reads a listed skill, from the project's or the user's skill folders                                                                                                  |
-| `web_fetch`                                           | `@sheavly/tools`  | Public HTTP(S) pages as readable text, with bounded downloads and no credentials; omitted with `WEB_FETCH=false`                                                      |
-| `web_search`                                          | `@sheavly/tools`  | Bounded titles, URLs and snippets, with UI artifacts; a fallback chain of keyless backends (Tavily first) unless another is injected, omitted with `WEB_SEARCH=false` |
-| `run_command`                                         | `@sheavly/coding` | Commands, piped and chained without a shell; the user is asked before any they have not allowed                                                                       |
-| `task_status`, `cancel_task`, `await_tasks`           | `@sheavly/tools`  | Inspect or cancel background work, or group its completions with a reason                                                                                             |
-| `start_agent`, `message_agent`                        | `@sheavly/tools`  | Sub-agents get file tools, `read_skill`, the run's task registry (scoped to their session) and `run_command`, plus the shared hooks                                   |
-| The AGENTS.md hook                                    | `@sheavly/coding` | First, so the project's rules apply from the first call                                                                                                               |
-| The skills hook                                       | `@sheavly/coding` | Lists the [skills](../../../extensions/coding/docs/skills.md), the user's too (`~`)                                                                                   |
-| The `.sheavly/` hooks                                 | `@sheavly/coding` | Only in a trusted workspace (`--trust`); `projectTrust` says why not                                                                                                  |
+| What                                                  | From                   | Why                                                                                                                                                                   |
+| ----------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read_file`, `write_file`, `edit_file`, `delete_file` | `@sheavly/coding`      | A coding agent works on files; all four share the run's `KeyedLocks` and `FileReads` (an edit needs a read first)                                                     |
+| `glob`, `grep`                                        | `@sheavly/coding`      | Discover workspace files and search their contents with dedicated, confined tools rather than shell discovery                                                         |
+| `read_skill`                                          | `@sheavly/coding`      | Reads a listed skill, from the project's or the user's skill folders                                                                                                  |
+| `web_fetch`                                           | `@sheavly/tools`       | Public HTTP(S) pages as readable text, with bounded downloads and no credentials; omitted with `WEB_FETCH=false`                                                      |
+| `web_search`                                          | `@sheavly/tools`       | Bounded titles, URLs and snippets, with UI artifacts; a fallback chain of keyless backends (Tavily first) unless another is injected, omitted with `WEB_SEARCH=false` |
+| `read_attachment`                                     | `@sheavly/attachments` | Pages through the text of a file of this conversation (the rest of a cut file), in every run; text only, never bytes                                                  |
+| `attach_file`                                         | `@sheavly/attachments` | Brings one file of the workspace in as an attachment (a screenshot), with the confinement of `read_file`; a kind the run's types do not take is refused               |
+| `run_command`                                         | `@sheavly/coding`      | Commands, piped and chained without a shell; the user is asked before any they have not allowed                                                                       |
+| `task_status`, `cancel_task`, `await_tasks`           | `@sheavly/tools`       | Inspect or cancel background work, or group its completions with a reason                                                                                             |
+| `start_agent`, `message_agent`                        | `@sheavly/tools`       | Sub-agents get file tools, `read_skill`, the run's task registry (scoped to their session) and `run_command`, plus the shared hooks                                   |
+| The AGENTS.md hook                                    | `@sheavly/coding`      | First, so the project's rules apply from the first call                                                                                                               |
+| The skills hook                                       | `@sheavly/coding`      | Lists the [skills](../../../extensions/coding/docs/skills.md), the user's too (`~`)                                                                                   |
+| The `.sheavly/` hooks                                 | `@sheavly/coding`      | Only in a trusted workspace (`--trust`); `projectTrust` says why not                                                                                                  |
 
 ### Attachments
 
@@ -66,6 +68,20 @@ host that keeps nothing holds them in memory with the conversation. The pair goe
 reference in: a reference of another conversation is `not_found`. The backend's served
 conversations run the built-in types only, since `servedConversation` adds no extensions of its
 own; an embedding app that adds extensions through `createBackendHarness` gets theirs.
+
+The attachment tools come from the generic `attachments` extension, in every run. The conversation's
+store is made before the run (`BackendHarnessOptions.attachmentStore`, the host's
+`ConversationStorage.attachments`; in memory without one) and is the one `harnessConversation`
+keeps the files in (`harness.attachmentStore`), and it reaches the extension only through the
+`attachments` run service, whose types are set once the extensions have activated
+(`lateAttachmentAccess`). `read_attachment` reads through that service (the same code, limits and
+neutralization as a message's file text, window of at most 24 000 characters), and `attach_file`
+reads a file with `importConfinedFile` (`@sheavly/coding/files/file-import.helper`), given to the
+extension as its `importFile` option: it resolves the path as `read_file` does (the working root,
+the workspace, never `.env` or `.git`, no symlink out, a regular file, at most
+`MAX_ATTACHMENT_BYTES`) and the loop stores the returned file after the run's type for its media
+type has checked the bytes. Sub-agents do not get these two tools: `attachments` shares nothing
+with them.
 
 Sub-agents receive the same file tools, including `glob`, `grep` and `delete_file`, and enabled web
 tools as the main agent. Their `task_status`, `cancel_task` and `await_tasks` operate on their own
@@ -90,8 +106,8 @@ own search backend or a Tavily backend constructed with an injected API key. Cre
 not model input, and packages never discover them from the environment. See
 [web search](../../../packages/tools/docs/web-search.md) for the contract, bounds and artifacts.
 
-**Extensions.** The run is built by an `ExtensionHost` from three built-in extensions (`web`,
-`agents`, `coding`, in that order) and the ones an embedding app passes as `extensions`, after
+**Extensions.** The run is built by an `ExtensionHost` from four built-in extensions (`web`,
+`agents`, `attachments`, `coding`, in that order) and the ones an embedding app passes as `extensions`, after
 them. A third-party extension needs no edit of our source: it ships a `sheavly.json` manifest
 (`readManifest`, `@sheavly/extension/manifest/manifest.helper`) naming it, its dependencies, the
 services it reads and provides and the tools, hooks and work kinds it contributes, and passes it
@@ -115,6 +131,7 @@ keys are exported by `@sheavly/extension/run-services/run-services.utils`:
 | `MODEL`                                          | The run's provider, for model calls                                                          |
 | `APPROVALS`                                      | Where a tool asks the user for approval (`request` and `canAsk` only)                        |
 | `OUTPUT_READER`, `OUTPUT_CAPTURE` (with a store) | Reading EVERY command's complete output (may hold secrets); creating a capture (`find` them) |
+| `ATTACHMENTS`                                    | The text of this conversation's files and which media types the run takes; never bytes       |
 
 Each is built per extension and checks the `grants` its `sheavly.json` declares; none is a
 registry. `MAIN_SESSION` is a frozen copy, and what a scope returns or shares is frozen copies.

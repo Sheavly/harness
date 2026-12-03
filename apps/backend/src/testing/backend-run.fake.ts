@@ -5,6 +5,7 @@ import { afterEach, beforeEach } from 'vitest';
 import type { CommandPermissions } from '@sheavly/coding/run-command/run-command.types';
 import { TrustStore } from '@sheavly/coding/trust/trust.service';
 import { memoryTrust } from '@sheavly/coding/testing/trust.fake';
+import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import type { Environment } from '@sheavly/core/environment/environment.types';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
@@ -52,6 +53,8 @@ export function openBackendRun(params: {
   env?: Environment;
   scripts?: Record<string, Script[]>;
   outputs?: OutputStore | undefined;
+  /** The conversation's attachment store (default: an in-memory one of the run's own). */
+  attachmentStore?: AttachmentStore | undefined;
   /** The web tools, off unless a test turns them on. */
   webFetch?: Parameters<typeof createBackendHarness>[0]['webFetch'];
   webSearch?: Parameters<typeof createBackendHarness>[0]['webSearch'];
@@ -87,6 +90,7 @@ export function openBackendRun(params: {
     extensions: params.extensions,
     settingLayers: params.settingLayers,
     outputs: params.outputs,
+    attachmentStore: params.attachmentStore,
     onModelCall: params.onModelCall,
     onExtensionProblem: params.onExtensionProblem,
     instructions: params.instructions,

@@ -7,6 +7,7 @@ import { twoModelRun } from '@sheavly/host/testing/run.fake';
 import { defineExtension } from '@sheavly/extension/extension/extension.utils';
 import type { Extension } from '@sheavly/extension/extension/extension.types';
 import { fakeAttachmentType } from '@sheavly/extension/testing/extension.fake';
+import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { say } from '@sheavly/host/testing/conversations.fake';
@@ -48,8 +49,9 @@ afterEach(async () => {
 });
 
 /** The backend harness over the test's folder, with `extensions` added as an embedding app does. */
-function harnessWith(extensions: Extension[]) {
+function harnessWith(extensions: Extension[], attachmentStore?: AttachmentStore) {
   return createBackendHarness({
+    attachmentStore,
     provider: scriptedProvider([say('ok')]),
     title: 'Test',
     workspaceRoot: path.join(base, 'project'),
@@ -80,7 +82,7 @@ describe('the attachment types of a backend run', () => {
     const conversations = new Conversations({
       store,
       create: async ({ id, messages, storage }) => {
-        const harness = await harnessWith([pdf()]);
+        const harness = await harnessWith([pdf()], storage?.attachments);
 
         harnesses.push(harness);
 
@@ -120,6 +122,27 @@ describe('the attachment types of a backend run', () => {
     expect(
       (await readdir(keptIn, { recursive: true })).some((each) => each.includes('attachments')),
     ).toBe(true);
+    await conversations.closeAll();
+  });
+
+  it('refuse a harness that was not built on the conversation’s own store, so no reference goes unreadable', async () => {
+    const store = new FileConversationStore({
+      folder: path.join(base, 'kept'),
+      onProblem: () => undefined,
+    });
+    const conversations = new Conversations({
+      store,
+      create: async ({ id, messages, storage }) =>
+        harnessConversation({
+          harness: await harnessWith([]),
+          messages,
+          storage,
+          logger: silentLogs().conversation(id),
+          run: twoModelRun(),
+        }),
+    });
+
+    await expect(conversations.start()).rejects.toThrow(/conversation’s own attachment store/);
     await conversations.closeAll();
   });
 
