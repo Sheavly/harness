@@ -1,3 +1,4 @@
+import type { AttachmentReader } from '@sheavly/core/attachment/attachment.types';
 import type { OutputCapture, OutputReader } from '@sheavly/core/output/output.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
@@ -43,6 +44,13 @@ export const OUTPUT_READER = defineService<OutputReader>('output-reader');
 
 /** Creating a command output capture. Provided only when the app has an output store. Grant `output:capture`. */
 export const OUTPUT_CAPTURE = defineService<OutputCapture>('output-capture');
+
+/**
+ * Reading the text form of the files of this conversation, and which media types the run takes.
+ * It gives text for the model, never bytes or a store, and nothing of another conversation. Provided
+ * only when the app keeps attachments. Grant `attachment:read`.
+ */
+export const ATTACHMENTS = defineService<AttachmentReader>('attachments');
 
 /** The run's provider for model calls on the app's credentials. Grant `model:call`. */
 export const MODEL = defineService<Provider>('model');

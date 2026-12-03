@@ -4,6 +4,7 @@ import { fakeExtension } from '../../testing/extension.fake.js';
 import { ExtensionHost } from '../../host/extension-host.service.js';
 import {
   APPROVALS,
+  ATTACHMENTS,
   BACKGROUND_TASKS,
   CHILD_SESSIONS,
   INSTRUCTIONS,
@@ -32,6 +33,7 @@ const KEYS = [
   { export: 'OUTPUT_READER', key: OUTPUT_READER, name: 'output-reader' },
   { export: 'OUTPUT_CAPTURE', key: OUTPUT_CAPTURE, name: 'output-capture' },
   { export: 'MODEL', key: MODEL, name: 'model' },
+  { export: 'ATTACHMENTS', key: ATTACHMENTS, name: 'attachments' },
 ] as const;
 
 /**

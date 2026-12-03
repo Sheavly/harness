@@ -62,3 +62,7 @@ export type {
   TaskStarter,
 } from '@sheavly/runtime/tasks/task-scope.types';
 export type { OutputCapture, OutputReader } from '@sheavly/core/output/output.types';
+export type {
+  AttachmentReader,
+  AttachmentTextRead,
+} from '@sheavly/core/attachment/attachment.types';
