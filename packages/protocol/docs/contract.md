@@ -705,8 +705,10 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   knows, so a size, type or fact a client sends is never kept, and another conversation's
   reference is `not_found`. The tree channel's entries hold the references while they fit
   `MAX_TREE_ENTRY_CHARS` and else say `attachmentsOmitted` (the stream and the queue have them); a
-  run's `run_started` entry holds the prompt's `attachments` the same way. Files of a line that
-  was removed or edited away stay in the store (it has no delete) until the conversation is deleted.
+  run's `run_started` entry holds the prompt's `attachments` the same way. Files a line stored
+  itself are deleted when the line is removed, edited away or refused, unless another line or a
+  message names them; a line that only named a stored file deletes nothing, and the lines a
+  restart restores delete nothing either.
 - A normal prompt's user message keeps `content`, what the model saw (with a skill's
   instructions), and may keep `parts`, what the user typed, for a UI to show the skills as chips.
   Providers send only `content`.
