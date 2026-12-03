@@ -322,7 +322,9 @@ A file reaches a conversation in one of two ways: inline in a prompt (`attachmen
 files, [see prompts](#streams)), or uploaded first and named by its reference. Both are stored by
 the same host call, with the same checks (the conversation's attachment type for the media type
 reads the bytes and says whether they are that type, and keeps the facts it read), the same quota,
-and the same gate (one ingest at a time in a conversation, four in the host).
+and the same gate for the storing (one ingest at a time in a conversation, four in the host). An
+upload's body is read before it takes its place in that gate, in a reader stage of its own, so the
+network never holds an ingest slot.
 
 **Upload.** `POST /conversations/:id/attachments?name=pixel.png`, the file's bytes as the raw body
 and its media type as the `Content-Type` (parameters are ignored, the case is folded). `name` is
@@ -334,13 +336,28 @@ the store keeps: `{ attachment, mediaType, name?, bytes, facts? }`, and a prompt
 - **The body is bounded before it is read, and while.** At most 32 MiB (`MAX_ATTACHMENT_BYTES`). A
   `Content-Length` over it is `413 payload_too_large` at once, before the upload waits for its turn
   or a byte is read; a body with no length, or one that lies, is counted as it streams and refused
-  with the same `413` the moment it passes the bound, the rest never read. The server never holds
-  more than the bound of one body, and reads a body only once the host has a free slot for it (four
-  at a time, across all conversations): the clients waiting for a slot are not reading anything.
-  The JSON cap (5 MB) does not apply here, and every other route that takes a body has its own (a
-  test derives them from the contract and sends each one byte more).
+  with the same `413` the moment it passes the bound, the rest never read. When the length is
+  declared and within the bound the buffer is reserved once (the file is held once, not as chunks
+  and then again as a copy); a body with no length is gathered as chunks. The JSON cap (5 MB) does
+  not apply here, and every other route that takes a body has its own (a test derives them from the
+  contract and sends each one byte more, and sends a chunked JSON body past its cap).
+- **The body is read in a stage of its own, before the upload takes an ingest slot.** A
+  conversation reads one upload body at a time, and the host at most 8 at once
+  (`MAX_CONCURRENT_BODY_READS`), first come, first served; a wait ends when the request goes away.
+  A slow client therefore holds a reader, never an ingest slot or its conversation's turn: eight
+  trickling uploads do not delay any prompt's files. A reader is held until the upload has its
+  ingest slot, so the memory worst case is 8 bodies being read or waiting for an ingest slot plus 4
+  being stored: 12 files of 32 MiB, 384 MiB. The bytes go to the store as they are: nothing is
+  encoded to base64 and decoded again.
+- **Waiting uploads are bounded.** An upload counts from the moment the host takes it up until it
+  is stored or refused. One conversation holds at most 8 (`MAX_UPLOADS_PER_CONVERSATION`) and the
+  host at most 64 (`MAX_UPLOADS_IN_FLIGHT`); a request past either is `503 busy` at once, before a
+  byte of its body is read, and the client asks again shortly. A waiting upload has read nothing,
+  so the cap is also the cap on sockets waiting for a reader.
 - **A file is checked before it is stored.** A media type no attachment type takes is
-  `415 unsupported_type`, before the body is read; bytes that are not that type are
+  `415 unsupported_type`, before the body is read, and so is an upload to a conversation that keeps
+  no attachments (`400 bad_request`) or whose storage has failed (`507 storage_failed`, as a
+  prompt to it is refused: it keeps nothing more). Bytes that are not that type are
   `422 invalid_attachment`, as is an empty body. A conversation that holds as many files or bytes as
   it may answers `507 quota_exceeded`: the request is fine, and nothing smaller helps until files
   go, which is what deleting the conversation does. A failing disk is `507 storage_failed` with a
@@ -355,8 +372,13 @@ the store keeps: `{ attachment, mediaType, name?, bytes, facts? }`, and a prompt
   stored leaves no file).
 - **A file no prompt names stays.** The conversation owns it until the conversation is deleted:
   nothing collects an uploaded file that is never sent, and it counts against the quota.
-- **Time.** The server gives a request 30 seconds to arrive in full (`REQUEST_TIMEOUT_MS`), which
-  is the longest an upload can take: a client on a slow link sends a smaller file.
+- **Time.** An upload's body may go 10 seconds without a byte (`UPLOAD_IDLE_TIMEOUT_MS`), and the
+  whole upload, from the request to the stored file and waiting for a reader included, may take 120
+  seconds (`UPLOAD_TOTAL_TIMEOUT_MS`). Either is `408 request_timeout`, nothing kept. A file of the
+  full 32 MiB must therefore arrive at about 2.2 Mbit/s (280 KB/s) or faster; a slower link sends
+  a smaller file. The upload route alone has a longer request timeout than the 30 seconds of the
+  others (`UPLOAD_REQUEST_TIMEOUT_MS`, 125 s, a little over the upload's own deadline), so a slow
+  upload is told `request_timeout` by the route and not cut off by the socket.
 
 **Download.** `GET /conversations/:id/attachments/:attachment` answers the bytes, and `HEAD` the
 same headers with no body (the framework answers it from the `GET`). A reference that is not a
@@ -364,17 +386,30 @@ reference, one the conversation never had, one deleted, and one of another conve
 same `404 not_found` with the same message, so a reference cannot be used to find out what exists.
 The headers are fixed by what a stranger's bytes may do on the API's own origin:
 
-| Header                    | Value                                 | Why                                                                                                             |
-| ------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `Content-Type`            | the media type stored for the file    | verified against the bytes when it was uploaded, never what a request says now (a download request has none)    |
-| `Content-Disposition`     | `attachment; filename*=UTF-8''<name>` | a browser saves the file and never renders it; the name is percent-encoded, its quotes and line breaks replaced |
-| `X-Content-Type-Options`  | `nosniff`                             | a browser never guesses a more dangerous type than the stored one                                               |
-| `Content-Security-Policy` | `sandbox; default-src 'none'`         | a page opened anyway (an SVG, HTML) is inert: no script, no request, a unique origin                            |
-| `Cache-Control`           | `private, no-store`                   | the bytes stay out of any shared or later cache                                                                 |
-| `Content-Length`          | the stored size                       | the client knows how much to expect                                                                             |
+| Header                         | Value                                                     | Why                                                                                                                                                                                                                                 |
+| ------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Type`                 | the media type stored for the file                        | verified against the bytes when it was uploaded, never what a request says now (a download request has none)                                                                                                                        |
+| `Content-Disposition`          | `attachment; filename="<ascii>"; filename*=UTF-8''<name>` | a browser saves the file and never renders it; `filename*` is the percent-encoded name (`'()*` too), the source of truth; `filename` is a plain ASCII fallback with anything else, quotes, backslashes and controls replaced by `_` |
+| `Cross-Origin-Resource-Policy` | `same-origin`                                             | a page of another origin cannot embed the bytes                                                                                                                                                                                     |
+| `X-Content-Type-Options`       | `nosniff`                                                 | a browser never guesses a more dangerous type than the stored one                                                                                                                                                                   |
+| `Content-Security-Policy`      | `sandbox; default-src 'none'`                             | a page opened anyway (an SVG, HTML) is inert: no script, no request, a unique origin                                                                                                                                                |
+| `Cache-Control`                | `private, no-store`                                       | the bytes stay out of any shared or later cache                                                                                                                                                                                     |
+| `Content-Length`               | the size of the bytes read                                | the client knows how much to expect; a record whose size is not the bytes' is answered `507 storage_failed` (fixed message), never a response of another length                                                                     |
 
 A download is read whole before it is sent (at most 32 MiB), and is not held by the gate: a
-conversation's uploads do not delay it.
+conversation's uploads do not delay it. Nothing limits how many downloads run at once, so many
+concurrent downloads of large files hold that much memory (known, not fixed here).
+
+**Who can read it.** The API sets no CORS headers (`Access-Control-Allow-*`,
+`Access-Control-Expose-Headers`), so a browser page of another origin can neither send the token
+nor read an answer, `Content-Disposition` included: the API is for same-origin and non-browser
+clients (the terminal, the editor, scripts). A browser front end on another origin is not
+supported, and the `Cross-Origin-Resource-Policy` above says the same of the bytes.
+
+**What is not here.** There is no route to delete one file and nothing expires an upload nobody
+names: the way to get room back is to delete the conversation. A listing, a collection of files no
+message references and an optional `DELETE` route are a follow-up. A failing store is logged on
+each request that hits it, so a broken disk writes a line per request.
 
 ## Streams
 
@@ -858,6 +893,7 @@ Every failure is `{ error: { code, message } }` (`ServerError`):
 | 404    | `not_found`              | no such conversation (or route), or one already closed; for `QUERY /subscribe`, a channel the conversation does not have, whatever the reason; for `GET /tree` and `GET /usage`, a conversation whose host keeps no tree or no usage; for a command to a node, one the conversation never had, one of another conversation, or an id that is not a node's                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 404    | `not_found` (file)       | `GET /attachments/:attachment` or a prompt or queue that names a reference the conversation does not hold: never stored, deleted, malformed or another conversation's, all one answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 404    | `unknown_approval`       | no approval waiting with that id                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 408    | `request_timeout`        | an upload whose body sent no byte for 10 s, or that did not finish within 120 s (about 2.2 Mbit/s for 32 MiB): nothing was kept                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 409    | `session_running`        | a prompt is still being prepared or running in that conversation, for a client that sends with `send` in-process                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 409    | `cannot_queue`           | the conversation is busy and this prompt cannot wait: it picks skills as `parts`, it is over 20,000 characters, or 100 lines already wait; for a message to an agent, its inbox already holds 100 messages or 400,000 characters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 409    | `node_ended`             | a command to a node of the conversation that has ended (a released one too): nothing can be sent to it any more, which is not `not_found`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -869,6 +905,7 @@ Every failure is `{ error: { code, message } }` (`ServerError`):
 | 422    | `unknown_model`          | `PUT /model` named an id the conversation hasn't                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 422    | `cursor_out_of_range`    | `QUERY /subscribe` named a cursor the channel does not hold (or one past the end of a command's output); it is never clamped to the nearest, so ask again from `start` or a tail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 429    | `too_many_subscriptions` | the conversation already serves 64 subscriptions, or its subscriptions hold too much for the history asked for to fit; ask again when one has ended                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 503    | `busy`                   | the conversation already holds 8 uploads, or the host 64: nothing was read, ask again shortly                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 507    | `quota_exceeded`         | the conversation holds as many files or bytes (5,000 files, 1 GiB) as it may, so this file is not kept; the request is fine and nothing smaller helps until files go. Never a failing disk                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 507    | `storage_failed`         | an attachment could not be stored or read (a fixed message; the cause is in the log); the conversation could not be stored, so it takes no more prompts rather than carry on unrecorded; for `GET /tree` and `GET /usage`, its tree or usage channel could not be stored; for `QUERY /subscribe`, a command's output could not be read                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 500    | `internal`               | the server failed; the message never holds its details                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -929,7 +966,10 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   They bound the receiving of a request only, so a server-sent event stream, which is a response,
   stays open as long as it needs. The 30 second request timeout covers the whole request body,
   so a legitimate large prompt sent over a very slow link (about 2 MB at 70 KB/s or slower) is cut
-  off with a 408 too: the limit protects against a stalled caller, and that is the trade-off.
+  off with a 408 too: the limit protects against a stalled caller, and that is the trade-off. The
+  upload route alone has 125 s (Node has one timeout for the server, set to that, and the others
+  are held to 30 s by a timer that ends them with the same `408`); its body is further bounded by
+  an idle time and a deadline that answer `request_timeout` ([files](#files)).
   There is still no rate limit and no limit on the number of
   connections: a client that opens many connections, or many fast requests, is not stopped (only a
   conversation's subscriptions are counted: 64 at once).
