@@ -361,6 +361,17 @@ reason to trust one.
   is there.
 - **Not found.** A deleted conversation, and one with no index, is `not_found`; nothing is made.
 
+The caller is the host's reopen of a conversation stored before the channel layout (an index, a
+`stream.jsonl`, a `history.jsonl` or the oldest form's `history.json`, and no `channels/`): when
+`channels(id)` is empty and the stream has an entry, it builds the set from the stream and the
+user messages (`userMessagesForMigration`) with `PreChannelBuilder` (`@sheavly/runtime`, see its
+[migration](../../runtime/docs/migration.md)) and creates it before anything reads the channels.
+The stream, the histories and `outputs/` stay where they are and are never modified, which
+`createChannels` guarantees by writing nothing but `channels/`. A set that could not be created
+leaves the conversation without channels, and the reopen goes on as it did before the layout; the
+next open finds channels (the reopen writes its own) and does not try again. A conversation with
+channels, whatever they hold, is not given a set.
+
 Whether a conversation has channels is `channels(id)` (the names of the logs it holds) or
 `migrateChannels(id).statChannels()` (each log's size and modification time); neither reads a log.
 The in-memory fake keeps the same contract, and a failed write told to it (`failWith`) fails the

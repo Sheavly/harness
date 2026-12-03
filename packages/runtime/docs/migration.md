@@ -261,7 +261,7 @@ creates the set, and says on its own that it did.
 const { channels, report } = await PreChannelBuilder.build({
   conversation, // the index entry: its title and model stand in for a session with no snapshot
   stream: () => store.entries(id).read(), // StreamEntry, `seq` order, the legacy-aware reader
-  history: () => store.history({ id }).read(), // HistoryRecord of the main session
+  history: () => store.userMessagesForMigration(id), // HistoryRecord, the user messages of the main session
 });
 
 await store.createChannels({ id, channels }); // reads each channel's entries once, in order
@@ -277,15 +277,16 @@ end checks the whole before it ends, so a failure the report holds cannot be com
 
 ## What becomes what
 
-| Stream                                  | Channel                                                                                                                                                                                                    |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a session (each life of it)             | a node `a<n>` of kind `agent`, on the tree (`node_opened`, `node_closed`) and its own channel in the item form                                                                                             |
-| a task of kind `task` or `service`      | a node `c<n>` or `s<n>`: `opened` (`b0`, the command, the description, the `outputLog` reference) and `closed` (the exit code, how the output ended, `b<bytes>`); no output is copied, `outputs/` keeps it |
-| a task of kind `agent`                  | none: it is the node of its session                                                                                                                                                                        |
-| the queue's `queue_changed`, `prompt_*` | the same entry on the tree                                                                                                                                                                                 |
-| a main agent's runs                     | a `run_started` entry on its channel where each told run begins, with the prompt's text for a prompt                                                                                                       |
-| approvals                               | not carried (none can be waiting), counted as `approvalsOmitted`                                                                                                                                           |
-| the usage events                        | on the agent channels as `event` entries; **no usage channel is built**: a reopen creates it as it does for any conversation of the old layout, marked `earlierUncounted`                                  |
+| Stream                                                            | Channel                                                                                                                                                                                                    |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a session (each life of it)                                       | a node `a<n>` of kind `agent`, on the tree (`node_opened`, `node_closed`) and its own channel in the item form                                                                                             |
+| a task of kind `task` or `service`                                | a node `c<n>` or `s<n>`: `opened` (`b0`, the command, the description, the `outputLog` reference) and `closed` (the exit code, how the output ended, `b<bytes>`); no output is copied, `outputs/` keeps it |
+| an old-form task (read as kind `task`) whose call started a child | none: it is the node of that child (see below)                                                                                                                                                             |
+| a task of kind `agent`                                            | none: it is the node of its session                                                                                                                                                                        |
+| the queue's `queue_changed`, `prompt_*`                           | the same entry on the tree                                                                                                                                                                                 |
+| a main agent's runs                                               | a `run_started` entry on its channel where each told run begins, with the prompt's text for a prompt                                                                                                       |
+| approvals                                                         | not carried (none can be waiting), counted as `approvalsOmitted`                                                                                                                                           |
+| the usage events                                                  | on the agent channels as `event` entries; **no usage channel is built**: a reopen creates it as it does for any conversation of the old layout, marked `earlierUncounted`                                  |
 
 A session that ended and appears again (a conversation that was closed and reopened restores its main
 session under the same id) is a node for each life, as a reopen makes one: the tree lists them as
@@ -374,6 +375,36 @@ agent node the launching agent's call started, by the call's id (the session's `
 Call ids are a provider's and repeat, so the join is made per launching agent, takes the child
 whose start is closest to the task's, and takes none when two are equally close. A task it cannot
 find is `task_node_unmapped`, and the call loses its link to the child.
+
+The oldest releases also gave a task no kind, which the legacy reader reads as kind `task`, so a
+sub-agent's task reads as a command. A real conversation of that form showed how the two relate:
+every sub-agent session had a task whose call id equalled the session's `startedByCall` under the
+same launching agent, each such (launching agent, call id) pair was unique among the task starts and
+among the children, and the session was named before the task started. So the plan makes no command
+node for a task whose call started exactly one already named child of the launching agent and that
+no other task start shares, and the lookup gives that task the child's node (a command's own node,
+when there is one, always comes first). A call shared by two task starts or two children joins
+nothing: they all stay commands. Any other task of that form is a command, and a task that came
+before its child is still one: the join is never made by a guess.
+
+## The host's reopen
+
+The host runs the builder when it reopens a conversation, first of all: before it reads the tree,
+the write order and the node numbers, which are then the migrated set's, so the reopen goes on from
+it (a new main agent past the migrated node ids, the tree never closed, `ConversationOrder` past
+the migrated stamps, a usage channel that starts at the reopen with `earlierUncounted`). It does so
+only for a conversation with no channel and a stream with an entry, and never for replay or the
+stored listing. It hands `build` the index entry, the store's stream and
+`userMessagesForMigration`, then `createChannels`. A failure of either, whatever it is, never stops
+the reopen: the conversation reopens as before the layout and the host reports a kind, a closed
+reason (a `PreChannelError`'s, a store's, or `unexpected`) and counts, never a message or a cause.
+A set that was created is reported with the report's counts. Nothing is recorded: a conversation
+that failed gets channels of its own at that reopen, so it is not migrated at a later one.
+
+What it costs: the stream is read once for the plan and once for each agent, so the first open of
+a long conversation takes time in proportion to the stream's size times the sessions: seconds for a
+conversation under about 40 MB, and minutes (about 5 to 10 for a stream of 300 to 500 MB with 175
+to 200 sessions) for the largest seen.
 
 ## Passes and memory
 

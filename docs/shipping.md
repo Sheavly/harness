@@ -799,6 +799,33 @@ also tells the app (`onStoredChannelsProblem`), which the backend writes to the 
 Replay and the stored-conversation listing do not migrate: they read both forms, so a
 conversation that was never reopened is served as it was stored.
 
+A conversation stored before the channel layout at all (a `stream.jsonl`, a `history.jsonl` or the
+oldest form's `history.json`, `agents/` and `outputs/`, and no `channels/`) is given its channels
+when this release first reopens it, so `--resume` draws its transcript. The host builds the tree
+and each node's channel from the stream and the user messages, and creates them whole
+(`ConversationStore.createChannels`) before the reopen reads any channel; the reopen then goes on
+from them with a new main agent. The originals stay in place and are never modified. What the
+migrated conversation lacks is what the stream never held: no usage history (the usage channel
+starts at the reopen), no approvals, a prompt's text only where it is known for certain, and no
+`run_started` for a sub-agent's runs. The first open of a long conversation can take minutes, as
+the stream is read once for each agent: seconds for everything under about 40 MB, and about 5 to
+10 minutes for a stream of 300 to 500 MB with 175 to 200 sessions. The backend logs when it begins
+(`conversation.migrating_pre_channel`) and when it is done, with counts and the time taken
+(`conversation.pre_channel_migrated`). A client that waits on the reopen call for more than five
+minutes may give up (Node's `fetch` waits that long for the response's headers); the backend
+goes on, and reopening again joins the work or finds the conversation open. A conversation that
+could not be migrated (the builders refused it, the disk was full, anything else) reopens as it was
+stored, with its history and no transcript, and says so once on its stream with a fixed sentence
+and a reason from a closed list; the backend logs it as a warning
+(`conversation.stored_channels_problem`, code `pre_channel_failed`) with the reason and counts,
+never a message, a path or stored text. It is not tried again: the reopen that failed writes
+channels of its own, so a later open finds channels and leaves the conversation alone, and its
+transcript stays empty unless its `channels/` folder is removed, which makes the next open migrate
+it again (the stream's sentence says so). This differs from the migration of the earlier-form
+agent channels below, which retries a transient failure because its conversation already has
+channels that it can leave in the earlier form; this one cannot, because the failed reopen itself
+writes channels.
+
 Known limits of the channel migration:
 
 - An open waits for the migration to finish; there is no timeout. It waits for one migration, once
