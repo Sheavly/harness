@@ -365,8 +365,9 @@ before files existed.
   with the same schema as a tool's own files, one by one: only inline files are taken, so a hook
   cannot attach a reference to a file that is already stored (that file is refused with the note
   for a file that is not valid, and the others are kept). The run's abort signal is passed to the ingest, which checks it before and after
-  each put and keeps no further file once aborted. The store has no delete, so a file whose put
-  finished after the stop stays until the conversation is deleted and counts against its quota.
+  each put and keeps no further file once aborted; a file whose put finished after the stop is
+  deleted again, while files already kept for earlier results of the same call stay until the
+  conversation is deleted.
 - **Cost.** `estimateTokens`, which the threshold, the cut, the tail cap and masking all use,
   counts each attachment of a user or tool message: an image a flat `IMAGE_ATTACHMENT_TOKENS`
   (1,600, the high end of what providers bill for one image, and counted even when the provider is

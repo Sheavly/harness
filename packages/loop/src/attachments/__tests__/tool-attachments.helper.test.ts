@@ -26,6 +26,7 @@ function storeWith(change: Partial<AttachmentStore>, base = new MemoryAttachment
     put: (params) => base.put(params),
     info: (ref) => base.info(ref),
     read: (ref) => base.read(ref),
+    delete: (ref) => base.delete(ref),
     ...change,
   };
 
@@ -245,14 +246,17 @@ describe('keepToolAttachments: a store that fails or lies', () => {
     const controller = new AbortController();
     let puts = 0;
     const base = new MemoryAttachments();
-    const store = storeWith({
-      put: async (params) => {
-        puts += 1;
-        controller.abort();
+    const store = storeWith(
+      {
+        put: async (params) => {
+          puts += 1;
+          controller.abort();
 
-        return base.put(params);
+          return base.put(params);
+        },
       },
-    });
+      base,
+    );
     const kept = await keep({
       inline: [csvFile('a'), csvFile('b'), csvFile('c')],
       store,
@@ -260,9 +264,9 @@ describe('keepToolAttachments: a store that fails or lies', () => {
     });
 
     expect(puts).toBe(1);
-    // The put that was in flight finished and stays in the store (no delete): the documented
-    // limit. The message does not reference it, and no note blames the file for the stop.
-    expect(base.size).toBe(1);
+    // The put that was in flight finished, and `ingestAttachment` took it back (it deletes what it
+    // stored once aborted). The message does not reference it, and no note blames the file.
+    expect(base.size).toBe(0);
     expect(kept).not.toHaveProperty('attachments');
     expect(kept.content).toBe('made');
   });

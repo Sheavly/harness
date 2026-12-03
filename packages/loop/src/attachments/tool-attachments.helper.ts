@@ -63,9 +63,9 @@ function withNotes(params: { message: ToolMessage; notes: readonly string[] }): 
  * conversation's). One that is not inline is refused like bytes that are not a valid file.
  *
  * `signal` is passed to the ingest: once it aborts no further file is offered to the store, since
- * the call is being stopped and its result replaced. The store has no delete, so a file whose put
- * finished after the stop stays in it, unreferenced, until the conversation is deleted, and counts
- * against its quota.
+ * the call is being stopped and its result replaced. A file whose put finished after the stop is
+ * deleted again by `ingestAttachment`; files kept for earlier results of the same call stay until
+ * the conversation is deleted, since the result that would have held them is replaced.
  */
 export async function keepToolAttachments(params: {
   message: ToolMessage;

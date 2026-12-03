@@ -32,6 +32,11 @@ export class MemoryAttachments implements AttachmentStore {
     this.#files.delete(ref);
   }
 
+  /** Forgets the file and frees its room; nothing happens for a reference it does not hold. */
+  async delete(ref: AttachmentRef): Promise<void> {
+    this.forget(ref);
+  }
+
   async put(params: {
     bytes: Uint8Array;
     mediaType: string;

@@ -9,6 +9,8 @@ import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.val
 import { PNG_1X1_BASE64 } from '../../testing/images.constants.js';
 import { jpegHeader } from '../../testing/images.fake.js';
 import { textAttachmentType } from '../../testing/text-attachment-type.fake.js';
+import { AttachmentError } from '../../errors/attachment.errors.js';
+import type { AttachmentStore } from '../attachment.types.js';
 import { MemoryAttachments } from '../memory-attachments.service.js';
 import { AttachmentTypes } from '../attachment-types.service.js';
 import { imageAttachmentType } from '../image-attachment.utils.js';
@@ -21,6 +23,17 @@ const csv = (text: string) => ({
   name: 'sales.csv',
   data: Buffer.from(text).toString('base64'),
 });
+
+/** `base` with some methods replaced: the way a test makes one store call fail or notice. */
+function withDelete(base: MemoryAttachments, change: Partial<AttachmentStore>): AttachmentStore {
+  return {
+    put: (put) => base.put(put),
+    info: (ref) => base.info(ref),
+    read: (ref) => base.read(ref),
+    delete: (ref) => base.delete(ref),
+    ...change,
+  };
+}
 
 /** The error `ingestAttachment` rejects with; fails the test when it does not reject. */
 async function failureOf(params: Parameters<typeof ingestAttachment>[0]): Promise<Error> {
@@ -233,45 +246,48 @@ describe('ingestAttachment with a signal', () => {
     expect(store.size).toBe(0);
   });
 
-  it('rejects when the abort came during the put, and the file the put kept stays in the store', async () => {
+  it('rejects when the abort came during the put, and takes the file the put kept back', async () => {
     const base = new MemoryAttachments();
     const controller = new AbortController();
-    const store = {
-      put: async (put: Parameters<MemoryAttachments['put']>[0]) => {
+    const store = withDelete(base, {
+      put: async (put) => {
         controller.abort();
 
         return base.put(put);
       },
-      info: (ref: Parameters<MemoryAttachments['info']>[0]) => base.info(ref),
-      read: (ref: Parameters<MemoryAttachments['read']>[0]) => base.read(ref),
-    };
+    });
 
     await expect(
       ingestAttachment({ types, store, input: png, signal: controller.signal }),
     ).rejects.toMatchObject({ name: 'AbortError' });
-    // The documented limit: the store has no delete.
-    expect(base.size).toBe(1);
+    expect(base.size).toBe(0);
   });
 
-  it('stops ingesting the later files once aborted', async () => {
-    const store = new MemoryAttachments();
+  it('keeps nothing when aborted between the files', async () => {
+    const base = new MemoryAttachments();
     const controller = new AbortController();
-    const abortAfterFirst = ingestAttachments({
-      types,
-      store,
-      inputs: [png, png, png],
-      signal: controller.signal,
+    let puts = 0;
+    const store = withDelete(base, {
+      put: async (put) => {
+        puts += 1;
+
+        const stored = await base.put(put);
+
+        if (puts === 2) controller.abort();
+
+        return stored;
+      },
     });
 
-    controller.abort();
-
-    await expect(abortAfterFirst).rejects.toMatchObject({ name: 'AbortError' });
-    expect(store.size).toBeLessThanOrEqual(1);
+    await expect(
+      ingestAttachments({ types, store, inputs: [png, png, png], signal: controller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(base.size).toBe(0);
   });
 });
 
 describe('ingestAttachments', () => {
-  it('keeps them in order, and stops at the first one the quota refuses', async () => {
+  it('keeps them in order, and leaves nothing when the quota refuses a later one', async () => {
     const store = new MemoryAttachments(2);
 
     await expect(
@@ -279,6 +295,82 @@ describe('ingestAttachments', () => {
     ).rejects.toMatchObject({
       reason: 'quota_exceeded',
     });
-    expect(store.size).toBe(2);
+    expect(store.size).toBe(0);
+  });
+
+  it('checks every input before the first put: an invalid last file leaves the store empty', async () => {
+    const store = new MemoryAttachments();
+    const puts: string[] = [];
+    const watched = withDelete(store, {
+      put: async (put) => {
+        puts.push(put.mediaType);
+
+        return store.put(put);
+      },
+    });
+
+    await expect(
+      ingestAttachments({
+        types,
+        store: watched,
+        inputs: [png, png, { mediaType: 'image/png', data: 'AAAA' }],
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_attachment' });
+    expect(puts).toEqual([]);
+    expect(store.size).toBe(0);
+  });
+
+  it('deletes the files already stored when the third put throws', async () => {
+    const base = new MemoryAttachments();
+    let puts = 0;
+    const store = withDelete(base, {
+      put: async (put) => {
+        puts += 1;
+
+        if (puts === 3) {
+          throw new AttachmentError({ reason: 'unavailable', message: 'The disk is full.' });
+        }
+
+        return base.put(put);
+      },
+    });
+
+    await expect(
+      ingestAttachments({ types, store, inputs: [png, png, png] }),
+    ).rejects.toMatchObject({ reason: 'unavailable', message: 'The disk is full.' });
+    expect(base.size).toBe(0);
+  });
+
+  it('never deletes a reference input, only what this call stored', async () => {
+    const store = new MemoryAttachments(3);
+    const before = await ingestAttachment({ types, store, input: png });
+
+    await expect(
+      ingestAttachments({
+        types,
+        store,
+        inputs: [{ attachment: before.attachment }, png, png, png],
+      }),
+    ).rejects.toMatchObject({ reason: 'quota_exceeded' });
+    expect(store.size).toBe(1);
+    expect((await store.info(before.attachment)).attachment).toBe(before.attachment);
+  });
+
+  it('keeps the original failure, with the cleanup failure on its cause, when a delete fails', async () => {
+    const base = new MemoryAttachments(1);
+    const store = withDelete(base, {
+      delete: async () => {
+        throw new AttachmentError({ reason: 'unavailable', message: 'Cannot delete.' });
+      },
+    });
+
+    const failure = await ingestAttachments({ types, store, inputs: [png, png] }).catch(
+      (caughtError: unknown) => caughtError,
+    );
+
+    expect(failure).toBeInstanceOf(AttachmentError);
+    expect(failure).toMatchObject({ reason: 'quota_exceeded' });
+    expect((failure as AttachmentError).cause).toBeInstanceOf(AggregateError);
+    expect((failure as AttachmentError).message).toContain('could not be removed');
   });
 });

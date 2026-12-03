@@ -20,6 +20,7 @@ function claimingStore(sizeOf: (index: number) => number) {
   const reads: string[] = [];
   const store: AttachmentStore = {
     put: () => Promise.reject(new Error('not used')),
+    delete: () => Promise.reject(new Error('not used')),
     info: async (ref) => {
       const found = records.find((record) => record.attachment === ref);
 

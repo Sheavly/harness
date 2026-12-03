@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
-import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
@@ -12,6 +12,19 @@ import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { PNG_BASE64, pngFile } from '../../testing/attachments.constants.js';
 import { csvFile, runAttachments, shoot, shootCall } from '../../testing/attachments.fake.js';
 import { runAgent, streamAgent } from '../stream-agent.helper.js';
+
+/** `run`, whose store answers `info` as given and everything else as it does. */
+function withInfo(run: RunAttachments, info: AttachmentStore['info']): RunAttachments {
+  return {
+    ...run,
+    store: {
+      put: (params) => run.store.put(params),
+      read: (ref) => run.store.read(ref),
+      delete: (ref) => run.store.delete(ref),
+      info,
+    },
+  };
+}
 
 const answer: StreamEvent[] = [
   { type: 'text_delta', text: 'ok' },
@@ -145,16 +158,9 @@ describe('a user message with attachments reaches the provider resolved', () => 
   it('as a named line when the store cannot give the file, and the run goes on', async () => {
     const run = runAttachments();
     const { history, attachments } = await userWith(run, [pngFile]);
-    const broken: RunAttachments = {
-      ...run,
-      store: {
-        put: (params) => run.store.put(params),
-        read: (ref) => run.store.read(ref),
-        info: async () => {
-          throw new AttachmentError({ reason: 'unavailable', message: 'down at /srv/store' });
-        },
-      },
-    };
+    const broken = withInfo(run, async () => {
+      throw new AttachmentError({ reason: 'unavailable', message: 'down at /srv/store' });
+    });
     const { provider, requests } = capture({ turns: [answer] });
     const events: AgentEvent[] = [];
 
@@ -177,18 +183,11 @@ describe('a user message with attachments reaches the provider resolved', () => 
     const run = runAttachments();
     const { history } = await userWith(run, [pngFile]);
     const controller = new AbortController();
-    const hanging: RunAttachments = {
-      ...run,
-      store: {
-        put: (params) => run.store.put(params),
-        read: (ref) => run.store.read(ref),
-        info: () => {
-          controller.abort();
+    const hanging = withInfo(run, () => {
+      controller.abort();
 
-          return new Promise(() => undefined);
-        },
-      },
-    };
+      return new Promise(() => undefined);
+    });
     const { provider, requests } = capture({ turns: [answer] });
     const events: AgentEvent[] = [];
 

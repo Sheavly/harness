@@ -5,6 +5,7 @@ import {
 import type {
   AttachmentFacts,
   AttachmentInput,
+  AttachmentRef,
   StoredAttachment,
 } from '@sheavly/protocol/attachment/attachment.types';
 import {
@@ -15,6 +16,7 @@ import { AttachmentError } from '../errors/attachment.errors.js';
 import { validate } from '../validation/validation.validator.js';
 import type { AttachmentTypes } from './attachment-types.service.js';
 import type { AttachmentBytes, AttachmentStore } from './attachment.types.js';
+import { undoPuts } from './ingest-rollback.helper.js';
 import { putChecked, recordOf } from './store-record.helper.js';
 
 /** What the type read, or a refusal that says the file is not what it claims to be. */
@@ -48,26 +50,20 @@ function inspectedFacts(params: {
   }
 }
 
+/** An input after checking: a file ready to be stored, or the record of one already stored. */
+type Checked = { reference: StoredAttachment } | { put: Parameters<AttachmentStore['put']>[0] };
+
 /**
- * Keeps an attachment a caller handed over and returns what a message holds for it. Inline bytes
- * are checked by the attachment type for their media type (which says whether they are the file
- * they claim to be) and then stored; a reference is looked up, so what a message holds is always
- * what the store knows, never what a caller claimed.
- *
- * `signal` is checked before the work and again after the put, and throws its reason when it has
- * aborted. The store has no delete and `put` takes no signal, so a put that finished after the
- * abort stays in the store, unreferenced, until the conversation is deleted, and counts against
- * its quota: the check keeps the caller from going on, it cannot take the file back.
- *
- * @throws AttachmentError `unsupported_type`, `invalid_attachment`, `quota_exceeded`, or
- * `not_found` for a reference that is not of this conversation; the signal's reason on abort.
+ * Checks one input without storing anything: a reference is looked up, and inline bytes are
+ * decoded and read by the attachment type for their media type (which says whether they are the
+ * file they claim to be).
  */
-export async function ingestAttachment(params: {
+async function checkInput(params: {
   types: AttachmentTypes;
   store: AttachmentStore;
   input: AttachmentInput;
   signal?: AbortSignal | undefined;
-}): Promise<StoredAttachment> {
+}): Promise<Checked> {
   const { types, store, signal } = params;
   const { input } = params;
 
@@ -99,7 +95,9 @@ export async function ingestAttachment(params: {
     });
   }
 
-  if ('attachment' in checked.data) return recordOf({ store, ref: checked.data.attachment });
+  if ('attachment' in checked.data) {
+    return { reference: await recordOf({ store, ref: checked.data.attachment }) };
+  }
 
   const { mediaType, name, data } = checked.data;
   const bytes = Buffer.from(data, 'base64');
@@ -113,7 +111,35 @@ export async function ingestAttachment(params: {
 
   const facts = inspectedFacts({ types, file: { bytes, mediaType, name } });
 
-  const stored = await putChecked({ store, put: { bytes, mediaType, name, facts } });
+  return { put: { bytes, mediaType, name, facts } };
+}
+
+/**
+ * Keeps the files of `checked` in order and returns what a message holds for each. `created`
+ * collects the references this call made, as it goes, so the caller can take them back.
+ */
+async function storeChecked(params: {
+  store: AttachmentStore;
+  checked: readonly Checked[];
+  created: AttachmentRef[];
+  signal?: AbortSignal | undefined;
+}): Promise<StoredAttachment[]> {
+  const { store, checked, created, signal } = params;
+  const stored: StoredAttachment[] = [];
+
+  for (const item of checked) {
+    signal?.throwIfAborted();
+
+    if ('reference' in item) {
+      stored.push(item.reference);
+      continue;
+    }
+
+    const record = await putChecked({ store, put: item.put });
+
+    created.push(record.attachment);
+    stored.push(record);
+  }
 
   signal?.throwIfAborted();
 
@@ -121,8 +147,19 @@ export async function ingestAttachment(params: {
 }
 
 /**
- * `ingestAttachment` for each of `inputs`, in order, so a quota that runs out refuses the later
- * ones and nothing after the failure is kept.
+ * Keeps the attachments a caller handed over, in order, and returns what a message holds for
+ * each. Inline bytes are checked by the attachment type for their media type and then stored; a
+ * reference is looked up, so what a message holds is always what the store knows, never what a
+ * caller claimed.
+ *
+ * All or nothing: every input is decoded and checked before the first put, so an invalid file
+ * never leaves the valid ones before it behind. When a later put fails, or `signal` aborts after
+ * some puts, the files this call stored are deleted (never a reference input, which was stored
+ * before) and the original failure is thrown; see `undoPuts` for a delete that fails too. `put`
+ * takes no signal, so one running at the abort finishes and is then deleted.
+ *
+ * @throws AttachmentError `unsupported_type`, `invalid_attachment`, `quota_exceeded`, or
+ * `not_found` for a reference that is not of this conversation; the signal's reason on abort.
  */
 export async function ingestAttachments(params: {
   types: AttachmentTypes;
@@ -131,10 +168,33 @@ export async function ingestAttachments(params: {
   signal?: AbortSignal | undefined;
 }): Promise<StoredAttachment[]> {
   const { types, store, inputs, signal } = params;
-  const stored: StoredAttachment[] = [];
+  const checked: Checked[] = [];
 
   for (const input of inputs) {
-    stored.push(await ingestAttachment({ types, store, input, signal }));
+    checked.push(await checkInput({ types, store, input, signal }));
+  }
+
+  const created: AttachmentRef[] = [];
+
+  try {
+    return await storeChecked({ store, checked, created, signal });
+  } catch (caughtError) {
+    throw await undoPuts({ store, refs: created, failure: caughtError });
+  }
+}
+
+/** `ingestAttachments` for one input: the same checks, and the file is taken back on an abort. */
+export async function ingestAttachment(params: {
+  types: AttachmentTypes;
+  store: AttachmentStore;
+  input: AttachmentInput;
+  signal?: AbortSignal | undefined;
+}): Promise<StoredAttachment> {
+  const { input, ...rest } = params;
+  const [stored] = await ingestAttachments({ ...rest, inputs: [input] });
+
+  if (!stored) {
+    throw new AttachmentError({ reason: 'unavailable', message: 'The attachment was not kept.' });
   }
 
   return stored;
