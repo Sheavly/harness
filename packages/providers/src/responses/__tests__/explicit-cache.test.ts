@@ -5,7 +5,7 @@ import { TEST_REQUEST } from '../../testing/request.constants.js';
 import { createResponsesProvider } from '../responses.helper.js';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { formatHarnessNotice } from '@sheavly/core/notice/notice.utils';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage as Message } from '@sheavly/core/attachment/attachment.types';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
 
 const notice: HarnessNotice = { kind: 'context-usage', context: { window: 5 } };

@@ -5,7 +5,7 @@ import { providerRequest } from '../../testing/provider-request.fake.js';
 import { TEST_REQUEST } from '../../testing/request.constants.js';
 import { createMessagesProvider } from '../messages.helper.js';
 import type { MessagesThinkingMode } from '../messages.types.js';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage as Message } from '@sheavly/core/attachment/attachment.types';
 import { formatHarnessNotice } from '@sheavly/core/notice/notice.utils';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
 import { RUNNING_TASKS_NOTICE } from '../../testing/running-tasks.fake.js';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage as Message } from '@sheavly/core/attachment/attachment.types';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
 import { formatHarnessNotice } from '@sheavly/core/notice/notice.utils';
 import { chatCall, chatFrame, chatTransport } from '../../testing/chat-completions.fake.js';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { collect, fakeFetchSequence } from '@sheavly/testing/fetch/fake-fetch.fake';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage as Message } from '@sheavly/core/attachment/attachment.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { providerRequest } from '../../testing/provider-request.fake.js';
 import { TEST_REQUEST } from '../../testing/request.constants.js';
