@@ -15,7 +15,8 @@ npm run replay -- last --summary            # a workbook run: its id, its number
 ```
 
 The target is a conversation folder (a path: it has a `/` or starts with a dot) or a workbook run
-(a bare word is always a run, never a folder in the current directory).
+(a bare word is always a run, never a folder in the current directory). A run is replayed from its
+`channels.jsonl` ([below](#a-workbook-run-its-log-of-channels)).
 
 ## What it reads
 
@@ -110,17 +111,42 @@ or too large `index.json`, a channel that does not start at its opening, a curso
 end, a cut-off last line, the lines that are not an entry and the entries out of order; `none` when nothing is wrong. Every title and
 id is escaped as the chat escapes them, so a stored string never writes a control sequence.
 
-## A conversation with no channels: the old stream (deprecated)
+## A workbook run: its log of channels
+
+A workbook run is not a conversation folder: it has no `channels/`. It saves the entries of all
+its channels in one file, `channels.jsonl` ([the workbook](workbook.md#what-a-run-saves)), one entry
+per line in the order they arrived, each holding its own `channel`. Replay reads a folder that has
+no `channels/` but has that file as a run's log (a plain file; a conversation's own channels are
+read first, whatever else the folder holds):
+
+- **The entries are not merged.** The file is the arrival order, so replay reads it a line at a
+  time and draws the entries in that order through the same path as a conversation's
+  (`drawReplay`: the tree folded from the empty tree as the entries come, each entry's items drawn
+  by `Renderer.item`). A test holds it to the chat's own history: the same conversation, written as
+  a run's log, draws what the real `attachChannels` gives (`replay-run-log.helper.test.ts`).
+- **`--node`, `--from`, `--json` and `--summary` mean what they do for a conversation.** `--node`
+  names a channel that has entries in the file; without it the log is the tree and the main agent's
+  channels, as the chat shows them, and `--json` writes every line as it is. A run has no usage
+  channel and no `index.json`, so the summary has no title (`index` is `missing`) and no usage.
+- **Arrival order is not checked.** The entries of different channels are not ordered by anything a
+  cursor says, so no entry is reported out of order; a cursor gap within a channel is still found by
+  `--summary`. A line that is not an entry is skipped and a cut-off last line is not read, both said
+  on stderr naming `channels.jsonl`, never the text.
+- **It costs two reads of the file**: one for the tree as it ends and the channels there are, which
+  name the nodes and the main agents, and one to draw.
+
+## No channels at all: the old stream (deprecated)
 
 A conversation never reopened since the channel layout has no `channels/` folder, only its
-`stream.jsonl`; a workbook run has `sessions.sse`. Replay never migrates. For a folder with no
-channel and one of those files it reads the stream as it always did (`--session <id>` for one
-session's entries with that session as the main one, `--from <seq>` for a seq, `--summary` for the
-stream's own summary, with the keys it always had) and says on stderr, once, before anything else:
-that it is reading the **old stream form** of the conversation, which is deprecated and will be
-removed, and that reopening it once (`sheavly chat --resume=<id>`) migrates it. A workbook run gets
-no such line. A folder that has channels is always read as channels, whatever else it holds: the
-stream is still written beside them.
+`stream.jsonl`; a workbook run saved before runs kept `channels.jsonl` has `sessions.sse`. Replay
+never migrates. For a folder with no channel and one of those files it reads the stream as it
+always did (`--session <id>` for one session's entries with that session as the main one, `--from
+<seq>` for a seq, `--summary` for the stream's own summary, with the keys it always had) and says
+on stderr, once, before anything else: that it is reading the **old stream form** of the
+conversation, which is deprecated and will be removed, and that reopening it once (`sheavly chat
+--resume=<id>`) migrates it. A workbook run gets no such line: it has nothing to migrate. A folder
+that has channels is always read as channels, whatever else it holds: the stream is still written
+beside them.
 
 The fallback is `src/replay/legacy-stream/` and its tests, and is deleted together with the old
 stream types; nothing else in replay reads a stream.

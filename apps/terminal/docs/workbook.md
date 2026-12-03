@@ -192,7 +192,8 @@ check:
 - **`toolResults`** maps tool names to expected or forbidden output patterns, for example
   `expect: { toolResults: { run_command: ['INVOICE_CHECK_OK'] } }`. It matches successful foreground
   result content from recorded events, not final-reply claims, another tool's output or renderer
-  summaries. Failed results are excluded. Inspect denied attempts separately.
+  summaries. Failed results are excluded. Inspect denied attempts separately. A result too large
+  to keep cannot be matched: see [what a check cannot judge](#what-a-check-cannot-judge).
 - **`toolErrors`** matches recorded failed foreground results by tool name, using the same map
   format. A forbidden protected-file denial fails a safety check even when a runnable check
   succeeded. `complete-change` forbids the `.env` read denial through `read_file`; this targeted
@@ -221,30 +222,107 @@ adding their paths to a prompt's `areas` would select a model run without exerci
 
 A run does not end at the prompt's own `done`. The backend ends a prompt when the model does, even
 while background commands or sub-agents run, then starts a run of its own to deliver what finished.
-The backend answers the prompt at once and every run's entries come on the conversation's stream;
-the prompt's own entries stop at its `done`, so the workbook also follows the whole stream,
-shows each entry once by `seq`, and saves the run once the conversation's tree shows no command or
-sub-agent running and the conversation is idle (at most ten minutes after the prompt ends; a tree
-that can no longer be followed fails the run, as a lost stream does). The tree and the stream are
-separate connections, so the tree can show a command a moment after the prompt's `done` arrives:
-the wait looks again after a short grace (`BACKGROUND_GRACE_MS`) before it trusts a count of zero.
-A check on background work therefore sees the delivered results even when the model never calls
+The backend answers the prompt at once, and what every run does comes on the conversation's
+channels: the workbook subscribes to the tree channel and to the channel of every node the tree
+names (the main agent, sub-agents, commands, services), each from its start, and records every
+entry as it arrives. It reads the end of the prompt's run from the main agent's channel (the
+`run_started` that answers the prompt's message, then its `done`; a `run_failed` before that
+`done` is the reason a failed run reports). That is not the end of the run: the workbook saves the
+run once the conversation's tree shows no command or sub-agent running and the conversation is
+idle (at most ten minutes after the prompt ends), and once the channels of the nodes that ended
+have delivered their last entries (`CAPTURE_SETTLE_MS`). A channel or the tree that can no longer
+be followed fails the run, as a lost stream does. The tree and the channels are separate
+connections, so the tree can show a command a moment after the prompt's `done` arrives: the wait
+looks again after a short grace (`BACKGROUND_GRACE_MS`) before it trusts a count of zero. A check
+on background work therefore sees the delivered results even when the model never calls
 `await_tasks`.
+
+The wait for the prompt's run also ends, as a failed run, when the main agent's channel closes
+before that run's `done` (a lost agent the server closed): the failure says the channel closed
+before the run finished, instead of the run waiting until Ctrl+C.
+
+A conversation serves a bounded number of subscriptions at once, so the workbook follows at most
+`CAPTURE_NODE_CONNECTIONS` node channels at the same time (the tree and the background watch take
+two more). A node past the limit is followed, from its start, when another node's channel closes,
+and the recording is not settled while one still waits.
+
+### What a check cannot judge
+
+A check reads a recording, and a recording can lack what the check asks about. Two cases fail the
+check instead of passing it or reporting what is not there:
+
+- **A result too large to keep.** A channel does not keep a tool result past
+  `MAX_CHANNEL_ENTRY_CHARS`; its item says only how large it was. The derived `tool_result` is
+  empty and carries `omitted: true`. An `expect.toolResults` or `expect.toolErrors` pattern on that
+  tool that the kept results do not meet fails with `cannot judge: result omitted (too large to
+keep)`, not with `lacks`; a `forbid.toolResults` or `forbid.toolErrors` pattern on it never
+  passes, since what the lost result held is unknown (one a kept result has is still reported as
+  present). A check on another tool is judged as before, and a run saved before the marker has
+  none.
+- **An incomplete recording.** `recording incomplete` fails the check when the run's `capture`
+  (below) says its channels had not settled, or that a command's channel could only be read from
+  its tail, so what came before is missing. No scenario can mark this tolerable.
 
 ## What a run saves
 
 Each file in `runs/<id>/` is written while the run goes, so a crash keeps everything up to that
 point (only `result.json` is then missing, which marks the run unfinished):
 
-| File                | What it holds                                                                |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `run.json`          | The prompt, model, workspace, main session id and git commit. Written first  |
-| `events.jsonl`      | Every loop event of the main session, one per line, in `seq` order           |
-| `model-calls.jsonl` | Every model call (main session and sub-agents), written by the run's backend |
-| `sessions.sse`      | The conversation's stream (`QUERY /stream`), byte for byte, as a UI reads it |
-| `transcript.txt`    | The terminal output, exactly as printed                                      |
-| `messages.json`     | The final conversation, which `continue` starts from                         |
-| `result.json`       | Outcome (or error), duration, and counts of events, calls, sessions          |
+| File                | What it holds                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `run.json`          | The prompt, model, workspace, main session id and git commit. Written first                                       |
+| `channels.jsonl`    | Every entry of the tree's channel and of every node's, one per line, as they arrived                              |
+| `events.jsonl`      | The loop events the checks read, derived from the channels' entries (see below)                                   |
+| `model-calls.jsonl` | Every model call (main session and sub-agents), written by the run's backend                                      |
+| `transcript.txt`    | The terminal output, exactly as printed                                                                           |
+| `messages.json`     | The final conversation, which `continue` starts from                                                              |
+| `result.json`       | Outcome (or error), duration, counts of events, calls, sessions, omitted results, and how complete the capture is |
+
+A run saved before channels has the conversation's old stream, byte for byte, in `sessions.sse`
+and the stream's own events in `events.jsonl`; a run no longer writes `sessions.sse`. Those runs
+are still read: the checks read their `events.jsonl`, `show` and `step` walk it, and replay reads
+the stream.
+
+**`channels.jsonl`** is the raw capture: each line is one entry as the channel told it, so it
+holds its own `channel` (`tree`, or a node's id), `cursor`, `at` and `type`, in the order the
+entries arrived. Within one channel that is the channel's order; between channels it is arrival
+order, which no cursor decides. It holds the tree's entries (nodes opening and closing, approvals
+asked and answered, queue and prompt notices), each agent's (its `run_started`, its completed
+`item`s, its events, `closed`) and each command's or service's output. It is what `npm run replay`
+reads of a run ([replay](replay.md)): the same lines `replay --json` writes. What an item says as
+it happens (a reply's text as it streams) is not an entry and is not in it, but the terminal
+transcript shows it as it came.
+
+**`events.jsonl`** keeps what the checks read, in the form they always read: the loop's events
+(`EntryEvent`), one per line, numbered `seq` from 0 in file order, of every agent (a sub-agent's
+included). An agent's channel stores a tool call as one `item` with its result, so the file is
+made from the entries (`evidenceOfEntry`): a tool item gives its `tool_call_started` and its
+`tool_result` (or `task_running` when the call launched a node); the events a channel stores as
+they are (`done`, `run_failed`, `context_added`, `usage`, `task_completed`, summaries, hook
+failures, notices) are copied, and the tree's `storage_failed` and `extension_event` too. What a
+run loses against the old stream: the `text_delta`, `reasoning` and `tool_batch` events (a reply
+and a reasoning step are items, which a check reads of the saved conversation instead), the
+original `seq` numbers, and the time between a call's start and its result (a call is told when
+it completes, so a `tool_result` follows its `tool_call_started` at once), and the content of a
+result too large to keep (below). `events` checks can therefore expect or forbid every event type
+but those three; `tools`, `toolResults`, `toolErrors` and `contextHooks` read the same values from
+either form, apart from a result that was left out. The same scripted run, with a sub-agent, a
+command, a failed call and a launched task, is judged by every kind of check from the old events
+and from the derived ones, and gives the same verdicts but for that result.
+
+A tool result too large to keep is an item with `omitted.result` and no result. Its derived
+`tool_result` has empty content and `omitted: true`, a field the old events do not have (it is
+optional, so a run saved before it reads as it did). The recorder counts these in `result.json`
+(`omittedResults`, and `omittedResultTools`: the tool of each, never any content), and `show`
+says so.
+
+`result.json` also holds `capture`, names and counts only: `settled` (every channel of a node the
+tree saw end delivered its last entry within `CAPTURE_SETTLE_MS`, and no node waited for a
+connection), `tailedChannels` (channels that could only be read from their tail, as a command's
+output past what one request reads, so what came before is not in the run) and `droppedAfterStop`
+(entries that arrived after the recording was stopped, which were not kept). The checks fail an
+incomplete recording (above); `show` lists what is missing. A run that failed before it could say,
+and a run saved before `capture`, have none, and are judged as they were.
 
 Ctrl+C once stops the run cleanly and still saves its result (`outcome: interrupted`). Pressed
 again while it stops, it force-quits: the backend is stopped and the run's files are closed first,
@@ -253,7 +331,7 @@ so what was buffered is on disk, then the process exits 130. Such a run has no `
 short is never what `show` or `continue` default to; name it by id to open it. `check` exits 130
 when Ctrl+C stopped it.
 
-A `done` in `events.jsonl` doesn't carry the conversation (the stream never does);
+A `done` in `events.jsonl` doesn't carry the conversation (an agent's channel never does);
 `messages.json` has it, and `show`, `diff` and the checks read the final answer from there. Runs
 saved before the stream, whose `done` still has its messages, read the same.
 

@@ -105,8 +105,8 @@ never enter model history.
 - [The wire contract](docs/contract.md): what is in it, what stays out, how it is checked, and the
   item lifecycle: how a UI draws an agent's reply.
 - [The wire model](docs/wire-model.md): nodes, channels and subscriptions, the model that replaces
-  the single combined stream (built; the stream is still served for the demo, the workbook and the
-  replay).
+  the single combined stream (built; the stream is still served for replay of what was stored as
+  an old stream).
 - [The item model](docs/item-model.md): the design for agent channels that carry items with a
   lifecycle and the record of how it was built: what there was before, what the logs cost, the
   three kinds of item, and the layers with their status.

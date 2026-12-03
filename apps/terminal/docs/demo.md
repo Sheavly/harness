@@ -15,9 +15,16 @@ are in your profile (`~/.sheavly`), not here: see
 [models and keys](../../backend/docs/harness.md#models-and-keys). The
 `--trust` flag trusts the workspace's `.sheavly/` hooks: `npm run demo -- --trust "your prompt"`.
 `--profile <profile-id>` runs it on that profile, for this run only, as in
-[the chat](chat.md#a-chat-on-a-chosen-profile). The demo's own:
+[the chat](chat.md#a-chat-on-a-chosen-profile). The demo has no settings of its own.
 
-- `SESSIONS_SSE_LOG=<file>`: writes the conversation's stream, as a UI reads it, to a file.
+## How it prints
+
+The demo reads the conversation as the chat does, through its channels: the tree's and the main
+agent's, drawn through the same item path (`Renderer.item`), so a run prints what a chat would show
+of it. It sends the prompt with the prompts route and reads the end of the run from the main
+agent's channel (its `done`, or a `run_failed` before it, which the demo reports and exits 1 for).
+A channel that can no longer be followed is said, and the demo stops waiting for the run's end. To
+keep what a run did, use the [workbook](workbook.md), which saves every entry of every channel.
 
 ## The backend
 
