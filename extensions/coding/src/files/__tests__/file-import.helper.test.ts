@@ -1,11 +1,34 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { Workspace } from '@sheavly/workspace/workspace/workspace.service';
+import type * as FileEffects from '../file-effects.helper.js';
 import { importConfinedFile } from '../file-import.helper.js';
+
+// A file that grows after its size was checked cannot be raced reliably, so the handle of the one
+// file named `grow.png` reports a small size while its bytes are longer than the cap.
+vi.mock('../file-effects.helper.js', async (importOriginal) => {
+  const original = await importOriginal<typeof FileEffects>();
+
+  return {
+    ...original,
+    openRegularFile: async (params: Parameters<typeof original.openRegularFile>[0]) => {
+      const handle = await original.openRegularFile(params);
+
+      if (!params.requested.endsWith('grow.png')) return handle;
+
+      return {
+        stat: () => Promise.resolve({ size: 1 }),
+        createReadStream: (options: Parameters<typeof handle.createReadStream>[0]) =>
+          handle.createReadStream(options),
+        close: () => handle.close(),
+      } as unknown as typeof handle;
+    },
+  };
+});
 
 let base: string;
 let root: string;
@@ -24,6 +47,10 @@ beforeAll(async () => {
   await writeFile(path.join(base, 'outside.png'), 'outside');
   await symlink(path.join(base, 'outside.png'), path.join(root, 'link-out.png'));
   await symlink(path.join(root, '.env'), path.join(root, 'link-env.png'));
+  await writeFile(path.join(root, 'notes-private.txt'), 'private notes');
+  await symlink(path.join(root, 'notes-private.txt'), path.join(root, 'alias.png'));
+  await writeFile(path.join(root, 'grow.png'), Buffer.alloc(maxBytes + 50));
+  await link(path.join(root, 'shots', 'a.png'), path.join(root, 'hard.png'));
   execFileSync('mkfifo', [path.join(root, 'pipe.png')]);
   workspace = await Workspace.open(root);
 });
@@ -47,6 +74,24 @@ describe('importConfinedFile', () => {
 
     expect(file.name).toBe('a.png');
     expect(Buffer.from(file.bytes).toString()).toBe('png bytes');
+  });
+
+  it('names a symlink to another file in the workspace by the requested name, not its target’s', async () => {
+    const file = await importFile('alias.png');
+
+    expect(file.name).toBe('alias.png');
+    expect(Buffer.from(file.bytes).toString()).toBe('private notes');
+  });
+
+  it('reads a hard link inside the workspace as read_file does (a link to a protected file is not detected)', async () => {
+    const file = await importFile('hard.png');
+
+    expect(file.name).toBe('hard.png');
+    expect(Buffer.from(file.bytes).toString()).toBe('png bytes');
+  });
+
+  it('refuses a file that is longer when read than when its size was checked', async () => {
+    await expect(importFile('grow.png')).rejects.toThrow(/larger than the 1024 bytes/);
   });
 
   it('accepts a file of exactly the cap and refuses one byte more', async () => {

@@ -14,7 +14,9 @@ import { currentRoot } from './working-root.helper.js';
  * out), it is opened without following a link and must be a regular file, and it may hold at most
  * `maxBytes`, judged from the open file and again from what is read, so a file that grows while it
  * is read cannot fill memory. Failures are the file tools' own `ToolCallError`s, which name the
- * path the model gave and never the file's content or a host path. Rejects with the abort reason
+ * path the model gave and never the file's content or a host path. The returned `name` is the last
+ * segment of the requested path, even through a link. A hard link to a protected file is not
+ * detected, as in `read_file`. Rejects with the abort reason
  * when `signal` aborts.
  */
 export async function importConfinedFile(params: {
@@ -43,7 +45,9 @@ export async function importConfinedFile(params: {
 
         if (bytes.byteLength > maxBytes) throw tooLarge({ requested, maxBytes });
 
-        return { name: path.basename(real), bytes };
+        // The name the model asked for, never the target's: a link `a.png` to `notes-private.txt`
+        // must not show the target's name or disagree with the type guessed from `a.png`.
+        return { name: path.basename(requested), bytes };
       } finally {
         await handle.close();
       }
