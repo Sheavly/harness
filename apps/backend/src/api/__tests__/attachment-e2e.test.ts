@@ -21,6 +21,7 @@ import { PNG_BYTES } from '../../testing/attachment-api.fake.js';
 import { testBackend } from '../../testing/backend.fake.js';
 import { seedFakeModel } from '../../testing/seed-model.fake.js';
 import { TEST_TOKEN } from '../../testing/testing.constants.js';
+import { watchUploadReads } from '../../testing/upload-reads.fake.js';
 import { allowedRequests } from '../request-origin.utils.js';
 
 // End to end over real sockets: the real client, the real backend (its own attachment types and
@@ -61,6 +62,7 @@ async function served() {
 
   return {
     ...made,
+    reads: watchUploadReads(made.conversations),
     port,
     url,
     requests: model.requests,
@@ -153,7 +155,8 @@ describe('an uploaded file, end to end', () => {
     expect(Object.fromEntries(raw.headers)).toMatchObject({
       'content-type': 'image/png',
       'content-length': '70',
-      'content-disposition': "attachment; filename*=UTF-8''pixel.png",
+      'content-disposition': `attachment; filename="pixel.png"; filename*=UTF-8''pixel.png`,
+      'cross-origin-resource-policy': 'same-origin',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "sandbox; default-src 'none'",
       'cache-control': 'private, no-store',
@@ -349,10 +352,12 @@ describe('the size limits, over a real socket', () => {
 
     request.on('error', () => undefined);
     request.write(Buffer.alloc(100_000));
-    await sleep(100);
+    // The read has started when the client goes away, and has ended, failed, once it has.
+    await until(() => world.reads.started === 1);
     request.destroy();
-    await sleep(300);
+    await until(() => world.reads.outcomes.length === 1);
 
+    expect(world.reads.outcomes).toEqual(['failed']);
     expect(await newPathsSince(before)).toEqual([]);
     // The conversation still takes an upload afterwards.
     expect((await upload(world, id)).bytes).toBe(70);

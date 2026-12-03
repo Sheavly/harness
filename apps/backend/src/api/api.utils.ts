@@ -28,6 +28,8 @@ const CONVERSATION_FAILURES: Record<ConversationsError['reason'], (message: stri
     conversation_live: (message) => ({ status: 409, code: 'conversation_live', message }),
     // A command the node's kind cannot take (cancel an extension's node, message a command).
     bad_request: (message) => ({ status: 400, code: 'bad_request', message }),
+    // The host holds as many uploads as it takes: nothing was read, and asking again shortly works.
+    busy: (message) => ({ status: 503, code: 'busy', message }),
   };
 
 /**
@@ -99,26 +101,34 @@ function domainFailure(error: unknown): ApiFailure | undefined {
   return undefined;
 }
 
+/** The answer for an `HTTPException` the guards and body readers throw; any other status is a bad request. */
+function httpFailure(error: HTTPException): ApiFailure {
+  if (error.status === 401) {
+    return { status: 401, code: 'unauthorized', message: 'A valid bearer token is required' };
+  }
+
+  // The request's host or origin is not one this server answers (`refusalOf`).
+  if (error.status === 403) return { status: 403, code: 'forbidden', message: error.message };
+
+  // An upload whose body stopped coming or took too long (`readBoundedBody`, `withinDeadline`).
+  if (error.status === 408) {
+    return { status: 408, code: 'request_timeout', message: error.message };
+  }
+
+  // A body over what its route reads (`readBoundedBody`, `limitBody`): said before it is parsed.
+  if (error.status === 413) {
+    return { status: 413, code: 'payload_too_large', message: error.message };
+  }
+
+  return { status: 400, code: 'bad_request', message: error.message };
+}
+
 /**
  * How the API answers `error`: the caller's mistakes by their protocol code, and anything else
  * as `internal`, without its message (it can hold paths or a provider's reply, never for a client).
  */
 export function toApiFailure(error: unknown): ApiFailure {
-  if (error instanceof HTTPException) {
-    if (error.status === 401) {
-      return { status: 401, code: 'unauthorized', message: 'A valid bearer token is required' };
-    }
-
-    // The request's host or origin is not one this server answers (`refusalOf`).
-    if (error.status === 403) return { status: 403, code: 'forbidden', message: error.message };
-
-    // A body over what its route reads (`readBoundedBody`, `limitBody`): said before it is parsed.
-    if (error.status === 413) {
-      return { status: 413, code: 'payload_too_large', message: error.message };
-    }
-
-    return { status: 400, code: 'bad_request', message: error.message };
-  }
+  if (error instanceof HTTPException) return httpFailure(error);
 
   const domain = domainFailure(error);
 

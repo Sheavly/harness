@@ -117,7 +117,7 @@ export function createApiApp(options: ApiOptions): Hono {
   const handlers: ApiHandlers = {
     ...identityHandlers({ token, instanceId, serverVersion }),
     ...apiHandlers(conversations),
-    ...attachmentHandlers(conversations),
+    ...attachmentHandlers({ conversations, timeouts: options.uploadTimeouts }),
     ...setupHandlers(setup),
     ...workspaceHandlers(workspaces),
     ...permissionHandlers(permissions),

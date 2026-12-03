@@ -49,11 +49,16 @@ export type ApiOptions = {
    * and the conversation's id when the route has one. The client is told none of it.
    */
   logs: BackendLogs;
+  /** How long an upload's body may stall and take in all; unset: the constants (a test shortens them). */
+  uploadTimeouts?: UploadTimeouts;
 };
+
+/** How long an upload may take: no byte for `idleMs`, or not finished within `totalMs`, is refused. */
+export type UploadTimeouts = { idleMs: number; totalMs: number };
 
 /** A failure, as the API answers it: an HTTP status and one of the protocol's codes. */
 export type ApiFailure = {
-  status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 422 | 429 | 500 | 507;
+  status: 400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 500 | 503 | 507;
   code: ServerErrorCode;
   message: string;
 };

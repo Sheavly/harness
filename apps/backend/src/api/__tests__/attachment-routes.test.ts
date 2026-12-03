@@ -82,7 +82,7 @@ describe('uploading a file to a conversation', () => {
 
     expect(stored.name).toBeUndefined();
     expect(download.headers.get('content-disposition')).toBe(
-      `attachment; filename*=UTF-8''attachment-${stored.attachment}`,
+      `attachment; filename="attachment-${stored.attachment}"; filename*=UTF-8''attachment-${stored.attachment}`,
     );
   });
 
@@ -234,7 +234,8 @@ describe('downloading a file of a conversation', () => {
     expect(Object.fromEntries(response.headers)).toMatchObject({
       'content-type': 'image/png',
       'content-length': String(PNG_BYTES.byteLength),
-      'content-disposition': "attachment; filename*=UTF-8''pixel.png",
+      'content-disposition': `attachment; filename="pixel.png"; filename*=UTF-8''pixel.png`,
+      'cross-origin-resource-policy': 'same-origin',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "sandbox; default-src 'none'",
       'cache-control': 'private, no-store',
@@ -254,15 +255,39 @@ describe('downloading a file of a conversation', () => {
     expect(await head.text()).toBe('');
   });
 
-  it('never lets a name end its header: quotes, apostrophes and line breaks are replaced, the rest encoded', async () => {
+  it('never lets a name end its header: quotes are replaced, the rest encoded in filename* and plain ASCII in the fallback', async () => {
     const made = attachmentApi();
     const id = await made.start();
     const stored = await made.uploadPixel(id, `a"b'c (1)*é.png`);
     const response = await made.download({ id, ref: stored.attachment });
 
+    // `filename*` is the source of truth, with the apostrophe encoded; only the fallback replaces it.
     expect(response.headers.get('content-disposition')).toBe(
-      "attachment; filename*=UTF-8''a_b_c%20%281%29%2A%C3%A9.png",
+      `attachment; filename="a_b_c (1)*_.png"; filename*=UTF-8''a_b%27c%20%281%29%2A%C3%A9.png`,
     );
+  });
+
+  it('answers the fixed storage error, not a malformed response, when the record and the stored bytes disagree', async () => {
+    const made = attachmentApi({
+      storeFor: ({ kept }) => ({
+        put: (params) => kept.put(params),
+        info: (ref) => kept.info(ref),
+        read: async (ref) => {
+          const found = await kept.read(ref);
+
+          return { ...found, bytes: found.bytes.subarray(1) };
+        },
+        delete: (ref) => kept.delete(ref),
+      }),
+    });
+    const id = await made.start();
+    const stored = await made.uploadPixel(id);
+    const response = await made.download({ id, ref: stored.attachment });
+    const text = await response.text();
+
+    expect(response.status).toBe(507);
+    expect(JSON.parse(text)).toMatchObject({ error: { code: 'storage_failed' } });
+    expect(response.headers.get('content-length')).not.toBe(String(PNG_BYTES.byteLength));
   });
 
   it('answers a reference of another conversation, one that never was and one that is no reference with the same 404 body', async () => {

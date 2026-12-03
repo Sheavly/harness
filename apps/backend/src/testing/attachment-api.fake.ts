@@ -2,8 +2,10 @@ import { PIXEL_PNG_BASE64 } from '@sheavly/host/testing/attachment-conversations
 import { attachmentConversations } from '@sheavly/host/testing/attachment-conversations.fake';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
+import type { UploadTimeouts } from '../api/api.types.js';
 import { testApiWith } from './api.fake.js';
 import { TEST_TOKEN } from './testing.constants.js';
+import { watchUploadReads } from './upload-reads.fake.js';
 
 /** Test-only: a real 1x1 PNG, as bytes. */
 export const PNG_BYTES = Uint8Array.from(Buffer.from(PIXEL_PNG_BASE64, 'base64'));
@@ -22,9 +24,19 @@ type UploadInit = {
  * with `upload` and `download` as a client sends them: the bytes as the body, their media type as the
  * `Content-Type`, the name in the query. The bearer token is sent unless `token` is `null`.
  */
-export function attachmentApi(params: Parameters<typeof attachmentConversations>[0] = {}) {
-  const made = attachmentConversations(params);
-  const api = testApiWith({ scripts: {}, conversations: made.conversations });
+export function attachmentApi(
+  params: Parameters<typeof attachmentConversations>[0] & {
+    uploadTimeouts?: UploadTimeouts | undefined;
+  } = {},
+) {
+  const { uploadTimeouts, ...conversationParams } = params;
+  const made = attachmentConversations(conversationParams);
+  const reads = watchUploadReads(made.conversations);
+  const api = testApiWith({
+    scripts: {},
+    conversations: made.conversations,
+    uploadTimeouts,
+  });
   const authorization = (token: string | null) =>
     token === null ? {} : { authorization: `Bearer ${token}` };
 
@@ -57,5 +69,5 @@ export function attachmentApi(params: Parameters<typeof attachmentConversations>
 
   const start = async () => conversationIdSchema.parse(await api.start());
 
-  return { ...made, api, upload, uploadPixel, download, start };
+  return { ...made, api, reads, upload, uploadPixel, download, start };
 }

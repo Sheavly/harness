@@ -75,11 +75,16 @@ async function uploading(declared: number) {
   return { api, ...uploadRequest({ port, id, declared }), port, id };
 }
 
-/** Sends the start of a long body, then goes away: the socket closes with the body unfinished. */
+/**
+ * Sends the start of a long body, waits until the server has started reading it (so the abort is
+ * of a read in progress, not of a request that never got that far), then goes away: the socket
+ * closes with the body unfinished. Gives the client's view of the answer once the read has ended.
+ */
 async function disconnectMidBody(sent: Awaited<ReturnType<typeof uploading>>) {
   sent.request.write(Buffer.alloc(100_000));
-  await sleep(100);
+  await until(() => sent.api.reads.started === 1);
   sent.request.destroy();
+  await until(() => sent.api.reads.outcomes.length === 1);
 
   return sent.answered;
 }
@@ -146,10 +151,11 @@ describe('a request that goes away during an upload, over a real socket', () => 
     const sent = await uploading(1_000_000);
 
     expect((await disconnectMidBody(sent)).status).toBe(0);
-    await sleep(STORING_MS + 150);
 
     const { api } = sent;
 
+    // The read has ended, failed, and the upload with it: nothing can reach the store any more.
+    expect(api.reads.outcomes).toEqual(['failed']);
     expect(api.events).toEqual([]);
     expect(api.held.size).toBe(0);
   });

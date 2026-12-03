@@ -20,6 +20,7 @@ import { runEnd } from '@sheavly/protocol/status/run-end.utils';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { createDefaultRegistry } from '@sheavly/providers/registry/default-registry.helper';
 import { createApiApp } from '../api/api.helper.js';
+import type { UploadTimeouts } from '../api/api.types.js';
 import { parseRequestEnv } from '../harness/settings.validator.js';
 import { LOG_EVENT } from '../logging/logging.constants.js';
 import type { BackendLogs } from '../logging/logging.types.js';
@@ -130,6 +131,8 @@ export function testApiWith(params: {
   cancelWaitMs?: number | undefined;
   /** Serve these conversations instead of the scripted ones (`scripts`, `store` are then unused). */
   conversations?: Conversations | undefined;
+  /** Shorter idle and total limits for an upload's body than the constants. */
+  uploadTimeouts?: UploadTimeouts | undefined;
 }) {
   const { scripts, store, cancelWaitMs } = params;
   const setup =
@@ -184,6 +187,7 @@ export function testApiWith(params: {
     instanceId: TEST_INSTANCE_ID,
     serverVersion: TEST_SERVER_VERSION,
     logs,
+    ...(params.uploadTimeouts && { uploadTimeouts: params.uploadTimeouts }),
   });
   const request = async (path: string, init: TestRequest = {}) =>
     app.request(path, {

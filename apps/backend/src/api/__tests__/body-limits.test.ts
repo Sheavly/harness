@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { API_ROUTES } from '@sheavly/protocol/api/api.constants';
 import type { ApiRoute } from '@sheavly/protocol/api/api.types';
 import { serverErrorSchema } from '@sheavly/protocol/server/server.validator';
@@ -49,11 +49,24 @@ describe('every route that reads a body bounds it before anything parses or stor
   it.each(bodyRoutes.map(([name, route]) => [name, route] as const))(
     '%s refuses a body one byte past its limit without running its handler',
     async (_name, route) => {
-      const { app } = testApi({});
+      const { app, conversations } = testApi({});
+      // Every handler that touches a conversation does so through `Conversations`: a call on any of
+      // its methods is a handler that ran. (The setup, folder and permission handlers touch none;
+      // their refusal is the 413 itself, which no handler of theirs can answer.)
+      const calls = Object.getOwnPropertyNames(Object.getPrototypeOf(conversations))
+        .filter((name) => name !== 'constructor')
+        .flatMap((name) => {
+          const method: unknown = Reflect.get(conversations, name);
+
+          return typeof method === 'function'
+            ? [vi.spyOn(conversations as unknown as Record<string, () => void>, name)]
+            : [];
+        });
       const { path, init } = oversized(route);
       const response = await app.request(path, init);
       const refusal = serverErrorSchema.parse(await response.json());
 
+      expect(calls.flatMap((spy) => spy.mock.calls)).toEqual([]);
       // A public route's answer stays a plain bad request: it is the one that answers anyone.
       expect({ status: response.status, code: refusal.error.code }).toEqual(
         route.public
