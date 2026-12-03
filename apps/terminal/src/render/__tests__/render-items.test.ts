@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { callIdSchema, messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
-import type { ChatItem, SubAgentCard } from '../../client/transcript.types.js';
+import type { ChatItem, SubAgentCard } from '../../transcript/transcript.types.js';
 import { scriptEntries, scriptItems } from '../../testing/run-script.fake.js';
 import { batchOf, step } from '../../testing/steps.fake.js';
 import { createChatLook } from '../chat-look.utils.js';

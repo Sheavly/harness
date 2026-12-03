@@ -1,7 +1,7 @@
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import { ItemHearing } from '../chat/item-hearing.service.js';
 import type { TurnOutcome } from '../chat/chat.types.js';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import type { Renderer } from '../render/render.service.js';
 import type { Write } from '../render/render.types.js';
 import type { FollowHooks } from './follow.types.js';

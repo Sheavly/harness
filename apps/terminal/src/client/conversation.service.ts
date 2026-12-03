@@ -21,7 +21,7 @@ import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import { backgroundOf, sameBackground } from './background.utils.js';
 import type { AskedApproval, Backend, Background, MainUsage } from './client.types.js';
 import { watchTranscript } from './transcript-feed.helper.js';
-import type { ChatItem } from './transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import { watchMainUsage } from './usage-feed.helper.js';
 import { BackendError } from '../errors/backend.errors.js';
 

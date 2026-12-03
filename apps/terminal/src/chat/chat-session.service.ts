@@ -4,7 +4,7 @@ import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
 import { unknownPromptCommand } from './chat-prompt.helper.js';
 import type { LinkFile } from '../changes/changes.types.js';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import { describeChanges, describeFailures, describeLatest } from './chat-describe.helper.js';
 import { CHAT_HELP, LINE_COLUMNS, STOP_SAID } from './chat.constants.js';
 import type {

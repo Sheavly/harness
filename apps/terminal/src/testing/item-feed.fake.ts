@@ -1,6 +1,6 @@
 import type { ItemId } from '@sheavly/protocol/item/item.types';
 import { itemEventSchema, itemIdSchema } from '@sheavly/protocol/item/item.validator';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 
 /** Test-only: the item id numbered `n`, as the loop would have minted one. */
 export const itemIdOf = (n: number): ItemId =>

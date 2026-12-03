@@ -3,7 +3,7 @@ import { agentNode } from '@sheavly/client/testing/frames.fake';
 import { openOnFake } from '../../testing/remote-conversation.fake.js';
 import { quiet, transcribing } from '../../testing/transcript.fake.js';
 import { MAIN_AGENT, childNode, lostAgent, treeFeed, until } from '../../testing/tree-feed.fake.js';
-import type { ChatItem } from '../transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 
 const MESSAGE = '00000000-0000-4000-8000-000000000001';
 

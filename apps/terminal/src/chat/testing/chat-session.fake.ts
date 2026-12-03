@@ -3,7 +3,7 @@ import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
 import type { PromptSent } from '@sheavly/protocol/node-command/node-command.types';
 import type { ModelChoice } from '@sheavly/protocol/server/server.types';
-import type { ChatItem } from '../../client/transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 import { Renderer } from '../../render/render.service.js';
 import type { Look, RunningTool } from '../../render/render.types.js';
 import { ChatSession } from '../chat-session.service.js';

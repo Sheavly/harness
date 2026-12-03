@@ -1,6 +1,6 @@
 import type { ProgramStatus, Terminal } from '@earendil-works/pi-tui';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 
 /** Test-only: a row of a conversation's history: the entry as the wire has it, and what a live chat is told of it. */
 export type HistoryRow = {

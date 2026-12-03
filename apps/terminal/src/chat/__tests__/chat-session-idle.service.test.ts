@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { PromptSent } from '@sheavly/protocol/node-command/node-command.types';
-import type { ChatItem } from '../../client/transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 import type { ChatSession } from '../chat-session.service.js';
 import { messageIdOf } from '../testing/feed-items.fake.js';
 import {

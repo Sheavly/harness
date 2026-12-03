@@ -3,7 +3,7 @@ import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { sessionIdSchema, sessionUpdateSchema } from '@sheavly/protocol/session/session.validator';
 import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 
 const MAIN = sessionIdSchema.parse('main');
 

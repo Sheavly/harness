@@ -3,7 +3,7 @@ import { treeSnapshot } from '@sheavly/client/testing/frames.fake';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { treeSnapshotSchema } from '@sheavly/protocol/tree/tree.validator';
 import { feedItems } from '../../chat/testing/feed-items.fake.js';
-import { agentCardsOf, chainFrom, parentIndexOf } from '../../client/transcript.utils.js';
+import { agentCardsOf, chainFrom, parentIndexOf } from '../../transcript/transcript.utils.js';
 import { FollowNodeError, FollowUsageError } from '../../errors/follow.errors.js';
 import { childNode } from '../../testing/tree-feed.fake.js';
 import { parseFollowArgs } from '../follow-args.utils.js';

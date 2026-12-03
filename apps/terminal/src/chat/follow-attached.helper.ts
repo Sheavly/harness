@@ -6,7 +6,7 @@ import {
   itemOfLiveFrame,
   itemsOfAttachedEntry,
   mainLineageOf,
-} from '../client/transcript.utils.js';
+} from '../transcript/transcript.utils.js';
 import { TranscriptEndedError } from '../errors/transcript.errors.js';
 import type { ChatSession } from './chat-session.service.js';
 import type { Quiet } from './chat.types.js';

@@ -1,5 +1,5 @@
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import { callNamedBy, endsRun } from './card-placer.utils.js';
 import { MAX_HELD_CARDS, MAX_SEEN_CALLS } from './chat.constants.js';
 

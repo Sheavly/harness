@@ -3,7 +3,7 @@ import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { applyTreeEntry, emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import { treeFeed } from '../../testing/tree-feed.fake.js';
 import { backgroundOf } from '../background.utils.js';
-import { itemsOfTreeEntry } from '../transcript.utils.js';
+import { itemsOfTreeEntry } from '../../transcript/transcript.utils.js';
 
 /**
  * A node of a kind this terminal does not know, as a server sends it: the common fields, and the

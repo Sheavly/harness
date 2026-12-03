@@ -1,8 +1,8 @@
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
-import type { ChatItem } from '../client/transcript.types.js';
-import type { ParentIndex } from '../client/transcript.types.js';
-import { chainFrom, isAgent, parentIndexOf } from '../client/transcript.utils.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
+import type { ParentIndex } from '../transcript/transcript.types.js';
+import { chainFrom, isAgent, parentIndexOf } from '../transcript/transcript.utils.js';
 import { FollowNodeError } from '../errors/follow.errors.js';
 import type { FollowedAgent } from './follow.types.js';
 

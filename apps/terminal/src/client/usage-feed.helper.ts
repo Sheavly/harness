@@ -5,7 +5,7 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { ContextFill, UsageView } from '@sheavly/protocol/usage/usage.types';
 import { NoMainAgentError } from '../errors/transcript.errors.js';
 import type { MainUsage } from './client.types.js';
-import { mainAgentOf, mainLineageOf } from './transcript.utils.js';
+import { mainAgentOf, mainLineageOf } from '../transcript/transcript.utils.js';
 
 /**
  * How full the main agent's context was at its last call that counts: its own record's, or, for a

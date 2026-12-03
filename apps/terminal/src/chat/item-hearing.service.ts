@@ -1,4 +1,4 @@
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import type { Renderer } from '../render/render.service.js';
 import type { RunningTool, Write } from '../render/render.types.js';
 import { CardPlacer } from './card-placer.service.js';

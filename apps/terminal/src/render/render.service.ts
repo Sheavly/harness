@@ -1,7 +1,7 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import { plainTerminalText } from './terminal-text.utils.js';
 import { ChangeLog } from '../changes/change-log.service.js';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import { FailureLog } from '../failures/failure-log.service.js';
 import { extensionNodeRow } from './extension-node.utils.js';
 import { ItemDrawing } from './item-drawing.service.js';
