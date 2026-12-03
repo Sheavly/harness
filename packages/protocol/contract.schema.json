@@ -3356,7 +3356,16 @@
         "adapter": { "$ref": "#/$defs/AdapterKind" },
         "pricing": { "$ref": "#/$defs/ModelPricing" },
         "identity": { "$ref": "#/$defs/ModelIdentity" },
-        "contextWindow": { "type": "integer", "exclusiveMinimum": 0, "maximum": 10000000 }
+        "contextWindow": { "type": "integer", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "native": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 127,
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+          }
+        }
       },
       "required": ["id", "name", "adapter"],
       "additionalProperties": {}
@@ -3370,6 +3379,15 @@
         "pricing": { "$ref": "#/$defs/ModelPricing" },
         "identity": { "$ref": "#/$defs/ModelIdentity" },
         "contextWindow": { "type": "integer", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "native": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 127,
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+          }
+        },
         "definition": {
           "type": "object",
           "propertyNames": { "type": "string" },
@@ -3423,6 +3441,15 @@
         "pricing": { "$ref": "#/$defs/ModelPricing" },
         "identity": { "$ref": "#/$defs/ModelIdentity" },
         "contextWindow": { "type": "integer", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "native": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 127,
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+          }
+        },
         "definition": {
           "type": "object",
           "propertyNames": { "type": "string" },
@@ -3493,6 +3520,15 @@
         "pricing": { "$ref": "#/$defs/ModelPricing" },
         "identity": { "$ref": "#/$defs/ModelIdentity" },
         "contextWindow": { "type": "integer", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "native": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 127,
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+          }
+        },
         "definition": {
           "type": "object",
           "propertyNames": { "type": "string" },

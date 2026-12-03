@@ -784,6 +784,13 @@ store wrote with the old names are still read (see the storage design doc).
   (300k). The setting only says what the agent is told: it doesn't limit what the provider
   accepts. A `usage` event repeats the window its call ran against (`ModelUsage.contextWindow`),
   so a UI can show usage against it without looking the model up.
+- A model may also carry an optional `native`, in the envelope too: the media types it takes as
+  they are (`image/png`), to narrow what its adapter sends. Left out, the adapter's own list
+  applies; `[]` is a model that cannot see images, which is then given text and placeholders. It
+  never adds a type its adapter cannot send. The backend applies it when it builds the provider.
+  **A text-only model must set `native: []` in its model file:** left out means the adapter's
+  full image list, since the harness cannot know which models see images. A media type listed
+  twice is refused.
 - `AdapterDescription` is what `GET /adapters` says about an adapter: its kind, a description,
   the fields a model of it takes as JSON Schema (a field a person must keep secret carries
   `secret: true`), and the names of the secret fields. A UI builds its form from it, and needs no
