@@ -6,6 +6,7 @@ import type { Tool } from '@sheavly/core/tool/tool.types';
 import type { RunSession } from '@sheavly/runtime/sessions/sessions.types';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import type { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { MessageId, PromptPart } from '@sheavly/protocol/message/message.types';
@@ -108,7 +109,9 @@ export type Conversation = {
    * (`session_running`) while another prompt runs, and (`session_ended`) once closed. `parts`
    * is what the user typed, when skills ran: it goes on the history's user message for a UI.
    * `messageId` is the id the user message gets, for a caller that gave the prompt one when it
-   * accepted it (a queued line); left out, the conversation makes one.
+   * accepted it (a queued line); left out, the conversation makes one. `attachments` are the
+   * references of files already in the run's attachment store (`ingestAttachments` made them): the
+   * user message holds them, and nothing here checks them again.
    */
   send: (
     prompt: string,
@@ -116,6 +119,7 @@ export type Conversation = {
       signal?: AbortSignal;
       parts?: PromptPart[] | undefined;
       messageId?: MessageId | undefined;
+      attachments?: readonly StoredAttachment[] | undefined;
     },
   ) => AsyncIterable<AgentEvent>;
   /**

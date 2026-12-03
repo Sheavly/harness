@@ -1,0 +1,163 @@
+import type { AttachmentType, RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
+import { imageAttachmentType } from '@sheavly/core/attachment/image-attachment.utils';
+import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
+import type { StreamEvent } from '@sheavly/core/message/message.types';
+import type { ConversationStore } from '@sheavly/core/store/store.types';
+import { until } from '@sheavly/testing/wait/until.fake';
+import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
+import type {
+  AttachmentInput,
+  InlineAttachment,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
+import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
+import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
+import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { createConversation } from '../conversation/conversation.helper.js';
+import { Conversations } from '../conversations/conversations.service.js';
+import type { PromptFailure } from '../conversations/conversations.types.js';
+import { createHarness } from '../host/host.helper.js';
+import { PIXEL_PNG_BASE64 } from './attachment-conversations.constants.js';
+import { NO_SKILLS } from './held-conversations.fake.js';
+import { twoModelRun } from './run.fake.js';
+import { harnessStorageOptions } from './storage-options.fake.js';
+
+/** Test-only: an inline PNG attachment named `name` (the pixel). */
+export function pngInput(name = 'pixel.png'): InlineAttachment {
+  return { mediaType: 'image/png', name, data: PIXEL_PNG_BASE64 };
+}
+
+/** A model reply that says `ok` once `gate` (when given) has opened. */
+async function* heldReply(gate: Promise<undefined> | undefined): AsyncGenerator<StreamEvent> {
+  await gate;
+  yield { type: 'text_delta', text: 'ok' };
+  yield { type: 'done', stopReason: 'end_turn' };
+}
+
+/**
+ * Test-only: starts a conversation on `made`, sends it `text` with `attachments`, waits for its run
+ * to end, and returns its id.
+ */
+export async function startPrompted(params: {
+  made: { conversations: Conversations };
+  text: string;
+  attachments: AttachmentInput[];
+}): Promise<ConversationId> {
+  const { conversations } = params.made;
+  const id = await conversations.start();
+
+  await conversations.submit({
+    id,
+    prompt: { text: params.text, attachments: params.attachments },
+  });
+  await until(() => conversations.get(id).conversation.state === 'idle');
+
+  return id;
+}
+
+/** Test-only: the attachments the user message `message` holds; none for another message. */
+export function userAttachments(message: HistoryMessage | undefined): StoredAttachment[] {
+  return message?.role === 'user' ? (message.attachments ?? []) : [];
+}
+
+/** Test-only: the first attachment of the user message `message`; throws when it holds none. */
+export function firstRef(message: HistoryMessage | undefined): StoredAttachment {
+  const [first] = userAttachments(message);
+
+  if (!first) throw new Error('The message holds no attachment');
+
+  return first;
+}
+
+/** Test-only: a reference nobody stored, as a client that forges one sends it. */
+export function forgedInput(): AttachmentInput {
+  return { attachment: attachmentRefSchema.parse(crypto.randomUUID()) };
+}
+
+/** What `attachmentConversations` is given. */
+type AttachmentParams = {
+  /** Kept like a backend keeps: the conversation's attachments are `store.attachments(id)`. */
+  store?: ConversationStore;
+  /** Types the run takes besides images, as an extension would contribute them. */
+  types?: readonly AttachmentType[];
+  /** Model calls (1-based) that wait until `release(n)`. */
+  held?: number[];
+  /** A conversation built without attachments, as an app that keeps none builds one. */
+  without?: boolean;
+  /** Told when a prompt the conversation ran itself fails. */
+  onPromptFailure?: (failure: PromptFailure) => void;
+  /** The attachments of each conversation built, given the one the host would keep. */
+  storeFor?: (params: {
+    id: ConversationId;
+    kept: RunAttachments['store'];
+  }) => RunAttachments['store'];
+};
+
+/**
+ * Test-only: `Conversations` whose runs keep attachments as a backend's do: one `AttachmentTypes`
+ * (images and `types`) for the harness, and each conversation's own store (the kept store's when
+ * there is one, else memory). The model answers `ok`; `sent` is the messages of each model call and
+ * `prompts` the text of the last user message of each.
+ */
+export function attachmentConversations(params: AttachmentParams = {}) {
+  const gates = new Map((params.held ?? []).map((n) => [n, Promise.withResolvers<undefined>()]));
+  const types = new AttachmentTypes([imageAttachmentType(), ...(params.types ?? [])]);
+  const sent: ProviderMessage[][] = [];
+  const prompts: string[] = [];
+  const runs = new Map<ConversationId, RunAttachments>();
+  const conversations = new Conversations({
+    ...(params.store && { store: params.store }),
+    ...(params.onPromptFailure && { onPromptFailure: params.onPromptFailure }),
+    create: async ({ id, storage, messages }) => {
+      const harness = createHarness({
+        title: 'Chat',
+        provider: {
+          stream: (request) => {
+            sent.push(request.messages);
+            prompts.push(request.messages.findLast((m) => m.role === 'user')?.content ?? '');
+
+            return heldReply(gates.get(prompts.length)?.promise);
+          },
+        },
+        ...harnessStorageOptions(storage),
+      });
+      const kept = storage?.attachments ?? new MemoryAttachments();
+      const attachments: RunAttachments = {
+        types,
+        store: params.storeFor?.({ id, kept }) ?? kept,
+      };
+
+      runs.set(id, attachments);
+
+      return {
+        harness,
+        ...(!params.without && { attachments }),
+        conversation: createConversation({
+          harness,
+          run: streamAgent,
+          tools: [],
+          messages: messages ?? [],
+          ...(!params.without && { attachments }),
+          ...(storage && {
+            keepHistory: storage.keepHistory,
+            resumed: storage.resume !== undefined,
+          }),
+        }),
+        skills: NO_SKILLS,
+        run: twoModelRun(),
+      };
+    },
+  });
+
+  return {
+    conversations,
+    sent,
+    prompts,
+    types,
+    /** The attachments the host was given for conversation `id`. */
+    attachmentsOf: (id: ConversationId) => runs.get(id),
+    release: (n: number) => gates.get(n)?.resolve(undefined),
+  };
+}

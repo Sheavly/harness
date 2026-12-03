@@ -187,6 +187,9 @@ prompt on the history so far, in the harness's main session, and yields its even
   starts it once that run has ended (see the README). `conversation.state` is the one answer to
   what runs now: `idle`, `prompt` or `wake`, moved only along `CONVERSATION_RUN_TRANSITIONS`
   (a move outside the table throws `ConversationRunError`).
+- A prompt's attachments are stored before its user message is made: `send(prompt, { attachments })`
+  takes references the host already stored (`ingestAttachments`), and puts them on the message. A
+  prompt whose files cannot be kept never reaches `send`, so nothing is half written.
 - The history is written when a prompt starts (previous finished history plus this prompt) and
   when it ends or fails, as for any prompt. In-flight model/tool work remains in the separately
   persisted stream; it joins the history snapshot when the run ends or fails.

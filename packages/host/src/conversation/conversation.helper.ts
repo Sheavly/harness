@@ -348,6 +348,8 @@ export function createConversation(options: ConversationOptions): Conversation {
         id: messageId,
         origin: 'user',
         content: text,
+        ...(sendOptions.attachments &&
+          sendOptions.attachments.length > 0 && { attachments: [...sendOptions.attachments] }),
         ...(sendOptions.parts && { parts: sendOptions.parts }),
         at: now(),
       };

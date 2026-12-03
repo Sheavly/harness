@@ -96,7 +96,10 @@ sub-agent) sees them.
   (`cancelSession`) when the run ends, however it ends. The extension never holds a registry, the
   loop or a `RunSession`. `runServices` may also be given the run's `attachments` (`{ types, store }`):
   the scope passes it to every child run, so a sub-agent shares its parent's store and types, and
-  no extension holds it. It refuses a child that is not owned, that has ended, or whose run has
+  no extension holds it. An app that wants files in its conversations builds `RunAttachments` per
+  conversation (the harness's `AttachmentTypes` and `conversationStore.attachments(id)`, as the
+  backend does in `harnessConversation`), gives it to `createConversation` and returns it as
+  `LiveConversation.attachments`, which is what the host stores a prompt's files with. It refuses a child that is not owned, that has ended, or whose run has
   not returned yet (`ChildRunningError`; the flag clears however the run ends). `onRunEnd` is
   called when the loop has returned, before the cancel, so a caller can stop listening first; the
   cancel runs even if `onRunEnd` throws, and when the run and `onRunEnd` both fail, the run's

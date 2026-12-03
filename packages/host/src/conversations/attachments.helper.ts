@@ -1,0 +1,173 @@
+import { ingestAttachments } from '@sheavly/core/attachment/ingest.helper';
+import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
+import {
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS,
+} from '@sheavly/protocol/attachment/attachment.constants';
+import type {
+  AttachmentInput,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
+import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
+import type { QueuedPrompts } from '@sheavly/protocol/server/server.types';
+import { queuedPromptsSchema } from '@sheavly/protocol/server/server.validator';
+import { ConversationsError } from '../errors/conversations.errors.js';
+import type { LiveConversation, QueuedEntry } from './conversations.types.js';
+import { inlineBase64CharsOf, refusedMediaTypeIn, totalBytesOf } from './attachments.utils.js';
+
+/**
+ * Stores the attachments a prompt carries in conversation `live`'s attachment store and returns
+ * the references its user message will hold, in order. It runs before the prompt is accepted: a
+ * prompt that fails here has made no history entry, no stream entry and no run.
+ *
+ * Held here, from the message's own limits and before any byte is decoded: at most
+ * `MAX_ATTACHMENTS_PER_MESSAGE` attachments, at most
+ * `MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS` of inline data, and no media type the run does not
+ * take (so the commonest mistake, a file of the wrong kind, stores nothing). Each file is then
+ * checked by its attachment type and stored by `ingestAttachments`, and the stored size of the
+ * whole message is held to `MAX_MESSAGE_ATTACHMENT_BYTES`.
+ *
+ * The store has no delete, so files stored before a later one fails (bytes that are not the type
+ * they claim, the quota, an abort, the total size) stay in it, unreferenced, and count against the
+ * conversation's quota until the conversation is deleted. A reference input is looked up in this
+ * conversation's store, so one of another conversation is `not_found` and stores nothing.
+ *
+ * @throws ConversationsError `bad_request` when the conversation keeps no attachments.
+ * @throws AttachmentError `unsupported_type`, `invalid_attachment` (too many, too large, not the
+ * file it claims to be), `quota_exceeded`, `not_found`, or the signal's reason on abort.
+ */
+export async function ingestPromptAttachments(params: {
+  live: LiveConversation;
+  inputs: readonly AttachmentInput[] | undefined;
+  signal?: AbortSignal | undefined;
+  /**
+   * Resolves once the conversation is stored (a file store keeps files only of a conversation whose
+   * index it has written). Asked only when there are files to store, so a plain prompt starts
+   * without a gap.
+   */
+  ready?: (() => Promise<void>) | undefined;
+}): Promise<StoredAttachment[]> {
+  const { live, inputs, signal, ready } = params;
+
+  if (inputs === undefined || inputs.length === 0) return [];
+
+  const { attachments } = live;
+
+  if (!attachments) {
+    throw new ConversationsError({
+      reason: 'bad_request',
+      message: 'This conversation keeps no attachments: send the prompt without them',
+    });
+  }
+
+  refuseOverMessageLimits(inputs);
+
+  const refused = refusedMediaTypeIn({
+    inputs,
+    takes: (mediaType) => attachments.types.find(mediaType) !== undefined,
+  });
+
+  if (refused !== undefined) attachments.types.require(refused);
+
+  await ready?.();
+
+  const stored = await ingestAttachments({
+    types: attachments.types,
+    store: attachments.store,
+    inputs,
+    signal,
+  });
+
+  if (totalBytesOf(stored) > MAX_MESSAGE_ATTACHMENT_BYTES) {
+    throw new AttachmentError({
+      reason: 'invalid_attachment',
+      message: `The files of one message may hold at most ${MAX_MESSAGE_ATTACHMENT_BYTES} bytes together: send fewer or smaller files.`,
+    });
+  }
+
+  return stored;
+}
+
+/**
+ * The lines of a queue a client edited, with what the store knows of each line's files. A client
+ * names a file by its reference only: the record (size, type, facts) is read from this
+ * conversation's store, never taken from what the client sent, and a reference that is not this
+ * conversation's is `not_found`.
+ *
+ * @throws ConversationsError `bad_request` for a queue that does not fit
+ * (`queuedPromptsSchema`), or a client that names files in a conversation that keeps none.
+ * @throws AttachmentError as `ingestPromptAttachments` does for a reference.
+ */
+export async function resolveEditedQueue(params: {
+  live: LiveConversation;
+  queued: readonly string[];
+  queuedAttachments?: QueuedPrompts['queuedAttachments'];
+}): Promise<QueuedEntry[]> {
+  const { live, queued, queuedAttachments } = params;
+  const edit = { queued: [...queued], ...(queuedAttachments && { queuedAttachments }) };
+
+  if (!queuedPromptsSchema.safeParse(edit).success) {
+    throw new ConversationsError({
+      reason: 'bad_request',
+      message:
+        'The queue does not fit: a line needs text or an attachment, there is one list of attachments for each line, and the queue holds a bounded number of lines and files',
+    });
+  }
+
+  const resolved: QueuedEntry[] = [];
+
+  for (const [index, text] of edit.queued.entries()) {
+    const files = edit.queuedAttachments?.[index] ?? [];
+    const attachments = await ingestPromptAttachments({
+      live,
+      inputs: files.map(({ attachment }) => ({ attachment })),
+    });
+
+    resolved.push({ text, attachments });
+  }
+
+  return resolved;
+}
+
+/**
+ * Refuses history a new conversation is seeded with that holds attachment references. A reference
+ * names a file in one conversation's store, and a new conversation's store is empty, so a seeded
+ * reference could only be a forged one: its type, size and facts would be a client's claim, read by
+ * the model as a fact about a file that is not there. The files are attached again instead.
+ *
+ * @throws ConversationsError `bad_request` for a message that holds attachments.
+ */
+export function refuseSeededAttachments(messages: readonly HistoryMessage[] | undefined): void {
+  const holds = messages?.some(
+    (message) =>
+      (message.role === 'user' || message.role === 'tool') &&
+      (message.attachments?.length ?? 0) > 0,
+  );
+
+  if (!holds) return;
+
+  throw new ConversationsError({
+    reason: 'bad_request',
+    message:
+      'A new conversation cannot start from history that holds attachments: they belong to the conversation that stored them. Attach the files again in a prompt.',
+  });
+}
+
+/** Refuses a prompt with too many attachments, or too much inline data, before decoding any. */
+function refuseOverMessageLimits(inputs: readonly AttachmentInput[]): void {
+  if (inputs.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    throw new AttachmentError({
+      reason: 'invalid_attachment',
+      message: `A message may carry at most ${MAX_ATTACHMENTS_PER_MESSAGE} attachments; this one has ${inputs.length}.`,
+    });
+  }
+
+  if (inlineBase64CharsOf(inputs) > MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS) {
+    throw new AttachmentError({
+      reason: 'invalid_attachment',
+      message:
+        'The files of one message hold too much data in all: send fewer or smaller files, or upload them first.',
+    });
+  }
+}

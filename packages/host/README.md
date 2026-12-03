@@ -61,6 +61,37 @@ entries reach every UI on the combined stream, with a `queue` entry for each cha
 Lines kept with a stored conversation are parked when it is reopened, until the user sends the
 next one; so is a queued line a stop reached while it prepared its skills.
 
+A prompt may carry `attachments` (`AttachmentInput`s: inline base64, or the reference of a file of
+this conversation). The host stores them before anything else happens, whether the prompt starts or
+waits (`ingestPromptAttachments`, `conversations/attachments.helper.ts`), with the run's
+`LiveConversation.attachments` (`{ types, store }`, the same the app gave `createConversation`):
+at most `MAX_ATTACHMENTS_PER_MESSAGE` files and `MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS` of
+inline data, and a media type the run does not take, counted before any byte is decoded; then each
+file is checked by its attachment type and stored (`ingestAttachments`), and the stored size of the
+message is held to `MAX_MESSAGE_ATTACHMENT_BYTES`. A prompt that fails (an `AttachmentError`:
+`unsupported_type`, `invalid_attachment`, `quota_exceeded`, `not_found` for a reference that is not
+this conversation's; the signal's reason when its signal aborted; `ConversationsError`
+`bad_request` when the conversation keeps none) has made no history entry, no stream entry and no
+run. The store has no delete, so files stored before a later one failed stay in it, unreferenced,
+and count against the conversation's quota until the conversation is deleted. The user message
+holds the `StoredAttachment` references and the `run_started` entry of the agent's channel
+(`attachments`) and the title say what the files were: a prompt of only attachments has an empty
+`text`, and its title and display text are the files' names, types and sizes (`describeAttachments`,
+`@sheavly/protocol/attachment/attachment.utils`), never blank. History and the stream carry
+references, never bytes. A new conversation cannot be started from history that holds attachments
+(`bad_request`): a reference belongs to the conversation that stored the file.
+
+A queued line with attachments is stored at enqueue time, so the queue, `queue.json`, the queue
+updates and the stream hold only references (`queuedAttachments`, one list per line; `attachments`
+on `prompt_started` and `prompt_refused`) and a quota or validation error reaches the sender when
+the line is queued. When the line starts, its references go to the run as they are, with no second
+ingest. A line removed, edited away or refused before it runs leaves its files in the store (no
+delete): they count against the quota until the conversation is deleted. `setQueue` takes
+`queuedAttachments` too: each reference is looked up in this conversation's store, so a client's
+claim about a file (size, type, facts) is never kept and another conversation's reference is
+`not_found`. `queuedPrompts(id)` returns the lines with their attachments (`queue(id)` only the
+texts). A queue holds at most `MAX_QUEUED_ATTACHMENTS` references.
+
 `submit` answers with the ids of what it made (`PromptSent`): the main agent's `node`, which carries
 every run, and the `messageId` of the user message the prompt is. The host gives it when it accepts
 the line: a prompt that starts at once is given its id before it starts, and a queued line gets its
