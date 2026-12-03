@@ -328,6 +328,59 @@ the UI passes them.
 The defaults (`DEFAULT_SUMMARY_POLICY`) are starting points, not measured values. The design and
 its evidence are in [docs/summary/design.md](../../../docs/summary/design.md).
 
+## Attachments
+
+`attachments: { types, store }` (`RunAttachments`, `@sheavly/core/attachment/attachment.types`) on
+`streamAgent` is the run's attachment types and its conversation's store. The host passes it, and
+a child run is given its parent's (`runChild` copies it, so a sub-agent shares the store and the
+types and a reference one holds is valid in the other). Without it a run behaves exactly as it did
+before files existed.
+
+- **Presented once per call, last.** Right before each model call, after the `beforeModelCall`
+  hooks, `presentForProvider` (`attachments/`) resolves every attachment of the messages the call
+  sends with `presentMessages`: bytes as base64 for a media type in the provider's `native` list
+  (a provider that declares none gets none: every file is then text or a placeholder line),
+  budgeted file text for a type with a text form, a placeholder line otherwise. The provider's
+  `native` is read at that call, since a switch can change the model between turns. Native bytes
+  have their own per-call budget (`MAX_CALL_NATIVE_BYTES` and `MAX_CALL_NATIVE_ATTACHMENTS`),
+  spent on the newest messages first and counted by the store's recorded size, so an image past it
+  is named in a line that says it was left out to keep the request small, and its bytes are never
+  read. Hooks that edit the view, summarizers and stored history only ever see references
+  (`StoredAttachment`); an adapter only ever sees `ProviderMessage`s (the type of
+  `ProviderRequest.messages`). A hook that wraps a tool call (`aroundToolCall`) is the exception:
+  it sees the tool's own files with their bytes inline, before they are stored. An abort during
+  presentation ends the run `interrupted`; a file the store cannot give is named in a placeholder
+  line and the run goes on. A store that throws something that is not an `AttachmentError` is a
+  bug and fails the run, but the run only gets `attachments could not be presented`, with the
+  original as `cause`, so no store message or host path reaches an event. A user message that already has attachments in its history (the host
+  sends them) goes through the same presentation.
+- **Tool results.** The files a tool returns (`ToolOutput.attachments`, validated by `runTool`) are
+  kept as the call starts (`keepToolAttachments`, inside the race with a stop, so a slow store
+  cannot hold a stopped call): each is ingested into the store in order, and the tool message,
+  the `tool_result` event and the item hold only the references. A file the run cannot keep (quota,
+  a type it does not take, bytes that are not the file they claim, a store that is down or lies)
+  leaves one line in the result's text saying which and why, never the store's own message or a
+  path, and does not fail the call. A run with no store keeps the text, drops the files and says
+  so in one line. What an `aroundToolCall` hook returns is ingested after the hook and checked
+  with the same schema as a tool's own files, one by one: only inline files are taken, so a hook
+  cannot attach a reference to a file that is already stored (that file is refused with the note
+  for a file that is not valid, and the others are kept). The run's abort signal is passed to the ingest, which checks it before and after
+  each put and keeps no further file once aborted. The store has no delete, so a file whose put
+  finished after the stop stays until the conversation is deleted and counts against its quota.
+- **Cost.** `estimateTokens`, which the threshold, the cut, the tail cap and masking all use,
+  counts each attachment of a user or tool message: an image a flat `IMAGE_ATTACHMENT_TOKENS`
+  (1,600, the high end of what providers bill for one image, and counted even when the provider is
+  sent text for it, so the context is never under-counted); any other file its placeholder line
+  and the text a type could give for it, at most its own size and `ATTACHMENT_TEXT_ESTIMATE_CHARS`.
+  These are estimates, like the rest of that count.
+- **Masking.** The `mask-old-tool-output` view contribution also drops the attachments of the
+  old tool results it hides, whatever their text length: the view then holds the result's note and
+  one placeholder line with the reference of each file (`hiddenAttachments`), so the files are
+  still named and can be read again while the stored history keeps them.
+- **Summaries.** What a summarizer is given is the span's messages with references only, never
+  bytes or file text. `@sheavly/summary` renders each as a placeholder line with its reference, in
+  the span it quotes and in the user-messages section, so a summary can say which files exist.
+
 ## Context usage
 
 Before every model call the loop reads the provider's `contextWindow` and the session's last
@@ -369,19 +422,19 @@ A turn is a fixed sequence of phases; each phase that holds features is a list o
 The phases in bold are lists; the others are one step each (the hooks and the model call, which
 have their own failure path).
 
-| Phase | What happens                                                                                      | Failure / abort                                |
-| ----- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 1     | abort check                                                                                       | `interrupted`                                  |
-| 2     | **`delivery` contributions**: steering, finished work, `hook-failed` notices, then hooks          | contribution policy; delivery hooks raced      |
-| 3     | **`room` contributions**: the threshold summary (`full` ends `context_window_exceeded`)           | contribution policy; `summary_failed` events   |
-| 4     | `beforeTurn` hooks                                                                                | reported, skipped; raced                       |
-| 5     | **`view` contributions** (masking), then `beforeModelCall` hooks                                  | contribution policy; hooks reported, skipped   |
-| 6     | model call, tools start as they stream                                                            | provider failure fails the run                 |
-| 7     | **`overflow` contributions** (summarize and retry), **`dropped`** (go on after a lost connection) | contribution policy                            |
-| 8     | reply and tool results into history                                                               | none                                           |
-| 9     | `afterTurn` hooks                                                                                 | reported, skipped; raced                       |
-| 10    | **`limit` contributions**: window exceeded, then output-limit recovery                            | contribution policy                            |
-| 11    | **`completion` contributions**: running tools, inbox, yield, `await_tasks`, settled               | contribution policy; abort gives `interrupted` |
+| Phase | What happens                                                                                      | Failure / abort                                           |
+| ----- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| 1     | abort check                                                                                       | `interrupted`                                             |
+| 2     | **`delivery` contributions**: steering, finished work, `hook-failed` notices, then hooks          | contribution policy; delivery hooks raced                 |
+| 3     | **`room` contributions**: the threshold summary (`full` ends `context_window_exceeded`)           | contribution policy; `summary_failed` events              |
+| 4     | `beforeTurn` hooks                                                                                | reported, skipped; raced                                  |
+| 5     | **`view` contributions** (masking), then `beforeModelCall` hooks                                  | contribution policy; hooks reported, skipped              |
+| 6     | attachments presented for this provider, then the model call; tools start as they stream          | abort gives `interrupted`; provider failure fails the run |
+| 7     | **`overflow` contributions** (summarize and retry), **`dropped`** (go on after a lost connection) | contribution policy                                       |
+| 8     | reply and tool results into history                                                               | none                                                      |
+| 9     | `afterTurn` hooks                                                                                 | reported, skipped; raced                                  |
+| 10    | **`limit` contributions**: window exceeded, then output-limit recovery                            | contribution policy                                       |
+| 11    | **`completion` contributions**: running tools, inbox, yield, `await_tasks`, settled               | contribution policy; abort gives `interrupted`            |
 
 `delivery` is in this order because finished work and failures must be in history before any hook
 sees them: `steering-messages`, `finished-tasks`, `hook-failures`, `extension-notices`,
@@ -423,7 +476,9 @@ where its depth gives it them) fails it. See [tool names](../../core/docs/tools.
 - Every handler runs one after another, except `aroundToolCall`,
   which nests: the first hook is outermost. It calls `next()` to continue, `next(input)` to
   change the input (validated as usual), or returns a result without calling it to block.
-  The result is `{ content, isError, artifacts? }`: `content` goes into history, `artifacts`
+  The result is `{ content, isError, artifacts?, attachments? }`: `content` goes into history,
+  `attachments` (the files the tool returned, still with their bytes) are kept in the run's store
+  once the hooks are done (see [attachments](#attachments)), `artifacts`
   (what the tool returned for a UI, see [artifacts](../../core/docs/tools.md#artifacts)) go only onto the
   `tool_result` event, so a hook can drop, replace or add some without the model seeing them.
 - `beforeModelCall` hooks chain: each gets a deep copy of the previous result, and the last result

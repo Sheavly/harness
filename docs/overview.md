@@ -238,7 +238,7 @@ A provider (`packages/core/src/provider/`) is one method, `stream(request)`, ret
 | Field          | What it is                                                                                                                               |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `instructions` | System instructions for this call, or none: the run's `instructions` option, then what `beforeTurn` hooks added, joined with blank lines |
-| `messages`     | The conversation history (a copy): user, assistant and tool messages                                                                     |
+| `messages`     | The conversation history (a copy) as `ProviderMessage`s: attachments already resolved for this provider                                  |
 | `cacheKey`     | The session id: an adapter maps it to its backend's cache routing key, or ignores it                                                     |
 | `tools`        | The tool definitions (name, description, JSON schema)                                                                                    |
 | `signal`       | Aborts the call                                                                                                                          |

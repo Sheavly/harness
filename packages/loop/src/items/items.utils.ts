@@ -2,7 +2,7 @@ import { ConnectionLostError } from '@sheavly/core/errors/connection.errors';
 import { MAX_OMITTED_CALL_CHARS } from '@sheavly/protocol/channel/channel.constants';
 import { HIGH_SURROGATES, MAX_ITEM_DESCRIPTION_CHARS } from '@sheavly/protocol/item/item.constants';
 import type { Item, ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
-import { cutAtCodePoint } from '@sheavly/protocol/item/item.utils';
+import { cutAtCodePoint, toolItemResult } from '@sheavly/protocol/item/item.utils';
 import type { ToolCall, TurnStopReason } from '@sheavly/protocol/message/message.types';
 import type { ItemReason, ToolItemSource } from './items.types.js';
 
@@ -116,11 +116,6 @@ export function completedTool(source: ToolItemSource): Item {
 
   return {
     ...base,
-    result: {
-      content: message.content,
-      isError: message.isError,
-      ...(artifacts && { artifacts }),
-      durationMs: outcome.durationMs,
-    },
+    result: toolItemResult({ message, artifacts, durationMs: outcome.durationMs }),
   };
 }

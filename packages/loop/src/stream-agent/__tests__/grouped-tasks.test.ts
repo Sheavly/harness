@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
@@ -96,7 +96,7 @@ const toolTurn = (name: string, input: Record<string, unknown>): StreamEvent[] =
 ];
 
 function recordingProvider(turns: (StreamEvent[] | (() => Promise<StreamEvent[]>))[]) {
-  const requests: Message[][] = [];
+  const requests: ProviderMessage[][] = [];
   const provider: Provider = {
     async *stream({ messages }) {
       requests.push(messages);

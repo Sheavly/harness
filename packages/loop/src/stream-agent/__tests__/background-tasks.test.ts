@@ -8,7 +8,7 @@ import type { Provider } from '@sheavly/core/provider/provider.types';
 import { streamAgent } from '../stream-agent.helper.js';
 import type { AgentOptions } from '../stream-agent.types.js';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { until } from '@sheavly/testing/wait/until.fake';
@@ -41,7 +41,7 @@ const say = (text: string): StreamEvent[] => [
 
 /** Plays back scripted turns and records what the model was sent each time. */
 function recordingProvider(turns: StreamEvent[][]) {
-  const requests: Message[][] = [];
+  const requests: ProviderMessage[][] = [];
   const provider: Provider = {
     async *stream({ messages }) {
       requests.push(messages);
@@ -74,7 +74,7 @@ async function collect(stream: AsyncIterable<AgentEvent>) {
 }
 
 const types = (events: AgentEvent[]) => events.map((e) => e.type);
-const lastUserMessage = (messages: Message[] | undefined) =>
+const lastUserMessage = (messages: ProviderMessage[] | undefined) =>
   messages?.filter((m) => m.role === 'user').at(-1);
 
 describe('background tasks in the loop', () => {

@@ -25,6 +25,18 @@ same event stream. Partial replies and completed tools stay in history; recovery
 not. Cancellation and explicitly configured run limits still apply, and repeated cut-offs that
 keep no text or tool call end the run as `max_tokens`. See [output-limit recovery](docs/run.md#output-limit-recovery).
 
+With the `attachments` option (`{ types, store }`, the run's attachment types and store) the loop
+carries files end to end: the files a tool returns are kept in the store and the tool message holds
+only their references, and right before each model call it resolves every attachment of the view
+(`presentMessages`, once per call, after the hooks that edit the view, reading the provider's
+`native` list at that call) into what that provider takes, so `ProviderRequest.messages` is
+`ProviderMessage[]` (a provider that declares no `native` type gets every file as text or a
+placeholder line). Hooks that edit the view and summarizers only ever see references; an
+`aroundToolCall` hook sees the tool's own files with their bytes. A child run is given its
+parent's option. Without it nothing about a run without files changes, a file a tool returns is
+dropped with a note, and a reference in history shows as no more than its reference. See
+[attachments in a run](docs/run.md#attachments).
+
 ```ts
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 
@@ -45,7 +57,7 @@ for await (const event of streamAgent({
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `stream-agent/` | `streamAgent`, `runAgent`, `runSession`: the turn, one model call, tool calls                                                                                                                                           |
 | `errors/`       | `StreamEndedError` (the stream ended without `done`), `HookError`, `InvalidHistoryError` (a `beforeModelCall` result that breaks the history rules), `SummaryRejectedError` (a summary that broke the checkpoint rules) |
-| `summary/`      | The default summary policy and the pure policy: `shouldSummarize`, `chooseCut`, `viewOf` (what a model is sent for a history with checkpoints)                                                                          |
+| `summary/`      | The default summary policy and the pure policy: `shouldSummarize`, `chooseCut`, `viewOf` (what a model is sent for a history with checkpoints); what an attachment costs the context estimate and the mask              |
 
 Finished-task notices retain their reason, start time, duration and the count of stored user
 messages since the task began. Group deliveries include both aggregate and per-member context;
@@ -53,7 +65,9 @@ ungrouped tasks use their launch description when no grouping reason was supplie
 from append-only history, not the shortened model view. Starting-call references are shown only
 while that assistant tool call remains in the view; stored notice snapshots are never rewritten.
 
-Internal (closed in `exports`): `events/` (the event bodies), `queue/` (the `OrderedQueue` every
+Internal (closed in `exports`): `attachments/` (`presentForProvider`, the one place references
+become bytes or file text, and `keepToolAttachments`, which stores what a tool returned),
+`events/` (the event bodies), `queue/` (the `OrderedQueue` every
 event goes through), `hooks/` (running each hook point), `history/` (`assertValidHistory`, the
 one check for the messages a model call sends), `abort/` and `items/` (`ReplyItems`, which turns
 a model call's chunks into the item events the loop tells the session registry beside its events;
