@@ -5,7 +5,7 @@ import { cursorSchema } from '@sheavly/protocol/channel/cursor.validator';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import { MAX_ITEM_DESCRIPTION_CHARS } from '@sheavly/protocol/item/item.constants';
 import type { Item, ItemId } from '@sheavly/protocol/item/item.types';
-import { cutAtCodePoint } from '@sheavly/protocol/item/item.utils';
+import { cutAtCodePoint, toolItemResult } from '@sheavly/protocol/item/item.utils';
 import type { CallId, MessageId, ToolMessage } from '@sheavly/protocol/message/message.types';
 import { messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { itemEntry } from '../nodes/item-entry.utils.js';
@@ -60,12 +60,7 @@ export function settledToolItem(params: {
 
   return {
     ...base,
-    result: {
-      content: message.content,
-      isError: message.isError,
-      ...(artifacts && { artifacts }),
-      durationMs: event.durationMs,
-    },
+    result: toolItemResult({ message, artifacts, durationMs: event.durationMs }),
   };
 }
 
