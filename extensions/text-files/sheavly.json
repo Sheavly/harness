@@ -1,0 +1,6 @@
+{
+  "$schema": "../../packages/extension/sheavly.schema.json",
+  "name": "text-files",
+  "dependsOn": [],
+  "attachmentTypes": ["text-files.text"]
+}
