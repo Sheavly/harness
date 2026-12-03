@@ -9,6 +9,7 @@ import { runServices } from '../run-services.helper.js';
 /** The names a manifest lists in `services.requires`: they are the contract, so they are data. */
 const PINNED_NAMES = [
   'approvals',
+  'attachments',
   'background-tasks',
   'child-sessions',
   'instructions',
