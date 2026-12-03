@@ -196,7 +196,7 @@ describe('an uploaded file, end to end', () => {
     expect(await refused({ bytes: new Uint8Array(40), mediaType: 'image/png' })).toBeInstanceOf(
       AttachmentRefusedError,
     );
-    expect(await refused({ bytes: PNG_BYTES, mediaType: 'text/plain' })).toMatchObject({
+    expect(await refused({ bytes: PNG_BYTES, mediaType: 'text/html' })).toMatchObject({
       status: 415,
       reason: 'unsupported_type',
     });

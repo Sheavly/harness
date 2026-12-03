@@ -75,6 +75,31 @@ describe('the attachment types of a backend run', () => {
     expect(harness.attachmentTypes.find('image/png')?.name).toBe('core.image');
   });
 
+  it('are, for the first-party extensions activated together, one owner per media type and none skipped', async () => {
+    // `createBackendHarness` activates every first-party extension; a media type two of them took
+    // would fail it, and a type named outside its extension's namespace is refused by the host.
+    const harness = await harnessWith([]);
+    const owners = harness.attachmentTypes
+      .mediaTypes()
+      .map((mediaType) => harness.attachmentTypes.find(mediaType)?.name);
+
+    expect(harness.skippedExtensions).toEqual([]);
+    expect(new Set(owners)).toEqual(new Set(['core.image', 'text-files.text']));
+    expect(harness.attachmentTypes.mediaTypes()).toEqual(
+      expect.arrayContaining([
+        'image/png',
+        'text/plain',
+        'text/markdown',
+        'text/csv',
+        'text/tab-separated-values',
+        'application/json',
+        'application/x-ndjson',
+      ]),
+    );
+    expect(harness.attachmentTypes.find('text/html')).toBeUndefined();
+    expect(harness.attachmentTypes.find('image/svg+xml')).toBeUndefined();
+  });
+
   it('give a conversation’s run both, with the conversation’s own store', async () => {
     const keptIn = path.join(base, 'kept');
     const store = new FileConversationStore({ folder: keptIn, onProblem: () => undefined });
