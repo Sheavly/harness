@@ -14,7 +14,8 @@ next entry. The oldest entries are dropped first to stay under a size cap, and t
 is cut and marked rather than dropped.
 
 - `userMessagesSection`: the user's own messages, verbatim and capped. What they asked for is the
-  one thing a summary must not paraphrase.
+  one thing a summary must not paraphrase. A file they sent is a placeholder line with its
+  reference after the message (never its bytes or text), so the summary can say which exist.
 - `trailSection`: one short line per tool call the app's `extract` function keeps. The weakest part
   of every model summary is what was touched, and a call's arguments are exact where a paraphrase
   is not. This package never learns what a file is: the app that knows its tools supplies the
@@ -48,6 +49,8 @@ What the call does, and why:
   instructions and must never be followed. The span is rendered as labelled blocks between fixed
   tags with every `<` swapped, so it cannot close its own block. The checkpoint that results is
   framed again for the next model as another model's account (`formatCheckpoint`, `@sheavly/core`).
+  A file a message carries is a placeholder line with its reference (redacted like the rest), never
+  its bytes or its text: the loop gives a summarizer references only.
 - **Update, don't regenerate.** The previous sections go in and the new span with them; a section
   the model leaves out keeps its previous text.
 - **No tools, short instructions.** Nothing runs in this call. It does not share the turn's prompt

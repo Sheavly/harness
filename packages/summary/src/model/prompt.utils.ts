@@ -7,6 +7,7 @@ import {
   MAX_TOOL_NAME_CHARS,
   MAX_TOOL_RESULT_CHARS,
 } from './model.constants.js';
+import { attachmentLine } from '../sections/attachment-line.utils.js';
 import type { ModelSection } from '../sections/sections.types.js';
 import {
   DEFAULT_SECTION_TEXTS,
@@ -30,19 +31,37 @@ function cut(params: { text: string; max: number }): string {
 }
 
 /**
+ * The attachments of a user or tool message as placeholder lines that hold their references, each
+ * after a line break, or nothing. A summarizer only ever reads these lines, never a file's bytes or
+ * text, so it can say in its sections which references exist.
+ */
+function attachmentLines(params: {
+  message: Exclude<Message, { role: 'assistant' }>;
+  redact: (text: string) => string;
+}): string {
+  const { message, redact } = params;
+
+  return (message.attachments ?? [])
+    .map((file) => `\n${attachmentLine({ file, redact })}`)
+    .join('');
+}
+
+/**
  * One message of the span as a labelled block of text, long tool inputs and results cut. Text is
  * redacted before it is cut, so a credential is not left half-visible past a pattern.
  */
 function renderMessage(params: { message: Message; redact: (text: string) => string }): string {
   const { message, redact } = params;
 
-  if (message.role === 'user') return `[user]\n${neutralize(redact(message.content))}`;
+  if (message.role === 'user') {
+    return `[user]\n${neutralize(redact(message.content))}${attachmentLines({ message, redact })}`;
+  }
 
   if (message.role === 'tool') {
     const label = message.isError ? 'tool error' : 'tool result';
     const text = cut({ text: redact(message.content), max: MAX_TOOL_RESULT_CHARS });
 
-    return `[${label}]\n${neutralize(text)}`;
+    return `[${label}]\n${neutralize(text)}${attachmentLines({ message, redact })}`;
   }
 
   const calls = message.toolCalls.map((call) => {
