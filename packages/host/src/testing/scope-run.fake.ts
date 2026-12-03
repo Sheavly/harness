@@ -1,3 +1,4 @@
+import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { Contributions, Services } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
@@ -34,7 +35,12 @@ type ScopedExtension = {
  * and the `deactivate` it returns stops them as the host does at the end of a session.
  */
 export function scopeRun(
-  options: { outputs?: OutputStore; runSession?: RunLoop; channels?: NodeChannelStorage } = {},
+  options: {
+    outputs?: OutputStore;
+    runSession?: RunLoop;
+    channels?: NodeChannelStorage;
+    attachments?: RunAttachments;
+  } = {},
 ) {
   const harness = createHarness({
     provider: routedProvider({ go: [say('ok')] }),
@@ -65,6 +71,7 @@ export function scopeRun(
           harness,
           outputs: options.outputs,
           runSession: options.runSession ?? noSubAgentRuns,
+          attachments: options.attachments,
         }),
       });
       const result = await host.activate({ signal: new AbortController().signal });

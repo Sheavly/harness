@@ -25,4 +25,8 @@ export class ModelScope implements Provider {
   get contextWindow(): number | undefined {
     return this.#provider.contextWindow;
   }
+
+  get native(): readonly string[] | undefined {
+    return this.#provider.native;
+  }
 }

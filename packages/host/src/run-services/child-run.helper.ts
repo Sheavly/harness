@@ -1,3 +1,4 @@
+import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type {
   RunChildParams,
   RunChildResult,
@@ -22,10 +23,12 @@ export async function runChildLoop(params: {
   tasks: TaskRegistry;
   child: SessionRef;
   run: Omit<RunChildParams, 'child'>;
+  /** The parent run's attachment types and store: the child shares them, so references carry over. */
+  attachments?: RunAttachments | undefined;
   /** The conversation's node channels: the child's channel is told what it was asked. */
   channels?: NodeChannelWriter | undefined;
 }): Promise<RunChildResult> {
-  const { runLoop, registry, tasks, child, run, channels } = params;
+  const { runLoop, registry, tasks, child, run, attachments, channels } = params;
   const { provider, tools, hooks, instructions, messages, signal, summary, keepHistory, onRunEnd } =
     run;
 
@@ -46,6 +49,7 @@ export async function runChildLoop(params: {
       session: { registry, ref: child },
       ...(summary && { summary }),
       ...(keepHistory && { keepHistory }),
+      ...(attachments && { attachments }),
     });
 
     keepHistory?.(result.messages);

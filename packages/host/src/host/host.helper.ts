@@ -34,6 +34,9 @@ export function createHarness(options: HarnessOptions): Harness {
         get contextWindow() {
           return options.provider.contextWindow;
         },
+        get native() {
+          return options.provider.native;
+        },
       }
     : options.provider;
   const sessions = new SessionRegistry({

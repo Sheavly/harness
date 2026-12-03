@@ -1,3 +1,4 @@
+import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
@@ -36,6 +37,8 @@ export type RunPrompt = (options: {
   instructions?: string;
   maxTurns?: number;
   summary?: SummaryOptions;
+  /** The run's attachment types and store, when it keeps attachments. */
+  attachments?: RunAttachments;
 }) => AsyncIterable<AgentEvent>;
 
 /** What a conversation runs every prompt with: the UI's choices, as for a single run. */
@@ -50,6 +53,8 @@ export type ConversationOptions = {
   maxTurns?: number;
   /** Summarize the history when the context nears the window; passed to every prompt's run. */
   summary?: SummaryOptions;
+  /** The attachment types and store every prompt's run keeps and resolves attachments with. */
+  attachments?: RunAttachments;
   /**
    * The history to continue from (default: none), e.g. a conversation saved earlier: its first
    * prompt runs on it, in this harness's new session.

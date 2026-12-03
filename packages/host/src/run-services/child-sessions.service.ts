@@ -1,3 +1,4 @@
+import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { ChildSessionScope } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
 import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
@@ -24,6 +25,7 @@ export class ChildSessionsScope implements ChildSessionScope {
   readonly #main: SessionRef;
   readonly #runLoop: RunLoop;
   readonly #channels: NodeChannelWriter | undefined;
+  readonly #attachments: RunAttachments | undefined;
   /** Private frozen records: only copies of them ever leave the scope. */
   readonly #owned = new Map<SessionId, SessionRef>();
   /** The children with a `runChild` in flight: a second run on one is refused. */
@@ -37,11 +39,14 @@ export class ChildSessionsScope implements ChildSessionScope {
     tasks: TaskRegistry;
     main: SessionRef;
     runLoop: RunLoop;
+    /** The run's attachment types and store, given to every child run so the tree shares them. */
+    attachments?: RunAttachments | undefined;
     /** The conversation's node channels, when it keeps them: each child's says what it was asked. */
     channels?: NodeChannelWriter | undefined;
     started?: Set<SessionId>;
   }) {
     this.#channels = params.channels;
+    this.#attachments = params.attachments;
     this.#started = params.started ?? new Set();
     this.#guard = params.guard;
     this.#registry = params.registry;
@@ -122,6 +127,7 @@ export class ChildSessionsScope implements ChildSessionScope {
         tasks: this.#tasks,
         child,
         run,
+        attachments: this.#attachments,
         channels: this.#channels,
       });
     } finally {
