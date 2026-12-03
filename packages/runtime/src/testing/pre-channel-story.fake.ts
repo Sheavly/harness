@@ -102,7 +102,7 @@ export function story(params: { ids?: boolean; historyIds?: boolean } = {}) {
 }
 
 /** `list` as the source a store reads: a new iterable of its entries on each call. */
-async function* replayOf<T>(list: readonly T[]): AsyncGenerator<T> {
+export async function* replayOf<T>(list: readonly T[]): AsyncGenerator<T> {
   await Promise.resolve();
   yield* list;
 }
