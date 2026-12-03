@@ -309,6 +309,39 @@ export async function regularFileSize(file: string): Promise<number | undefined>
   }
 }
 
+/**
+ * Removes an attachment's record and then its bytes, the reverse of how they were written, so a
+ * crash between the two leaves bytes with no record (a stray that goes once old), never a record
+ * with no bytes. Returns `undefined` when there is no record (nothing to remove), else the bytes
+ * the attachment counted for, or `-1` when its record or bytes did not check (it was not counted
+ * as one attachment). A link or folder under either name throws before anything is removed, and
+ * is never followed; a damaged record that is a regular file is removed.
+ */
+export async function removeAttachmentFiles(params: {
+  recordFile: string;
+  bytesFile: string;
+}): Promise<number | undefined> {
+  const { recordFile, bytesFile } = params;
+
+  if ((await regularFileSize(recordFile)) === undefined) return undefined;
+
+  const size = await regularFileSize(bytesFile);
+  let intact = true;
+
+  try {
+    await readRecordFile(recordFile);
+  } catch (caughtError) {
+    // Only a record that does not check is damaged; a failing disk stays a failure.
+    if (!(caughtError instanceof StorageFileError)) throw caughtError;
+    intact = false;
+  }
+
+  await rm(recordFile, { force: true });
+  await rm(bytesFile, { force: true });
+
+  return intact && size !== undefined ? size : -1;
+}
+
 /** Throws when `folder` exists and is a link or not a folder: nothing is read through it. */
 export async function assertPlainFolder(folder: string): Promise<void> {
   try {
