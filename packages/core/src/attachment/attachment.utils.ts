@@ -2,6 +2,7 @@ import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.t
 import { FORBIDDEN_NAME_RANGES } from '@sheavly/protocol/attachment/attachment.constants';
 import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import { attachmentPlaceholder } from '@sheavly/protocol/attachment/attachment.utils';
+import type { Provider } from '../provider/provider.types.js';
 import { escapedLine } from '../text/text.utils.js';
 import type { AttachmentType, TextAttachmentType } from './attachment.types.js';
 import {
@@ -97,6 +98,16 @@ export function visibleText(text: string): string {
  */
 export function isCoreMediaType(mediaType: string): boolean {
   return IMAGE_MEDIA_TYPES.some((type) => type === mediaType);
+}
+
+/**
+ * The media types a provider takes as they are: what it lists in `native`, and none when it says
+ * nothing, since an adapter that has not declared a type cannot send it (it refuses the request).
+ * Every attachment is then text or a placeholder line. Read it before each model call, since a
+ * provider that can switch model answers for the one its next call goes to.
+ */
+export function nativeTypesOf(provider: Pick<Provider, 'native'>): readonly string[] {
+  return provider.native ?? [];
 }
 
 /** Whether `type` is one and has a text form. */

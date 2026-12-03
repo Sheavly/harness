@@ -54,16 +54,24 @@ function inspectedFacts(params: {
  * they claim to be) and then stored; a reference is looked up, so what a message holds is always
  * what the store knows, never what a caller claimed.
  *
+ * `signal` is checked before the work and again after the put, and throws its reason when it has
+ * aborted. The store has no delete and `put` takes no signal, so a put that finished after the
+ * abort stays in the store, unreferenced, until the conversation is deleted, and counts against
+ * its quota: the check keeps the caller from going on, it cannot take the file back.
+ *
  * @throws AttachmentError `unsupported_type`, `invalid_attachment`, `quota_exceeded`, or
- * `not_found` for a reference that is not of this conversation.
+ * `not_found` for a reference that is not of this conversation; the signal's reason on abort.
  */
 export async function ingestAttachment(params: {
   types: AttachmentTypes;
   store: AttachmentStore;
   input: AttachmentInput;
+  signal?: AbortSignal | undefined;
 }): Promise<StoredAttachment> {
-  const { types, store } = params;
+  const { types, store, signal } = params;
   const { input } = params;
+
+  signal?.throwIfAborted();
 
   // Before parsing or decoding, which cost as much as the data is long: a caller that did not
   // parse the input with its schema is held to the same bound.
@@ -105,7 +113,11 @@ export async function ingestAttachment(params: {
 
   const facts = inspectedFacts({ types, file: { bytes, mediaType, name } });
 
-  return putChecked({ store, put: { bytes, mediaType, name, facts } });
+  const stored = await putChecked({ store, put: { bytes, mediaType, name, facts } });
+
+  signal?.throwIfAborted();
+
+  return stored;
 }
 
 /**
@@ -116,12 +128,13 @@ export async function ingestAttachments(params: {
   types: AttachmentTypes;
   store: AttachmentStore;
   inputs: readonly AttachmentInput[];
+  signal?: AbortSignal | undefined;
 }): Promise<StoredAttachment[]> {
-  const { types, store, inputs } = params;
+  const { types, store, inputs, signal } = params;
   const stored: StoredAttachment[] = [];
 
   for (const input of inputs) {
-    stored.push(await ingestAttachment({ types, store, input }));
+    stored.push(await ingestAttachment({ types, store, input, signal }));
   }
 
   return stored;

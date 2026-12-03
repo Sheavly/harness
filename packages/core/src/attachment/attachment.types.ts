@@ -4,6 +4,7 @@ import type {
   StoredAttachment,
 } from '@sheavly/protocol/attachment/attachment.types';
 import type { Message, ToolMessage } from '@sheavly/protocol/message/message.types';
+import type { AttachmentTypes } from './attachment-types.service.js';
 
 /** What the bytes of an image say about it: its format and its size in pixels. */
 export type ImageInfo = { mediaType: string; width: number; height: number };
@@ -70,6 +71,13 @@ export type AttachmentStore = {
   /** The record and the bytes of `ref`. */
   read(ref: AttachmentRef): Promise<{ attachment: StoredAttachment; bytes: Uint8Array }>;
 };
+
+/**
+ * What a run keeps and understands attachments with: the types its extensions contribute and the
+ * conversation's store. A run without it holds none, and a child run is given its parent's, so the
+ * whole tree of sessions shares one store and one set of types.
+ */
+export type RunAttachments = { types: AttachmentTypes; store: AttachmentStore };
 
 /**
  * A file with its bytes in it, as a provider is given one: base64, ready for a request. It holds

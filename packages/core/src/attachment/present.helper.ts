@@ -3,9 +3,11 @@ import type { Message } from '@sheavly/protocol/message/message.types';
 import { AttachmentError } from '../errors/attachment.errors.js';
 import { neutralize } from '../text/text.utils.js';
 import type { AttachmentTypes } from './attachment-types.service.js';
-import { renderAttachmentText } from './attachment.prompt.js';
+import { renderAttachmentText, renderLeftOutAttachment } from './attachment.prompt.js';
 import {
   MAX_ATTACHMENT_TEXT_CHARS,
+  MAX_CALL_NATIVE_ATTACHMENTS,
+  MAX_CALL_NATIVE_BYTES,
   MAX_CALL_INLINE_TEXT_CHARS,
   MAX_INLINE_TEXT_CHARS,
   MAX_MESSAGE_INLINE_TEXT_CHARS,
@@ -32,9 +34,12 @@ import { bytesOf, recordOf } from './store-record.helper.js';
 
 /** How the model gets one attachment: as it is, as text that used part of the budget, or named. */
 type Presentation =
-  | { kind: 'native'; file: ResolvedAttachment }
+  | { kind: 'native'; file: ResolvedAttachment; bytes: number }
   | { kind: 'text'; text: string; used: number }
   | { kind: 'named'; text: string };
+
+/** What a call may still carry as it is: bytes of file data, and how many files. */
+type NativeBudget = { bytes: number; count: number };
 
 type Presenter = {
   types: AttachmentTypes;
@@ -43,6 +48,8 @@ type Presenter = {
   native: readonly string[];
   /** The characters of file text this message may still carry. */
   budget: number;
+  /** What the call may still carry as it is: past it a file is named, its bytes never read. */
+  nativeBudget: NativeBudget;
   /** Fires when the whole presentation has used its time, or the run was aborted. */
   stop: AbortSignal;
   /** How long one text form may take. */
@@ -61,6 +68,7 @@ async function nativeFile(params: {
 
   return {
     kind: 'native',
+    bytes: record.bytes,
     file: {
       mediaType: record.mediaType,
       ...(name !== '' && { name }),
@@ -191,6 +199,12 @@ async function fileText(params: {
   };
 }
 
+function fitsNativeBudget(params: { record: StoredAttachment; budget: NativeBudget }): boolean {
+  const { record, budget } = params;
+
+  return budget.count > 0 && record.bytes <= budget.bytes;
+}
+
 async function presentOne(params: {
   presenter: Presenter;
   attachment: StoredAttachment;
@@ -212,7 +226,18 @@ async function presentOne(params: {
     });
 
     if (native.includes(record.mediaType) && !stop.aborted) {
-      return await nativeFile({ store, record, stop });
+      // The store's recorded size decides, before a byte is read: a file past the call's budget is
+      // never fetched, so a long history of large files costs a lookup each, not a read.
+      if (fitsNativeBudget({ record, budget: presenter.nativeBudget })) {
+        return await nativeFile({ store, record, stop });
+      }
+
+      return (
+        (await fileText({ presenter, record })) ?? {
+          kind: 'named',
+          text: renderLeftOutAttachment(namedLine(record)),
+        }
+      );
     }
 
     return (await fileText({ presenter, record })) ?? { kind: 'named', text: namedLine(record) };
@@ -239,16 +264,20 @@ async function presentMessage(params: {
   native: readonly string[];
   /** The characters of file text the whole call may still carry. */
   callBudget: number;
+  /** What the whole call may still carry as it is. */
+  callNative: NativeBudget;
   stop: AbortSignal;
   signal: AbortSignal | undefined;
   textTimeoutMs: number;
-}): Promise<{ message: ProviderMessage; used: number }> {
-  const { message, types, store, native, callBudget, stop, signal, textTimeoutMs } = params;
+}): Promise<{ message: ProviderMessage; used: number; usedNative: NativeBudget }> {
+  const { message, types, store, native, callBudget, callNative, stop, signal } = params;
+  const { textTimeoutMs } = params;
   const { attachments = [], ...rest } = message;
   const files: ResolvedAttachment[] = [];
   const lines: string[] = [];
   let budget = Math.min(MAX_MESSAGE_INLINE_TEXT_CHARS, callBudget);
   let used = 0;
+  const usedNative: NativeBudget = { bytes: 0, count: 0 };
 
   for (const attachment of attachments) {
     // The run's own abort ends the presentation; the call's deadline only names what is left.
@@ -258,7 +287,18 @@ async function presentMessage(params: {
     // is shown.
     const shown = store
       ? await presentOne({
-          presenter: { types, store, native, budget, stop, textTimeoutMs },
+          presenter: {
+            types,
+            store,
+            native,
+            budget,
+            nativeBudget: {
+              bytes: callNative.bytes - usedNative.bytes,
+              count: callNative.count - usedNative.count,
+            },
+            stop,
+            textTimeoutMs,
+          },
           attachment,
         })
       : ({
@@ -268,6 +308,8 @@ async function presentMessage(params: {
 
     if (shown.kind === 'native') {
       files.push(shown.file);
+      usedNative.bytes += shown.bytes;
+      usedNative.count += 1;
       continue;
     }
 
@@ -284,6 +326,7 @@ async function presentMessage(params: {
   return {
     message: { ...rest, content, ...(files.length > 0 && { attachments: files }) },
     used,
+    usedNative,
   };
 }
 
@@ -295,9 +338,11 @@ async function presentMessage(params: {
  * that cannot be read becomes a placeholder too, so a call goes on without it. What the store
  * holds about an attachment, not what the message says, decides how it is shown.
  *
- * The whole history shares one text budget (`MAX_CALL_INLINE_TEXT_CHARS`) and one deadline
- * (`PRESENT_TIMEOUT_MS`), spent on the newest messages first: an older attachment past either is
- * named, so a long history of files cannot grow a call or hold it up. `signal` is the run's own
+ * The whole history shares one text budget (`MAX_CALL_INLINE_TEXT_CHARS`), one native budget
+ * (`MAX_CALL_NATIVE_BYTES` of the store's recorded sizes and `MAX_CALL_NATIVE_ATTACHMENTS` files)
+ * and one deadline (`PRESENT_TIMEOUT_MS`), spent on the newest messages first: an older attachment
+ * past any is named (a native one, whose bytes are then never read, says it was left out to keep
+ * the request small), so a long history of files cannot grow a call or hold it up. `signal` is the run's own
  * abort: it ends the presentation by throwing its reason. The messages are not changed.
  */
 export async function presentMessages(params: {
@@ -318,6 +363,10 @@ export async function presentMessages(params: {
   ]);
   const newestFirst: ProviderMessage[] = [];
   let callBudget = MAX_CALL_INLINE_TEXT_CHARS;
+  const callNative: NativeBudget = {
+    bytes: MAX_CALL_NATIVE_BYTES,
+    count: MAX_CALL_NATIVE_ATTACHMENTS,
+  };
 
   for (const message of messages.toReversed()) {
     if (message.role === 'assistant') {
@@ -331,12 +380,15 @@ export async function presentMessages(params: {
       store,
       native,
       callBudget,
+      callNative: { ...callNative },
       stop,
       signal,
       textTimeoutMs,
     });
 
     callBudget -= presented.used;
+    callNative.bytes -= presented.usedNative.bytes;
+    callNative.count -= presented.usedNative.count;
     newestFirst.push(presented.message);
   }
 

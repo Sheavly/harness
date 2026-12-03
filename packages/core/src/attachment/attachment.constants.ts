@@ -1,6 +1,6 @@
 /**
- * The image formats the core knows: the ones every vision model takes. They are also what a
- * provider takes as they are when it does not say (`Provider.native`).
+ * The image formats the core knows: the ones every vision model takes. A provider that sends them
+ * as they are lists them in `Provider.native`; one that says nothing gets none.
  */
 export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 
@@ -46,6 +46,21 @@ export const MAX_MESSAGE_INLINE_TEXT_CHARS = 40_000;
  */
 export const MAX_CALL_INLINE_TEXT_CHARS = 120_000;
 export const PRESENT_TIMEOUT_MS = 30_000;
+
+/**
+ * The most native attachment bytes, and the most native attachments, one presentation of a whole
+ * history may put in a request. Every model call reads and base64-encodes each native file of the
+ * history again, so without a bound one long conversation of screenshots grows each call (a file
+ * may hold 32 MiB, a message 20 files) until the provider refuses the request. Both are estimates
+ * of what a provider takes, not limits any provider documents: request size limits are about
+ * 32 MiB to 100+ MiB, and the base64 text is a third larger than the raw bytes. 48 MiB of raw
+ * bytes (50_331_648, 64 MiB encoded) is a bound on growth that fits the larger limits; a provider
+ * with a 32 MiB limit can still refuse a request that fills it, and its adapter should declare
+ * fewer native types. 40 files is twice what one message may hold. The newest messages are shown
+ * first; a file past either is named instead and its bytes are never read.
+ */
+export const MAX_CALL_NATIVE_BYTES = 50_331_648;
+export const MAX_CALL_NATIVE_ATTACHMENTS = 40;
 
 /** The label an attachment reference is written with wherever the model reads one: `attachment=<id>`. */
 export const ATTACHMENT_REF_LABEL = 'attachment=';

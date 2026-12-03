@@ -10,7 +10,7 @@ A provider (`packages/core/src/provider/`) is one method, `stream(request)`, ret
 | Field          | What it is                                                                                                                                                 |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `instructions` | System instructions for this call, or none: the run's `instructions` option, then what `beforeTurn` hooks added (e.g. AGENTS.md), joined with blank lines  |
-| `messages`     | The conversation history (a copy): user, assistant and tool messages                                                                                       |
+| `messages`     | The conversation history (a copy) as `ProviderMessage`s: user, assistant and tool messages, their attachments already resolved for this provider           |
 | `notices`      | An optional ordered array of typed `HarnessNotice` values: transient harness data sent after history, never part of it                                     |
 | `temperature`  | An optional sampling hint for repeatable work (a summary). An adapter sends it only where its API accepts it with the call's other settings, else omits it |
 | `cacheKey`     | An optional opaque session identifier an adapter maps to its backend's cache routing key, or ignores when it has none                                      |
@@ -111,17 +111,23 @@ goes to. A provider that doesn't know it leaves it out, and the run goes on with
 
 A provider may expose `native`, the media types its model takes as they are (`image/png`,
 `application/pdf`). The loop reads it before each model call, like `contextWindow`. A provider that
-leaves it out takes images (`IMAGE_MEDIA_TYPES`); a model that cannot see them says `[]`. A wrapper
-around a provider passes it on.
+leaves it out takes none (the same as `[]`): an adapter declares a type only once it can send it, so
+every attachment reaches the model as text or a placeholder line until then. A wrapper around a
+provider passes it on.
 
 A message in history holds an attachment as a reference to the conversation's attachment store,
-never the bytes. Right before a call the loop presents each one (`presentMessages`,
-`@sheavly/core/attachment/present.helper`) in the best form the provider takes:
+never the bytes. Right before each call, after every hook that edits the view has run, the loop
+presents each one (`presentMessages`, `@sheavly/core/attachment/present.helper`; the loop is its
+only caller, so hooks and summaries only ever see references) in the best form the provider takes.
+`ProviderRequest.messages` is `ProviderMessage[]`, so the type system guarantees an adapter never
+sees a stored `Message` or a reference it cannot read:
 
 - **As it is**, when its media type is in `native`: the bytes are read from the store into the
-  message as base64, so a request's messages are `ProviderMessage`s, the same as stored ones
-  except that an attachment carries its bytes. An adapter therefore never sees a reference it
-  cannot read, and never a file it did not say it takes.
+  message as base64, so a request's messages are the same as stored ones except that an attachment
+  carries its bytes. An adapter therefore never sees a file it did not say it takes. An adapter
+  maps only the parts its API takes: today every built-in adapter maps text, lists no `native`
+  type, and fails the call with a `ModelApiError` (`bad_payload`) naming the media type when a
+  message does carry a native part, instead of sending a request that silently lacks the file.
 - **As text**, when its attachment type has a text form (`AttachmentType.toText`, contributed by an
   extension): a spreadsheet's sheets, a PDF's words, up to `MAX_INLINE_TEXT_CHARS` for one file and
   `MAX_MESSAGE_INLINE_TEXT_CHARS` for a message, between fence lines that no line of the file can
