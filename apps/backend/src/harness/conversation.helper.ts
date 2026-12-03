@@ -5,6 +5,8 @@ import type {
   ConversationStorage,
   LiveConversation,
 } from '@sheavly/host/conversations/conversations.types';
+import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import type { Logger } from '@sheavly/logger/logger/logger.types';
@@ -65,14 +67,22 @@ export function harnessConversation(params: {
   summary?: SummaryOptions | undefined;
 }): LiveConversation {
   const { harness, run, messages, storage, logger, maxTurns, summary } = params;
+  // The run's types and this conversation's own store: a file of one conversation is never read
+  // through another's. A host that keeps nothing holds the files in memory, as it holds the rest.
+  const attachments: RunAttachments = {
+    types: harness.attachmentTypes,
+    store: storage?.attachments ?? new MemoryAttachments(),
+  };
 
   return {
     harness,
+    attachments,
     conversation: createConversation({
       harness,
       run: streamAgent,
       tools: harness.tools,
       hooks: harness.hooks,
+      attachments,
       // No caller iterates a run the conversation starts for finished work: the operator sees it.
       onWakeFailure: (caughtError) =>
         logger.error(LOG_EVENT.WAKE_RUN_FAILED, { error: caughtError }),

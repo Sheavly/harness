@@ -46,6 +46,27 @@ runner itself. It then composes:
 | The skills hook                                       | `@sheavly/coding` | Lists the [skills](../../../extensions/coding/docs/skills.md), the user's too (`~`)                                                                                   |
 | The `.sheavly/` hooks                                 | `@sheavly/coding` | Only in a trusted workspace (`--trust`); `projectTrust` says why not                                                                                                  |
 
+### Attachments
+
+A run understands the files its harness has types for: `createBackendHarness` builds one
+`AttachmentTypes` per harness from the core's image type and the `attachmentTypes` the activated
+extensions contribute (`harness.attachmentTypes`; extensions are per harness, so the registry is
+too). A contributed type that cannot join (it takes a media type of the core's, or collides with
+another extension's) stops the run at startup, with the extension named in the error
+(`AttachmentTypesError`, or the extension host's own refusal), after the extensions that activated
+are stopped, never on the first upload.
+
+`harnessConversation` pairs that registry with the conversation's own store
+(`RunAttachments { types, store }`): the host's `ConversationStorage.attachments`, which is
+`conversationStore.attachments(id)`, so a placed conversation keeps its files under its own profile
+and folder (`PlacedConversationStore.attachments`) and deleting the conversation deletes them. A
+host that keeps nothing holds them in memory with the conversation. The pair goes to
+`createConversation`, so every run and sub-agent shares it, and is returned as
+`LiveConversation.attachments`, which is what the host stores a prompt's files with and resolves a
+reference in: a reference of another conversation is `not_found`. The backend's served
+conversations run the built-in types only, since `servedConversation` adds no extensions of its
+own; an embedding app that adds extensions through `createBackendHarness` gets theirs.
+
 Sub-agents receive the same file tools, including `glob`, `grep` and `delete_file`, and enabled web
 tools as the main agent. Their `task_status`, `cancel_task` and `await_tasks` operate on their own
 task registry, including at the nesting limit; only further delegation is disabled there.
