@@ -1,5 +1,5 @@
 import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
-import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentStore, AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import { imageAttachmentType } from '@sheavly/core/attachment/image-attachment.utils';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { runTool } from '@sheavly/core/tool/tool.helper';
@@ -29,7 +29,7 @@ const plainTextType: AttachmentType = {
 export async function attachmentsRun(
   options: AttachmentsExtensionOptions & {
     types?: AttachmentType[];
-    store?: MemoryAttachments;
+    store?: AttachmentStore;
     grants?: string[];
     withoutAccess?: boolean;
   } = {},

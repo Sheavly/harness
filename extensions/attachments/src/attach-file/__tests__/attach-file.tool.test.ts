@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
 import { PNG_1X1_BASE64 } from '../../testing/attachments-run.constants.js';
 import { attachmentsRun } from '../../testing/attachments-run.fake.js';
+import { ATTACH_FILE_PROMPTS } from '../attach-file.prompt.js';
 import type { FileImporter } from '../attach-file.types.js';
 
 const png = Buffer.from(PNG_1X1_BASE64, 'base64');
@@ -28,6 +29,12 @@ describe('attach_file', () => {
     expect(importFile).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'shots/shot.PNG', maxBytes: MAX_ATTACHMENT_BYTES }),
     );
+  });
+
+  it('describes only what the loop shows: no reference in the answer, a header that names it', () => {
+    expect(ATTACH_FILE_PROMPTS.description).not.toContain('answers with');
+    expect(ATTACH_FILE_PROMPTS.description).toContain('header names its reference');
+    expect(ATTACH_FILE_PROMPTS.description).toContain('read_attachment');
   });
 
   it('shows the name the model gave instead of the file’s own', async () => {

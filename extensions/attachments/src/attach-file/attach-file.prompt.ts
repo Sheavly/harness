@@ -6,7 +6,8 @@ export const ATTACH_FILE_PROMPTS = {
     '(a document) without the user pasting it. Paths are relative to the working folder. ' +
     'The file must be a regular file inside it, within the size limit, of a kind this run takes; ' +
     'secrets such as .env files and links out of the folder are refused. ' +
-    'It answers with the file’s reference, which read_attachment takes.',
+    'An image is then shown to you directly; a file with a text form then appears as text whose header names its ' +
+    'reference (attachment=<reference>), which read_attachment takes with an offset to read on.',
   path: 'File path, relative to the working folder',
   name: 'Name to show for the file (default: its own name)',
 };

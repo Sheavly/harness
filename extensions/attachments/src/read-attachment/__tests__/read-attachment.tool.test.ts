@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
+import type { AttachmentStore, AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
+import { readAttachmentText } from '@sheavly/core/attachment/read-text.helper';
+import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { PNG_1X1_BASE64 } from '../../testing/attachments-run.constants.js';
 import { attachmentsRun } from '../../testing/attachments-run.fake.js';
 import { MAX_READ_LENGTH } from '../read-attachment.constants.js';
+
+const textType: AttachmentType = {
+  name: 'test.text',
+  mediaTypes: ['text/plain'],
+  inspect: () => ({}),
+  toText: (file) => Promise.resolve(Buffer.from(file.bytes).toString('utf8')),
+};
 
 async function runWithText(text: string) {
   const run = await attachmentsRun();
@@ -127,6 +138,47 @@ describe('read_attachment', () => {
     const { content } = await read({ length: MAX_READ_LENGTH });
 
     expect(content).toContain(`Showing the first ${MAX_READ_LENGTH} of ${MAX_READ_LENGTH + 10}`);
+  });
+
+  it('holds the same cap as the core’s reader for a long file', async () => {
+    const { run, file } = await runWithText('z'.repeat(MAX_READ_LENGTH * 2));
+    const answer = await readAttachmentText({
+      types: new AttachmentTypes([textType]),
+      store: run.store,
+      attachment: file.attachment,
+      offset: 0,
+      length: MAX_READ_LENGTH * 10,
+      signal: new AbortController().signal,
+    });
+
+    expect(answer.status).toBe('text');
+    expect(answer.status === 'text' && answer.text).toContain(
+      `Showing the first ${MAX_READ_LENGTH} of ${MAX_READ_LENGTH * 2}`,
+    );
+  });
+
+  it('answers the fixed unavailable text when the store fails with another reason than not found', async () => {
+    const memory = new MemoryAttachments();
+    const file = await memory.put({ bytes: Buffer.from('x'), mediaType: 'text/plain' });
+    const failing: AttachmentStore = {
+      put: (put) => memory.put(put),
+      info: () =>
+        Promise.reject(
+          new AttachmentError({ reason: 'unavailable', message: 'disk path /secret' }),
+        ),
+      read: (ref) => memory.read(ref),
+      delete: (ref) => memory.delete(ref),
+    };
+    const run = await attachmentsRun({ store: failing });
+    const { content, isError } = await run.call({
+      name: 'read_attachment',
+      input: { attachment: file.attachment },
+    });
+
+    expect(isError).toBe(false);
+    expect(content).toBe(
+      '[The text of this file could not be read right now. Try again, or go on without it.]',
+    );
   });
 
   it('stops when the run aborts', async () => {
