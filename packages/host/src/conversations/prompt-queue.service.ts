@@ -1,6 +1,9 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import { MAX_QUEUED_ATTACHMENTS } from '@sheavly/protocol/attachment/attachment.constants';
-import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
+import type {
+  AttachmentRef,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { QueueUpdate } from '@sheavly/protocol/queue/queue.types';
 import {
@@ -14,6 +17,7 @@ import type { Conversation } from '../conversation/conversation.types.js';
 import { mintMessageId } from '../conversation/message-id.helper.js';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { QueuedEntry, QueuedLine, QueueView } from './conversations.types.js';
+import { QueueOwnership } from './queue-ownership.service.js';
 import { replaceLines, viewOf, withoutLine } from './queued-lines.utils.js';
 
 /** The refusal of a line the queue cannot hold: too long, too many files, or a full queue. */
@@ -55,9 +59,13 @@ type LineStart = {
  *
  * A line may carry attachments: files stored when it was queued, so the queue, its stored form, its
  * updates and the stream hold references and never bytes. When the line starts its references go
- * to the run as they are, with no second ingest. A line removed or edited away before it starts
- * leaves its files in the store, which has no delete: they count against the conversation's quota
- * until it is deleted.
+ * to the run as they are, with no second ingest.
+ *
+ * The queue owns the files its lines freshly stored (`QueueOwnership`): when a line leaves without
+ * starting (removed, edited away, refused) the files no remaining line names, and no message holds,
+ * are deleted (`discard`), so a client cannot fill the conversation's quota with files nobody
+ * will read. A file a line only named is never deleted for it, and a restart's restored lines own
+ * nothing.
  */
 export class PromptQueue {
   #lines: QueuedLine[];
@@ -65,6 +73,10 @@ export class PromptQueue {
   #draining = false;
   /** The line the runner is starting: it stays in the queue until it has started. */
   #starting: MessageId | undefined;
+  /** The files of the line being started: they are headed for a message, whatever the queue says. */
+  #startingFiles: readonly StoredAttachment[] = [];
+  readonly #ownership = new QueueOwnership();
+  readonly #discard: (refs: readonly AttachmentRef[]) => Promise<void>;
   readonly #conversation: Pick<Conversation, 'state' | 'yieldPrompt' | 'whenIdle' | 'deferWakes'>;
   readonly #preparing: () => Promise<void> | undefined;
   readonly #start: (params: LineStart) => Promise<void>;
@@ -90,6 +102,11 @@ export class PromptQueue {
     start: (params: LineStart) => Promise<void>;
     publish: (update: QueueUpdate) => void;
     keep: (lines: readonly QueuedEntry[]) => Promise<void>;
+    /**
+     * Deletes files the queue stored for lines that are gone, unless a message holds them. It
+     * never rejects: a file it cannot delete is the app's to hear about.
+     */
+    discard: (refs: readonly AttachmentRef[]) => Promise<void>;
     onStoreFailure: (failure: StoreError) => void;
     /** Hears why a line could not start when it is not a refusal the user can act on. */
     onStartFailure: (error: unknown) => void;
@@ -103,6 +120,7 @@ export class PromptQueue {
     this.#start = params.start;
     this.#publish = params.publish;
     this.#keep = params.keep;
+    this.#discard = params.discard;
     this.#onStoreFailure = params.onStoreFailure;
     this.#onStartFailure = params.onStartFailure;
     this.#closed = params.closed;
@@ -164,15 +182,29 @@ export class PromptQueue {
   /**
    * Puts `line` behind the waiting ones, gives it its message id, releases parked ones, and starts
    * the runner. Returns the lines after it and the line's id. `attachments` are files already
-   * stored for it. Throws `cannot_queue`, changing nothing, for a line longer than a queued line
-   * may be, one with more files than the queue may hold, or a full queue.
+   * stored for it, and `fresh` the ones of them its own upload stored, which the queue then owns.
+   * Throws `not_found`, changing nothing, when the conversation was closed while the files were
+   * stored, and `cannot_queue`, changing nothing, for a line longer than a queued line may be,
+   * one with more files than the queue may hold, or a full queue (the queue may have filled while
+   * the files were stored). Neither deletes the files: the caller does (`discardUnqueued`).
    */
-  async add(line: QueuedEntry): Promise<{ queue: QueueView; messageId: MessageId }> {
+  async add(
+    line: QueuedEntry,
+    fresh: readonly AttachmentRef[] = [],
+  ): Promise<{ queue: QueueView; messageId: MessageId }> {
+    if (this.#closed()) {
+      throw new ConversationsError({
+        reason: 'not_found',
+        message: 'This conversation was closed: its queue takes no more lines',
+      });
+    }
+
     const added = { ...line, messageId: mintMessageId() };
     const lines = [...this.#lines, added];
 
     this.#refuseUnlessFits(lines);
 
+    this.#ownership.own(fresh);
     this.#parked = false;
     await this.#change({ lines, dropped: [] });
     this.#run();
@@ -197,7 +229,28 @@ export class PromptQueue {
 
     // The line being started goes on starting whatever the edit says, so it is not dropped.
     await this.#change({ lines, dropped: dropped.filter((id) => id !== this.#starting) });
+    await this.#discardOrphans();
     this.#run();
+  }
+
+  /**
+   * Deletes the `fresh` files a failed `add` left unqueued: those no waiting line (nor the line
+   * being started) names, so a line that did get in keeps its files whatever failed after it.
+   */
+  async discardUnqueued(fresh: readonly AttachmentRef[]): Promise<void> {
+    const named = new Set(this.#filesInQueue().map(({ attachment }) => attachment));
+
+    await this.#discard(fresh.filter((ref) => !named.has(ref)));
+  }
+
+  /** The files the waiting lines and the line being started name. */
+  #filesInQueue(): StoredAttachment[] {
+    return [...this.#lines.flatMap((line) => [...line.attachments]), ...this.#startingFiles];
+  }
+
+  /** Deletes the owned files no line names any more, unless a message holds them. */
+  async #discardOrphans(): Promise<void> {
+    await this.#discard(this.#ownership.takeOrphans(this.#filesInQueue()));
   }
 
   /** Lines wait that may start: some, and not parked. */
@@ -270,7 +323,13 @@ export class PromptQueue {
       if (line === undefined || !this.#waiting || this.#closed()) return;
 
       // The line stays in the queue until it has started, so a close or a stop before that keeps it.
-      if ((await this.#startOrRefuse(line)) === 'kept') {
+      const outcome = await this.#startOrRefuse(line);
+
+      // A refused line is gone for good, and so is a kept one that an edit removed while it
+      // started: their files go with them unless a line or a message still holds them.
+      if (outcome !== 'started') await this.#discardOrphans();
+
+      if (outcome === 'kept') {
         this.#parked = !this.#closed();
         this.syncWakes();
 
@@ -299,9 +358,12 @@ export class PromptQueue {
     };
 
     this.#starting = messageId;
+    this.#startingFiles = attachments;
 
     try {
       await this.#start({ text, attachments, messageId, taken: take });
+      // The run's user message holds them now: the queue answers for them no more.
+      this.#ownership.handOver(attachments);
 
       return 'started';
     } catch (caughtError) {
@@ -319,6 +381,7 @@ export class PromptQueue {
       return 'refused';
     } finally {
       this.#starting = undefined;
+      this.#startingFiles = [];
     }
   }
 

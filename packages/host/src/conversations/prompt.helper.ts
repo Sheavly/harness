@@ -63,6 +63,18 @@ export function releaseOnAbort<TKey>(params: {
   return release;
 }
 
+/** The prompt's events, forgetting its stop switch once it ends, however it ends. */
+export async function* untilDone(params: {
+  release: () => void;
+  events: AsyncIterable<AgentEvent>;
+}) {
+  try {
+    yield* params.events;
+  } finally {
+    params.release();
+  }
+}
+
 /**
  * Prepares a prompt for sending, lets a wake run end so the prompt is the next one, then starts
  * it with `start`. The caller's stop switch is already registered, so a stop meanwhile aborts

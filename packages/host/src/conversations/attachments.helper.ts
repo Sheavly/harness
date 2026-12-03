@@ -1,4 +1,6 @@
+import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import { ingestAttachments } from '@sheavly/core/attachment/ingest.helper';
+import { recordOf } from '@sheavly/core/attachment/store-record.helper';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import {
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -7,6 +9,7 @@ import {
 } from '@sheavly/protocol/attachment/attachment.constants';
 import type {
   AttachmentInput,
+  AttachmentRef,
   StoredAttachment,
 } from '@sheavly/protocol/attachment/attachment.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
@@ -14,7 +17,13 @@ import type { QueuedPrompts } from '@sheavly/protocol/server/server.types';
 import { queuedPromptsSchema } from '@sheavly/protocol/server/server.validator';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { LiveConversation, QueuedEntry } from './conversations.types.js';
-import { inlineBase64CharsOf, refusedMediaTypeIn, totalBytesOf } from './attachments.utils.js';
+import {
+  inlineBase64CharsOf,
+  inlineBytesOf,
+  referencedRefsOf,
+  refusedMediaTypeIn,
+  totalBytesOf,
+} from './attachments.utils.js';
 
 /**
  * Stores the attachments a prompt carries in conversation `live`'s attachment store and returns
@@ -25,13 +34,14 @@ import { inlineBase64CharsOf, refusedMediaTypeIn, totalBytesOf } from './attachm
  * `MAX_ATTACHMENTS_PER_MESSAGE` attachments, at most
  * `MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS` of inline data, and no media type the run does not
  * take (so the commonest mistake, a file of the wrong kind, stores nothing). Each file is then
- * checked by its attachment type and stored by `ingestAttachments`, and the stored size of the
- * whole message is held to `MAX_MESSAGE_ATTACHMENT_BYTES`.
+ * checked by its attachment type and stored by `ingestAttachments`. The size of the whole message
+ * (the inline data it declares and the stored size of the files it names) is held to
+ * `MAX_MESSAGE_ATTACHMENT_BYTES` before the first file is stored.
  *
- * The store has no delete, so files stored before a later one fails (bytes that are not the type
- * they claim, the quota, an abort, the total size) stay in it, unreferenced, and count against the
- * conversation's quota until the conversation is deleted. A reference input is looked up in this
- * conversation's store, so one of another conversation is `not_found` and stores nothing.
+ * All or nothing: `ingestAttachments` checks every file before it stores one and deletes what it
+ * stored when a later put fails or `signal` aborts, so a prompt that fails here leaves nothing of
+ * its own in the store. A reference input is looked up in this conversation's store, so one of
+ * another conversation is `not_found` and stores nothing, and it is never deleted.
  *
  * @throws ConversationsError `bad_request` when the conversation keeps no attachments.
  * @throws AttachmentError `unsupported_type`, `invalid_attachment` (too many, too large, not the
@@ -71,22 +81,110 @@ export async function ingestPromptAttachments(params: {
   if (refused !== undefined) attachments.types.require(refused);
 
   await ready?.();
+  await refuseOverMessageBytes({ inputs, store: attachments.store });
 
-  const stored = await ingestAttachments({
+  return ingestAttachments({
     types: attachments.types,
     store: attachments.store,
     inputs,
     signal,
   });
+}
 
-  if (totalBytesOf(stored) > MAX_MESSAGE_ATTACHMENT_BYTES) {
+/**
+ * Refuses a prompt whose files hold more than a message may before any is stored: the inline data
+ * it declares, plus the size of each file it names, which the store knows.
+ */
+async function refuseOverMessageBytes(params: {
+  inputs: readonly AttachmentInput[];
+  store: AttachmentStore;
+}): Promise<void> {
+  const { inputs, store } = params;
+  const named: StoredAttachment[] = [];
+
+  for (const input of inputs) {
+    if ('attachment' in input) named.push(await recordOf({ store, ref: input.attachment }));
+  }
+
+  if (inlineBytesOf(inputs) + totalBytesOf(named) > MAX_MESSAGE_ATTACHMENT_BYTES) {
     throw new AttachmentError({
       reason: 'invalid_attachment',
       message: `The files of one message may hold at most ${MAX_MESSAGE_ATTACHMENT_BYTES} bytes together: send fewer or smaller files.`,
     });
   }
+}
 
-  return stored;
+/**
+ * Deletes `refs`, files a prompt or a queued line stored and no longer needs, except those a user
+ * or tool message of the conversation already holds (a file is never taken from a message). A file
+ * the store cannot delete is not fatal: the failures are returned, for the caller to report, and
+ * the rest are still tried. Never rejects.
+ */
+export async function discardFiles(params: {
+  live: LiveConversation;
+  refs: readonly AttachmentRef[];
+}): Promise<unknown[]> {
+  const { live, refs } = params;
+
+  if (!live.attachments || refs.length === 0) return [];
+
+  const held = referencedRefsOf(live.conversation.messages);
+  const failures: unknown[] = [];
+
+  for (const ref of refs.filter((candidate) => !held.has(candidate))) {
+    try {
+      await live.attachments.store.delete(ref);
+    } catch (caughtError) {
+      failures.push(caughtError);
+    }
+  }
+
+  return failures;
+}
+
+/**
+ * The refusal of a prompt that was stopped, or whose request went away, while its files were being
+ * stored: nothing was sent and nothing of it is kept. It is a refusal the sender can act on (send
+ * it again), not a failure of the server; `cause` keeps the signal's reason.
+ */
+export function refusedByStop(cause: unknown): ConversationsError {
+  return new ConversationsError({
+    reason: 'bad_request',
+    message:
+      'The prompt was stopped while its files were being stored: nothing was sent and nothing was kept. Send it again.',
+    cause,
+  });
+}
+
+/**
+ * The records the conversation's store holds for the files a queued line names, looked up again as
+ * the line starts: a queue read back from `queue.json` is a file, and a line that names a file
+ * this conversation does not have (hand-edited, or deleted since) is refused with a fixed reason
+ * rather than started with a reference nothing can read.
+ *
+ * @throws ConversationsError `bad_request` when a file is not in this conversation's store.
+ */
+export async function resolveQueuedFiles(params: {
+  live: LiveConversation;
+  files: readonly StoredAttachment[];
+}): Promise<StoredAttachment[]> {
+  const { live, files } = params;
+
+  try {
+    return await ingestPromptAttachments({
+      live,
+      inputs: files.map(({ attachment }) => ({ attachment })),
+    });
+  } catch (caughtError) {
+    if (!(caughtError instanceof AttachmentError)) throw caughtError;
+
+    throw new ConversationsError({
+      reason: 'bad_request',
+      message:
+        'This line could not start: a file it names is no longer in this conversation. Attach it again.',
+      cause: caughtError,
+    });
+  }
 }
 
 /**

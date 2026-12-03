@@ -1,12 +1,16 @@
 import type { ConversationStore } from '@sheavly/core/store/store.types';
-import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
+import type {
+  AttachmentRef,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { PromptSent } from '@sheavly/protocol/node-command/node-command.types';
 import type { ConversationId, SendPromptRequest } from '@sheavly/protocol/server/server.types';
 import { mintMessageId } from '../conversation/message-id.helper.js';
 import { ConversationsError } from '../errors/conversations.errors.js';
-import { ingestPromptAttachments } from './attachments.helper.js';
+import { resolveQueuedFiles } from './attachments.helper.js';
+import { freshRefsOf } from './attachments.utils.js';
 import type {
   LiveConversation,
   PromptFailure,
@@ -15,13 +19,19 @@ import type {
   SentPrompt,
   TitleSource,
 } from './conversations.types.js';
-import { prepareForSend, refuseOverlappingSend, releaseOnAbort } from './prompt.helper.js';
+import {
+  prepareForSend,
+  refuseOverlappingSend,
+  releaseOnAbort,
+  untilDone,
+} from './prompt.helper.js';
+import { PromptFiles } from './prompt-files.service.js';
 import { PromptQueue } from './prompt-queue.service.js';
 import { publishQueueUpdate } from './queue-notices.helper.js';
 import { ConversationQueues } from './queues.service.js';
-import { noteRunStartedByPrompt, promptDisplayOf, promptTextOf } from './run-start.helper.js';
+import { noteRunStartedByPrompt, promptTextOf } from './run-start.helper.js';
 import { announceStorageFailure } from './storage.helper.js';
-import { titleSessionFrom } from './titling.helper.js';
+import { TitleSources } from './title-sources.service.js';
 
 /** How a conversation's storage is checked before a prompt: `Conversations` owns the keepers. */
 type StorageChecks = {
@@ -65,6 +75,8 @@ type SendParams = {
  */
 export class ConversationInputs {
   readonly #queues: ConversationQueues;
+  /** Where every prompt's files are stored, one conversation's at a time and a few at once in all. */
+  readonly #files: PromptFiles;
   readonly #lines = new Map<ConversationId, PromptQueue>();
   /** The writes a closed conversation's queue had not finished, which its reopen waits for. */
   readonly #closing = new Map<ConversationId, Promise<void>>();
@@ -72,14 +84,8 @@ export class ConversationInputs {
   readonly #preparing = new Map<ConversationId, Promise<void>>();
   /** Each conversation's running prompt's stop switch. */
   readonly #running = new Map<ConversationId, AbortController>();
-  /**
-   * Where each live conversation's title came from. A first prompt titles only one still on
-   * `default`. Every prompt goes through `#send`, which a conversation runs one at a time, so a
-   * check and a change here do not race.
-   */
-  readonly #titleSources = new Map<ConversationId, TitleSource>();
+  readonly #titles: TitleSources;
   readonly #storage: StorageChecks;
-  readonly #keepTitle: (params: { id: ConversationId; title: string }) => void;
   readonly #onPromptFailure: ((failure: PromptFailure) => void) | undefined;
 
   constructor(params: {
@@ -90,8 +96,12 @@ export class ConversationInputs {
     onPromptFailure?: ((failure: PromptFailure) => void) | undefined;
   }) {
     this.#queues = new ConversationQueues({ store: params.store });
+    this.#files = new PromptFiles({
+      ready: (id) => params.storage.settled(id),
+      onFailure: params.onPromptFailure,
+    });
     this.#storage = params.storage;
-    this.#keepTitle = params.keepTitle;
+    this.#titles = new TitleSources({ keepTitle: params.keepTitle });
     this.#onPromptFailure = params.onPromptFailure;
   }
 
@@ -122,19 +132,21 @@ export class ConversationInputs {
       restored,
       conversation: live.conversation,
       preparing: () => this.#preparing.get(id),
-      // Its files were stored when it was queued: they go to the run as references, not again.
+      // Its files were stored when it was queued: they go to the run as references, not again,
+      // read from the store once more, since a queue read back from disk is only a file.
       start: async ({ text, attachments, messageId, taken }) => {
         await this.#startLine({
           id,
           live,
           prompt: { text },
-          stored: attachments,
+          stored: await resolveQueuedFiles({ live, files: attachments }),
           messageId,
           left: taken,
         });
       },
       publish: (update) => publishQueueUpdate({ live, update }),
       keep: (lines) => this.#queues.replace({ id, lines }),
+      discard: (refs) => this.#files.discard({ id, live, refs }),
       onStoreFailure: (failure) => announceStorageFailure({ live, failure }),
       onStartFailure: (error) => this.#onPromptFailure?.({ id, error }),
       // Closed, or closed and reopened: either way this queue starts nothing more.
@@ -142,12 +154,12 @@ export class ConversationInputs {
     });
 
     this.#lines.set(id, queue);
-    this.#titleSources.set(id, titleSource);
+    this.#titles.open({ id, source: titleSource });
   }
 
   /** Records where live conversation `id`'s title came from; a conversation closed meanwhile is left out. */
   setTitleSource(params: { id: ConversationId; source: TitleSource }): void {
-    if (this.#titleSources.has(params.id)) this.#titleSources.set(params.id, params.source);
+    this.#titles.set(params);
   }
 
   /** Stops conversation `id`'s prompt as it closes, and forgets its queue: its lines stay stored. */
@@ -156,7 +168,7 @@ export class ConversationInputs {
 
     if (queue) this.#closing.set(id, queue.settled());
     this.#lines.delete(id);
-    this.#titleSources.delete(id);
+    this.#titles.close(id);
     this.stop(id);
   }
 
@@ -221,15 +233,18 @@ export class ConversationInputs {
     // fails the sender here, while they are there to hear it.
     queue.refuseIfFull({ text: prompt.text, attachments: prompt.attachments?.length ?? 0 });
 
-    const attachments = await ingestPromptAttachments({
-      live,
-      inputs: prompt.attachments,
-      signal,
-      ready: () => this.#storage.settled(id),
-    });
-    const added = await queue.add({ text: prompt.text, attachments });
+    const attachments = await this.#files.store({ id, live, inputs: prompt.attachments, signal });
+    const fresh = freshRefsOf({ inputs: prompt.attachments, stored: attachments });
 
-    return { status: 'queued', node, messageId: added.messageId, ...added.queue };
+    try {
+      const added = await queue.add({ text: prompt.text, attachments }, fresh);
+
+      return { status: 'queued', node, messageId: added.messageId, ...added.queue };
+    } catch (caughtError) {
+      // The conversation closed, or the queue filled, while the files were stored: take them back.
+      await queue.discardUnqueued(fresh);
+      throw caughtError;
+    }
   }
 
   /** The lines waiting in conversation `id`, oldest first. */
@@ -307,22 +322,30 @@ export class ConversationInputs {
     // Cleared on a stop too: a caller that never reads the events would leave it for good.
     const release = releaseOnAbort({ signal: stopSignal, switches: this.#running, id, stop });
 
+    // What this prompt's own upload stored: a queued line's files are the queue's, not this send's.
+    let fresh: AttachmentRef[] = [];
+
     // Nothing iterates `events` when a step throws, so the switch is released here.
-    const { prepared, attachments, events } = await prepareForSend({
+    const sending = prepareForSend({
       prompt,
       skills,
       signal: stopSignal,
       assertHealthy: () => this.#storage.assertHealthy(id),
       // Before the conversation is touched, so a file that cannot be kept leaves no history entry.
-      ingest: async () =>
-        stored
-          ? [...stored]
-          : await ingestPromptAttachments({
-              live,
-              inputs: prompt.attachments,
-              signal: ingestSignal ? AbortSignal.any([stopSignal, ingestSignal]) : stopSignal,
-              ready: () => this.#storage.settled(id),
-            }),
+      ingest: async () => {
+        if (stored) return [...stored];
+
+        const files = await this.#files.storeOrRefuse({
+          id,
+          live,
+          inputs: prompt.attachments,
+          signal: ingestSignal ? AbortSignal.any([stopSignal, ingestSignal]) : stopSignal,
+        });
+
+        fresh = freshRefsOf({ inputs: prompt.attachments, stored: files });
+
+        return files;
+      },
       settleWake: () => conversation.settleWake(),
       start: ({ prepared, attachments }) => {
         // The run's events come only once they are read, so this is told before any of them.
@@ -335,12 +358,18 @@ export class ConversationInputs {
 
         // Every user prompt that starts says so on its agent's channel, whoever sent it.
         noteRunStartedByPrompt({ live, prompt, attachments });
-        this.#titleFromFirstPrompt({ id, live, prompt, attachments });
+        this.#titles.titleFromFirstPrompt({ id, live, prompt, attachments });
         onStarted?.(attachments);
 
         return started;
       },
       onFailure: release,
+    });
+    // The run could not start (the conversation was closed or deleted meanwhile, a stop, a busy
+    // conversation): the files this prompt stored have no message, so they go.
+    const { prepared, attachments, events } = await sending.catch(async (caughtError: unknown) => {
+      await this.#files.discard({ id, live, refs: fresh });
+      throw caughtError;
     });
 
     return {
@@ -349,30 +378,6 @@ export class ConversationInputs {
       ...(prepared.parts && { parts: prepared.parts }),
       ...(attachments.length > 0 && { attachments }),
     };
-  }
-
-  /**
-   * Titles a conversation still on the `default` title from what the user typed, once: a title a
-   * user chose is never replaced. A prompt with nothing to make a title of (only control
-   * characters) leaves it untitled, so a later prompt may title it.
-   */
-  #titleFromFirstPrompt(params: {
-    id: ConversationId;
-    live: LiveConversation;
-    prompt: SendPromptRequest;
-    attachments: readonly StoredAttachment[];
-  }): void {
-    const { id, live, prompt, attachments } = params;
-
-    if (this.#titleSources.get(id) !== 'default') return;
-
-    // A prompt of only files is titled by them, never left blank.
-    const title = titleSessionFrom({ live, typed: promptDisplayOf({ prompt, attachments }) });
-
-    if (title === undefined) return;
-
-    this.#titleSources.set(id, 'prompt');
-    this.#keepTitle({ id, title });
   }
 
   /**
@@ -421,14 +426,5 @@ export class ConversationInputs {
       // Nothing awaits this run: rethrowing would be an unhandled rejection that stops the host.
       this.#onPromptFailure?.({ id: params.id, error: caughtError });
     }
-  }
-}
-
-/** The prompt's events, forgetting its stop switch once it ends, however it ends. */
-async function* untilDone(params: { release: () => void; events: AsyncIterable<AgentEvent> }) {
-  try {
-    yield* params.events;
-  } finally {
-    params.release();
   }
 }

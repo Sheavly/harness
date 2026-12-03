@@ -1,4 +1,8 @@
-import type { AttachmentType, RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import type {
+  AttachmentStore,
+  AttachmentType,
+  RunAttachments,
+} from '@sheavly/core/attachment/attachment.types';
 import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
 import { imageAttachmentType } from '@sheavly/core/attachment/image-attachment.utils';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
@@ -74,6 +78,48 @@ export function firstRef(message: HistoryMessage | undefined): StoredAttachment 
 /** Test-only: a reference nobody stored, as a client that forges one sends it. */
 export function forgedInput(): AttachmentInput {
   return { attachment: attachmentRefSchema.parse(crypto.randomUUID()) };
+}
+
+/** Test-only: `kept` as a store, with the methods in `change` replaced: one that fails or notices a call. */
+function storeLike(
+  kept: MemoryAttachments,
+  change: Partial<AttachmentStore>,
+): AttachmentStore {
+  return {
+    put: (params) => kept.put(params),
+    info: (ref) => kept.info(ref),
+    read: (ref) => kept.read(ref),
+    delete: (ref) => kept.delete(ref),
+    ...change,
+  };
+}
+
+/** Test-only: `kept` as a store that runs `after` each time a put has stored its file. */
+export function storeAfterPut(
+  kept: MemoryAttachments,
+  after: () => Promise<void> | void,
+): AttachmentStore {
+  return storeLike(kept, {
+    put: async (params) => {
+      const stored = await kept.put(params);
+
+      await after();
+
+      return stored;
+    },
+  });
+}
+
+/** Test-only: the `index`th file of the last queued line of a `submit` answer; throws when none. */
+export function queuedFile(params: {
+  answer: { queuedAttachments?: StoredAttachment[][] | undefined };
+  index?: number;
+}): StoredAttachment {
+  const file = params.answer.queuedAttachments?.at(-1)?.[params.index ?? 0];
+
+  if (!file) throw new Error('The answer holds no such queued attachment');
+
+  return file;
 }
 
 /** What `attachmentConversations` is given. */
@@ -160,4 +206,18 @@ export function attachmentConversations(params: AttachmentParams = {}) {
     attachmentsOf: (id: ConversationId) => runs.get(id),
     release: (n: number) => gates.get(n)?.resolve(undefined),
   };
+}
+
+/**
+ * Test-only: `attachmentConversations` with a conversation started and its first prompt held at
+ * its model call, so later lines wait in its queue until `release(1)`.
+ */
+export async function runningAttachments(params: AttachmentParams = {}) {
+  const made = attachmentConversations({ ...params, held: [1] });
+  const id = await made.conversations.start();
+
+  await made.conversations.submit({ id, prompt: { text: 'first' } });
+  await until(() => made.prompts.length === 1);
+
+  return { ...made, id };
 }

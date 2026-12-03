@@ -66,14 +66,21 @@ this conversation). The host stores them before anything else happens, whether t
 waits (`ingestPromptAttachments`, `conversations/attachments.helper.ts`), with the run's
 `LiveConversation.attachments` (`{ types, store }`, the same the app gave `createConversation`):
 at most `MAX_ATTACHMENTS_PER_MESSAGE` files and `MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS` of
-inline data, and a media type the run does not take, counted before any byte is decoded; then each
-file is checked by its attachment type and stored (`ingestAttachments`), and the stored size of the
-message is held to `MAX_MESSAGE_ATTACHMENT_BYTES`. A prompt that fails (an `AttachmentError`:
-`unsupported_type`, `invalid_attachment`, `quota_exceeded`, `not_found` for a reference that is not
-this conversation's; the signal's reason when its signal aborted; `ConversationsError`
-`bad_request` when the conversation keeps none) has made no history entry, no stream entry and no
-run. The store has no delete, so files stored before a later one failed stay in it, unreferenced,
-and count against the conversation's quota until the conversation is deleted. The user message
+inline data, and a media type the run does not take, counted before any byte is decoded, and the
+declared size of the message (inline data plus the stored size of the files it names) held to
+`MAX_MESSAGE_ATTACHMENT_BYTES` before the first put; then each file is checked by its attachment
+type and stored (`ingestAttachments`, all or nothing: every file is checked before the first is
+stored, and what a later failure or an abort finds already stored is deleted again). A prompt that
+fails (an `AttachmentError`: `unsupported_type`, `invalid_attachment`, `quota_exceeded`,
+`not_found` for a reference that is not this conversation's; `ConversationsError` `bad_request`
+when the conversation keeps none, or when the prompt was stopped, or its request went away, while
+its files were stored) has made no history entry, no stream entry and no run, and has left nothing
+in the store: a prompt whose run could not start after its files were stored (the conversation
+closed meanwhile) deletes what it stored too, never a file a message holds. Storing goes through
+the `IngestGate` (`ingest-gate.service.ts`, used by `PromptFiles`): a conversation stores one
+prompt's files at a time, in the order the prompts came, and the host at most
+`MAX_CONCURRENT_INGESTS` (4) across all of them; the rest wait first come, first served, and stop
+waiting when their signal aborts. A prompt with no files never waits. The user message
 holds the `StoredAttachment` references and the `run_started` entry of the agent's channel
 (`attachments`) and the title say what the files were: a prompt of only attachments has an empty
 `text`, and its title and display text are the files' names, types and sizes (`describeAttachments`,
@@ -85,8 +92,15 @@ A queued line with attachments is stored at enqueue time, so the queue, `queue.j
 updates and the stream hold only references (`queuedAttachments`, one list per line; `attachments`
 on `prompt_started` and `prompt_refused`) and a quota or validation error reaches the sender when
 the line is queued. When the line starts, its references go to the run as they are, with no second
-ingest. A line removed, edited away or refused before it runs leaves its files in the store (no
-delete): they count against the quota until the conversation is deleted. `setQueue` takes
+ingest, but each is looked up in the conversation's store once more as the line starts, so a queue
+read back from `queue.json` that names a file this conversation does not have (hand-edited, or
+another conversation's) is refused (`prompt_refused`, `bad_request`) and never starts a run with a
+dangling reference. The queue owns the files its lines freshly stored (`QueueOwnership`): a line
+removed, cleared, edited away or refused, or one the queue could not take after its files were
+stored (the conversation closed or the queue filled meanwhile, `add`), has them deleted unless a
+message or another waiting line names them; a line that only named a stored file owns nothing, and
+a line that starts hands its files to the user message. Ownership is in memory: lines a restart
+restores own nothing, so their files are never deleted on a guess. `setQueue` takes
 `queuedAttachments` too: each reference is looked up in this conversation's store, so a client's
 claim about a file (size, type, facts) is never kept and another conversation's reference is
 `not_found`. `queuedPrompts(id)` returns the lines with their attachments (`queue(id)` only the

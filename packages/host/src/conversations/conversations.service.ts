@@ -464,7 +464,8 @@ export class Conversations {
   /**
    * Replaces conversation `id`'s queued lines, whole: they start in their new order. A line keeps
    * its files by naming them again in `queuedAttachments` (one list per line); a line left out is
-   * removed, and its files stay in the store. Each reference is looked up in this conversation's
+   * removed, and the files it freshly stored are deleted unless another line or a message names
+   * them (a restored line's files are not). Each reference is looked up in this conversation's
    * store (`not_found` for another's), so what a client sends of a file is only its reference.
    * `bad_request` for a queue that does not fit.
    */

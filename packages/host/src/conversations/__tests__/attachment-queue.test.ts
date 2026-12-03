@@ -10,29 +10,18 @@ import {
   attachmentConversations,
   firstRef,
   pngInput,
+  queuedFile,
+  runningAttachments,
 } from '../../testing/attachment-conversations.fake.js';
 import { follow, idle } from '../../testing/held-conversations.fake.js';
 import type { Conversations } from '../conversations.service.js';
 
-/** The first attachment of the first queued line of a `submit` answer. */
-function firstQueued(answer: { queuedAttachments?: StoredAttachment[][] | undefined }) {
-  const [file] = answer.queuedAttachments?.[0] ?? [];
-
-  if (!file) throw new Error('The answer holds no queued attachment');
-
-  return file;
-}
+/** The first attachment of the last queued line of a `submit` answer. */
+const firstQueued = (answer: { queuedAttachments?: StoredAttachment[][] | undefined }) =>
+  queuedFile({ answer });
 
 /** A conversation whose first prompt is held at its model call, so later lines wait in the queue. */
-async function running(params: Parameters<typeof attachmentConversations>[0] = {}) {
-  const made = attachmentConversations({ ...params, held: [1] });
-  const id = await made.conversations.start();
-
-  await made.conversations.submit({ id, prompt: { text: 'first' } });
-  await until(() => made.prompts.length === 1);
-
-  return { ...made, id };
-}
+const running = runningAttachments;
 
 /** The attachments of the user messages of a history, by message. */
 const attachmentsByMessage = (conversations: Conversations, id: ConversationId) =>
@@ -145,15 +134,16 @@ describe('a queued prompt with attachments', () => {
 });
 
 describe('editing a queue that holds attachments', () => {
-  it('removes a line and leaves its files in the store, which has no delete', async () => {
+  it('removes a line and deletes the files it stored, which no message holds', async () => {
     const made = await running();
     const { conversations, id } = made;
 
     await conversations.submit({ id, prompt: { text: 'second', attachments: [pngInput()] } });
+    expect(sizeOf(made, id)).toBe(1);
     await conversations.setQueue({ id, queued: [] });
 
     expect(await conversations.queuedPrompts(id)).toEqual({ queued: [] });
-    expect(sizeOf(made, id)).toBe(1);
+    expect(sizeOf(made, id)).toBe(0);
     made.release(1);
     await idle({ conversations, id });
     expect(made.prompts).toHaveLength(1);

@@ -11,6 +11,7 @@ import {
   firstRef,
   forgedInput,
   pngInput,
+  storeAfterPut,
   userAttachments,
 } from '../../testing/attachment-conversations.fake.js';
 import { follow, idle } from '../../testing/held-conversations.fake.js';
@@ -236,7 +237,7 @@ describe('a prompt whose attachments cannot be kept', () => {
     expect(made.conversations.messages(id)).toEqual([]);
   });
 
-  it('refuses a file past the quota with a user-actionable error, and the files stored before it stay', async () => {
+  it('refuses a file past the quota with a user-actionable error, and takes back the files stored before it', async () => {
     const made = attachmentConversations({ storeFor: () => new MemoryAttachments(1) });
     const id = await made.conversations.start();
     const entries = follow({ conversations: made.conversations, id });
@@ -249,27 +250,60 @@ describe('a prompt whose attachments cannot be kept', () => {
       attachments: [pngInput('a.png'), pngInput('b.png')],
     }).toMatchObject(quota);
     expectNothingStarted({ made, id, entries });
-    // The store has no delete: the first file was kept, unreferenced, and still counts. The next
-    // prompt with a file is refused too, until the conversation is deleted.
+    // The first file was deleted again, so the failed prompt took none of the quota: the next
+    // prompt with one file fits.
+    expect((made.attachmentsOf(id)?.store as MemoryAttachments).size).toBe(0);
+    await ask({ ...made, id, prompt: { text: 'fits', attachments: [pngInput()] } });
     expect((made.attachmentsOf(id)?.store as MemoryAttachments).size).toBe(1);
-    await refusal({ made, id, attachments: [pngInput()] }).toMatchObject(quota);
   });
 
-  it('stops the prompt when its signal aborts while the files are stored, before any history entry', async () => {
+  it('leaves nothing behind when the last of several files is not the type it claims', async () => {
+    const made = attachmentConversations();
+    const id = await made.conversations.start();
+
+    for (let round = 0; round < 3; round += 1) {
+      await refusal({
+        made,
+        id,
+        attachments: [pngInput(), pngInput(), { mediaType: 'image/png', data: NOT_A_PNG }],
+      }).toMatchObject({ reason: 'invalid_attachment' });
+    }
+
+    expect((made.attachmentsOf(id)?.store as MemoryAttachments).size).toBe(0);
+  });
+
+  it('deletes what a prompt stored when its run cannot start, and never what a message holds', async () => {
+    const kept = new MemoryAttachments();
+    let closeMainConversation: () => Promise<void> = async () => undefined;
+    // The conversation ends between the upload and the send, as a delete or a close would.
+    const made = attachmentConversations({
+      storeFor: () => storeAfterPut(kept, () => closeMainConversation()),
+    });
+    const id = await made.conversations.start();
+
+    await ask({ ...made, id, prompt: { text: 'one', attachments: [pngInput()] } });
+
+    const held = firstRef(made.conversations.messages(id)[0]);
+
+    closeMainConversation = () => made.conversations.get(id).conversation.close();
+
+    await expect(
+      made.conversations.send({
+        id,
+        prompt: { text: 'two', attachments: [pngInput(), { attachment: held.attachment }] },
+      }),
+    ).rejects.toMatchObject({ reason: 'session_ended' });
+    // The new file is gone; the one a message holds, named again, is not.
+    expect(kept.size).toBe(1);
+    expect((await kept.info(held.attachment)).attachment).toBe(held.attachment);
+  });
+
+  it('stops the prompt when its signal aborts while the files are stored, with a refusal and not an internal error, before any history entry', async () => {
     const abort = new AbortController();
     const kept = new MemoryAttachments();
     const made = attachmentConversations({
-      storeFor: () => ({
-        info: (ref) => kept.info(ref),
-        read: (ref) => kept.read(ref),
-        put: async (params) => {
-          const stored = await kept.put(params);
-
-          abort.abort(new DOMException('stopped', 'AbortError'));
-
-          return stored;
-        },
-      }),
+      storeFor: () =>
+        storeAfterPut(kept, () => abort.abort(new DOMException('stopped', 'AbortError'))),
     });
     const id = await made.conversations.start();
     const entries = follow({ conversations: made.conversations, id });
@@ -280,8 +314,10 @@ describe('a prompt whose attachments cannot be kept', () => {
         prompt: { text: 'x', attachments: [pngInput()] },
         signal: abort.signal,
       }),
-    ).rejects.toMatchObject({ name: 'AbortError' });
+    ).rejects.toMatchObject({ name: 'ConversationsError', reason: 'bad_request' });
     expectNothingStarted({ made, id, entries });
+    // The file the put kept before the abort was taken back.
+    expect(kept.size).toBe(0);
   });
 
   it('lets a run go on when the signal of the request that sent it aborts once the prompt started', async () => {
