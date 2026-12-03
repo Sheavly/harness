@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PNG_1X1_BASE64 } from '../../testing/images.constants.js';
 import { AttachmentTypes } from '../attachment-types.service.js';
 import { MemoryAttachments } from '../memory-attachments.service.js';
-import { MAX_READ_ATTACHMENT_CHARS } from '../attachment.constants.js';
+import { MAX_ATTACHMENT_TEXT_CHARS, MAX_READ_ATTACHMENT_CHARS } from '../attachment.constants.js';
 import type { AttachmentType } from '../attachment.types.js';
 import { imageAttachmentType } from '../image-attachment.utils.js';
 import { presentMessages } from '../present.helper.js';
@@ -91,6 +91,25 @@ describe('readAttachmentText', () => {
 
     expect(await read(of, { offset: 5 })).toEqual({ status: 'past_end', total: 5 });
     expect(await read(of, { offset: 5000 })).toEqual({ status: 'past_end', total: 5 });
+  });
+
+  it('names the readable length for an offset at or past the cap of a text longer than it', async () => {
+    const of = await setup({ text: 'a'.repeat(MAX_ATTACHMENT_TEXT_CHARS + 10) });
+    const last = textOfAnswer(await read(of, { offset: MAX_ATTACHMENT_TEXT_CHARS - 1 }));
+
+    expect(last).toContain('\na\n');
+    expect(await read(of, { offset: MAX_ATTACHMENT_TEXT_CHARS })).toEqual({
+      status: 'past_end',
+      total: MAX_ATTACHMENT_TEXT_CHARS,
+    });
+    expect(await read(of, { offset: MAX_ATTACHMENT_TEXT_CHARS + 5 })).toEqual({
+      status: 'past_end',
+      total: MAX_ATTACHMENT_TEXT_CHARS,
+    });
+    expect(await read(of, { offset: MAX_ATTACHMENT_TEXT_CHARS + 1000 })).toEqual({
+      status: 'past_end',
+      total: MAX_ATTACHMENT_TEXT_CHARS,
+    });
   });
 
   it('reads an empty text at offset 0 as an empty window', async () => {

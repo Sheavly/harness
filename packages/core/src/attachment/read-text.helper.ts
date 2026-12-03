@@ -80,7 +80,9 @@ async function windowOf(params: {
   const { whole, total } = readableText(raw);
 
   // An empty text is whole at 0 and nothing is past its end there.
-  if (offset > 0 && offset >= whole.length) return { status: 'past_end', total };
+  // Past the cap the readable length, not the raw one, is what an offset can reach, so the answer
+  // names it and its hint stays true; the window notes keep `total` as the presentation shows it.
+  if (offset > 0 && offset >= whole.length) return { status: 'past_end', total: whole.length };
 
   const shown = cutText({
     text: whole.slice(offset).toWellFormed(),
