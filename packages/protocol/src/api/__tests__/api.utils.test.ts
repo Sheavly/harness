@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MAX_ATTACHMENT_BYTES } from '../../attachment/attachment.constants.js';
+import { serverErrorCodeSchema } from '../../server/server.validator.js';
 import { API_ROUTES, OPENAPI_FILE, ROUTE_TABLE_DOC } from '../api.constants.js';
+import type { ApiRoute } from '../api.types.js';
 import { openApiDocument, withRouteTable } from '../api.utils.js';
 import { refsIn } from '../../testing/refs.fake.js';
 
@@ -151,6 +154,74 @@ describe('openApiDocument', () => {
     expect(openApiDocument().paths['/conversations/{id}/yield']?.post).toMatchObject({
       operationId: 'yieldPrompt',
     });
+  });
+
+  it('takes an uploaded file as the raw body, with its name in the query and a bound, and answers its record', () => {
+    const operation = openApiDocument().paths['/conversations/{id}/attachments']?.post;
+
+    expect(API_ROUTES.uploadAttachment).toMatchObject({
+      effect: 'change',
+      method: 'post',
+      rawBody: { maxBytes: MAX_ATTACHMENT_BYTES },
+      response: { status: 201 },
+    });
+    expect('body' in API_ROUTES.uploadAttachment).toBe(false);
+    expect(operation).toMatchObject({
+      operationId: 'uploadAttachment',
+      requestBody: { content: { '*/*': { schema: { type: 'string', format: 'binary' } } } },
+      parameters: expect.arrayContaining([
+        expect.objectContaining({ name: 'name', in: 'query', required: false }),
+      ]) as unknown,
+      responses: {
+        201: {
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/StoredAttachment' } },
+          },
+        },
+      },
+    });
+  });
+
+  it('answers a download as bytes with the headers that keep them from being rendered', () => {
+    const operation = openApiDocument().paths['/conversations/{id}/attachments/{attachment}']?.get;
+
+    expect(API_ROUTES.getAttachment.response).toEqual({ status: 200, bytes: true });
+    expect(operation).toMatchObject({
+      operationId: 'getAttachment',
+      responses: {
+        200: {
+          headers: {
+            'Content-Disposition': expect.anything() as unknown,
+            'X-Content-Type-Options': { schema: { const: 'nosniff' } },
+            'Content-Security-Policy': expect.anything() as unknown,
+            'Cache-Control': { schema: { const: 'private, no-store' } },
+          },
+          content: { '*/*': { schema: { type: 'string', format: 'binary' } } },
+        },
+      },
+    });
+  });
+
+  it('never gives a route both a JSON body and a raw one, and bounds every raw one by the attachment limit', () => {
+    for (const route of Object.values<ApiRoute>(API_ROUTES)) {
+      if (!route.rawBody) continue;
+
+      expect(route.body).toBeUndefined();
+      expect(route.rawBody.maxBytes).toBeGreaterThan(0);
+      expect(route.rawBody.maxBytes).toBeLessThanOrEqual(MAX_ATTACHMENT_BYTES);
+    }
+  });
+
+  it('has an error code for each way a file is refused, apart from a failing store', () => {
+    expect(serverErrorCodeSchema.options).toEqual(
+      expect.arrayContaining([
+        'payload_too_large',
+        'unsupported_type',
+        'invalid_attachment',
+        'quota_exceeded',
+        'storage_failed',
+      ]),
+    );
   });
 
   it('marks exactly health and the handshake public, and nothing else', () => {

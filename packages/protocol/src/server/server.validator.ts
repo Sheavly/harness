@@ -354,6 +354,24 @@ export const serverErrorCodeSchema = z.enum([
   'not_set_up',
   /** The backend refuses this here: a key may not be written over a network it is not safe on. */
   'forbidden',
+  /**
+   * The request's body is over what its route reads (`413`): the client sends less, or, for a file,
+   * uploads it (`POST /conversations/{id}/attachments` takes up to `MAX_ATTACHMENT_BYTES`).
+   */
+  'payload_too_large',
+  /** No attachment type of the conversation takes the file's media type (`415`). */
+  'unsupported_type',
+  /**
+   * The attachment is refused as sent (`422`): its bytes are not the type it declares, or the
+   * message carries too many files or too much data. The message says which.
+   */
+  'invalid_attachment',
+  /**
+   * The conversation already holds as many attachments, or as many bytes of them, as it may
+   * (`507`). The request is fine: nothing of it was kept, and it succeeds once files are removed
+   * (closing and deleting the conversation is the way). Never the same as `storage_failed`.
+   */
+  'quota_exceeded',
   'internal',
 ]);
 

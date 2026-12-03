@@ -13,10 +13,12 @@ export type RouteBody<N extends RouteName> = (typeof API_ROUTES)[N] extends { bo
  * What a route answers on success: JSON in `schema`, nothing (`204`), or a server-sent event
  * stream whose every frame's data is one `stream` value. A stream that a client resumes with the
  * `Last-Event-ID` header (each frame has an `id`) says so with `resumesWithLastEventId`; one whose
- * frames carry no `id` is resumed by what its request body says.
+ * frames carry no `id` is resumed by what its request body says. A route that serves a file
+ * answers `bytes`: the file itself, its `Content-Type` the stored one, never JSON.
  */
 export type ApiResponse =
   | { status: 200 | 201; schema: z.ZodType }
+  | { status: 200; bytes: true }
   | { status: 204 }
   | { status: 200; stream: z.ZodType; resumesWithLastEventId?: true };
 
@@ -27,9 +29,17 @@ export type ApiResponse =
  * `put` (setting a value: twice is once) or `delete`.
  */
 type ApiEffect =
-  | { effect: 'read'; method: 'get'; body?: never }
-  | { effect: 'read'; method: 'query'; body: z.ZodType }
-  | { effect: 'change'; method: 'post' | 'put' | 'delete'; body?: z.ZodType };
+  | { effect: 'read'; method: 'get'; body?: never; rawBody?: never }
+  | { effect: 'read'; method: 'query'; body: z.ZodType; rawBody?: never }
+  | { effect: 'change'; method: 'post' | 'put' | 'delete'; body?: z.ZodType; rawBody?: never }
+  | { effect: 'change'; method: 'post' | 'put'; body?: never; rawBody: RawBody };
+
+/**
+ * A request body that is a file's bytes, not JSON: its `Content-Type` is the file's, its metadata
+ * (`query`) is in the URL, and the server reads at most `maxBytes` of it, counted while it
+ * streams (and from `Content-Length` before the first byte), answering `payload_too_large` past it.
+ */
+export type RawBody = { maxBytes: number; query: z.ZodObject };
 
 /**
  * One route of the harness's HTTP API: what a server implements and a client calls. `path` uses

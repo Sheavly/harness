@@ -46,6 +46,13 @@ export const attachmentNameSchema = z
   .refine(hasNoForbiddenCharacter);
 
 /**
+ * The query of `POST /conversations/{id}/attachments`: the name the uploaded file had, which is
+ * optional and held to the same rules as any attachment name. The media type is the request's own
+ * `Content-Type` and the bytes are its body.
+ */
+export const attachmentUploadQuerySchema = z.object({ name: attachmentNameSchema.exactOptional() });
+
+/**
  * A few facts the attachment's type read from the bytes and keeps with the reference, such as an
  * image's `width` and `height`. Short text or numbers, so a message stays small.
  */
