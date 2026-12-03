@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { attachmentListSchema } from '../attachment/attachment.validator.js';
 import { entryEventSchema } from '../event/event.validator.js';
 import {
   extensionEnvelopeShape,
@@ -265,7 +266,10 @@ const nodeEventOmittedSchema = entrySchema
  * this one). `cause` says why it started, and `messageId` is the user
  * message the run answers; for a `wake`, the message of the prompt the run goes on from. `text` is
  * the user's prompt for a `prompt` (cut to a queued line's length, as the tree channel's
- * `prompt_started` is) and is absent for a `wake`, which has no prompt of its own.
+ * `prompt_started` is) and is absent for a `wake`, which has no prompt of its own. `attachments`
+ * are the references the prompt carried (never bytes; a prompt of only attachments has an empty
+ * `text`); `attachmentsOmitted` says they were left out because the entry would not fit, and the
+ * user message in the history has them.
  */
 const runStartedSchema = entrySchema
   .extend({
@@ -274,6 +278,8 @@ const runStartedSchema = entrySchema
     cause: z.enum(RUN_START_CAUSES),
     messageId: messageIdSchema,
     text: z.string().max(MAX_QUEUED_LINE_CHARS).exactOptional(),
+    attachments: attachmentListSchema.exactOptional(),
+    attachmentsOmitted: z.literal(true).exactOptional(),
   })
   .refine(({ cursor }) => isAfterOpened(cursor), {
     error: 'a run_started entry is numbered after the opened entry',

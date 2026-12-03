@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentPlaceholder, formatBytes } from '../attachment.utils.js';
+import {
+  attachmentPlaceholder,
+  describeAttachment,
+  describeAttachments,
+  formatBytes,
+} from '../attachment.utils.js';
 
 describe('formatBytes', () => {
   it('reads at a glance', () => {
@@ -8,6 +13,32 @@ describe('formatBytes', () => {
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect(formatBytes(2 * 1024 * 1024)).toBe('2 MB');
     expect(formatBytes(3 * 1024 ** 3)).toBe('3 GB');
+  });
+});
+
+describe('describeAttachment', () => {
+  it('names the file, its type and its size for a person, an image included', () => {
+    expect(
+      describeAttachment({
+        mediaType: 'image/png',
+        name: 'photo.png',
+        bytes: 1536,
+        facts: { width: 1, height: 1 },
+      }),
+    ).toBe('photo.png (image/png, 1.5 KB)');
+  });
+
+  it('says a file with no name is unnamed, and lists several in order', () => {
+    expect(describeAttachment({ mediaType: 'text/csv', bytes: 10 })).toBe(
+      'unnamed (text/csv, 10 B)',
+    );
+    expect(
+      describeAttachments([
+        { mediaType: 'text/csv', name: 'a.csv', bytes: 1 },
+        { mediaType: 'image/gif', bytes: 2 },
+      ]),
+    ).toBe('a.csv (text/csv, 1 B), unnamed (image/gif, 2 B)');
+    expect(describeAttachments([])).toBe('');
   });
 });
 

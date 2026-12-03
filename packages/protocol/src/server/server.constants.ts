@@ -1,6 +1,9 @@
 /** The most characters one queued line may hold: a prompt, not a document. */
 export const MAX_QUEUED_LINE_CHARS = 20_000;
 
+/** The most lines a conversation's queue may hold. */
+export const MAX_QUEUED_LINES = 100;
+
 /**
  * The most characters all queued lines may hold together. Each change to the queue is a stream
  * entry carrying it whole, and a conversation keeps its newest entries in memory: this bounds them.

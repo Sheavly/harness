@@ -229,7 +229,10 @@ loop event is added without deciding which it is.
   first run, before any prompt in this process) writes none. A prompt's entry holds the prompt's
   `text` as the user wrote it, at most `MAX_QUEUED_LINE_CHARS` and shorter when its JSON would not
   fit a stored entry (so it can be a shorter prefix than the tree channel's `prompt_started`
-  holds); a wake's has none.
+  holds); a wake's has none. A prompt with files also holds their `attachments` (references with
+  their name, type and size, never bytes; the text of a prompt of only files is empty), or
+  `attachmentsOmitted` when even without its text the entry would not fit: the user message in the
+  history has them.
 
   A sub-agent's channel holds its one run, and it begins with the task it was asked as that run's
   start: a `prompt` `run_started` after `opened` and before any item or event (an `updated` entry

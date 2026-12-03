@@ -6,10 +6,13 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_FACTS,
   MAX_ATTACHMENT_NAME_CHARS,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_FACT_KEY_CHARS,
   MAX_FACT_TEXT_CHARS,
   MAX_INLINE_ATTACHMENT_BASE64_CHARS,
   MAX_MEDIA_TYPE_CHARS,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS,
   MEDIA_TYPE_PATTERN,
 } from './attachment.constants.js';
 
@@ -69,6 +72,20 @@ export const storedAttachmentSchema = z.object({
 });
 
 /**
+ * The attachments of one message: at most `MAX_ATTACHMENTS_PER_MESSAGE`, and at most
+ * `MAX_MESSAGE_ATTACHMENT_BYTES` in all. They are references (`StoredAttachment`), so a message
+ * stays small however many files it carries; the bytes are in the conversation's attachment store.
+ */
+export const attachmentListSchema = z
+  .array(storedAttachmentSchema)
+  .max(MAX_ATTACHMENTS_PER_MESSAGE)
+  .refine(
+    (attachments) =>
+      attachments.reduce((sum, { bytes }) => sum + bytes, 0) <= MAX_MESSAGE_ATTACHMENT_BYTES,
+    { message: 'the attachments of one message hold too much data in all' },
+  );
+
+/**
  * A file with its bytes in it, as base64: how a tool returns one, and one way a caller hands one
  * over. It is checked by the attachment type for its media type and stored before anything keeps
  * it; it is never kept.
@@ -87,3 +104,19 @@ const attachedAttachmentSchema = z.object({ attachment: attachmentRefSchema });
  * of them, so a request cannot say two things about one file.
  */
 export const attachmentInputSchema = z.xor([inlineAttachmentSchema, attachedAttachmentSchema]);
+
+/**
+ * The attachments a prompt carries, as a caller hands them over: at most
+ * `MAX_ATTACHMENTS_PER_MESSAGE`, and at most `MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS` of
+ * inline base64 in all. Both are counted before any byte is decoded. The stored size of the whole
+ * message is checked once the files are stored (a reference's size is only known to the store).
+ */
+export const promptAttachmentsSchema = z
+  .array(attachmentInputSchema)
+  .max(MAX_ATTACHMENTS_PER_MESSAGE)
+  .refine(
+    (inputs) =>
+      inputs.reduce((sum, input) => sum + ('data' in input ? input.data.length : 0), 0) <=
+      MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS,
+    { message: 'the inline attachments of one message hold too much data in all' },
+  );

@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import { MAX_QUEUED_ATTACHMENTS } from '../attachment/attachment.constants.js';
+import {
+  attachmentListSchema,
+  promptAttachmentsSchema,
+} from '../attachment/attachment.validator.js';
 import { approvalResponseSchema } from '../approval/approval.validator.js';
 import { extensionQualifiedNameSchema } from '../extension/extension.validator.js';
 import { lowercaseUuidSchema } from '../id/id.validator.js';
@@ -19,6 +24,7 @@ import {
   MAX_IGNORED_SETTINGS,
   MAX_QUEUED_CHARS,
   MAX_QUEUED_LINE_CHARS,
+  MAX_QUEUED_LINES,
 } from './server.constants.js';
 
 /**
@@ -203,23 +209,75 @@ export const renameConversationRequestSchema = z.object({ title: conversationTit
  * One or the other.
  */
 export const sendPromptRequestSchema = z.xor([
-  z.object({ text: z.string().min(1) }),
-  z.object({ parts: z.array(promptPartSchema).min(1) }),
+  z
+    .object({ text: z.string(), attachments: promptAttachmentsSchema.exactOptional() })
+    .refine(({ text, attachments }) => text.length > 0 || (attachments?.length ?? 0) > 0, {
+      message: 'a prompt needs text or at least one attachment',
+      path: ['text'],
+    }),
+  z
+    .object({
+      parts: z.array(promptPartSchema),
+      attachments: promptAttachmentsSchema.exactOptional(),
+    })
+    .refine(({ parts, attachments }) => parts.length > 0 || (attachments?.length ?? 0) > 0, {
+      message: 'a prompt needs parts or at least one attachment',
+      path: ['parts'],
+    }),
 ]);
+
+/**
+ * The lines of a queue, oldest first. A line may be empty on the wire because a prompt of only
+ * attachments has no text: `queuedPromptsSchema` (what a client puts and what is stored) refuses
+ * an empty line that has no attachment.
+ */
+export const queuedLinesSchema = z
+  .array(z.string().max(MAX_QUEUED_LINE_CHARS))
+  .max(MAX_QUEUED_LINES)
+  .refine((lines) => lines.reduce((total, line) => total + line.length, 0) <= MAX_QUEUED_CHARS, {
+    message: `The queued lines may hold ${String(MAX_QUEUED_CHARS)} characters together`,
+  });
+
+/**
+ * The attachments of each queued line, one list per line in the order of `queued` (an empty list
+ * for a line with none). At most `MAX_QUEUED_ATTACHMENTS` references in all. A queue with no
+ * attachment at all leaves it out.
+ */
+export const queuedAttachmentsSchema = z
+  .array(attachmentListSchema)
+  .max(MAX_QUEUED_LINES)
+  .refine(
+    (lists) => lists.reduce((total, list) => total + list.length, 0) <= MAX_QUEUED_ATTACHMENTS,
+    { message: `The queue may hold ${String(MAX_QUEUED_ATTACHMENTS)} attachments together` },
+  );
 
 /**
  * `GET`/`PUT /conversations/:id/queue`: the lines waiting in a conversation's queue, oldest first.
  * Pending input is kept with the conversation so it survives a restart, but it is outside history,
  * model input and summaries until the conversation starts it as a prompt; reopening starts none.
+ * A line may carry attachments (`queuedAttachments`, one list per line): they were stored when the
+ * line was queued, so the queue holds references and never bytes. A line with no text has at least
+ * one. On a `PUT`, the references are looked up in this conversation's store and what the store
+ * knows is what is kept, so a client cannot give a file facts or a size, or one of another
+ * conversation.
  */
-export const queuedPromptsSchema = z.object({
-  queued: z
-    .array(z.string().min(1).max(MAX_QUEUED_LINE_CHARS))
-    .max(100)
-    .refine((lines) => lines.reduce((total, line) => total + line.length, 0) <= MAX_QUEUED_CHARS, {
-      message: `The queued lines may hold ${String(MAX_QUEUED_CHARS)} characters together`,
-    }),
-});
+export const queuedPromptsSchema = z
+  .object({
+    queued: queuedLinesSchema,
+    queuedAttachments: queuedAttachmentsSchema.exactOptional(),
+  })
+  .refine(
+    ({ queued, queuedAttachments }) =>
+      queuedAttachments === undefined || queuedAttachments.length === queued.length,
+    { message: 'queuedAttachments has one list for each queued line', path: ['queuedAttachments'] },
+  )
+  .refine(
+    ({ queued, queuedAttachments }) =>
+      queued.every(
+        (line, index) => line.length > 0 || (queuedAttachments?.[index]?.length ?? 0) > 0,
+      ),
+    { message: 'a queued line needs text or at least one attachment', path: ['queued'] },
+  );
 
 /** `POST /conversations/:id/yield`: whether the active, non-stopping run accepted the request. */
 export const yieldPromptResponseSchema = z.object({ accepted: z.boolean() });

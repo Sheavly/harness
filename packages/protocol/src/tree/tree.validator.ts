@@ -96,17 +96,27 @@ const approvalCancelledEntrySchema = treeEntrySchema.extend({
  * A line started or refused names the message id it was accepted with, so a follower knows which
  * run it starts without one order across channels.
  */
-const queueChangedEntrySchema = treeEntrySchema.extend(queueChangedSchema.shape);
+const queueChangedEntrySchema = treeEntrySchema.extend({
+  ...queueChangedSchema.shape,
+  attachmentsOmitted: z.literal(true).exactOptional(),
+});
 
+/**
+ * The attachment references of the queue's lines are what an entry holds only while they fit
+ * (`MAX_TREE_ENTRY_CHARS`): `attachmentsOmitted` says they were left out, and the queue and the
+ * conversation's stream have them.
+ */
 const promptStartedEntrySchema = treeEntrySchema.extend({
   ...promptStartedSchema.shape,
   text: z.string().max(MAX_QUEUED_LINE_CHARS),
+  attachmentsOmitted: z.literal(true).exactOptional(),
 });
 
 const promptRefusedEntrySchema = treeEntrySchema.extend({
   ...promptRefusedSchema.shape,
   text: z.string().max(MAX_QUEUED_LINE_CHARS),
   error: z.string().max(MAX_NODE_ERROR_CHARS),
+  attachmentsOmitted: z.literal(true).exactOptional(),
 });
 
 /** The conversation could not be stored. Said once when writes start failing; it ends no run. */

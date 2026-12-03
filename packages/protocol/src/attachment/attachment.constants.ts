@@ -17,6 +17,13 @@ export const MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS = 134_217_728;
 /** The most attachments one message may carry. */
 export const MAX_ATTACHMENTS_PER_MESSAGE = 20;
 
+/**
+ * The most attachment references all the lines of a conversation's queue may hold together. Each
+ * change to the queue is a stream entry carrying the whole queue, references included, so this
+ * bounds it as `MAX_QUEUED_CHARS` bounds the text.
+ */
+export const MAX_QUEUED_ATTACHMENTS = 100;
+
 /** The most bytes all the attachments of one message may hold together. */
 export const MAX_MESSAGE_ATTACHMENT_BYTES = 96 * 1024 * 1024;
 

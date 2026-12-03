@@ -5,6 +5,7 @@ import type {
   conversationSummarySchema,
   ignoredSettingSchema,
   modelChoiceSchema,
+  queuedPromptsSchema,
   sendPromptRequestSchema,
   serverErrorCodeSchema,
   serverErrorSchema,
@@ -30,6 +31,9 @@ export type ConversationDetails = z.infer<typeof conversationDetailsSchema>;
 
 /** What the user typed: `text` (`/<name>` mentions run skills) or `parts` (exactly those skills). */
 export type SendPromptRequest = z.infer<typeof sendPromptRequestSchema>;
+
+/** The lines waiting in a queue, with the attachments of each (see `queuedPromptsSchema`). */
+export type QueuedPrompts = z.infer<typeof queuedPromptsSchema>;
 
 /** Why a request failed: one code per case a client handles differently. */
 export type ServerErrorCode = z.infer<typeof serverErrorCodeSchema>;
