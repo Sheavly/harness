@@ -1,5 +1,14 @@
-import type { CheckOutcome, Observed, RunExpectation, RunSources } from './check.types.js';
+import type {
+  CheckOutcome,
+  Observed,
+  RunExpectation,
+  RunSources,
+  TextCheck,
+} from './check.types.js';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
+import { CANNOT_JUDGE_OMITTED } from './workbook.constants.js';
+import type { CaptureReport, RunEvent } from './workbook.types.js';
+import { toolsUsed } from './workbook.utils.js';
 
 // --- Judging a run ---
 
@@ -24,6 +33,30 @@ export function toolResultOutputs(
   return { toolResults: Object.fromEntries(results), toolErrors: Object.fromEntries(errors) };
 }
 
+/**
+ * What a check reads of a run's events: their types, the hooks that added context, the tools
+ * called and the foreground tool output. The one place `events.jsonl` is turned into evidence, so
+ * a run's events, however they were made, are judged the same way.
+ */
+export function eventObservations(
+  events: readonly RunEvent[],
+): Pick<
+  Observed,
+  'toolResults' | 'toolErrors' | 'omittedResults' | 'events' | 'contextHooks' | 'tools'
+> {
+  return {
+    ...toolResultOutputs(events),
+    omittedResults: events.flatMap((event) =>
+      event.type === 'tool_result' && event.omitted ? [event.call.name] : [],
+    ),
+    events: events.map((event) => event.type),
+    contextHooks: events
+      .filter((event) => event.type === 'context_added')
+      .map((event) => event.hook),
+    tools: toolsUsed(events),
+  };
+}
+
 /** `/…/flags` is a regex; anything else is a plain substring. */
 function matches(params: { pattern: string; text: string }): boolean {
   const { pattern, text } = params;
@@ -35,12 +68,7 @@ function matches(params: { pattern: string; text: string }): boolean {
 }
 
 /** Problems with the text targets: an expected pattern missing, or a forbidden one present. */
-function textProblems(params: {
-  wanted: string[] | undefined;
-  forbidden: string[] | undefined;
-  target: string;
-  text: string;
-}): string[] {
+function textProblems(params: TextCheck): string[] {
   const { wanted = [], forbidden = [], target, text } = params;
 
   return [
@@ -64,23 +92,59 @@ function nameProblems(params: {
   ];
 }
 
+/**
+ * The problems with a tool's output when one of its results was left out: a forbidden pattern that
+ * is there is still a finding, but what was expected and is not there, or forbidden and not seen,
+ * cannot be told from what the lost result held, so that is `CANNOT_JUDGE_OMITTED` and a failure.
+ */
+function omittedProblems(params: TextCheck): string[] {
+  const { wanted = [], forbidden = [], target, text } = params;
+  const found = textProblems({ wanted: undefined, forbidden, target, text });
+  const unknown = [...wanted, ...forbidden].some((pattern) => !matches({ pattern, text }));
+
+  return unknown ? [...found, `${target}: ${CANNOT_JUDGE_OMITTED}`] : found;
+}
+
 /** Matches recorded tool output without allowing inherited keys or another tool's output. */
 function toolOutputProblems(params: {
   wanted: Record<string, string[]> | undefined;
   forbidden: Record<string, string[]> | undefined;
   target: string;
   output: Readonly<Record<string, string>>;
+  omitted: readonly string[];
 }): string[] {
-  const { wanted = {}, forbidden = {}, target, output } = params;
+  const { wanted = {}, forbidden = {}, target, output, omitted } = params;
 
-  return [...new Set([...Object.keys(wanted), ...Object.keys(forbidden)])].flatMap((tool) =>
-    textProblems({
+  return [...new Set([...Object.keys(wanted), ...Object.keys(forbidden)])].flatMap((tool) => {
+    const problems = omitted.includes(tool) ? omittedProblems : textProblems;
+
+    return problems({
       wanted: Object.hasOwn(wanted, tool) ? wanted[tool] : undefined,
       forbidden: Object.hasOwn(forbidden, tool) ? forbidden[tool] : undefined,
       target: `${target}.${tool}`,
       text: Object.hasOwn(output, tool) ? (output[tool] ?? '') : '',
-    }),
-  );
+    });
+  });
+}
+
+/**
+ * Why a run's recording cannot be trusted to judge it, empty when it can: the channels had not
+ * delivered their last entries when the wait ended, or a channel was read from its tail and so
+ * lacks what came before. A run with no report (saved before it, or one that failed) has none.
+ */
+export function incompleteRecording(capture: CaptureReport | undefined): string[] {
+  if (capture === undefined) return [];
+
+  return [
+    ...(capture.settled
+      ? []
+      : ['recording incomplete: the channels had not delivered their last entries']),
+    ...(capture.tailedChannels.length > 0
+      ? [
+          `recording incomplete: ${capture.tailedChannels.join(', ')} read from its tail, not its start`,
+        ]
+      : []),
+  ];
 }
 
 /** Every expectation `observed` breaks, as readable lines; empty when the run passed. */
@@ -108,6 +172,7 @@ export function judgeRun(params: { expectation: RunExpectation; observed: Observ
         forbidden: forbid[target],
         target,
         output: observed[target],
+        omitted: observed.omittedResults,
       }),
     ),
     ...(['events', 'tools', 'contextHooks'] as const).flatMap((target) =>

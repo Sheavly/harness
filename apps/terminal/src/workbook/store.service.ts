@@ -15,6 +15,7 @@ import {
   WORKSPACES_DIR,
 } from './workbook.constants.js';
 import type {
+  RunEvent,
   RunId,
   RunMeta,
   RunPaths,
@@ -25,6 +26,7 @@ import type {
 import { isPlainName, runPaths } from './workbook.utils.js';
 import {
   parsePromptFile,
+  runEventSchema,
   runMetaSchema,
   runResultSchema,
   runIdSchema,
@@ -32,8 +34,6 @@ import {
   stateSchema,
 } from './workbook.validator.js';
 import { finalAnswer, runReply } from './workbook.utils.js';
-import type { EntryEvent } from '@sheavly/protocol/event/event.types';
-import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 
 /**
@@ -224,7 +224,7 @@ export class WorkbookStore {
     return raw === undefined ? undefined : parseStored({ file, raw, schema: runResultSchema });
   }
 
-  async events(id: RunId): Promise<EntryEvent[]> {
+  async events(id: RunId): Promise<RunEvent[]> {
     const file = this.#paths(id).events;
     const raw = (await readIfThere(file)) ?? ''; // none recorded yet
 
@@ -233,7 +233,7 @@ export class WorkbookStore {
     return raw
       .split('\n')
       .filter(Boolean)
-      .map((line) => parseStored({ file, raw: line, schema: entryEventSchema }));
+      .map((line) => parseStored({ file, raw: line, schema: runEventSchema }));
   }
 
   /** The main session's last reply, from the saved conversation; empty for an unfinished run. */

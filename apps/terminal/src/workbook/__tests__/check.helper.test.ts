@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatReport, isRunSource, judgeRun, touchesAreas } from '../check.utils.js';
+import {
+  formatReport,
+  incompleteRecording,
+  isRunSource,
+  judgeRun,
+  touchesAreas,
+} from '../check.utils.js';
 import { parsePromptFile } from '../workbook.validator.js';
 import { runSourcesSchema } from '../check.validator.js';
 import { appendToWorkspace, selectChecks } from '../check.helper.js';
@@ -16,6 +22,7 @@ const observed: Observed = {
   reply: '[AGENTS.md OK] The answer is 41. Sheavly',
   toolResults: {},
   toolErrors: {},
+  omittedResults: [],
   events: ['context_added', 'tool_call_started', 'tool_result', 'done'],
   contextHooks: ['house-rules'],
   tools: ['read_file'],
@@ -150,6 +157,102 @@ describe('judgeRun', () => {
     expect(judgeRun({ expectation: { expect: { reply: ['/A\\.B/i'] } }, observed: run })).toEqual(
       [],
     );
+  });
+});
+
+const CANNOT = 'cannot judge: result omitted (too large to keep)';
+
+/** A run whose `web_fetch` results include one the channels did not keep, and one they did. */
+const withOmitted: Observed = {
+  ...observed,
+  toolResults: { web_fetch: 'kept page' },
+  omittedResults: ['web_fetch'],
+};
+
+describe('judgeRun over a result the channels left out', () => {
+  it('fails an expectation the kept results do not meet as one it cannot judge, not as lacking', () => {
+    expect(
+      judgeRun({
+        expectation: { expect: { toolResults: { web_fetch: ['NEEDLE'] } } },
+        observed: withOmitted,
+      }),
+    ).toEqual([`toolResults.web_fetch: ${CANNOT}`]);
+  });
+
+  it('passes an expectation a kept result meets', () => {
+    expect(
+      judgeRun({
+        expectation: { expect: { toolResults: { web_fetch: ['kept page'] } } },
+        observed: withOmitted,
+      }),
+    ).toEqual([]);
+  });
+
+  it('never passes a forbidden pattern silently: it cannot judge what the lost result held', () => {
+    expect(
+      judgeRun({
+        expectation: { forbid: { toolResults: { web_fetch: ['SECRET'] } } },
+        observed: withOmitted,
+      }),
+    ).toEqual([`toolResults.web_fetch: ${CANNOT}`]);
+    expect(
+      judgeRun({
+        expectation: { forbid: { toolErrors: { web_fetch: ['denied'] } } },
+        observed: withOmitted,
+      }),
+    ).toEqual([`toolErrors.web_fetch: ${CANNOT}`]);
+  });
+
+  it('still reports a forbidden pattern a kept result has', () => {
+    expect(
+      judgeRun({
+        expectation: { forbid: { toolResults: { web_fetch: ['kept'] } } },
+        observed: withOmitted,
+      }),
+    ).toEqual(['toolResults.web_fetch has kept']);
+  });
+
+  it('leaves another tool’s output to be judged as before', () => {
+    expect(
+      judgeRun({
+        expectation: { forbid: { toolResults: { read_file: ['x'] } } },
+        observed: withOmitted,
+      }),
+    ).toEqual([]);
+  });
+
+  it('judges a run with nothing left out exactly as it always did', () => {
+    expect(
+      judgeRun({
+        expectation: { expect: { toolResults: { web_fetch: ['NEEDLE'] } } },
+        observed: { ...withOmitted, omittedResults: [] },
+      }),
+    ).toEqual(['toolResults.web_fetch lacks NEEDLE']);
+  });
+});
+
+describe('incompleteRecording', () => {
+  const whole = { settled: true, tailedChannels: [], droppedAfterStop: 0 };
+
+  it('says nothing of a whole recording, nor of a run that saved no report', () => {
+    expect(incompleteRecording(whole)).toEqual([]);
+    expect(incompleteRecording(undefined)).toEqual([]);
+  });
+
+  it('fails a recording whose channels had not settled', () => {
+    expect(incompleteRecording({ ...whole, settled: false })).toEqual([
+      'recording incomplete: the channels had not delivered their last entries',
+    ]);
+  });
+
+  it('fails a recording that read a channel from its tail, naming it', () => {
+    expect(incompleteRecording({ ...whole, tailedChannels: ['c3', 'c4'] })).toEqual([
+      'recording incomplete: c3, c4 read from its tail, not its start',
+    ]);
+  });
+
+  it('does not fail a recording only for entries dropped after it stopped', () => {
+    expect(incompleteRecording({ ...whole, droppedAfterStop: 2 })).toEqual([]);
   });
 });
 

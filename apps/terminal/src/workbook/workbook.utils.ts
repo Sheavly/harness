@@ -311,7 +311,7 @@ export function diffResults(params: {
 // --- Reading a saved run ---
 
 /** Tool names in the order they were first called. */
-export function toolsUsed(events: EntryEvent[]): string[] {
+export function toolsUsed(events: readonly EntryEvent[]): string[] {
   const names = events.filter((e) => e.type === 'tool_call_started').map((e) => e.call.name);
 
   return [...new Set(names)];

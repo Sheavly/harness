@@ -63,6 +63,13 @@ export const BACKGROUND_POLL_MS = 250;
  */
 export const BACKGROUND_GRACE_MS = 1_500;
 
+/**
+ * What a check says of a tool's output it cannot judge: a result the channel did not keep because
+ * it was too large (`MAX_CHANNEL_ENTRY_CHARS`), so what it held is unknown. It is a failure, never
+ * a pass nor a "lacks".
+ */
+export const CANNOT_JUDGE_OMITTED = 'cannot judge: result omitted (too large to keep)';
+
 /** The base the branch is compared to, for which checks are relevant. */
 export const BASE = 'origin/main';
 

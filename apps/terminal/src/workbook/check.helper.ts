@@ -18,10 +18,11 @@ import type {
   RunSources,
 } from './check.types.js';
 import {
+  eventObservations,
   formatReport,
+  incompleteRecording,
   isRunSource,
   judgeRun,
-  toolResultOutputs,
   touchesAreas,
 } from './check.utils.js';
 import { runSourcesSchema } from './check.validator.js';
@@ -32,7 +33,6 @@ import { stepApprovedCommands } from './check-approval.utils.js';
 import type { WorkbookStore } from './store.service.js';
 import { ATTEMPTS, BASE, RUN_SOURCES_FILE } from './workbook.constants.js';
 import type { RunId, StoredPrompt } from './workbook.types.js';
-import { toolsUsed } from './workbook.utils.js';
 
 /** A stored prompt that has a check. */
 type CheckedPrompt = StoredPrompt & { check: Check };
@@ -125,12 +125,7 @@ async function observe(params: { store: WorkbookStore; id: RunId }): Promise<Obs
   return {
     transcript,
     reply,
-    ...toolResultOutputs(events),
-    events: events.map((event) => event.type),
-    contextHooks: events
-      .filter((event) => event.type === 'context_added')
-      .map((event) => event.hook),
-    tools: toolsUsed(events),
+    ...eventObservations(events),
     outcome: result?.outcome ?? 'failed',
     adapter: meta.adapter,
   };
@@ -197,10 +192,14 @@ async function attempt(params: {
       if (result.outcome === 'interrupted') return { problems, runs, interrupted: true };
 
       const label = `step ${index + 1} (${result.id})`;
-      const found = judgeRun({
-        expectation: step,
-        observed: await observe({ store, id: result.id }),
-      });
+      // A recording that is not whole cannot decide a verdict, and a scenario cannot say it may be.
+      const found = [
+        ...incompleteRecording(result.capture),
+        ...judgeRun({
+          expectation: step,
+          observed: await observe({ store, id: result.id }),
+        }),
+      ];
 
       problems.push(...found.map((problem) => `${label}: ${problem}`));
     }
