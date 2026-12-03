@@ -28,7 +28,11 @@ channel; the conversation's details carry none. Missing usage leaves the context
 `pricing` supplies USD per million token rates for
 ordinary input, output, cache reads and cache writes; missing rates remain unknown. Optional model
 `contextWindow` is the window the agent is told, any positive size: 300,000 tokens when unset,
-and UIs offer "300k" and "1M".
+and UIs offer "300k" and "1M". Optional model `native` lists the media types the model takes as
+they are, narrowing what its adapter sends: `[]` marks a text-only model, which is given text and
+placeholders instead of images (`withModelNative`). **A text-only model must set `native: []` in
+its model file**: without `native` the adapter's full image list applies (the backend cannot know
+which models see images), so a text-only model on a Chat Completions endpoint would be sent images.
 
 The ordinary SSE stream also carries structured `harness_notice` events before model calls.
 Every UI receives the shared protocol payload without a special endpoint or provider imports

@@ -135,6 +135,21 @@ describe('modelsOf', () => {
     expect(models.switch.contextWindow).toBe(1_000_000);
   });
 
+  it('takes the images its adapter sends unless the model’s file narrows them: none for a text-only model', async () => {
+    const images = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    const { profile } = await profileWith({
+      models: [azure, { ...openai, native: [] }, { ...azure, id: CORA, native: ['image/png'] }],
+    });
+    const { models } = await build(profile);
+
+    expect(models.switch.native).toEqual(images);
+    models.switch.use(BORA);
+    expect(models.switch.native).toEqual([]);
+    models.switch.use(CORA);
+    expect(models.switch.native).toEqual(['image/png']);
+    expect(models.switch.pinned(BORA).native).toEqual([]);
+  });
+
   it('leaves out a model with no key, with a note that names it, and keeps the rest', async () => {
     const { profile } = await profileWith({ models: [azure, openai], keyless: [ASTRA] });
     const { models, notes } = await build(profile);
