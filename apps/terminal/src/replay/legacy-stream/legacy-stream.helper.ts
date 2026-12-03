@@ -18,8 +18,9 @@ import { summarizeStream } from './summary.utils.js';
  * `from` is still found. Reads nothing but the stream and makes no network or model call.
  *
  * A conversation's `stream.jsonl` is the old form: one line on `warn`, before anything is
- * written, says so and how to migrate. A workbook run's `sessions.sse` is not deprecated yet, so
- * a run replays without it.
+ * written, says so and how to migrate. A workbook run's `sessions.sse` is a run saved before runs
+ * kept their channels (`channels.jsonl`, which replays as channels): a run has nothing to migrate,
+ * so it replays without that line.
  */
 export async function replayLegacyStream(params: {
   options: LegacyReplayOptions;

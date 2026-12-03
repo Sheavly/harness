@@ -6,7 +6,40 @@ import { summarizeConversation } from './channels-summary.utils.js';
 import { FilePool } from './file-pool.service.js';
 import { readIndexTitle } from './index-title.helper.js';
 import { isTreeEntry } from './replay-entry.utils.js';
+import { RUN_LOG_FILE } from './replay.constants.js';
 import type { ChannelDamage, ChannelFile, ChannelsSummary } from './replay.types.js';
+import { openRunLog } from './run-log.helper.js';
+
+/**
+ * What a workbook run's log of channels says about itself, as `summarizeChannels` says it of a
+ * conversation: the entries of each channel it holds, the nodes the tree ends with and what is wrong
+ * with the file (one file, so one damage, under its own name). A run has no `index.json`, so no
+ * title. Reads `channels.jsonl` only.
+ */
+export async function summarizeRunLog(params: {
+  folder: string;
+  file: string;
+}): Promise<ChannelsSummary> {
+  const { folder, file } = params;
+  const open = openRunLog({ file, pool: new FilePool() });
+  const tallies = new Map<string, ChannelTally>();
+  let tree = emptyTree();
+
+  for await (const entry of open.entries) {
+    const tally = tallies.get(entry.channel) ?? new ChannelTally(entry.channel);
+
+    tally.add(entry);
+    tallies.set(entry.channel, tally);
+    if (isTreeEntry(entry)) tree = applyTreeEntry({ tree, entry });
+  }
+
+  return summarizeConversation({
+    tallies: [...tallies.values()],
+    damages: [{ channel: RUN_LOG_FILE, damage: open.damage }],
+    tree,
+    index: await readIndexTitle(folder),
+  });
+}
 
 /**
  * What a conversation stored as channels says about itself (`summarizeConversation`), whatever the

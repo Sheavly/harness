@@ -26,6 +26,18 @@ function typedEntry(params: { json: unknown; channel: string }): ReplayEntry | u
   return entry.success ? entry.data : undefined;
 }
 
+/** The JSON `text` is, or undefined when it is not JSON. */
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (caughtError) {
+    // Bad JSON is the finding, not a failure: the line is counted, and its text never quoted.
+    if (!(caughtError instanceof SyntaxError)) throw caughtError;
+
+    return undefined;
+  }
+}
+
 /**
  * One line of the file of `channel` as an entry of it, or undefined when it is not JSON, not an
  * entry of any channel (`storedChannelEntrySchema`, the one reader of a channel's line), not an
@@ -37,20 +49,24 @@ export function parseChannelLine(params: {
   channel: string;
 }): ReplayEntry | undefined {
   const { text, channel } = params;
-  let json: unknown;
-
-  try {
-    json = JSON.parse(text);
-  } catch (caughtError) {
-    // Bad JSON is the finding, not a failure: the line is counted, and its text never quoted.
-    if (!(caughtError instanceof SyntaxError)) throw caughtError;
-
-    return undefined;
-  }
-
+  const json = jsonOf(text);
   const stored = storedChannelEntrySchema.safeParse(json);
 
   if (!stored.success || stored.data.channel !== channel) return undefined;
 
   return typedEntry({ json, channel });
+}
+
+/**
+ * One line of a log of several channels (a workbook run's `channels.jsonl`) as the entry it is: the
+ * line says its own channel. It is undefined, and never throws or quotes the line, in the cases
+ * `parseChannelLine` is, except that no channel is wanted.
+ */
+export function parseLoggedLine(text: string): ReplayEntry | undefined {
+  const json = jsonOf(text);
+  const stored = storedChannelEntrySchema.safeParse(json);
+
+  if (!stored.success) return undefined;
+
+  return typedEntry({ json, channel: stored.data.channel });
 }

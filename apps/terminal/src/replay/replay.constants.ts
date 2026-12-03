@@ -1,3 +1,10 @@
+/**
+ * The file a workbook run keeps the entries of all its channels in, as they arrived: a run's
+ * folder has this and no `channels/` folder (the workbook's `RUN_FILES.channels`, which a test pins
+ * equal).
+ */
+export const RUN_LOG_FILE = 'channels.jsonl';
+
 /** A conversation folder's channels: `channels/<channel>.jsonl` (`@sheavly/storage`'s `CHANNELS_FOLDER`). */
 export const CHANNELS_FOLDER = 'channels';
 
@@ -43,7 +50,7 @@ export const REPLAY_USAGE = `Usage: npm run replay -- <conversation-folder|run> 
                          a folder is a path: it has a / or starts with a dot (./last)
   <run>                  a workbook run: its id, its number, a unique start of its id, or "last";
                          a bare word is always a run, never a folder in the current directory
-                         (a run's folder, which holds sessions.sse, works as a path)
+                         (a run's folder, which holds channels.jsonl, works as a path)
 
   --node <id>            only this node's channel (an id the tree holds, or tree, or usage),
                          drawn the way the chat draws that node's entries
@@ -59,10 +66,14 @@ Without --node the log is what the chat shows: the tree and the main agent's cha
 the order they were written. The log has no "N tools in parallel" line: a channel stores each
 tool call once it has finished, not the batch it started in.
 
+A workbook run holds the entries of all its channels in one file, channels.jsonl, in the order
+they arrived: they are drawn in that order and --json writes them as they are, one per line.
+
 A conversation stored before channels (it has no channels/ folder until it is reopened once, with
-sheavly chat --resume=<id>) is read from its old stream, which is deprecated and will be removed.
-There --session <id> picks one session's entries, with that session as the main one, and
---from <seq> starts at the entry with that seq.
+sheavly chat --resume=<id>), and a run saved before channels.jsonl (it has sessions.sse), is read
+from its old stream, which is deprecated and will be removed. There --session <id> picks one
+session's entries, with that session as the main one, and --from <seq> starts at the entry with
+that seq.
 
 Reads what is stored only: no backend, no model, no network, nothing written. Finding a run by id
 reads the workbook's state.json and the names in workbook/runs/, and nothing else.`;

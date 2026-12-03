@@ -1,13 +1,14 @@
-import { MAX_REPORTED_INVALID_LINES } from './replay.constants.js';
+import { MAX_REPORTED_INVALID_LINES, RUN_LOG_FILE } from './replay.constants.js';
 import type { ChannelDamage } from './replay.types.js';
 
 /**
  * What is wrong with one channel's file, one line each, for a person; empty when nothing is. The
- * lines name the file (`channels/a1.jsonl`), never the text that was wrong.
+ * lines name the file (`channels/a1.jsonl`; a run's log, named `RUN_LOG_FILE`, is its own file),
+ * never the text that was wrong.
  */
 export function damageLines(params: { channel: string; damage: ChannelDamage }): string[] {
   const { channel, damage } = params;
-  const file = `channels/${channel}.jsonl`;
+  const file = channel === RUN_LOG_FILE ? RUN_LOG_FILE : `channels/${channel}.jsonl`;
   const lines: string[] = [];
 
   if (damage.truncatedLastLine) {

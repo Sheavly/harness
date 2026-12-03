@@ -15,10 +15,10 @@ import {
 import { FilePool } from './file-pool.service.js';
 import { isTreeEntry, isUsageEntry } from './replay-entry.utils.js';
 import type {
+  ChannelDamage,
   ChannelFile,
   EntryLoop,
   FoldedEntry,
-  OpenChannel,
   ReplayEntry,
   ReplayOptions,
 } from './replay.types.js';
@@ -95,11 +95,42 @@ async function writeJson(params: EntryLoop): Promise<number> {
   return count;
 }
 
-/** Says what was wrong with each channel that was read, on `warn`, never mixed into the output. */
-function warnOfDamage(params: { channels: readonly OpenChannel[]; warn: Write }): void {
+/**
+ * Says what was wrong with each file that was read (`channel` names it), on `warn`, never mixed
+ * into the output.
+ */
+export function warnOfDamage(params: {
+  channels: readonly { channel: string; damage: ChannelDamage }[];
+  warn: Write;
+}): void {
   for (const { channel, damage } of params.channels) {
     for (const line of damageLines({ channel, damage })) params.warn(`✗ ${line}\n`);
   }
+}
+
+/**
+ * Draws the entries of `merged`, which must come in the order they happened, each with the tree
+ * around it: the rendered log, or with `json` one entry per line, leaving out those `--from` skips
+ * (the entries of the channel `node` names before the cursor). Says so when there were none.
+ * Reading what it is given is its caller's: it stops at the next entry once `gone` says the
+ * output has, and the caller closes what it reads.
+ */
+export async function drawReplay(params: {
+  options: ReplayOptions;
+  merged: AsyncIterable<ReplayEntry>;
+  node: string | undefined;
+  write: Write;
+  warn: Write;
+  drained: () => Promise<void>;
+  gone: () => boolean;
+}): Promise<void> {
+  const { options, merged, node, write, warn, drained, gone } = params;
+  const folded = foldTree({ merged, skip: skippedByFrom({ node, from: options.from }) });
+  const count = options.json
+    ? await writeJson({ folded, write, drained, gone })
+    : await drawItems({ folded, write, drained, gone });
+
+  if (count === 0) sayNothingToReplay({ from: options.from, json: options.json, write, warn });
 }
 
 /**
@@ -142,17 +173,15 @@ export async function replayChannels(params: {
   );
 
   try {
-    const folded = foldTree({
+    await drawReplay({
+      options,
       merged: mergeEntries(channels.map(({ entries }) => entries)),
-      skip: skippedByFrom({ node, from: options.from }),
+      node,
+      write,
+      warn,
+      drained,
+      gone,
     });
-    const count = options.json
-      ? await writeJson({ folded, write, drained, gone })
-      : await drawItems({ folded, write, drained, gone });
-
-    if (count === 0) {
-      sayNothingToReplay({ from: options.from, json: options.json, write, warn });
-    }
   } finally {
     warnOfDamage({ channels, warn });
   }
