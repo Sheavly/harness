@@ -6,6 +6,8 @@ import type {
 } from '@sheavly/protocol/attachment/attachment.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { discardFiles, ingestPromptAttachments, refusedByStop } from './attachments.helper.js';
+import { ingestUploaded, refuseUntakenType } from './upload.helper.js';
+import type { UploadedFile } from './upload.types.js';
 import { IngestGate } from './ingest-gate.service.js';
 import type { LiveConversation, PromptFailure } from './conversations.types.js';
 
@@ -76,6 +78,46 @@ export class PromptFiles {
           onLeftover: (leftovers) => this.#onFailure?.({ id, error: leftoverFailure(leftovers) }),
         }),
     });
+  }
+
+  /**
+   * Stores one uploaded file of conversation `id` through the same gate, type check and quota as a
+   * prompt's file. `read` hands over the body only once the upload has its turn, so the host holds
+   * at most `MAX_CONCURRENT_INGESTS` bodies in memory however many clients are waiting; a
+   * media type the run does not take is refused before `read` is called. A request that goes away
+   * (`signal` aborts) in the line, while reading or while storing leaves nothing stored and is
+   * refused with `refusedByStop`'s reason, whatever `read` threw.
+   */
+  async upload(params: {
+    id: ConversationId;
+    live: LiveConversation;
+    file: UploadedFile;
+    read: () => Promise<Uint8Array>;
+    signal: AbortSignal;
+  }): Promise<StoredAttachment> {
+    const { id, live, file, read, signal } = params;
+
+    refuseUntakenType({ live, mediaType: file.mediaType });
+
+    try {
+      return await this.#gate.run({
+        id,
+        signal,
+        work: async () =>
+          ingestUploaded({
+            live,
+            file,
+            bytes: await read(),
+            signal,
+            ready: () => this.#ready(id),
+            onLeftover: (leftovers) => this.#onFailure?.({ id, error: leftoverFailure(leftovers) }),
+          }),
+      });
+    } catch (caughtError) {
+      if (signal.aborted) throw refusedByStop(caughtError);
+
+      throw caughtError;
+    }
   }
 
   /**

@@ -212,6 +212,11 @@ export class ConversationInputs {
     return { status: 'queued', node, messageId: added.messageId, ...added.queue };
   }
 
+  /** See `Conversations.uploadAttachment`. */
+  upload(params: Parameters<PromptFiles['upload']>[0]) {
+    return this.#files.upload(params);
+  }
+
   /** The lines waiting in conversation `id`, oldest first. */
   lines(id: ConversationId): string[] {
     return this.#queueOf(id).lines;

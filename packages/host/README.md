@@ -88,6 +88,18 @@ holds the `StoredAttachment` references and the `run_started` entry of the agent
 references, never bytes. A new conversation cannot be started from history that holds attachments
 (`bad_request`): a reference belongs to the conversation that stored the file.
 
+A file can also be stored on its own, ahead of any prompt: `Conversations.uploadAttachment({ id,
+file, read, signal })` stores one file through the same gate, type check and quota as a prompt's
+(`PromptFiles.upload`, `conversations/upload.helper.ts`) and returns its reference; the file stays
+with the conversation whether or not a prompt ever names it. `read` supplies the bytes only when the
+upload has its turn in the gate, so a transport that streams a body holds at most
+`MAX_CONCURRENT_INGESTS` of them however many clients wait, and a media type no type takes is
+`unsupported_type` before `read` is called. A `signal` that aborts (the request went away) at any
+point leaves nothing stored and rejects `bad_request`, whatever `read` threw.
+`readStoredAttachment({ live, ref })` (`conversations/upload.helper.ts`, with `Conversations.get(id)`
+for `live`) returns a file's record and bytes; a reference that is malformed, unknown, deleted or
+another conversation's is one `not_found` with one message.
+
 A queued line with attachments is stored at enqueue time, so the queue, `queue.json`, the queue
 updates and the stream hold only references (`queuedAttachments`, one list per line; `attachments`
 on `prompt_started` and `prompt_refused`) and a quota or validation error reaches the sender when
