@@ -21,6 +21,7 @@ const config = await readJsonFile({ file: path.join(root, 'config.json'), schema
 | `permission-store/`   | `PermissionStore`: what `run_command` may do in each workspace, a file each under `permissions/`                                                                                                         |
 | `conversation-store/` | `FileConversationStore`: a workspace's conversations, a folder each with its stream, history, index and channel logs; `parseStoredStreamEntry`: the entry a stored stream line holds, old forms included |
 | `output-store/`       | `FileOutputStore`: a conversation's complete command output, one private log file per command                                                                                                            |
+| `attachment-store/`   | `FileAttachmentStore`: a conversation's attachments, bytes named by a UUID reference with a record beside them; a quota, atomic writes, never follows a link                                             |
 | `server-log/`         | `serverLogSink`: where failures with no conversation go, `<home>/logs/backend.jsonl`                                                                                                                     |
 | `document-file/`      | `DocumentFile`: one JSON document in one file for an owner with its own schema; changes go one at a time                                                                                                 |
 | `profile-store/`      | `ProfileStore`: the profiles, one `<profile-id>/` folder each; deleting one deletes everything in it                                                                                                     |
@@ -78,5 +79,19 @@ scan in bounded windows, so neither holds a whole log in memory. A writer tells 
 (`OutputWriter.follow`) each chunk with the byte offset it starts at, after it is written and
 counted, so a follower that reads the log when it hears a chunk finds that chunk in it; a chunk
 dropped for a limit or after a failed write is never told.
+
+Attachments (`ConversationStore.attachments(id)`, `FileAttachmentStore`) are kept under
+`<conversation>/attachments/<ref>.bin` with `<ref>.json` beside it (media type, name, facts, size).
+Both names come from the reference, a UUID, never from the file's name. A put writes the bytes,
+then the record (each flushed, with its folder), so a record always has its bytes; a read opens
+both without following a link or waiting on a pipe, caps the record at 64 KiB, and answers
+`unavailable` for anything damaged (a bug is rethrown, not reported as `unavailable`). A
+conversation keeps at most 1 GiB and 5,000 attachments (`quota_exceeded` past either), counted from
+disk when it is reopened and again after a failed write or a failed delete. What a crash left
+(temp files, bytes with no record, a record with no bytes) is removed at the first use once it is
+an hour old; younger files may be another process's write and are left, their bytes counted. A put
+for a conversation that is not stored is `not_found` and makes no folder. They go when the
+conversation is deleted, after which `attachments(id)` is a retired store: a put is `unavailable`,
+nothing is found.
 
 - [Design](docs/design.md): how it works, and how to extend it.

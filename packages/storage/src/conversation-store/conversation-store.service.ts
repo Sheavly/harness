@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type {
   ChannelLimits,
@@ -29,7 +30,9 @@ import {
   removeFolderContentsExcept,
 } from '../safe-path/safe-path.helper.js';
 import { FileOutputStore } from '../output-store/output-store.service.js';
+import { FileAttachmentStore } from '../attachment-store/attachment-store.service.js';
 import {
+  ATTACHMENTS_FOLDER,
   CONVERSATIONS_FOLDER,
   DEFAULT_CHANNEL_LIMITS,
   INDEX_FILE,
@@ -65,6 +68,7 @@ export class FileConversationStore implements ConversationStore {
   readonly #streams = new Map<ConversationId, EntryFile>();
   readonly #shells = new Map<ConversationId, DocumentStore>();
   readonly #outputs = new Map<ConversationId, FileOutputStore>();
+  readonly #attachments = new Map<ConversationId, FileAttachmentStore>();
   readonly #queues = new Map<ConversationId, DocumentStore>();
   /** Each conversation's log writer, so every line asked for is written in the order asked. */
   readonly #logAppends = new Map<ConversationId, OrderedAppends>();
@@ -235,6 +239,31 @@ export class FileConversationStore implements ConversationStore {
     return store;
   }
 
+  /**
+   * Conversation `id`'s attachments. After `delete(id)` it is a retired store (a put is
+   * `unavailable`, nothing is found), never a working one; it is not kept, since `#deleted` holds
+   * the id. A put for a conversation whose folder is not there is `not_found`.
+   */
+  attachments(id: ConversationId): AttachmentStore {
+    return this.#attachmentStore(id);
+  }
+
+  #attachmentStore(id: ConversationId): FileAttachmentStore {
+    const known = this.#attachments.get(id);
+
+    if (known) return known;
+
+    const folder = path.join(this.#folderOf(id), ATTACHMENTS_FOLDER);
+
+    if (this.#deleted.has(id)) return new FileAttachmentStore({ folder, retired: true });
+
+    const store = new FileAttachmentStore({ folder });
+
+    this.#attachments.set(id, store);
+
+    return store;
+  }
+
   queue(id: ConversationId): DocumentStore {
     const known = this.#queues.get(id);
 
@@ -320,6 +349,11 @@ export class FileConversationStore implements ConversationStore {
 
     // Made if need be: a store that was never opened must still be the retired one afterwards.
     const outputs = this.#outputStore(id);
+    const attachments = this.#attachmentStore(id);
+
+    // A delete of an id that is already deleted (a retry) must not undo what the first one did.
+    const alreadyDeleted = this.#deleted.has(id);
+    let attachmentsRetired = false;
 
     // Before the folder goes: a log entry written meanwhile must not make it again.
     this.#deleted.add(id);
@@ -329,6 +363,8 @@ export class FileConversationStore implements ConversationStore {
       await this.#logAppends.get(id)?.settled();
       // First: a command still printing must not recreate the folder that is about to go.
       await outputs.retire();
+      attachmentsRetired = true;
+      await attachments.retire();
       await this.#streams.get(id)?.forget();
       await this.#channels.get(id)?.forget();
       // The index goes last: a removal that stops partway leaves the conversation listed, so it
@@ -340,8 +376,10 @@ export class FileConversationStore implements ConversationStore {
       this.#channels.delete(id);
       this.#shells.delete(id);
       this.#queues.delete(id);
-      // The retired store stays: a new `outputs(id)` must not hand out a store that could make
-      // the folder again. A conversation id is a fresh UUID each time, so it is never reused.
+      // The retired output store stays: a new `outputs(id)` must not hand out a store that could
+      // make the folder again. The attachment store goes: `#deleted` makes `attachments(id)` hand
+      // out a retired one. A conversation id is a fresh UUID each time, so it is never reused.
+      this.#attachments.delete(id);
     } catch (caughtError) {
       // Part of the removal may have run: captures were ended, the stream and channel counts were
       // forgotten (counted again from disk on the next append) and some files may be gone. The index
@@ -349,7 +387,12 @@ export class FileConversationStore implements ConversationStore {
       // output and log lines again, which may recreate a file in its folder; the folder itself is
       // still there, so nothing is left stray.
       outputs.resume();
-      this.#deleted.delete(id);
+
+      if (attachmentsRetired) attachments.resume();
+
+      // Only the call that marked the conversation deleted takes the mark back.
+      if (!alreadyDeleted) this.#deleted.delete(id);
+
       throw asStoreError(caughtError);
     }
   }

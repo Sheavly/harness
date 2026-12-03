@@ -26,6 +26,10 @@ export default defineConfig([
       'src/conversation-store/append-log.service.ts',
       'src/conversation-store/channel-file.service.ts',
       'src/profile-registry/profile-registry.service.ts',
+      // Puts are ordered so the quota check and the write are one step. Nothing is read back to be
+      // written again, and every attachment is a new file named by a fresh UUID, so a second
+      // process could at most overshoot the quota; one store per conversation owns the folder.
+      'src/attachment-store/attachment-store.service.ts',
     ],
     rules: { 'harness/no-raw-serial-queue': 'off' },
   },
@@ -51,6 +55,11 @@ export default defineConfig([
       'src/discovery-file/**',
       // The finder's fake makes the private folders a server publishes in, for its tests.
       'src/server-finder/testing/**',
+      // An attachment's bytes are binary and up to 32 MiB, and its record must reach the disk
+      // after them: both are written whole to an exclusively created temp file, flushed, renamed,
+      // and the folder flushed, under a folder named by a UUID (`namedPath`). `writeTextFile` holds
+      // neither bytes nor a folder flush, so this one helper is the only code here that writes.
+      'src/attachment-store/attachment-files.helper.ts',
       'src/output-store/output-store.service.ts',
       'src/output-store/output-writer.service.ts',
       'src/output-store/__tests__/**',
