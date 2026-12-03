@@ -99,8 +99,27 @@ dangling reference. The queue owns the files its lines freshly stored (`QueueOwn
 removed, cleared, edited away or refused, or one the queue could not take after its files were
 stored (the conversation closed or the queue filled meanwhile, `add`), has them deleted unless a
 message or another waiting line names them; a line that only named a stored file owns nothing, and
-a line that starts hands its files to the user message. Ownership is in memory: lines a restart
-restores own nothing, so their files are never deleted on a guess. `setQueue` takes
+a line that starts hands its files to the user message. A file a message or line holds is never
+deleted, and where ownership is unsure the file leaks rather than goes: the moment another prompt
+or line resolves a reference to an owned file (a prompt's or a new queued line's lookup,
+`onReferenced`, in the same synchronous step as the lookup and before any later await) the queue
+stops answering for it for good (`QueueOwnership.release`), since that prompt may hold it in a
+message before the history shows it. So a file named by a second line, a kept line's edited-away
+sibling or an immediate prompt stays in the store when its first line is removed, until the
+conversation is deleted; a reference to a file the queue is deleting at that moment is refused
+`not_found`. `handOver` likewise drops a file from the owned set even if a waiting line names it
+(that file was released already when the line resolved it). A prompt sent with `send` whose run
+is stopped before anyone reads its events is ended on its own, and takes back the files only it
+stored that no message names (`onAbandoned`); a start that fails after the run began ends the run
+first. A file that cannot be taken back when an abort stopped the store is told to
+`onPromptFailure`. Ownership is in memory: lines a restart restores own nothing, so their files are
+never deleted on a guess, and files orphaned by a crash or restart (stored, never part of a
+message or queue line) are not recovered: there is no sweeper, because the store can neither
+list nor collect. Deleting the conversation removes them. A follow-up could add
+`AttachmentStore.list` and an unreferenced-file collection when a conversation opens. A
+prompt with files waits in the `IngestGate` per conversation, while a later text-only prompt
+never does, so it can start before an earlier prompt with files that still waits there (ingestion
+awaited before queueing already, so the order was never held across the two). `setQueue` takes
 `queuedAttachments` too: each reference is looked up in this conversation's store, so a client's
 claim about a file (size, type, facts) is never kept and another conversation's reference is
 `not_found`. `queuedPrompts(id)` returns the lines with their attachments (`queue(id)` only the

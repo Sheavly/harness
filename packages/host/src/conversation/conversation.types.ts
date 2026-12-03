@@ -120,6 +120,13 @@ export type Conversation = {
       parts?: PromptPart[] | undefined;
       messageId?: MessageId | undefined;
       attachments?: readonly StoredAttachment[] | undefined;
+      /**
+       * Called once the run was stopped before anyone iterated its events and has been ended on its
+       * own (see `endIfNeverIterated`): the history holds the prompt by then, so a caller can take
+       * back what only the abandoned prompt had. Never called for a run that is iterated; it must
+       * not throw, and one that does is told to `onWakeFailure`.
+       */
+      onAbandoned?: (() => Promise<void>) | undefined;
     },
   ) => AsyncIterable<AgentEvent>;
   /**

@@ -1,15 +1,15 @@
 import type { ConversationStore } from '@sheavly/core/store/store.types';
-import type {
-  AttachmentRef,
-  StoredAttachment,
-} from '@sheavly/protocol/attachment/attachment.types';
-import type { AgentEvent } from '@sheavly/protocol/event/event.types';
+import type { AttachmentRef } from '@sheavly/protocol/attachment/attachment.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { PromptSent } from '@sheavly/protocol/node-command/node-command.types';
-import type { ConversationId, SendPromptRequest } from '@sheavly/protocol/server/server.types';
+import type {
+  ConversationId,
+  QueuedPrompts,
+  SendPromptRequest,
+} from '@sheavly/protocol/server/server.types';
 import { mintMessageId } from '../conversation/message-id.helper.js';
 import { ConversationsError } from '../errors/conversations.errors.js';
-import { resolveQueuedFiles } from './attachments.helper.js';
+import { resolveEditedQueue, resolveQueuedFiles } from './attachments.helper.js';
 import { freshRefsOf } from './attachments.utils.js';
 import type {
   LiveConversation,
@@ -19,6 +19,7 @@ import type {
   SentPrompt,
   TitleSource,
 } from './conversations.types.js';
+import type { SendParams, StorageChecks } from './inputs.types.js';
 import {
   prepareForSend,
   refuseOverlappingSend,
@@ -27,44 +28,13 @@ import {
 } from './prompt.helper.js';
 import { PromptFiles } from './prompt-files.service.js';
 import { PromptQueue } from './prompt-queue.service.js';
+import { queueLineWithFiles } from './queue-line.helper.js';
 import { publishQueueUpdate } from './queue-notices.helper.js';
 import { ConversationQueues } from './queues.service.js';
-import { noteRunStartedByPrompt, promptTextOf } from './run-start.helper.js';
+import { readToEnd, startPromptRun } from './prompt-run.helper.js';
+import { promptTextOf } from './run-start.helper.js';
 import { announceStorageFailure } from './storage.helper.js';
 import { TitleSources } from './title-sources.service.js';
-
-/** How a conversation's storage is checked before a prompt: `Conversations` owns the keepers. */
-type StorageChecks = {
-  /** Resolves once what the conversation has written so far (its index first) is stored. */
-  settled: (id: ConversationId) => Promise<void>;
-  /** Whether a write of conversation `id` has failed. */
-  failed: (id: ConversationId) => boolean;
-  /** Tries the failed writes again. */
-  recover: (id: ConversationId) => Promise<void>;
-  /** Throws `storage_failed` when the conversation can no longer be kept. */
-  assertHealthy: (id: ConversationId) => void;
-};
-
-/**
- * What a send is given; `onStarted` is told once the prompt runs, before its run's events.
- * `messageId` is the id the prompt was accepted with: the user message has it, and none is made
- * when it is given. `stored` are the prompt's attachments when they were stored already (a queued
- * line's, at enqueue): they are used as they are and `prompt.attachments` is not read again.
- */
-type SendParams = {
-  id: ConversationId;
-  live: LiveConversation;
-  prompt: SendPromptRequest;
-  stored?: readonly StoredAttachment[] | undefined;
-  messageId?: MessageId | undefined;
-  signal?: AbortSignal | undefined;
-  /**
-   * Stops the storing of the prompt's files only, never its run: a request that is answered at once
-   * (`submit`) ends long before its run does.
-   */
-  ingestSignal?: AbortSignal | undefined;
-  onStarted?: ((attachments: readonly StoredAttachment[]) => void) | undefined;
-};
 
 /**
  * What comes into each live conversation: the prompt being prepared and its stop switch, and the
@@ -228,23 +198,18 @@ export class ConversationInputs {
 
     this.#storage.assertHealthy(id);
 
-    // A line that cannot wait is refused before its files are stored, and its files are stored now,
-    // not when it starts: the queue holds references, and a file the type or the quota refuses
-    // fails the sender here, while they are there to hear it.
-    queue.refuseIfFull({ text: prompt.text, attachments: prompt.attachments?.length ?? 0 });
+    // Its files are stored now, not when it starts.
+    const added = await queueLineWithFiles({
+      id,
+      live,
+      queue,
+      files: this.#files,
+      text: prompt.text,
+      attachments: prompt.attachments,
+      signal,
+    });
 
-    const attachments = await this.#files.store({ id, live, inputs: prompt.attachments, signal });
-    const fresh = freshRefsOf({ inputs: prompt.attachments, stored: attachments });
-
-    try {
-      const added = await queue.add({ text: prompt.text, attachments }, fresh);
-
-      return { status: 'queued', node, messageId: added.messageId, ...added.queue };
-    } catch (caughtError) {
-      // The conversation closed, or the queue filled, while the files were stored: take them back.
-      await queue.discardUnqueued(fresh);
-      throw caughtError;
-    }
+    return { status: 'queued', node, messageId: added.messageId, ...added.queue };
   }
 
   /** The lines waiting in conversation `id`, oldest first. */
@@ -255,6 +220,29 @@ export class ConversationInputs {
   /** The lines waiting in conversation `id` with the attachments of each. */
   view(id: ConversationId): QueueView {
     return this.#queueOf(id).view;
+  }
+
+  /**
+   * Resolves a client's edit of conversation `id`'s queue (see `Conversations.setQueue`) and
+   * applies it. A new line that names a file ends the queue's claim on it as the file is looked
+   * up, so an edit that removes the line which stored it, applied before this one, cannot delete it.
+   */
+  async edit(params: {
+    id: ConversationId;
+    live: LiveConversation;
+    queued: readonly string[];
+    queuedAttachments?: QueuedPrompts['queuedAttachments'];
+  }): Promise<void> {
+    const { id, live, queued, queuedAttachments } = params;
+    const next = await resolveEditedQueue({
+      live,
+      queued,
+      queuedAttachments,
+      current: () => this.#lines.get(id)?.entries ?? [],
+      onReferenced: (refs) => this.#lines.get(id)?.release(refs),
+    });
+
+    await this.#queueOf(id).replace(next);
   }
 
   /** Replaces conversation `id`'s waiting lines, whole: they start in their new order. */
@@ -324,6 +312,8 @@ export class ConversationInputs {
 
     // What this prompt's own upload stored: a queued line's files are the queue's, not this send's.
     let fresh: AttachmentRef[] = [];
+    // Whether `conversation.send` ran: its run then owns the files' fate (`onAbandoned`).
+    let sent = false;
 
     // Nothing iterates `events` when a step throws, so the switch is released here.
     const sending = prepareForSend({
@@ -340,6 +330,8 @@ export class ConversationInputs {
           live,
           inputs: prompt.attachments,
           signal: ingestSignal ? AbortSignal.any([stopSignal, ingestSignal]) : stopSignal,
+          // A file named here may be held by this prompt's message before the queue can know.
+          referenced: (refs) => this.#lines.get(id)?.release(refs),
         });
 
         fresh = freshRefsOf({ inputs: prompt.attachments, stored: files });
@@ -348,27 +340,33 @@ export class ConversationInputs {
       },
       settleWake: () => conversation.settleWake(),
       start: ({ prepared, attachments }) => {
-        // The run's events come only once they are read, so this is told before any of them.
-        const started = conversation.send(prepared.text, {
-          signal: stopSignal,
-          parts: prepared.parts,
+        return startPromptRun({
+          id,
+          live,
+          prompt,
+          prepared,
           attachments,
-          ...(messageId && { messageId }),
+          messageId,
+          stop,
+          stopSignal,
+          titles: this.#titles,
+          onStarted,
+          // The message joins the history only when the events are read: a run stopped before
+          // that is ended on its own, and then the files no message names are taken back.
+          onAbandoned: () => this.#files.discard({ id, live, refs: fresh }),
+          // From here the run owns the files' fate, even if the announcement throws.
+          onSent: () => {
+            sent = true;
+          },
         });
-
-        // Every user prompt that starts says so on its agent's channel, whoever sent it.
-        noteRunStartedByPrompt({ live, prompt, attachments });
-        this.#titles.titleFromFirstPrompt({ id, live, prompt, attachments });
-        onStarted?.(attachments);
-
-        return started;
       },
       onFailure: release,
     });
     // The run could not start (the conversation was closed or deleted meanwhile, a stop, a busy
-    // conversation): the files this prompt stored have no message, so they go.
+    // conversation): the files this prompt stored have no message, so they go. A run that did
+    // start but whose announcement failed is ended instead, and takes them back once it has.
     const { prepared, attachments, events } = await sending.catch(async (caughtError: unknown) => {
-      await this.#files.discard({ id, live, refs: fresh });
+      if (!sent) await this.#files.discard({ id, live, refs: fresh });
       throw caughtError;
     });
 
@@ -385,15 +383,12 @@ export class ConversationInputs {
    * `left` behind it as it starts, read then), and reads its run: nobody else does. The user
    * message the prompt becomes has `messageId`, the id it was accepted with.
    */
-  async #startLine(params: {
-    id: ConversationId;
-    live: LiveConversation;
-    prompt: SendPromptRequest;
-    stored?: readonly StoredAttachment[] | undefined;
-    messageId: MessageId;
-    ingestSignal?: AbortSignal | undefined;
-    left: () => QueueView;
-  }): Promise<void> {
+  async #startLine(
+    params: Omit<SendParams, 'onStarted' | 'signal' | 'messageId'> & {
+      messageId: MessageId;
+      left: () => QueueView;
+    },
+  ): Promise<void> {
     const { id, live, prompt, messageId, left } = params;
     const text = promptTextOf(prompt);
     const { events } = await this.#send({
@@ -412,19 +407,6 @@ export class ConversationInputs {
       },
     });
 
-    void this.#readToEnd({ id, events });
-  }
-
-  /** Reads a run nobody else reads; a failed one is on the stream already, and the app logs it. */
-  async #readToEnd(params: {
-    id: ConversationId;
-    events: AsyncIterable<AgentEvent>;
-  }): Promise<void> {
-    try {
-      for await (const _event of params.events);
-    } catch (caughtError) {
-      // Nothing awaits this run: rethrowing would be an unhandled rejection that stops the host.
-      this.#onPromptFailure?.({ id: params.id, error: caughtError });
-    }
+    void readToEnd({ events, onFailure: (error) => this.#onPromptFailure?.({ id, error }) });
   }
 }

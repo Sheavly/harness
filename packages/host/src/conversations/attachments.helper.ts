@@ -1,4 +1,4 @@
-import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentStore, LeftoverFile } from '@sheavly/core/attachment/attachment.types';
 import { ingestAttachments } from '@sheavly/core/attachment/ingest.helper';
 import { recordOf } from '@sheavly/core/attachment/store-record.helper';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
@@ -17,6 +17,7 @@ import type { QueuedPrompts } from '@sheavly/protocol/server/server.types';
 import { queuedPromptsSchema } from '@sheavly/protocol/server/server.validator';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { LiveConversation, QueuedEntry } from './conversations.types.js';
+import { keepsCurrentLine } from './queued-lines.utils.js';
 import {
   inlineBase64CharsOf,
   inlineBytesOf,
@@ -57,8 +58,18 @@ export async function ingestPromptAttachments(params: {
    * without a gap.
    */
   ready?: (() => Promise<void>) | undefined;
+  /**
+   * Told the references of the inputs that name a file already stored, in the same synchronous step
+   * as the lookup that found them (and so before any later put or await), so the caller can end
+   * its own claim on files this prompt now holds. Not called for a prompt that names none.
+   * It may throw `not_found` (an `AttachmentError`) for a file being deleted, which fails the
+   * prompt before anything is stored.
+   */
+  onReferenced?: ((refs: readonly AttachmentRef[]) => void) | undefined;
+  /** Told the files a failed ingest could not take back, when the failure is an abort's. */
+  onLeftover?: ((leftovers: readonly LeftoverFile[]) => void) | undefined;
 }): Promise<StoredAttachment[]> {
-  const { live, inputs, signal, ready } = params;
+  const { live, inputs, signal, ready, onReferenced, onLeftover } = params;
 
   if (inputs === undefined || inputs.length === 0) return [];
 
@@ -81,30 +92,38 @@ export async function ingestPromptAttachments(params: {
   if (refused !== undefined) attachments.types.require(refused);
 
   await ready?.();
-  await refuseOverMessageBytes({ inputs, store: attachments.store });
+  await refuseOverMessageBytes({ inputs, store: attachments.store, onReferenced });
 
   return ingestAttachments({
     types: attachments.types,
     store: attachments.store,
     inputs,
     signal,
+    onLeftover,
   });
 }
 
 /**
  * Refuses a prompt whose files hold more than a message may before any is stored: the inline data
- * it declares, plus the size of each file it names, which the store knows.
+ * it declares, plus the size of each file it names, which the store knows. It is also where every
+ * reference is looked up first, so `onReferenced` is called right after the last lookup, with no
+ * await between: a file found here is released, so no later removal deletes it; one a removal is
+ * deleting already makes `onReferenced` throw `not_found`, and one deleted before the lookup
+ * finished makes the lookup fail `not_found`.
  */
 async function refuseOverMessageBytes(params: {
   inputs: readonly AttachmentInput[];
   store: AttachmentStore;
+  onReferenced: ((refs: readonly AttachmentRef[]) => void) | undefined;
 }): Promise<void> {
-  const { inputs, store } = params;
+  const { inputs, store, onReferenced } = params;
   const named: StoredAttachment[] = [];
 
   for (const input of inputs) {
     if ('attachment' in input) named.push(await recordOf({ store, ref: input.attachment }));
   }
+
+  if (named.length > 0) onReferenced?.(named.map(({ attachment }) => attachment));
 
   if (inlineBytesOf(inputs) + totalBytesOf(named) > MAX_MESSAGE_ATTACHMENT_BYTES) {
     throw new AttachmentError({
@@ -195,14 +214,23 @@ export async function resolveQueuedFiles(params: {
  *
  * @throws ConversationsError `bad_request` for a queue that does not fit
  * (`queuedPromptsSchema`), or a client that names files in a conversation that keeps none.
+ * A line that is not one of the `current()` lines kept as it is (a new line naming a file) ends the
+ * queue's claim on the files it names (`onReferenced`, as the lookup finds them): the edit that
+ * adds it may be applied after another edit removed the line that stored them, and a file a line
+ * of the queue names is never deleted. A kept line releases nothing, so removing it later still
+ * deletes what it stored.
+ *
  * @throws AttachmentError as `ingestPromptAttachments` does for a reference.
  */
 export async function resolveEditedQueue(params: {
   live: LiveConversation;
   queued: readonly string[];
   queuedAttachments?: QueuedPrompts['queuedAttachments'];
+  /** The lines waiting now, read as each line of the edit is resolved. */
+  current?: (() => readonly QueuedEntry[]) | undefined;
+  onReferenced?: ((refs: readonly AttachmentRef[]) => void) | undefined;
 }): Promise<QueuedEntry[]> {
-  const { live, queued, queuedAttachments } = params;
+  const { live, queued, queuedAttachments, current, onReferenced } = params;
   const edit = { queued: [...queued], ...(queuedAttachments && { queuedAttachments }) };
 
   if (!queuedPromptsSchema.safeParse(edit).success) {
@@ -214,12 +242,17 @@ export async function resolveEditedQueue(params: {
   }
 
   const resolved: QueuedEntry[] = [];
+  const claimed = new Map<string, number>();
 
   for (const [index, text] of edit.queued.entries()) {
     const files = edit.queuedAttachments?.[index] ?? [];
+    const refs = files.map(({ attachment }) => attachment);
+    // Read now, not before the loop: the queue changes while earlier lines are looked up.
+    const kept = keepsCurrentLine({ current: current?.() ?? [], text, refs, claimed });
     const attachments = await ingestPromptAttachments({
       live,
-      inputs: files.map(({ attachment }) => ({ attachment })),
+      inputs: refs.map((attachment) => ({ attachment })),
+      ...(!kept && { onReferenced }),
     });
 
     resolved.push({ text, attachments });

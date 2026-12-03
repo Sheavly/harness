@@ -30,9 +30,13 @@ export class IngestGate {
   }): Promise<T> {
     const { id, signal, work } = params;
     const turns = this.#turnsOf(id);
-    const endTurn = await turns.acquire(signal);
+    let endTurn: (() => void) | undefined;
 
+    // The turn is taken inside the `try`: an aborted signal makes `acquire` throw, and the entry
+    // `#turnsOf` made for it must not stay in the map.
     try {
+      endTurn = await turns.acquire(signal);
+
       const freeSlot = await this.#everywhere.acquire(signal);
 
       try {
@@ -41,9 +45,14 @@ export class IngestGate {
         freeSlot();
       }
     } finally {
-      endTurn();
+      endTurn?.();
       if (turns.idle) this.#turns.delete(id);
     }
+  }
+
+  /** How many conversations hold or wait for a turn: none once every prompt has left. */
+  get tracked(): number {
+    return this.#turns.size;
   }
 
   #turnsOf(id: ConversationId): FifoSlots {

@@ -262,6 +262,20 @@ export function createConversation(options: ConversationOptions): Conversation {
     }
   }
 
+  /** Drains an abandoned run, then tells its sender, so what it did not keep is taken back after. */
+  async function drainThenTell(params: {
+    events: AsyncIterable<AgentEvent>;
+    onAbandoned: (() => Promise<void>) | undefined;
+  }): Promise<void> {
+    await drain(params.events);
+
+    try {
+      await params.onAbandoned?.();
+    } catch (caughtError) {
+      options.onWakeFailure?.(caughtError);
+    }
+  }
+
   /**
    * The run goes back to idle only when the prompt's run ends, which needs someone to iterate it. A
    * stream that closed before it was read (the SSE callback never ran) is drained here once it is
@@ -271,14 +285,15 @@ export function createConversation(options: ConversationOptions): Conversation {
   function endIfNeverIterated(params: {
     events: AsyncGenerator<AgentEvent>;
     signal: AbortSignal;
+    onAbandoned: (() => Promise<void>) | undefined;
   }): AsyncIterable<AgentEvent> {
-    const { events, signal } = params;
+    const { events, signal, onAbandoned } = params;
     let iterated = false;
 
     signal.addEventListener(
       'abort',
       () => {
-        if (!iterated) void drain(events);
+        if (!iterated) void drainThenTell({ events, onAbandoned });
       },
       { once: true },
     );
@@ -354,7 +369,11 @@ export function createConversation(options: ConversationOptions): Conversation {
         at: now(),
       };
 
-      return endIfNeverIterated({ events: prompt({ user, resumed, current }), signal });
+      return endIfNeverIterated({
+        events: prompt({ user, resumed, current }),
+        signal,
+        onAbandoned: sendOptions.onAbandoned,
+      });
     },
     yieldPrompt() {
       if (closed) {

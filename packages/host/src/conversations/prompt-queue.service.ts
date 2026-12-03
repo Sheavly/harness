@@ -65,7 +65,8 @@ type LineStart = {
  * starting (removed, edited away, refused) the files no remaining line names, and no message holds,
  * are deleted (`discard`), so a client cannot fill the conversation's quota with files nobody
  * will read. A file a line only named is never deleted for it, and a restart's restored lines own
- * nothing.
+ * nothing. A file another prompt or line has looked up by reference is released (`release`) and
+ * never deleted by the queue afterwards: leaking is chosen over deleting a file a message may hold.
  */
 export class PromptQueue {
   #lines: QueuedLine[];
@@ -129,6 +130,11 @@ export class PromptQueue {
   /** The lines waiting now, oldest first. */
   get lines(): string[] {
     return this.#lines.map(({ text }) => text);
+  }
+
+  /** The lines waiting now, with the files of each. */
+  get entries(): readonly QueuedEntry[] {
+    return this.#lines;
   }
 
   /** The lines waiting now with their attachments, as the stream and the store show them. */
@@ -234,6 +240,17 @@ export class PromptQueue {
   }
 
   /**
+   * Stops owning `refs`, files a prompt or another line has just looked up by reference: it may
+   * hold them in a message, so removing the line that stored them must not delete them (see
+   * `QueueOwnership.release`). Synchronous, so a caller can do it in the step that found them.
+   *
+   * @throws AttachmentError `not_found` for a file this queue is deleting right now.
+   */
+  release(refs: readonly AttachmentRef[]): void {
+    this.#ownership.release(refs);
+  }
+
+  /**
    * Deletes the `fresh` files a failed `add` left unqueued: those no waiting line (nor the line
    * being started) names, so a line that did get in keeps its files whatever failed after it.
    */
@@ -250,7 +267,13 @@ export class PromptQueue {
 
   /** Deletes the owned files no line names any more, unless a message holds them. */
   async #discardOrphans(): Promise<void> {
-    await this.#discard(this.#ownership.takeOrphans(this.#filesInQueue()));
+    const orphans = this.#ownership.takeOrphans(this.#filesInQueue());
+
+    try {
+      await this.#discard(orphans);
+    } finally {
+      this.#ownership.deleted(orphans);
+    }
   }
 
   /** Lines wait that may start: some, and not parked. */

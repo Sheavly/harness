@@ -81,10 +81,7 @@ export function forgedInput(): AttachmentInput {
 }
 
 /** Test-only: `kept` as a store, with the methods in `change` replaced: one that fails or notices a call. */
-function storeLike(
-  kept: MemoryAttachments,
-  change: Partial<AttachmentStore>,
-): AttachmentStore {
+function storeLike(kept: MemoryAttachments, change: Partial<AttachmentStore>): AttachmentStore {
   return {
     put: (params) => kept.put(params),
     info: (ref) => kept.info(ref),
@@ -121,6 +118,24 @@ export function queuedFile(params: {
 
   return file;
 }
+
+/** Test-only: a conversation on `Conversations`, as `runningAttachments` returns one. */
+type MadeConversation = { conversations: Conversations; id: ConversationId };
+
+/** Test-only: sends `text` with `attachments` (one fresh pixel unless told otherwise) with `submit`. */
+export const queueLine = (
+  made: MadeConversation,
+  text: string,
+  attachments: AttachmentInput[] = [pngInput()],
+) => made.conversations.submit({ id: made.id, prompt: { text, attachments } });
+
+/** Test-only: replaces the queue with these lines, each with the files it names. */
+export const setLines = (made: MadeConversation, lines: [string, StoredAttachment[]][]) =>
+  made.conversations.setQueue({
+    id: made.id,
+    queued: lines.map(([text]) => text),
+    queuedAttachments: lines.map(([, files]) => files),
+  });
 
 /** What `attachmentConversations` is given. */
 type AttachmentParams = {

@@ -4,7 +4,7 @@ import type { UsageSnapshot } from '@sheavly/protocol/usage/usage.types';
 import { SubscriptionHub } from '../subscriptions/subscription-hub.service.js';
 import type { Subscription } from '../subscriptions/subscription.service.js';
 import { snapshotOfChannel } from '../subscriptions/conversation-snapshot.helper.js';
-import { refuseSeededAttachments, resolveEditedQueue } from './attachments.helper.js';
+import { refuseSeededAttachments } from './attachments.helper.js';
 import { detailsOf } from './details.helper.js';
 import { skillsOf } from './skills.helper.js';
 import type { ConversationKeeper } from './keeper.service.js';
@@ -474,9 +474,7 @@ export class Conversations {
     queued: readonly string[];
     queuedAttachments?: QueuedPrompts['queuedAttachments'];
   }): Promise<void> {
-    const next = await resolveEditedQueue({ ...params, live: this.get(params.id) });
-
-    await this.#inputs.replace({ id: params.id, next });
+    await this.#inputs.edit({ ...params, live: this.get(params.id) });
   }
 
   /** The history so far, valid to continue from. */

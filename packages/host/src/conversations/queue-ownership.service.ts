@@ -1,3 +1,4 @@
+import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import type {
   AttachmentRef,
   StoredAttachment,
@@ -16,26 +17,64 @@ import type {
  */
 export class QueueOwnership {
   readonly #owned = new Set<AttachmentRef>();
+  /** Orphans handed out and not yet reported deleted: a reference to one must fail. */
+  readonly #deleting = new Set<AttachmentRef>();
 
   /** Starts answering for `refs`, which a line was just queued with. */
   own(refs: readonly AttachmentRef[]): void {
     for (const ref of refs) this.#owned.add(ref);
   }
 
-  /** Stops answering for `attachments`: a run took them into its user message. */
+  /**
+   * Stops answering for `refs` for good: another prompt or line has resolved them, so it may hold
+   * them in a message before this queue can know, and a file is never deleted on that guess. Called
+   * in the same synchronous step as the lookup that found the file, so no removal can run between
+   * the lookup and the release. The cost is a leak: a released file stays in the store even if
+   * every line that names it is removed, until the conversation is deleted.
+   *
+   * @throws AttachmentError `not_found`, releasing nothing, when one of `refs` is being deleted
+   * now (`takeOrphans` handed it out and `deleted` was not told yet): the lookup found a file the
+   * store is about to remove, so the prompt must not hold it.
+   */
+  release(refs: readonly AttachmentRef[]): void {
+    if (refs.some((ref) => this.#deleting.has(ref))) {
+      throw new AttachmentError({
+        reason: 'not_found',
+        message: 'A file this prompt names was removed with the queued line that stored it.',
+      });
+    }
+
+    for (const ref of refs) this.#owned.delete(ref);
+  }
+
+  /** Says the deletes of `refs`, taken with `takeOrphans`, are over, whether they worked or not. */
+  deleted(refs: readonly AttachmentRef[]): void {
+    for (const ref of refs) this.#deleting.delete(ref);
+  }
+
+  /**
+   * Stops answering for `attachments`: a run took them into its user message. A file another
+   * prompt or line named was released when that reference was resolved, so a file handed over
+   * here that a waiting line still names is already not owned: this never makes a line's file
+   * deletable, and an unsure case leaks rather than deletes.
+   */
   handOver(attachments: readonly StoredAttachment[]): void {
     for (const { attachment } of attachments) this.#owned.delete(attachment);
   }
 
   /**
    * The owned files that none of `kept` names, which are no longer owned afterwards: nothing in
-   * the queue holds them any more, so they are the caller's to delete.
+   * the queue holds them any more, so they are the caller's to delete, and to report with
+   * `deleted` once done: until then a reference to one fails (`release`).
    */
   takeOrphans(kept: readonly StoredAttachment[]): AttachmentRef[] {
     const named = new Set(kept.map(({ attachment }) => attachment));
     const orphans = [...this.#owned].filter((ref) => !named.has(ref));
 
-    for (const ref of orphans) this.#owned.delete(ref);
+    for (const ref of orphans) {
+      this.#owned.delete(ref);
+      this.#deleting.add(ref);
+    }
 
     return orphans;
   }

@@ -1,3 +1,4 @@
+import type { LeftoverFile } from '@sheavly/core/attachment/attachment.types';
 import type {
   AttachmentInput,
   AttachmentRef,
@@ -7,6 +8,29 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { discardFiles, ingestPromptAttachments, refusedByStop } from './attachments.helper.js';
 import { IngestGate } from './ingest-gate.service.js';
 import type { LiveConversation, PromptFailure } from './conversations.types.js';
+
+/** What `store` is given. */
+type StoreParams = {
+  id: ConversationId;
+  live: LiveConversation;
+  inputs: readonly AttachmentInput[] | undefined;
+  signal?: AbortSignal | undefined;
+  /**
+   * Told the references the prompt names, as they are looked up (`ingestPromptAttachments`): the
+   * caller ends its own claim on those files there, since the prompt may hold them in a message.
+   */
+  referenced?: ((refs: readonly AttachmentRef[]) => void) | undefined;
+};
+
+/** The failure the app is told when files of a stopped prompt could not be deleted. */
+function leftoverFailure(leftovers: readonly LeftoverFile[]): AggregateError {
+  return new AggregateError(
+    leftovers.map(({ cause }) => cause),
+    `${leftovers.length} file(s) stored for a stopped prompt could not be deleted: ${leftovers
+      .map(({ attachment }) => attachment)
+      .join(', ')}`,
+  );
+}
 
 /**
  * Where the host stores a prompt's files, and takes back the ones nobody keeps. Storing goes
@@ -32,13 +56,8 @@ export class PromptFiles {
    * host has a free slot, all or nothing (see `ingestPromptAttachments`); none for a prompt with no
    * files, at once. Rejects with the signal's reason when it aborts, in the line or while storing.
    */
-  store(params: {
-    id: ConversationId;
-    live: LiveConversation;
-    inputs: readonly AttachmentInput[] | undefined;
-    signal?: AbortSignal | undefined;
-  }): Promise<StoredAttachment[]> {
-    const { id, live, inputs, signal } = params;
+  store(params: StoreParams): Promise<StoredAttachment[]> {
+    const { id, live, inputs, signal, referenced } = params;
 
     // A prompt of text only has nothing to store, so it neither waits for a turn nor notices a stop.
     if (inputs === undefined || inputs.length === 0) return Promise.resolve([]);
@@ -46,7 +65,16 @@ export class PromptFiles {
     return this.#gate.run({
       id,
       signal,
-      work: () => ingestPromptAttachments({ live, inputs, signal, ready: () => this.#ready(id) }),
+      work: () =>
+        ingestPromptAttachments({
+          live,
+          inputs,
+          signal,
+          ready: () => this.#ready(id),
+          onReferenced: referenced,
+          // An abort's failure is thrown as it is, so a file it could not take back is told here.
+          onLeftover: (leftovers) => this.#onFailure?.({ id, error: leftoverFailure(leftovers) }),
+        }),
     });
   }
 
@@ -56,12 +84,7 @@ export class PromptFiles {
    * signal's raw reason, which it could not tell from a server failure. A queued line is not
    * stored this way: a stop keeps it.
    */
-  async storeOrRefuse(params: {
-    id: ConversationId;
-    live: LiveConversation;
-    inputs: readonly AttachmentInput[] | undefined;
-    signal: AbortSignal;
-  }): Promise<StoredAttachment[]> {
+  async storeOrRefuse(params: StoreParams & { signal: AbortSignal }): Promise<StoredAttachment[]> {
     try {
       return await this.store(params);
     } catch (caughtError) {

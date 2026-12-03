@@ -68,6 +68,28 @@ describe('IngestGate', () => {
     await expect(behind).resolves.toBe('behind');
   });
 
+  it('leaves no entry for a conversation whose prompt arrived already aborted, or left the line', async () => {
+    const gate = new IngestGate({ limit: 1 });
+    const holder = Promise.withResolvers<undefined>();
+    const first = gate.run({ id: idOf(), work: () => holder.promise });
+    const aborted = idOf();
+    const leaving = idOf();
+    const abort = new AbortController();
+
+    await expect(
+      gate.run({ id: aborted, signal: AbortSignal.abort(), work: async () => 'never' }),
+    ).rejects.toBeDefined();
+    expect(gate.tracked).toBe(1);
+
+    const waiting = gate.run({ id: leaving, signal: abort.signal, work: async () => 'never' });
+
+    abort.abort(new DOMException('stopped', 'AbortError'));
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    holder.resolve(undefined);
+    await first;
+    expect(gate.tracked).toBe(0);
+  });
+
   it('gives its place back when the work fails', async () => {
     const gate = new IngestGate({ limit: 1 });
     const id = idOf();

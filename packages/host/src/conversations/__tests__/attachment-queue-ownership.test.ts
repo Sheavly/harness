@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
-import type {
-  AttachmentInput,
-  StoredAttachment,
-} from '@sheavly/protocol/attachment/attachment.types';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import {
@@ -11,24 +8,14 @@ import {
   firstRef,
   pngInput,
   queuedFile,
+  queueLine,
   runningAttachments,
+  setLines,
   storeAfterPut,
 } from '../../testing/attachment-conversations.fake.js';
 import { follow, idle } from '../../testing/held-conversations.fake.js';
 
 type Made = Awaited<ReturnType<typeof runningAttachments>>;
-
-/** Queues a line of `text` with `attachments` (one fresh pixel unless told otherwise). */
-const queueLine = (made: Made, text: string, attachments: AttachmentInput[] = [pngInput()]) =>
-  made.conversations.submit({ id: made.id, prompt: { text, attachments } });
-
-/** Replaces the queue with these lines, each with the files it names. */
-const setLines = (made: Made, lines: [string, StoredAttachment[]][]) =>
-  made.conversations.setQueue({
-    id: made.id,
-    queued: lines.map(([text]) => text),
-    queuedAttachments: lines.map(([, files]) => files),
-  });
 
 /** How many files the conversation's store holds. */
 const stored = (made: Made) => (made.attachmentsOf(made.id)?.store as MemoryAttachments).size;
@@ -48,11 +35,13 @@ describe('the files a queued line stored', () => {
     const made = await runningAttachments();
     const answer = await queueLine(made, 'second', [pngInput('a.png'), pngInput('b.png')]);
     const first = queuedFile({ answer });
-    // The edits in turn: one file kept, the same again (nothing changes), none.
+    // The edits in turn: one file kept, the same again (nothing changes), none. The first edit
+    // names `first` on a line that is no longer the one that stored it, which ends the queue's
+    // claim on it (it may be held by another prompt): it stays in the store, a known leak.
     const edits: [StoredAttachment[], number][] = [
       [[first], 1],
       [[first], 1],
-      [[], 0],
+      [[], 1],
     ];
 
     expect(stored(made)).toBe(2);
@@ -96,7 +85,7 @@ describe('the files a queued line stored', () => {
     busy.release(2);
   });
 
-  it('are deleted only after the last line that names them is gone', async () => {
+  it('are kept for good once another line names them: a leak, never a delete on a guess', async () => {
     const made = await runningAttachments();
     const shared = queuedFile({ answer: await queueLine(made, 'owner') });
 
@@ -104,8 +93,9 @@ describe('the files a queued line stored', () => {
     // The line that stored it goes first: the other still names it.
     await setLines(made, [['borrower', [shared]]]);
     expect(stored(made)).toBe(1);
+    // The borrower may have held it in a message by now, so the queue no longer answers for it.
     await setLines(made, []);
-    expect(stored(made)).toBe(0);
+    expect(stored(made)).toBe(1);
   });
 
   it('become the user message’s when the line starts, and stay', async () => {

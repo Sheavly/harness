@@ -40,6 +40,30 @@ export function replaceLines(params: {
   return { lines, dropped: unused.map(({ messageId }) => messageId) };
 }
 
+/**
+ * Whether an edit's line (`text`, naming `refs`) is one of the `current` lines kept as it is, as
+ * `replaceLines` would match it: each current line is claimed by one edit line only, which
+ * `claimed` counts across the lines of one edit. An edit line that is not claimed is a new one.
+ */
+export function keepsCurrentLine(params: {
+  current: readonly QueuedEntry[];
+  text: string;
+  refs: readonly string[];
+  claimed: Map<string, number>;
+}): boolean {
+  const { current, text, refs, claimed } = params;
+  const key = JSON.stringify([text, refs]);
+  const available = current.filter(
+    (line) => JSON.stringify([line.text, line.attachments.map((file) => file.attachment)]) === key,
+  ).length;
+  const taken = claimed.get(key) ?? 0;
+
+  if (available <= taken) return false;
+  claimed.set(key, taken + 1);
+
+  return true;
+}
+
 /** `lines` without the line that has `messageId`. */
 export function withoutLine(params: {
   lines: readonly QueuedLine[];
