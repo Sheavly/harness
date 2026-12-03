@@ -30,13 +30,11 @@ export default defineConfig([
     files: ['src/interrupt/interrupt.helper.ts'],
     rules: { 'harness/no-adhoc-ctrl-c': 'off' },
   },
-  // The workbook is a developer tool: it records each run (events, transcript, results) and
-  // prepares a scratch workspace in its own folder, and `saveRawStream` logs the SSE stream to a
-  // file for the demo and the recorder. None of it is the user's data, which is
+  // The workbook is a developer tool: it records each run (channels, events, transcript, results)
+  // and prepares a scratch workspace in its own folder. None of it is the user's data, which is
   // `@sheavly/storage`'s (`harness/no-direct-file-writes`).
   {
     files: [
-      'src/client/raw-stream.helper.ts',
       'src/workbook/recorder.service.ts',
       'src/workbook/store.service.ts',
       'src/workbook/check.helper.ts',
@@ -54,8 +52,8 @@ export default defineConfig([
   // The code that starts the terminal's own backend never reads the discovery file or takes the
   // lock, so a development terminal cannot attach to a stable server.
   connectBackendConfinement,
-  // The chat and the TUI read the transcript feed, never the stream: the stream readers are for the
-  // workbook, the demo and replay.
+  // The chat and the TUI read the transcript feed, never the stream: the stream readers are for
+  // replay of what was stored as an old stream.
   transcriptFeedConfinement,
   // Replay reads a stored stream and nothing else: no network, process, backend or model. Last,
   // so no block above or after can weaken it.

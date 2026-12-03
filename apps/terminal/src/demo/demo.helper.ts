@@ -1,9 +1,10 @@
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
-import { runEnd } from '@sheavly/protocol/status/run-end.utils';
-import { saveRawStream } from '../client/raw-stream.helper.js';
+import { sendPrompt } from '../client/prompt-run.helper.js';
+import { RunEndWatch } from '../client/run-end.service.js';
 import { closeSession, openSession } from '../client/session.helper.js';
 import { abortingStop, interruptOnCtrlC } from '../interrupt/interrupt.helper.js';
 import type { CtrlCSource } from '../interrupt/interrupt.types.js';
+import { EntryDrawing } from '../render/entry-drawing.service.js';
 import { shortId } from '../render/render.utils.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
 import { DEFAULT_PROMPT } from './demo.prompt.js';
@@ -48,7 +49,7 @@ export async function runDemo(params: {
   }
 
   try {
-    return await runPrompt({ session, env, write, interrupt });
+    return await runPrompt({ session, write, interrupt });
   } finally {
     // Stopping the backend has to happen even when closing the conversation fails.
     await end();
@@ -56,14 +57,13 @@ export async function runDemo(params: {
   }
 }
 
-/** Sends the prompt and prints its stream; the exit code says how it ended. */
+/** Sends the prompt and prints the run as the channels tell it; the exit code says how it ended. */
 async function runPrompt(params: {
   session: DemoSession;
-  env: NodeJS.ProcessEnv;
   write: (text: string) => void;
   interrupt: AbortController;
 }): Promise<number> {
-  const { session, env, write, interrupt } = params;
+  const { session, write, interrupt } = params;
   const { conversation, details, renderer } = session;
   const prompt = session.prompt || DEFAULT_PROMPT;
 
@@ -80,24 +80,41 @@ async function runPrompt(params: {
     write(`\n✗ Lost the background status: ${describeFailure(caughtError)}\n`);
   });
 
-  /** With SESSIONS_SSE_LOG, the conversation's SSE stream (what a UI reads) goes to a file. */
-  const sseLog = env.SESSIONS_SSE_LOG;
-  const stopSse = new AbortController();
-  const sseWritten = sseLog
-    ? saveRawStream({
-        stream: await conversation.rawStream(stopSse.signal),
-        file: sseLog,
-        stop: stopSse,
-      })
-    : Promise.resolve();
+  // The run is drawn from the conversation's channels, as the chat draws its own: the tree's and
+  // the main agent's, through the item path. The end of the run is read from the main agent's.
+  const watch = new RunEndWatch();
+  const drawing = new EntryDrawing(renderer);
+  const stopChannels = new AbortController();
+  const channelsFailed = new AbortController();
   let failure: string | undefined;
   let outcome: RunOutcome | undefined;
+  let channelsLost: Promise<void> = Promise.resolve();
 
   try {
-    for await (const entry of conversation.send({ text: prompt, signal: interrupt.signal })) {
-      renderer.entry(entry, details.session);
-      outcome = runEnd(entry) ?? outcome;
-    }
+    const channels = await conversation.captureChannels({
+      onEntry: (entry) => {
+        watch.hear(entry);
+        drawing.entry(entry);
+      },
+      onLive: (frame) => drawing.live(frame),
+      signal: stopChannels.signal,
+    });
+
+    channelsLost = channels.ended.catch((caughtError: unknown) => {
+      write(`\n✗ Lost the conversation's channels: ${describeFailure(caughtError)}\n`);
+      failure = describeFailure(caughtError);
+      channelsFailed.abort();
+    });
+
+    const sent = await sendPrompt({
+      conversation,
+      watch,
+      text: prompt,
+      signal: interrupt.signal,
+      feedLost: channelsFailed.signal,
+    });
+
+    outcome = watch.lastOutcome(sent.node) ?? sent.ended?.outcome;
   } catch (caughtError) {
     failure = describeFailure(caughtError);
     write(`\n✗ Run failed: ${failure}\n`);
@@ -111,9 +128,9 @@ async function runPrompt(params: {
   }
 
   stopTree.abort();
+  stopChannels.abort();
   await treeLost;
-  stopSse.abort();
-  await sseWritten;
+  await channelsLost;
 
   const unfinished = outcome !== undefined && outcome !== 'completed' && outcome !== 'interrupted';
 

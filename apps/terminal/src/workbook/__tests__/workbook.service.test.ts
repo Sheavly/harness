@@ -1,9 +1,13 @@
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DateTime } from 'luxon';
 import { describe, expect, it } from 'vitest';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
+import { agentItem, agentOpened } from '@sheavly/client/testing/frames.fake';
+import { channelEntrySchema } from '@sheavly/protocol/channel/channel.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
+import { itemIdOf } from '../../testing/item-feed.fake.js';
 import { WorkbookOptionError } from '../../errors/workbook.errors.js';
 import { RunRecorder } from '../recorder.service.js';
 import { WorkbookStore } from '../store.service.js';
@@ -391,17 +395,34 @@ describe('RunRecorder', () => {
     const { store, paths } = await demoRun();
     const recorder = new RunRecorder(paths);
     const main = sessionIdSchema.parse('main');
-    const frame = 'event: entry\nid: 0\ndata: {"seq":0}\n\n';
-    const stop = new AbortController();
-    // The backend's stream as a UI reads it: a frame, then open until the recorder stops it.
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(frame));
-        stop.signal.addEventListener('abort', () => controller.error(stop.signal.reason));
-      },
-    });
+    const entries = [
+      channelEntrySchema.parse(agentOpened('a1')),
+      channelEntrySchema.parse(
+        agentItem({
+          name: 'a1',
+          n: 1,
+          item: { kind: 'message', id: itemIdOf(1), text: 'Hi', reason: 'completed' },
+        }),
+      ),
+      channelEntrySchema.parse(
+        agentItem({
+          name: 'a1',
+          n: 2,
+          item: {
+            kind: 'tool_call',
+            id: itemIdOf(2),
+            callId,
+            name: 'read_file',
+            description: 'reading',
+            turn: 0,
+            input: {},
+            result: { content: 'nope', isError: true, durationMs: 1 },
+            reason: 'completed',
+          },
+        }),
+      ),
+    ];
 
-    recorder.recordSessions(stream, stop);
     await recorder.start({
       id: paths.id,
       prompt: 'demo',
@@ -414,22 +435,14 @@ describe('RunRecorder', () => {
     });
     // The backend appends each model call to the run's file itself.
     await writeFile(paths.modelCalls, '{"messages":[{"role":"user","content":"hi"}]}\n');
-    recorder.event({ seq: 0, type: 'text_delta', text: 'Hi' });
-    recorder.event({
-      seq: 1,
-      type: 'tool_result',
-      call: { id: callId, name: 'read_file', input: {} },
-      description: 'reading',
-      durationMs: 1,
-      message: { role: 'tool', toolCallId: callId, content: 'nope', isError: true },
-    });
+    for (const entry of entries) recorder.entry(entry);
+
     recorder.transcript('Hi\n');
 
     const result = await recorder.finish({
       outcome: 'failed',
       error: 'boom',
       messages: [{ role: 'user', content: 'hi' }],
-      sessions: 1,
     });
 
     expect(result).toMatchObject({
@@ -439,14 +452,22 @@ describe('RunRecorder', () => {
       modelCalls: 1,
       toolCalls: 1,
       toolErrors: 1,
+      sessions: 1,
       lastEvent: '#1 tool_result',
     });
-    expect(await store.events(paths.id)).toHaveLength(2);
+    expect((await store.events(paths.id)).map((event) => event.type)).toEqual([
+      'tool_call_started',
+      'tool_result',
+    ]);
+    // The entries as they arrived, a line each, as they are.
+    expect((await readFile(paths.channels, 'utf8')).split('\n').filter(Boolean)).toEqual(
+      entries.map((entry) => JSON.stringify(entry)),
+    );
     expect(await store.result(paths.id)).toEqual(result);
     expect(await store.meta(paths.id)).toMatchObject({ prompt: 'demo', mainSession: main });
     expect(await store.messages(paths.id)).toEqual([{ role: 'user', content: 'hi' }]);
     expect(await readFile(paths.transcript, 'utf8')).toBe('Hi\n');
-    expect(await readFile(paths.sessions, 'utf8')).toBe(frame);
+    expect(existsSync(paths.sessions)).toBe(false);
   });
 
   it('a run without a result reads as unfinished, and refuses to be continued', async () => {

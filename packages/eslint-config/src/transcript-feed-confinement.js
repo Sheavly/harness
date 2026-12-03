@@ -1,11 +1,11 @@
 // The terminal's chat and TUI read the conversation through the transcript feed
-// (`RemoteConversation.watchTranscript`); the stream readers are for the workbook, the demo and
-// replay. The terminal app spreads `transcriptFeedConfinement` into its config; its files are
-// relative to that app, and tests and fakes are held to it too, so a test cannot drive the chat
-// with the stream it no longer reads.
+// (`RemoteConversation.watchTranscript`); the stream readers are for replay of what was stored as
+// an old stream. The terminal app spreads `transcriptFeedConfinement` into its config; its files
+// are relative to that app, and tests and fakes are held to it too, so a test cannot drive the
+// chat with the stream it no longer reads.
 
 const MESSAGE =
-  'The chat and the TUI read the transcript feed (`RemoteConversation.watchTranscript`), not the stream: the stream and its readers are for the workbook, the demo and replay.';
+  'The chat and the TUI read the transcript feed (`RemoteConversation.watchTranscript`), not the stream: the stream and its readers are for replay of an old stream.';
 
 /** The stream readers and the stream's own types and helpers, by module. */
 const STREAM_MODULES = [

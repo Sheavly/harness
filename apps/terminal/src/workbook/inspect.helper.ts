@@ -1,8 +1,9 @@
+import { readdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import path from 'node:path';
 import { DateTime } from 'luxon';
 import type { WorkbookStore } from './store.service.js';
-import type { RunId } from './workbook.types.js';
+import type { RunId, RunResult } from './workbook.types.js';
 import { describeEvent, diffResults, mergeTextDeltas, toolsUsed } from './workbook.utils.js';
 import { WorkbookNotFoundError } from '../errors/workbook.errors.js';
 import type { Write } from '../render/render.types.js';
@@ -38,6 +39,28 @@ export async function listWorkbook(params: { store: WorkbookStore; write: Write 
 
     write(`  ${id.padEnd(40)} ${status}${result?.error ? ` · ${result.error}` : ''}\n`);
   }
+}
+
+/** What a run's result says is missing from its recording, one note each; none when whole. */
+function recordingNotes(result: RunResult): string[] {
+  const { omittedResults = 0, omittedResultTools = [], capture } = result;
+
+  return [
+    ...(omittedResults > 0
+      ? [
+          `${omittedResults} tool result(s) too large to keep (${omittedResultTools.join(', ')}): their content is not in the run`,
+        ]
+      : []),
+    ...(capture && !capture.settled
+      ? ['not settled: some channels had not delivered their last entries']
+      : []),
+    ...(capture && capture.tailedChannels.length > 0
+      ? [`read from their tail only: ${capture.tailedChannels.join(', ')}`]
+      : []),
+    ...(capture && capture.droppedAfterStop > 0
+      ? [`${capture.droppedAfterStop} entries arrived after the recording stopped and were dropped`]
+      : []),
+  ];
 }
 
 /** `show`: one run's summary: what it was, how it ended, and where its files are. */
@@ -79,6 +102,8 @@ export async function showRun(params: {
     write(
       `  duration   ${(result.durationMs / 1000).toFixed(1)}s · last event ${result.lastEvent ?? '-'}\n`,
     );
+
+    for (const line of recordingNotes(result)) write(`  recording  ${line}\n`);
   } else {
     write(
       `  outcome    unfinished: no result.json (crashed or still running). Last event: ${events.at(-1)?.type ?? 'none'}\n`,
@@ -90,9 +115,8 @@ export async function showRun(params: {
   write(`\n  answer     ${plainTerminalText(answer) || '(none)'}\n`);
   write(`\nFiles (${path.relative(process.cwd(), paths.dir)}/):\n`);
 
-  for (const [key, file] of Object.entries(paths)) {
-    if (key !== 'dir') write(`  ${path.basename(file)}\n`);
-  }
+  // What the run saved: a run from before channels has `sessions.sse`, a newer one `channels.jsonl`.
+  for (const file of (await readdir(paths.dir)).toSorted()) write(`  ${file}\n`);
 
   write(`\nStep through it: npm run workbook -- step ${id}\n`);
 }

@@ -2,20 +2,17 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeServer } from '@sheavly/client/testing/fake-server.fake';
 import { treeEntry, treeSnapshot } from '@sheavly/client/testing/frames.fake';
 import {
   approvalRequestSchema,
   approvalResponseSchema,
 } from '@sheavly/protocol/approval/approval.validator';
+import { subscribeRequestSchema } from '@sheavly/protocol/subscription/subscription.validator';
 import { connectBackend } from '../../client/backend.helper.js';
-import { liveFeed, promptStarted } from '../../testing/live-feed.fake.js';
-import { MAIN_AGENT, treeFeed } from '../../testing/tree-feed.fake.js';
-import { startedAnswer } from '../../chat/testing/prompt-answers.fake.js';
-import { endsOnAbort } from '../../testing/remote-conversation.fake.js';
+import { routeChannels } from '../../testing/channels-feed.fake.js';
+import { MAIN_AGENT } from '../../testing/tree-feed.fake.js';
+import { scriptedBackend } from '../../testing/workbook-backend.fake.js';
 import {
-  FAKE_CONVERSATION,
-  FAKE_MAIN_SESSION,
   fakeConversationDetails,
   fakeRunRequest,
   useWorkbookRunEnvironment,
@@ -27,8 +24,6 @@ vi.mock('../../client/backend.helper.js', () => ({ connectBackend: vi.fn() }));
 // Metadata is the only Git caller in a named run; never invoke real Git in these tests.
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn(() => '') }));
 
-const id = FAKE_CONVERSATION;
-const main = FAKE_MAIN_SESSION;
 const request = fakeRunRequest('Check the fixture');
 const environment = useWorkbookRunEnvironment();
 
@@ -45,7 +40,6 @@ async function setup(
   environment.keep(root);
 
   const store = new WorkbookStore(path.join(root, 'workbook'));
-  const generatedWorkspace = store.runWorkspaceDir(request.name);
   const permissionFile = path.join(root, 'fake-home', 'permissions.json');
   const permissionBefore = '{"mode":"ask","allow":[]}\n';
 
@@ -53,70 +47,48 @@ async function setup(
   await writeFile(permissionFile, permissionBefore);
 
   const promptSent = Promise.withResolvers<undefined>();
-  const feed = liveFeed();
   const answered = Promise.withResolvers<undefined>();
   const streamEnded = Promise.withResolvers<undefined>();
-  // The live feed ends with its own request, as on a real backend, not with the approvals stream.
-  const liveEnded = Promise.withResolvers<undefined>();
   const responses: string[] = [];
   const sessionGrants = new Set<string>();
   let nodeExecutions = 0;
-  let closed = 0;
-  const server = fakeServer({
-    startConversation: () => ({ id }),
-    getConversation: () => fakeConversationDetails(params.mismatch ? root : generatedWorkspace),
-    // The tree channel: the subscription that answers approvals hears one asked once the prompt is
-    // sent, as on a real backend; the other shows the run no background work.
-    async *streamChannels({ body }) {
-      if (!(body as { approvals?: boolean }).approvals) {
-        yield* treeFeed().follow();
 
-        return;
-      }
+  // The tree channel of the subscription that answers approvals: it hears one asked once the
+  // prompt is sent, as on a real backend.
+  async function* approvalStream() {
+    yield treeSnapshot({ n: 1, nodes: [MAIN_AGENT] });
+    await promptSent.promise;
+    yield treeEntry({
+      n: 2,
+      type: 'approval_requested',
+      fields: {
+        node: 'main',
+        request: approvalRequestSchema.parse({
+          id: 'approval',
+          callId: 'call',
+          tool: 'run_command',
+          command: params.command ?? 'node check.mjs',
+          concerns: [
+            { argument: params.command ?? 'node check.mjs', reason: 'is not allowed yet' },
+          ],
+          options: ['approve', 'allow_session', 'always_allow', 'skip'],
+          keeps: ['node *'],
+        }),
+      },
+    });
 
-      yield treeSnapshot({ n: 1, nodes: [MAIN_AGENT] });
-      await promptSent.promise;
-      yield treeEntry({
-        n: 2,
-        type: 'approval_requested',
-        fields: {
-          node: 'main',
-          request: approvalRequestSchema.parse({
-            id: 'approval',
-            callId: 'call',
-            tool: 'run_command',
-            command: params.command ?? 'node check.mjs',
-            concerns: [
-              { argument: params.command ?? 'node check.mjs', reason: 'is not allowed yet' },
-            ],
-            options: ['approve', 'allow_session', 'always_allow', 'skip'],
-            keeps: ['node *'],
-          }),
-        },
-      });
+    if (params.failStream) {
+      await answered.promise;
+      throw new Error('fake stream failure');
+    }
 
-      if (params.failStream) {
-        await answered.promise;
-        throw new Error('fake stream failure');
-      }
+    await streamEnded.promise;
+  }
 
-      await streamEnded.promise;
-    },
-    async *streamConversation({ body }) {
-      // The saved raw stream gets nothing here; the live followers get every run.
-      if ((body as { replay?: boolean }).replay) await liveEnded.promise;
-      else yield* feed.follow();
-    },
-    async answerApproval({ body }) {
-      const response = approvalResponseSchema.parse((body as { response: unknown }).response);
-
-      responses.push(response.decision);
-      if (response.decision === 'always_allow') await writeFile(permissionFile, 'persistent grant');
-      if (response.decision === 'allow_session') sessionGrants.add('node');
-      answered.resolve(undefined);
-    },
-    sendPrompt: ({ body }) => {
-      feed.publish(promptStarted({ seq: 0, text: (body as { text: string }).text }));
+  const backend = scriptedBackend({
+    store,
+    onPrompt: (world, text) => {
+      world.start(text);
       promptSent.resolve(undefined);
 
       void (async () => {
@@ -124,52 +96,34 @@ async function setup(
         if (params.failStream) await streamEnded.promise;
         // The fake models the existing conversation-wide grant, shared with children, not a new store.
         if (sessionGrants.has('node')) nodeExecutions += 3;
-        feed.publish({
-          seq: 1,
-          at: 0,
-          sessionId: main,
-          kind: 'event',
-          event: {
-            seq: 1,
-            type: 'done',
-            reason: 'completed',
-            session: { id: main, rootId: main, depth: 1 },
-          },
-        });
+        world.finish();
       })();
-
-      return startedAnswer();
     },
-    getMessages: () =>
-      params.failMessages
-        ? { refuse: { status: 500, code: 'internal', message: 'messages failed' } }
-        : { messages: [] },
-    closeConversation: () => {
-      closed++;
-      streamEnded.resolve(undefined);
-      liveEnded.resolve(undefined);
-    },
-    stopPrompt: () => undefined,
-  });
-  const stop = vi.fn(async () => undefined);
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    // Streams end independently on a real backend: aborting the live feed must not end the
-    // approvals stream, nor the other way round.
-    const watchesApprovals = typeof init?.body === 'string' && init.body.includes('"approvals"');
-    const ended = watchesApprovals ? streamEnded : liveEnded;
+    onClose: () => streamEnded.resolve(undefined),
+    handlers: (world) => ({
+      streamChannels: (call) =>
+        subscribeRequestSchema.parse(call.body).approvals
+          ? approvalStream()
+          : routeChannels({ call, tree: world.tree, nodes: world.nodes }),
+      async answerApproval({ body }) {
+        const response = approvalResponseSchema.parse((body as { response: unknown }).response);
 
-    init?.signal?.addEventListener('abort', () => ended.resolve(undefined), { once: true });
+        responses.push(response.decision);
 
-    return endsOnAbort({ response: await server.fetch(input, init), signal: init?.signal });
-  };
+        if (response.decision === 'always_allow') {
+          await writeFile(permissionFile, 'persistent grant');
+        }
 
-  vi.mocked(connectBackend).mockResolvedValue({
-    url: 'http://fake.test',
-    token: 'fake',
-    fetch,
-    // A dropped stream is lost at once, so a failing fake stream fails the run without waiting.
-    reconnect: { attempts: 0 },
-    stop,
+        if (response.decision === 'allow_session') sessionGrants.add('node');
+        answered.resolve(undefined);
+      },
+      ...(params.mismatch && { getConversation: () => fakeConversationDetails(root) }),
+      ...(params.failMessages && {
+        getMessages: () => ({
+          refuse: { status: 500, code: 'internal', message: 'messages failed' },
+        }),
+      }),
+    }),
   });
 
   return {
@@ -177,9 +131,9 @@ async function setup(
     permissionFile,
     permissionBefore,
     responses,
-    server,
-    stop,
-    closed: () => closed,
+    server: backend.server,
+    stop: backend.stop,
+    closed: backend.closed,
     nodeExecutions: () => nodeExecutions,
     sessionGrants,
   };

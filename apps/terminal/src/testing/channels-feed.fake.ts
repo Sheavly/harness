@@ -3,12 +3,13 @@ import {
   agentEvent,
   agentEventOmitted,
   agentItem,
+  agentOpened,
   agentRunStarted,
   agentUpdated,
   endedAs,
   headAt,
 } from '@sheavly/client/testing/frames.fake';
-import type { FakeCall, FakeRefusal } from '@sheavly/client/testing/testing.types';
+import type { FakeCall, FakeHandlers, FakeRefusal } from '@sheavly/client/testing/testing.types';
 import { TREE_CHANNEL_NAME, USAGE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { LiveFrame, SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import { subscribeRequestSchema } from '@sheavly/protocol/subscription/subscription.validator';
@@ -66,6 +67,26 @@ export function nodeFeed(name: string) {
 
   return {
     follow,
+    /** Tells subscribers the agent's channel opened: its first entry, which a cursor never skips. */
+    opened: () => {
+      const frame = agentOpened(name);
+
+      kept.push({ n: 0, frame });
+      live.publish(frame);
+    },
+    /**
+     * Tells subscribers of an entry as it is (a command's output, its opening and closing), which
+     * the agent's methods cannot make. It is kept for `start`, not numbered.
+     */
+    raw: (frame: SubscribeFrame) => {
+      kept.push({ n: 0, frame });
+      live.publish(frame);
+    },
+    /** Ends the channel `completed` after the entries given with `raw`. */
+    completed: () => {
+      over = endedAs({ name, reason: 'completed' });
+      live.publish(over);
+    },
     /** Tells subscribers of a loop event of the agent (`lastSeq` when it merged text deltas). */
     event: (params: { event: object; messageId?: string; lastSeq?: number }) =>
       publish((number) => agentEvent({ name, n: number, ...params })),
@@ -123,6 +144,29 @@ export function nodeFeeds() {
 }
 
 /**
+ * Test-only: the handlers of a backend that refuses to read the channel of node `channel` from its
+ * start (`bad_request`, as for a channel longer than one request may read) and answers every other
+ * subscription as `routeChannels` does.
+ */
+export function refusingStartOf(params: {
+  channel: string;
+  tree: ReturnType<typeof treeFeed>;
+  nodes: ReturnType<typeof nodeFeeds>;
+}): FakeHandlers {
+  const { channel, tree, nodes } = params;
+
+  return {
+    streamChannels: (call) => {
+      const [subscription] = subscribeRequestSchema.parse(call.body).subscriptions;
+
+      return subscription?.channel === channel && subscription.from === 'start'
+        ? { refuse: { status: 400, code: 'bad_request' } }
+        : routeChannels({ call, tree, nodes });
+    },
+  };
+}
+
+/**
  * Test-only: what a fake backend's `streamChannels` answers a subscription: the tree channel's
  * frames, the usage channel's (when the backend has one), or the frames of the agent's channel it
  * names from where it asks (`from`), or `not_found` for a node the backend has no channel for.
@@ -136,7 +180,9 @@ export function routeChannels(params: {
   const { call, tree, nodes, usage } = params;
   const [subscription] = subscribeRequestSchema.parse(call.body).subscriptions;
 
-  if (!subscription || subscription.channel === TREE_CHANNEL_NAME) return tree.follow();
+  if (!subscription || subscription.channel === TREE_CHANNEL_NAME) {
+    return tree.follow(subscription?.from === 'start' ? 'start' : 'snapshot');
+  }
 
   if (subscription.channel === USAGE_CHANNEL_NAME && usage) return usage.follow();
 

@@ -19,17 +19,36 @@ import { liveFeed } from './live-feed.fake.js';
  */
 export function treeFeed(nodes: object[] = [], mains: object[] = [MAIN_AGENT]) {
   const feed = liveFeed<SubscribeFrame>();
+  /** Every frame published, for a subscriber that asks for the channel from its start. */
+  const kept: SubscribeFrame[] = [];
   let n = 1;
+  const publish = (frame: SubscribeFrame) => {
+    kept.push(frame);
+    feed.publish(frame);
+  };
 
-  function follow(): AsyncGenerator<SubscribeFrame> {
-    // The snapshot is as the tree stands when the subscription opens, and what is published after
-    // that is kept for it, so an entry told before the client reads its first frame is not lost
-    // and never numbers below the snapshot's cursor.
-    const snapshot = treeSnapshot({ n, nodes: [...mains, ...nodes] });
+  /**
+   * The channel as a subscriber hears it from `start`: its opening, the nodes it starts with as
+   * entries (all at the cursor the snapshot has, so only a tree that starts with its one main agent
+   * numbers right) and every entry published since.
+   */
+  function history(): SubscribeFrame[] {
+    const opened = [...mains, ...nodes].map((node) =>
+      treeEntry({ n: 1, type: 'node_opened', fields: { node } }),
+    );
+
+    return [treeEntry({ n: 0, type: 'opened' }), ...opened, ...kept];
+  }
+
+  function follow(from: 'snapshot' | 'start' = 'snapshot'): AsyncGenerator<SubscribeFrame> {
+    // What the subscriber first hears is as the tree stands when the subscription opens, and what
+    // is published after that is kept for it, so an entry told before the client reads its first
+    // frame is not lost and never numbers below the snapshot's cursor.
+    const first = from === 'start' ? history() : [treeSnapshot({ n, nodes: [...mains, ...nodes] })];
     const live = feed.follow();
 
     async function* read(): AsyncGenerator<SubscribeFrame> {
-      yield snapshot;
+      yield* first;
       yield* live;
     }
 
@@ -43,17 +62,17 @@ export function treeFeed(nodes: object[] = [], mains: object[] = [MAIN_AGENT]) {
     /** Tells subscribers a node opened. */
     opened: (node: object) => {
       n += 1;
-      feed.publish(treeEntry({ n, type: 'node_opened', fields: { node } }));
+      publish(treeEntry({ n, type: 'node_opened', fields: { node } }));
     },
     /** Tells subscribers a node changed while it lives: it is as `node` says now. */
     updated: (node: object) => {
       n += 1;
-      feed.publish(treeEntry({ n, type: 'node_updated', fields: { node } }));
+      publish(treeEntry({ n, type: 'node_updated', fields: { node } }));
     },
     /** Tells subscribers a queued line started as the next prompt, which became `messageId`. */
     promptStarted: (params: { text: string; messageId: string; queued?: string[] }) => {
       n += 1;
-      feed.publish(
+      publish(
         treeEntry({
           n,
           type: 'prompt_started',
@@ -64,19 +83,19 @@ export function treeFeed(nodes: object[] = [], mains: object[] = [MAIN_AGENT]) {
     /** Tells subscribers a notice of the conversation: an entry of `type` holding `fields`. */
     notice: (params: { type: string; fields: object }) => {
       n += 1;
-      feed.publish(treeEntry({ n, type: params.type, fields: params.fields }));
+      publish(treeEntry({ n, type: params.type, fields: params.fields }));
     },
     /** Tells subscribers a node ended, in the state `node` has. */
     closed: (node: object) => {
       n += 1;
-      feed.publish(treeEntry({ n, type: 'node_closed', fields: { node } }));
+      publish(treeEntry({ n, type: 'node_closed', fields: { node } }));
     },
     /** Tells subscribers the tree channel failed, as it does when its conversation closes. */
-    failed: () => feed.publish(endedAs({ name: 'tree', reason: 'failed' })),
+    failed: () => publish(endedAs({ name: 'tree', reason: 'failed' })),
     /** Tells subscribers an approval is asked by `node`. */
     asked: (params: { node?: string; id: string }) => {
       n += 1;
-      feed.publish(
+      publish(
         treeEntry({
           n,
           type: 'approval_requested',
@@ -87,7 +106,7 @@ export function treeFeed(nodes: object[] = [], mains: object[] = [MAIN_AGENT]) {
     /** Tells subscribers an approval was answered (`approve`). */
     answered: (params: { node?: string; id: string }) => {
       n += 1;
-      feed.publish(
+      publish(
         treeEntry({
           n,
           type: 'approval_resolved',

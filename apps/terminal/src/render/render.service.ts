@@ -112,6 +112,10 @@ export class Renderer {
    * One entry of a prompt's stream: the main session's loop events, and sub-agents starting,
    * reporting and ending. A sub-agent's own events and the task entries aren't printed: its
    * updates and its task's completion say what it did.
+   *
+   * Deprecated: only replay of a conversation or a run saved as the old stream reads that stream
+   * (`replay/legacy-stream`); everything live draws `item`, from the channels. It goes with the old
+   * stream types.
    */
   entry(entry: StreamEntry, mainSession: string): void {
     if (entry.kind === 'event' && entry.sessionId === mainSession) this.event(entry.event);
@@ -255,7 +259,7 @@ export class Renderer {
     }
   }
 
-  /** One session update: sub-agents starting, reporting status, getting messages, ending. */
+  /** One session update of the old stream: sub-agents starting, reporting status, ending. */
   session(update: SessionUpdate): void {
     this.#activity(sessionLine({ look: this.look, update }));
   }
