@@ -5,6 +5,7 @@ import type { Provider } from '@sheavly/core/provider/provider.types';
 import { sendRequest } from '../http/request.helper.js';
 import { replaySource } from '../http/replay.utils.js';
 import { chatRequestBody } from './request.utils.js';
+import { CHAT_FILE_RULE } from './chat-completions.constants.js';
 import { readChatReply } from './chat-stream.helper.js';
 import { chatMaxTokens } from './output-tokens.utils.js';
 import type {
@@ -20,6 +21,7 @@ export function createChatCompletionsProvider(config: ChatProviderConfig): Provi
   const source = replaySource({ protocol: 'chat', endpoint: endpoint.url, model: endpoint.model });
 
   return {
+    native: CHAT_FILE_RULE.types,
     async *stream(request) {
       const url = new URL(endpoint.url);
 

@@ -9,7 +9,7 @@ import type {
   ResponsesProviderConfig,
 } from './responses.types.js';
 import { breakpointIndexes, toInputItems } from './input.utils.js';
-import { EXPLICIT_CACHE_OPTIONS } from './responses.constants.js';
+import { EXPLICIT_CACHE_OPTIONS, RESPONSES_FILE_RULE } from './responses.constants.js';
 import { sendRequest } from '../http/request.helper.js';
 import { replaySource } from '../http/replay.utils.js';
 import { readResponsesReply } from './responses-stream.helper.js';
@@ -27,6 +27,7 @@ export function createResponsesProvider(config: ResponsesProviderConfig): Provid
   const reasoningSource = reasoning ? source : undefined;
 
   return {
+    native: RESPONSES_FILE_RULE.types,
     async *stream({
       instructions,
       messages,

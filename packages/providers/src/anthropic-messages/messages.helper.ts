@@ -4,7 +4,12 @@ import type { Adapter } from '@sheavly/core/adapter/adapter.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import { sendRequest } from '../http/request.helper.js';
 import { replaySource } from '../http/replay.utils.js';
-import { ANTHROPIC_VERSION, MESSAGES_API, PROMPT_CACHE_CONTROL } from './messages.constants.js';
+import {
+  ANTHROPIC_VERSION,
+  MESSAGES_API,
+  MESSAGES_FILE_RULE,
+  PROMPT_CACHE_CONTROL,
+} from './messages.constants.js';
 import { noticeBlocks, toMessagesApiMessages, withNotices } from './input.utils.js';
 import { withCacheBreakpoint } from './cache-breakpoint.utils.js';
 import type {
@@ -24,6 +29,7 @@ export function createMessagesProvider(config: MessagesProviderConfig): Provider
   const thinking = thinkingFor(config);
 
   return {
+    native: MESSAGES_FILE_RULE.types,
     async *stream({ instructions, messages, notices, tools, signal, effort, temperature }) {
       // Effort enables adaptive thinking; preserve its signed blocks across tool calls as well.
       const reasoningSource =

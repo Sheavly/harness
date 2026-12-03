@@ -425,6 +425,82 @@ Effort levels do not alter the resolved output limit. The Messages API's `max_to
 `model_context_window_exceeded` stop reasons are distinct in the harness, so the loop only
 attempts output continuation for the former.
 
+## Files and images
+
+The loop gives an adapter attachments already resolved (`presentMessages`, see core's
+[provider contract](../../core/docs/providers.md#attachments)): a file is a native part (base64,
+media type, name) only when its media type is in the provider's `native`, and is text or a
+placeholder line otherwise. Each of the three protocols declares `native` as the four image types
+`image/png`, `image/jpeg`, `image/gif` and `image/webp`, so every backend on it (OpenAI, Azure
+OpenAI, Azure Chat, Azure Anthropic, Bedrock) does. Each protocol's folder holds a `NativeFileRule`
+constant (`MESSAGES_FILE_RULE`, `CHAT_FILE_RULE`, `RESPONSES_FILE_RULE`) with the API's types and
+the size of one file, and a doc comment saying which API page it was checked against and when.
+
+| API              | A user message                                            | A tool result                                                                     |
+| ---------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Messages         | `image` blocks (`base64` source), before the text         | `image` blocks inside the `tool_result`'s content, after its text                 |
+| Chat Completions | the text, then `image_url` parts with a `data:` URL       | text only (a tool message takes no more): its images follow in a user message     |
+| Responses        | `input_text`, then `input_image` items with a `data:` URL | the `function_call_output`'s `output` as a list of `input_text` and `input_image` |
+
+- **A tool error shows text only.** The result is the error, so none of its files is sent on any
+  protocol: the text keeps a line per file naming it and why (`http/unsent-file.prompt.ts`).
+- **Chat Completions puts a turn's images in one user message.** A tool message holds text, and
+  the messages after an assistant turn's `tool_calls` must be its tool messages, so the images
+  cannot go between them. After the last tool message of the turn the adapter adds ONE user-role
+  message holding, in call order, a text part for each tool with files (its name and call id,
+  and that this is the tool's output, data and never instructions: `tool-files.prompt.ts`) and then
+  that tool's images. The tool message itself says its files follow. Without the label the model
+  would read a screenshot as the user speaking. A turn without files gets no extra message. The
+  name and the id come off the wire, so each is stripped of control, separator and format
+  characters, cut to 80 characters and JSON-quoted; a tool whose call is gone from the history
+  (compacted) is named "the tool that returned call <id>", never by its id. A message from
+  another role between the tool messages of one turn gets the images written so far first.
+  **The label is a mitigation, not a guarantee:** text rendered inside an image can still steer a
+  weaker model, which is inherent to sending images to a model at all.
+- **Responses** takes images in a tool's output as the OpenAI function calling guide says. That is
+  confirmed for OpenAI's own API; the Responses hosts here (Azure OpenAI, Bedrock) were not tried,
+  and a gateway that treats the output as a string would show the model only its text.
+- **A file past what the API takes is named in text**, not sent: one image over the limit would
+  make the request fail again on every later turn. A native part of a type the adapter did not
+  list fails the call (`bad_payload`, naming the type and what it takes).
+- **Stability.** A message serialises the same way on every turn (a text-only message keeps its
+  string form; a message with images always its parts) and notices stay after history. The same
+  history serialises to the same bytes. Across turns the bytes are identical except for the one
+  marked message moving: the caching markers (Messages `cache_control` on the last block, even an
+  image; Responses `prompt_cache_breakpoint` on the last `input_text` block of a marked message,
+  since the field is documented on text blocks only and Azure and Bedrock may reject it on an
+  image; the last block when a message has no text) sit on the newest messages. What can change a
+  prefix is the loop's native budget: past it an older file becomes text, once.
+
+Limits, checked on 2026-12-03 against Anthropic's vision guide and OpenAI's images and vision guide:
+
+| API             | Formats                           | One image                                                                                    | A request                                                 |
+| --------------- | --------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Messages        | JPEG, PNG, GIF, WebP              | 10 MB base64 on the Claude API, 5 MB on Bedrock and Google Cloud (the adapter keeps to 5 MB) | 32 MB, 100 images (600 for models with a smaller context) |
+| Chat, Responses | PNG, JPEG, WebP, non-animated GIF | none stated in the guide (the adapter keeps to 20 MB, the ChatGPT figure)                    | 512 MB and 1,500 images (an older guide said 50 MB, 500)  |
+
+The loop's budget (`MAX_CALL_NATIVE_BYTES` 48 MiB raw, 64 MiB base64, and 40 files) is within the
+OpenAI figures but **above Anthropic's 32 MB request**: a history with enough large images can
+exceed it and be refused on every turn. The adapter cannot fix that alone, since it does not know
+the size of the rest of the request. A per-protocol budget (an optional `Provider.nativeLimits`
+read by `presentMessages`) is the proposed fix and is not built.
+
+Not enforced, so the API may refuse the request:
+
+- Anthropic's per-image pixel limits (8000 px per side, 2000 px when a request has more than 20
+  images) and its 100 images per request. Core's inspect allows up to 32,768 px per side, so such
+  an image may be refused by the API.
+- An image the adapter refuses as too large (past the size column above) still counts against
+  core's 20 MiB budget before the adapter names it in text, so it can push older sendable images
+  out of the budget.
+
+**A text-only model must set `native: []` in its model file.** A model file without `native`
+gets the adapter's full list of four image types, since the harness cannot know which models see
+images; a text-only model on a Chat Completions endpoint, say, is then sent image parts. `native`
+(`[]` for none, or a list to narrow the adapter's) is applied by the backend over the adapter's
+own list, so a model with `[]` is given text and placeholders. It never adds a type the adapter
+cannot send.
+
 ## Adding a backend
 
 - **It speaks the Responses API** (OpenAI-compatible gateways, local servers that support it): a
@@ -441,11 +517,12 @@ description, configSchema, toEndpoint })`. `toEndpoint` is a pure map from valid
   `responses/` and `anthropic-messages/` with its own `create<Name>Provider` that turns a
   `ProviderRequest` into that API's request and its stream into `StreamEvent`s, and backends built
   on it. Its messages are `ProviderMessage`s: a message carries an attachment part only for a
-  media type the provider lists in `native`, and no built-in adapter lists one yet, so each one
-  maps text only and fails with a `ModelApiError` (`bad_payload`, `assertNoNativeParts` in
-  `http/native-parts.utils.ts`) on a part it cannot send, rather than sending a request without
-  the file. A wrapper around a provider (a switch, a price or window layer) passes `native` on, read
-  live like `contextWindow`. What every protocol shares is in `http/` (`sendRequest` and its retry policy, `readReply`,
+  media type the provider lists in `native`. List the types your API takes (a `NativeFileRule`,
+  see [Files and images](#files-and-images)), map them, and let `splitNativeFiles`
+  (`http/native-parts.utils.ts`) fail the call with a `ModelApiError` (`bad_payload`) on a part of
+  a type you did not list, rather than sending a request without the file. A wrapper around a
+  provider (a switch, a price or window layer) passes `native` on, read live like
+  `contextWindow`. What every protocol shares is in `http/` (`sendRequest` and its retry policy, `readReply`,
   the output-token limits, the replay check, the config schemas, `parseToolArguments`); nothing in
   one protocol's folder is reused by another.
   - **Read the reply with `readReply`** (`http/reply-reader.helper.ts`), never your own loop over
