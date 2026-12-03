@@ -1,3 +1,4 @@
+import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type {
@@ -29,6 +30,9 @@ export class MemoryConversationStore implements ConversationStore {
   readonly #index = new Map<ConversationId, StoredConversation>();
   readonly #shells = new Map<ConversationId, unknown>();
   readonly #outputs = new Map<ConversationId, OutputStore>();
+  readonly #attachments = new Map<ConversationId, MemoryAttachments>();
+  /** Deleted conversations, so their attachments stay retired (an id is never reused). */
+  readonly #deleted = new Set<ConversationId>();
   readonly #queues = new Map<ConversationId, unknown>();
   /** Durable history logs by `<conversation>/<session>`. */
   readonly #logs = new Map<string, HistoryRecord[]>();
@@ -153,6 +157,33 @@ export class MemoryConversationStore implements ConversationStore {
     return store;
   }
 
+  /**
+   * Conversation `id`'s attachments. As in the file store, one that was deleted gets a retired
+   * store (a put is `unavailable`, nothing is found), never a working one. Unlike the file store,
+   * a put for a conversation never stored works: this fake does not know which folders exist.
+   */
+  attachments(id: ConversationId): MemoryAttachments {
+    const known = this.#attachments.get(id);
+
+    if (known) return known;
+
+    const store = new MemoryAttachments(
+      Number.POSITIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+      () => this.#failure,
+    );
+
+    if (this.#deleted.has(id)) {
+      store.retire();
+
+      return store;
+    }
+
+    this.#attachments.set(id, store);
+
+    return store;
+  }
+
   async list(): Promise<StoredConversation[]> {
     return [...this.#index.values()].sort((a, b) => a.startedAt - b.startedAt);
   }
@@ -187,6 +218,9 @@ export class MemoryConversationStore implements ConversationStore {
     this.#channels.delete(id);
     this.#shells.delete(id);
     this.#outputs.delete(id);
+    this.#attachments.get(id)?.retire();
+    this.#attachments.delete(id);
+    this.#deleted.add(id);
     this.#queues.delete(id);
 
     for (const key of [...this.#logs.keys()]) {
