@@ -246,3 +246,166 @@ any other marker is unusable (see the store's design).
 - A cut-off last line of a stopped server is trimmed only by the repair that runs after the
   migration, so a channel with one is migrated at the next open.
 - The originals double the disk use of the migrated channels, for as long as the conversation exists.
+
+# Building the channels of a conversation stored before the channel layout
+
+A conversation kept before the channel layout has `stream.jsonl` (one global `seq`), `history.jsonl`,
+`agents/<session>.history.jsonl` and `outputs/<ref>.log`, and no `channels/`: no tree channel, no
+node channels, no usage channel. `PreChannelBuilder.build({ conversation, stream, history,
+mintItemId? })` (`migration/pre-channel/`) turns what it stored into the channels the layout has, in
+the form `ConversationStore.createChannels` takes. It is pure: it reads through the two factories it
+is given and writes nothing, so the originals are never touched. The caller (the host's reopen)
+creates the set, and says on its own that it did.
+
+```ts
+const { channels, report } = await PreChannelBuilder.build({
+  conversation, // the index entry: its title and model stand in for a session with no snapshot
+  stream: () => store.entries(id).read(), // StreamEntry, `seq` order, the legacy-aware reader
+  history: () => store.history({ id }).read(), // HistoryRecord of the main session
+});
+
+await store.createChannels({ id, channels }); // reads each channel's entries once, in order
+
+const { ok, problems, unjoinedPrompts, lostNodes } = report(); // complete after the last channel
+```
+
+`channels` is the tree first, then one channel for each node, a parent before the children it
+spawned (the store reads them in that order, and a child's `opened` names a cursor of its parent's
+new log). A channel that is not what it must be ends with a `PreChannelError` (`reason` and
+`channel`, never a title, a prompt or a path), so the store creates nothing. The last channel to
+end checks the whole before it ends, so a failure the report holds cannot be committed.
+
+## What becomes what
+
+| Stream                                  | Channel                                                                                                                                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a session (each life of it)             | a node `a<n>` of kind `agent`, on the tree (`node_opened`, `node_closed`) and its own channel in the item form                                                                                             |
+| a task of kind `task` or `service`      | a node `c<n>` or `s<n>`: `opened` (`b0`, the command, the description, the `outputLog` reference) and `closed` (the exit code, how the output ended, `b<bytes>`); no output is copied, `outputs/` keeps it |
+| a task of kind `agent`                  | none: it is the node of its session                                                                                                                                                                        |
+| the queue's `queue_changed`, `prompt_*` | the same entry on the tree                                                                                                                                                                                 |
+| a main agent's runs                     | a `run_started` entry on its channel where each told run begins, with the prompt's text for a prompt                                                                                                       |
+| approvals                               | not carried (none can be waiting), counted as `approvalsOmitted`                                                                                                                                           |
+| the usage events                        | on the agent channels as `event` entries; **no usage channel is built**: a reopen creates it as it does for any conversation of the old layout, marked `earlierUncounted`                                  |
+
+A session that ended and appears again (a conversation that was closed and reopened restores its main
+session under the same id) is a node for each life, as a reopen makes one: the tree lists them as
+main agents, the earlier ones closed, and the terminal's `earlierMainAgents` counts them. A
+sub-agent has no `run_started`: the task it was given is in its parent's `start_agent` call.
+
+## Ids
+
+Each node's id is minted from `NodeIds` in the order its session or task first appears in the
+stream (`a1`, `a2`, `c3`, …: one counter for every kind), never a stored session id or task id. The
+builder keeps the old-to-new mapping to itself; the node's channel carries it as the live writers do
+(`opened`'s `spawnedAt` and `spawnedBy`, a launched task's `nodeId` on its tool item, which the
+builder rewrites from the old node id, or adds when the old event had none). A reopen starts its
+counter past these (`NodeIds.readStored`).
+
+## Closing what was unfinished
+
+- A node whose end the stream never says is closed `lost`, with no outcome and no exit code, at the
+  time of the last entry: a session still running, a sub-agent cut off, a command or service whose
+  `task_ended` is missing (its `closed` cursor is the size its output was last known to have).
+- A main agent whose last snapshot says it was idle (or that ended) is closed as a live close closes
+  it: `closed` with the outcome of its last run (`completed` when it kept none), or the state its
+  end named. One still running when the stream stops is `lost`, as `TreeChannelWriter` closes it at
+  a reopen. A session's end is held for the `done` of its run, as the writer holds it.
+- The tree is never closed: the conversation goes on from it.
+
+## Order stamps
+
+Every entry's `order` comes from the stream's `seq`, so a replay across the channels is the order the
+stream had. An entry made from the stream entry at `seq` gets
+`((seq * lanes) + lane) * ORDER_SLOT + index`: `lane` is the channel's (the tree is 0, each node 1
+and up in the order its id was minted), and `index` counts the entries that channel stamps at that
+`seq` from 0, at most `ORDER_SLOT` (4,096). So no two channels stamp one number, a later `seq` is after
+an earlier one in any channel, within one `seq` the channels go tree, then parent before child, and
+every channel's own stamps rise. The nodes' ends the stream never saw are stamped at one past the
+last `seq`. A message is stamped where its text ended, not where the entry that completed it was read.
+The numbers stay under `ORDER_CEILING` (half the safe integers): a reopen seeds
+`ConversationOrder` from the newest stamp of every channel and goes on past it, so the conversation
+has room. A channel that does not fit ends with `order_overflow`.
+
+## Prompts
+
+The stream does not hold a prompt's text. A run's text is the queue's `prompt_started` entry for its
+message id when there is one, else the one history user message with that id (the text of its
+parts when it ran skills, what the person typed). A run that names the same message as the run
+before it is a wake and needs no text.
+
+A stream from before message ids names none, and the stream has no entry that says why a run
+started (the entries carry an optional `messageId` and nothing else): a run is joined to a history
+message by its time only when all of these hold, else it is left with no `run_started` and counted
+(a prompt's entry needs the id and the text), never given a guess:
+
+- the run names no message and does not begin with what a woken agent is told (`task_completed` or
+  `message_received`): a run that does is a wake whatever the history holds, so a message that
+  started no run (a local slash command, a refused or empty prompt) is not its prompt. A stream that
+  cannot tell a prompt from a wake in any other way is joined no further than this;
+- the message was written at or after the life of the session opened (its first stream entry) and
+  after the run before it ended, and not after the run's first event: the first run of a session, and
+  the first run of a later life of it, never take a message from before that life began;
+- it is the only message in that window, and it lies in no other run's window, and no run names it
+  by id;
+- it has an id, which the run takes.
+
+No message is `unmarked_run` for a run with no message at all, `unjoined_prompt` for the others. A
+prompt joined this way is counted in `windowJoined` in the report: information a host can log, no
+problem and never a reason for `ok` to be false.
+
+## Passes and memory
+
+The stream of a real conversation can be tens of megabytes and interleaves every session, so the
+builder never holds it. `build` reads the stream once (and the history once, only when a prompt's
+text is not in the stream) into a plan whose size follows the number of nodes and runs: each node's
+id, kind, parent, first and last `seq`, states, titles, the number of entries its parent's channel
+had when it was spawned and each main agent's runs. The text of a prompt the queue started is kept
+only when a run names that prompt (the others are dropped as the stream passes), so memory follows
+nodes, runs and the texts of the prompts runs use; the stream's own size bounds even that.
+Each channel's entries are made lazily when the store reads them, by reading the stream again:
+the tree only when the stream holds queue entries, each agent's channel once (it stops at its own
+end), a command or service never. The cost is the stream's size times `1 + the agents`, with
+nothing held but the entries in flight, the old-to-new cursor map of each channel a child names and
+the transform's own state (`MAX_PENDING_STARTS` calls, one message of at most 8,192 code units).
+
+## Spawn points
+
+A child's `spawnedAt` names the cursor its parent's channel had when it appeared. The builder counts
+the parent's entries of the earlier form as it plans (the same `SessionForm` and `RunTracker` feed
+the plan and the channel, so they agree) and names the old cursor; `transformAgentChannel`'s map
+moves it to the new one, the first entry written at or after it, as `rewriteSpawnedAt` does for a
+migrated channel. A cursor the map does not have is `spawn_unmapped`, a failure: the child would
+be placed wrong. The old cursor is the number of the parent's steps plus its told runs' start
+entries (a run that is not told has none and adds nothing); two computations (the plan's and the
+channel's) must agree, and the tests pin the new cursor to the exact entry, after a told run and
+after an untold one.
+
+## The report
+
+`report()` is complete after every channel was read to its end: `ok` (complete and no failure
+problem), `channels` (each channel's expected and yielded count), `lostNodes`, `unjoinedPrompts`,
+`windowJoined` (prompts joined by time, informational), `unmapped`, `unreadable`,
+`approvalsOmitted`, `dropped` (what the transform left out, by reason)
+and `problems`, a kind and a count each, never a title, a prompt or a path. A failure problem makes
+the transcript wrong (`stream_unreadable`, `history_unreadable`, `spawn_unmapped`, `order_overflow`,
+`channel_mismatch`, `channel_unreadable`, `incomplete`); a warning only leaves optional text out
+(`unjoined_prompt`, `unmarked_run`, `session_without_info`, `task_node_unmapped`,
+`dropped_entries`). The verifier checks as the entries pass: each channel opens first, an agent's
+or a work node's ends `closed` and the tree's does not, every cursor is the next one and of the
+right kind, `order` rises, a command's count is two and the tree's is its nodes' two entries, the
+queue's entries and its opening, and each agent's yielded count is what its transform wrote.
+
+A stored stream or history that cannot be read is `stream_unreadable` or `history_unreadable`: the
+legacy readers reject on an entry they cannot read and never skip one, so nothing is dropped
+silently.
+
+## Small limits
+
+- The verifier runs when the last channel has been read to its end. That relies on the store reading
+  a set's channels in the order given and fully, which `createChannels` does. A caller that stops
+  early without an error must check `report().complete`, which stays false then.
+- More than 4,096 entries of one channel at one stream `seq` (thousands of nodes never seen to end,
+  all closed at the stream's last `seq`) fail with `order_overflow` rather than collide.
+- A task event of an earlier life of a session resolves to the session's last life when looked up by
+  session. A task update that is not a start and reuses a task id with a different start is merged
+  into the earlier work node: both are rare.
