@@ -1,7 +1,9 @@
+/** @deprecated The old stream form exists only for conversations stored before channels; it is removed together with the old stream types. */
+
 import { MAX_NODE_TITLE_CHARS } from '@sheavly/protocol/node/node.constants';
-import { commandLine, modelLine } from '../render/render.utils.js';
-import { plainTerminalText } from '../render/terminal-text.utils.js';
-import type { ReplaySummary } from './replay.types.js';
+import { commandLine, modelLine } from '../../render/render.utils.js';
+import { plainTerminalText } from '../../render/terminal-text.utils.js';
+import type { ReplaySummary } from './legacy-stream.types.js';
 
 /** What is wrong with the stream, one line each; empty when nothing is. */
 function findingsOf(summary: ReplaySummary): string[] {
@@ -24,7 +26,9 @@ function findingsOf(summary: ReplaySummary): string[] {
   return findings;
 }
 
-/** The summary as text for a person, ending with what is wrong or `no findings`. */
+/**
+ * The summary as text for a person, ending with what is wrong or `no findings`.
+ */
 export function describeSummary(summary: ReplaySummary): string {
   const lines = [
     `${summary.entries} entries from a ${summary.source}` +

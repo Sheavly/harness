@@ -1,8 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ReplayNotFoundError } from '../../errors/replay.errors.js';
-import { useTempFolders } from '../../testing/temp-folders.fake.js';
+import { ReplayNotFoundError } from '../../../errors/replay.errors.js';
+import { useTempFolders } from '../../../testing/temp-folders.fake.js';
 import { readStoredStream } from '../stored-stream.helper.js';
 import { asJsonl, asSse, fixtureEntries, oldFormEntries } from '../testing/stream.fake.js';
 

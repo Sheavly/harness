@@ -77,7 +77,8 @@ start it in (the default workspace), and calls the real API, so it costs money. 
   and services counted apart, each only when some run). Without a terminal (piped input, or
   `SHEAVLY_PLAIN=1`) it reads and writes lines, as it always did.
 - **What the chat follows.** The transcript, a run's text and steps, is read from the transcript
-  feed below, not from the conversation's stream (which the workbook, the demo and replay read).
+  feed below, not from the conversation's stream (which the workbook and the demo read; replay
+  reads the same channels the feed does, and draws their items the way the chat does).
   What runs in the background and what waits for you are read from its tree channel
   (`QUERY /conversations/{id}/subscribe`), through the client's `watchTree` and `watchTreeApprovals`:
   the status line counts the nodes that run under the main agent (a sub-agent, a service, any other

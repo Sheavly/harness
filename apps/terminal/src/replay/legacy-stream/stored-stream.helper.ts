@@ -1,10 +1,12 @@
+/** @deprecated The old stream form exists only for conversations stored before channels; it is removed together with the old stream types. */
+
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
-import { ReplayNotFoundError } from '../errors/replay.errors.js';
-import { RUN_FILES } from '../workbook/workbook.constants.js';
-import { CONVERSATION_STREAM_FILE } from './replay.constants.js';
-import type { StoredStream, StreamSource } from './replay.types.js';
+import { ReplayNotFoundError } from '../../errors/replay.errors.js';
+import { RUN_FILES } from '../../workbook/workbook.constants.js';
+import { CONVERSATION_STREAM_FILE } from './legacy-stream.constants.js';
+import type { StoredStream, StreamSource } from './legacy-stream.types.js';
 import { parseStreamText } from './stream-text.utils.js';
 
 /** A workbook run's capture of the server-sent event stream: the workbook names the file. */

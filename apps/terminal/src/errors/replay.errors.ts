@@ -24,6 +24,20 @@ export class ReplayOutputError extends Error {
   }
 }
 
+/**
+ * A channel's file could not be read (it vanished, or the system refused it). It names the file and
+ * the system's reason, never what the file held: a stored conversation is private.
+ */
+export class ReplayReadError extends Error {
+  override name = 'ReplayReadError';
+
+  constructor(params: { channel: string; cause: unknown }) {
+    super(`Could not read channels/${params.channel}.jsonl: ${errorMessage(params.cause)}`, {
+      cause: params.cause,
+    });
+  }
+}
+
 /** The replay command line has an option it can't use; the message shows how to write it. */
 export class ReplayOptionError extends Error {
   override name = 'ReplayOptionError';

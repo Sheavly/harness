@@ -1,6 +1,8 @@
+/** @deprecated The old stream form exists only for conversations stored before channels; it is removed together with the old stream types. */
+
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { parseStoredStreamEntry } from '@sheavly/storage/conversation-store/stored-stream.utils';
-import type { StoredStream, StreamSource } from './replay.types.js';
+import type { StoredStream, StreamSource } from './legacy-stream.types.js';
 
 type Parsed = Pick<StoredStream, 'entries' | 'truncatedLastLine' | 'invalidLines'>;
 

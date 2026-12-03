@@ -1,84 +1,49 @@
-import type { SessionId } from '@sheavly/protocol/session/session.types';
-import { Renderer } from '../render/render.service.js';
 import type { Write } from '../render/render.types.js';
-import type { ReplayOptions, StoredStream } from './replay.types.js';
-import { readStoredStream } from './stored-stream.helper.js';
-import { describeSummary } from './summary-text.utils.js';
-import { summarizeStream } from './summary.utils.js';
+import { listChannelFiles } from './channel-files.helper.js';
+import { refuseSession } from './channel-select.utils.js';
+import { describeChannelsSummary } from './channels-summary-text.utils.js';
+import { summarizeChannels } from './channels-summary.helper.js';
+import { legacyOptionsOf } from './legacy-stream/legacy-options.utils.js';
+import { replayLegacyStream } from './legacy-stream/legacy-stream.helper.js';
+import { replayChannels } from './replay-channels.helper.js';
+import type { ReplayOptions } from './replay.types.js';
 
 /**
- * Writes what a stored stream holds: the rendered log, the way the live run printed it, or with
- * `json` one entry per line (each in today's form: a line an older version wrote is read as the
- * entry it is now, so `mode` is `effort` and a queue line with no message id has a placeholder one,
- * which the file does not hold), or with `summary` what the stream says about itself. `from` and
- * `session` narrow the entries; the summary always covers the whole stream, so a gap before
- * `from` is still found. Reads nothing but the stream and makes no network or model call.
+ * Replays what `folder` stores: a conversation's channels (`channels/`), or, for a conversation
+ * stored before channels (no channels yet) or a workbook run, its old stream. A folder with
+ * channels is always read as channels, whatever else it holds (the stream is still written beside
+ * them). Output goes to `write`, what is wrong with the files to `warn`; `drained` waits for a
+ * slow reader of `write` and `gone` says the reader left, which stops a channel replay at its next
+ * entry (the old stream is read whole and ignores it). Never writes a file, never migrates, and makes no network or model call.
  */
 export async function replayStored(params: {
   options: ReplayOptions;
   write: Write;
+  warn: Write;
+  drained: () => Promise<void>;
+  gone: () => boolean;
   folder: string;
 }): Promise<void> {
-  const { options, write } = params;
-  const stream = await readStoredStream(params.folder);
+  const { options, write, warn, drained, gone, folder } = params;
+  const files = await listChannelFiles(folder);
 
-  if (options.summary) {
-    const summary = summarizeStream(stream);
+  if (files.length > 0 && options.summary) {
+    refuseSession(options);
 
-    write(options.json ? `${JSON.stringify(summary, null, 2)}\n` : describeSummary(summary));
+    const summary = await summarizeChannels({ folder, files });
 
-    return;
-  }
-
-  const shown = pickEntries({ stream, options });
-
-  if (options.json) {
-    for (const entry of shown) write(`${JSON.stringify(entry)}\n`);
-
-    return;
-  }
-
-  // The main session is the stream's first entry's, however the entries shown were narrowed:
-  // from a later seq, the first entry left may belong to a sub-agent.
-  const main = options.session ?? stream.entries[0]?.sessionId;
-
-  if (main === undefined || shown.length === 0) {
-    write('No entries to replay.\n');
-
-    return;
-  }
-
-  renderEntries({ entries: shown, main, write });
-}
-
-/** The entries from `options.from` on, of `options.session` when one is named. */
-function pickEntries(params: { stream: StoredStream; options: ReplayOptions }) {
-  const { stream, options } = params;
-
-  return stream.entries.filter(
-    (entry) =>
-      entry.seq >= options.from &&
-      (options.session === undefined || entry.sessionId === options.session),
-  );
-}
-
-/**
- * Feeds the entries to the same `Renderer` the demo prints with. A stream that ends with tools
- * still running (no `done`) says so, since the renderer would otherwise leave them unmentioned.
- */
-function renderEntries(params: {
-  entries: ReturnType<typeof pickEntries>;
-  main: SessionId;
-  write: Write;
-}): void {
-  const { entries, main, write } = params;
-  const renderer = new Renderer(write);
-
-  for (const entry of entries) renderer.entry(entry, main);
-
-  if (renderer.running.length > 0) {
     write(
-      `\n… the stream ends with ${String(renderer.running.length)} tool call(s) still running\n`,
+      options.json ? `${JSON.stringify(summary, null, 2)}\n` : describeChannelsSummary(summary),
     );
+
+    return;
   }
+
+  if (files.length > 0) {
+    await replayChannels({ options, files, write, warn, drained, gone });
+
+    return;
+  }
+
+  await replayLegacyStream({ options: legacyOptionsOf(options), write, warn, folder });
 }

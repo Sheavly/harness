@@ -44,7 +44,7 @@ export default defineConfig([
     rules: { 'harness/no-direct-file-writes': 'off' },
   },
   // The chat and the TUI use only the API. Two developer tools read stored data with no server:
-  // replay reads a conversation's stream file (`npm run replay`), and the workbook keeps its own
+  // replay reads a conversation's channels and, for one stored before them, its stream file (`npm run replay`), and the workbook keeps its own
   // recorded runs in `DocumentFile`s (`harness/no-stored-data-access`). Both folders are exempt
   // whole, so a file added later is too: new code there must not read stored data it does not need.
   {
