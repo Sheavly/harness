@@ -1,0 +1,43 @@
+{
+  "name": "@sheavly/attachments",
+  "version": "0.0.0",
+  "description": "Generic attachment tools: read_attachment pages through the text of a file in the conversation, attach_file brings one file from a folder the app grants into it.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b tsconfig.build.json",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "prepack": "npm run build"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "sheavly": {
+    "domain": "generic"
+  },
+  "private": true,
+  "exports": {
+    "./*.helper": {
+      "@sheavly/source": "./src/*.helper.ts",
+      "default": "./dist/*.helper.js"
+    },
+    "./*.types": {
+      "@sheavly/source": "./src/*.types.ts",
+      "default": "./dist/*.types.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "sheavly.json"
+  ],
+  "dependencies": {
+    "@sheavly/core": "^0.0.0",
+    "@sheavly/extension": "^0.0.0",
+    "@sheavly/protocol": "^0.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@sheavly/host": "^0.0.0",
+    "@sheavly/testing": "^0.0.0"
+  }
+}

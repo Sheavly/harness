@@ -1,0 +1,8 @@
+{
+  "$schema": "../../packages/extension/sheavly.schema.json",
+  "name": "attachments",
+  "dependsOn": [],
+  "services": { "requires": ["attachments"] },
+  "grants": ["attachment:read"],
+  "tools": ["read_attachment", "attach_file"]
+}
