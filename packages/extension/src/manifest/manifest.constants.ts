@@ -10,6 +10,9 @@ export const MAX_NAME_LENGTH = 128;
 /** A grant is `<noun>:<verb>`, each part lowercase words joined by hyphens (`task:cancel-any`). */
 export const GRANT_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*:[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
+/** The namespace of what the core provides itself (`core.image`): no extension names its contributions in it. */
+export const CORE_NAMESPACE = 'core';
+
 /** The most entries one list of a manifest may hold. */
 export const MAX_LIST_SIZE = 1000;
 

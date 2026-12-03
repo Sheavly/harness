@@ -2,7 +2,8 @@ import {
   EXTENSION_NAME_PATTERN,
   QUALIFIED_NAME_PATTERN,
 } from '@sheavly/protocol/extension/extension.constants';
-import { CONTROL_CHARACTERS, MAX_ECHOED_NAME } from './manifest.constants.js';
+import { BASE_INSTRUCTIONS_SECTION } from '../instructions/instructions.constants.js';
+import { CONTROL_CHARACTERS, CORE_NAMESPACE, MAX_ECHOED_NAME } from './manifest.constants.js';
 import type { Problem } from './manifest.types.js';
 
 /**
@@ -58,6 +59,82 @@ export function workKindShapeProblems(params: {
     .map((name, index) => ({ name, index }))
     .filter(({ name }) => name.startsWith(`${extension}.`) && !hasNodeKindShape(name))
     .map(({ index }) => ({ path: [...path, index], message }));
+}
+
+/**
+ * The wildcard entries that are not allowed: a `*` is only valid as the last character, as a
+ * prefix wildcard (`project-hooks.*`). A bare `*`, which matches every name, is only for
+ * `hooks`, whose names a project's own files may choose.
+ */
+export function wildcardProblems(params: {
+  path: string[];
+  list: readonly string[];
+  allowBare: boolean;
+}): Problem[] {
+  const { path, list, allowBare } = params;
+
+  return list.flatMap((name, index) => {
+    const at = [...path, index];
+    const stars = name.split('*').length - 1;
+
+    if (stars === 0) return [];
+
+    if (stars > 1 || !name.endsWith('*')) {
+      return [
+        {
+          path: at,
+          message: `"${echoable(name)}": a "*" is only allowed once, as the last character`,
+        },
+      ];
+    }
+
+    if (name === '*' && !allowBare) {
+      return [{ path: at, message: 'a bare "*" is only allowed in hooks; give a prefix' }];
+    }
+
+    return [];
+  });
+}
+
+/** The reserved replacement-base label, which no section may be named. */
+export function reservedNameProblems(params: {
+  path: string[];
+  list: readonly string[];
+}): Problem[] {
+  const { path, list } = params;
+
+  return list.flatMap((name, index) =>
+    name === BASE_INSTRUCTIONS_SECTION
+      ? [
+          {
+            path: [...path, index],
+            message: `"${name}": a name here cannot be "${BASE_INSTRUCTIONS_SECTION}", which is reserved for a replacement base`,
+          },
+        ]
+      : [],
+  );
+}
+
+/**
+ * The names in the core's own namespace (`core.image`): what the core provides is the app's to
+ * register, so no extension may name a contribution as if it were the core's, whatever its own name.
+ */
+export function coreNamespaceProblems(params: {
+  path: string[];
+  list: readonly string[];
+}): Problem[] {
+  const { path, list } = params;
+
+  return list.flatMap((name, index) =>
+    name.startsWith(`${CORE_NAMESPACE}.`)
+      ? [
+          {
+            path: [...path, index],
+            message: `"${echoable(name)}" is in the "${CORE_NAMESPACE}." namespace, which is the core's own`,
+          },
+        ]
+      : [],
+  );
 }
 
 /** Every name containing a `*`: a section matches by exact name, so no wildcard is allowed. */

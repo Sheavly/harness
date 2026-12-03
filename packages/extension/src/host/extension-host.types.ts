@@ -1,3 +1,4 @@
+import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type {
@@ -82,6 +83,11 @@ export type MergedContributions = {
   /** The extension that holds `baseInstructions`, for a host that must refuse it by name. */
   baseInstructionsBy: string | undefined;
   workKinds: readonly WorkKindContribution[];
+  /**
+   * The attachment types, each the host's own frozen copy taken at the check (name and media types
+   * read once), in activation order. A media type has one owner.
+   */
+  attachmentTypes: readonly AttachmentType[];
   events: readonly EventContribution[];
   notices: readonly NoticeContribution[];
   /** The node kinds as recorded at the check (names, versions, cursors), one owner each. */
@@ -137,6 +143,7 @@ export type ContributionSnapshot = {
     hooks: Contributions['hooks'];
     instructions: Contributions['instructions'];
     workKinds: Contributions['workKinds'];
+    attachmentTypes: Contributions['attachmentTypes'];
     events: Contributions['events'];
     notices: Contributions['notices'];
     nodeKinds: Contributions['nodeKinds'];
@@ -149,6 +156,8 @@ export type ContributionSnapshot = {
   /** The replacement base, read once and validated; strings are immutable. */
   baseInstructions: string | undefined;
   workKinds: readonly CheckedEntry<WorkKindContribution>[];
+  /** Each item is the host's own frozen copy: the name and media types read once. */
+  attachmentTypes: readonly CheckedEntry<AttachmentType>[];
   events: readonly CheckedEntry<EventContribution>[];
   notices: readonly CheckedEntry<NoticeContribution>[];
   /**

@@ -1,3 +1,4 @@
+import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type {
@@ -22,7 +23,9 @@ export type ContributionKind =
   | 'node kind'
   | 'entry type'
   | 'instruction'
-  | 'base instructions';
+  | 'base instructions'
+  | 'attachment type'
+  | 'media type';
 
 /**
  * Where an extension's code comes from. `builtin` ships with the harness; `project` is code from
@@ -200,6 +203,7 @@ export type UndeclaredUse =
   | 'node kind'
   | 'entry type'
   | 'instruction'
+  | 'attachment type'
   | 'grant';
 
 /** The settings an extension declared, as it reads them. */
@@ -253,6 +257,12 @@ export type Contributions = {
    */
   baseInstructions?: string | undefined;
   workKinds?: readonly WorkKindContribution[] | undefined;
+  /**
+   * File formats it makes the run understand (a PDF, a spreadsheet): each checks the bytes of its
+   * media types and may give a text form. Each name must be in the manifest's `attachmentTypes`,
+   * and no media type may be taken by two types of the run.
+   */
+  attachmentTypes?: readonly AttachmentType[] | undefined;
   /** Event kinds it may emit (`context.emit.event`); each must be in the manifest's `emits.events`. */
   events?: readonly EventContribution[] | undefined;
   /** Notice topics it may emit (`context.emit.notice`); needs `emits.modelFacingNotices`. */
