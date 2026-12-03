@@ -1,0 +1,95 @@
+import type {
+  AttachmentFacts,
+  AttachmentRef,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
+import type { Message, ToolMessage } from '@sheavly/protocol/message/message.types';
+
+/** What the bytes of an image say about it: its format and its size in pixels. */
+export type ImageInfo = { mediaType: string; width: number; height: number };
+
+/** What an attachment type is given to read: the bytes, and what the file was called. */
+export type AttachmentBytes = { bytes: Uint8Array; mediaType: string; name?: string | undefined };
+
+/**
+ * A kind of file a run understands. The core has one (images, which models see natively); every
+ * other is contributed by an extension, so a new format never changes the core. A type owns the
+ * media types it lists: two types claiming one is a mistake the registry refuses.
+ */
+export type AttachmentType = {
+  /** Unique, named `<owner>.<name>` like every contribution (`core.image`, `pdf.document`). */
+  name: string;
+  /** The media types this type takes, lowercase `type/subtype`. */
+  mediaTypes: readonly string[];
+  /**
+   * Checks that the bytes really are what the media type says, and returns the facts to keep with
+   * the reference (an image's `width` and `height`). It runs before anything is stored, on bytes a
+   * caller sent, so it must treat them as hostile: bound its work, and never run what they hold.
+   *
+   * @throws AttachmentError `invalid_attachment`, with a message that says what is wrong.
+   */
+  inspect(file: AttachmentBytes): AttachmentFacts;
+  /**
+   * How a model reads the file as text, when it has a text form (a spreadsheet's sheets, a PDF's
+   * words). Absent for a file with none: the model gets a placeholder. It runs on bytes already
+   * checked by `inspect`, and may be costly, so the loop calls it only for a file the provider
+   * does not take as it is. It must stop when `signal` aborts (after `TEXT_FORM_TIMEOUT_MS`, or
+   * when the call's own deadline or the run's abort comes first, the call goes on without it) and
+   * should give at most `MAX_ATTACHMENT_TEXT_CHARS` characters: a longer text is cut. It must not
+   * hold the event loop: a timer cannot fire while a parser runs without yielding, so heavy work
+   * belongs in a worker or in steps that yield. Whatever it throws, the file is named instead.
+   *
+   * @throws AttachmentError `invalid_attachment` for a file that cannot be read after all.
+   */
+  toText?(file: AttachmentBytes & { signal: AbortSignal }): Promise<string>;
+};
+
+/** An attachment type that has a text form. */
+export type TextAttachmentType = AttachmentType & Required<Pick<AttachmentType, 'toText'>>;
+
+/**
+ * One conversation's attachments: the bytes of the files its messages refer to. It only keeps
+ * bytes, with a quota; checking them is the attachment type's job, done before `put`. A reference
+ * belongs to the conversation that made it: one from another conversation is `not_found`,
+ * whatever it names. Every method rejects with an `AttachmentError`. The app holds the whole store.
+ */
+export type AttachmentStore = {
+  /**
+   * Keeps `bytes` and returns the reference with the size. `facts` are what the type read from
+   * them; the store keeps them and trusts them, so only `ingestAttachment` calls it. Rejects
+   * `quota_exceeded` when the conversation holds as much as it may.
+   */
+  put(params: {
+    bytes: Uint8Array;
+    mediaType: string;
+    name?: string | undefined;
+    facts?: AttachmentFacts | undefined;
+  }): Promise<StoredAttachment>;
+  /** What `put` returned for `ref`, without the bytes. */
+  info(ref: AttachmentRef): Promise<StoredAttachment>;
+  /** The record and the bytes of `ref`. */
+  read(ref: AttachmentRef): Promise<{ attachment: StoredAttachment; bytes: Uint8Array }>;
+};
+
+/**
+ * A file with its bytes in it, as a provider is given one: base64, ready for a request. It holds
+ * no facts: those are text an extension wrote, and nothing a provider sends needs them.
+ */
+export type ResolvedAttachment = {
+  mediaType: string;
+  name?: string | undefined;
+  data: string;
+};
+
+/**
+ * A message as a provider is sent it: the same as the stored message, except that its attachments
+ * carry their bytes, and only the ones the provider takes as they are. Every other attachment is
+ * already text in the message. The loop resolves them right before a call, so an adapter only
+ * ever sees this, and never a reference it cannot read.
+ */
+export type ProviderMessage =
+  | Extract<Message, { role: 'assistant' }>
+  | (Omit<Extract<Message, { role: 'user' }>, 'attachments'> & {
+      attachments?: ResolvedAttachment[];
+    })
+  | (Omit<ToolMessage, 'attachments'> & { attachments?: ResolvedAttachment[] });

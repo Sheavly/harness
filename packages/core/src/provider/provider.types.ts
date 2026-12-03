@@ -53,4 +53,12 @@ export type Provider = {
    * its next call goes to.
    */
   readonly contextWindow?: number | undefined;
+  /**
+   * The media types the model takes as they are (`image/png`, `application/pdf`). The loop reads
+   * it before each model call, like `contextWindow`, so a provider that can change model answers
+   * for the one its next call goes to. An attachment of another type reaches the model as text,
+   * or as a placeholder when its type has no text form. Absent means images (a model that cannot
+   * see them says `[]`). A wrapper around a provider must pass it on.
+   */
+  readonly native?: readonly string[] | undefined;
 };

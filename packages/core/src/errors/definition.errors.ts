@@ -1,18 +1,23 @@
+/** What can be defined wrong, and how the error names it. */
+type Definable = 'tool' | 'hook' | 'attachment type';
+
 /**
- * A tool or hook is defined wrong (`defineTool`, `defineHook`): a reserved input field, a hook
- * that handles nothing. Thrown when the definition is made, so it fails at startup, not mid-run.
+ * A tool, hook or attachment type is defined wrong (`defineTool`, `defineHook`, `AttachmentTypes`):
+ * a reserved input field, a hook that handles nothing, two attachment types for one media type.
+ * Thrown when the definition is made, so it fails at startup, not mid-run.
  */
 export class DefinitionError extends Error {
   override name = 'DefinitionError';
   /** What was being defined. */
-  readonly definition: 'tool' | 'hook';
-  /** The tool's or hook's name. */
+  readonly definition: Definable;
+  /** The tool's, hook's or attachment type's name. */
   readonly defined: string;
 
-  constructor(params: { definition: 'tool' | 'hook'; defined: string; problem: string }) {
+  constructor(params: { definition: Definable; defined: string; problem: string }) {
     const { definition, defined, problem } = params;
+    const label = definition.charAt(0).toUpperCase() + definition.slice(1);
 
-    super(`${definition === 'tool' ? 'Tool' : 'Hook'} ${defined}: ${problem}`);
+    super(`${label} ${defined}: ${problem}`);
     this.definition = definition;
     this.defined = defined;
   }

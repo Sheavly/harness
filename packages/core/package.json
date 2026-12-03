@@ -29,6 +29,10 @@
       "@sheavly/source": "./src/*.helper.ts",
       "default": "./dist/*.helper.js"
     },
+    "./*.service": {
+      "@sheavly/source": "./src/*.service.ts",
+      "default": "./dist/*.service.js"
+    },
     "./*.types": {
       "@sheavly/source": "./src/*.types.ts",
       "default": "./dist/*.types.js"

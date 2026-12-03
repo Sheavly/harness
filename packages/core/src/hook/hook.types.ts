@@ -11,10 +11,14 @@ import type {
   TurnStopReason,
 } from '@sheavly/protocol/message/message.types';
 import type { SummarySection } from '../summary/summary.types.js';
-import type { ToolArtifacts } from '../tool/tool.types.js';
+import type { ToolArtifacts, ToolAttachments } from '../tool/tool.types.js';
 
-/** What a tool call produced: the text for history, and any artifacts (for the UI). */
-export type ToolResult = Pick<ToolMessage, 'content' | 'isError'> & ToolArtifacts;
+/**
+ * What a tool call produced: the text for history, the files it returned (with their bytes, not
+ * yet stored), and any artifacts (for the UI). A hook that rewrites a result must pass
+ * `attachments` on with the rest to keep them.
+ */
+export type ToolResult = Pick<ToolMessage, 'content' | 'isError'> & ToolAttachments & ToolArtifacts;
 
 /** For handlers that add context: the history so far (a snapshot) and a way to add to it. */
 type ContextAccess = {
