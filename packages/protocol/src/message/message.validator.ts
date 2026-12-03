@@ -3,6 +3,11 @@ import { TURN_STOP_REASONS } from '../status/status.constants.js';
 import { timestampSchema } from '../time/time.validator.js';
 import { skillNameSchema } from '../skill/skill.validator.js';
 import { lowercaseUuidSchema } from '../id/id.validator.js';
+import { storedAttachmentSchema } from '../attachment/attachment.validator.js';
+import {
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+} from '../attachment/attachment.constants.js';
 
 /** A persisted user message's stable identity, never sent to the model. Only a prompt a person typed has one. */
 export const messageIdSchema = lowercaseUuidSchema.brand<'MessageId'>();
@@ -59,11 +64,30 @@ const summarySectionSchema = z.object({
   body: z.string(),
 });
 
-/** A tool's result as the model reads it: the call it answers, its text, and whether it failed. */
+/**
+ * The attachments of one message: at most `MAX_ATTACHMENTS_PER_MESSAGE`, and at most
+ * `MAX_MESSAGE_ATTACHMENT_BYTES` in all. They are references (`StoredAttachment`), so a message
+ * stays small however many files it carries; the bytes are in the conversation's attachment store.
+ */
+const attachmentsSchema = z
+  .array(storedAttachmentSchema)
+  .max(MAX_ATTACHMENTS_PER_MESSAGE)
+  .refine(
+    (attachments) =>
+      attachments.reduce((sum, { bytes }) => sum + bytes, 0) <= MAX_MESSAGE_ATTACHMENT_BYTES,
+    { message: 'the attachments of one message hold too much data in all' },
+  )
+  .exactOptional();
+
+/**
+ * A tool's result as the model reads it: the call it answers, its text, the files it returned,
+ * and whether it failed.
+ */
 export const toolMessageSchema = z.object({
   role: z.literal('tool'),
   toolCallId: callIdSchema,
   content: z.string(),
+  attachments: attachmentsSchema,
   isError: z.boolean(),
   at: messageTimeSchema,
 });
@@ -85,6 +109,8 @@ export const messageSchema = z.discriminatedUnion('role', [
     origin: z.literal('user').exactOptional(),
     /** What the model saw: the text, with the instructions of any skills it ran. */
     content: z.string(),
+    /** The files sent with the text, e.g. a pasted screenshot or a PDF. */
+    attachments: attachmentsSchema,
     /** What the user typed, when it ran skills: for a UI to show, never sent to the model. */
     parts: z.array(promptPartSchema).exactOptional(),
     at: messageTimeSchema,
