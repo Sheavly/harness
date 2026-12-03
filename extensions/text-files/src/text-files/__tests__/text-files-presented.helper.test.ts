@@ -4,8 +4,10 @@ import { imageAttachmentType } from '@sheavly/core/attachment/image-attachment.u
 import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { presentMessages } from '@sheavly/core/attachment/present.helper';
+import { readAttachmentText } from '@sheavly/core/attachment/read-text.helper';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { createTextFilesExtension } from '../text-files.helper.js';
+import { TEXT_FORM_MAX_CHARS } from '../text-files.constants.js';
 import { textFilesType } from '../text-files-type.utils.js';
 
 // The real core presentation over a real store: the type's text is what the model reads, capped,
@@ -84,6 +86,66 @@ describe('a text file as the model reads it', () => {
     });
 
     expect(content).toMatch(/Showing the first 12000 of 50001 characters/);
+  });
+});
+
+describe('a text file longer than the core cap', () => {
+  const signal = new AbortController().signal;
+
+  async function longFile() {
+    const store = new MemoryAttachments();
+    const stored = await ingestAttachment({
+      types,
+      store,
+      input: {
+        mediaType: 'text/plain',
+        name: 'long.txt',
+        data: Buffer.from('x'.repeat(TEXT_FORM_MAX_CHARS + 500_000)).toString('base64'),
+      },
+    });
+
+    return { store, stored };
+  }
+
+  it('is cut by the core at the cap this extension must stay at or above, and the note says it was cut', async () => {
+    const { store, stored } = await longFile();
+    const [message] = await presentMessages({
+      types,
+      store,
+      native: [],
+      messages: [{ role: 'user', content: '', attachments: [stored] }],
+    });
+
+    // `toText` gave the cap plus one character, so the core saw a text past its cap and cut it: the
+    // total it names is what it was given, an upper bound of the file's length.
+    expect((message as { content: string }).content).toContain(
+      `Showing the first 12000 of ${String(TEXT_FORM_MAX_CHARS + 1)} characters`,
+    );
+  });
+
+  it('can be read to the core cap and no further, so the cap here is the core cap', async () => {
+    const { store, stored } = await longFile();
+    const read = (offset: number) =>
+      readAttachmentText({
+        types,
+        store,
+        attachment: stored.attachment,
+        offset,
+        length: 24_000,
+        signal,
+      });
+    const last = await read(TEXT_FORM_MAX_CHARS - 10);
+
+    // A core cap above this extension's would leave a character at the cap, and one below it
+    // would end the text earlier: either breaks one of these two numbers.
+    expect(last).toMatchObject({ status: 'text' });
+    expect((last as { text: string }).text).toContain(
+      `Showing characters ${String(TEXT_FORM_MAX_CHARS - 10)} to ${String(TEXT_FORM_MAX_CHARS)} of ${String(TEXT_FORM_MAX_CHARS + 1)}`,
+    );
+    expect(await read(TEXT_FORM_MAX_CHARS)).toEqual({
+      status: 'past_end',
+      total: TEXT_FORM_MAX_CHARS,
+    });
   });
 });
 

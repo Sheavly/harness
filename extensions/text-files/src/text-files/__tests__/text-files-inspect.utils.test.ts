@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { attachmentFactsSchema } from '@sheavly/protocol/attachment/attachment.validator';
+import { cpuMilliseconds } from '../../testing/cpu-time.fake.js';
 import { textFilesType } from '../text-files-type.utils.js';
+
+/**
+ * The largest file the harness takes, and the most CPU it may cost. Under Vitest the slowest shape
+ * measured about 1.5 s (the built code takes half that: Vitest reads every import through a
+ * getter); the bound is about three times that, and the old code took 4 to 8 s on the same shapes.
+ */
+const HOSTILE_FILE_BYTES = 32 * 1024 * 1024;
+const HOSTILE_FILE_CPU_MS = 4_500;
 
 const type = textFilesType();
 const inspect = (text: string, mediaType: string) =>
@@ -44,15 +53,14 @@ describe('inspect of prose', () => {
     });
   });
 
-  it('accepts a huge single line and 32 MiB of one letter within a loose time bound', () => {
-    const started = performance.now();
-    const facts = type.inspect({
-      bytes: new Uint8Array(32 * 1024 * 1024).fill(0x61),
-      mediaType: 'text/plain',
-    });
+  it('counts the characters as UTF-16 code units, as a JavaScript string would', () => {
+    expect(inspect('a😀é日', 'text/plain')).toMatchObject({ characters: 5 });
+    expect(inspect('a\u{10FFFF}', 'text/plain')).toMatchObject({ characters: 3 });
+  });
 
-    expect(facts).toMatchObject({ lines: 1, characters: 32 * 1024 * 1024 });
-    expect(performance.now() - started).toBeLessThan(5_000);
+  it('refuses DEL and keeps noncharacters', () => {
+    expect(() => inspect('a\u007Fb', 'text/plain')).toThrow(/control characters/);
+    expect(inspect('a\uFFFEb\uFFFF', 'text/plain')).toMatchObject({ characters: 4 });
   });
 
   it('refuses bytes that are not text, with an invalid_attachment error', () => {
@@ -94,12 +102,32 @@ describe('inspect of JSON', () => {
     expect(attempt).toThrow(/not valid JSON/);
   });
 
-  it('refuses a depth bomb before parsing it, however long', () => {
+  it('refuses a depth bomb at once, however long', () => {
     const bomb = '['.repeat(1_000_000);
-    const started = performance.now();
 
     expect(() => inspect(bomb, 'application/json')).toThrow(/nests deeper than 128/);
-    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it('reads JSON as the standard says: no leading zero, a lone surrogate escape is fine, duplicate keys count', () => {
+    expect(() => inspect('[01]', 'application/json')).toThrow(/not valid JSON/);
+    expect(() => inspect('{"a":NaN}', 'application/json')).toThrow(/not valid JSON/);
+    expect(() => inspect('\u00A0[]', 'application/json')).toThrow(/not valid JSON/);
+    expect(inspect('["\\ud800", -0, 1e999]', 'application/json')).toMatchObject({ entries: 3 });
+    expect(inspect('{"a":1,"a":2}', 'application/json')).toMatchObject({ entries: 2 });
+    expect(inspect('[]', 'application/json')).toMatchObject({ json: 'array', entries: 0 });
+    expect(inspect('{}', 'application/json')).toMatchObject({ json: 'object', entries: 0 });
+    expect(inspect('true', 'application/json')).toMatchObject({ json: 'boolean' });
+    expect(inspect('-0', 'application/json')).toMatchObject({ json: 'number' });
+  });
+
+  it('reads a document after a byte order mark', () => {
+    const bytes = Uint8Array.from([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('[1]')]);
+
+    expect(type.inspect({ bytes, mediaType: 'application/json' })).toMatchObject({
+      encoding: 'utf-8-bom',
+      characters: 3,
+      entries: 1,
+    });
   });
 
   it('allows nesting at the limit and ignores brackets inside strings', () => {
@@ -134,10 +162,24 @@ describe('inspect of NDJSON', () => {
     expect(() => inspect('['.repeat(200), 'application/x-ndjson')).toThrow(/Line 1 nests deeper/);
   });
 
-  it('checks many short lines without building an array of them', () => {
-    const lines = '1\n'.repeat(200_000);
+  it('treats only the whitespace JSON allows as blank: a line of U+00A0 or U+FEFF is invalid, not skipped', () => {
+    expect(inspect(' \t\r\n{"a":1}\n \t \n', 'application/x-ndjson')).toMatchObject({ records: 1 });
+    expect(() => inspect('{"a":1}\n\u00A0\n{"a":2}', 'application/x-ndjson')).toThrow(
+      /Line 2 is not valid JSON/,
+    );
+    expect(() => inspect('{"a":1}\n\uFEFF\n', 'application/x-ndjson')).toThrow(/Line 2 is not/);
+    expect(() => inspect('{"a":1}\n\u2003 \n', 'application/x-ndjson')).toThrow(/Line 2 is not/);
+  });
 
-    expect(inspect(lines, 'application/x-ndjson')).toMatchObject({ records: 200_000 });
+  it('counts lines and records of a file whose last line has no ending, and names a bad last line', () => {
+    expect(inspect('1\n2\n3', 'application/x-ndjson')).toMatchObject({ records: 3, lines: 3 });
+    expect(() => inspect('1\n2\n[3', 'application/x-ndjson')).toThrow(/Line 3 is not valid/);
+  });
+
+  it('refuses more than a million records', () => {
+    expect(() => inspect('1\n'.repeat(1_000_001), 'application/x-ndjson')).toThrow(
+      /more than 1000000 records/,
+    );
   });
 });
 
@@ -180,6 +222,126 @@ describe('inspect of CSV and TSV', () => {
 
   it('refuses a file with no record', () => {
     expect(() => inspect('\n\n', 'text/csv')).toThrow(/no records/);
+  });
+
+  it('reads a header-only file as one record, with or without a line ending', () => {
+    expect(inspect('a,b,c', 'text/csv')).toMatchObject({ records: 1, columns: 3 });
+    expect(inspect('a,b,c\n', 'text/csv')).toMatchObject({ records: 1, columns: 3 });
+    expect(inspect('\n\na;b\n', 'text/csv')).toMatchObject({ delimiter: 'semicolon', columns: 2 });
+  });
+
+  it('takes the delimiter from the first record only, even when later records say otherwise', () => {
+    // Every later line has many semicolons, but the header has two commas.
+    const text = `a,b,c\n${'1;2;3;4;5;6;7;8\n'.repeat(1_000)}`;
+
+    expect(inspect(text, 'text/csv')).toMatchObject({ delimiter: 'comma', columns: 3 });
+  });
+
+  it('takes the delimiter from the first record, which may be quoted and hold other delimiters', () => {
+    expect(inspect('"a;b;c",d\n1,2', 'text/csv')).toMatchObject({ delimiter: 'comma', columns: 2 });
+    expect(inspect('a|b\n1|2', 'text/csv')).toMatchObject({ delimiter: 'pipe', columns: 2 });
+  });
+
+  it('counts the columns of the first record, and ragged later rows change nothing', () => {
+    expect(inspect('a,b\n1,2,3,4\n5\n', 'text/csv')).toMatchObject({ records: 3, columns: 2 });
+  });
+
+  it('reads a CSV after a byte order mark, so a quoted first field still opens its quote', () => {
+    const bytes = Uint8Array.from([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('"a,b",c\n1,2')]);
+
+    expect(type.inspect({ bytes, mediaType: 'text/csv' })).toMatchObject({
+      delimiter: 'comma',
+      columns: 2,
+      records: 2,
+    });
+  });
+});
+
+describe('a file as big as the harness takes, made to be slow', () => {
+  const big = (fill: number) => new Uint8Array(HOSTILE_FILE_BYTES).fill(fill);
+  const wrap = (unit: string) => {
+    const body = `${`${unit},`.repeat(Math.floor((HOSTILE_FILE_BYTES - 8) / (unit.length + 1)))}0`;
+
+    return new TextEncoder().encode(`[${body}]`);
+  };
+  /** The facts of a file that is accepted, with the CPU time and the heap `inspect` took. */
+  const measured = (bytes: Uint8Array, mediaType: string) => {
+    const heapBefore = process.memoryUsage().heapUsed;
+    let facts: unknown;
+    const cpu = cpuMilliseconds(() => {
+      facts = type.inspect({ bytes, mediaType });
+    });
+
+    return { facts, cpu, heap: process.memoryUsage().heapUsed - heapBefore };
+  };
+  const cpuOf = (bytes: Uint8Array, mediaType: string) =>
+    cpuMilliseconds(() => {
+      try {
+        type.inspect({ bytes, mediaType });
+      } catch (caughtError) {
+        // A refusal is a result too: what is measured is how long the answer took.
+        if (!(caughtError instanceof AttachmentError)) throw caughtError;
+      }
+    });
+
+  it.each([
+    ['text/csv', 0x0a],
+    ['application/x-ndjson', 0x0a],
+    ['text/plain', 0x0a],
+    ['text/csv', 0x2c],
+    ['text/csv', 0x22],
+    ['application/json', 0x31],
+    ['application/json', 0x5b],
+  ])('costs %s of byte %i little CPU', (mediaType, byte) => {
+    expect(cpuOf(big(byte), mediaType)).toBeLessThan(HOSTILE_FILE_CPU_MS);
+  });
+
+  it('costs 32 MiB of one letter little CPU and counts them all', () => {
+    const { facts, cpu } = measured(big(0x61), 'text/plain');
+
+    expect(facts).toMatchObject({ lines: 1, characters: HOSTILE_FILE_BYTES });
+    expect(cpu).toBeLessThan(HOSTILE_FILE_CPU_MS);
+  });
+
+  it('refuses a million lines past the cap without a slow walk', () => {
+    const bytes = new TextEncoder().encode('1\n'.repeat(16_000_000));
+
+    expect(() => type.inspect({ bytes, mediaType: 'application/x-ndjson' })).toThrow(/more than/);
+    expect(cpuOf(bytes, 'application/x-ndjson')).toBeLessThan(HOSTILE_FILE_CPU_MS);
+  });
+
+  it('checks a million tiny NDJSON lines quickly', () => {
+    const bytes = new TextEncoder().encode('{}\n'.repeat(1_000_000));
+    const { facts, cpu } = measured(bytes, 'application/x-ndjson');
+
+    expect(facts).toMatchObject({ records: 1_000_000, lines: 1_000_000 });
+    expect(cpu).toBeLessThan(HOSTILE_FILE_CPU_MS);
+  });
+
+  it.each([
+    ['empty arrays', '[]'],
+    ['empty objects', '{}'],
+    ['zeros', '0'],
+  ])('checks 32 MiB of wide JSON (%s) in little CPU and almost no heap', (_label, unit) => {
+    const { facts, cpu, heap } = measured(wrap(unit), 'application/json');
+
+    expect(facts).toMatchObject({ json: 'array' });
+    expect(cpu).toBeLessThan(HOSTILE_FILE_CPU_MS);
+    // Building the values took hundreds of MiB; a scan that builds none takes a few.
+    expect(heap).toBeLessThan(64 * 1024 * 1024);
+  });
+
+  it('checks a JSON object of millions of keys in little CPU and almost no heap', () => {
+    const keys: string[] = [];
+
+    for (let key = 0; key < 3_000_000; key += 1) keys.push(`"k${String(key)}":0`);
+
+    const bytes = new TextEncoder().encode(`{${keys.join(',')}}`);
+    const { facts, cpu, heap } = measured(bytes, 'application/json');
+
+    expect(facts).toMatchObject({ json: 'object', entries: 3_000_000 });
+    expect(cpu).toBeLessThan(HOSTILE_FILE_CPU_MS);
+    expect(heap).toBeLessThan(64 * 1024 * 1024);
   });
 });
 
