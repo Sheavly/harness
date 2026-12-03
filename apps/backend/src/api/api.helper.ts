@@ -4,6 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import { routePath } from 'hono/route';
+import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { API_ROUTES } from '@sheavly/protocol/api/api.constants';
 import type { ApiRoute, RouteName } from '@sheavly/protocol/api/api.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
@@ -13,6 +14,8 @@ import { MAX_BODY_BYTES, PUBLIC_MAX_BODY_BYTES } from './api.constants.js';
 import type { ApiHandlers, ApiOptions } from './api.types.js';
 import { honoPath, routeNamesByAccess, toApiFailure } from './api.utils.js';
 import { validJson } from './api.validator.js';
+import { attachmentHandlers } from './attachment-handlers.helper.js';
+import { refuseDeclaredOver } from './upload-body.helper.js';
 import { apiHandlers, idOf } from './handlers.helper.js';
 import { identityHandlers } from './identity-handlers.helper.js';
 import { permissionHandlers } from './permission-handlers.helper.js';
@@ -39,26 +42,52 @@ function carriesToken(params: { header: string | undefined; token: string }): bo
   return timingSafeEqual(digest(given), digest(token));
 }
 
-/** A cap on the request body, answered as a `bad_request` before anything reads it. */
-function limitBody(maxSize: number): MiddlewareHandler {
+/**
+ * A cap on the request body, answered before anything reads it: `413` (`payload_too_large`) for a
+ * private route, where the client can send less; a public route's answer stays `400`.
+ */
+function limitBody(params: { maxSize: number; status: 400 | 413 }): MiddlewareHandler {
+  const { maxSize, status } = params;
+
   return bodyLimit({
     maxSize,
     onError: () => {
-      throw new HTTPException(400, { message: `The body is over ${String(maxSize)} bytes` });
+      throw new HTTPException(status, { message: `The body is over ${String(maxSize)} bytes` });
     },
   });
 }
 
 /**
- * Registers route `name` on `app`: its method and path from the table, its body parsed first. A
- * public route has no token check before it, so it gets its own small body cap, ahead of parsing.
+ * The limit on a route's request body, ahead of its handler. A public route has no token check
+ * before it, so it gets its own small cap. A route that takes a file's bytes is refused at once for
+ * a `Content-Length` over its own bound, and holds the body to it as it is read (`readBoundedBody`):
+ * the JSON cap would refuse every file. Any other route is held to the JSON cap, counted while the
+ * body streams, so no body is ever parsed or buffered past a bound.
  */
+function limitsOf(route: ApiRoute): MiddlewareHandler[] {
+  if (route.public) return [limitBody({ maxSize: PUBLIC_MAX_BODY_BYTES, status: 400 })];
+
+  if (route.rawBody) {
+    const { maxBytes } = route.rawBody;
+
+    return [
+      createMiddleware(async (c, next) => {
+        refuseDeclaredOver({ request: c.req.raw, maxBytes });
+        await next();
+      }),
+    ];
+  }
+
+  return [limitBody({ maxSize: MAX_BODY_BYTES, status: 413 })];
+}
+
+/** Registers route `name` on `app`: its method and path from the table, its body limited, then parsed. */
 function addRoute(params: { app: Hono; name: RouteName; handlers: ApiHandlers }): void {
   const { app, name, handlers } = params;
   const route: ApiRoute = API_ROUTES[name];
   // The table and `ApiHandlers` agree by name; here every handler is called the same way.
   const handle = handlers[name] as AnyHandler;
-  const limit: MiddlewareHandler[] = route.public ? [limitBody(PUBLIC_MAX_BODY_BYTES)] : [];
+  const limit = limitsOf(route);
   const parse: MiddlewareHandler[] = route.body ? [validJson(route.body)] : [];
 
   app.on(route.method.toUpperCase(), [honoPath(route.path)], ...limit, ...parse, (c) =>
@@ -88,6 +117,7 @@ export function createApiApp(options: ApiOptions): Hono {
   const handlers: ApiHandlers = {
     ...identityHandlers({ token, instanceId, serverVersion }),
     ...apiHandlers(conversations),
+    ...attachmentHandlers(conversations),
     ...setupHandlers(setup),
     ...workspaceHandlers(workspaces),
     ...permissionHandlers(permissions),
@@ -120,17 +150,16 @@ export function createApiApp(options: ApiOptions): Hono {
 
   for (const name of publicNames) addRoute({ app, name, handlers });
 
-  app
-    .use(
-      createMiddleware(async (c, next) => {
-        if (!carriesToken({ header: c.req.header('authorization'), token })) {
-          throw new HTTPException(401);
-        }
+  // Each private route carries its own body limit (`limitsOf`), after this check.
+  app.use(
+    createMiddleware(async (c, next) => {
+      if (!carriesToken({ header: c.req.header('authorization'), token })) {
+        throw new HTTPException(401);
+      }
 
-        await next();
-      }),
-    )
-    .use(limitBody(MAX_BODY_BYTES));
+      await next();
+    }),
+  );
 
   for (const name of privateNames) addRoute({ app, name, handlers });
 
@@ -141,14 +170,24 @@ export function createApiApp(options: ApiOptions): Hono {
 
       // The client is told nothing of an internal failure, so the log must be: without it a bad
       // file or a broken store is a bare 500 nobody can trace.
-      if (code === 'internal') logInternalFailure({ c, error, status, logs });
+      if (code === 'internal' || isStorageFault(error)) {
+        logInternalFailure({ c, error, status, logs });
+      }
 
       return c.json({ error: { code, message } }, status);
     });
 }
 
 /**
- * Logs a failure the client is told only as `internal`, once: to the conversation's log when the
+ * Whether `error` is an attachment store that failed: the client is told a fixed message and the
+ * cause, which may hold a path, is only for the log.
+ */
+function isStorageFault(error: Error): boolean {
+  return error instanceof AttachmentError && error.reason === 'unavailable';
+}
+
+/**
+ * Logs a failure the client is told only as `internal` (or a store fault, as a fixed message), once: to the conversation's log when the
  * route has a conversation id, else the server's. The entry has the error's stack and cause
  * chain, which the logger redacts, and the route's pattern, never the URL or the body.
  */

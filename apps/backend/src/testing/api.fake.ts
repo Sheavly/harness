@@ -128,6 +128,8 @@ export function testApiWith(params: {
   setup?: ProfileSetup | undefined;
   logs?: BackendLogs | undefined;
   cancelWaitMs?: number | undefined;
+  /** Serve these conversations instead of the scripted ones (`scripts`, `store` are then unused). */
+  conversations?: Conversations | undefined;
 }) {
   const { scripts, store, cancelWaitMs } = params;
   const setup =
@@ -141,36 +143,38 @@ export function testApiWith(params: {
     env: process.env,
     remoteSetupAllowed: true,
   });
-  const conversations = new Conversations({
-    ...(store && { store }),
-    ...(cancelWaitMs !== undefined && { cancelWaitMs }),
-    onPromptFailure: ({ id, error }) =>
-      logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
-    onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),
-    create: async ({ messages, storage }) => {
-      const harness = createHarness({
-        provider: routedProvider(scripts),
-        title: 'Chat',
-        ...harnessStorageOptions(storage),
-      });
+  const conversations =
+    params.conversations ??
+    new Conversations({
+      ...(store && { store }),
+      ...(cancelWaitMs !== undefined && { cancelWaitMs }),
+      onPromptFailure: ({ id, error }) =>
+        logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
+      onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),
+      create: async ({ messages, storage }) => {
+        const harness = createHarness({
+          provider: routedProvider(scripts),
+          title: 'Chat',
+          ...harnessStorageOptions(storage),
+        });
 
-      return {
-        harness,
-        conversation: createConversation({
+        return {
           harness,
-          run: streamAgent,
-          tools: [blockTool, askingTool(harness.approvals)],
-          messages: messages ?? [],
-          ...(storage && {
-            keepHistory: storage.keepHistory,
-            resumed: storage.resume !== undefined,
+          conversation: createConversation({
+            harness,
+            run: streamAgent,
+            tools: [blockTool, askingTool(harness.approvals)],
+            messages: messages ?? [],
+            ...(storage && {
+              keepHistory: storage.keepHistory,
+              resumed: storage.resume !== undefined,
+            }),
           }),
-        }),
-        skills: reviewSkill,
-        run: twoModelRun(),
-      };
-    },
-  });
+          skills: reviewSkill,
+          run: twoModelRun(),
+        };
+      },
+    });
   const app = createApiApp({
     conversations,
     setup,
