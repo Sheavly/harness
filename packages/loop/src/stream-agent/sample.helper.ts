@@ -3,7 +3,7 @@ import { ConnectionLostError } from '@sheavly/core/errors/connection.errors';
 import { toDefinition } from '@sheavly/core/tool/tool.utils';
 import { describeCall } from '@sheavly/core/tool/tool.validator';
 import { untilAborted, whenAborted } from '../abort/abort.utils.js';
-import { keepToolAttachments } from '../attachments/tool-attachments.helper.js';
+import { deleteKept, keepToolAttachments } from '../attachments/tool-attachments.helper.js';
 import { contextNotice } from '../context/context.utils.js';
 import type { ToolOutcome } from '../events/events.types.js';
 import { runToolCall } from '../hooks/hooks.helper.js';
@@ -242,15 +242,25 @@ async function startTool(params: {
   const { tools, hooks = [], tasks, session, signal, onHookError, attachments } = start;
   const { call, description } = described;
   const started = performance.now();
+  // Set when the placeholder wins the race: the result, and the files kept for it, are then lost.
+  let replaced = false;
   const raced = await Promise.race([
     // Inside the race: a store that is slow or ignores the abort cannot hold a stopped call open.
     runToolCall({ hooks, tools, call, signal, session, onHookError }).then(
-      async ({ message, artifacts, attachments: inline }) => ({
-        message: await keepToolAttachments({ message, inline, attachments, signal }),
-        artifacts,
-      }),
+      async ({ message, artifacts, attachments: inline }) => {
+        const kept = await keepToolAttachments({ message, inline, attachments, signal });
+
+        // No message will hold what a replaced result kept, and it is new by construction.
+        if (replaced && attachments && kept.attachments) {
+          await deleteKept({ store: attachments.store, kept: kept.attachments });
+        }
+
+        return { message: kept, artifacts };
+      },
     ),
     stopped.then(({ content, by }): ToolRun => {
+      replaced = true;
+
       const placeholder: ToolMessage = {
         role: 'tool',
         toolCallId: call.id,

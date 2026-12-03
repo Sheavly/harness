@@ -292,6 +292,43 @@ describe('the files a tool returns', () => {
     );
   });
 
+  it('are all taken back when the run is stopped while the call keeps them', async () => {
+    const base = new MemoryAttachments();
+    const controller = new AbortController();
+    let puts = 0;
+    const run = runAttachments({
+      put: async (params) => {
+        puts += 1;
+
+        const stored = await base.put(params);
+
+        if (puts === 2) controller.abort();
+
+        return stored;
+      },
+      info: (ref) => base.info(ref),
+      read: (ref) => base.read(ref),
+      delete: (ref) => base.delete(ref),
+    });
+    const { provider } = capture({ turns: [shootTurn, answer] });
+    const events: AgentEvent[] = [];
+
+    for await (const event of streamAgent({
+      provider,
+      tools: [shoot([pngFile, pngFile, pngFile])],
+      messages: [{ role: 'user', content: 'shoot' }],
+      attachments: run,
+      signal: controller.signal,
+    })) {
+      events.push(event);
+    }
+
+    expect(puts).toBe(2);
+    expect(base.size).toBe(0);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'interrupted' });
+    expect(JSON.stringify(events)).not.toContain('"attachments"');
+  });
+
   it('are dropped with one note when the run has no attachment option, and no adapter sees any', async () => {
     const { provider, requests } = capture({ turns: [shootTurn, answer] });
     const history = await runAgent({

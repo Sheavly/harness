@@ -1,5 +1,5 @@
 import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
-import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import { safeName } from '@sheavly/core/attachment/attachment.utils';
 import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
@@ -51,6 +51,21 @@ function withNotes(params: { message: ToolMessage; notes: readonly string[] }): 
 }
 
 /**
+ * Deletes files kept for a tool result that no message will hold (the call aborted, or its result
+ * was replaced by the stop placeholder). Best effort: a store that cannot delete one leaves it
+ * until the conversation is deleted, and the stopped call has nobody to tell. Only for files the
+ * call kept itself, which are new by construction, never for a result a message holds.
+ */
+export async function deleteKept(params: {
+  store: AttachmentStore;
+  kept: readonly StoredAttachment[];
+}): Promise<void> {
+  const { store, kept } = params;
+
+  await Promise.allSettled(kept.map(({ attachment }) => store.delete(attachment)));
+}
+
+/**
  * Puts the files a tool returned in the run's store and the references on its result message, so
  * history holds references and never bytes. Files are kept one after another, in order: one the
  * run cannot keep (a quota that ran out, a type it does not take, bytes that are not the file they
@@ -64,8 +79,10 @@ function withNotes(params: { message: ToolMessage; notes: readonly string[] }): 
  *
  * `signal` is passed to the ingest: once it aborts no further file is offered to the store, since
  * the call is being stopped and its result replaced. A file whose put finished after the stop is
- * deleted again by `ingestAttachment`; files kept for earlier results of the same call stay until
- * the conversation is deleted, since the result that would have held them is replaced.
+ * deleted again by `ingestAttachment`, and so are the files already kept for earlier results of
+ * the same call (`deleteKept`): the call keeps its files as a group or none once it aborts, since
+ * no message holds them yet. A result that is replaced by the stop placeholder after this returned
+ * is the caller's to clean up (`deleteKept` on its attachments).
  */
 export async function keepToolAttachments(params: {
   message: ToolMessage;
@@ -84,7 +101,11 @@ export async function keepToolAttachments(params: {
   const notes: string[] = [];
 
   for (const [index, returnedFile] of returned.entries()) {
-    if (signal.aborted) break;
+    if (signal.aborted) {
+      await deleteKept({ store, kept });
+
+      return withNotes({ message, notes });
+    }
 
     const checked = validate({ schema: inlineAttachmentSchema, input: returnedFile });
     const name = nameOf(returnedFile);
@@ -99,8 +120,12 @@ export async function keepToolAttachments(params: {
     try {
       kept.push(await ingestAttachment({ types, store, input: checked.data, signal }));
     } catch (caughtError) {
-      // The abort is not the file's fault: no note, and the loop ends.
-      if (signal.aborted) break;
+      // The abort is not the file's fault: no note, and the call keeps none of its files.
+      if (signal.aborted) {
+        await deleteKept({ store, kept });
+
+        return withNotes({ message, notes });
+      }
 
       notes.push(note(refusalOf({ error: caughtError, types })));
     }

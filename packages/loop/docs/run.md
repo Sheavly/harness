@@ -366,8 +366,11 @@ before files existed.
   cannot attach a reference to a file that is already stored (that file is refused with the note
   for a file that is not valid, and the others are kept). The run's abort signal is passed to the ingest, which checks it before and after
   each put and keeps no further file once aborted; a file whose put finished after the stop is
-  deleted again, while files already kept for earlier results of the same call stay until the
-  conversation is deleted.
+  deleted again, and so are the files already kept for earlier results of the same call (the call
+  keeps its files as a group or none once it aborts: no message holds them yet). When the stop
+  placeholder wins the race while the files were still being kept, the files kept for the lost
+  result are deleted too. Both are best effort: a store that cannot delete leaves the file until
+  the conversation is deleted. The files are new by construction, so no message holds them.
 - **Cost.** `estimateTokens`, which the threshold, the cut, the tail cap and masking all use,
   counts each attachment of a user or tool message: an image a flat `IMAGE_ATTACHMENT_TOKENS`
   (1,600, the high end of what providers bill for one image, and counted even when the provider is

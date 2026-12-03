@@ -242,34 +242,41 @@ describe('keepToolAttachments: a store that fails or lies', () => {
     expect(kept.content).toContain('it could not be stored');
   });
 
-  it('stops at an abort in the middle: the files after it are never offered to the store', async () => {
-    const controller = new AbortController();
-    let puts = 0;
-    const base = new MemoryAttachments();
-    const store = storeWith(
-      {
-        put: async (params) => {
-          puts += 1;
-          controller.abort();
+  // The put in flight at the abort finishes and `ingestAttachment` takes it back; the files kept
+  // for earlier results of the call are deleted too. The message references none, and no note
+  // blames a file for the abort.
+  it.each([1, 2])(
+    'stops at an abort during put %i: no further file is offered and none is kept',
+    async (abortAt) => {
+      const controller = new AbortController();
+      let puts = 0;
+      const base = new MemoryAttachments();
+      const store = storeWith(
+        {
+          put: async (params) => {
+            puts += 1;
 
-          return base.put(params);
+            const stored = await base.put(params);
+
+            if (puts === abortAt) controller.abort();
+
+            return stored;
+          },
         },
-      },
-      base,
-    );
-    const kept = await keep({
-      inline: [csvFile('a'), csvFile('b'), csvFile('c')],
-      store,
-      signal: controller.signal,
-    });
+        base,
+      );
+      const kept = await keep({
+        inline: [csvFile('a'), csvFile('b'), csvFile('c')],
+        store,
+        signal: controller.signal,
+      });
 
-    expect(puts).toBe(1);
-    // The put that was in flight finished, and `ingestAttachment` took it back (it deletes what it
-    // stored once aborted). The message does not reference it, and no note blames the file.
-    expect(base.size).toBe(0);
-    expect(kept).not.toHaveProperty('attachments');
-    expect(kept.content).toBe('made');
-  });
+      expect(puts).toBe(abortAt);
+      expect(base.size).toBe(0);
+      expect(kept).not.toHaveProperty('attachments');
+      expect(kept.content).toBe('made');
+    },
+  );
 
   it('offers the store nothing when the run had already stopped', async () => {
     const store = new MemoryAttachments();
