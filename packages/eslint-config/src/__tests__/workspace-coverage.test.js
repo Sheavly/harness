@@ -153,12 +153,16 @@ const STORED_DATA_ALLOWED = new RegExp(STORED_DATA_EXCEPTIONS.map((e) => e.files
  * the shared scratch folder and remove its stale entries (no user data; the same folder is exempt
  * in `packages/workspace/eslint.config.js`), and the confined reader, which calls `fs.open` with
  * `O_RDONLY` only to read through the open handle (`open` is on the rule's list because it can
- * write; this one never does). Anything else goes through `@sheavly/storage`.
+ * write; this one never does), and the attachment store's files helper, which writes a file's
+ * binary bytes (up to 32 MiB) atomically (exclusive temp file, fsync, rename) and reads them back
+ * through a checked open handle: the text writers cannot hold bytes. Anything else goes through
+ * `@sheavly/storage`.
  */
 const FILE_WRITERS = new RegExp(
   [
     '^packages[/\\\\]storage[/\\\\]src[/\\\\](json-file|jsonl-file|safe-path|file-lock|server-lock|server-runtime|discovery-file)[/\\\\]',
     '^packages[/\\\\]storage[/\\\\]src[/\\\\]output-store[/\\\\]output-(store|writer)\\.service\\.ts$',
+    '^packages[/\\\\]storage[/\\\\]src[/\\\\]attachment-store[/\\\\]attachment-files\\.helper\\.ts$',
     '^extensions[/\\\\]coding[/\\\\]src[/\\\\]files[/\\\\]file-effects\\.helper\\.ts$',
     '^packages[/\\\\]workspace[/\\\\]src[/\\\\]scratch[/\\\\]scratch(-root)?\\.helper\\.ts$',
     '^packages[/\\\\]workspace[/\\\\]src[/\\\\]instruction-context[/\\\\]confined-read\\.helper\\.ts$',
