@@ -7,7 +7,7 @@ describe('how the API answers an attachment that cannot be kept', () => {
     ['not_found', 404, 'not_found'],
     ['unsupported_type', 422, 'bad_request'],
     ['invalid_attachment', 422, 'bad_request'],
-    ['quota_exceeded', 507, 'storage_failed'],
+    ['quota_exceeded', 413, 'storage_failed'],
     ['unavailable', 507, 'storage_failed'],
   ] as const)('%s is a %s answer with the code %s, and its own message', (reason, status, code) => {
     const message = 'Send the file itself, unchanged.';

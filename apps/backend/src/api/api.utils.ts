@@ -61,14 +61,16 @@ const SETUP_FAILURES: Record<SetupError['reason'], (message: string) => ApiFailu
 /**
  * Each way an attachment of a prompt is refused, in the codes the API has: a file the run cannot
  * take or that is not what it claims is the caller's to fix (`bad_request`), a reference that is
- * not this conversation's is `not_found`, and a conversation that holds as much as it may, or
- * whose storage fails, is `storage_failed`.
+ * not this conversation's is `not_found`, and storage that fails is `storage_failed` (507). A
+ * conversation that holds as much as it may is `413`, which a client tells from a failing disk by
+ * its status: the protocol has no code of its own for it yet (the code stays `storage_failed`), and
+ * the next layer settles the final vocabulary.
  */
 const ATTACHMENT_FAILURES: Record<AttachmentError['reason'], (message: string) => ApiFailure> = {
   not_found: (message) => ({ status: 404, code: 'not_found', message }),
   unsupported_type: (message) => ({ status: 422, code: 'bad_request', message }),
   invalid_attachment: (message) => ({ status: 422, code: 'bad_request', message }),
-  quota_exceeded: (message) => ({ status: 507, code: 'storage_failed', message }),
+  quota_exceeded: (message) => ({ status: 413, code: 'storage_failed', message }),
   unavailable: (message) => ({ status: 507, code: 'storage_failed', message }),
 };
 

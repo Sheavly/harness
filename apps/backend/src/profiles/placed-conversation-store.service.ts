@@ -215,6 +215,7 @@ export class PlacedConversationStore implements ConversationStore {
       put: async (params) => (await placed()).put(params),
       info: async (ref) => (await placed()).info(ref),
       read: async (ref) => (await placed()).read(ref),
+      delete: async (ref) => (await placed()).delete(ref),
     };
   }
 
