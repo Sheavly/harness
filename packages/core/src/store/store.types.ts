@@ -214,6 +214,19 @@ export type ConversationStore = {
    */
   history(params: { id: ConversationId; session?: SessionId | undefined }): HistoryLog;
   /**
+   * The user messages of conversation `id`'s main session, as records in the order they were
+   * written, for the one-time migration to channels and for nothing else: the migration joins a
+   * prompt's text to its run with them. It yields what `history({ id }).read()` holds when the
+   * conversation has a `history.jsonl` (its `user` records only), and, for a conversation
+   * stored in the oldest form (a single `history.json` holding an array of messages and no
+   * `history.jsonl`), the user messages of that array, each with its position in it as `seq`. A
+   * message of that form may have no `id`, and a record keeps what the message had. It never
+   * changes what `history` yields, so a conversation reopened from the oldest form still starts
+   * with no history for the model. A conversation with neither file has none. Rejects with a
+   * `StoreError` when a file cannot be read or holds a user message that is not one.
+   */
+  userMessagesForMigration(id: ConversationId): AsyncIterable<HistoryRecord>;
+  /**
    * The durable log of one channel of conversation `id`: a node's id, or `tree`. The same log for
    * every call with one `id` and `channel`. A store that names a file after `channel` must refuse
    * a name that is not safe to use as one rather than trust it, and the log goes when the

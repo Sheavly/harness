@@ -2,6 +2,7 @@ import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { MAX_OMITTED_CALL_CHARS } from '@sheavly/protocol/channel/channel.constants';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { CallId, MessageId } from '@sheavly/protocol/message/message.types';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { eventEntry, head } from '../../nodes/node-channel-entries.utils.js';
 import type { TaskNodeLookup } from './pre-channel-agent.types.js';
 
@@ -31,16 +32,20 @@ function omittedCallOf(event: EntryEvent): { id: CallId; name: string } | undefi
  * that task's node, or taken out when the plan has none, so the card that joins the call to the
  * child's channel never names a channel that does not exist.
  */
-export function eventWithNodeId(params: { event: EntryEvent; nodeOf: TaskNodeLookup }): {
+export function eventWithNodeId(params: {
+  event: EntryEvent;
+  nodeOf: TaskNodeLookup;
+  launcher: NodeId;
+}): {
   event: EntryEvent;
   unmapped: boolean;
 } {
-  const { event, nodeOf } = params;
+  const { event, nodeOf, launcher } = params;
 
   if (event.type !== 'task_running') return { event, unmapped: false };
 
   const { nodeId: _old, ...rest } = event;
-  const nodeId = nodeOf(event.task);
+  const nodeId = nodeOf({ task: event.task, launcher });
 
   return nodeId === undefined
     ? { event: rest, unmapped: true }

@@ -1,8 +1,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
+import { collect } from '../../testing/collect.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FileConversationStore } from '../../conversation-store/conversation-store.service.js';
 import { ProfileStore } from '../../profile-store/profile-store.service.js';
@@ -112,6 +114,52 @@ describe('files written before "mode" became "effort"', () => {
     for await (const entry of store.entries(CONVERSATION).read()) read.push(entry);
 
     expect(read).toEqual([line({ effort: 'high' })]);
+  });
+
+  it('reads a stream that mixes old task entries with current ones, and refuses one that matches no shape without showing it', async () => {
+    const folder = path.join(temp.path(), 'workspace');
+    const store = new FileConversationStore({ folder, onProblem: () => undefined });
+    const file = path.join(folder, 'conversations', CONVERSATION, 'stream.jsonl');
+    const task = {
+      id: 'task-1',
+      command: 'echo done',
+      description: 'Say done',
+      status: 'running',
+      startedAt: 1,
+      output: '',
+    };
+    const line = (seq: number, taskInfo: Record<string, unknown>) => ({
+      seq,
+      sessionId: SESSION,
+      kind: 'task',
+      update: { type: 'task_started', task: taskInfo },
+      at: 2,
+    });
+
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(
+      file,
+      [line(0, task), line(1, { ...task, kind: 'service' })]
+        .map((l) => JSON.stringify(l))
+        .join('\n') + '\n',
+    );
+
+    const read = await collect(store.entries(CONVERSATION).read());
+
+    expect(read).toEqual([
+      line(0, { ...task, kind: 'task' }),
+      line(1, { ...task, kind: 'service' }),
+    ]);
+
+    await writeFile(file, `${JSON.stringify(line(0, { ...task, kind: 'PRIVATE-KIND' }))}\n`);
+
+    const failure = await collect(store.entries(CONVERSATION).read()).then(
+      () => undefined,
+      (caughtError: unknown) => caughtError,
+    );
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(inspect(failure, { depth: 6 })).not.toContain('PRIVATE-KIND');
   });
 
   it('reports an old index with an invalid mode without showing what the conversation holds', async () => {

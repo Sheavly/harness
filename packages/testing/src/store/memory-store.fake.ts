@@ -106,6 +106,13 @@ export class MemoryConversationStore implements ConversationStore {
     };
   }
 
+  /** The main history's user records: a memory store has no older form to read. */
+  async *userMessagesForMigration(id: ConversationId): AsyncGenerator<HistoryRecord> {
+    for await (const record of this.#readLog({ key: `${id}/`, from: 0 })) {
+      if (record.entry.role === 'user') yield record;
+    }
+  }
+
   async *#readLog(params: { key: string; from: number }): AsyncGenerator<HistoryRecord> {
     yield* (this.#logs.get(params.key) ?? [])
       .slice(params.from)

@@ -33,6 +33,21 @@ export const LOG_EVENT_MEANING = {
 /** The main session's durable history log, one record per line, in `seq` order. */
 export const HISTORY_LOG_FILE = 'history.jsonl';
 
+/**
+ * The oldest form of the main session's history: one file holding an array of messages, written
+ * whole each time, with no `seq` and, for most messages, no id. A conversation that has it and no
+ * `history.jsonl` is read for its user messages only, for the migration to channels.
+ */
+export const LEGACY_HISTORY_FILE = 'history.json';
+
+/**
+ * The most a `history.json` may be for the migration to read it: 256 MiB. The oldest form is a
+ * whole-file array read into memory, as text and then as a tree, so a bound keeps a damaged or
+ * foreign file from exhausting it. The real files of that form are a few MiB, so this is far past
+ * a long conversation; a bigger file is refused and left as it is.
+ */
+export const MAX_LEGACY_HISTORY_BYTES = 256 * 1024 * 1024;
+
 /** A sub-agent's durable history log is `agents/<session-id>.history.jsonl`. */
 export const AGENT_HISTORY_LOG_SUFFIX = '.history.jsonl';
 

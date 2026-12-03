@@ -53,8 +53,29 @@ appends go one at a time through a queue. An append at any other `seq` is refuse
 (`out_of_order`) and a file with a gap is refused when read, rather than hidden. A new
 append-only file is an `AppendLog` with its schema, not a copy of this logic.
 
-A whole-file `history.json` or `agents/<session-id>.history.json` beside the logs is not read,
-written or removed.
+A whole-file `history.json` or `agents/<session-id>.history.json` beside the logs is not read by
+`history()`, written or removed: a conversation kept only in that form (the oldest one) is reopened
+with no history for the model, as before.
+
+**For the migration to channels only**, `userMessagesForMigration(id)` yields the user messages of
+the main history as `HistoryRecord`s, in the order they were written: the user records of
+`history.jsonl` when the conversation has one, else the user messages of `history.json`, an array
+of messages with no `seq`, each taking its position in the array as `seq`. Nothing else of that
+array is parsed (its notices carry task snapshots of the old form), and a user message that is not
+one, or a file that is not JSON, is a `StoreError` that never shows what the file holds. Every
+message of that form has `at`, but only some have an `id`; a record keeps what the message had, so
+the migration joins by id where there is one and by the time of the message otherwise, and never
+invents an id (`packages/runtime/docs/migration.md`). That form was also rewritten whole when a
+summary replaced older messages, so the older prompts of such a conversation may no longer be in
+it. Both files are looked at before either is read: a `history.jsonl` or `history.json` that is
+not a regular file (a link, a folder, a pipe) is refused (`failed`), never followed, so a foreign
+file cannot stand in for the conversation's history, and a link at `history.jsonl` does not fall
+through to `history.json` (only a missing `history.jsonl` does). A `history.json` over
+`MAX_LEGACY_HISTORY_BYTES` (256 MiB: the oldest form is read whole, as text and as a tree, and the
+real files are a few MiB) is refused the same way, before it is read. A refusal fails the
+migration of that conversation, which the builder and the host report; the conversation still
+opens from its history as before. The memory store and the placed store give the same method; it exists for that migration and
+changes nothing `history()` yields.
 
 ## Channel logs
 
@@ -448,6 +469,23 @@ them on its own; a profile or index is saved in the new form the next time its s
 and a stream, being append-only, keeps its old lines and is read this way every time. When both
 keys are present the new one wins. A queue line (`prompt_started`, `prompt_refused`) written before
 a queued line had a message id is read with a placeholder id, since nothing waits on a stored entry.
+A stream written by the first versions is read as today's too (`legacy-effort/legacy-task.utils.ts`),
+by shape and nowhere else:
+
+| Old entry                                                                                                                     | Read as                                      |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| a task snapshot with no `kind`, in `task_started` and `task_ended` entries, and in `task_running` and `task_completed` events | the same snapshot with `kind: 'task'`        |
+| a `harness_notice` of `task-finished`, or of `tasks-finished` holding some                                                    | the same notice, its snapshots read as above |
+| a `summary_failed` event with no `kind`                                                                                       | the same event with `kind: 'generation'`     |
+
+The first versions only had commands as background work and their snapshot named no session, so a
+snapshot without a kind is a command; a service cannot be told from one in that form and is read as a
+command too. A summary then failed only when the summarizer did, which is `generation`. Nothing is
+dropped and nothing is invented: a snapshot that has a `kind` keeps it, valid or not, and an entry
+that matches none of these shapes is refused with the same content-free error as before, so the
+reader is no more permissive. The other notices of those streams (`agent-report`, `running-tasks`,
+`context-usage`) were already in today's form. The writers are unchanged.
+
 A reader outside the package (the terminal's replay) reads a stored stream line, or a workbook run's
 `entry` frame, with `parseStoredStreamEntry`, which gives the entry in today's form or undefined; the
 protocol's `streamEntrySchema` is the wire's and refuses the old forms.

@@ -353,6 +353,28 @@ No message is `unmarked_run` for a run with no message at all, `unjoined_prompt`
 prompt joined this way is counted in `windowJoined` in the report: information a host can log, no
 problem and never a reason for `ok` to be false.
 
+The history the builder is given is the store's `userMessagesForMigration(id)`, not `history(...)`:
+the user records of `history.jsonl`, or, for a conversation of the oldest form (one `history.json`
+holding a bare array of messages), its user messages with their position in the array as `seq`.
+Every user message of that form has a time, and only some have an id, so a run that names a message
+is joined by id and one that names none by the window above. Real conversations of that form showed
+what a history cannot give: nearly all of its user messages with no id were the harness's own
+messages (what a woken agent is told, which are not prompts), and the prompts of the oldest runs were
+missing from it altogether, as that file was rewritten whole when a summary replaced older messages.
+Those runs stay without a start entry and are counted `unjoined_prompt`, with no text, and the
+migration still commits. This is also why a conversation has fewer prompt runs than user messages:
+a user message with no id is not a prompt, and a run that continues from the same message is a wake.
+
+## Launched tasks
+
+The tool call that launched a command, a service or a sub-agent carries the node it made. A command
+or a service is found by the task as it started. A sub-agent's task from the first versions names
+no session (`agentSessionId` was added later), so it is found the way the session names it: the
+agent node the launching agent's call started, by the call's id (the session's `startedByCall`).
+Call ids are a provider's and repeat, so the join is made per launching agent, takes the child
+whose start is closest to the task's, and takes none when two are equally close. A task it cannot
+find is `task_node_unmapped`, and the call loses its link to the child.
+
 ## Passes and memory
 
 The stream of a real conversation can be tens of megabytes and interleaves every session, so the
