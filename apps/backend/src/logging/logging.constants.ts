@@ -11,6 +11,8 @@ export const LOG_EVENT = {
   WORKING_ROOT_FAILED: 'working_root.read_failed',
   SCRATCH_PRUNE_FAILED: 'scratch.prune_failed',
   STORED_CHANNELS_PROBLEM: 'conversation.stored_channels_problem',
+  MIGRATING_PRE_CHANNEL: 'conversation.migrating_pre_channel',
+  PRE_CHANNEL_MIGRATED: 'conversation.pre_channel_migrated',
 } as const;
 
 /** @public Read as text by the log-event catalogue suite, never imported. */
@@ -30,5 +32,9 @@ export const LOG_EVENT_MEANING = {
   SCRATCH_PRUNE_FAILED:
     'Removing stale entries from the shared scratch folder at startup failed; the server started anyway (fields: error).',
   STORED_CHANNELS_PROBLEM:
-    'Reopening a stored conversation found its agent channels not migrated to the item form: the migration failed or was not tried again because nothing changed, or channels could not be read or were not read again (fields: conversationId, code the kind of problem, reason a store reason or an error name for a failure, channels at most a few node ids, count how many); never a message, a path or stored text.',
+    'Reopening a stored conversation found its agent channels not migrated to the item form: the migration failed or was not tried again because nothing changed, or channels could not be read or were not read again (fields: conversationId, code the kind of problem, reason a store reason or an error name for a failure, channels at most a few node ids, count how many); never a message, a path or stored text. A conversation stored before the channel layout that could not be given its channels is the same event with code `pre_channel_failed` (fields: reason the closed reason, then the problems the builders had counted as kind:count pairs, durationMs).',
+  MIGRATING_PRE_CHANNEL:
+    'A reopen began giving a conversation stored before the channel layout its channels; a long one can take minutes, and this line is written before the work starts (fields: conversationId).',
+  PRE_CHANNEL_MIGRATED:
+    'A reopen gave a conversation stored before the channel layout its channels (fields: conversationId, count how many channels were created, durationMs, code the counts the builders found as kind:count pairs: window_joined, unjoined_prompts, lost_nodes and each warning); counts only, never stored text.',
 } satisfies Record<keyof typeof LOG_EVENT, string>;

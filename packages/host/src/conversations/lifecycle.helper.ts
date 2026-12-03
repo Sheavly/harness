@@ -9,6 +9,7 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type {
   LiveConversation,
+  PreChannelFailureReason,
   StoredChannelMigration,
   StoredChannelsProblem,
   TitleSource,
@@ -141,8 +142,10 @@ export function announceChannelFailures(params: {
   unsupported?: readonly string[];
   /** What moving the stored agent channels to the item form came to, told before the repairs. */
   migration?: StoredChannelMigration;
+  /** Why the channels of a conversation stored before the channel layout could not be built, told first. */
+  preChannelFailure?: PreChannelFailureReason | undefined;
 }): void {
-  const { live, repairs, unsupported = [], migration } = params;
+  const { live, repairs, unsupported = [], migration, preChannelFailure } = params;
   // A disk that fails fails every writer with one message, told once; a different failure of
   // another writer (a tree channel that cannot be gone on from) is told too.
   const early = [
@@ -156,6 +159,16 @@ export function announceChannelFailures(params: {
   const [first] = repairs;
 
   for (const failure of early) announceStorageFailure({ live, failure });
+
+  if (preChannelFailure) {
+    announceStorageFailure({
+      live,
+      failure: new StoreError({
+        reason: 'failed',
+        message: `The conversation was stored before the channel layout and could not be migrated (${preChannelFailure}), so it is served as it was, without its transcript, and it is not tried again unless its channels folder is removed`,
+      }),
+    });
+  }
 
   if (migration) announceMigration({ live, migration });
 
@@ -279,7 +292,7 @@ async function keepFailure(params: {
  * Tells the app a problem. A callback that throws must not stop the reopen, which it only
  * reports on: whatever it throws is dropped, there being no one above to tell.
  */
-function tellProblem(params: {
+export function tellProblem(params: {
   onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
   problem: StoredChannelsProblem;
 }): void {

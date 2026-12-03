@@ -5,6 +5,10 @@ import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { DocumentStore, EntryStore, HistoryLog } from '@sheavly/core/store/store.types';
 import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import type { NodeIds } from '@sheavly/runtime/nodes/node-ids.service';
+import type {
+  BuildProblem,
+  FailureProblem,
+} from '@sheavly/runtime/migration/pre-channel/pre-channel.types';
 import type { NodeChannelStorage, ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
 import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
@@ -175,14 +179,46 @@ export type SentPrompt = {
  * retrying cannot cure), channels could not be read (`unreadable`:
  * found by reading them now) or were not read because an earlier open found them so and they did
  * not change (`skipped_known_unreadable`), or the migration was not tried because it failed and
- * nothing changed since (`migration_skipped`). `channels` are node ids, at most
+ * nothing changed since (`migration_skipped`). A conversation stored before the channel layout is
+ * told as `pre_channel_started` (before the work), then `pre_channel_migrated` (counts and the
+ * time taken) or `pre_channel_failed` (a closed reason, the problems counted and the time taken).
+ * `channels` are node ids, at most
  * `MAX_PROBLEM_CHANNELS` of them, and `count` is how many there are.
  */
 export type StoredChannelsProblem =
   | { id: ConversationId; kind: 'migration_failed'; error: string; recorded: boolean }
   | { id: ConversationId; kind: 'unreadable'; channels: string[]; count: number }
   | { id: ConversationId; kind: 'skipped_known_unreadable'; channels: string[]; count: number }
-  | { id: ConversationId; kind: 'migration_skipped' };
+  | { id: ConversationId; kind: 'migration_skipped' }
+  | { id: ConversationId; kind: 'pre_channel_started' }
+  | ({ id: ConversationId; kind: 'pre_channel_migrated' } & PreChannelCounts)
+  | {
+      id: ConversationId;
+      kind: 'pre_channel_failed';
+      reason: PreChannelFailureReason;
+      durationMs: number;
+      /** What the builders had found when it failed; none when it failed before they had a report. */
+      problems: readonly BuildProblem[];
+    };
+
+/**
+ * Why a conversation stored before the channel layout could not be migrated: the builders' own
+ * closed reason (`PreChannelError.reason`), a store's reason, or `unexpected` for anything else.
+ * Never a message: both errors' causes may name a path.
+ */
+export type PreChannelFailureReason = FailureProblem | StoreError['reason'] | 'unexpected';
+
+/** What a migrated conversation's report holds, for the app's log: counts and kinds only. */
+export type PreChannelCounts = {
+  /** How many channels were created: the tree and each node. */
+  channelCount: number;
+  windowJoined: number;
+  unjoinedPrompts: number;
+  lostNodes: number;
+  /** The problems the builders counted that leave something optional out, a kind and a count each. */
+  warnings: readonly BuildProblem[];
+  durationMs: number;
+};
 
 /**
  * What moving a reopened conversation's stored agent channels to the item form came to, for the
@@ -217,6 +253,8 @@ export type ResumedStorage = {
 
 /** What reopening a stored conversation starts from. */
 export type StoredConversationState = {
+  /** Why the channels of a conversation stored before the channel layout could not be built; none otherwise. */
+  preChannelFailure: PreChannelFailureReason | undefined;
   /** Its index entry as stored. */
   stored: StoredConversation;
   /** How many entries its history log holds: `messages` may be longer by the placeholders. */

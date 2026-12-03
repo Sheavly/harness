@@ -2,6 +2,11 @@ import type { StoredChannelsProblem } from '@sheavly/host/conversations/conversa
 import { LOG_EVENT } from './logging.constants.js';
 import type { BackendLogs } from './logging.types.js';
 
+/** Problems as `kind:count` pairs in one string, for a log field: kinds and counts, nothing stored. */
+function countsOf(problems: readonly { kind: string; count: number }[]): string {
+  return problems.map(({ kind, count }) => `${kind}:${String(count)}`).join(',');
+}
+
 /**
  * Writes what a reopen found wrong with a stored conversation's agent channels to that
  * conversation's log, as a warning (the conversation opened all the same). The entry carries the
@@ -15,7 +20,28 @@ export function logStoredChannelsProblem(params: {
   const { logs, problem } = params;
   const logger = logs.conversation(problem.id);
 
-  if (problem.kind === 'migration_failed') {
+  if (problem.kind === 'pre_channel_started') {
+    logger.info(LOG_EVENT.MIGRATING_PRE_CHANNEL, {});
+  } else if (problem.kind === 'pre_channel_migrated') {
+    const { windowJoined, unjoinedPrompts, lostNodes, warnings } = problem;
+
+    logger.info(LOG_EVENT.PRE_CHANNEL_MIGRATED, {
+      count: problem.channelCount,
+      durationMs: problem.durationMs,
+      code: countsOf([
+        { kind: 'window_joined', count: windowJoined },
+        { kind: 'unjoined_prompts', count: unjoinedPrompts },
+        { kind: 'lost_nodes', count: lostNodes },
+        ...warnings,
+      ]),
+    });
+  } else if (problem.kind === 'pre_channel_failed') {
+    logger.warn(LOG_EVENT.STORED_CHANNELS_PROBLEM, {
+      code: problem.kind,
+      reason: [problem.reason, countsOf(problem.problems)].filter(Boolean).join(' '),
+      durationMs: problem.durationMs,
+    });
+  } else if (problem.kind === 'migration_failed') {
     // The code says whether the failure is kept (so the next open skips) or tried again at it.
     logger.warn(LOG_EVENT.STORED_CHANNELS_PROBLEM, {
       code: problem.recorded ? 'migration_failed_recorded' : problem.kind,

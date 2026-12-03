@@ -10,7 +10,8 @@ import { UsageChannelWriter } from '@sheavly/runtime/nodes/usage-channel-writer.
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
-import type { StoredConversationState } from './conversations.types.js';
+import type { StoredChannelsProblem, StoredConversationState } from './conversations.types.js';
+import { migratePreChannelConversation } from './pre-channel-migration.helper.js';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import { interruptedIfAbandoned, matchesStored, repairHistory } from './conversations.utils.js';
 import { owedAgentReports } from './restored-reports.helper.js';
@@ -38,13 +39,17 @@ export async function listStoredConversations(params: {
 
 /**
  * Reads everything reopening conversation `id` needs from `store`. Throws `not_found` when the
- * store has no such conversation, and a `StoreError` when its entries have a gap.
+ * store has no such conversation, and a `StoreError` when its entries have a gap. A conversation
+ * stored before the channel layout is given its channels first (`migratePreChannelConversation`),
+ * so the tree, the order and the node numbers read below are the migrated set.
  */
 export async function readStoredConversation(params: {
   store: ConversationStore;
   id: ConversationId;
+  onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
 }): Promise<StoredConversationState> {
-  const { store, id } = params;
+  const { store, id, onProblem } = params;
+  const preChannelFailure = await migratePreChannelConversation({ store, id, onProblem });
   const stored = (await store.list()).find((conversation) => conversation.id === id);
 
   if (!stored) {
@@ -75,6 +80,7 @@ export async function readStoredConversation(params: {
   const ids = await NodeIds.readStored({ store, id, known: treeNodeIdsOf(resumedTree) });
 
   return {
+    preChannelFailure,
     order,
     ids,
     stored,
