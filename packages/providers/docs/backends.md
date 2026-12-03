@@ -479,11 +479,11 @@ Limits, checked on 2026-12-03 against Anthropic's vision guide and OpenAI's imag
 | Messages        | JPEG, PNG, GIF, WebP              | 10 MB base64 on the Claude API, 5 MB on Bedrock and Google Cloud (the adapter keeps to 5 MB) | 32 MB, 100 images (600 for models with a smaller context) |
 | Chat, Responses | PNG, JPEG, WebP, non-animated GIF | none stated in the guide (the adapter keeps to 20 MB, the ChatGPT figure)                    | 512 MB and 1,500 images (an older guide said 50 MB, 500)  |
 
-The loop's budget (`MAX_CALL_NATIVE_BYTES` 48 MiB raw, 64 MiB base64, and 40 files) is within the
-OpenAI figures but **above Anthropic's 32 MB request**: a history with enough large images can
-exceed it and be refused on every turn. The adapter cannot fix that alone, since it does not know
-the size of the rest of the request. A per-protocol budget (an optional `Provider.nativeLimits`
-read by `presentMessages`) is the proposed fix and is not built.
+The loop's budget (`MAX_CALL_NATIVE_BYTES` 20 MiB raw, about 27 MiB base64, and 40 files) is under
+the smallest request limit above (Anthropic's 32 MB) with room for the request's text and tools,
+so a long history of screenshots cannot make a provider refuse every turn: the newest images are
+sent and older ones are named in text. A larger budget for the providers that allow it would need
+a per-protocol limit read by `presentMessages` and is not built.
 
 Not enforced, so the API may refuse the request:
 
