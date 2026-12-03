@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryAttachments } from '../../testing/attachments.fake.js';
 import { PNG_1X1_BASE64 } from '../../testing/images.constants.js';
 import { AttachmentTypes } from '../attachment-types.service.js';
+import { MemoryAttachments } from '../memory-attachments.service.js';
 import {
   IMAGE_MEDIA_TYPES,
   MAX_ATTACHMENT_TEXT_CHARS,

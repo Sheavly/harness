@@ -4,10 +4,10 @@ import type { Message } from '@sheavly/protocol/message/message.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import { AttachmentError } from '../../errors/attachment.errors.js';
-import { MemoryAttachments } from '../../testing/attachments.fake.js';
 import { PNG_1X1_BASE64 } from '../../testing/images.constants.js';
 import { textAttachmentType } from '../../testing/text-attachment-type.fake.js';
 import { AttachmentTypes } from '../attachment-types.service.js';
+import { MemoryAttachments } from '../memory-attachments.service.js';
 import {
   IMAGE_MEDIA_TYPES,
   MAX_CALL_INLINE_TEXT_CHARS,

@@ -1,3 +1,4 @@
+import type { AttachmentStore } from '../attachment/attachment.types.js';
 import type { OutputStore } from '../output/output.types.js';
 import type { ChannelHead } from '@sheavly/protocol/channel/channel.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -282,6 +283,12 @@ export type ConversationStore = {
    * `not_found` in it.
    */
   outputs(id: ConversationId): OutputStore;
+  /**
+   * Conversation `id`'s attachments: the bytes of the files its messages refer to. Kept with the
+   * conversation, so it survives a reopen and goes when the conversation is deleted; another
+   * conversation's references are `not_found` in it.
+   */
+  attachments(id: ConversationId): AttachmentStore;
   /**
    * Conversation `id`'s pending queue (`queue.json`): lines a person queued behind a running
    * prompt. Kept apart from history so it never reaches model input or summaries, and survives a
