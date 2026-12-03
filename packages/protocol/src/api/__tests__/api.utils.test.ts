@@ -219,6 +219,8 @@ describe('openApiDocument', () => {
         'unsupported_type',
         'invalid_attachment',
         'quota_exceeded',
+        'request_timeout',
+        'busy',
         'storage_failed',
       ]),
     );

@@ -736,7 +736,9 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   message holds too many files or too much data), `quota_exceeded` (507: the conversation holds as
   much as it may, which no smaller retry fixes) and, for a store that fails, the existing
   `storage_failed` (507). A reference that is not the conversation's, however it came not to be, is
-  `not_found` with one message.
+  `not_found` with one message. An upload that is too slow is `request_timeout` (408: no byte for
+  too long, or the whole body past its deadline; nothing was kept), and one the host cannot take
+  now, for this conversation or in all, is `busy` (503: nothing was read; ask again shortly).
 
 ## Who asked
 

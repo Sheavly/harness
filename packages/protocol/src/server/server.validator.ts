@@ -372,6 +372,16 @@ export const serverErrorCodeSchema = z.enum([
    * (closing and deleting the conversation is the way). Never the same as `storage_failed`.
    */
   'quota_exceeded',
+  /**
+   * The request's body did not arrive in time (`408`): no byte for too long, or the whole upload
+   * took longer than its deadline. Nothing was kept; the client sends it again, faster.
+   */
+  'request_timeout',
+  /**
+   * The host holds as many uploads as it takes at once, for this conversation or in all (`503`).
+   * Nothing was read or kept; the client asks again shortly.
+   */
+  'busy',
   'internal',
 ]);
 
