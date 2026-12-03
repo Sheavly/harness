@@ -7,10 +7,13 @@ import type {
 import type { createClient } from '../client/client.helper.js';
 import type {
   AnswerOf,
+  DownloadedFile,
+  DownloadRoute,
   EmptyRoute,
   ItemOf,
   JsonRoute,
   StreamRoute,
+  UploadRoute,
 } from '../client/client.types.js';
 
 /** Test-only: one request a recording `fetch` received, whole, for a test to look through. */
@@ -51,8 +54,14 @@ export type ServedSubscription = {
   asked: () => SubscribeRequest[];
 };
 
-/** Test-only: what a fake route was called with: its path params and its parsed body. */
+/**
+ * Test-only: what a fake route was called with: its path params and its parsed body. For a route
+ * that takes a file, the body is the file as sent: its bytes, its `Content-Type` and its `name` query.
+ */
 export type FakeCall = { params: Record<string, string>; body: unknown };
+
+/** Test-only: the file a fake upload route received. */
+export type FakeUpload = { bytes: Uint8Array; mediaType: string; name: string | undefined };
 
 /** Test-only: a refusal a fake route answers with, as a backend would. */
 export type FakeRefusal = { refuse: { status: number; code: ServerErrorCode; message?: string } };
@@ -64,6 +73,10 @@ export type FakeHandlers = Partial<{
   [N in JsonRoute]: (call: FakeCall) => Answer<AnswerOf<N>>;
 }> &
   Partial<Record<EmptyRoute, (call: FakeCall) => Answer<undefined>>> &
+  Partial<{
+    [N in UploadRoute]: (call: FakeCall & { body: FakeUpload }) => Answer<AnswerOf<N>>;
+  }> &
+  Partial<Record<DownloadRoute, (call: FakeCall) => Answer<DownloadedFile>>> &
   Partial<{
     [N in StreamRoute]: (
       call: FakeCall,

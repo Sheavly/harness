@@ -1,24 +1,26 @@
 import { API_ROUTES, LAST_EVENT_ID_HEADER } from '@sheavly/protocol/api/api.constants';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
+import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import {
-  AnswerError,
-  AnswerTooLargeError,
-  RedirectedError,
-  RefusedError,
-} from '../errors/client.errors.js';
-import { readBoundedText } from './bounded-body.helper.js';
+import { AnswerError, AnswerTooLargeError, RedirectedError } from '../errors/client.errors.js';
+import { readBoundedBytes, readBoundedText } from './bounded-body.helper.js';
 import type {
   AnswerOf,
   CallParams,
   ClientOptions,
+  DownloadedFile,
+  DownloadRoute,
   EmptyRoute,
   JsonRoute,
   PublicClientOptions,
   PublicJsonRoute,
   StreamRoute,
+  UploadFile,
+  UploadRoute,
 } from './client.types.js';
 import { parseServerError } from './client.validator.js';
+import { fileNameOf } from './content-disposition.utils.js';
+import { refusalError } from './refusal.helper.js';
 import { readEntries } from './entries.helper.js';
 import { PUBLIC_ANSWER_MAX_BYTES } from './public-answer.constants.js';
 import { REFUSAL_MAX_BYTES } from './refusal.constants.js';
@@ -43,6 +45,34 @@ export function createClient(options: ClientOptions) {
     /** Calls a route that answers nothing (`204`). */
     async send<N extends EmptyRoute>(name: N, call: CallParams<N>): Promise<void> {
       await send({ name, call });
+    },
+    /**
+     * Uploads `file` to a route that takes a file as its body, and returns what it answers,
+     * parsed (an attachment's reference and record). A file the backend refuses throws
+     * `AttachmentRefusedError`, whose `reason` says why.
+     */
+    async upload<N extends UploadRoute>(name: N, call: CallParams<N>): Promise<AnswerOf<N>> {
+      return callJson({ options, name, call });
+    },
+    /**
+     * Downloads the file a route answers: its bytes (read to at most `MAX_ATTACHMENT_BYTES`), the
+     * media type the backend stored for it, and the name it gave it.
+     */
+    async download<N extends DownloadRoute>(name: N, call: CallParams<N>): Promise<DownloadedFile> {
+      const response = await send({ name, call });
+      const mediaType = response.headers.get('content-type');
+
+      if (mediaType === null) throw new AnswerError({ route: name, cause: 'no content-type' });
+
+      return {
+        bytes: await readBoundedBytes({
+          response,
+          route: name,
+          maxBytes: MAX_ATTACHMENT_BYTES,
+        }),
+        mediaType,
+        name: fileNameOf(response.headers.get('content-disposition')),
+      };
     },
     /**
      * Opens a route's server-sent event stream: its body, raw, for a UI to save or read. The
@@ -99,7 +129,7 @@ export function createPublicClient(options: PublicClientOptions) {
 }
 
 /** One call to a JSON route: the request, and its answer parsed with the route's schema. */
-async function callJson<N extends JsonRoute>(params: {
+async function callJson<N extends JsonRoute | UploadRoute>(params: {
   options: PublicClientOptions & { token?: string };
   name: N;
   call: CallParams<N>;
@@ -118,7 +148,10 @@ async function callJson<N extends JsonRoute>(params: {
  * sender may be anything that listens on the address, so it is not buffered without limit.
  * A private route's answer comes from a server the caller already trusts with its token.
  */
-async function readAnswer(params: { response: Response; name: JsonRoute }): Promise<unknown> {
+async function readAnswer(params: {
+  response: Response;
+  name: JsonRoute | UploadRoute;
+}): Promise<unknown> {
   const { response, name } = params;
 
   if (!isPublic(name)) return response.json();
@@ -184,23 +217,30 @@ async function request(params: {
   const path = route.path.replace(/\{(\w+)\}/g, (_match, param: string) =>
     encodeURIComponent(String(call[param])),
   );
-  const { signal, lastEventId, body } = call as {
+  const { signal, lastEventId, body, file } = call as {
     signal?: AbortSignal;
     lastEventId?: number;
     body?: unknown;
+    file?: UploadFile;
   };
+  const url = new URL(path, options.url);
+
+  if ('rawBody' in route && file?.name !== undefined) url.searchParams.set('name', file.name);
+
   const response = await fetchRoute({
     options,
     name,
-    url: new URL(path, options.url),
+    url,
     init: {
       method: route.method.toUpperCase(),
       headers: {
         ...(!isPublic(name) && { authorization: `Bearer ${tokenFor(options)}` }),
         ...('body' in route && { 'content-type': 'application/json' }),
+        ...('rawBody' in route && file && { 'content-type': file.mediaType }),
         ...(lastEventId !== undefined && { [LAST_EVENT_ID_HEADER]: String(lastEventId) }),
       },
       ...('body' in route && { body: JSON.stringify(body ?? {}) }),
+      ...('rawBody' in route && file && { body: file.bytes as NonNullable<RequestInit['body']> }),
       ...(signal && { signal }),
     },
   });
@@ -209,7 +249,7 @@ async function request(params: {
 
   const refused = parseServerError(await readRefusal({ response, name }));
 
-  throw new RefusedError({
+  throw refusalError({
     status: response.status,
     code: refused?.error.code,
     message: refused?.error.message ?? `The backend answered ${String(response.status)}`,

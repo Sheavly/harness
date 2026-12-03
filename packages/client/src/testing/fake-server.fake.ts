@@ -4,7 +4,8 @@ import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { createClient } from '../client/client.helper.js';
-import type { FakeCall, FakeHandlers, FakeRefusal } from './testing.types.js';
+import type { DownloadedFile } from '../client/client.types.js';
+import type { FakeCall, FakeHandlers, FakeRefusal, FakeUpload } from './testing.types.js';
 
 /** A route of the API, as a fake matches a request against it. */
 type Matcher = { name: RouteName; method: string; pattern: RegExp; params: string[] };
@@ -88,8 +89,7 @@ export function fakeServer(handlers: FakeHandlers) {
     const params = Object.fromEntries(
       matcher.params.map((param, index) => [param, values[index] ?? '']),
     );
-    const text = await request.text();
-    const call = { params, body: text ? (JSON.parse(text) as unknown) : undefined };
+    const call = { params, body: await bodyOf({ request, name: matcher.name }) };
 
     calls.push({ name: matcher.name, call });
 
@@ -97,6 +97,36 @@ export function fakeServer(handlers: FakeHandlers) {
   };
 
   return { fetch, calls };
+}
+
+/** Test-only: a request's body as a fake handler gets it: the file as sent, or the parsed JSON. */
+async function bodyOf(params: { request: Request; name: RouteName }): Promise<unknown> {
+  const { request, name } = params;
+
+  if ('rawBody' in API_ROUTES[name]) {
+    return {
+      bytes: new Uint8Array(await request.arrayBuffer()),
+      mediaType: request.headers.get('content-type') ?? '',
+      name: new URL(request.url).searchParams.get('name') ?? undefined,
+    } satisfies FakeUpload;
+  }
+
+  const text = await request.text();
+
+  return text ? (JSON.parse(text) as unknown) : undefined;
+}
+
+/** Test-only: the answer of a download route, with the headers the backend gives a file. */
+function fileResponse(file: DownloadedFile): Response {
+  return new Response(file.bytes as NonNullable<ConstructorParameters<typeof Response>[0]>, {
+    headers: {
+      'content-type': file.mediaType,
+      'content-length': String(file.bytes.byteLength),
+      ...(file.name !== undefined && {
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      }),
+    },
+  });
 }
 
 /** Test-only: a client of `server`, with a token of the shape the real one has. */
@@ -124,6 +154,8 @@ async function answer(params: {
   if (result && typeof result === 'object' && 'refuse' in result) {
     return refusal((result as FakeRefusal).refuse);
   }
+
+  if ('bytes' in route.response) return fileResponse(result as DownloadedFile);
 
   if ('stream' in route.response) {
     return name === 'streamChannels'
