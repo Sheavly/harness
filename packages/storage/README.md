@@ -40,7 +40,8 @@ Internal (closed in `exports`): `safe-path/` (`namedPath`, `assertSafeRoot`, `re
 store uses: a queue in the process plus a lock file across processes), `file-lock/` (the lock
 file behind it), `jsonl-file/` (append and read a stream's lines) and `legacy-effort/` (reads a
 `profile.json`, conversation `index.json` or `stream.jsonl` written before "mode" became "effort",
-and a queue line written before it had a message id; the stores save a profile or index in the new
+a queue line written before it had a message id, and the task snapshots and summary failures of the
+first versions, which had no kind; the stores save a profile or index in the new
 form, and a reader of a stored stream outside the package reads it through `parseStoredStreamEntry`).
 
 Runs on Linux, macOS and Windows; see [Design](docs/design.md#every-operating-system) for what that

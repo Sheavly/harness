@@ -77,21 +77,27 @@ export async function moveFile(params: { from: string; to: string }): Promise<vo
   }
 }
 
-/** Why a marker with these `Stats` is not read, or undefined when it is a regular file of a size to read. */
-function markerRefusal(found: Stats): string | undefined {
+/** Why a file with these `Stats` is not read, or undefined when it is a regular file of a size to read. */
+function readRefusal(params: { found: Stats; maxBytes: number }): string | undefined {
+  const { found, maxBytes } = params;
+
   if (!found.isFile()) return 'it is not a regular file, so it is not read and is left as it is';
 
-  return found.size > MAX_MARKER_BYTES
-    ? `it is over ${String(MAX_MARKER_BYTES)} bytes, so it is not read and is left as it is`
+  return found.size > maxBytes
+    ? `it is over ${String(maxBytes)} bytes, so it is not read and is left as it is`
     : undefined;
 }
 
 /**
- * Throws a `StorageFileError` when the small file `file` (the marker, the unreadable record) is
- * there and is not a regular file (a link, a pipe, a device) or is over `MAX_MARKER_BYTES`. The
- * file is only looked at: never read, followed or removed, and the message holds none of it.
+ * Throws a `StorageFileError` when `file` (the marker, the unreadable record, a legacy history) is
+ * there and is not a regular file (a link, a pipe, a device) or is over `maxBytes`. The file is
+ * only looked at: never read, followed or removed, and the message holds none of it.
  */
-export async function assertReadableFile(file: string): Promise<void> {
+export async function assertReadableFile(params: {
+  file: string;
+  maxBytes: number;
+}): Promise<void> {
+  const { file, maxBytes } = params;
   let found: Stats;
 
   try {
@@ -101,7 +107,7 @@ export async function assertReadableFile(file: string): Promise<void> {
     throw new StorageFileError({ file, cause: caughtError });
   }
 
-  const reason = markerRefusal(found);
+  const reason = readRefusal({ found, maxBytes });
 
   if (reason !== undefined) throw new StorageFileError({ file, cause: undefined, reason });
 }
@@ -121,7 +127,7 @@ export async function readMigrationMarker(params: {
 }): Promise<readonly string[] | undefined> {
   const { file, originals } = params;
 
-  await assertReadableFile(file);
+  await assertReadableFile({ file, maxBytes: MAX_MARKER_BYTES });
 
   try {
     const marker = await readJsonFile({

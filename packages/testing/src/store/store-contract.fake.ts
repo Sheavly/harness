@@ -175,6 +175,41 @@ export function describeConversationStore(params: { name: string; make: () => Co
       expect(await seqsOfLog()).toEqual([0, 1, 2]);
     });
 
+    it('gives the user records of the main history for the migration, and changes what history gives by nothing', async () => {
+      const store = make();
+      const user = (seq: number) => ({
+        seq,
+        entry: { role: 'user' as const, content: `m${String(seq)}`, at: seq },
+      });
+      const assistant = (seq: number) => ({
+        seq,
+        entry: { role: 'assistant' as const, content: 'ok', toolCalls: [], at: seq },
+      });
+      const userSeqs = async (conversation: typeof id) => {
+        const seqs: number[] = [];
+
+        for await (const each of store.userMessagesForMigration(conversation)) {
+          seqs.push(each.seq);
+        }
+
+        return seqs;
+      };
+
+      expect(await userSeqs(id)).toEqual([]);
+
+      await store.history({ id }).append([user(0), assistant(1), user(2)]);
+      await store.history({ id, session: reader }).append([user(0)]);
+      await store.history({ id: other }).append([assistant(0), user(1)]);
+
+      expect(await userSeqs(id)).toEqual([0, 2]);
+      expect(await userSeqs(other)).toEqual([1]);
+
+      const all: number[] = [];
+
+      for await (const each of store.history({ id }).read()) all.push(each.seq);
+      expect(all).toEqual([0, 1, 2]);
+    });
+
     it('keeps a conversation’s queue apart from its history, and drops it with the conversation', async () => {
       const store = make();
 

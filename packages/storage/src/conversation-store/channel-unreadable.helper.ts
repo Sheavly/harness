@@ -11,6 +11,7 @@ import { channelUnreadableSchema } from './channel-unreadable.validator.js';
 import {
   CHANNEL_LOG_SUFFIX,
   CHANNEL_TEMP_SUFFIX,
+  MAX_MARKER_BYTES,
   MAX_MARKER_CHANNELS,
   STAT_CONCURRENCY,
 } from './conversation-store.constants.js';
@@ -69,7 +70,7 @@ async function statChannelFile(params: {
  */
 export async function readUnreadableRecord(file: string): Promise<UnreadableRecord | undefined> {
   try {
-    await assertReadableFile(file);
+    await assertReadableFile({ file, maxBytes: MAX_MARKER_BYTES });
 
     const stored = await readJsonFile({
       file,

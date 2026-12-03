@@ -11,6 +11,7 @@ import type {
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
+import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
@@ -45,6 +46,7 @@ import { ConversationChannels } from './conversation-channels.service.js';
 import { documentStoreOf } from './document-store.helper.js';
 import { EntryFile } from './entry-file.service.js';
 import { HistoryFile } from './history-file.service.js';
+import { userMessageRecords } from './legacy-history.helper.js';
 
 /**
  * A workspace's conversations on disk: `<workspace folder>/conversations/<conversation-id>/`, one
@@ -116,6 +118,17 @@ export class FileConversationStore implements ConversationStore {
     this.#logs.set(key, log);
 
     return log;
+  }
+
+  async *userMessagesForMigration(id: ConversationId): AsyncGenerator<HistoryRecord> {
+    try {
+      yield* userMessageRecords({
+        folder: this.#folderOf(id),
+        history: () => this.history({ id }).read(),
+      });
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
   }
 
   channel(params: { id: ConversationId; channel: string }): ChannelLog {
