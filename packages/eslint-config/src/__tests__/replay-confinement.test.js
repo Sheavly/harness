@@ -71,7 +71,7 @@ describe('replay in the terminal app', () => {
 
     expect(replayConfinement.files).toEqual(['src/replay/**/*.{ts,tsx,js,mjs}', 'src/replay.ts']);
     expect(replayConfinement.ignores).toEqual(
-      expect.arrayContaining(['src/replay/**/__tests__/**', 'src/replay/testing/**']),
+      expect.arrayContaining(['src/replay/**/__tests__/**', 'src/replay/**/testing/**']),
     );
   });
 
@@ -96,6 +96,21 @@ describe('replay in the terminal app', () => {
     ["import { runLoop } from '@sheavly/loop/stream-agent/stream-agent.helper';", IMPORTS],
     ["import { serve } from '@sheavly/host/host/host.helper';", IMPORTS],
     ["import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';", IMPORTS],
+    ["import { channelLogSchema } from '@sheavly/protocol/channel/channel.validator';", IMPORTS],
+    [
+      "import { channelBoundarySchema } from '@sheavly/protocol/channel/channel.validator';",
+      IMPORTS,
+    ],
+    [
+      "import { channelLogSchema as whole } from '@sheavly/protocol/channel/channel.validator';",
+      IMPORTS,
+    ],
+    ["import * as wire from '@sheavly/protocol/channel/channel.validator';", IMPORTS],
+    ["export { channelLogSchema } from '@sheavly/protocol/channel/channel.validator';", IMPORTS],
+    [
+      "import { channelEntrySchema, channelLogSchema } from '@sheavly/protocol/channel/channel.validator';",
+      IMPORTS,
+    ],
     [
       "import { streamEntrySchema as wire } from '@sheavly/protocol/stream/stream.validator';",
       IMPORTS,
@@ -130,6 +145,12 @@ describe('replay in the terminal app', () => {
     "import { WorkbookStore } from '../workbook/store.service.js';",
     "import { streamEntryTypes } from '@sheavly/protocol/stream/stream.types';",
     "import { parseStoredStreamEntry } from '@sheavly/storage/conversation-store/stored-stream.utils';",
+    "import { storedChannelEntrySchema } from '@sheavly/storage/conversation-store/channel-entry.validator';",
+    "import { channelEntrySchema } from '@sheavly/protocol/channel/channel.validator';",
+    "import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';",
+    "import { compareEntryOrder } from '@sheavly/protocol/channel/channel.utils';",
+    "import { itemsOfAttachedEntry } from '../transcript/transcript.utils.js';",
+    "import { replayLegacyStream } from './legacy-stream/legacy-stream.helper.js';",
     "process.stderr.write('x'); process.exitCode = 1; process.argv.slice(2);",
     'const options = { require: true }; options.require;',
   ])('lets replay do %s', (code) => {
@@ -142,6 +163,15 @@ describe('replay in the terminal app', () => {
     const [refused] = reports(wire);
 
     expect(refused.message).toContain('parseStoredStreamEntry');
+    expect(reports(other)).toEqual([]);
+  });
+
+  it('names the one reader of a channel’s line when it refuses the schemas of a whole log, and not for the other exports', () => {
+    const whole = "import { channelLogSchema } from '@sheavly/protocol/channel/channel.validator';";
+    const other = "import { channelLogSchema } from '@sheavly/protocol/channel/other.validator';";
+    const [refused] = reports(whole);
+
+    expect(refused.message).toContain('storedChannelEntrySchema');
     expect(reports(other)).toEqual([]);
   });
 
@@ -172,17 +202,53 @@ describe('replay in the terminal app', () => {
     };
     const wire = '@sheavly/protocol/stream/stream.validator';
 
-    for (const file of ['src/replay/stream-text.utils.ts', 'src/replay.ts']) {
+    for (const file of [
+      'src/replay/legacy-stream/stream-text.utils.ts',
+      'src/replay/channel-line.utils.ts',
+      'src/replay.ts',
+    ]) {
       expect(await refused(file), file).toContain(wire);
     }
 
     expect(await refused('src/render/render.service.ts')).not.toContain(wire);
   });
 
+  it('keeps the refusal of the schemas of a whole channel log in what the terminal app resolves for replay, and not for other files', async () => {
+    const refused = async (file) => {
+      const config = await eslint.calculateConfigForFile(path.join(TERMINAL, file));
+      const paths = config.rules[IMPORTS]?.[1]?.paths ?? [];
+
+      return paths.flatMap(({ importNames = [] }) => importNames);
+    };
+
+    for (const file of ['src/replay/channel-reader.helper.ts', 'src/replay.ts']) {
+      expect(await refused(file), file).toEqual(
+        expect.arrayContaining(['channelLogSchema', 'channelBoundarySchema']),
+      );
+    }
+
+    expect(await refused('src/transcript/transcript.utils.ts')).not.toContain('channelLogSchema');
+  });
+
+  it('may import the shared transcript folder, which the live client uses too, and not the client folder', async () => {
+    const lintImport = async (specifier) => {
+      const [result] = await eslint.lintText(`import { x } from '${specifier}';\nexport { x };\n`, {
+        filePath: path.join(TERMINAL, 'src/replay/replay-channels.helper.ts'),
+      });
+
+      return result.messages.filter((message) => message.ruleId === IMPORTS);
+    };
+
+    expect(await lintImport('../transcript/transcript.utils.js')).toEqual([]);
+    expect(await lintImport('../client/transcript-feed.helper.js')).not.toEqual([]);
+  });
+
   it('leaves its tests free to stub fetch, and the rest of the app alone', async () => {
     for (const file of [
-      'src/replay/__tests__/replay.helper.test.ts',
-      'src/replay/testing/stream.fake.ts',
+      'src/replay/__tests__/replay-channels.helper.test.ts',
+      'src/replay/legacy-stream/__tests__/legacy-stream.helper.test.ts',
+      'src/replay/testing/conversation.fake.ts',
+      'src/replay/legacy-stream/testing/stream.fake.ts',
       'src/render/render.service.ts',
       'src/demo.ts',
     ]) {
