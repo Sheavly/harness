@@ -40,6 +40,12 @@ export const MAX_INLINE_TEXT_CHARS = 12_000;
 export const MAX_MESSAGE_INLINE_TEXT_CHARS = 40_000;
 
 /**
+ * The most characters of a file's text one `read_attachment` call returns: twice what a message
+ * shows of one file, so reading on costs fewer calls than the first look did.
+ */
+export const MAX_READ_ATTACHMENT_CHARS = 24_000;
+
+/**
  * The most file text, and the most time, one presentation of a whole history may spend. The newest
  * messages are shown first; an attachment past either is named instead, so a long history of files
  * cannot grow a call or hold it up.
