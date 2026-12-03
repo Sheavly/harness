@@ -19,5 +19,9 @@ export function withContextWindow(params: {
   return {
     stream: (request) => provider.stream(request),
     contextWindow: override ?? model.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
+    // A wrapper keeps what it does not change.
+    get native() {
+      return provider.native;
+    },
   };
 }
