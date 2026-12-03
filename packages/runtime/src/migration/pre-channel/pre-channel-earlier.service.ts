@@ -187,7 +187,11 @@ export class EarlierChannel {
   }
 
   #event(entry: StreamEntry & { kind: 'event' }): ChannelEntry {
-    const { event, unmapped } = eventWithNodeId({ event: entry.event, nodeOf: this.#nodeOf });
+    const { event, unmapped } = eventWithNodeId({
+      event: entry.event,
+      nodeOf: this.#nodeOf,
+      launcher: this.#node.id,
+    });
 
     if (unmapped) this.#notes.noteProblem({ kind: 'task_node_unmapped' });
 
