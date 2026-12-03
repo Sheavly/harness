@@ -216,6 +216,54 @@ export function describeAttachmentStore<TStore extends AttachmentStore>(params: 
       expect((await failureOf(store.read(stored.attachment))).reason).toBe('not_found');
     });
 
+    it('deletes a file: it is then not_found, and its file and byte room is free again', async () => {
+      const store = await make({ maxFiles: 1, maxBytes: 10 });
+      const stored = await store.put({ bytes: new Uint8Array(6).fill(1), mediaType: 'text/plain' });
+
+      expect((await failureOf(store.put(FILE))).reason).toBe('quota_exceeded');
+      await expect(store.delete(stored.attachment)).resolves.toBeUndefined();
+      expect((await failureOf(store.info(stored.attachment))).reason).toBe('not_found');
+      expect((await failureOf(store.read(stored.attachment))).reason).toBe('not_found');
+      await expect(
+        store.put({ bytes: new Uint8Array(10).fill(2), mediaType: 'text/plain' }),
+      ).resolves.toMatchObject({ bytes: 10 });
+    });
+
+    it('resolves a delete of a reference it does not have, a deleted one or text that is no reference', async () => {
+      const store = await make();
+      const kept = await store.put(FILE);
+      const gone = await store.put(FILE);
+
+      await store.delete(gone.attachment);
+
+      for (const ref of [
+        attachmentRefSchema.parse(crypto.randomUUID()),
+        gone.attachment,
+        ...['', 'x', '../../etc/passwd', `${kept.attachment}/../${kept.attachment}`].map(forged),
+      ]) {
+        await expect(store.delete(ref)).resolves.toBeUndefined();
+      }
+
+      expect((await store.info(kept.attachment)).attachment).toBe(kept.attachment);
+    });
+
+    it('leaves another conversation’s file alone when asked to delete its reference', async () => {
+      const mine = await make();
+      const theirs = await make();
+      const stored = await theirs.put(FILE);
+
+      await expect(mine.delete(stored.attachment)).resolves.toBeUndefined();
+      expect([...(await theirs.read(stored.attachment)).bytes]).toEqual([...FILE.bytes]);
+    });
+
+    it('deletes after the conversation is deleted without failing', async () => {
+      const store = await make();
+      const stored = await store.put(FILE);
+
+      await retire(store);
+      await expect(store.delete(stored.attachment)).resolves.toBeUndefined();
+    });
+
     it('holds the byte quota under a burst as well', async () => {
       const store = await make({ maxBytes: 10 });
       const results = await Promise.allSettled(
