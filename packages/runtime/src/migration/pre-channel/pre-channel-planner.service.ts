@@ -17,11 +17,20 @@ import type {
 } from './pre-channel.types.js';
 import { agentDraftOf, workDraftOf } from './pre-channel-drafts.utils.js';
 import { SessionForm } from './pre-channel-form.service.js';
+import { spawnKey } from './pre-channel-lookup.utils.js';
 import { snapshotOf } from './pre-channel-nodes.utils.js';
 import { RunTracker } from './pre-channel-runs.service.js';
 
 /** A session's lives, and the form that tells them apart. */
 type Slot = { form: SessionForm; segments: SegmentState[] };
+
+/** A task start held back as a sub-agent's own, until the stream shows nothing else shares its call. */
+type HeldTask = {
+  entry: StreamEntry;
+  first: TaskInfo;
+  last: TaskInfo;
+  ended: { seq: number; at: number } | undefined;
+};
 
 /**
  * The first pass over a conversation's stream: it hears every entry once, in order, and keeps only
@@ -39,6 +48,12 @@ export class StreamPlanner {
   readonly #slots = new Map<string, Slot>();
   readonly #works = new Map<string, WorkState>();
   readonly #nodes: (SegmentState | WorkState)[] = [];
+  /** How many sub-agents each call of a node started, by the node of the agent whose call it was. */
+  readonly #childCalls = new Map<string, number>();
+  /** The task starts held as a sub-agent's own, one for each call that started one child. */
+  readonly #heldTasks = new Map<string, HeldTask>();
+  /** The calls that two children or two task starts share: nothing is joined by them, never a guess. */
+  readonly #sharedCalls = new Set<string>();
   readonly #queueTexts = new Map<string, string>();
   /** The prompt the queue started last: it precedes its run's entries, so one is all that waits. */
   #started: { messageId: MessageId; text: string } | undefined;
@@ -221,6 +236,13 @@ export class StreamPlanner {
     segment.parent = this.#currentOf({ session: info.parentId, seq: entry.seq, at: entry.at });
     segment.spawn = this.#spawnOf(segment.parent);
     segment.tracker = undefined;
+
+    const key = spawnKey({ parent: segment.parent.id, call: info.startedByCall });
+    const children = (this.#childCalls.get(key) ?? 0) + 1;
+
+    this.#childCalls.set(key, children);
+
+    if (children > 1) this.#shareCall(key);
   }
 
   #hearTask(entry: StreamEntry): void {
@@ -233,6 +255,11 @@ export class StreamPlanner {
     if (WORK_IS_SUB_AGENT[task.kind]) return;
 
     const started = update.type === 'task_started';
+
+    // An old-form task (read as kind `task`) cannot be told from a command by its kind: it is the
+    // sub-agent's own only when its call started exactly one child and no other task start has it.
+    if (!this.#works.has(task.id) && this.#holdAsSubAgent({ entry, task, started })) return;
+
     const known = this.#works.get(task.id);
     // A repeat of the same start is the same task; a task id that comes again later is another.
     const work =
@@ -243,6 +270,68 @@ export class StreamPlanner {
     work.last = task;
 
     if (!started) work.ended = { seq: entry.seq, at: entry.at };
+  }
+
+  /**
+   * Whether `task` is held as the sub-agent's own: its call started exactly one child of the
+   * launching life and no other task start has the call. The first such start is held (a task
+   * entry and its snapshots, so the memory follows the children) and is a command node after all
+   * the moment a second child or a second task start shares its call. A snapshot that names its
+   * session (`agentSessionId`) is never held: it is found by that name.
+   */
+  #holdAsSubAgent(params: { entry: StreamEntry; task: TaskInfo; started: boolean }): boolean {
+    const { entry, task, started } = params;
+    const launcher = this.#slots.get(entry.sessionId)?.segments.at(-1);
+
+    if (!launcher || task.callId === undefined || task.agentSessionId !== undefined) return false;
+
+    const key = spawnKey({ parent: launcher.id, call: task.callId });
+
+    if (this.#sharedCalls.has(key)) return false;
+
+    const held = this.#heldTasks.get(key);
+
+    if (!held) {
+      if (this.#childCalls.get(key) !== 1) return false;
+
+      this.#heldTasks.set(key, {
+        entry,
+        first: task,
+        last: task,
+        ended: started ? undefined : { seq: entry.seq, at: entry.at },
+      });
+
+      return true;
+    }
+
+    // The same task again, or another one: the second start of a call leaves both as commands.
+    if (held.first.id !== task.id || (started && held.first.startedAt !== task.startedAt)) {
+      this.#shareCall(key);
+
+      return false;
+    }
+
+    held.last = task;
+
+    if (!started) held.ended = { seq: entry.seq, at: entry.at };
+
+    return true;
+  }
+
+  /** Marks a call as shared, and gives the task start held for it the command node it is. */
+  #shareCall(key: string): void {
+    this.#sharedCalls.add(key);
+
+    const held = this.#heldTasks.get(key);
+
+    if (!held) return;
+
+    this.#heldTasks.delete(key);
+
+    const work = this.#openWork({ entry: held.entry, task: held.first });
+
+    work.last = held.last;
+    work.ended = held.ended;
   }
 
   #openWork(params: { entry: StreamEntry; task: TaskInfo }): WorkState {

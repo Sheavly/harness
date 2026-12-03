@@ -204,7 +204,8 @@ and does not read them again. The open waits for one migration. The constructor'
 `onStoredChannelsProblem(problem)` hears each of these (`StoredChannelsProblem`:
 `migration_failed` with a store's reason or an error's name and whether it was remembered
 (`recorded`), `unreadable` and `skipped_known_unreadable` with at most a few node ids and the
-count, `migration_skipped`), for the app to log with the conversation; it carries no message,
+count, `migration_skipped`, and the three of a conversation stored before the channel layout
+described below), for the app to log with the conversation; it carries no message,
 path or stored text, and one that throws, whatever it throws, does not stop the reopen. Then `reopen` closes every node channel the
 stopped process left without a `closed` entry as `lost`, in the item form, before the conversation
 has a node of its own, and only once: reopening again finds them closed. Listing the stored
@@ -215,6 +216,28 @@ naming how many and the first reason, so thousands of damaged files do not flood
 stays damaged is announced again on each reopen. A `reopen`
 of a conversation that is still being closed waits for the close to finish its writes.
 `Harness.nodeChannels` is the writer, which `close` waits for.
+
+A conversation stored before the channel layout has a stream and a history and no channels, and
+`reopen` gives it its channels first of all (`migratePreChannelConversation`), before it reads the
+tree, the write order or the node numbers, so it goes on from the migrated set: a new main agent
+past the migrated node ids, the tree never closed, the order past the migrated stamps and a usage
+channel that starts at the reopen. It acts only when `channels(id)` is empty and the stream has an
+entry (one with channels, a mixed one too, and one with no stream, are left alone), inside the
+reopen's serialised section, so two reopens of one conversation migrate once. It builds the set
+with `PreChannelBuilder` (`@sheavly/runtime`) from the stream and `userMessagesForMigration`, and
+creates it with `createChannels`; the originals are never modified. A failure of any kind never
+stops the reopen: the conversation reopens as it was stored, and the app is told through
+`onStoredChannelsProblem` (`pre_channel_failed`: a closed reason, a builder's, a store's or
+`unexpected`, the problems the builders had counted and the time taken, never a message, a cause or
+anything stored), and the stream says so once with a fixed sentence. `pre_channel_started` is told
+before the work, which can take minutes for a long conversation, and `pre_channel_migrated` after
+it with the number of channels, the counts of what the builders found and the time taken: the host
+has no live conversation to announce on yet, so these are for the app's log. A failed migration is
+not tried again: the reopen that failed writes channels of its own, so a later open leaves it alone,
+unless its `channels/` folder is removed. The migration of the earlier-form channels does retry a
+transient failure, since its conversation already has channels it can leave in the earlier form;
+this one cannot. A throw after the set was created (counting what the builders found) is never told
+as a failure.
 
 The conversation's **tree channel** is kept beside them (`Harness.treeChannel`, a
 `TreeChannelWriter`): what exists (each agent, command and service opening, changing and ending),

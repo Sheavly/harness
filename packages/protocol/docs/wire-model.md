@@ -712,8 +712,18 @@ channel, whether or not the reopen reads that channel otherwise.
 Per-channel logs, one append-only file or table per node channel. The cursor is the channel's own:
 the byte offset into its output for a command or service, the entry's sequence number for the
 others. This is the layout #246 (a SQLite database per workspace) keeps behind the same
-interface. A conversation stored in the old layout (one stream of everything) is migrated when it
-is first opened (#437).
+interface. A conversation stored in the old layout (one stream of everything, no `channels/`) is
+given its channels when it is first reopened: the host builds them from the stream and the user
+messages and creates the set whole, leaving the stream and the histories as they were. What the
+migrated tree and channels hold is what the stream said. Each life of a session is a node and an
+agent channel in the item form, a command or service a two-entry channel, and a main agent's runs
+have `run_started` where the prompt's text is known for certain (from the queue, or the history
+message the run's time and id join), none where it is not; a sub-agent's runs have no
+`run_started`. A node the stream never saw end is closed `lost`, and the tree is left open. What it
+lacks: no usage history (the usage channel starts at the reopen, with `earlierUncounted`), no
+approvals, and no entry the stream never carried. Replay and the stored listing read both layouts
+and never migrate. A conversation that could not be migrated reopens as it was, without a
+transcript, and says so on its stream.
 
 What is built: `ConversationStore.channel({ id, channel })` is the log of one channel, kept by the
 file store as `channels/<channel>.jsonl` beside the stream, which is still written. An agent's,

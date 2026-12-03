@@ -23,6 +23,7 @@ Start from what the run stored. Everything a conversation did is on disk, so rea
       log.jsonl                  the conversation's log: failed runs, hooks and tool calls (from the stream) and what the backend logged (a failed request or background run)
       queue.json                 { queued: [...] } lines typed while a prompt ran
       shell.json                 the conversation's working root
+      channels/                  the tree, usage and each node's channel (a conversation stored before them gets them when it is first reopened; the stream and histories are still written)
       agents/                    sub-agent histories
       outputs/                   captured command output
 ```
@@ -34,6 +35,8 @@ Elsewhere: `workbook/runs/<id>/` (a workbook run: its prompt, events, `transcrip
 ## Reading a conversation
 
 Each line of `stream.jsonl` is `{ seq, sessionId, kind, at }` plus `event` (for `kind: 'event'`, an `AgentEvent` with a `type`) or `update` (a session, task or approval update). `seq` is contiguous; a gap or a missing `done` is the first thing to look for. `history.jsonl` lines are `{ seq, entry }`. `log.jsonl` lines are log entries (`@sheavly/logger`): `level`, `event`, `time` (epoch milliseconds), `service` and the fields of that event. The stream's failures are `run.failed`, `hook.failed` and `tool.failed` with their `seq`, `toolName` and `toolCallId`; the backend's are `api.request_failed`, `prompt.failed`, `conversation.wake_run_failed`, `extension.problem` and the like (each module's `LOG_EVENT` is the catalogue, with a `LOG_EVENT_MEANING` each; [logging.md](logging.md) says how entries are made). An `error` is `{ name, message, stack, code?, causes: [...] }`: read `.error.causes` before the top message. Nothing rotates or trims a log: delete it by hand if it grows.
+
+The stream is the record of a conversation, and `replay` and the stored listing read it whatever else is kept: a conversation stored before the channel layout has no `channels/` until it is reopened, and the reopen then builds them from the stream and the histories (the originals are not changed). A transcript that is empty after `--resume` of such a conversation means the migration failed: look for `conversation.stored_channels_problem` with code `pre_channel_failed` (a closed `reason` and counts) in its `log.jsonl`, and for `conversation.pre_channel_migrated` when it worked. A failed migration is not tried again (the failed reopen wrote channels of its own, and a later open leaves a conversation that has channels alone), unlike the earlier-form channel migration, which retries a transient failure because its conversation already has channels it can leave as they were; to migrate again, remove the conversation's `channels/` folder (a copy of it, not the only copy) and reopen.
 
 `npm run replay` reads the stream and nothing else: no backend, no model, no network, never `credentials.json`. It takes a conversation folder (the one holding `stream.jsonl`) or a workbook run (its id, its number, `last`, or its folder holding `sessions.sse`):
 

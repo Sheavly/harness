@@ -9,7 +9,7 @@ import type { AgentPlan, PreChannelPlan } from './pre-channel.types.js';
 const workKey = (task: TaskInfo): string => `${task.id}@${String(task.startedAt)}`;
 
 /** The key of the sub-agents a call of a node started: a call id is a provider's, so it only means something per parent. */
-const spawnKey = (params: { parent: NodeId; call: CallId }): string =>
+export const spawnKey = (params: { parent: NodeId; call: CallId }): string =>
   `${params.parent}\u0000${params.call}`;
 
 /**
@@ -62,16 +62,23 @@ export function taskNodeLookupOf(plan: PreChannelPlan): TaskNodeLookup {
     spawned.set(key, [...(spawned.get(key) ?? []), node]);
   }
 
+  const startedBy = (params: { task: TaskInfo; launcher: NodeId }): NodeId | undefined =>
+    params.task.callId === undefined
+      ? undefined
+      : nearestStart({
+          candidates: spawned.get(spawnKey({ parent: params.launcher, call: params.task.callId })),
+          task: params.task,
+        });
+
   return ({ task, launcher }) => {
-    if (!WORK_IS_SUB_AGENT[task.kind]) return works.get(workKey(task));
+    // An old-form task (read as kind `task`) the planner made no command node for is the child
+    // its call started.
+    if (!WORK_IS_SUB_AGENT[task.kind]) {
+      return works.get(workKey(task)) ?? startedBy({ task, launcher });
+    }
 
     const named = task.agentSessionId === undefined ? undefined : agents.get(task.agentSessionId);
 
-    if (named !== undefined || task.callId === undefined) return named;
-
-    return nearestStart({
-      candidates: spawned.get(spawnKey({ parent: launcher, call: task.callId })),
-      task,
-    });
+    return named ?? startedBy({ task, launcher });
   };
 }

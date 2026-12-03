@@ -190,8 +190,9 @@ export class Conversations {
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
     const store = requireStore({ store: this.#store, id });
-    const { stored, logged, messages, resume, resumedTree, resumedUsage, order, ids } =
-      await readStoredConversation({ store, id });
+    const onProblem = this.#onStoredChannelsProblem;
+    const read = await readStoredConversation({ store, id, onProblem });
+    const { stored, logged, messages, resume, resumedTree, resumedUsage, order, ids } = read;
 
     // Before this process has a node or a writer of its own: the stored agent channels are moved to
     // the item form and every node channel still open is closed as lost, both once. Best effort,
@@ -229,7 +230,7 @@ export class Conversations {
     this.#inputs.open({ id, live, restored, titleSource: reopened.titleSource });
     keeper?.begin({ ...reopened, status: 'open' });
     keeper?.resumeWith({ logged, messages });
-    announceChannelFailures({ live, ...repaired });
+    announceChannelFailures({ live, ...repaired, preChannelFailure: read.preChannelFailure });
 
     return id;
   }

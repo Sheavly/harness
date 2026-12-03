@@ -21,6 +21,11 @@ npm run workbook -- list                                           # stored prom
 npm run replay -- last --summary                                   # a stored run or conversation, no model call
 ```
 
+`--resume` of a conversation stored before the channel layout waits while the backend gives it its
+channels, which draw its transcript: seconds for most, minutes for the longest. The terminal's
+request for it ends when Node's `fetch` gives up on the response (five minutes); the backend goes
+on, and `--resume` again attaches once it is done.
+
 Leaving the chat (`/exit`, `/quit`, Ctrl+D, Ctrl+C at an idle prompt, closing the window, `kill`)
 detaches: the conversation, its run, its tasks and its queued lines keep going on the backend, and
 the terminal prints `→ detached from conversation <id> (resume with --resume <id>, end it with /close)`.

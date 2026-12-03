@@ -833,7 +833,15 @@ A prompt that can't start is answered with an error before its stream opens.
   migration that is kept so the next open skips it is `migration_failed_recorded`, one that the
   next open tries again is `migration_failed`), a store's
   reason or an error's name (`reason`), a few channel ids (`channels`) and their `count`: never a
-  message, a path or anything stored. See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
+  message, a path or anything stored. A conversation stored before the channel layout is given its
+  channels when it is reopened: the backend logs `conversation.migrating_pre_channel` (info) before
+  the work starts, which can take minutes for a long conversation, and
+  `conversation.pre_channel_migrated` (info) after it with the number of channels (`count`), the
+  time taken (`durationMs`) and the counts the builders found (`code`, as `kind:count` pairs). One
+  that could not be migrated is `conversation.stored_channels_problem` with code
+  `pre_channel_failed`, a closed `reason` (a builder's, a store's, or `unexpected`) with the
+  problems counted, and `durationMs`: never a message, a cause, a path or stored text. It is not
+  tried again at a later open (the failed reopen writes channels of its own). See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
 
 ## Hosting it elsewhere
 
