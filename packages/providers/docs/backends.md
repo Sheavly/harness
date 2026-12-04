@@ -494,7 +494,8 @@ Not enforced, so the API may refuse the request:
   core's 20 MiB budget before the adapter names it in text, so it can push older sendable images
   out of the budget.
 
-**A text-only model must set `native: []` in its model file.** A model file without `native`
+**A text-only model must set `native: []` in its model file** (or be one the backend's setup
+catalogue marks text-only, which fills in for a file with none). A model file without `native`
 gets the adapter's full list of four image types, since the harness cannot know which models see
 images; a text-only model on a Chat Completions endpoint, say, is then sent image parts. `native`
 (`[]` for none, or a list to narrow the adapter's) is applied by the backend over the adapter's

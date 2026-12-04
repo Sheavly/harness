@@ -334,10 +334,12 @@ The models a conversation runs on are the user's, kept in their folder (`~/.shea
   Node's global `fetch`. Its TLS ClientHello fits in one TCP segment, which Azure AI Foundry
   needs on Node 22.20+, 24.5+ and 26. See
   [the model fetch](../../../packages/providers/docs/backends.md#the-model-fetch-one-tcp-segment-per-clienthello).
-- **A text-only model must set `native: []` in its model file.** The backend cannot know which
-  models see images, so a model with no `native` gets the adapter's full image list (and a
-  text-only model on a Chat Completions endpoint is sent image parts). `native` only narrows that
-  list; it never adds a type the adapter cannot send.
+- **A text-only model must set `native: []` in its model file**, unless the setup catalogue marks
+  its `identity.model` text-only (`native: []` on its `SETUP_MODELS` entry, used when the file has
+  none). The backend cannot otherwise know which models see images, so a model with no `native`
+  gets the adapter's full image list (and a text-only model on a Chat Completions endpoint is sent
+  image parts, which DeepSeek V4 Flash answers with a 400). `native` only narrows that list; it
+  never adds a type the adapter cannot send.
 - **Where it starts.** A new conversation starts on the profile's last model (the one chosen last
   in any of its conversations), else its first. A switch is remembered for the next conversation
   without touching the ones running. Profiles keep `lastModelSelection` (the model/effort pair)

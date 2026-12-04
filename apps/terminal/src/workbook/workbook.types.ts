@@ -1,7 +1,12 @@
 import type { z } from 'zod';
+import type {
+  AttachmentLabel,
+  InlineAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
 import type { RUN_FILES } from './workbook.constants.js';
 import type {
+  attachmentEntrySchema,
   captureReportSchema,
   promptFileSchema,
   runEventSchema,
@@ -13,6 +18,12 @@ import type {
 
 /** A stored prompt: its name (the file name) and what it says, plus optional settings. */
 export type StoredPrompt = z.infer<typeof promptFileSchema> & { name: string };
+
+/** One file a stored prompt attaches, as its front matter is read (`attachments`). */
+export type PromptAttachment = z.infer<typeof attachmentEntrySchema>;
+
+/** An attachment ready to send, with the label the transcript shows (never the bytes). */
+export type LoadedAttachment = { input: InlineAttachment; label: AttachmentLabel };
 
 export type RunId = z.infer<typeof runIdSchema>;
 

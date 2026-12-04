@@ -2,11 +2,19 @@ import { z } from 'zod';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 
 const count = z.number().int().nonnegative();
+// Some servers (DeepSeek V4.1 on Fireworks) send `null` for the id and name of every chunk after
+// the first of a call, where OpenAI leaves them out: null means "not in this chunk" here too.
 const toolDelta = z.object({
   index: count,
-  id: callIdSchema.optional(),
-  type: z.literal('function').optional(),
-  function: z.object({ name: z.string().optional(), arguments: z.string().optional() }).optional(),
+  id: callIdSchema.nullable().optional(),
+  type: z.literal('function').nullable().optional(),
+  function: z
+    .object({
+      name: z.string().nullable().optional(),
+      arguments: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
 });
 const usage = z
   .object({

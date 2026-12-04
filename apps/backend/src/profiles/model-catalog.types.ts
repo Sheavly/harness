@@ -13,6 +13,12 @@ type ChatHostingPreset = Partial<
 /** Internal presets are merged into host defaults, never exposed as catalogue metadata. */
 export type SetupModelTemplate = Pick<ModelOffering, 'name'> & {
   identity: Required<ModelOffering['identity']>;
+  /**
+   * The media types the model itself takes natively, for a model the vendor documents as taking
+   * fewer than its host sends (`[]`: text only). Applies to a model file with no `native` of its
+   * own, so a model added before this entry existed is covered; omit it when unknown.
+   */
+  native?: readonly string[];
   /** Only a host whose schema carries these fields may hold them; every other kind takes none. */
   hostingPresets?: {
     [Host in SetupHostingTemplate['adapter']]?: Host extends 'azure-chat'

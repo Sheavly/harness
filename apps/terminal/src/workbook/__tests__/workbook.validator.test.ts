@@ -41,6 +41,34 @@ describe('parsePromptFile', () => {
   });
 });
 
+describe('parsePromptFile with attachments', () => {
+  const parse = (attachments: string) =>
+    parsePromptFile({ name: 'a', source: `---\nattachments: ${attachments}\n---\nLook.\n` });
+
+  it('reads paths and { file, mediaType, name } entries, all as the object form', () => {
+    expect(
+      parse(`['a.png', { 'file': 'dir/b.bin', 'mediaType': 'text/plain', 'name': 'b.txt' }]`)
+        .attachments,
+    ).toEqual([{ file: 'a.png' }, { file: 'dir/b.bin', mediaType: 'text/plain', name: 'b.txt' }]);
+  });
+
+  it('refuses a path that is absolute, climbs out, is empty or names another key', () => {
+    for (const bad of [
+      `['/etc/passwd']`,
+      `['../x.png']`,
+      `['a/../../x.png']`,
+      `['a\\\\b.png']`,
+      `['']`,
+      `[{ 'file': 'a.png', 'path': 'b' }]`,
+      `[{ 'file': 'a.png', 'mediaType': 'Not A Type' }]`,
+      `[]`,
+      `'a.png'`,
+    ]) {
+      expect(() => parse(bad), bad).toThrow('Prompt "a" is invalid');
+    }
+  });
+});
+
 describe('parsePromptFile with a check', () => {
   it('reads a JSON value that goes on over indented lines', () => {
     const prompt = parsePromptFile({

@@ -85,6 +85,30 @@ describe('native Chat Completions', () => {
       },
     });
   });
+
+  it('assembles a tool call whose later chunks carry null id, name and type (DeepSeek V4.1)', async () => {
+    const nulled = { index: 0, id: null, type: 'function', function: { name: null } };
+    const { provider } = setup([
+      [
+        chunk({
+          role: null,
+          content: null,
+          tool_calls: [
+            { index: 0, id: 'a', type: 'function', function: { name: 'echo', arguments: '' } },
+          ],
+        }),
+        chunk({ tool_calls: [{ ...nulled, function: { name: null, arguments: '{' } }] }),
+        chunk({ tool_calls: [{ ...nulled, function: { name: null, arguments: '"v":1}' } }] }),
+        chunk({ tool_calls: [{ ...nulled, function: null }] }, 'tool_calls'),
+      ],
+    ]);
+    const events = await collect(provider.stream(request()));
+
+    expect(events.flatMap((event) => (event.type === 'tool_call' ? [event.call] : []))).toEqual([
+      { id: 'a', name: 'echo', input: { v: 1 } },
+    ]);
+  });
+
   it('uses native messages and nested function tools, streams text and retains final usage', async () => {
     const { provider, requests } = setup([
       [

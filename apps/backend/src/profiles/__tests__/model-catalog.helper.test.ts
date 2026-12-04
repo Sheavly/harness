@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultRegistry } from '@sheavly/providers/registry/default-registry.helper';
-import { assertModelHosting, setupModelCatalog } from '../model-catalog.helper.js';
+import { assertModelHosting, catalogNative, setupModelCatalog } from '../model-catalog.helper.js';
 
 const adapters = createDefaultRegistry().describe();
 
@@ -84,6 +84,15 @@ describe('model-first setup catalogue', () => {
     expect(hosts('gpt-6.1-sol')?.find(({ adapter }) => adapter === 'openai')?.fixed).toEqual({
       model: 'gpt-6.1-sol',
     });
+  });
+
+  it('knows only DeepSeek V4 Flash as text-only, and never leaks it into an offering', () => {
+    expect(catalogNative({ identity: { model: 'deepseek-v4-flash' } })).toEqual([]);
+    expect(catalogNative({ identity: { model: 'DeepSeek-V4.1-Flash-1017' } })).toBeUndefined();
+    expect(catalogNative({ identity: { model: 'claude-opus-5-5' } })).toBeUndefined();
+    expect(catalogNative({ identity: { model: 'unknown' } })).toBeUndefined();
+    expect(catalogNative({})).toBeUndefined();
+    expect(JSON.stringify(setupModelCatalog(adapters))).not.toContain('native');
   });
 
   it('omits models without an available host and returns fresh identity objects', () => {
