@@ -110,8 +110,9 @@ function readEntry(params: {
 
   if (method !== ZIP_METHOD_STORED && method !== ZIP_METHOD_DEFLATE) return 'unsupported';
 
-  if (compressedSize === ZIP_MAX_UINT32 || uncompressedSize === ZIP_MAX_UINT32)
+  if (compressedSize === ZIP_MAX_UINT32 || uncompressedSize === ZIP_MAX_UINT32) {
     return 'unsupported';
+  }
 
   if (method === ZIP_METHOD_STORED && compressedSize !== uncompressedSize) return 'damaged';
 

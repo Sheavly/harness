@@ -90,6 +90,8 @@ export type SpreadsheetReaderSettings = {
   /** The worker file; absent, the one beside this code (source or built). */
   workerUrl?: URL | undefined;
   cache?: OutcomeCache<SpreadsheetOutcome> | undefined;
+  /** How long a timeout is remembered (`SPREADSHEET_CACHE_TIMEOUT_MS` by default); `0` for never. */
+  cacheTimeoutMs?: number | undefined;
 };
 
 /**
@@ -120,8 +122,23 @@ export type XmlHandlers = {
   onText: (text: string) => boolean;
 };
 
-/** How a scan ended, and where: `refused` is a document the scanner will not read (a DOCTYPE, a bound passed, a tag cut short). */
-export type XmlScanEnd = { end: 'done' | 'stopped' | 'refused'; position: number };
+/**
+ * The work scans may do, as what is left: the pieces of markup they may visit and the bytes they
+ * may pass. A scan spends what it used from the budget it is given, so scans that share one (every
+ * part of a workbook) are bounded together.
+ */
+export type XmlScanBudget = { items: number; bytes: number };
+
+/**
+ * How a scan ended, where, and how many pieces of markup it visited: `refused` is a document the
+ * scanner will not read (a DOCTYPE, a bound passed, a tag cut short, UTF-16); `limit` one that
+ * has more than `XmlScanBudget` lets it read (what came before was told).
+ */
+export type XmlScanEnd = {
+  end: 'done' | 'stopped' | 'refused' | 'limit';
+  position: number;
+  items: number;
+};
 
 /** A cell as the worksheet's XML states it: its type (`t`), its style (`s`), its value, formula and inline text. */
 export type RawCell = {
@@ -144,6 +161,8 @@ export type SheetContext = {
   budgetChars: number;
   /** The cells the workbook may still have read in all; a sheet stops once it has read that many. */
   maxCells: number;
+  /** The pieces of markup and the bytes this sheet may be scanned for: what is left of the workbook's, at most the sheet's. Spent by the read. */
+  scan: XmlScanBudget;
 };
 
 /** Where a worksheet's text goes: a cell's value, its formula, or its inline string. */
@@ -158,13 +177,17 @@ export type SheetState = {
   phonetic: number;
   row: Map<number, string>;
   nextColumn: number;
+  /** How many cells of the row being read were looked at: a row shows at most `maxColumns`. */
+  rowShown: number;
   widest: number;
   lines: string[];
   chars: number;
   scannedRows: number;
   scannedCells: number;
-  /** A row opened past `maxRows`, or more rows or cells than a sheet is read for: the read stopped there. */
+  /** A row opened past `maxRows` or past the rows a grid has: the read stopped there. */
   rowLimit: boolean;
+  /** More cells, markup or bytes than the sheet may be read for: the read stopped there. */
+  scanLimit: boolean;
   spent: boolean;
 };
 
@@ -175,6 +198,11 @@ export type SheetReading = {
   omittedColumns: number;
   /** How many cells were read, empty ones too: what the workbook's cell budget is spent on. */
   scannedCells: number;
+  /** The markup visited and the bytes passed: what the workbook's scan budgets are spent on. */
+  scannedItems: number;
+  scannedBytes: number;
+  /** The read stopped at a cap on the work (cells, markup or bytes), so the rest of the sheet is not shown. */
+  scanLimit: boolean;
   /** The sheet ended because the text's total character budget ran out. */
   budgetSpent: boolean;
 };

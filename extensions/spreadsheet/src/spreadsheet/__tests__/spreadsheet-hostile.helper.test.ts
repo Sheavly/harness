@@ -6,16 +6,44 @@ import { useTrackedPools } from '@sheavly/worker-pool/testing/tracked-pools.fake
 import { testWorkerPool } from '@sheavly/worker-pool/testing/worker-pool.fake';
 import type { WorkerPool } from '@sheavly/worker-pool/worker-pool/worker-pool.service';
 import { spreadsheetFormat } from '../../testing/spreadsheet-format.fake.js';
-import { cellSpamWorkbook } from '../../testing/spreadsheet-hostile.fake.js';
+import {
+  cellSpamWorkbook,
+  farStringsWorkbook,
+  tagFloodWorkbook,
+} from '../../testing/spreadsheet-hostile.fake.js';
 import { runSpreadsheet } from '../../testing/spreadsheet-reader.fake.js';
 import { buildTestXlsx } from '../../testing/xlsx-builder.fake.js';
-import type { TestSheet } from '../../testing/xlsx-builder.types.js';
+import type { TestSheet, TestZipEntry } from '../../testing/xlsx-builder.types.js';
+import { SCAN_LIMIT_NOTE } from '../spreadsheet.prompt.js';
 import type { SpreadsheetWorkerOutput } from '../spreadsheet.types.js';
 
 const MIB = 1_048_576;
-/** Past the cells a workbook is read for (1,500,000): the sheet is read as far as the budget, and the rest is counted. */
+/** Past the cells a workbook is read for (1,500,000): the sheet is read as far as the budget. */
 const SPAM_CELLS = 1_800_000;
+/** What the event loop may be held for by a read that runs in a worker: nothing the parent does. */
+const STALL_MS = 1000;
+/** Under the 60 s a test may take, over any load this suite meets. */
+const SLOW_PARSE_DEADLINE_MS = 50_000;
 const track = useTrackedPools();
+
+let bomb: Buffer | undefined;
+
+/** 256 MiB of spaces, deflated: made once for the suite, since making it is the slowest thing here. */
+function packedBomb(): Buffer {
+  bomb ??= deflateRawSync(Buffer.alloc(256 * MIB, 0x20));
+
+  return bomb;
+}
+
+/** A part of the 256 MiB bomb whose directory declares `declared` bytes. */
+function lyingPart(params: { name: string; declared: number }): TestZipEntry {
+  return {
+    name: params.name,
+    data: '',
+    packed: packedBomb(),
+    declaredUncompressed: params.declared,
+  };
+}
 
 function poolWith(): WorkerPool {
   return track(testWorkerPool());
@@ -23,6 +51,14 @@ function poolWith(): WorkerPool {
 
 async function read(params: { pool: WorkerPool; bytes: Uint8Array; signal?: AbortSignal }) {
   return await runSpreadsheet(params);
+}
+
+/** A read and how long the event loop was held while it ran (its own delay, not the wall clock). */
+async function readMeasured(params: { pool: WorkerPool; bytes: Uint8Array }) {
+  const reading = read(params);
+  const stall = await maxEventLoopDelayMs(reading);
+
+  return { output: await reading, stall };
 }
 
 /** The text of an answer that has one. */
@@ -34,7 +70,7 @@ const BOMB =
   '<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;"><!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">]>';
 
 describe('a workbook that tries an XML attack', () => {
-  it('is unreadable, quickly, for a billion laughs in a sheet, in the shared strings, in the workbook part or in the styles', async () => {
+  it('is unreadable, the event loop free and no worker left, for a billion laughs in a sheet, in the shared strings, in the workbook part or in the styles', async () => {
     const pool = poolWith();
 
     for (const workbook of [
@@ -44,13 +80,17 @@ describe('a workbook that tries an XML attack', () => {
         sharedStringsXml: `${BOMB}<sst><si><t>&lol3;</t></si></sst>`,
       },
       { sheets: [{ name: 'x', rows: [['a']] }], workbookXml: `${BOMB}<workbook/>` },
+      {
+        sheets: [{ name: 'x', rows: [['a']] }],
+        omit: ['xl/styles.xml'],
+        extra: [{ name: 'xl/styles.xml', data: `${BOMB}<styleSheet/>` }],
+      },
     ]) {
-      const started = performance.now();
+      const { output, stall } = await readMeasured({ pool, bytes: buildTestXlsx(workbook) });
 
-      expect(await read({ pool, bytes: buildTestXlsx(workbook) })).toEqual({
-        status: 'unreadable',
-      });
-      expect(performance.now() - started).toBeLessThan(3000);
+      expect(output).toEqual({ status: 'unreadable' });
+      expect(stall).toBeLessThan(STALL_MS);
+      expect(pool.liveWorkers).toBe(0);
     }
   });
 
@@ -74,41 +114,49 @@ describe('a workbook that tries an XML attack', () => {
 describe('a workbook that tries to be larger than it looks', () => {
   it('shows a part that inflates past what its directory declared as unreadable, and stops inflating at the declared size', async () => {
     const pool = poolWith();
-    // 256 MiB of spaces in a few hundred KB, declared as a kilobyte: the inflate is held to the claim.
-    const packed = deflateRawSync(Buffer.alloc(256 * MIB, 0x20));
+    // 256 MiB of spaces in a few hundred KB, declared as a kilobyte: the inflate is held to the
+    // claim, so the part is damaged and the workbook goes on (inflating it all would be over the
+    // worker's heap limit's reach, and the read would not end as an answer).
     const bytes = buildTestXlsx({
       sheets: [
         { name: 'fine', rows: [['ok']] },
         { name: 'bomb', rows: [] },
       ],
       omit: ['xl/worksheets/sheet2.xml'],
-      extra: [{ name: 'xl/worksheets/sheet2.xml', data: '', packed, declaredUncompressed: 1024 }],
+      extra: [lyingPart({ name: 'xl/worksheets/sheet2.xml', declared: 1024 })],
     });
-    const before = process.memoryUsage().rss;
-    const started = performance.now();
-    const output = await read({ pool, bytes });
+    const { output, stall } = await readMeasured({ pool, bytes });
 
     expect(textOf(output)).toContain('--- sheet 2 of 2: "bomb" could not be read ---');
     expect(textOf(output)).toContain('ok');
-    expect(performance.now() - started).toBeLessThan(3000);
-    // Inflating it would have taken 256 MiB on top of the fixture itself.
-    expect(process.memoryUsage().rss - before).toBeLessThan(128 * MIB);
+    expect(stall).toBeLessThan(STALL_MS);
+    expect(pool.liveWorkers).toBe(0);
   }, 60_000);
 
   it('is unreadable, without inflating anything, when the directory itself declares hundreds of MiB', async () => {
     const pool = poolWith();
-    const packed = deflateRawSync(Buffer.alloc(256 * MIB, 0x20));
     const bytes = buildTestXlsx({
       sheets: [{ name: 'bomb', rows: [] }],
       omit: ['xl/worksheets/sheet1.xml'],
-      extra: [
-        { name: 'xl/worksheets/sheet1.xml', data: '', packed, declaredUncompressed: 256 * MIB },
-      ],
+      extra: [lyingPart({ name: 'xl/worksheets/sheet1.xml', declared: 256 * MIB })],
     });
-    const started = performance.now();
+    const { output, stall } = await readMeasured({ pool, bytes });
+
+    expect(output).toEqual({ status: 'unreadable' });
+    expect(stall).toBeLessThan(STALL_MS);
+    expect(pool.liveWorkers).toBe(0);
+  }, 60_000);
+
+  it('is unreadable when the styles, which are read whole, are declared past what a part may be', async () => {
+    const pool = poolWith();
+    const bytes = buildTestXlsx({
+      sheets: [{ name: 'S', rows: [['a']] }],
+      omit: ['xl/styles.xml'],
+      extra: [lyingPart({ name: 'xl/styles.xml', declared: 256 * MIB })],
+    });
 
     expect(await read({ pool, bytes })).toEqual({ status: 'unreadable' });
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(pool.liveWorkers).toBe(0);
   }, 60_000);
 
   it('keeps a million shared strings and no more when the file claims five million, and says some cells are empty', async () => {
@@ -129,12 +177,20 @@ describe('a workbook that tries to be larger than it looks', () => {
       ],
       sharedStringsXml,
     });
-    const started = performance.now();
-    const text = textOf(await read({ pool, bytes })).split('\n');
+    // This checks the cap, not the machine: the parse takes about 4 s alone, so it gets a deadline
+    // a loaded machine does not cross (the worker's usual one is 8 s).
+    const reading = runSpreadsheet({
+      pool,
+      bytes,
+      settings: { deadlineMs: SLOW_PARSE_DEADLINE_MS },
+    });
+    const stall = await maxEventLoopDelayMs(reading);
+    const text = textOf(await reading).split('\n');
 
     expect(text[2]).toBe('s5\t\ts999999');
     expect(text.at(-1)).toContain('some text cells of this workbook are shown empty');
-    expect(performance.now() - started).toBeLessThan(8000);
+    expect(stall).toBeLessThan(STALL_MS);
+    expect(pool.liveWorkers).toBe(0);
   }, 60_000);
 });
 
@@ -145,15 +201,38 @@ describe('a workbook that is cheap to send and costly to read', () => {
     const stall = await maxEventLoopDelayMs(reading);
     const text = textOf(await reading);
 
-    expect(stall).toBeLessThan(1000);
+    expect(stall).toBeLessThan(STALL_MS);
     expect(pool.liveWorkers).toBe(0);
     expect(text).toContain('--- this sheet has no cell values ---');
-    expect(text).toContain('more rows not shown');
-    // The cells it was allowed to read were spent on the first sheet: the next one is not read.
-    expect(text).toContain(
-      '--- sheet 2 of 2: "after" is not read: the workbook is larger than the limits allow ---',
-    );
+    expect(text).toContain(SCAN_LIMIT_NOTE);
+    expect(text).not.toContain('more rows not shown');
+    // The sheet used what one sheet may (its bytes, before its cells): the next one is read.
+    expect(text).toContain('--- sheet 2 of 2: "after" ---\nnext');
   }, 60_000);
+
+  // Both are about 300 KB to 4 MB and passed every directory check: what they cost is what the
+  // scanner visits, so a cap on that ends them with the text read so far, never a failure.
+  it.each([
+    ['a flood of tags that are no cells', () => tagFloodWorkbook(6_000_000)],
+    [
+      'a million cells past the last column shown, one long string for all',
+      () => farStringsWorkbook(1_000_000),
+    ],
+  ])(
+    'is read as far as the limit allows, as text and not as a failure, for %s',
+    async (_name, build) => {
+      const pool = poolWith();
+      const reading = read({ pool, bytes: build() });
+      const stall = await maxEventLoopDelayMs(reading);
+      const output = await reading;
+
+      expect(output.status).toBe('ok');
+      expect(textOf(output)).toContain(SCAN_LIMIT_NOTE);
+      expect(stall).toBeLessThan(STALL_MS);
+      expect(pool.liveWorkers).toBe(0);
+    },
+    60_000,
+  );
 
   it('is read to the end when a sheet is a million empty rows', async () => {
     const pool = poolWith();

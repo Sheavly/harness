@@ -5,8 +5,9 @@ import {
   WORKBOOK_FOLDER,
   WORKBOOK_MAX_SHEET_ELEMENTS,
   WORKSHEET_RELATIONSHIP_SUFFIX,
+  WORKSHEETS_FOLDER,
 } from './spreadsheet.constants.ts';
-import type { SheetInfo, WorkbookInfo } from './spreadsheet.types.ts';
+import type { SheetInfo, WorkbookInfo, XmlScanBudget } from './spreadsheet.types.ts';
 import { scanXml } from './xml-scan.utils.ts';
 
 /** The relationship id a sheet names: the attribute `r:id`, whatever prefix the file binds that namespace to. */
@@ -26,13 +27,18 @@ function relationshipOf(attributes: ReadonlyMap<string, string>): string | undef
  * `WORKBOOK_MAX_SHEET_ELEMENTS` sheets are listed, whatever the file names. `undefined` for a
  * document the scanner refuses (a DOCTYPE, a bound passed): the workbook is refused with it.
  */
-export function readWorkbook(data: Buffer): WorkbookInfo | undefined {
+export function readWorkbook(params: {
+  data: Buffer;
+  budget?: XmlScanBudget | undefined;
+}): WorkbookInfo | undefined {
+  const { data, budget } = params;
   const sheets: SheetInfo[] = [];
   let date1904 = false;
   let inSheets = false;
 
   const { end } = scanXml({
     data,
+    budget,
     handlers: {
       onOpen: (tag) => {
         if (tag.name === 'workbookPr') {
@@ -60,17 +66,35 @@ export function readWorkbook(data: Buffer): WorkbookInfo | undefined {
     },
   });
 
-  return end === 'refused' ? undefined : { sheets, date1904 };
+  return end === 'refused' || end === 'limit' ? undefined : { sheets, date1904 };
 }
 
-/** The part a relationship's target names, resolved against the workbook's folder, or `undefined` for one that leaves the file. */
+/** A target percent-decoded once, as a package reader does; `undefined` for a malformed escape. */
+function decodeTarget(target: string): string | undefined {
+  try {
+    return decodeURIComponent(target);
+  } catch (caughtError) {
+    // A malformed escape names no part: the relationship is not followed, which is the answer.
+    if (caughtError instanceof URIError) return undefined;
+
+    throw caughtError;
+  }
+}
+
+/**
+ * The part a worksheet relationship's target names, resolved against the workbook's folder (after
+ * percent-decoding, so `%2e%2e` and `%2F` are what they say), or `undefined` for one that leaves
+ * the file or does not end under `xl/worksheets/`: a worksheet is nowhere else, and a relationship
+ * that points at `[Content_Types].xml` or `xl/sharedStrings.xml` is not read as a sheet.
+ */
 function resolveTarget(target: string): string | undefined {
-  if (target.includes('\\')) return undefined;
+  const decoded = decodeTarget(target);
 
-  const start = target.startsWith('/') ? [] : WORKBOOK_FOLDER.split('/').filter(Boolean);
-  const segments = [...start];
+  if (decoded === undefined || decoded.includes('\\')) return undefined;
 
-  for (const segment of target.split('/')) {
+  const segments = decoded.startsWith('/') ? [] : WORKBOOK_FOLDER.split('/').filter(Boolean);
+
+  for (const segment of decoded.split('/')) {
     if (segment === '..') {
       if (segments.pop() === undefined) return undefined;
     } else if (segment !== '.' && segment !== '') {
@@ -78,7 +102,9 @@ function resolveTarget(target: string): string | undefined {
     }
   }
 
-  return segments.join('/');
+  const part = segments.join('/');
+
+  return part.startsWith(WORKSHEETS_FOLDER) ? part : undefined;
 }
 
 /**
@@ -88,12 +114,17 @@ function resolveTarget(target: string): string | undefined {
  * (nothing here opens a link). At most `RELATIONSHIPS_MAX` are read. `undefined` for a document the
  * scanner refuses.
  */
-export function readWorksheetTargets(data: Buffer): ReadonlyMap<string, string> | undefined {
+export function readWorksheetTargets(params: {
+  data: Buffer;
+  budget?: XmlScanBudget | undefined;
+}): ReadonlyMap<string, string> | undefined {
+  const { data, budget } = params;
   const targets = new Map<string, string>();
   let seen = 0;
 
   const { end } = scanXml({
     data,
+    budget,
     handlers: {
       onOpen: (tag) => {
         if (tag.name !== 'Relationship') return false;
@@ -120,5 +151,5 @@ export function readWorksheetTargets(data: Buffer): ReadonlyMap<string, string> 
     },
   });
 
-  return end === 'refused' ? undefined : targets;
+  return end === 'refused' || end === 'limit' ? undefined : targets;
 }

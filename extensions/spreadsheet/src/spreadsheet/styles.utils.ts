@@ -1,5 +1,6 @@
 // Part of what the worker thread runs: see zip-directory.utils.ts for why it imports `.ts` siblings.
 import { STYLES_MAX_FORMATS } from './spreadsheet.constants.ts';
+import type { XmlScanBudget } from './spreadsheet.types.ts';
 import { isDateFormat } from './number-format.utils.ts';
 import { scanXml } from './xml-scan.utils.ts';
 
@@ -10,7 +11,11 @@ import { scanXml } from './xml-scan.utils.ts';
  * past that is not a date. `undefined` for a document the scanner refuses: the workbook is refused
  * with it.
  */
-export function readDateStyles(data: Buffer): ReadonlySet<number> | undefined {
+export function readDateStyles(params: {
+  data: Buffer;
+  budget?: XmlScanBudget | undefined;
+}): ReadonlySet<number> | undefined {
+  const { data, budget } = params;
   const codes = new Map<number, string>();
   const dates = new Set<number>();
   let inStyles = false;
@@ -18,6 +23,7 @@ export function readDateStyles(data: Buffer): ReadonlySet<number> | undefined {
 
   const { end } = scanXml({
     data,
+    budget,
     handlers: {
       onOpen: (tag) => {
         if (tag.name === 'numFmt' && codes.size < STYLES_MAX_FORMATS) {
@@ -40,5 +46,6 @@ export function readDateStyles(data: Buffer): ReadonlySet<number> | undefined {
     },
   });
 
-  return end === 'refused' ? undefined : dates;
+  // Styles read in part would show dates as numbers, silently: a scan past its limit refuses.
+  return end === 'refused' || end === 'limit' ? undefined : dates;
 }

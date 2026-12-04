@@ -7,6 +7,7 @@ import { workerFileUrl } from '@sheavly/worker-pool/worker-pool/worker-url.utils
 import {
   SPREADSHEET_CACHE_MAX_CHARS,
   SPREADSHEET_CACHE_MAX_ENTRIES,
+  SPREADSHEET_CACHE_TIMEOUT_MS,
   SPREADSHEET_DEADLINE_MS,
   SPREADSHEET_WORKER_FILE,
   SPREADSHEET_WORKER_LIMITS,
@@ -54,11 +55,13 @@ export function newSpreadsheetReader(settings: SpreadsheetReaderSettings = {}): 
       maxSize: SPREADSHEET_CACHE_MAX_CHARS,
       sizeOf: weightOf,
     }),
+    cacheTimeoutMs = SPREADSHEET_CACHE_TIMEOUT_MS,
   } = settings;
 
   return new WorkerReader({
     pool,
     cache,
+    cacheTimeoutMs,
     jobFor: spreadsheetJobOf(settings),
     conclude: concludeSpreadsheet,
   });

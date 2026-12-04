@@ -37,7 +37,7 @@ function sheetCount(params: { bytes: Uint8Array; directory: ZipDirectory }): num
 
   if (data === undefined) throw invalid(DAMAGED_MESSAGE);
 
-  const workbook = readWorkbook(data);
+  const workbook = readWorkbook({ data });
 
   // A DOCTYPE or a bound passed in the part that indexes the workbook: refused here, before storing.
   if (workbook === undefined) throw invalid(REFUSED_XML_MESSAGE);

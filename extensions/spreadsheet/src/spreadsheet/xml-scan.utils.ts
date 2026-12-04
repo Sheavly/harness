@@ -1,23 +1,38 @@
 // Part of what the worker thread runs: see zip-directory.utils.ts for why it imports `.ts` siblings.
 import {
+  XML_BYTE_CLOSE_MARK,
+  XML_BYTE_DECLARATION_MARK,
   XML_BYTE_DOUBLE_QUOTE,
   XML_BYTE_GT,
+  XML_BYTE_INSTRUCTION_MARK,
   XML_BYTE_LT,
   XML_BYTE_SINGLE_QUOTE,
   XML_CDATA_END,
   XML_CDATA_START,
-  XML_CLOSE_MARK,
   XML_COMMENT_END,
   XML_COMMENT_START,
   XML_INSTRUCTION_END,
-  XML_INSTRUCTION_MARK,
   XML_MAX_DEPTH,
   XML_MAX_TAG_BYTES,
   XML_MAX_TEXT_BYTES,
+  WORKBOOK_MAX_SCANNED_BYTES,
+  WORKBOOK_MAX_SCANNED_ITEMS,
 } from './spreadsheet.constants.ts';
-import type { XmlHandlers, XmlScanEnd } from './spreadsheet.types.ts';
+import type { XmlHandlers, XmlScanBudget, XmlScanEnd } from './spreadsheet.types.ts';
 import { closeTagName, parseOpenTag } from './xml-tag.utils.ts';
 import { decodeXmlText } from './xml-text.utils.ts';
+
+/**
+ * Whether the part is UTF-16 (a byte order mark, or NUL bytes, which UTF-8 XML never has): it
+ * would be read as UTF-8 and show markup as garbage, so it is refused, never read wrongly.
+ */
+function isUtf16(data: Buffer): boolean {
+  const first = data[0];
+  const second = data[1];
+  const bom = (first === 0xff && second === 0xfe) || (first === 0xfe && second === 0xff);
+
+  return bom || data.includes(0);
+}
 
 /** Where the scan goes on, how deep it is, and whether it ends here (and how). */
 type Step = { next: number; depth: number; end?: 'stopped' | 'refused' };
@@ -75,7 +90,7 @@ function openStep(params: {
  */
 function readTag(params: { data: Buffer; at: number; depth: number; handlers: XmlHandlers }): Step {
   const { data, at, depth, handlers } = params;
-  const closing = data.toString('latin1', at + 1, at + 2) === XML_CLOSE_MARK;
+  const closing = data[at + 1] === XML_BYTE_CLOSE_MARK;
   const from = closing ? at + 2 : at + 1;
   const end = tagEnd({ data, from });
 
@@ -128,9 +143,9 @@ function readMarkup(params: {
   handlers: XmlHandlers;
 }): Step {
   const { data, at, depth } = params;
-  const mark = data.toString('latin1', at + 1, at + 2);
+  const mark = data[at + 1];
 
-  if (mark === XML_INSTRUCTION_MARK) {
+  if (mark === XML_BYTE_INSTRUCTION_MARK) {
     const close = data.indexOf(XML_INSTRUCTION_END, at + 2);
 
     return close < 0
@@ -138,7 +153,7 @@ function readMarkup(params: {
       : { next: close + XML_INSTRUCTION_END.length, depth };
   }
 
-  return mark === '!' ? readDeclaration(params) : readTag(params);
+  return mark === XML_BYTE_DECLARATION_MARK ? readDeclaration(params) : readTag(params);
 }
 
 /**
@@ -147,35 +162,75 @@ function readMarkup(params: {
  * to be fed hostile input and fails closed: a DOCTYPE or any declaration but a comment or CDATA
  * (so no entity is ever defined, and none can expand), nesting past `XML_MAX_DEPTH`, a tag longer
  * than `XML_MAX_TAG_BYTES` or that never ends, and a comment, instruction or CDATA that never ends
- * all end the scan as `refused`. A text node is cut to `XML_MAX_TEXT_BYTES`; at most
+ * all end the scan as `refused`, as does a part that is UTF-16 (a byte order mark or NUL bytes).
+ * A text node is cut to `XML_MAX_TEXT_BYTES`; at most
  * `XML_MAX_ATTRIBUTES` attributes of a tag are kept. Text is decoded as UTF-8 and its references as
  * `decodeXmlText` says. It does not check that tags match or that the document is well formed:
- * what it tells is what a reader that wants cells needs, and nothing it tells can grow.
+ * what it tells is what a reader that wants cells needs, and nothing it tells can grow. The work
+ * is bounded too: `budget.items` counts every piece of markup visited (opening and closing tags,
+ * comments, instructions, CDATA) whether a handler cares or not, `budget.bytes` the bytes passed;
+ * past either the scan ends as `limit`, what came before it already told. What a scan used is
+ * taken off `budget` (a fresh part's worth when none is given), so scans sharing one are bounded
+ * together.
  */
-export function scanXml(params: { data: Buffer; handlers: XmlHandlers }): XmlScanEnd {
-  const { data, handlers } = params;
+export function scanXml(params: {
+  data: Buffer;
+  handlers: XmlHandlers;
+  budget?: XmlScanBudget | undefined;
+}): XmlScanEnd {
+  const {
+    data,
+    handlers,
+    budget = { items: WORKBOOK_MAX_SCANNED_ITEMS, bytes: WORKBOOK_MAX_SCANNED_BYTES },
+  } = params;
+  const result = scanWithin({ data, handlers, budget });
+
+  budget.items -= result.items;
+  budget.bytes -= result.position;
+
+  return result;
+}
+
+/** The scan itself, up to what `budget` has left; `scanXml` spends it. */
+function scanWithin(params: {
+  data: Buffer;
+  handlers: XmlHandlers;
+  budget: XmlScanBudget;
+}): XmlScanEnd {
+  const { data, handlers, budget } = params;
   let position = 0;
   let depth = 0;
+  let items = 0;
+
+  if (isUtf16(data)) return { end: 'refused', position: 0, items };
 
   while (position < data.length) {
+    // The work is bounded by what was visited, not by what a handler keeps: a flood of tags that
+    // mean nothing costs as much as one that does, so it ends the scan the same way.
+    if (position >= budget.bytes || items >= budget.items) {
+      return { end: 'limit', position, items };
+    }
+
     const lt = data.indexOf(XML_BYTE_LT, position);
     const textEnd = lt < 0 ? data.length : lt;
 
     if (textEnd > position) {
       const stop = handlers.onText(decodeXmlText(slice({ data, from: position, to: textEnd })));
 
-      if (stop) return { end: 'stopped', position: textEnd };
+      if (stop) return { end: 'stopped', position: textEnd, items };
     }
 
     if (lt < 0) break;
 
     const step = readMarkup({ data, at: lt, depth, handlers });
 
-    if (step.end) return { end: step.end, position: step.next };
+    items += 1;
+
+    if (step.end) return { end: step.end, position: step.next, items };
 
     position = step.next;
     depth = step.depth;
   }
 
-  return { end: 'done', position: data.length };
+  return { end: 'done', position: data.length, items };
 }

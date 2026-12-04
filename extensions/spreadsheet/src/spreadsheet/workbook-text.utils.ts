@@ -1,9 +1,13 @@
 // Part of what the worker thread runs: see zip-directory.utils.ts for why it imports `.ts` siblings.
 import {
   SHARED_STRINGS_PART,
+  SHEET_MAX_SCANNED_BYTES,
+  SHEET_MAX_SCANNED_ITEMS,
   SHEET_NAME_MAX_CHARS,
   STYLES_PART,
+  WORKBOOK_MAX_SCANNED_BYTES,
   WORKBOOK_MAX_SCANNED_CELLS,
+  WORKBOOK_MAX_SCANNED_ITEMS,
   WORKBOOK_PART,
   WORKBOOK_RELS_PART,
 } from './spreadsheet.constants.ts';
@@ -13,6 +17,7 @@ import {
   renderSheetName,
   renderSheetsOmittedNote,
   renderWorkbookHeader,
+  SCAN_LIMIT_NOTE,
   SHEET_EMPTY_LINE,
   STRINGS_LIMIT_NOTE,
   WORKBOOK_EMPTY_LINE,
@@ -24,6 +29,7 @@ import type {
   SheetInfo,
   SpreadsheetLimits,
   WorkbookInfo,
+  XmlScanBudget,
 } from './spreadsheet.types.ts';
 import { readSharedStrings } from './shared-strings.utils.ts';
 import { readSheet } from './sheet-rows.utils.ts';
@@ -43,24 +49,30 @@ type WorkbookParts = {
   dateStyles: ReadonlySet<number>;
 };
 
-/** The data of an optional part, `undefined` when it is not there (or its inflate budget is spent); `null` when it is damaged. */
+/**
+ * The data of an optional part, `undefined` when it is not in the zip; `null` when it is there and
+ * cannot be read: damaged, or past the inflate budget, which is no reason to show its cells with
+ * the wrong strings or dates.
+ */
 function optionalPart(read: PartRead): Buffer | undefined | null {
   if (read.part === 'ok') return read.data;
 
-  return read.part === 'damaged' ? null : undefined;
+  return read.part === 'missing' ? undefined : null;
 }
 
 /**
  * Everything a sheet needs from the rest of the workbook: the sheets and the date system, where
  * each sheet's data is, the shared strings and the date styles. `undefined` for a workbook whose
  * own part (`xl/workbook.xml`) or any part it names that is in the zip cannot be read: a damaged
- * part is a damaged workbook, a part that is absent is an empty one (no strings, no styles).
+ * part, or one past the inflate budget, is an unreadable workbook, a part that is absent is an
+ * empty one (no strings, no styles).
  */
 function readParts(params: {
   readPart: (name: string) => PartRead;
   limits: SpreadsheetLimits;
+  scan: XmlScanBudget;
 }): WorkbookParts | undefined {
-  const { readPart, limits } = params;
+  const { readPart, limits, scan } = params;
   const workbookPart = readPart(WORKBOOK_PART);
 
   if (workbookPart.part !== 'ok') return undefined;
@@ -71,12 +83,16 @@ function readParts(params: {
 
   if (rels === null || strings === null || styles === null) return undefined;
 
-  const workbook = readWorkbook(workbookPart.data);
-  const targets = rels ? readWorksheetTargets(rels) : new Map<string, string>();
+  const workbook = readWorkbook({ data: workbookPart.data, budget: scan });
+  const targets = rels
+    ? readWorksheetTargets({ data: rels, budget: scan })
+    : new Map<string, string>();
+  // The styles before the strings: the strings are the part that may use the whole budget and be
+  // cut (a refused workbook is the worse answer than one whose strings are partly missing).
+  const dateStyles = styles ? readDateStyles({ data: styles, budget: scan }) : new Set<number>();
   const shared = strings
-    ? readSharedStrings({ data: strings, maxCellChars: limits.maxCellChars })
+    ? readSharedStrings({ data: strings, maxCellChars: limits.maxCellChars, budget: scan })
     : { strings: [], truncated: false };
-  const dateStyles = styles ? readDateStyles(styles) : new Set<number>();
 
   // A part the XML scanner refuses refuses the workbook: it is never read in part.
   if (!workbook || !targets || !shared || !dateStyles) return undefined;
@@ -90,7 +106,14 @@ type WorkbookRun = {
   readPart: (name: string) => PartRead;
   limits: SpreadsheetLimits;
   cellsLeft: number;
+  /** What the workbook may still be scanned for, shared by every part of it (the sheets' share is what the strings and styles left). */
+  scan: XmlScanBudget;
 };
+
+/** Whether the work a workbook may cost is spent: no sheet after it is read. */
+function workSpent(run: WorkbookRun): boolean {
+  return run.cellsLeft <= 0 || run.scan.items <= 0 || run.scan.bytes <= 0;
+}
 
 /** Where a sheet sits in the list and what the text may still take, besides the run. */
 type SheetPlace = {
@@ -113,9 +136,9 @@ function shownSheet(place: SheetPlace): SheetBlock | undefined {
     renderSheetMarker({ index, total, quotedName, kind });
   const target =
     sheet.relationship === undefined ? undefined : parts.targets.get(sheet.relationship);
-  const part = run.cellsLeft > 0 && target !== undefined ? readPart(target) : undefined;
+  const part = workSpent(run) || target === undefined ? undefined : readPart(target);
 
-  if (run.cellsLeft <= 0) return { lines: [marker('not read')], spent: false };
+  if (workSpent(run)) return { lines: [marker('not read')], spent: false };
 
   if (part === undefined || part.part === 'missing' || part.part === 'damaged') {
     return { lines: [marker('unreadable')], spent: false };
@@ -132,12 +155,18 @@ function shownSheet(place: SheetPlace): SheetBlock | undefined {
     maxCellChars: limits.maxCellChars,
     budgetChars,
     maxCells: run.cellsLeft,
+    scan: {
+      items: Math.min(SHEET_MAX_SCANNED_ITEMS, run.scan.items),
+      bytes: Math.min(SHEET_MAX_SCANNED_BYTES, run.scan.bytes),
+    },
   };
   const reading = readSheet({ data: part.data, context });
 
   if (reading === undefined) return undefined;
 
   run.cellsLeft -= reading.scannedCells;
+  run.scan.items -= reading.scannedItems;
+  run.scan.bytes -= reading.scannedBytes;
 
   const omitted = reading.omittedRows > 0 || reading.omittedColumns > 0;
   const note = renderOmittedNote({
@@ -152,6 +181,7 @@ function shownSheet(place: SheetPlace): SheetBlock | undefined {
       marker('shown'),
       ...(reading.lines.length > 0 ? reading.lines : [SHEET_EMPTY_LINE]),
       ...(omitted ? [note] : []),
+      ...(reading.scanLimit ? [SCAN_LIMIT_NOTE] : []),
     ],
     spent: reading.budgetSpent,
   };
@@ -191,7 +221,11 @@ export function workbookText(params: {
     bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     directory: directory.directory,
   });
-  const parts = readParts({ readPart, limits });
+  const scan: XmlScanBudget = {
+    items: WORKBOOK_MAX_SCANNED_ITEMS,
+    bytes: WORKBOOK_MAX_SCANNED_BYTES,
+  };
+  const parts = readParts({ readPart, limits, scan });
 
   if (parts === undefined) return undefined;
 
@@ -201,7 +235,13 @@ export function workbookText(params: {
 
   const readSheets = Math.min(sheets.length, limits.maxSheets);
   const lines = [renderWorkbookHeader({ sheets: sheets.length, readSheets })];
-  const run: WorkbookRun = { parts, readPart, limits, cellsLeft: WORKBOOK_MAX_SCANNED_CELLS };
+  const run: WorkbookRun = {
+    parts,
+    readPart,
+    limits,
+    cellsLeft: WORKBOOK_MAX_SCANNED_CELLS,
+    scan,
+  };
   let chars = lines[0]?.length ?? 0;
 
   for (const [position, sheet] of sheets.slice(0, readSheets).entries()) {

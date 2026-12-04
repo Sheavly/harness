@@ -126,6 +126,84 @@ describe('what the scanner refuses, whatever follows', () => {
   });
 });
 
+describe('a part that is not UTF-8 XML', () => {
+  it.each([
+    ['a UTF-16 little endian byte order mark', Buffer.from([0xff, 0xfe, 0x3c, 0x00, 0x61, 0x00])],
+    ['a UTF-16 big endian byte order mark', Buffer.from([0xfe, 0xff, 0x00, 0x3c, 0x00, 0x61])],
+    [
+      'NUL bytes with no mark',
+      Buffer.concat([Buffer.from('<a>'), Buffer.from([0, 0x62]), Buffer.from('</a>')]),
+    ],
+  ])('is refused for %s, and nothing of it is told', (_name, xml) => {
+    const { seen, end } = events({ xml });
+
+    expect(end).toBe('refused');
+    expect(seen).toEqual([]);
+  });
+
+  it('reads a UTF-8 byte order mark as the UTF-8 it is', () => {
+    expect(events({ xml: '\uFEFF<a/>' }).end).toBe('done');
+  });
+});
+
+describe('the work a scan may do', () => {
+  const flood = '<x/><y>t</y><!-- c --><?p?>'.repeat(1000);
+
+  it('ends as limit, having told what came before, once it has visited the markup it may', () => {
+    const budget = { items: 10, bytes: 1_000_000 };
+    const result = scanXml({
+      data: Buffer.from(flood),
+      budget,
+      handlers: { onOpen: () => false, onClose: () => false, onText: () => false },
+    });
+
+    expect(result.end).toBe('limit');
+    expect(result.items).toBe(10);
+  });
+
+  it('ends as limit once it has passed the bytes it may', () => {
+    const result = scanXml({
+      data: Buffer.from(flood),
+      budget: { items: 1_000_000, bytes: 100 },
+      handlers: { onOpen: () => false, onClose: () => false, onText: () => false },
+    });
+
+    expect(result.end).toBe('limit');
+    expect(result.position).toBeLessThan(140);
+  });
+
+  it('is not a limit for a document that ends exactly at it', () => {
+    const result = scanXml({
+      data: Buffer.from('<a/><b/>'),
+      budget: { items: 2, bytes: 1000 },
+      handlers: { onOpen: () => false, onClose: () => false, onText: () => false },
+    });
+
+    expect(result.end).toBe('done');
+  });
+
+  it('spends what it used from the budget, so scans that share one are bounded together', () => {
+    const budget = { items: 5, bytes: 1_000_000 };
+    const handlers = { onOpen: () => false, onClose: () => false, onText: () => false };
+    const first = scanXml({ data: Buffer.from('<a/><b/><c/>'), budget, handlers });
+    const second = scanXml({ data: Buffer.from('<a/><b/><c/>'), budget, handlers });
+
+    expect(first.end).toBe('done');
+    expect(second).toMatchObject({ end: 'limit', items: 2 });
+    expect(budget.items).toBe(0);
+  });
+
+  it('counts closing tags, comments and instructions too, not only elements', () => {
+    const result = scanXml({
+      data: Buffer.from('<?p?><!-- c --></a></b></c>'),
+      budget: { items: 3, bytes: 1000 },
+      handlers: { onOpen: () => false, onClose: () => false, onText: () => false },
+    });
+
+    expect(result).toMatchObject({ end: 'limit', items: 3 });
+  });
+});
+
 describe('the references in XML text', () => {
   it('leaves a named entity it does not know as the file wrote it: nothing is looked up, nothing grows', () => {
     expect(decodeXmlText('a &foo; &AMP; &constructor; b')).toBe('a &foo; &AMP; &constructor; b');

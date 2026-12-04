@@ -12,6 +12,7 @@ function context(overrides: Partial<SheetContext> = {}): SheetContext {
     maxCellChars: 100,
     budgetChars: 1_000_000,
     maxCells: 1_000_000,
+    scan: { items: 10_000_000, bytes: 100_000_000 },
     ...overrides,
   };
 }
@@ -65,7 +66,7 @@ describe('reading one worksheet', () => {
     expect(reading?.omittedRows).toBe(1);
   });
 
-  it('stops once it has read the cells it may, empty ones too, and counts the rest as rows not shown', () => {
+  it('stops once it has read the cells it may, empty ones too, and says the limit stopped it, not that rows are left out', () => {
     const cells = '<c r="A1" s="1"/>'.repeat(1000);
     const reading = read(
       `<sheetData><row>${cells}</row><row><c><v>late</v></c></row></sheetData>`,
@@ -76,7 +77,8 @@ describe('reading one worksheet', () => {
 
     expect(reading?.lines).toEqual([]);
     expect(reading?.scannedCells).toBe(101);
-    expect(reading?.omittedRows).toBeGreaterThan(0);
+    expect(reading?.scanLimit).toBe(true);
+    expect(reading?.omittedRows).toBe(0);
   });
 
   it('stops at the number of rows a grid has, however empty they are', () => {
@@ -84,6 +86,15 @@ describe('reading one worksheet', () => {
 
     expect(reading?.lines).toEqual([]);
     expect(reading?.omittedRows).toBeGreaterThanOrEqual(1);
+  });
+
+  it('counts a row in a comment or CDATA as a row, a limit the note accepts, and no further than the bytes allow', () => {
+    const reading = read(
+      '<sheetData><row><c><v>1</v></c></row><row><c><v>2</v></c></row><!-- <row> --></sheetData>',
+      { maxRows: 1 },
+    );
+
+    expect(reading?.omittedRows).toBe(2);
   });
 
   it('stops reading rows when the text’s budget is spent, and says so', () => {

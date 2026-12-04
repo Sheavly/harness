@@ -25,7 +25,14 @@ export function testSpreadsheetReader(settings: SpreadsheetReaderSettings = {}):
     settings.cache ??
     new OutcomeCache<SpreadsheetOutcome>({ maxEntries: 8, maxSize: 1_000_000, sizeOf: () => 1 });
 
-  return { reader: newSpreadsheetReader({ ...settings, pool, cache }), pool, cache };
+  // No remembered timeouts unless a test asks: the shared suites read a timing-out file twice.
+  const { cacheTimeoutMs = 0 } = settings;
+
+  return {
+    reader: newSpreadsheetReader({ ...settings, pool, cache, cacheTimeoutMs }),
+    pool,
+    cache,
+  };
 }
 
 /** Runs `bytes` through `pool` as a workbook job (no reader, no cache): what a worker answers for it. */

@@ -1,4 +1,13 @@
-// Part of what the worker thread runs: this file imports nothing, so Node can run it from source.
+// Part of what the worker thread runs: see zip-directory.utils.ts for why it imports `.ts` siblings.
+import { cellText } from './cell-text.utils.ts';
+
+/**
+ * The note after a sheet whose reading stopped at a limit on the work (too many cells, too much
+ * markup or too many bytes), so the rest of it is not shown and not counted.
+ * @system-prompt-review
+ */
+export const SCAN_LIMIT_NOTE =
+  '--- the rest of this sheet is not shown: it is larger than the limits allow ---';
 
 /**
  * What the model reads when a workbook has no sheet to show (no sheet, or none that could be read):
@@ -23,17 +32,16 @@ export const SPREADSHEET_RETRY_LINE =
 export const SHEET_EMPTY_LINE = '--- this sheet has no cell values ---';
 
 /**
- * A sheet's name as the model reads it: JSON-quoted, so a quote, a backslash or a line break in an
- * untrusted name is escaped and the name cannot end its line or its quotes early, and cut to
- * `limit` characters with an ellipsis.
+ * A sheet's name as the model reads it: cleaned as a cell's text is (every line separator, control,
+ * bidirectional control, tag and zero-width character becomes a space, so the name cannot start a
+ * line of its own, which `JSON.stringify` leaves raw for U+0085, U+2028 and U+2029), cut to `limit`
+ * characters with an ellipsis, then JSON-quoted so a quote or a backslash cannot end it early.
  * @system-prompt-review
  */
 export function renderSheetName(params: { name: string; limit: number }): string {
   const { name, limit } = params;
-  const chars = Array.from(name);
-  const shown = chars.length > limit ? `${chars.slice(0, limit - 1).join('')}…` : name;
 
-  return JSON.stringify(shown);
+  return JSON.stringify(cellText({ raw: name, maxChars: limit }));
 }
 
 /**
@@ -67,8 +75,9 @@ export function renderSheetMarker(params: {
 
   if (kind === 'unreadable') return `--- ${place} could not be read ---`;
 
-  if (kind === 'not read')
+  if (kind === 'not read') {
     return `--- ${place} is not read: the workbook is larger than the limits allow ---`;
+  }
 
   return `--- ${place} ---`;
 }

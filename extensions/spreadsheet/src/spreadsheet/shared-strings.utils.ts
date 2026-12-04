@@ -1,6 +1,6 @@
 // Part of what the worker thread runs: see zip-directory.utils.ts for why it imports `.ts` siblings.
 import { SHARED_STRINGS_MAX_CHARS, SHARED_STRINGS_MAX_COUNT } from './spreadsheet.constants.ts';
-import type { SharedStrings } from './spreadsheet.types.ts';
+import type { SharedStrings, XmlScanBudget } from './spreadsheet.types.ts';
 import { cellText } from './cell-text.utils.ts';
 import { scanXml } from './xml-scan.utils.ts';
 
@@ -17,8 +17,9 @@ import { scanXml } from './xml-scan.utils.ts';
 export function readSharedStrings(params: {
   data: Buffer;
   maxCellChars: number;
+  budget?: XmlScanBudget | undefined;
 }): SharedStrings | undefined {
-  const { data, maxCellChars } = params;
+  const { data, maxCellChars, budget } = params;
   const strings: string[] = [];
   let parts: string[] = [];
   let partsLength = 0;
@@ -43,6 +44,7 @@ export function readSharedStrings(params: {
 
   const { end } = scanXml({
     data,
+    budget,
     handlers: {
       onOpen: (tag) => {
         if (tag.name === 'si') inString = true;
@@ -71,5 +73,6 @@ export function readSharedStrings(params: {
     },
   });
 
-  return end === 'refused' ? undefined : { strings, truncated };
+  // A scan that hit its work limit read the strings before it: the rest are missing, as past the count.
+  return end === 'refused' ? undefined : { strings, truncated: truncated || end === 'limit' };
 }

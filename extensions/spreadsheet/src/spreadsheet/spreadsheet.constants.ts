@@ -53,6 +53,7 @@ export const WORKBOOK_RELS_PART = 'xl/_rels/workbook.xml.rels';
 export const STYLES_PART = 'xl/styles.xml';
 export const SHARED_STRINGS_PART = 'xl/sharedStrings.xml';
 export const WORKBOOK_FOLDER = 'xl/';
+export const WORKSHEETS_FOLDER = 'xl/worksheets/';
 
 /** `inspect` reads `xl/workbook.xml` for the sheet count only when it declares at most this many bytes. */
 export const INSPECT_WORKBOOK_MAX_BYTES = 32_768;
@@ -96,10 +97,29 @@ export const GRID_MAX_ROWS = 1_048_576;
  * a few seconds in all, which the worker's deadline of 8 leaves room for on a slower one), and the
  * rows a grid has (`GRID_MAX_ROWS`) in one sheet. A text of 2,000,000 characters holds far fewer
  * cells than this, so a workbook with anything in its cells reaches the text's cap first. Past
- * either the rest of that sheet is counted as rows not shown, and the sheets after the cells ran
- * out are not read.
+ * the cells the rest of that sheet is not read (it is said to be not shown, with no count), and
+ * the sheets after the cells ran out are not read; past the rows, the rest are counted as rows
+ * not shown.
  */
 export const WORKBOOK_MAX_SCANNED_CELLS = 1_500_000;
+
+/**
+ * The work of reading sheets is bounded by what the scanner visits, cells or not (a flood of
+ * `<x/>` is no cell and costs as much as one): every piece of markup (opening and closing tags,
+ * comments, instructions, CDATA) and every byte, in one sheet and in all the sheets of a workbook.
+ * The workbook's budget is shared by every part of it (the workbook, its relationships, the
+ * styles, the shared strings and the sheets), so the most a workbook costs is one budget's worth.
+ * Measured (`docs/design.md` has the numbers) a visit costs about 0.4 microseconds, so the budget
+ * is about two seconds of the worker's deadline of 8. A sheet that reaches a cap stops there and
+ * says the rest is not shown, the sheets after the workbook's are not read, and a part that is not
+ * a sheet (the styles, the workbook part) is refused, the shared strings kept as far as they were
+ * read. A workbook with a few hundred thousand cells of real text reaches the text's cap of
+ * 2,000,000 characters first.
+ */
+export const SHEET_MAX_SCANNED_ITEMS = 3_000_000;
+export const WORKBOOK_MAX_SCANNED_ITEMS = 5_000_000;
+export const SHEET_MAX_SCANNED_BYTES = 33_554_432;
+export const WORKBOOK_MAX_SCANNED_BYTES = 67_108_864;
 
 /**
  * The shared strings kept: at most this many, this many characters in all. A workbook that
@@ -143,8 +163,9 @@ export const XML_BYTE_DOUBLE_QUOTE = 0x22;
 export const XML_BYTE_SINGLE_QUOTE = 0x27;
 
 /** What follows `<` in markup that is not an element, and what ends each kind of it. */
-export const XML_CLOSE_MARK = '/';
-export const XML_INSTRUCTION_MARK = '?';
+export const XML_BYTE_CLOSE_MARK = 0x2f;
+export const XML_BYTE_INSTRUCTION_MARK = 0x3f;
+export const XML_BYTE_DECLARATION_MARK = 0x21;
 export const XML_INSTRUCTION_END = '?>';
 export const XML_COMMENT_START = '!--';
 export const XML_COMMENT_END = '-->';
@@ -161,8 +182,18 @@ export const REPLACEMENT_CHARACTER = '\u{fffd}';
 /** Excel's own text for a truncated cell. */
 export const CELL_ELLIPSIS = '…';
 
-/** Runs of these inside a cell collapse to one space: a cell is one field of one line. */
-export const CELL_WHITESPACE_PATTERN = /[\t\n\v\f\r\u0085\u2028\u2029]+/gu;
+/**
+ * Runs of these inside a cell or a sheet's name collapse to one space: a cell is one field of one
+ * line. Every control character (C0, DEL and C1, which holds U+0085, a line break to the core), the
+ * line and paragraph separators, the bidirectional controls that reorder what is shown, the tag
+ * characters and the characters of no width (U+200B, U+2060, U+FEFF, the marks U+200E and U+200F).
+ * U+200C and U+200D stay: scripts and emoji sequences are written with them.
+ */
+export const CELL_WHITESPACE_PATTERN =
+  /[\p{Cc}\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]+/gu;
+
+/** The message V8 gives when a string would be longer than it allows: the one RangeError that is a verdict on the file. */
+export const STRING_TOO_LONG_MESSAGE = 'Invalid string length';
 
 /** A line of ours starts with this, so a line of a cell's that does is indented. */
 export const FORGED_LINE_PATTERN = /^[^\S\n]*---/u;
@@ -246,3 +277,10 @@ export const SPREADSHEET_CALL_BUDGET_MS = 9000;
 /** The text results kept so a conversation that holds a workbook does not parse it on every model call. */
 export const SPREADSHEET_CACHE_MAX_ENTRIES = 16;
 export const SPREADSHEET_CACHE_MAX_CHARS = 8_000_000;
+
+/**
+ * How long a read that ran out of its deadline is remembered, in milliseconds: a workbook that is
+ * too slow to read costs one worker for the deadline a minute, not one on every model call, and a
+ * timeout caused by load is tried again after it. Never kept for an abort.
+ */
+export const SPREADSHEET_CACHE_TIMEOUT_MS = 60_000;

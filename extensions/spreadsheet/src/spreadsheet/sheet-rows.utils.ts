@@ -14,12 +14,14 @@ function newState(): SheetState {
     phonetic: 0,
     row: new Map(),
     nextColumn: 1,
+    rowShown: 0,
     widest: 0,
     lines: [],
     chars: 0,
     scannedRows: 0,
     scannedCells: 0,
     rowLimit: false,
+    scanLimit: false,
     spent: false,
   };
 }
@@ -40,7 +42,13 @@ function openCell(params: { state: SheetState; tag: XmlTag }): void {
   };
 }
 
-/** A `c` element closes: what it shows goes on the row when it shows anything and sits on the grid. */
+/**
+ * A `c` element closes: what it shows goes on the row when it shows anything and sits on the grid.
+ * A cell that cannot be shown costs next to nothing: one with nothing in it, one past
+ * `maxColumns` (only the widest such column is kept). A row has at most `maxColumns` cells that
+ * can be shown, so past that many (a row that repeats its cells) the rest are not looked at, and
+ * a row cannot make the work grow by repeating one.
+ */
 function finishCell(params: { state: SheetState; context: SheetContext }): void {
   const { state, context } = params;
   const { cell, column } = state;
@@ -50,6 +58,18 @@ function finishCell(params: { state: SheetState; context: SheetContext }): void 
 
   if (cell === undefined || column === undefined) return;
 
+  if (cell.value === '' && cell.inline === '' && cell.formula === '') return;
+
+  if (column > context.maxColumns) {
+    state.widest = Math.max(state.widest, column);
+
+    return;
+  }
+
+  if (state.rowShown >= context.maxColumns) return;
+
+  state.rowShown += 1;
+
   const text = cellShows({
     cell,
     shared: context.shared,
@@ -58,11 +78,7 @@ function finishCell(params: { state: SheetState; context: SheetContext }): void 
     maxCellChars: context.maxCellChars,
   });
 
-  if (text === '') return;
-
-  state.widest = Math.max(state.widest, column);
-
-  if (column <= context.maxColumns) state.row.set(column, text);
+  if (text !== '') state.row.set(column, text);
 }
 
 /** A row closes: when it has anything it is a line (empty rows are left out). Returns whether the text's budget is spent. */
@@ -88,17 +104,18 @@ function openElement(params: { state: SheetState; tag: XmlTag; context: SheetCon
   switch (tag.name) {
     case 'row':
       state.nextColumn = 1;
+      state.rowShown = 0;
       state.scannedRows += 1;
       state.rowLimit = state.lines.length >= context.maxRows || state.scannedRows > GRID_MAX_ROWS;
 
       return state.rowLimit;
     case 'c':
       state.scannedCells += 1;
-      state.rowLimit = state.scannedCells > context.maxCells;
+      state.scanLimit = state.scannedCells > context.maxCells;
 
-      if (!state.rowLimit) openCell({ state, tag });
+      if (!state.scanLimit) openCell({ state, tag });
 
-      return state.rowLimit;
+      return state.scanLimit;
     case 'v':
       state.capture = 'value';
 
@@ -167,16 +184,23 @@ function addText(params: { state: SheetState; text: string; context: SheetContex
   if (cell[capture].length <= context.maxCellChars) cell[capture] += text;
 }
 
-/** How many `row` elements start at or after `from`: counted with the byte search, never by scanning. */
-function countRows(params: { data: Buffer; from: number }): number {
-  const { data, from } = params;
+/**
+ * How many `row` elements start at or after `from`, counted by a search of the bytes, never by
+ * scanning: so it is a count of the text `<row` and not of elements (one inside a comment or CDATA
+ * counts too), which only a hostile file can tell apart, and it only moves a number in a note. The
+ * work is bounded as the scan is: it looks no further than `until` (where the scan's bytes would
+ * have run out) and counts no more than a grid has rows.
+ */
+function countRows(params: { data: Buffer; from: number; until: number }): number {
+  const { data, from, until } = params;
+  const searched = data.subarray(0, Math.min(data.length, until));
   let count = 0;
-  let at = data.indexOf('<row', from);
+  let at = searched.indexOf('<row', from);
 
-  while (at >= 0) {
-    if (ROW_TAG_ENDINGS.includes(data.toString('latin1', at + 4, at + 5))) count += 1;
+  while (at >= 0 && count < GRID_MAX_ROWS) {
+    if (ROW_TAG_ENDINGS.includes(searched.toString('latin1', at + 4, at + 5))) count += 1;
 
-    at = data.indexOf('<row', at + 4);
+    at = searched.indexOf('<row', at + 4);
   }
 
   return count;
@@ -190,7 +214,9 @@ function countRows(params: { data: Buffer; from: number }): number {
  * `context.maxRows` lines with at most `context.maxColumns` fields; the rows past the limit are
  * counted by a search of the bytes (`omittedRows`, an empty row counts as one) and the columns past
  * it by the widest cell seen in the rows that were read (`omittedColumns`). The read stops early
- * when the text's budget is spent, which `budgetSpent` says. `undefined` for a document the scanner
+ * when the text's budget is spent, which `budgetSpent` says, and when a cap on the work is
+ * reached (`context.maxCells` cells, `context.scan` markup or bytes, spent by the read), which
+ * `scanLimit` says: the rest of the sheet is then neither read nor counted. `undefined` for a document the scanner
  * refuses (a DOCTYPE, a bound passed): the workbook is refused with it, never shown in part.
  */
 export function readSheet(params: {
@@ -199,8 +225,9 @@ export function readSheet(params: {
 }): SheetReading | undefined {
   const { data, context } = params;
   const state = newState();
-  const { end, position } = scanXml({
+  const { end, position, items } = scanXml({
     data,
+    budget: context.scan,
     handlers: {
       onOpen: (tag) => openElement({ state, tag, context }),
       onClose: (name) => closeElement({ state, name, context }),
@@ -216,9 +243,14 @@ export function readSheet(params: {
 
   return {
     lines: state.lines,
-    omittedRows: state.rowLimit ? 1 + countRows({ data, from: position }) : 0,
+    omittedRows: state.rowLimit
+      ? 1 + countRows({ data, from: position, until: position + context.scan.bytes })
+      : 0,
     omittedColumns: Math.max(0, state.widest - context.maxColumns),
     scannedCells: state.scannedCells,
+    scannedItems: items,
+    scannedBytes: position,
+    scanLimit: state.scanLimit || end === 'limit',
     budgetSpent: state.spent,
   };
 }

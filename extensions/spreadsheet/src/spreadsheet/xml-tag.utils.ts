@@ -7,6 +7,15 @@ function isSpace(character: string | undefined): boolean {
   return character === ' ' || character === '\t' || character === '\n' || character === '\r';
 }
 
+// Named once, so a tag does not allocate its predicates: a hostile file has millions of tags.
+function isNotSpace(character: string): boolean {
+  return !isSpace(character);
+}
+
+function isEqualsOrSpace(character: string): boolean {
+  return character === '=' || isSpace(character);
+}
+
 /** The index of the first character from `from` that satisfies `stop`, or the end. */
 function indexWhere(params: {
   text: string;
@@ -37,26 +46,18 @@ function attributesOf(params: { inside: string; from: number }): Map<string, str
   let at = from;
 
   while (at < inside.length && attributes.size < XML_MAX_ATTRIBUTES) {
-    at = indexWhere({ text: inside, from: at, stop: (character) => !isSpace(character) });
+    at = indexWhere({ text: inside, from: at, stop: isNotSpace });
 
-    const nameEnd = indexWhere({
-      text: inside,
-      from: at,
-      stop: (character) => character === '=' || isSpace(character),
-    });
+    const nameEnd = indexWhere({ text: inside, from: at, stop: isEqualsOrSpace });
     const name = inside.slice(at, nameEnd);
-    const equals = indexWhere({
-      text: inside,
-      from: nameEnd,
-      stop: (character) => !isSpace(character),
-    });
+    const equals = indexWhere({ text: inside, from: nameEnd, stop: isNotSpace });
 
     if (inside.charAt(equals) !== '=') {
       at = Math.max(nameEnd, at + 1);
       continue;
     }
 
-    const quoteAt = indexWhere({ text: inside, from: equals + 1, stop: (c) => !isSpace(c) });
+    const quoteAt = indexWhere({ text: inside, from: equals + 1, stop: isNotSpace });
     const quote = inside.charAt(quoteAt);
 
     if (quote !== '"' && quote !== "'") {

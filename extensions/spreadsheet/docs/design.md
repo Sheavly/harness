@@ -37,8 +37,10 @@ workbook's cell contents; nothing is rendered or evaluated.
   order the workbook lists them a marker line, `--- sheet 1 of 3: "Name" ---`, and its rows as
   tab-separated cells (the first row with something in it is normally the header; there is no row
   numbering, empty rows are left out and empty cells between kept ones stay as empty fields). The
-  name is JSON-quoted and cut to 64 characters, so a quote, a backslash or a line break in an
-  untrusted name cannot end its line or forge a marker. A hidden sheet (`hidden` or `veryHidden`)
+  name is cleaned as a cell's text is (below: every line separator and control character becomes a
+  space), cut to 64 characters and then JSON-quoted, so a quote, a backslash or a line break (U+0085,
+  U+2028 and U+2029 too, which JSON leaves raw and the core takes for line ends) in an untrusted
+  name cannot end its line or forge a marker, in a shown sheet's marker or a hidden one's. A hidden sheet (`hidden` or `veryHidden`)
   is one line saying so and none of its cells is read.
 - **Cell values** are what the workbook cached: a number as stored (`1E+21`, `-0` and
   `0.30000000000000004` read as written, never reprinted), a string (shared, inline or rich text
@@ -62,7 +64,10 @@ workbook's cell contents; nothing is rendered or evaluated.
   or calendar variants beyond the built-in ids are not known, and the arithmetic is integer
   (`civil_from_days`), never `Date` or a clock.
 - **Every cell is one field of one line**: line breaks, tabs and the other separators in a cell
-  become a single space, a cell is cut at 2,000 characters with an ellipsis in the last place, and
+  become a single space (one rule, `CELL_WHITESPACE_PATTERN`, for cells and sheet names: every
+  control character C0, DEL and C1, U+2028 and U+2029, the bidirectional controls U+202A to U+202E
+  and U+2066 to U+2069, the tag characters, and the characters of no width U+200B, U+200E, U+200F,
+  U+2060 and U+FEFF; U+200C and U+200D stay, since scripts and emoji sequences use them), a cell is cut at 2,000 characters with an ellipsis in the last place, and
   a line that starts the way a line of ours does (`---`, also after tabs or spaces) is indented by
   two spaces, so no cell or name can pass for a marker or a note.
 - **Caps.** At most 50 sheets, 10,000 rows and 200 columns per sheet, 2,000 characters per cell,
@@ -71,11 +76,14 @@ workbook's cell contents; nothing is rendered or evaluated.
   (a test presents a workbook larger than that through the real core). The text says what it
   left out: `--- 4 more rows and 12 more columns not shown (limits: …) ---` after a sheet, `--- 2
 more sheets are not read (limit: 50) ---`, and a note when some shared strings were not kept.
-  A sheet is read only as far as it shows rows, and a workbook only as far as
-  1,500,000 cells in all (below).
+  A sheet is read only as far as it shows rows, and the work of reading is capped (see "The work
+  of a read"): when a cap stops a sheet its text ends with `--- the rest of this sheet is not
+shown: it is larger than the limits allow ---`, which is partial text, not a failure.
 - **Failure.** A workbook that passes `inspect` and that the reader refuses (an XML document with
-  a DOCTYPE, nesting or a tag past the bounds, a part that inflates past its declared size in a
-  part the reader needs) throws an `AttachmentError` with a fixed message (`Could not read this
+  a DOCTYPE, nesting or a tag past the bounds, a part in UTF-16 or with NUL bytes, a part that
+  inflates past its declared size or past the worker's inflate budget in a part the reader needs
+  (the workbook, its relationships, the styles, the shared strings: read in part they would show
+  the wrong strings or dates), a styles or workbook part cut by the scan budget) throws an `AttachmentError` with a fixed message (`Could not read this
 workbook.`), cached as the file's verdict. A sheet whose part is missing, or inflates past its
   claim, is one marker line saying it could not be read, and the other sheets are shown. A
   failure that says nothing about the file (busy, the deadline, the memory limit, a worker that
@@ -122,22 +130,23 @@ is unchanged: no package was added, and `scripts/licenses.mjs` needs no entry. T
 A workbook is a zip of XML parts, from a file a user (or a tool, or a model through `attach_file`)
 supplied, and the core presents it on **every** model call.
 
-| Risk                                                                   | Answer                                                                                                                                                                                                                                                                                                |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Zip bomb (a few KB that inflate to gibibytes)                          | `inspect` refuses a declared size or ratio past the bounds; a part that lies about its size is inflated under its declared size and refused, so it is never allocated (a 256 MiB stream declared as 1 KiB was measured stopped at the declared size; the worker's total is held to 128 MiB of parts). |
-| Overlapping parts, a million entries, zip64, a name that is a path out | The directory is checked as a whole before anything is inflated: entry count, names, overlap, local header names; see "What it takes".                                                                                                                                                                |
-| XML entity expansion (billion laughs), external entities, DTD          | No DOCTYPE, ENTITY or any declaration but a comment or CDATA is ever read (the scan is refused, the workbook is unreadable), and only the five predefined entities and numeric references are decoded; an unknown named entity stays as written. Nothing defines or expands an entity.                |
-| A huge sparse sheet (`<dimension ref="A1:XFD1048576">`)                | `dimension` is never read, nothing is allocated by what the sheet claims: a cell is placed by its reference, kept in a small map for its row and dropped with the row.                                                                                                                                |
-| Shared string explosion (millions of `<si>`)                           | The count the file states is never trusted: at most 1,000,000 strings and 16,000,000 characters are kept, the rest are not and their cells show empty with a note.                                                                                                                                    |
-| A sheet of millions of empty cells or rows                             | A sheet is read until it has the rows it may show and no further than 1,500,000 cells in all and the grid's 1,048,576 rows; the rest of that sheet is counted as rows not shown, the sheets after are not read.                                                                                       |
-| The parser loops or runs long                                          | A worker thread with a deadline (8 s, or what is left of a 9 s budget after the queue wait, both below the core's 10 s), terminated at the deadline; the event loop was never involved.                                                                                                               |
-| It fills memory                                                        | `resourceLimits` on the worker (256 MiB old generation, 32 MiB young, 4 MiB stack); inflated bytes (outside the heap limit) are bounded per part (64 MiB) and in all (128 MiB) by the reader itself.                                                                                                  |
-| Many workbooks and PDFs at once                                        | At most 2 workers in the whole process, one shared pool for every format, a first-come queue of 16 that waits at most 5 s, then the retry note.                                                                                                                                                       |
-| The same workbook read on every call, or at once                       | A cache of the text by SHA-256 of the bytes, bounded; only what holds for the file is kept (text, `unreadable`), never a timeout or a crash; concurrent requests for the same bytes share one read.                                                                                                   |
-| It lies to the parent                                                  | What the worker posts is checked (`parseWorkerOutput`): a shape that is not an answer, or a text past the cap, is `failed`, not kept.                                                                                                                                                                 |
-| It runs or fetches code                                                | Formulas are never evaluated, macros (`vbaProject.bin`) are never opened, external links, queries, hyperlinks and data connections are never followed, and the worker is handed only the bytes (empty environment).                                                                                   |
-| Hostile text in cells, names, formulas                                 | Cells are one line, `---` lines are indented, names are JSON-quoted; the core neutralizes and fences the text as for any file. Tests run it through the real core and the real backend.                                                                                                               |
-| A library message, path or stack reaches the model                     | The only failure text is fixed, and no `cause` is kept.                                                                                                                                                                                                                                               |
+| Risk                                                                   | Answer                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zip bomb (a few KB that inflate to gibibytes)                          | `inspect` refuses a declared size or ratio past the bounds; a part that lies about its size is inflated under its declared size and refused, so it is never allocated (a 256 MiB stream declared as 1 KiB was measured stopped at the declared size; the worker's total is held to 128 MiB of parts).                   |
+| Overlapping parts, a million entries, zip64, a name that is a path out | The directory is checked as a whole before anything is inflated: entry count, names, overlap, local header names; see "What it takes".                                                                                                                                                                                  |
+| XML entity expansion (billion laughs), external entities, DTD          | No DOCTYPE, ENTITY or any declaration but a comment or CDATA is ever read (the scan is refused, the workbook is unreadable), and only the five predefined entities and numeric references are decoded; an unknown named entity stays as written. Nothing defines or expands an entity.                                  |
+| A huge sparse sheet (`<dimension ref="A1:XFD1048576">`)                | `dimension` is never read, nothing is allocated by what the sheet claims: a cell is placed by its reference, kept in a small map for its row and dropped with the row.                                                                                                                                                  |
+| Shared string explosion (millions of `<si>`)                           | The count the file states is never trusted: at most 1,000,000 strings and 16,000,000 characters are kept, the rest are not and their cells show empty with a note.                                                                                                                                                      |
+| A sheet of millions of empty cells or rows                             | A sheet is read until it has the rows it may show and no further than 1,500,000 cells in all and the grid's 1,048,576 rows; past the rows the rest is counted as rows not shown, past the cells it is said to be not shown, and the sheets after are not read. Cells with nothing in them cost no more than their tags. |
+| Tags that are no cells, or cells that can never be shown               | Everything the scanner visits is counted whether it is a cell or not: 3,000,000 pieces of markup and 32 MiB per sheet, 5,000,000 and 64 MiB per workbook, shared by every part; a cell past column 200, an empty cell, and the cells of a row past 200 cost no text work. See "The work of a read".                     |
+| The parser loops or runs long                                          | A worker thread with a deadline (8 s, or what is left of a 9 s budget after the queue wait, both below the core's 10 s), terminated at the deadline; the event loop was never involved.                                                                                                                                 |
+| It fills memory                                                        | `resourceLimits` on the worker (256 MiB old generation, 32 MiB young, 4 MiB stack); inflated bytes (outside the heap limit) are bounded per part (64 MiB) and in all (128 MiB) by the reader itself.                                                                                                                    |
+| Many workbooks and PDFs at once                                        | At most 2 workers in the whole process, one shared pool for every format, a first-come queue of 16 that waits at most 5 s, then the retry note.                                                                                                                                                                         |
+| The same workbook read on every call, or at once                       | A cache of the text by SHA-256 of the bytes, bounded; only what holds for the file is kept for good (text, `unreadable`), never a crash, and a deadline for 60 s only; concurrent requests for the same bytes share one read.                                                                                           |
+| It lies to the parent                                                  | What the worker posts is checked (`parseWorkerOutput`): a shape that is not an answer, or a text past the cap, is `failed`, not kept.                                                                                                                                                                                   |
+| It runs or fetches code                                                | Formulas are never evaluated, macros (`vbaProject.bin`) are never opened, external links, queries, hyperlinks and data connections are never followed, and the worker is handed only the bytes (empty environment).                                                                                                     |
+| Hostile text in cells, names, formulas                                 | Cells are one line, `---` lines are indented, names are JSON-quoted; the core neutralizes and fences the text as for any file. Tests run it through the real core and the real backend.                                                                                                                                 |
+| A library message, path or stack reaches the model                     | The only failure text is fixed, and no `cause` is kept.                                                                                                                                                                                                                                                                 |
 
 A worker thread is **not a sandbox**: the same notes as the PDF's apply (`packages/worker-pool`
 `docs/design.md`).
@@ -187,14 +196,49 @@ shares (what the reader keeps, identical reads, the abort and the deadline, the 
 retry note against the core's time) runs through suites written once in `@sheavly/worker-pool`'s
 `testing/` and passed by the PDF and by this type alike.
 
-Measured on the development machine (they vary with the load of the machine, which doubled one
-run): reading 1,200,000 empty cells takes about 1.9 s in the worker (about 1.6 microseconds a cell),
-a workbook of two sheets of 10,000 rows by 60 cells that fills the text cap about 2.8 s, 1,200,000
-shared strings under a claim of five million about 4 s, the 256 MiB lying part about 1.5 s with the
-fixture's own build included and under 128 MiB of resident memory more than before, and the event
-loop of the server never stalled more than about 12 to 36 ms in any of them (measured by its own
-delay histogram, not by the wall clock). An abort mid-read terminated the worker within the test's
-bound with none left.
+The hostile suite asserts on outcomes (the answer's kind, the pool's live-worker count) and on the
+event loop's own delay (`maxEventLoopDelayMs`, under 1 s), never on wall-clock time or resident
+memory: a loaded machine slows both. The work bounds are asserted by counting (`sheet-work-bounds`:
+a counting proxy over the shared strings proves a cell past column 200 or an empty one is never
+looked at; the scanner's items and bytes are asserted exactly). An abort mid-read terminated the
+worker within the test's bound with none left.
+
+## The work of a read
+
+A read costs what the scanner visits, whatever a handler keeps, so that is what is capped. The
+scanner counts every piece of markup it visits (opening and closing tags, comments, instructions,
+CDATA) and the bytes it passes, against a budget (`XmlScanBudget`) that it spends: at most
+`WORKBOOK_MAX_SCANNED_ITEMS` (5,000,000) and `WORKBOOK_MAX_SCANNED_BYTES` (64 MiB) for the whole
+workbook, shared by every part (workbook, relationships, styles, shared strings, sheets), and
+`SHEET_MAX_SCANNED_ITEMS` (3,000,000) and `SHEET_MAX_SCANNED_BYTES` (32 MiB) for one sheet, besides
+the 1,500,000 cells. The styles are read before the shared strings, which may use the whole budget
+and be cut (their cells then show empty, with the note), and the sheets after an exhausted budget
+are `not read`. A sheet that reaches a cap ends its text with the scan-limit note; a styles or
+workbook part that reaches it is refused (read in part it would be wrong). In a sheet, a cell with
+nothing in it, one past `maxColumns` (only the widest such column is kept, for the note) and any
+cell of a row beyond its `maxColumns`-th looked at (a row that repeats a cell) cost their tag and
+no text work. The count of rows after a row cap is a byte search bounded by the same bytes and by
+the rows a grid has; it counts the text `<row` and so also one inside a comment or CDATA, which
+only moves a number in a note.
+
+**Measured** (this machine, Node 24, the worker's own code run from source by Node, so no
+transpiler's overhead, the machine otherwise idle; ms to read the workbook once, zip inflate
+included). The two probes a reviewer built, each about 220 KB to 4 MB zipped:
+
+| Workbook                                                                               | Before the caps  | After              |
+| -------------------------------------------------------------------------------------- | ---------------- | ------------------ |
+| 9,000,000 `<x/>`/`<y/>` tags with noise (316 KB zipped)                                | 10 to 11 s (\*)  | about 0.7 to 1.1 s |
+| one 2,000-character string in 1,450,000 cells, GZ to HC                                | 10 to 11 s (\*)  | about 0.9 to 1.2 s |
+| 1,500,000 empty styled cells in 750,000 rows                                           | about 3 s (\*\*) | about 0.9 to 1.2 s |
+| worst combined: a shared-strings flood of 6,000,000 tags and 50 sheets of 400,000 tags | not measured     | about 1.0 s        |
+
+(\*) the reviewer's measurement; the same probes measured through `tsx`, whose transpiled closures
+cost about twice as much, and while other work ran, were 5 s and 12.8 s. (\*\*) from the earlier
+measure of 1.6 microseconds a cell. The scan itself costs about 0.4 microseconds a piece of markup;
+the caps put the most any workbook costs at about a second on this machine, so a machine twice as
+slow stays near 2 s, a quarter of the worker's 8 s deadline. The same hot path was also made
+cheaper (byte comparisons where it built one-character strings, predicates named once instead of
+allocated per tag).
 
 ## Limits, and what is deliberately not done
 
@@ -209,11 +253,19 @@ bound with none left.
   note says how many rows and columns were left out. A model that needs "cell C7" gets the order of
   the rows only.
 - **No hidden rows or columns.** Only a hidden sheet is skipped; filtered-out rows are shown.
-- **UTF-8 XML only.** A part in another encoding is read as UTF-8 and garbles text.
-- **A deadline is not cached.** A hostile workbook that is cheap to send and takes the deadline to
-  read costs one worker for the deadline on each model call that presents it, bounded by the pool
-  (2 workers, a queue of 16); the cell budget keeps the worst case a few seconds. A verdict the
-  reader is sure of (a refused XML, a damaged part) is cached.
+- **UTF-8 XML only.** A part with a UTF-16 byte order mark or with NUL bytes is refused (the
+  workbook is unreadable); another single-byte encoding is read as UTF-8 and garbles text.
+- **A deadline is remembered for a minute, not forever.** The work caps keep a read well under the
+  deadline, but a workbook that still takes it (or a machine that is far too loaded) is remembered
+  as a timeout for `SPREADSHEET_CACHE_TIMEOUT_MS` (60 s) by the shared reader (`cacheTimeoutMs`,
+  `packages/worker-pool`), so it costs one worker for the deadline a minute instead of one on every
+  model call, and is tried again after. Only a deadline is remembered, never an abort or a busy
+  pool. A verdict the reader is sure of (a refused XML, a damaged part) is cached for good.
+- **A worksheet is under `xl/worksheets/`.** A relationship of the worksheet type that points
+  anywhere else (`../[Content_Types].xml`, `sharedStrings.xml`), also through percent-encoding
+  (`%2e%2e`, `%2F`), is not followed: its sheet is shown as one that could not be read.
+- **A thread's heap limit does not cover what the worker allocates outside it.** See the pool's
+  design: bounded by the deadline and the pool's workers.
 - **`inspect` blocks the event loop briefly.** It reads a directory of at most 1,000 entries and
   inflates at most 32 KiB, whatever the file's size (measured in milliseconds on a 20 MB file).
 
