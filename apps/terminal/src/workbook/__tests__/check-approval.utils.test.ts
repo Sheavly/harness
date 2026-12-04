@@ -106,6 +106,7 @@ describe('structured check approvals', () => {
           reply: '',
           tools: ['run_command'],
           toolResults: {},
+          omittedResults: [],
           toolErrors: { run_command: 'The user skipped this command: node check.mjs' },
           events: ['tool_call_started', 'tool_result'],
           contextHooks: [],

@@ -1,4 +1,6 @@
-import { rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, vi } from 'vitest';
 import {
   conversationDetailsSchema,
@@ -6,6 +8,7 @@ import {
 } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { connectBackend } from '../client/backend.helper.js';
+import { WorkbookStore } from '../workbook/store.service.js';
 
 /** The conversation and main session a fake backend answers with. */
 export const FAKE_CONVERSATION = conversationIdSchema.parse('00000000-0000-4000-8000-000000000001');
@@ -36,7 +39,17 @@ export function useWorkbookRunEnvironment() {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   });
 
-  return { keep: (root: string) => roots.push(root) };
+  return {
+    keep: (root: string) => roots.push(root),
+    /** A workbook folder of its own, removed after the test. */
+    store: async () => {
+      const root = await mkdtemp(path.join(tmpdir(), 'workbook-run-'));
+
+      roots.push(root);
+
+      return new WorkbookStore(path.join(root, 'workbook'));
+    },
+  };
 }
 
 /** The details a fake backend returns for its conversation, running in `workspace`. */

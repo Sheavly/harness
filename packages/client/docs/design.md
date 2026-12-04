@@ -283,8 +283,9 @@ await client.send('renameStoredConversation', { id, body: { title: 'Release note
 - The old whole-stream readers (`followConversation`, `promptEntries`, `watchApprovals`) stay while
   the stream route does. The terminal has moved its approvals and its background counts to the tree
   (`watchTreeApprovals`, `watchTree`) and reads its chat's transcript from a feed on the tree
-  channel and the main agent's channel; only its workbook, demo and replay still read the stream,
-  and the readers go with the stream route.
+  channel and the main agent's channel, and its demo and workbook follow the channels of every node
+  (`followNode` and the tree); only its replay of an old stream still reads the stream, and the
+  readers go with the stream route.
 
 ## Testing a UI
 

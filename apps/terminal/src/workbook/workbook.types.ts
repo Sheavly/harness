@@ -2,7 +2,9 @@ import type { z } from 'zod';
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
 import type { RUN_FILES } from './workbook.constants.js';
 import type {
+  captureReportSchema,
   promptFileSchema,
+  runEventSchema,
   runIdSchema,
   runMetaSchema,
   runResultSchema,
@@ -16,6 +18,15 @@ export type RunId = z.infer<typeof runIdSchema>;
 
 /** `run.json`: what a run was asked to do, written before it starts. */
 export type RunMeta = z.infer<typeof runMetaSchema>;
+
+/**
+ * An event of `events.jsonl`: what the loop told, or what a check reads of a channel's entry. A
+ * tool result the channel left out (too large to keep) says so with `omitted`, and has no content.
+ */
+export type RunEvent = z.infer<typeof runEventSchema>;
+
+/** How complete a run's recording is: whether it settled, and what it read only in part or dropped. */
+export type CaptureReport = z.infer<typeof captureReportSchema>;
 
 /** `result.json`: how a run ended, written when it ends (also on failure). */
 export type RunResult = z.infer<typeof runResultSchema>;

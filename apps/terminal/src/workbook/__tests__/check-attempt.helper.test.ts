@@ -40,6 +40,100 @@ async function storeForCheck() {
   return store;
 }
 
+/** A finished run of the fixture on disk, as the recorder leaves one, answering `reply`. */
+async function saveRun(params: {
+  store: WorkbookStore;
+  reply: string;
+  /** What the run's result says of its recording; none, as a run saved before it. */
+  recording?: object;
+  /** The lines of `events.jsonl`. */
+  events?: object[];
+}) {
+  const { store, reply, recording = {}, events = [] } = params;
+  const paths = await store.beginRun({
+    id: (number) => `${number.toString().padStart(4, '0')}-fixture`,
+  });
+  const result = {
+    outcome: 'completed' as const,
+    endedAt: 0,
+    durationMs: 0,
+    events: events.length,
+    modelCalls: 0,
+    toolCalls: 0,
+    toolErrors: 0,
+    sessions: 1,
+    messages: 1,
+    ...recording,
+  };
+  const meta = {
+    id: paths.id,
+    prompt: 'fixture',
+    text: 'Check',
+    startedAt: 0,
+    adapter: 'fake',
+    model: 'fake',
+    workspace: store.runWorkspaceDir('fixture'),
+    mainSession: 'main',
+  };
+
+  await Promise.all([
+    writeFile(paths.meta, JSON.stringify(meta)),
+    writeFile(paths.result, JSON.stringify(result)),
+    writeFile(
+      paths.messages,
+      JSON.stringify([{ role: 'assistant', content: reply, toolCalls: [] }]),
+    ),
+    writeFile(paths.events, events.map((event) => `${JSON.stringify(event)}\n`).join('')),
+    writeFile(paths.transcript, ''),
+  ]);
+
+  return { ...result, id: paths.id };
+}
+
+/** Runs the check of the fixture over runs saved as `save` makes them; returns how it ended. */
+async function checkSavedRuns(save: (store: WorkbookStore) => ReturnType<typeof saveRun>) {
+  vi.stubEnv('BACKEND_URL', '');
+
+  const store = await storeForCheck();
+  const output: string[] = [];
+
+  vi.mocked(runWorkbook).mockImplementation(() => save(store));
+
+  const ended = await checkWorkbook({
+    store,
+    names: ['fixture'],
+    all: false,
+    write: (text) => output.push(text),
+  });
+
+  return { ended, report: output.join('') };
+}
+
+const INCOMPLETE = { capture: { settled: false, tailedChannels: ['c3'], droppedAfterStop: 0 } };
+
+describe('check verdicts over an incomplete recording', () => {
+  it('fails a run whose recording is incomplete though everything it expects is there, saying why', async () => {
+    const { ended, report } = await checkSavedRuns((store) =>
+      saveRun({ store, reply: 'OK', recording: INCOMPLETE }),
+    );
+
+    expect(ended).toBe('failed');
+    expect(report).toContain(
+      'recording incomplete: the channels had not delivered their last entries',
+    );
+    expect(report).toContain('recording incomplete: c3 read from its tail, not its start');
+  });
+
+  it('passes a run whose recording is whole, and one saved before recordings said so', async () => {
+    const whole = { capture: { settled: true, tailedChannels: [], droppedAfterStop: 0 } };
+
+    expect(
+      (await checkSavedRuns((store) => saveRun({ store, reply: 'OK', recording: whole }))).ended,
+    ).toBe('passed');
+    expect((await checkSavedRuns((store) => saveRun({ store, reply: 'OK' }))).ended).toBe('passed');
+  });
+});
+
 describe('check attempt authorization and cleanup', () => {
   it('narrows no-command steps, forwards ordinary steps, and removes trust files on both attempts', async () => {
     vi.stubEnv('BACKEND_URL', '');
@@ -55,44 +149,7 @@ describe('check attempt authorization and cleanup', () => {
       captured.push(params.checkContext?.approvedCommands ?? []);
       await writeFile(params.trustFile ?? '', '{"fixture":true}');
 
-      const paths = await store.beginRun({
-        id: (number) => `${number.toString().padStart(4, '0')}-fixture`,
-      });
-      const result = {
-        outcome: 'completed' as const,
-        endedAt: 0,
-        durationMs: 0,
-        events: 0,
-        modelCalls: 0,
-        toolCalls: 0,
-        toolErrors: 0,
-        sessions: 1,
-        messages: 1,
-      };
-      const meta = {
-        id: paths.id,
-        prompt: 'fixture',
-        text: 'Check',
-        startedAt: 0,
-        adapter: 'fake',
-        model: 'fake',
-        workspace: store.runWorkspaceDir('fixture'),
-        mainSession: 'main',
-      };
-      const reply = trustFiles.length === 1 ? 'missing marker' : 'OK';
-
-      await Promise.all([
-        writeFile(paths.meta, JSON.stringify(meta)),
-        writeFile(paths.result, JSON.stringify(result)),
-        writeFile(
-          paths.messages,
-          JSON.stringify([{ role: 'assistant', content: reply, toolCalls: [] }]),
-        ),
-        writeFile(paths.events, ''),
-        writeFile(paths.transcript, ''),
-      ]);
-
-      return { ...result, id: paths.id };
+      return saveRun({ store, reply: trustFiles.length === 1 ? 'missing marker' : 'OK' });
     });
 
     const output: string[] = [];

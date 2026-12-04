@@ -2,22 +2,26 @@ import { execFileSync } from 'node:child_process';
 import { now } from '@sheavly/core/clock/clock.helper';
 import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
 import type { ClientHistoryMessage } from '@sheavly/protocol/history/history.types';
-import { runEnd } from '@sheavly/protocol/status/run-end.utils';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { connectBackend } from '../client/backend.helper.js';
 import type { Backend } from '../client/client.types.js';
 import { openConversation } from '../client/conversation.helper.js';
 import type { RemoteConversation } from '../client/conversation.service.js';
-import { BackendError } from '../errors/backend.errors.js';
 import { abortingStop, interruptOnCtrlC } from '../interrupt/interrupt.helper.js';
+import { EntryDrawing } from '../render/entry-drawing.service.js';
 import { Renderer } from '../render/render.service.js';
 import { projectTrustNotice, shortId } from '../render/render.utils.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
-import { settleBackground } from './background.helper.js';
+import { sendAndRecord } from './prompt-record.helper.js';
 import { RunRecorder } from './recorder.service.js';
 import { runEnv } from './run-env.utils.js';
 import type { WorkbookStore } from './store.service.js';
-import type { CheckContext, RunId, RunRequest, RunResult } from './workbook.types.js';
+import type {
+  CaptureReport,
+  CheckContext,
+  RunId,
+  RunRequest,
+  RunResult,
+} from './workbook.types.js';
 import { CheckApprovals } from './check-approvals.service.js';
 import { assertCheckBackend, assertCheckWorkspace } from './check-isolation.helper.js';
 import { WorkbookCheckError } from './check.errors.js';
@@ -151,7 +155,6 @@ async function startRun(params: {
       outcome: 'interrupted',
       error: describeFailure(caughtError),
       messages: [],
-      sessions: 0,
     });
 
     await store.finishRun({ id: paths.id, prompt: request.name });
@@ -181,24 +184,18 @@ async function streamRun(params: {
     model: params.request.model,
     effort: params.request.effort,
   });
-  const stopStream = new AbortController();
 
   try {
-    return await recordConversation({ ...params, conversation, stopStream });
+    return await recordConversation({ ...params, conversation });
   } finally {
-    stopStream.abort();
     await conversation.close();
   }
 }
 
 async function recordConversation(
-  params: Parameters<typeof streamRun>[0] & {
-    conversation: RemoteConversation;
-    stopStream: AbortController;
-  },
+  params: Parameters<typeof streamRun>[0] & { conversation: RemoteConversation },
 ): Promise<RunResult & { id: RunId }> {
-  const { request, history, paths, recorder, write, conversation, stopStream, checkContext } =
-    params;
+  const { request, history, paths, recorder, write, conversation, checkContext } = params;
   const details = await conversation.details();
   const verifyWorkspace = () =>
     assertCheckWorkspace({
@@ -210,9 +207,6 @@ async function recordConversation(
 
   if (checkContext) await verifyWorkspace();
 
-  const renderer = new Renderer(write);
-
-  recorder.recordSessions(await conversation.rawStream(stopStream.signal), stopStream);
   await recorder.start({
     id: paths.id,
     prompt: request.name,
@@ -241,93 +235,27 @@ async function recordConversation(
   write(`→ main session ${shortId(details.session)}\n→ ${request.text}\n\n`);
 
   const interrupt = { signal: params.interrupt };
-  const sessions = new Set([details.session]);
+  const drawing = new EntryDrawing(new Renderer(write));
   let outcome: RunResult['outcome'] = 'failed';
   let error: string | undefined;
+  let capture: CaptureReport | undefined;
 
   try {
-    // The prompt's stream and the live feed both carry some entries, so each is shown once by seq.
-    // A set, not the highest seq seen: the two streams are not ordered against each other, so an
-    // earlier entry can arrive after a later one and must still be shown.
-    const shown = new Set<number>();
-    const show = (entry: StreamEntry) => {
-      if (shown.has(entry.seq)) return;
-
-      shown.add(entry.seq);
-      sessions.add(entry.sessionId);
-      if (entry.kind === 'event') recorder.event(entry.event);
-      renderer.entry(entry, details.session);
-      outcome = runEnd(entry) ?? outcome;
-    };
     const send = async (signal: AbortSignal) => {
-      const combined = AbortSignal.any([signal, interrupt.signal]);
+      const sent = await sendAndRecord({
+        conversation,
+        text: request.text,
+        onEntry: (entry) => {
+          recorder.entry(entry);
+          drawing.entry(entry);
+        },
+        onLive: (frame) => drawing.live(frame),
+        signal,
+        interrupt: interrupt.signal,
+      });
 
-      combined.throwIfAborted();
-
-      // A watcher failure races the prompt to close the conversation; its late events, from the
-      // prompt or the live feed, must not overwrite the saved failure or write to a closed recorder.
-      const accept = (entry: StreamEntry) => {
-        if (signal.aborted && !interrupt.signal.aborted) return;
-
-        show(entry);
-      };
-      // The backend ends the prompt when the model does, then starts a run of its own to deliver
-      // what its background work produced; only the live feed carries that run.
-      const stopFollowing = new AbortController();
-      const feedFailed = new AbortController();
-      // A follower's failure is kept and read below, and it also stops the wait for background
-      // work: without the feed or the tree that work's counts no longer move, so waiting on them
-      // would only run out.
-      const failureOf = (ended: Promise<void>) =>
-        ended.then(
-          () => undefined,
-          (caughtError: unknown) => {
-            feedFailed.abort();
-
-            return caughtError;
-          },
-        );
-      const failures: Promise<unknown>[] = [];
-
-      try {
-        // The counts `settleBackground` waits on come from the conversation's tree, followed as
-        // long as the live feed is. Both are opened inside this `try`, so one that fails to open
-        // leaves the other stopped.
-        const tree = await conversation.watchBackground({
-          listener: () => undefined,
-          signal: stopFollowing.signal,
-        });
-
-        failures.push(failureOf(tree.ended));
-
-        const live = await conversation.follow({ onEntry: accept, signal: stopFollowing.signal });
-
-        failures.push(failureOf(live.ended));
-
-        // Skills mentioned by the prompt run with it, as in the chat.
-        for await (const entry of conversation.send({ text: request.text, signal: combined })) {
-          if (signal.aborted && !interrupt.signal.aborted) break;
-
-          accept(entry);
-        }
-
-        await settleBackground({
-          conversation,
-          signal: AbortSignal.any([combined, feedFailed.signal]),
-        });
-        // Interrupted while waiting: the run is saved as interrupted, not as a completed one.
-        interrupt.signal.throwIfAborted();
-      } finally {
-        stopFollowing.abort();
-      }
-
-      const failure = (await Promise.all(failures)).find((each) => each !== undefined);
-
-      if (failure instanceof Error) throw failure;
-
-      if (failure !== undefined) {
-        throw new BackendError({ message: 'The live stream failed', cause: failure });
-      }
+      outcome = sent.outcome ?? outcome;
+      capture = sent.capture;
     };
 
     if (checkContext) {
@@ -353,8 +281,8 @@ async function recordConversation(
   const result = await recorder.finish({
     outcome,
     error,
+    capture,
     messages: await conversation.messages(),
-    sessions: sessions.size,
   });
 
   await params.store.finishRun({ id: paths.id, prompt: request.name });

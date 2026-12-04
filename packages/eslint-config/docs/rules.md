@@ -716,8 +716,8 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   `@sheavly/client/client/follow.helper`, `@sheavly/client/prompt/prompt.helper`,
   `@sheavly/protocol/stream/stream.types` or `@sheavly/protocol/status/run-end.utils`, a type
   import and a re-export included. The chat reads the transcript feed
-  (`RemoteConversation.watchTranscript`); the stream is for the workbook, the demo and replay,
-  which keep importing them, as do `render/` and `client/`. `transcript-feed-confinement.test.js`
+  (`RemoteConversation.watchTranscript`); the stream is for replay of an old stream, which keeps
+  importing them, as do `render/` and `client/` (the workbook and the demo read channels). `transcript-feed-confinement.test.js`
   lints the real terminal config, warming its typed program once, and pins that each import is
   refused in a chat and a TUI file (a test and a fake too) and allowed in `render/`, `workbook/`,
   `replay/` and `client/`. It does not see `import('…')`, `createRequire`, a path in a variable or

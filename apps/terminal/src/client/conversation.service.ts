@@ -1,10 +1,8 @@
 import { watchTreeApprovals } from '@sheavly/client/approvals/watch-tree-approvals.helper';
 import { attachChannels } from '@sheavly/client/attach/attach-channels.helper';
-import type { Attached } from '@sheavly/client/attach/attach.types';
+import type { Attached, AttachedSource } from '@sheavly/client/attach/attach.types';
 import { createClient } from '@sheavly/client/client/client.helper';
-import { followConversation } from '@sheavly/client/client/follow.helper';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
 import type { ApprovalId, ApprovalResponse } from '@sheavly/protocol/approval/approval.types';
 import type { ClientHistoryMessage, HistoryMessage } from '@sheavly/protocol/history/history.types';
@@ -12,18 +10,22 @@ import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { PromptSent } from '@sheavly/protocol/node-command/node-command.types';
 import type { ProfileId } from '@sheavly/protocol/profile/profile.types';
 import type { ConversationDetails, ConversationId } from '@sheavly/protocol/server/server.types';
-import { isMainSession } from '@sheavly/protocol/session/session.utils';
-import { runEnd } from '@sheavly/protocol/status/run-end.utils';
 import type { SkillInfo } from '@sheavly/protocol/skill/skill.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LiveFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import { backgroundOf, sameBackground } from './background.utils.js';
-import type { AskedApproval, Backend, Background, MainUsage } from './client.types.js';
+import { captureChannels } from './capture-feed.helper.js';
+import type {
+  AskedApproval,
+  Backend,
+  Background,
+  CapturedChannels,
+  MainUsage,
+} from './client.types.js';
 import { watchTranscript } from './transcript-feed.helper.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
 import { watchMainUsage } from './usage-feed.helper.js';
-import { BackendError } from '../errors/backend.errors.js';
 
 type Client = ReturnType<typeof createClient>;
 
@@ -127,6 +129,19 @@ export class RemoteConversation {
    */
   attachChannels(signal: AbortSignal): Promise<Attached> {
     return attachChannels({ client: this.#client, id: this.id, signal });
+  }
+
+  /**
+   * The conversation followed through its channel subscriptions (`captureChannels`): the tree's and
+   * each node's, from their start, every entry told to `onEntry` in the order it arrives, for a run
+   * to record. It reopens and closes nothing and answers no approval.
+   */
+  captureChannels(params: {
+    onEntry: (entry: AttachedSource) => void;
+    onLive?: (frame: LiveFrame) => void;
+    signal: AbortSignal;
+  }): Promise<CapturedChannels> {
+    return captureChannels({ client: this.#client, id: this.id, ...params });
   }
 
   /** How many background nodes the tree says still run: commands, sub-agents and services. */
@@ -241,64 +256,12 @@ export class RemoteConversation {
   /**
    * Sends `text` to the conversation, which starts it at once or keeps it in its own queue behind
    * what runs (a prompt, or a run it started itself); the answer says which, with the lines
-   * waiting. The run's entries come only on the conversation's stream (`follow`). Throws
+   * waiting. The run's entries come only on the conversation's channels (`watchTranscript`,
+   * `captureChannels`). Throws
    * `RefusedError` for a send the backend refused (`cannot_queue`, `unknown_skill`, ...).
    */
   submit(text: string): Promise<PromptSent> {
     return this.#client.call('sendPrompt', { id: this.id, body: { text } });
-  }
-
-  /**
-   * Sends `text` and yields its run's entries, every session's, from its start to the main
-   * session's `done`, whether it started at once or waited in the conversation's queue. Aborting
-   * `signal` stops what the conversation runs on the backend; the entries still come, ending
-   * with that `done`. Throws `BackendError` for a failed main run, `PromptRefusedError` for a
-   * queued line that could not start, and `RefusedError` for a refused send.
-   */
-  async *send(params: { text: string; signal?: AbortSignal }): AsyncGenerator<StreamEntry> {
-    const { text, signal } = params;
-    const stop = () => void this.#client.send('stopPrompt', { id: this.id });
-
-    signal?.addEventListener('abort', stop, { once: true });
-
-    try {
-      for await (const entry of promptEntries({
-        client: this.#client,
-        id: this.id,
-        prompt: { text },
-      })) {
-        if (
-          entry.kind === 'event' &&
-          entry.event.type === 'run_failed' &&
-          isMainSession(entry.event.session)
-        ) {
-          const error = entry.messageId
-            ? `[message ${entry.messageId}] ${entry.event.error}`
-            : entry.event.error;
-
-          throw new BackendError({ message: error });
-        }
-
-        yield entry;
-
-        if (runEnd(entry) === 'failed') {
-          throw new BackendError({
-            message:
-              'The model run failed before completing. The backend log contains the original error.',
-          });
-        }
-      }
-    } finally {
-      signal?.removeEventListener('abort', stop);
-    }
-  }
-
-  /**
-   * The conversation's whole stream, from its start, as raw SSE: what a UI reads, for a run to
-   * save. It ends when `signal` aborts.
-   */
-  rawStream(signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    return this.#client.open('streamConversation', { id: this.id, body: { replay: true }, signal });
   }
 
   /** Stops whatever the conversation runs now, a prompt or a run it started itself. */
@@ -307,37 +270,10 @@ export class RemoteConversation {
   }
 
   /**
-   * Follows the conversation's live stream, every session's entries from now on, so a UI shows
-   * what every run does: the prompts sent, the lines the backend starts from its queue, and the
-   * runs it starts itself (it wakes the idle conversation when background work finishes). Entries
-   * `send` yields arrive here too: a caller that reads both shows each once, by seq.
-   * Resolves once the backend accepted the stream; `ended` resolves when `signal` aborts and
-   * rejects when the stream is lost: a dropped or cut stream is reopened after the last entry
-   * heard, and `StreamLostError` says when it gave up.
-   */
-  async follow(params: {
-    onEntry: (entry: StreamEntry) => void;
-    signal: AbortSignal;
-  }): Promise<{ ended: Promise<void> }> {
-    const { onEntry, signal } = params;
-    const entries = await followConversation({
-      client: this.#client,
-      id: this.id,
-      body: {},
-      signal,
-    });
-    const ended = (async () => {
-      for await (const entry of entries) onEntry(entry);
-    })();
-
-    return { ended };
-  }
-
-  /**
    * Tells `onItem` what a chat shows of the conversation, from its tree channel and its main
    * agent's channel (`watchTranscript`): the notices, the sub-agents, and the main agent's runs and
    * events, from now on. Items of one channel are in order, between the two no order is defined.
-   * It is what a chat reads from channels instead of `follow`'s stream. Resolves once both
+   * It is what a chat reads from the conversation's channels. Resolves once both
    * connections are accepted: send the first prompt after it. `ended` resolves when `signal` aborts
    * or either channel ends, and rejects when a channel fails or is refused, the conversation has no
    * main agent, or `onItem` throws.

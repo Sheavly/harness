@@ -6,6 +6,7 @@ import type { StoredPrompt } from './workbook.types.js';
 import { WorkbookPromptError } from '../errors/workbook.errors.js';
 import { checkSchema } from './check.validator.js';
 import { isPlainName } from './workbook.utils.js';
+import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import { historyMessageSchema } from '@sheavly/protocol/history/history.validator';
 import { contextWindowSchema } from '@sheavly/protocol/model/model.validator';
 import { runOutcomeSchema, sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -55,6 +56,25 @@ export const runMetaSchema = z.object({
 /** A run's saved conversation (`messages.json`), the history a continued run starts from. */
 export const savedMessagesSchema = z.array(historyMessageSchema);
 
+/**
+ * One line of `events.jsonl`: an event the loop told, and, on a tool result derived from a channel
+ * item whose result was too large to keep, `omitted`. A run saved before the marker has none.
+ */
+export const runEventSchema = z.intersection(
+  entryEventSchema,
+  z.object({ omitted: z.literal(true).exactOptional() }),
+);
+
+/** How complete a recording is: names and counts only, never content. */
+export const captureReportSchema = z.object({
+  /** Every channel of a node that ended had delivered its last entry when the wait ended. */
+  settled: z.boolean(),
+  /** Channels read from their tail, not their start: what came before it is not in the run. */
+  tailedChannels: z.array(z.string()),
+  /** Entries that arrived after the recording stopped and were not kept. */
+  droppedAfterStop: z.number().int().nonnegative(),
+});
+
 export const runResultSchema = z.object({
   outcome: runOutcomeSchema,
   error: z.string().optional(),
@@ -69,6 +89,11 @@ export const runResultSchema = z.object({
   messages: z.number(),
   /** The last event before the run ended, so a failure shows what it was doing. */
   lastEvent: z.string().optional(),
+  /** Tool results the channels did not keep (too large): how many, and the tool of each. */
+  omittedResults: z.number().int().nonnegative().optional(),
+  omittedResultTools: z.array(z.string()).optional(),
+  /** Unset on a run saved before the recording said how complete it is, or one that failed. */
+  capture: captureReportSchema.optional(),
 });
 
 export const stateSchema = z.object({

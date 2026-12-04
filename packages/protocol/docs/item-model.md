@@ -46,9 +46,10 @@ is what the design answers to.
   the writer stores, so a chat opened in the middle of a reply shows nothing of it until it ends. A
   command's output has the pattern to follow: history from the store, then a live tail joined by
   byte offset (`OutputTail`).
-- **The combined stream is separate.** The workbook, the demo, the replay and the client's prompt
-  follow read the combined stream of `StreamEntry` events. The terminal chat reads the main agent's
-  channel through `watchTranscript`. #436 removes the stream's route and types.
+- **The combined stream is separate.** Only the replay of what was stored as an old stream and the
+  client's own whole-stream readers read the combined stream of `StreamEntry` events. The terminal
+  chat reads the main agent's channel through `watchTranscript`, and the demo and the workbook read
+  every node's channel (`captureChannels`). #436 removes the stream's route and types.
 
 ## What it costs today: the baseline
 

@@ -16,7 +16,8 @@ const CONFINED_FILES = [
   'src/tui/chat-screen.service.ts',
   'src/tui/__tests__/chat-screen.service.test.ts',
 ];
-// What reads the stream on purpose: rendering, the workbook, replay and the client itself.
+// What reads the stream on purpose: rendering, replay and the client itself, and the workbook,
+// which no longer does but is not confined by this block.
 const FREE_FILES = [
   'src/render/render.service.ts',
   'src/render/__tests__/render.service.test.ts',
@@ -24,7 +25,7 @@ const FREE_FILES = [
   'src/replay/summary.utils.ts',
   'src/replay/testing/stream.fake.ts',
   'src/client/conversation.service.ts',
-  'src/client/__tests__/follow.test.ts',
+  'src/client/__tests__/conversation.service.test.ts',
 ];
 const FORBIDDEN_IMPORTS = [
   "import { followConversation } from '@sheavly/client/client/follow.helper';\nvoid followConversation;\n",

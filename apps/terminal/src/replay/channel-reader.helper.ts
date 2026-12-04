@@ -20,13 +20,21 @@ function keepInvalidLine(params: { damage: ChannelDamage; line: number }): void 
   if (damage.invalidLines.length < MAX_REPORTED_INVALID_LINES) damage.invalidLines.push(line);
 }
 
-/** The entry `line` is, or none when it is blank or damaged, which `damage` then records. */
-function entryOfLine(params: {
+/** A file's damage before any line was read. */
+export function emptyDamage(): ChannelDamage {
+  return { truncatedLastLine: false, invalidLines: [], invalidLineCount: 0, outOfOrder: 0 };
+}
+
+/**
+ * The entry `line` is, as `parse` reads its text, or none when it is blank or damaged, which
+ * `damage` then records.
+ */
+export function entryOfLine(params: {
   line: FileLine;
-  channel: string;
+  parse: (text: string) => ReplayEntry | undefined;
   damage: ChannelDamage;
 }): ReplayEntry | undefined {
-  const { line, channel, damage } = params;
+  const { line, parse, damage } = params;
 
   if (!line.terminated) {
     // A cut-off last line is a crash's, whatever it holds; only a blank one is not worth saying.
@@ -43,7 +51,7 @@ function entryOfLine(params: {
 
   if (line.text.trim() === '') return undefined;
 
-  const entry = parseChannelLine({ text: line.text, channel });
+  const entry = parse(line.text);
 
   if (entry === undefined) keepInvalidLine({ damage, line: line.number });
 
@@ -64,19 +72,15 @@ function entryOfLine(params: {
  */
 export function openChannel(params: { channel: ChannelFile; pool: FilePool }): OpenChannel {
   const { channel, pool } = params;
-  const damage: ChannelDamage = {
-    truncatedLastLine: false,
-    invalidLines: [],
-    invalidLineCount: 0,
-    outOfOrder: 0,
-  };
+  const damage = emptyDamage();
+  const parse = (text: string) => parseChannelLine({ text, channel: channel.channel });
 
   async function* entries() {
     let previous: ReplayEntry | undefined;
 
     try {
       for await (const line of readFileLines({ file: channel.file, pool })) {
-        const entry = entryOfLine({ line, channel: channel.channel, damage });
+        const entry = entryOfLine({ line, parse, damage });
 
         if (entry === undefined) continue;
 

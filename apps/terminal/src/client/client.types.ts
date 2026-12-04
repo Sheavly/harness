@@ -1,5 +1,6 @@
 import type { ReconnectPolicy } from '@sheavly/client/client/client.types';
 import type { ApprovalRequest } from '@sheavly/protocol/approval/approval.types';
+import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { ContextFill, UsageFigures } from '@sheavly/protocol/usage/usage.types';
 
 /** The sub-agent that asked an approval, as the screen shows it: by its title, never by an id. */
@@ -35,6 +36,23 @@ export type FoundBackend = { url: string; token: string };
  * kind of node that is not one of the next two), sub-agents and services.
  */
 export type Background = { tasks: number; agents: number; services: number };
+
+/** How a prompt's run ended, and, for a failed one, what the loop said went wrong. */
+export type RunEnded = { outcome: RunOutcome; error: string | undefined };
+
+/**
+ * A conversation followed through its channels (`captureChannels`): `ended` resolves when the
+ * following is over (its signal aborted, or the tree ended) and rejects with why it could not go
+ * on; `settled` resolves `true` once every node the tree has seen close has delivered its last
+ * entry and every node has been followed from its start, and `false` when the signal it is given
+ * aborts first; `tailed` names the channels that could only be followed from their tail. Attach a
+ * handler to `ended`.
+ */
+export type CapturedChannels = {
+  ended: Promise<void>;
+  settled: (settle: AbortSignal) => Promise<boolean>;
+  tailed: () => string[];
+};
 
 /**
  * What the status line shows of the conversation's usage: the figures of every model call, and how

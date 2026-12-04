@@ -23,6 +23,22 @@ export const TRUST_TIMEOUT_MS = 10_000;
 /** The most characters of a backend's refusal the terminal prints: a refusal is shown, not read out. */
 export const TRUST_REASON_MAX_CHARS = 200;
 
+/**
+ * How long a prompt that was stopped is waited for to end: the backend ends it with a `done` of
+ * its own, and past this the caller goes on with the run as it is.
+ */
+export const PROMPT_STOP_WAIT_MS = 10_000;
+
+/** Why a prompt's wait ends when its agent's channel closes before the run said it ended. */
+export const CHANNEL_CLOSED_BEFORE_DONE = "the main agent's channel closed before the run finished";
+
+/**
+ * How many node channels a capture follows at once. A conversation serves at most 64
+ * subscriptions, and the capture holds two more for the tree (its own and the background watch's),
+ * so a node past this waits for another to close instead of being refused.
+ */
+export const CAPTURE_NODE_CONNECTIONS = 40;
+
 /** What replaces the backend token in text a backend sent back. */
 export const TOKEN_REDACTED = '[token hidden]';
 

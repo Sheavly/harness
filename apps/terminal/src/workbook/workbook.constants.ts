@@ -20,11 +20,19 @@ export const STATE_FILE = 'state.json';
 export const RUN_FILES = {
   /** What ran: prompt, settings, workspace, session ids. Written first. */
   meta: 'run.json',
-  /** Every loop event, one JSON object per line, in `seq` order. */
+  /**
+   * What the checks read: the loop events, one JSON object per line, in `seq` order. A run since
+   * channels is made from `channels.jsonl` (`evidenceOfEntry`); an older one holds the stream's own.
+   */
   events: 'events.jsonl',
+  /** Every entry of the conversation's channels, one JSON object per line, as they arrived. */
+  channels: 'channels.jsonl',
   /** Every model call: the full request (instructions, messages, tool names). */
   modelCalls: 'model-calls.jsonl',
-  /** The session registry's server-sent event stream, byte for byte. */
+  /**
+   * Deprecated: the conversation's old stream, byte for byte. Runs saved before channels have it,
+   * and a run no longer writes it; only replay's reader of the old stream names it.
+   */
   sessions: 'sessions.sse',
   /** The terminal output, exactly as printed. */
   transcript: 'transcript.txt',
@@ -62,6 +70,20 @@ export const BACKGROUND_POLL_MS = 250;
  * conversation a moment after it ends, so "nothing runs" right then is not yet "nothing is coming".
  */
 export const BACKGROUND_GRACE_MS = 1_500;
+
+/**
+ * How long a run waits, once its work has settled, for the channels of the nodes that ended to
+ * deliver their last entries: the tree says a sub-agent or a command ended a moment before its own
+ * channel says it. Past this the run is saved with what arrived.
+ */
+export const CAPTURE_SETTLE_MS = 5_000;
+
+/**
+ * What a check says of a tool's output it cannot judge: a result the channel did not keep because
+ * it was too large (`MAX_CHANNEL_ENTRY_CHARS`), so what it held is unknown. It is a failure, never
+ * a pass nor a "lacks".
+ */
+export const CANNOT_JUDGE_OMITTED = 'cannot judge: result omitted (too large to keep)';
 
 /** The base the branch is compared to, for which checks are relevant. */
 export const BASE = 'origin/main';

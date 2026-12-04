@@ -9,7 +9,6 @@
  * What commands run_command may run is the user's call per folder, asked in the conversation.
  * SHOW_MODEL_CALLS=true prints every model call (main session and sub-agents): its task, tools
  *   and system instructions.
- * SESSIONS_SSE_LOG=<file> writes the conversation's stream, as a UI reads it, to a file.
  * --trust trusts the workspace's .sheavly/ hooks (they run repo code); without it, an untrusted
  *   workspace runs none. SHEAVLY_TRUST_FILE moves the trust store (default ~/.sheavly/).
  * The prompt waits for its background tasks before it ends (Ctrl+C stops waiting).

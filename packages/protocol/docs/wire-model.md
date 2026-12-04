@@ -7,8 +7,9 @@ route serves the node channels, the tree channel, the usage channel and a comman
 (`QUERY /conversations/{id}/subscribe`, see "What is built of subscriptions" below). The client
 has subscription helpers over it and the terminal's chat reads the channels; an agent's channel is
 in the item form ([the item lifecycle](contract.md#the-item-lifecycle)). What remains of the old
-wire is the single combined stream (`QUERY /conversations/{id}/stream`), which the demo, the
-workbook and the replay still read, and its types, whose removal is in "What this changes" below.
+wire is the single combined stream (`QUERY /conversations/{id}/stream`), which only the replay of
+what was stored as an old stream still reads, and its types, whose removal is in "What this
+changes" below.
 Where this page and a schema differ, implement against the schema and treat the difference as a
 defect in one of the two, to fix.
 

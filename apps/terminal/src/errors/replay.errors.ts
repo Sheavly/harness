@@ -1,8 +1,9 @@
 import { errorMessage } from '@sheavly/runtime/errors/errors.utils';
 
 /**
- * What the user asked to replay has no stored stream: the folder isn't there, or holds neither a
- * conversation's `stream.jsonl` nor a run's `sessions.sse`. The message says where it looked.
+ * What the user asked to replay has nothing to replay: the folder isn't there, or holds no
+ * channels, no run's `channels.jsonl`, and neither a conversation's `stream.jsonl` nor a run's
+ * `sessions.sse`. The message says where it looked.
  */
 export class ReplayNotFoundError extends Error {
   override name = 'ReplayNotFoundError';
@@ -25,16 +26,18 @@ export class ReplayOutputError extends Error {
 }
 
 /**
- * A channel's file could not be read (it vanished, or the system refused it). It names the file and
- * the system's reason, never what the file held: a stored conversation is private.
+ * A channel's file, or a run's log of channels, could not be read (it vanished, or the system
+ * refused it). It names the file and the system's reason, never what the file held: a stored
+ * conversation is private.
  */
 export class ReplayReadError extends Error {
   override name = 'ReplayReadError';
 
-  constructor(params: { channel: string; cause: unknown }) {
-    super(`Could not read channels/${params.channel}.jsonl: ${errorMessage(params.cause)}`, {
-      cause: params.cause,
-    });
+  /** `channel` is a conversation's channel, whose file is `channels/<channel>.jsonl`; `file` a run's own. */
+  constructor(params: ({ channel: string } | { file: string }) & { cause: unknown }) {
+    const file = 'file' in params ? params.file : `channels/${params.channel}.jsonl`;
+
+    super(`Could not read ${file}: ${errorMessage(params.cause)}`, { cause: params.cause });
   }
 }
 

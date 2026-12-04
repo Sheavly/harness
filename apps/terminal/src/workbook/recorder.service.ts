@@ -1,44 +1,47 @@
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
+import type { AttachedSource } from '@sheavly/client/attach/attach.types';
 import { now } from '@sheavly/core/clock/clock.helper';
 import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
-import { saveRawStream } from '../client/raw-stream.helper.js';
 import { WorkbookStoreError } from '../errors/workbook.errors.js';
-import type { RunMeta, RunPaths, RunResult } from './workbook.types.js';
-import type { EntryEvent } from '@sheavly/protocol/event/event.types';
+import { evidenceOfEntry } from './evidence.utils.js';
+import type { CaptureReport, RunEvent, RunMeta, RunPaths, RunResult } from './workbook.types.js';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 
 /**
- * Captures everything one run outputs, into its run folder, as it happens: the main session's
- * loop events, the conversation's SSE stream (what a UI reads), the terminal transcript, and at
- * the end the conversation and a result. The backend appends each model call (full request) to
- * the run's `model-calls.jsonl` itself. Streams are appended line by line, so if the process dies
- * mid-run, everything up to that moment is on disk (`result.json` is then missing: unfinished).
+ * Captures everything one run outputs, into its run folder, as it happens: every entry of the
+ * conversation's channels, as it arrived (`channels.jsonl`), the events a check reads, made from
+ * those entries (`events.jsonl`, see `evidenceOfEntry`), the terminal transcript, and at the end
+ * the conversation and a result. The backend appends each model call (full request) to the run's
+ * `model-calls.jsonl` itself. Files are appended line by line, so if the process dies mid-run,
+ * everything up to that moment is on disk (`result.json` is then missing: unfinished).
  */
 export class RunRecorder {
   readonly #events: WriteStream;
+  readonly #channels: WriteStream;
   readonly #transcript: WriteStream;
-  #stopSse: AbortController | undefined;
-  #sseWritten: Promise<void> = Promise.resolve();
   #closed: Promise<void> | undefined;
   #counts = { events: 0, toolCalls: 0, toolErrors: 0 };
+  #agents = 0;
+  readonly #omittedTools: string[] = [];
   #lastEvent: string | undefined;
   readonly #startedAt = now();
 
   constructor(private readonly paths: RunPaths) {
     this.#events = createWriteStream(paths.events);
+    this.#channels = createWriteStream(paths.channels);
     this.#transcript = createWriteStream(paths.transcript);
   }
 
   /** Closes recording even when setup failed before a result could be saved. */
   async dispose(): Promise<void> {
-    this.#stopSse?.abort();
     await this.#closeFiles();
-    await this.#sseWritten;
   }
 
   #closeFiles(): Promise<void> {
-    this.#closed ??= Promise.all([this.#events, this.#transcript].map(close)).then(() => undefined);
+    this.#closed ??= Promise.all([this.#events, this.#channels, this.#transcript].map(close)).then(
+      () => undefined,
+    );
 
     return this.#closed;
   }
@@ -48,20 +51,27 @@ export class RunRecorder {
     await writeFile(this.paths.meta, `${JSON.stringify(meta, null, 2)}\n`);
   }
 
-  /** Records the conversation's SSE stream until `finish`, which aborts `stop` to end it. */
-  recordSessions(stream: ReadableStream<Uint8Array>, stop: AbortController): void {
-    this.#stopSse = stop;
-    // `finish` ends the stream by aborting `stop`.
-    this.#sseWritten = saveRawStream({ stream, file: this.paths.sessions, stop });
+  /**
+   * One entry of the conversation's channels, in the order it arrived: kept as it is, one line of
+   * `channels.jsonl`, and the events a check reads of it are kept in `events.jsonl`.
+   */
+  entry(entry: AttachedSource): void {
+    this.#channels.write(`${JSON.stringify(entry)}\n`);
+
+    if (entry.type === 'opened' && 'node' in entry && entry.node.kind === 'agent') this.#agents++;
+
+    for (const event of evidenceOfEntry({ entry, seq: this.#counts.events })) this.#event(event);
   }
 
-  /** One loop event of the main session. */
-  event(event: EntryEvent): void {
+  #event(event: RunEvent): void {
     this.#counts.events++;
     this.#lastEvent = `#${event.seq} ${event.type}`;
 
     if (event.type === 'tool_result') {
       this.#counts.toolCalls++;
+
+      if (event.omitted) this.#omittedTools.push(event.call.name);
+
       if (event.message.role === 'tool' && event.message.isError) this.#counts.toolErrors++;
     }
 
@@ -82,19 +92,10 @@ export class RunRecorder {
     outcome: RunResult['outcome'];
     error?: string | undefined;
     messages: HistoryMessage[];
-    sessions: number;
+    /** How complete the recording is; unset when the run ended before it could be told. */
+    capture?: CaptureReport | undefined;
   }): Promise<RunResult> {
-    const { outcome, error, messages, sessions } = params;
-
-    this.#stopSse?.abort();
-    // The stream closes cleanly on abort, so a failure here is a real one: the sessions file
-    // couldn't be written. Everything else is still written first, so the run keeps its result
-    // and conversation; then the failure is thrown, naming the file.
-    const sessionsFailure = await this.#sseWritten.then(
-      () => undefined,
-      (caughtError: unknown) =>
-        new WorkbookStoreError({ file: this.paths.sessions, cause: caughtError }),
-    );
+    const { outcome, error, messages, capture } = params;
 
     await this.#closeFiles();
 
@@ -105,15 +106,16 @@ export class RunRecorder {
       durationMs: now() - this.#startedAt,
       ...this.#counts,
       modelCalls: await countLines(this.paths.modelCalls),
-      sessions,
+      sessions: this.#agents,
       messages: messages.length,
       ...(this.#lastEvent !== undefined && { lastEvent: this.#lastEvent }),
+      omittedResults: this.#omittedTools.length,
+      ...(this.#omittedTools.length > 0 && { omittedResultTools: [...this.#omittedTools] }),
+      ...(capture !== undefined && { capture }),
     };
 
     await writeFile(this.paths.messages, `${JSON.stringify(messages, null, 2)}\n`);
     await writeFile(this.paths.result, `${JSON.stringify(result, null, 2)}\n`);
-
-    if (sessionsFailure) throw sessionsFailure;
 
     return result;
   }
