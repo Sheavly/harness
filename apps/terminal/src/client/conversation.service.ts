@@ -4,6 +4,7 @@ import type { Attached, AttachedSource } from '@sheavly/client/attach/attach.typ
 import { createClient } from '@sheavly/client/client/client.helper';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
 import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
+import type { AttachmentInput } from '@sheavly/protocol/attachment/attachment.types';
 import type { ApprovalId, ApprovalResponse } from '@sheavly/protocol/approval/approval.types';
 import type { ClientHistoryMessage, HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
@@ -257,11 +258,15 @@ export class RemoteConversation {
    * Sends `text` to the conversation, which starts it at once or keeps it in its own queue behind
    * what runs (a prompt, or a run it started itself); the answer says which, with the lines
    * waiting. The run's entries come only on the conversation's channels (`watchTranscript`,
-   * `captureChannels`). Throws
+   * `captureChannels`). `attachments` are files sent with the text, inline or uploaded references
+   * (`inlineAttachment`). Throws
    * `RefusedError` for a send the backend refused (`cannot_queue`, `unknown_skill`, ...).
    */
-  submit(text: string): Promise<PromptSent> {
-    return this.#client.call('sendPrompt', { id: this.id, body: { text } });
+  submit(text: string, attachments?: AttachmentInput[]): Promise<PromptSent> {
+    return this.#client.call('sendPrompt', {
+      id: this.id,
+      body: { text, ...(attachments && attachments.length > 0 && { attachments }) },
+    });
   }
 
   /** Stops whatever the conversation runs now, a prompt or a run it started itself. */

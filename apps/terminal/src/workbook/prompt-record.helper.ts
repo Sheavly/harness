@@ -1,4 +1,5 @@
 import type { AttachedSource } from '@sheavly/client/attach/attach.types';
+import type { AttachmentInput } from '@sheavly/protocol/attachment/attachment.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { LiveFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { RemoteConversation } from '../client/conversation.service.js';
@@ -30,6 +31,8 @@ import type { CaptureReport } from './workbook.types.js';
 export async function sendAndRecord(params: {
   conversation: RemoteConversation;
   text: string;
+  /** Files sent with the text, already read and checked. */
+  attachments?: AttachmentInput[];
   onEntry: (entry: AttachedSource) => void;
   onLive: (frame: LiveFrame) => void;
   signal: AbortSignal;
@@ -40,6 +43,7 @@ export async function sendAndRecord(params: {
   const {
     conversation,
     text,
+    attachments,
     onEntry,
     onLive,
     signal,
@@ -106,6 +110,7 @@ export async function sendAndRecord(params: {
       conversation,
       watch,
       text,
+      attachments,
       signal: combined,
       feedLost: feedFailed.signal,
     });

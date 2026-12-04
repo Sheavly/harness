@@ -7,6 +7,7 @@ import { DocumentFile } from '@sheavly/storage/document-file/document-file.servi
 import { StorageFileError } from '@sheavly/storage/errors/storage.errors';
 import { WorkbookNotFoundError, WorkbookStoreError } from '../errors/workbook.errors.js';
 import {
+  ATTACHMENTS_DIR,
   EMPTY_STATE,
   FAKE_ENV,
   PROMPTS_DIR,
@@ -45,6 +46,8 @@ export class WorkbookStore {
   readonly promptsDir: string;
   readonly runsDir: string;
   readonly workspacesDir: string;
+  /** The files stored prompts attach (`attachments:` front matter). */
+  readonly attachmentsDir: string;
   readonly #stateFile: string;
   readonly #state: DocumentFile;
 
@@ -52,6 +55,7 @@ export class WorkbookStore {
     this.promptsDir = path.join(root, PROMPTS_DIR);
     this.runsDir = path.join(root, RUNS_DIR);
     this.workspacesDir = path.join(root, WORKSPACES_DIR);
+    this.attachmentsDir = path.join(root, ATTACHMENTS_DIR);
     this.#stateFile = path.join(root, STATE_FILE);
     this.#state = new DocumentFile({ file: this.#stateFile });
   }

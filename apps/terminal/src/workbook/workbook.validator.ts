@@ -7,16 +7,51 @@ import { WorkbookPromptError } from '../errors/workbook.errors.js';
 import { checkSchema } from './check.validator.js';
 import { isPlainName } from './workbook.utils.js';
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
+import { MAX_ATTACHMENTS_PER_MESSAGE } from '@sheavly/protocol/attachment/attachment.constants';
+import {
+  attachmentNameSchema,
+  mediaTypeSchema,
+} from '@sheavly/protocol/attachment/attachment.validator';
 import { historyMessageSchema } from '@sheavly/protocol/history/history.validator';
 import { contextWindowSchema } from '@sheavly/protocol/model/model.validator';
 import { runOutcomeSchema, sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 
 // --- Schemas: everything the workbook reads back from disk is validated ---
 
+/** A path inside `workbook/attachments/`: relative, forward slashes, no `.` or `..` segment. */
+const attachmentPathSchema = z
+  .string()
+  .min(1)
+  .refine(
+    (file) =>
+      !file.startsWith('/') &&
+      !file.includes('\\') &&
+      file.split('/').every((part) => part !== '' && part !== '.' && part !== '..'),
+    'a relative path inside workbook/attachments/, with no `..`',
+  );
+
+/**
+ * One file a prompt attaches: a path, or `{ file, mediaType?, name? }`. Always read as the
+ * object form; `mediaType` and `name` default from the file.
+ */
+export const attachmentEntrySchema = z
+  .union([
+    attachmentPathSchema,
+    z.strictObject({
+      file: attachmentPathSchema,
+      mediaType: mediaTypeSchema.optional(),
+      name: attachmentNameSchema.optional(),
+    }),
+  ])
+  .transform(
+    (entry): { file: string; mediaType?: string | undefined; name?: string | undefined } =>
+      typeof entry === 'string' ? { file: entry } : entry,
+  );
+
 /**
  * A prompt file's front matter (between `---` lines at the top), all optional:
  * `workspace` (a fixture folder in `workbook/workspaces/` to copy for each run), `maxTurns`,
- * `contextWindow`.
+ * `contextWindow`, `attachments` (files in `workbook/attachments/` sent with the prompt).
  */
 export const promptFileSchema = z.object({
   text: z.string().min(1),
@@ -27,6 +62,7 @@ export const promptFileSchema = z.object({
   maxTurns: z.number().int().positive().optional(),
   /** The window every model is told for this prompt's runs (`CONTEXT_WINDOW`), in tokens. */
   contextWindow: contextWindowSchema.optional(),
+  attachments: z.array(attachmentEntrySchema).min(1).max(MAX_ATTACHMENTS_PER_MESSAGE).optional(),
   description: z.string().optional(),
   /** A real-model check of this prompt (see `check.validator.ts`): run by `workbook check`. */
   check: checkSchema.optional(),

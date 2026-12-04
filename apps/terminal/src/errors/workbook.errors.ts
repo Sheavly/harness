@@ -54,6 +54,20 @@ export class WorkbookOptionError extends Error {
   }
 }
 
+/** A file a stored prompt attaches cannot be sent: outside the folder, missing, too big or untyped. */
+export class WorkbookAttachmentError extends Error {
+  override name = 'WorkbookAttachmentError';
+  /** The file as the prompt named it. */
+  readonly file: string;
+
+  constructor(params: { file: string; reason: string; cause?: unknown }) {
+    const { file, reason, cause } = params;
+
+    super(`Attachment "${file}": ${reason}`, cause === undefined ? undefined : { cause });
+    this.file = file;
+  }
+}
+
 /** A stored prompt file has bad front matter; `problems` lists what to fix. */
 export class WorkbookPromptError extends Error {
   override name = 'WorkbookPromptError';

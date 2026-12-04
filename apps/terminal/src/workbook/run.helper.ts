@@ -11,6 +11,7 @@ import { EntryDrawing } from '../render/entry-drawing.service.js';
 import { Renderer } from '../render/render.service.js';
 import { projectTrustNotice, shortId } from '../render/render.utils.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
+import { attachmentsLine, loadPromptAttachments } from './attachments.helper.js';
 import { sendAndRecord } from './prompt-record.helper.js';
 import { RunRecorder } from './recorder.service.js';
 import { runEnv } from './run-env.utils.js';
@@ -18,6 +19,7 @@ import type { WorkbookStore } from './store.service.js';
 import type {
   CaptureReport,
   CheckContext,
+  LoadedAttachment,
   RunId,
   RunRequest,
   RunResult,
@@ -106,6 +108,11 @@ async function startRun(params: {
   write: (text: string) => void;
 }): Promise<RunResult & { id: RunId }> {
   const { store, request, trustFile, checkContext, interrupt, live, write } = params;
+  // Before the run folder, the backend or any model call exist: a bad file costs nothing.
+  const attachments = await loadPromptAttachments({
+    dir: store.attachmentsDir,
+    entries: request.stored?.attachments ?? [],
+  });
   const paths = await store.beginRun({
     id: (number) => runId({ number, prompt: request.name }),
   });
@@ -144,6 +151,7 @@ async function startRun(params: {
       write,
       backend,
       checkContext,
+      attachments,
       workspaceRoot: workspace.dir,
       interrupt: interrupt.signal,
     });
@@ -173,6 +181,8 @@ async function streamRun(params: {
   write: (text: string) => void;
   backend: Backend;
   checkContext: CheckContext | undefined;
+  /** The files the prompt sends with its text, already read and checked. */
+  attachments: LoadedAttachment[];
   workspaceRoot: string;
   /** Aborted by the first Ctrl+C: the run stops cleanly and its result is still saved. */
   interrupt: AbortSignal;
@@ -195,7 +205,8 @@ async function streamRun(params: {
 async function recordConversation(
   params: Parameters<typeof streamRun>[0] & { conversation: RemoteConversation },
 ): Promise<RunResult & { id: RunId }> {
-  const { request, history, paths, recorder, write, conversation, checkContext } = params;
+  const { request, history, paths, recorder, write, conversation, checkContext, attachments } =
+    params;
   const details = await conversation.details();
   const verifyWorkspace = () =>
     assertCheckWorkspace({
@@ -232,7 +243,9 @@ async function recordConversation(
   const trustNotice = projectTrustNotice(details.projectTrust);
 
   if (trustNotice) write(`${trustNotice}\n`);
-  write(`→ main session ${shortId(details.session)}\n→ ${request.text}\n\n`);
+  write(`→ main session ${shortId(details.session)}\n→ ${request.text}\n`);
+  if (attachments.length > 0) write(`${attachmentsLine(attachments)}\n`);
+  write('\n');
 
   const interrupt = { signal: params.interrupt };
   const drawing = new EntryDrawing(new Renderer(write));
@@ -245,6 +258,7 @@ async function recordConversation(
       const sent = await sendAndRecord({
         conversation,
         text: request.text,
+        attachments: attachments.map(({ input }) => input),
         onEntry: (entry) => {
           recorder.entry(entry);
           drawing.entry(entry);

@@ -1,3 +1,4 @@
+import type { AttachmentInput } from '@sheavly/protocol/attachment/attachment.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { BackendError } from '../errors/backend.errors.js';
 import { PROMPT_STOP_WAIT_MS } from './client.constants.js';
@@ -18,6 +19,8 @@ export async function sendPrompt(params: {
   conversation: Pick<RemoteConversation, 'submit' | 'stop'>;
   watch: RunEndWatch;
   text: string;
+  /** Files sent with the text, inline or uploaded references (`inlineAttachment`). */
+  attachments?: AttachmentInput[] | undefined;
   signal: AbortSignal;
   /**
    * Aborted when the entries `watch` is fed from can no longer be followed: the run's end can never
@@ -25,11 +28,18 @@ export async function sendPrompt(params: {
    */
   feedLost?: AbortSignal;
 }): Promise<{ node: NodeId; ended: RunEnded | undefined }> {
-  const { conversation, watch, text, signal, feedLost = new AbortController().signal } = params;
+  const {
+    conversation,
+    watch,
+    text,
+    attachments,
+    signal,
+    feedLost = new AbortController().signal,
+  } = params;
 
   signal.throwIfAborted();
 
-  const sent = await conversation.submit(text);
+  const sent = await conversation.submit(text, attachments);
   const giveUp = new AbortController();
   let stopping: Promise<void> | undefined;
   let timer: NodeJS.Timeout | undefined;

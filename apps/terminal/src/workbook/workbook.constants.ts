@@ -10,6 +10,31 @@ export const RUNS_DIR = 'runs';
 /** Scratch projects the agent works in; each run gets a fresh copy, or keeps the last one. */
 export const WORKSPACES_DIR = 'workspaces';
 
+/** Files a stored prompt's `attachments` name, relative to this folder of the workbook. */
+export const ATTACHMENTS_DIR = 'attachments';
+
+/** The most bytes one attached file may hold: it is sent inline, in a prompt body of at most 5 MB. */
+export const MAX_ATTACHMENT_FILE_BYTES = 2 * 1024 * 1024;
+
+/** The most bytes all the files of one prompt may hold together (base64 grows them by a third). */
+export const MAX_ATTACHMENT_TOTAL_BYTES = 3 * 1024 * 1024;
+
+/** The media type of each file extension a prompt may attach without naming `mediaType`. */
+export const MEDIA_TYPES_BY_EXTENSION: Readonly<Record<string, string>> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain',
+  '.md': 'text/markdown',
+  '.csv': 'text/csv',
+  '.tsv': 'text/tab-separated-values',
+  '.json': 'application/json',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+
 /** Which changed files need a real-model check: read by `check` and by the stop hook. */
 export const RUN_SOURCES_FILE = 'run-sources.json';
 
