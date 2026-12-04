@@ -11,6 +11,7 @@ import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { StoredChannelsProblem, StoredConversationState } from './conversations.types.js';
+import { tellProblem } from './lifecycle.helper.js';
 import { migratePreChannelConversation } from './pre-channel-migration.helper.js';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import { interruptedIfAbandoned, matchesStored, repairHistory } from './conversations.utils.js';
@@ -66,12 +67,21 @@ export async function readStoredConversation(params: {
 
   assertRepairOnlyAppended({ id, logged, messages: repaired });
 
-  const resume = await SessionRegistry.readStoredLog(store.entries(id));
-  // After the repair placeholders, so the log stays append-only and the model gets them once.
-  const owed = await owedAgentReports({ store, id, resume, history: repaired, at });
   // Where the tree channel stands and the tree it builds, for its writer to go on from. A channel
   // it cannot go on from is a failure in this value, not an error here: the conversation reopens.
   const resumedTree = await TreeChannelWriter.readStored({ store, id });
+  // The sessions come from that tree and the agent channels, not the stream: the stream is read
+  // only for a conversation whose tree cannot be used (a migration that failed, a damaged channel).
+  const resume = await SessionRegistry.readRestoredLog({ store, id, resumedTree });
+
+  // Sessions the channels could not give back are counted, once per reopen: a conversation stored
+  // before the session id reopens with its sub-agents gone, and the log says how many.
+  if (resume.gaps) {
+    tellProblem({ onProblem, problem: { id, kind: 'restore_gaps', ...resume.gaps } });
+  }
+
+  // After the repair placeholders, so the log stays append-only and the model gets them once.
+  const owed = await owedAgentReports({ store, id, resume, history: repaired, at });
   // The same for the usage channel: what each node used before, so the total still covers it.
   const resumedUsage = await UsageChannelWriter.readStored({ store, id });
   // One past the highest `order` any stored channel holds, the ones this reopen reads no more of included.

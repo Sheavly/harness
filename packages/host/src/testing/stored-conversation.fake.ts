@@ -1,8 +1,9 @@
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
+import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { RunOutcome, SessionUpdate } from '@sheavly/protocol/session/session.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -15,7 +16,7 @@ const MAIN = sessionIdSchema.parse('main');
  * open, as a process that ended without closing it leaves it. `conversations` is the host that ran
  * it, to close it or to ask for what it kept.
  */
-export async function ranOnePrompt(store: MemoryConversationStore) {
+export async function ranOnePrompt(store: ConversationStore) {
   const { conversations } = scriptedConversations({ store, replies: [say('one')] });
   const id = await conversations.start();
 
@@ -86,7 +87,7 @@ export async function seedAgentSession(params: {
   store: MemoryConversationStore;
   id: ConversationId;
   agent: string;
-  outcome: 'completed' | 'failed' | 'running';
+  outcome: RunOutcome | 'running';
   messages?: readonly HistoryMessage[];
   /** The stream `seq` its first entry gets (default 1, after the main session's). */
   firstSeq?: number;

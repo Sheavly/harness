@@ -1059,7 +1059,10 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   migration that is kept so the next open skips it is `migration_failed_recorded`, one that the
   next open tries again is `migration_failed`), a store's
   reason or an error's name (`reason`), a few channel ids (`channels`) and their `count`: never a
-  message, a path or anything stored. A conversation stored before the channel layout is given its
+  message, a path or anything stored. A reopen restored from the channels that could not put back
+  every sub-agent (one stored before the session id) or read every session's channel logs it once
+  with code `restore_gaps` and `reason` as `lost_sessions:N,facts_unknown:M`: counts only. A
+  conversation stored before the channel layout is given its
   channels when it is reopened: the backend logs `conversation.migrating_pre_channel` (info) before
   the work starts, which can take minutes for a long conversation, and
   `conversation.pre_channel_migrated` (info) after it with the number of channels (`count`), the

@@ -3,7 +3,7 @@ import { StoreError } from '@sheavly/core/errors/store.errors';
 import { readHistoryEntries } from '@sheavly/core/store/history-log.helper';
 import type { HistoryLog } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { SessionId } from '@sheavly/protocol/session/session.types';
+import type { RunOutcome, SessionId } from '@sheavly/protocol/session/session.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
@@ -58,7 +58,7 @@ class BrokenAgentStore extends MemoryConversationStore {
 async function storedWithAgents(
   agents: readonly {
     agent: string;
-    outcome: 'completed' | 'failed' | 'running';
+    outcome: RunOutcome | 'running';
     messages?: readonly HistoryMessage[];
   }[],
   store: MemoryConversationStore = new MemoryConversationStore(),
@@ -199,9 +199,7 @@ describe('reopening a conversation whose sub-agent report was never delivered', 
   ] as const)(
     'for a sub-agent whose release was stored but whose notice never reached history, owes what a %s one owes',
     async (state, owed) => {
-      const store = await storedWithAgents([
-        { agent: 'a', outcome: state === 'completed' ? 'completed' : 'failed' },
-      ]);
+      const store = await storedWithAgents([{ agent: 'a', outcome: state }]);
 
       // The loop releases a sub-agent as its notice enters the history; a crash can keep the release.
       await store.entries(ID).append({
