@@ -8,6 +8,7 @@ import {
   appendJsonLine,
   readJsonLines,
   readJsonLinesAt,
+  readLastJsonLine,
   trimPartialLine,
 } from '../jsonl-file.helper.js';
 
@@ -229,6 +230,57 @@ describe('a line over the cap that spans many chunks', () => {
       { n: 1, text },
       { n: 2, text: 'b' },
     ]);
+  });
+});
+
+describe('readLastJsonLine', () => {
+  const log = () => file.replace('deep', '.');
+  const last = (maxLineChars?: number) =>
+    readLastJsonLine({ file: log(), schema, ...(maxLineChars && { maxLineChars }) });
+
+  it('is none for a file that is not there and for one with no complete line', async () => {
+    expect(await last()).toBeUndefined();
+
+    await writeFile(log(), '');
+    expect(await last()).toBeUndefined();
+
+    await writeFile(log(), '{"n":1,"text":"cut');
+    expect(await last()).toBeUndefined();
+  });
+
+  it('reads the last complete line, the only one included, and passes over a line cut off', async () => {
+    await writeFile(log(), '{"n":1,"text":"a"}\n');
+    expect(await last()).toEqual({ n: 1, text: 'a' });
+
+    await writeFile(log(), '{"n":1,"text":"a"}\n{"n":2,"text":"b"}\n{"n":3,"te');
+    expect(await last()).toEqual({ n: 2, text: 'b' });
+  });
+
+  it('finds the line of a long file from its end, across blocks, with multibyte text', async () => {
+    const text = '€'.repeat(100_000);
+
+    await writeFile(log(), `{"n":1,"text":"a"}\n{"n":2,"text":"${text}"}\n`);
+
+    expect(await last()).toEqual({ n: 2, text });
+  });
+
+  it('refuses a last line that is not JSON, of the wrong shape or over the cap, and shows none', async () => {
+    await writeFile(log(), `{"n":1,"text":"a"}\n{"n":2,"text":"${SECRET}\n`);
+    expect(await failureOf(last)).toBeInstanceOf(StorageFileError);
+
+    await writeFile(log(), `{"n":"two","text":"${SECRET}"}\n`);
+
+    const wrong = await failureOf(last);
+
+    expect((wrong as Error).message).toContain('the last line');
+    expect((wrong as Error).message).not.toContain(SECRET);
+
+    await writeFile(log(), `{"n":1,"text":"a"}\n{"n":2,"text":"${SECRET.repeat(20)}"}\n`);
+
+    const long = await failureOf(async () => last(50));
+
+    expect((long as Error).message).toContain('longer than 50');
+    expect((long as Error).message).not.toContain(SECRET);
   });
 });
 

@@ -83,6 +83,7 @@ export class MemoryConversationStore implements ConversationStore {
   entries(id: ConversationId): EntryStore {
     return {
       append: async (entry) => this.#append({ id, entry }),
+      next: async () => (this.#entries.get(id) ?? []).length,
       read: (from = 0) => this.#read({ id, from }),
     };
   }

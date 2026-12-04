@@ -263,6 +263,28 @@ describe('FileConversationStore listing', () => {
     expect(problems).toEqual([]);
   });
 
+  it('says which entry comes next from the end of a stream another life of the store wrote', async () => {
+    const first = open().store;
+
+    expect(await first.entries(CONVERSATION).next()).toBe(0);
+
+    for (const seq of [0, 1, 2]) await first.entries(CONVERSATION).append(entry(seq));
+
+    // A store that has counted nothing yet reads the end of the file; a cut-off last line is not an entry.
+    const reopened = open().store;
+
+    expect(await reopened.entries(CONVERSATION).next()).toBe(3);
+    expect(await reopened.entries(OTHER).next()).toBe(0);
+
+    await appendFile(
+      path.join(temp.path(), 'conversations', CONVERSATION, 'stream.jsonl'),
+      '{"seq":3,"at":',
+    );
+    expect(await open().store.entries(CONVERSATION).next()).toBe(3);
+    await reopened.entries(CONVERSATION).append(entry(3));
+    expect(await reopened.entries(CONVERSATION).next()).toBe(4);
+  });
+
   it('lists nothing before anything is stored', async () => {
     expect(await open().store.list()).toEqual([]);
   });

@@ -49,6 +49,7 @@ export class PreChannelStore extends MemoryConversationStore {
 
     return {
       append: async (entry) => entries.append(entry),
+      next: async () => entries.next(),
       read: (from) => {
         this.streamReads += 1;
         this.onStreamRead?.();

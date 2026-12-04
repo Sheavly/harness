@@ -34,6 +34,9 @@ it.each(['response.completed', 'response.incomplete'])(
         async append(entry) {
           persisted.push(structuredClone(entry));
         },
+        async next() {
+          return persisted.length;
+        },
         async *read() {
           yield* persisted;
         },
