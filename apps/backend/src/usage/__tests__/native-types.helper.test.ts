@@ -41,6 +41,31 @@ describe('withModelNative', () => {
     ).toEqual([]);
   });
 
+  it('takes no image for the catalogue text-only DeepSeek V4 Flash, but all for V4.1 Flash', () => {
+    const chat = adapter(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+    const identified = (model: string, native?: string[]) =>
+      modelSchema.parse({
+        ...modelWith(native),
+        adapter: 'azure-chat',
+        identity: { model, family: 'deepseek' },
+      });
+
+    expect(
+      withModelNative({ provider: chat, model: identified('deepseek-v4-flash') }).native,
+    ).toEqual([]);
+    expect(
+      withModelNative({ provider: chat, model: identified('DeepSeek-V4-Flash') }).native,
+    ).toEqual([]);
+    expect(
+      withModelNative({ provider: chat, model: identified('DeepSeek-V4.1-Flash-1017') }).native,
+    ).toEqual(chat.native);
+    // The file's own list wins over the catalogue's.
+    expect(
+      withModelNative({ provider: chat, model: identified('deepseek-v4-flash', ['image/png']) })
+        .native,
+    ).toEqual(['image/png']);
+  });
+
   it('keeps the context window and the stream, and stays narrow under a price wrapper', () => {
     const inner: Provider = { ...adapter(['image/png']), contextWindow: 42 };
     const wrapped = pricedProvider({

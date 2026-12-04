@@ -123,8 +123,10 @@ family? }` alongside `name`, `adapter`, `definition` and `pricing`. It is kept o
   types the model takes as they are (`[]` for a text-only model), kept outside the adapter's
   fields. The backend narrows its adapter's list with it when it builds the provider, so such a
   model is given text and placeholders; it never adds a type the adapter cannot send. **A
-  text-only model must set `native: []` in its model file:** without `native` the adapter's full
-  image list applies, since the backend cannot know which models see images.
+  text-only model must set `native: []` in its model file,** unless its `identity.model` is one
+  the setup catalogue marks text-only (`native: []` on its `SETUP_MODELS` entry, which fills in for
+  a file with no `native`): without `native` the adapter's full image list applies, since the
+  backend cannot otherwise know which models see images.
 - **The agent is told how large a context it has, and a person chooses it.** The model API accepts
   an optional `contextWindow` (any positive number of tokens up to 10,000,000), kept outside the
   adapter's fields

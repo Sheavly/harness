@@ -7,7 +7,12 @@ export const SETUP_MODELS: SetupModelTemplate[] = [
   { name: 'GPT-6 Luna', identity: { model: 'gpt-6-luna', family: 'gpt' } },
   { name: 'Claude Opus 5.5', identity: { model: 'claude-opus-5-5', family: 'claude' } },
   { name: 'Claude Sonnet 5.5', identity: { model: 'claude-sonnet-5-5', family: 'claude' } },
-  { name: 'DeepSeek V4 Flash', identity: { model: 'deepseek-v4-flash', family: 'deepseek' } },
+  {
+    name: 'DeepSeek V4 Flash',
+    identity: { model: 'deepseek-v4-flash', family: 'deepseek' },
+    // Text only (the endpoint answers 400 to an `image_url` part); V4.1 Flash below takes images.
+    native: [],
+  },
   {
     name: 'DeepSeek V4.1 Flash (1017)',
     identity: { model: 'DeepSeek-V4.1-Flash-1017', family: 'deepseek' },

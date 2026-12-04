@@ -31,8 +31,12 @@ ordinary input, output, cache reads and cache writes; missing rates remain unkno
 and UIs offer "300k" and "1M". Optional model `native` lists the media types the model takes as
 they are, narrowing what its adapter sends: `[]` marks a text-only model, which is given text and
 placeholders instead of images (`withModelNative`). **A text-only model must set `native: []` in
-its model file**: without `native` the adapter's full image list applies (the backend cannot know
-which models see images), so a text-only model on a Chat Completions endpoint would be sent images.
+its model file**, unless the setup catalogue knows it: without `native` the adapter's full image
+list applies, so a text-only model on a Chat Completions endpoint would be sent images. A catalogue
+entry (`SETUP_MODELS`) may carry its own `native` (today `deepseek-v4-flash`: `[]`, since its
+endpoint answers 400 to an image); the backend uses it for a model file with no `native` of its
+own, matched by the model's `identity.model`. A model the catalogue does not list, or lists without
+`native` (DeepSeek V4.1 Flash takes images), keeps the adapter's list.
 
 A prompt may carry attachments (inline base64, or a reference of the conversation's own file). Each
 harness builds one registry of the attachment types a run understands (the core's images and what

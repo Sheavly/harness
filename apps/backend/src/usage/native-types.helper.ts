@@ -1,5 +1,6 @@
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { Model } from '@sheavly/protocol/model/model.types';
+import { catalogNative } from '../profiles/model-catalog.helper.js';
 
 /**
  * Narrows what a provider takes as it is to what its model takes: the model's own `native` list
@@ -10,7 +11,9 @@ import type { Model } from '@sheavly/protocol/model/model.types';
  */
 export function withModelNative(params: { provider: Provider; model: Model }): Provider {
   const { provider, model } = params;
-  const taken = model.native ? [...model.native] : undefined;
+  // The file's own list wins; the catalogue only fills in for a model that has none.
+  const listed = model.native ?? catalogNative(model);
+  const taken = listed ? [...listed] : undefined;
 
   return {
     stream: (request) => provider.stream(request),

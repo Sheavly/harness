@@ -25,6 +25,16 @@ export function setupModelCatalog(adapters: AdapterDescription[]): ModelOffering
   })).filter(({ hosts }) => hosts.length > 0);
 }
 
+/**
+ * What the catalogue knows a model takes natively, by its provider-side model id (case-insensitive,
+ * as for hosting); `undefined` for a model the catalogue does not know or has no `native` for.
+ */
+export function catalogNative(model: Pick<Model, 'identity'>): readonly string[] | undefined {
+  const identity = model.identity?.model?.toLowerCase();
+
+  return SETUP_MODELS.find((entry) => entry.identity.model.toLowerCase() === identity)?.native;
+}
+
 /** Known identities cannot be paired with an incompatible host or a different native model. */
 export function assertModelHosting(params: {
   model: Omit<Model, 'id'>;
