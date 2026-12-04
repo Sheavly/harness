@@ -1,4 +1,3 @@
-import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { inlineAttachment } from '@sheavly/client/attachment/attachment-input.helper';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@sheavly/protocol/attachment/attachment.constants';
@@ -11,7 +10,8 @@ import {
 } from './attachment-files.constants.js';
 import { extensionOf, mediaTypeOfFile } from './attachment-files.utils.js';
 import { unknownExtensionReason } from './attachment-messages.utils.js';
-import type { StagedFile, StageOutcome } from './attachments.types.js';
+import type { SentFiles, StagedFile, StageOutcome } from './attachments.types.js';
+import { readBoundedFile } from './bounded-file.helper.js';
 
 /**
  * The files a person staged (`/attach`) for their next message, read when staged: a file that
@@ -19,7 +19,10 @@ import type { StagedFile, StageOutcome } from './attachments.types.js';
  * an absolute path is fine: the person typing it chose it), 1 byte up to `MAX_ATTACHMENT_FILE_BYTES`,
  * with a media type from its extension; all staged files together stay under
  * `MAX_ATTACHMENT_TOTAL_BYTES` and `MAX_ATTACHMENTS_PER_MESSAGE`, which is what an inline prompt
- * body takes. A file that is refused stages nothing and is said, never thrown.
+ * body takes. A file that is refused stages nothing and is said, never thrown. The file is read
+ * from one handle, at most the limit and one byte more (`readBoundedFile`). Overlapping `stage`
+ * calls share the limits: they are checked again when a read is done, in the same step that
+ * stages the file, so the ones that fit are staged and the rest are refused.
  */
 export class StagedAttachments {
   readonly #files: StagedFile[] = [];
@@ -45,6 +48,20 @@ export class StagedAttachments {
     return outcomes;
   }
 
+  /** What the next message carries, and which staged files that is: see `removeSent`. */
+  takeSent(): SentFiles {
+    return { inputs: this.inputs, files: [...this.#files] };
+  }
+
+  /** Takes off exactly the files of `sent`; any staged after it was taken stay staged. */
+  removeSent(sent: SentFiles): void {
+    for (const file of sent.files) {
+      const index = this.#files.indexOf(file);
+
+      if (index >= 0) this.#files.splice(index, 1);
+    }
+  }
+
   /** Takes off the file called `name`, or every one without a name; the names removed. */
   detach(name?: string): string[] {
     const removed = this.#files.filter(({ label }) => name === undefined || label.name === name);
@@ -63,17 +80,19 @@ export class StagedAttachments {
     if (mediaType === undefined) return refused(unknownExtensionReason(extensionOf(typed)));
     if (!name.success) return refused('its name is not a valid attachment name');
 
-    if (this.#files.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
-      return refused(`a message takes at most ${String(MAX_ATTACHMENTS_PER_MESSAGE)} files`);
-    }
+    // Checked before the read to refuse early, and again after it: another `stage` may have
+    // staged files while this one read, and the check and the push below share no `await`.
+    const early = this.#refusalFor({ name: name.data, bytes: 0 });
 
-    if (this.#files.some(({ label }) => label.name === name.data)) {
-      return refused('a file with that name is already staged; /detach it first');
-    }
+    if (early !== undefined) return refused(early);
 
     const read = await this.#read(path.resolve(cwd, typed));
 
     if (typeof read === 'string') return refused(read);
+
+    const late = this.#refusalFor({ name: name.data, bytes: read.byteLength });
+
+    if (late !== undefined) return refused(late);
 
     const file: StagedFile = {
       input: inlineAttachment({ bytes: read, mediaType, name: name.data }),
@@ -85,24 +104,31 @@ export class StagedAttachments {
     return { kind: 'staged', file };
   }
 
+  /** Why a file called `name` of `bytes` cannot join the staged ones now, or none. */
+  #refusalFor(params: { name: string; bytes: number }): string | undefined {
+    const { name, bytes } = params;
+
+    if (this.#files.length >= MAX_ATTACHMENTS_PER_MESSAGE) {
+      return `a message takes at most ${String(MAX_ATTACHMENTS_PER_MESSAGE)} files`;
+    }
+
+    if (this.#files.some(({ label }) => label.name === name)) {
+      return 'a file with that name is already staged; /detach it first';
+    }
+
+    const staged = this.#files.reduce((sum, { label }) => sum + label.bytes, 0);
+
+    return staged + bytes > MAX_ATTACHMENT_TOTAL_BYTES
+      ? `the staged files may hold ${String(MAX_ATTACHMENT_TOTAL_BYTES)} bytes together`
+      : undefined;
+  }
+
   /** The file's bytes, or the reason it cannot be staged. */
   async #read(file: string): Promise<Uint8Array | string> {
     try {
-      const info = await stat(file);
+      const read = await readBoundedFile({ file, maxBytes: MAX_ATTACHMENT_FILE_BYTES });
 
-      if (!info.isFile()) return 'is not a regular file';
-
-      if (info.size === 0 || info.size > MAX_ATTACHMENT_FILE_BYTES) {
-        return `holds ${String(info.size)} bytes; a file must hold 1 to ${String(MAX_ATTACHMENT_FILE_BYTES)}`;
-      }
-
-      const staged = this.#files.reduce((sum, { label }) => sum + label.bytes, 0);
-
-      if (staged + info.size > MAX_ATTACHMENT_TOTAL_BYTES) {
-        return `the staged files may hold ${String(MAX_ATTACHMENT_TOTAL_BYTES)} bytes together`;
-      }
-
-      return new Uint8Array(await readFile(file));
+      return read.kind === 'read' ? read.bytes : read.reason;
     } catch (caughtError) {
       return isMissingPath(caughtError) ? 'no such file' : 'cannot be read';
     }

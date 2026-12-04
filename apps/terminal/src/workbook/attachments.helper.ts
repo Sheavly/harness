@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { inlineAttachment } from '@sheavly/client/attachment/attachment-input.helper';
 import { attachmentNameSchema } from '@sheavly/protocol/attachment/attachment.validator';
@@ -10,6 +10,7 @@ import {
   MAX_ATTACHMENT_TOTAL_BYTES,
 } from '../attachments/attachment-files.constants.js';
 import { extensionOf, mediaTypeOfFile } from '../attachments/attachment-files.utils.js';
+import { readBoundedFile } from '../attachments/bounded-file.helper.js';
 import type { LoadedAttachment, PromptAttachment } from './workbook.types.js';
 
 /**
@@ -100,20 +101,13 @@ async function resolveInside(params: { root: string; entry: PromptAttachment }):
 
 async function readSized(params: { file: string; entry: PromptAttachment }): Promise<Uint8Array> {
   const { file, entry } = params;
-  const info = await stat(file);
+  const read = await readBoundedFile({ file, maxBytes: MAX_ATTACHMENT_FILE_BYTES });
 
-  if (!info.isFile()) {
-    throw new WorkbookAttachmentError({ file: entry.file, reason: 'is not a regular file' });
+  if (read.kind === 'refused') {
+    throw new WorkbookAttachmentError({ file: entry.file, reason: read.reason });
   }
 
-  if (info.size === 0 || info.size > MAX_ATTACHMENT_FILE_BYTES) {
-    throw new WorkbookAttachmentError({
-      file: entry.file,
-      reason: `holds ${String(info.size)} bytes; a file must hold 1 to ${String(MAX_ATTACHMENT_FILE_BYTES)}`,
-    });
-  }
-
-  return new Uint8Array(await readFile(file));
+  return read.bytes;
 }
 
 function mediaTypeFor(entry: PromptAttachment): string {
