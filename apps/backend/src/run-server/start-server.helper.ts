@@ -121,9 +121,11 @@ export async function startServer(params: {
   if (claimed.status === 'refused') {
     // A caller that goes on living (it was only asked to start one) must not keep a built backend.
     // A failure to close it is told, but never replaces the refusal the caller needs.
-    await built.conversations.closeAll().catch((caughtError: unknown) => {
-      log(`A refused start could not close the backend it built: ${String(caughtError)}\n`);
-    });
+    await Promise.all([built.conversations.closeAll(), built.shared.close()]).catch(
+      (caughtError: unknown) => {
+        log(`A refused start could not close the backend it built: ${String(caughtError)}\n`);
+      },
+    );
 
     return { status: 'refused', message: claimed.message };
   }

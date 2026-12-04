@@ -2,6 +2,7 @@ import type { Environment } from '@sheavly/core/environment/environment.types';
 import { Conversations } from '@sheavly/host/conversations/conversations.service';
 import type { AdapterRegistry } from '@sheavly/providers/registry/registry.service';
 import { sheavlyHome } from '@sheavly/storage/home/home.helper';
+import { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
 import { servedConversation } from './harness/served.helper.js';
 import { createBackendLogs } from './logging/backend-logs.helper.js';
 import type { BackendLogs } from './logging/logging.types.js';
@@ -43,6 +44,8 @@ export function createBackend(params: {
   workspaces: WorkspaceSetup;
   permissions: PermissionSetup;
   logs: BackendLogs;
+  /** What the backend shares between its conversations and owns: close it after them, when the server stops. */
+  shared: { close: () => Promise<void> };
 } {
   const { env, settings, log, remoteSetupAllowed, adapters } = params;
   const profiles = new Profiles({
@@ -67,9 +70,14 @@ export function createBackend(params: {
   const fileLocks = new KeyedLocks();
   // Likewise for search: one chain per backend order, so a rate limit is remembered by all.
   const searchChains = new SearchChains();
+  // One PDF reader for the whole process, so the workers that parse PDFs are at most the reader's
+  // few however many conversations run (one per conversation would multiply them). `shared.close`
+  // stops them when the server stops.
+  const pdfReader = createPdfReader();
 
   return {
     logs,
+    shared: { close: () => pdfReader.close() },
     setup: profiles.setup({ request: settings.request, remoteSetupAllowed }),
     // The same trust store the conversations read, so a grant shows in the next one.
     workspaces: profiles.workspaces({ trust: trustStore, remoteSetupAllowed }),
@@ -96,6 +104,7 @@ export function createBackend(params: {
           asked,
           fileLocks,
           searchChains,
+          pdfReader,
           log,
           logs,
         }),

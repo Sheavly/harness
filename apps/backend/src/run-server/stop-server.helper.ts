@@ -7,11 +7,15 @@ type Closable = Pick<BuiltServer['conversations'], 'closeAll'>;
 
 /**
  * Takes a running server down: stops taking requests, then closes every conversation (its
- * prompts, tasks and processes). Out of the file first, so clients stop finding it; the lock last,
+ * prompts, tasks and processes) and what they share (the PDF worker threads). Out of the file first, so clients stop finding it; the lock last,
  * so a successor cannot start while conversations are still closing.
  */
 export async function closeServer(params: {
-  built: { listening: { close: () => unknown }; conversations: Closable };
+  built: {
+    listening: { close: () => unknown };
+    conversations: Closable;
+    shared: Pick<BuiltServer['shared'], 'close'>;
+  };
   presence: Pick<ServerPresence, 'remove' | 'release'> | undefined;
 }): Promise<void> {
   const { built, presence } = params;
@@ -22,8 +26,14 @@ export async function closeServer(params: {
   try {
     await built.conversations.closeAll();
   } finally {
-    // A conversation that fails to close must not leave the lock held until the process ends.
-    await presence?.release();
+    try {
+      // After the conversations, which use what is shared (the PDF workers), and whether or not
+      // they all closed.
+      await built.shared.close();
+    } finally {
+      // A conversation that fails to close must not leave the lock held until the process ends.
+      await presence?.release();
+    }
   }
 }
 

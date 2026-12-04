@@ -50,6 +50,8 @@ export type EmbeddedStart =
 export type BuiltServer = {
   listening: ServerType;
   conversations: Conversations;
+  /** Owned by the backend and shared by its conversations (the PDF workers): closed after them. */
+  shared: { close: () => Promise<void> };
   logs: BackendLogs;
   token: string;
   instanceId: InstanceId;
