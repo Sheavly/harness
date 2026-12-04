@@ -5,11 +5,15 @@ import {
 import { RESERVED_EXTENSION_NAMES } from '@sheavly/protocol/node/node.constants';
 import { isReservedExtensionName } from '@sheavly/protocol/node/node.utils';
 import { z } from 'zod';
+import { HOST_OFFERED_GRANTS } from '../instructions/instructions.constants.js';
 import {
-  BASE_INSTRUCTIONS_SECTION,
-  HOST_OFFERED_GRANTS,
-} from '../instructions/instructions.constants.js';
-import { echoable, exactNameProblems, workKindShapeProblems } from './manifest-names.utils.js';
+  coreNamespaceProblems,
+  echoable,
+  exactNameProblems,
+  reservedNameProblems,
+  wildcardProblems,
+  workKindShapeProblems,
+} from './manifest-names.utils.js';
 import {
   CREDENTIAL_WORDS,
   GRANT_PATTERN,
@@ -34,6 +38,7 @@ type Fields = {
   hooks: string[];
   instructions: string[];
   workKinds: string[];
+  attachmentTypes: string[];
   emits: { events: string[]; entries: string[] };
   serves: { actions: string[] };
   grants?: string[] | undefined;
@@ -126,57 +131,9 @@ function outsideNamespace(params: {
 }
 
 /**
- * The wildcard entries that are not allowed: a `*` is only valid as the last character, as a
- * prefix wildcard (`project-hooks.*`). A bare `*`, which matches every name, is only for
- * `hooks`, whose names a project's own files may choose.
+ * Names listed twice, or wildcards written wrongly, in tools, hooks, instructions, work kinds and
+ * attachment types.
  */
-function wildcardProblems(params: {
-  path: string[];
-  list: readonly string[];
-  allowBare: boolean;
-}): Problem[] {
-  const { path, list, allowBare } = params;
-
-  return list.flatMap((name, index) => {
-    const at = [...path, index];
-    const stars = name.split('*').length - 1;
-
-    if (stars === 0) return [];
-
-    if (stars > 1 || !name.endsWith('*')) {
-      return [
-        {
-          path: at,
-          message: `"${echoable(name)}": a "*" is only allowed once, as the last character`,
-        },
-      ];
-    }
-
-    if (name === '*' && !allowBare) {
-      return [{ path: at, message: 'a bare "*" is only allowed in hooks; give a prefix' }];
-    }
-
-    return [];
-  });
-}
-
-/** The reserved replacement-base label, which no section may be named. */
-function reservedNameProblems(params: { path: string[]; list: readonly string[] }): Problem[] {
-  const { path, list } = params;
-
-  return list.flatMap((name, index) =>
-    name === BASE_INSTRUCTIONS_SECTION
-      ? [
-          {
-            path: [...path, index],
-            message: `"${name}": a name here cannot be "${BASE_INSTRUCTIONS_SECTION}", which is reserved for a replacement base`,
-          },
-        ]
-      : [],
-  );
-}
-
-/** Names listed twice, or wildcards written wrongly, in tools, hooks, instructions and work kinds. */
 function contributionProblems(fields: Fields): Problem[] {
   return [
     ...exactNameProblems({ path: ['instructions'], list: fields.instructions }),
@@ -190,6 +147,14 @@ function contributionProblems(fields: Fields): Problem[] {
       extension: fields.name,
     }),
     ...repeats({ path: ['workKinds'], list: fields.workKinds }),
+    ...exactNameProblems({ path: ['attachmentTypes'], list: fields.attachmentTypes }),
+    ...outsideNamespace({
+      path: ['attachmentTypes'],
+      list: fields.attachmentTypes,
+      extension: fields.name,
+    }),
+    ...coreNamespaceProblems({ path: ['attachmentTypes'], list: fields.attachmentTypes }),
+    ...repeats({ path: ['attachmentTypes'], list: fields.attachmentTypes }),
     ...repeats({ path: ['instructions'], list: fields.instructions }),
     ...wildcardProblems({ path: ['tools'], list: fields.tools, allowBare: false }),
     ...wildcardProblems({ path: ['hooks'], list: fields.hooks, allowBare: true }),
@@ -362,6 +327,11 @@ export const extensionManifestSchema = z
      */
     instructions: names,
     workKinds: names,
+    /**
+     * The attachment types it may contribute (the file formats it makes a run understand), by
+     * exact name, `<extension>.<name>`. The host refuses a type that is not declared.
+     */
+    attachmentTypes: z.array(qualifiedName).max(MAX_LIST_SIZE).default([]),
     /**
      * Enforced by the host: an event kind the extension contributes must be listed in `events`,
      * and a notice needs `modelFacingNotices`; `emit` refuses what is not declared.

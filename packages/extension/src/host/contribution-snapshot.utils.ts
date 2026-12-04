@@ -1,3 +1,6 @@
+import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
+import { hasTextForm, isCoreMediaType } from '@sheavly/core/attachment/attachment.utils';
+import { mediaTypeSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import { isInNamespace } from '@sheavly/protocol/extension/extension.utils';
 import { extensionQualifiedNameSchema } from '@sheavly/protocol/extension/extension.validator';
@@ -43,6 +46,67 @@ import {
 function checkedAsIs<TItem extends { name: string }>(item: TItem) {
   return { name: item.name, item };
 }
+
+/**
+ * An attachment type as the host will merge and hand it on: its name and media types read once,
+ * the media types in a frozen copy, and `inspect` and `toText` delegating to the extension's own
+ * type. A change of the name or the media types after the check is therefore neither merged nor
+ * seen by the registry; the functions are read when called, as a tool's `execute` is.
+ */
+function checkedAttachmentType(params: { extension: string; type: AttachmentType }): {
+  name: string;
+  item: AttachmentType;
+} {
+  const { extension, type } = params;
+  const name = type.name;
+  const mediaTypes = Object.freeze(checkedMediaTypes({ extension, name, listed: type.mediaTypes }));
+
+  // The functions are called by the run, so a type whose are not functions fails here, alone.
+  if (typeof type.inspect !== 'function') {
+    invalidContribution({ extension, name, problem: 'its inspect must be a function' });
+  }
+
+  if (type.toText !== undefined && typeof type.toText !== 'function') {
+    invalidContribution({ extension, name, problem: 'its toText must be a function or absent' });
+  }
+
+  const textForm = hasTextForm(type) ? { toText: (file: TextFile) => type.toText(file) } : {};
+
+  return {
+    name,
+    item: Object.freeze({ name, mediaTypes, inspect: (file) => type.inspect(file), ...textForm }),
+  };
+}
+
+/**
+ * The media types a type lists, as a plain array of valid media types (the protocol's rule:
+ * lowercase `type/subtype`), at least one and none the core's own image type takes. Anything else
+ * fails the contribution here, naming the extension, so one bad type fails alone instead of the
+ * run's registry failing later for everyone.
+ */
+function checkedMediaTypes(params: { extension: string; name: string; listed: unknown }): string[] {
+  const { extension, name, listed } = params;
+  const problem = (message: string) => invalidContribution({ extension, name, problem: message });
+
+  if (!Array.isArray(listed) || listed.length === 0) {
+    return problem('its mediaTypes must be a list of at least one media type');
+  }
+
+  return listed.map((mediaType: unknown) => {
+    if (typeof mediaType !== 'string' || !mediaTypeSchema.safeParse(mediaType).success) {
+      return problem('each media type must be lowercase type/subtype');
+    }
+
+    if (isCoreMediaType(mediaType)) {
+      return problem(`${mediaType} belongs to the image type the core provides`);
+    }
+
+    return mediaType;
+  });
+}
+
+/** What a text form is given. */
+type TextFile = Parameters<NonNullable<AttachmentType['toText']>>[0];
 
 /** A frozen copy of a placed hook's constraint list, so a later change to the original shows nowhere. */
 function frozenCopy(list: readonly string[] | undefined): readonly string[] | undefined {
@@ -252,6 +316,7 @@ export function snapshotContributions(params: {
     hooks: contributions.hooks,
     instructions: contributions.instructions,
     workKinds: contributions.workKinds,
+    attachmentTypes: contributions.attachmentTypes,
     events: contributions.events,
     notices: contributions.notices,
     nodeKinds: contributions.nodeKinds,
@@ -295,6 +360,14 @@ export function snapshotContributions(params: {
     declareIn: 'workKinds',
     source: sources.workKinds,
     read: checkedAsIs,
+  });
+  const attachmentTypes = checkedList({
+    extension,
+    use: 'attachment type',
+    allowed: manifest.attachmentTypes,
+    declareIn: 'attachmentTypes',
+    source: sources.attachmentTypes,
+    read: (type: AttachmentType) => checkedAttachmentType({ extension, type }),
   });
   const entries = checkedList({
     extension,
@@ -347,6 +420,7 @@ export function snapshotContributions(params: {
     }),
     baseInstructions: checkedBaseInstructions({ manifest, contributions }),
     workKinds,
+    attachmentTypes,
   };
 }
 
@@ -512,6 +586,37 @@ function assertSnapshotUnchanged(params: {
         extension,
         contribution: 'work kind',
         problem: `the completion of "${entry.name}" changed after the check`,
+      });
+    }
+  });
+  assertListUnchanged({
+    extension,
+    contribution: 'attachment type',
+    source: sources.attachmentTypes,
+    current: returned.attachmentTypes,
+    entries: snapshot.attachmentTypes,
+    nameOf: (type) => type.name,
+  });
+  snapshot.attachmentTypes.forEach((entry, index) => {
+    // The list was just checked to hold the same objects, so entry `index` is the one checked,
+    // and the host's copy is compared with what the extension's own type says now.
+    const live = sources.attachmentTypes?.[index];
+    // A value that is no longer a list is drift too, not an error for the whole activation.
+    const now: unknown = live?.mediaTypes;
+    const was = entry.item.mediaTypes;
+    const sameTypes =
+      Array.isArray(now) && now.length === was.length && now.every((type, at) => type === was[at]);
+    const drifted = [
+      live?.name !== entry.name && 'name',
+      !sameTypes && 'media types',
+      hasTextForm(live) !== hasTextForm(entry.item) && 'text form',
+    ].filter(Boolean);
+
+    if (drifted.length > 0) {
+      changed({
+        extension,
+        contribution: 'attachment type',
+        problem: `the ${drifted.join(' and ')} of "${entry.name}" changed after the check`,
       });
     }
   });

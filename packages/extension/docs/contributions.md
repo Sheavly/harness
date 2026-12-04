@@ -7,7 +7,8 @@ must also be named in its manifest's `tools`, `hooks` and `workKinds`, or its ac
 only known at run time; a placed hook is named by its inner hook. The `events` (each kind listed
 exactly in `emits.events`) and `notices` (topics in its own namespace, with
 `emits.modelFacingNotices` set) it returns are held to the manifest the same way; with their
-`data` schemas they say what its `context.emit` may send.
+`data` schemas they say what its `context.emit` may send. The `attachmentTypes` it returns (see
+[Attachment types](#attachment-types)) are held to the manifest's `attachmentTypes` too.
 
 The `nodeKinds` (`{ kind, version, schema, cursor? }`, each `kind` declared in `workKinds`) and
 `entries` (`{ type, version, schema }`, each `type` listed in `emits.entries`) it returns are
@@ -28,6 +29,38 @@ the host recorded of a node kind (its version, schema and cursor) and of an entr
 version and schema) is what checks a node's `data` and the entries written with `emit.entry`, never
 the item the extension still holds. An entry type named `opened` or `closed` cannot be listed in
 `emits.entries` (not `<extension>.<name>`), and contributing one fails the activation.
+
+## Attachment types
+
+A file format is an extension's to add, never the core's (the core knows images only, because
+models see them natively). `activate` returns `attachmentTypes: AttachmentType[]`
+(`@sheavly/core/attachment/attachment.types`), each named `<extension>.<name>` and listed exactly in
+the manifest's `attachmentTypes`:
+
+```ts
+{
+  name: 'pdf.document',
+  mediaTypes: ['application/pdf'],
+  inspect: (file) => ({ pages: countPages(file.bytes) }), // throws AttachmentError when not a PDF
+  toText: async ({ bytes, signal }) => extractText(bytes, signal), // optional
+}
+```
+
+- `inspect` runs before anything is stored, on bytes a caller sent: it checks they are the file
+  their media type says (never trust the name or the declared type), bounds its work, and returns
+  the few facts to keep with the reference. `toText` is how a model that cannot take the file as
+  it is reads it; it gets an abort signal and a copy of the bytes, and the loop caps what it
+  returns and how long it runs (see the core's [attachments](../../core/docs/providers.md#attachments)).
+- The host checks the name against the manifest, reads it and the media types once and hands the
+  run its own frozen copy. A name, list or media-type list changed after the check fails the
+  extension (`ExtensionContributionChangedError`), and two types taking one media type collide
+  (`ContributionCollisionError`, naming both extensions).
+- `ActivationResult.contributions.attachmentTypes` holds them in activation order; the app builds
+  the run's `AttachmentTypes` registry from them and the core's image type, so a run understands
+  exactly the formats its extensions bring.
+- Tests build one with `fakeAttachmentType({ name, mediaTypes })`
+  (`@sheavly/extension/testing/extension.fake`); `fakeExtension` declares the names a
+  `contributes.attachmentTypes` holds.
 
 ## System-prompt sections
 

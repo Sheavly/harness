@@ -46,6 +46,7 @@ every other field defaults to empty.
 | `settings`                    | `{ name, type, default, description, scope, restricted }` per setting. `name` is `<extension>.<setting>` and its prefix is the manifest name; `type` is `string`, `number` or `boolean`, and `default` has that type. `scope`, `restricted` and the refused credential-looking names: see [Settings](#settings).                                                                                          |
 | `tools`, `hooks`, `workKinds` | The names the extension contributes (`Contributions.tools[].name`, `hooks[].name`, `workKinds[].name`; a placed hook by its inner hook's name). No duplicates. A declared name may go unused: an extension can contribute some only under options. An entry ending in `*` is a [wildcard](#wildcards-names-not-known-in-advance).                                                                         |
 | `instructions`                | The names of the system-prompt sections it may contribute (`Contributions.instructions[].name`), by exact name: no `*`, no duplicates, and not `baseInstructions`, which is reserved for the replacement base (the app uses it to omit the replacement). A declared name may go unused. Contributing any needs the `system-prompt:extend` grant; see [`system-prompt:extend`](#the-system-prompt-grants). |
+| `attachmentTypes`             | The attachment types it may contribute (`Contributions.attachmentTypes[].name`), by exact name `<extension>.<name>`: inside the extension's own namespace, no `*`, no duplicates. A declared name may go unused. See [Attachment types](contributions.md#attachment-types).                                                                                                                               |
 | `grants`                      | Optional. `<noun>:<verb>` capabilities (lowercase kebab parts, one colon, no duplicates) it asks of the host's per-extension services; see [`grants`](#grants).                                                                                                                                                                                                                                           |
 | `emits`, `serves`             | `emits` is enforced (see below); `serves` is reserved.                                                                                                                                                                                                                                                                                                                                                    |
 
@@ -334,6 +335,13 @@ the name (`ExtensionUndeclaredError`).
   zod schema and a `cursor` that is not `sequence` or `byte`, and records the names, versions,
   schemas and cursors. The re-verification of an event, notice, node kind or entry type also
   compares each item's `version`, `schema` (by identity) and `cursor` with what was recorded.
+- **After `activate` returns, for attachment types**: each contributed type's `name` must be listed
+  exactly in `attachmentTypes`. The host reads the name and the media types once and hands on its
+  own frozen copy (`Object.freeze`d, with `inspect` and `toText` calling the extension's own);
+  the re-verification fails an extension whose list, a type's name or a type's media types changed
+  after the check. Two types that take one media type (a type listing one twice included) collide
+  like any other contribution, naming both extensions, so a file is never read by whichever type
+  came first.
 - **After `activate` returns, for the system prompt**: each contributed instruction `name` must be
   listed in `instructions`, the manifest must list `system-prompt:extend` (any section) and
   `system-prompt:replace` (a `baseInstructions`), and every text must be a non-blank string of at

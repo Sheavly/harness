@@ -1,3 +1,4 @@
+import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import { ContributionCollisionError } from '../errors/extension.errors.js';
 import type { ContributionKind } from '../extension/extension.types.js';
@@ -57,6 +58,27 @@ function mergeHooks(
 }
 
 /**
+ * The attachment types of every extension, in activation order. Two types with one name collide,
+ * and so do two that take one media type (a type may not list one twice either), each naming both
+ * extensions, so no file is read by whichever type happened to come first.
+ */
+function mergeAttachmentTypes(
+  lists: readonly { extension: string; entries: readonly CheckedEntry<AttachmentType>[] }[],
+): AttachmentType[] {
+  const named = mergeNamed({ contribution: 'attachment type', lists });
+
+  mergeNamed({
+    contribution: 'media type',
+    lists: lists.map(({ extension, entries }) => ({
+      extension,
+      entries: entries.flatMap(({ item }) => item.mediaTypes.map((name) => ({ name }))),
+    })),
+  });
+
+  return named.map(({ item }) => item);
+}
+
+/**
  * The one replacement base, or `undefined` when no extension holds it. A second extension that
  * brings one collides with the first, naming both, whatever their order.
  */
@@ -105,6 +127,7 @@ export function mergeContributions(contributed: readonly ContributedBy[]): Merge
     workKinds: mergeNamed({ contribution: 'work kind', lists: listsOf((s) => s.workKinds) }).map(
       ({ item }) => item,
     ),
+    attachmentTypes: mergeAttachmentTypes(listsOf((s) => s.attachmentTypes)),
     events: mergeNamed({ contribution: 'event', lists: listsOf((s) => s.events) }).map(
       ({ item }) => item,
     ),

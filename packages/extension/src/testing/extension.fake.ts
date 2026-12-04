@@ -1,3 +1,4 @@
+import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { z } from 'zod';
@@ -15,6 +16,14 @@ export function fakeTool(name: string) {
     inputSchema: z.object({}),
     execute: async () => 'ok',
   });
+}
+
+/** An attachment type of this name for these media types; it accepts any bytes and keeps no facts. */
+export function fakeAttachmentType(params: {
+  name: string;
+  mediaTypes: readonly string[];
+}): AttachmentType {
+  return { name: params.name, mediaTypes: params.mediaTypes, inspect: () => ({}) };
 }
 
 /** A hook with the given name that handles `sessionStart` and adds nothing. */
@@ -68,6 +77,7 @@ function contributedNames(contributes: Contributions = {}) {
         ...(contributes.nodeKinds ?? []).map((nodeKind) => nodeKind.kind),
       ]),
     ],
+    attachmentTypes: (contributes.attachmentTypes ?? []).map((type) => type.name),
     entries: (contributes.entries ?? []).map((entry) => entry.type),
     events: (contributes.events ?? []).map((event) => event.kind),
     notices: contributes.notices ?? [],
@@ -101,6 +111,9 @@ function fakeManifest(fields: FakeExtensionFields): ExtensionManifest {
     hooks: [...new Set([...(fields.hooks ?? []), ...contributed.hooks])],
     instructions: [...new Set([...(fields.instructions ?? []), ...contributed.instructions])],
     workKinds: [...new Set([...(fields.workKinds ?? []), ...contributed.workKinds])],
+    attachmentTypes: [
+      ...new Set([...(fields.attachmentTypes ?? []), ...contributed.attachmentTypes]),
+    ],
     emits: {
       events: [...new Set([...(fields.emits?.events ?? []), ...contributed.events])],
       entries: [...new Set([...(fields.emits?.entries ?? []), ...contributed.entries])],

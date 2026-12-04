@@ -26,6 +26,7 @@ describe('the extension manifest schema', () => {
       hooks: [],
       instructions: [],
       workKinds: [],
+      attachmentTypes: [],
       emits: { events: [], entries: [], modelFacingNotices: false },
       serves: { actions: [] },
     });
@@ -68,6 +69,7 @@ describe('the extension manifest schema', () => {
       instructions: ['notes-guidance'],
       grants: ['system-prompt:extend', 'system-prompt:replace'],
       workKinds: ['notes.sync'],
+      attachmentTypes: ['notes.outline'],
       emits: { events: ['notes.added'], entries: ['notes.row'], modelFacingNotices: true },
       serves: { actions: ['notes.clear'] },
     };
@@ -137,6 +139,32 @@ describe('the extension manifest schema', () => {
     expect(problemPaths({ name: 'notes', workKinds: ['notes.one', 'notes.one'] })).toEqual([
       'workKinds.1',
     ]);
+  });
+
+  it('takes an attachment type in the extension’s own namespace, once each, with no wildcard', () => {
+    const base = { name: 'pdf' };
+
+    expect(problems({ ...base, attachmentTypes: ['pdf.document'] })).toEqual([]);
+    expect(problemPaths({ ...base, attachmentTypes: ['other.document'] })).toEqual([
+      'attachmentTypes.0',
+    ]);
+    expect(problems({ ...base, attachmentTypes: ['pdf.document', 'pdf.document'] })).toEqual([
+      '"pdf.document" is listed twice',
+    ]);
+    expect(problemPaths({ ...base, attachmentTypes: ['pdf.*'] })).toContain('attachmentTypes.0');
+  });
+
+  it('refuses an attachment type in the core’s namespace, whatever the extension is named', () => {
+    const [problem] = problems({ name: 'core', attachmentTypes: ['core.image'] });
+
+    expect(problem).toContain('is in the "core." namespace, which is the core\'s own');
+    expect(problems({ name: 'pdf', attachmentTypes: ['core.image'] })).toHaveLength(2);
+  });
+
+  it('wants an attachment type named as a qualified name, not any text', () => {
+    for (const name of ['pdf.', 'pdf.Bad Name', 'pdf']) {
+      expect(problemPaths({ name: 'pdf', attachmentTypes: [name] })).toContain('attachmentTypes.0');
+    }
   });
 
   it.each(['notes-*', '*', 'a*b'])(
