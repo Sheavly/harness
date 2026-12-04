@@ -27,6 +27,7 @@ import {
   untilDone,
 } from './prompt.helper.js';
 import { PromptFiles } from './prompt-files.service.js';
+import { announcePromptStarted } from './prompt-started.helper.js';
 import { PromptQueue } from './prompt-queue.service.js';
 import { queueLineWithFiles } from './queue-line.helper.js';
 import { publishQueueUpdate } from './queue-notices.helper.js';
@@ -175,7 +176,7 @@ export class ConversationInputs {
     if (live.conversation.state === 'idle' && !this.#preparing.has(id) && !queue.busy) {
       const messageId = mintMessageId();
 
-      await this.#startLine({
+      const announced = await this.#startLine({
         id,
         live,
         prompt,
@@ -185,7 +186,7 @@ export class ConversationInputs {
       });
 
       // Lines sent while this one prepared its skills wait behind it: the answer says so.
-      return { status: 'started', node, messageId, ...queue.view };
+      return { status: 'started', node, messageId, ...queue.view, ...announced };
     }
 
     if (!('text' in prompt)) {
@@ -386,32 +387,27 @@ export class ConversationInputs {
   /**
    * Starts `prompt` as the next prompt, says so on the stream (`prompt_started`, with the lines
    * `left` behind it as it starts, read then), and reads its run: nobody else does. The user
-   * message the prompt becomes has `messageId`, the id it was accepted with.
+   * message the prompt becomes has `messageId`, the id it was accepted with. Returns the notices
+   * `prompt_started` carried: the attachments the model it started on will not see.
    */
   async #startLine(
     params: Omit<SendParams, 'onStarted' | 'signal' | 'messageId'> & {
       messageId: MessageId;
       left: () => QueueView;
     },
-  ): Promise<void> {
+  ): Promise<ReturnType<typeof announcePromptStarted>> {
     const { id, live, prompt, messageId, left } = params;
     const text = promptTextOf(prompt);
+    let announced: ReturnType<typeof announcePromptStarted> = {};
     const { events } = await this.#send({
       ...params,
       onStarted: (attachments) => {
-        publishQueueUpdate({
-          live,
-          update: {
-            type: 'prompt_started',
-            messageId,
-            text,
-            ...(attachments.length > 0 && { attachments: [...attachments] }),
-            ...left(),
-          },
-        });
+        announced = announcePromptStarted({ live, messageId, text, attachments, left });
       },
     });
 
     void readToEnd({ events, onFailure: (error) => this.#onPromptFailure?.({ id, error }) });
+
+    return announced;
   }
 }

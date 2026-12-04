@@ -68,6 +68,8 @@ describe('Conversations', () => {
       name: 'Astra',
       adapter: 'azure-openai',
       model: 'gpt-5',
+      // The test provider declares no type: a model that takes no file as it is.
+      native: [],
     });
   });
 

@@ -1,3 +1,4 @@
+import { nativeTypesOf } from '@sheavly/core/attachment/attachment.utils';
 import type { ConversationDetails, ConversationId } from '@sheavly/protocol/server/server.types';
 import type { LiveConversation } from './conversations.types.js';
 import { summaryOf } from './conversations.utils.js';
@@ -15,9 +16,13 @@ export async function detailsOf(params: {
   const { run } = live;
   const workingRoot = await run.workingRoot?.();
 
+  const reported = run.details();
+
   return {
     ...summaryOf({ id, live }),
-    ...run.details(),
+    ...reported,
+    // Read from the live provider each time, so it follows a switch and is what presentation does.
+    model: { ...reported.model, native: [...nativeTypesOf(live.harness.provider)] },
     permissionMode: await run.permissionMode(),
     ...(workingRoot && { workingRoot }),
   };
