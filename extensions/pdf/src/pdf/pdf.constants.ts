@@ -46,8 +46,6 @@ export const PDF_ENCRYPTED_MESSAGE =
 
 /** What a text form that fails says. It never holds anything the library or the file said. */
 export const PDF_UNREADABLE_MESSAGE = 'Could not read this PDF.';
-export const PDF_ABORTED_MESSAGE = 'Reading this PDF was stopped.';
-export const PDF_BUSY_MESSAGE = 'Too many PDFs are being read at once. Try again in a moment.';
 
 /**
  * Whether a failure says something about the file, so it may be kept: the parser's own verdict
@@ -76,23 +74,15 @@ export const PDF_TEXT_MAX_CHARS = 2_000_000;
 export const PDF_MAX_IMAGE_PIXELS = 16_777_216;
 
 /**
- * At most this many parses run at once in the whole process (one pool serves every conversation),
- * each in a worker of its own, and this many wait their turn. The worst case is
- * `PDF_MAX_WORKERS` × (256 MiB old generation + 32 MiB young generation, see `PDF_WORKER_LIMITS`)
- * of heap, plus the ArrayBuffers a worker holds outside it (inflated streams, images), which the
- * heap limit does not count and only the deadline bounds: plan on well under 1 GiB, not on 576 MiB.
- */
-export const PDF_MAX_WORKERS = 2;
-export const PDF_MAX_QUEUED = 16;
-
-/**
  * The core gives a text form `TEXT_FORM_TIMEOUT_MS` (10,000) and then aborts it, which is not
- * importable here, so these three literals are kept in step with it by a test. A request waits for a
- * worker at most `PDF_QUEUE_WAIT_MS`, then answers busy; a parse is ended after `PDF_DEADLINE_MS` or
- * what is left of `PDF_CALL_BUDGET_MS` (the core's time less a margin for hashing and rendering)
- * after the wait, whichever is less: so the answer always comes before the core's abort.
+ * importable here, so these literals are kept in step with it by a test. A request waits for a
+ * worker at most the shared pool's `queueWaitMs` (`WORKER_POOL_DEFAULTS`), then answers busy; a
+ * parse is ended after `PDF_DEADLINE_MS` or what is left of `PDF_CALL_BUDGET_MS` (the core's time
+ * less a margin for hashing and rendering) after the wait, whichever is less: so the answer always
+ * comes before the core's abort. The pool's worst case memory is in the worker-pool design: each
+ * worker is limited by `PDF_WORKER_LIMITS`, and its ArrayBuffers (inflated streams, images) are
+ * bounded only by the deadline.
  */
-export const PDF_QUEUE_WAIT_MS = 5000;
 export const PDF_DEADLINE_MS = 8000;
 export const PDF_CALL_BUDGET_MS = 9000;
 
@@ -105,8 +95,6 @@ export const PDF_WORKER_LIMITS = {
 
 /** The file of the worker, without its suffix: `.ts` when this code runs from source, `.js` built. */
 export const PDF_WORKER_FILE = './pdf-extract-worker.helper';
-export const SOURCE_SUFFIX = '.ts';
-export const BUILT_SUFFIX = '.js';
 
 /** The text results kept so a conversation that holds a PDF does not parse it on every model call. */
 export const PDF_CACHE_MAX_ENTRIES = 16;

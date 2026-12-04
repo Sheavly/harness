@@ -1,69 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
-import { imageAttachmentType } from '@sheavly/core/attachment/image-attachment.utils';
-import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
-import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
-import { presentMessages } from '@sheavly/core/attachment/present.helper';
-import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
-import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
+import { describe, expect, it } from 'vitest';
+import { expectNeutralized, presentedFor } from '@sheavly/worker-pool/testing/presented.fake';
 import { buildTestPdf } from '../../testing/pdf-builder.fake.js';
-import { testPool } from '../../testing/pdf-pool.fake.js';
-import { PdfTextCache } from '../pdf-cache.service.js';
-import type { PdfWorkerPool } from '../pdf-pool.service.js';
-import { PdfReader } from '../pdf-reader.service.js';
-import { createPdfExtension } from '../pdf.helper.js';
-import { pdfType } from '../pdf-type.helper.js';
+import { pdfFormat } from '../../testing/pdf-format.fake.js';
 
 // The real core presentation over a real store and the real worker: the model reads what the core
 // makes of the extracted text, never what the PDF says in its own voice.
-const pools: PdfWorkerPool[] = [];
-
-function freshTypes(): AttachmentTypes {
-  const pool = testPool();
-  const cache = new PdfTextCache({ maxEntries: 4, maxChars: 1_000_000 });
-
-  pools.push(pool);
-
-  return new AttachmentTypes([
-    imageAttachmentType(),
-    pdfType({ reader: new PdfReader({ pool, cache }) }),
-  ]);
-}
-
-afterEach(async () => {
-  await Promise.all(pools.splice(0).map((pool) => pool.close()));
-});
-
-/** A conversation's store holding `bytes` as a PDF, checked by the type as an upload is. */
-async function stored(bytes: Uint8Array) {
-  const types = freshTypes();
-  const store = new MemoryAttachments();
-  const attachment = await ingestAttachment({
-    types,
-    store,
-    input: {
-      mediaType: 'application/pdf',
-      name: 'doc.pdf',
-      data: Buffer.from(bytes).toString('base64'),
-    },
-  });
-
-  return { types, store, attachment };
-}
-
-/** What a model call carries in the content of the message that holds the PDF. */
-async function shown(bytes: Uint8Array) {
-  const { types, store, attachment } = await stored(bytes);
-  const presented = await presentMessages({
-    types,
-    store,
-    native: [],
-    messages: [{ role: 'user', content: '', attachments: [attachment] }],
-  });
-  const content = presented.map((message) => ('content' in message ? message.content : ''));
-
-  return { stored: attachment, content: content.join('\n') };
-}
+const { shown, describeRefusedUploads } = presentedFor(pdfFormat);
 
 describe('a PDF as the model reads it', () => {
   it('is fenced data with the reference, the version kept as a fact and the page markers inside', async () => {
@@ -91,17 +33,8 @@ describe('a PDF as the model reads it', () => {
         toUnicode: { 1: '\u001B[2J', 2: '\u202Egnp.exe', 3: '\u{E0041}', 4: '\u0085' },
       }),
     );
-    const body = content.split('\n').slice(2, -1).join('\n');
 
-    for (const hidden of ['<', '\u001B', '\u202E', '\u{E0041}', '\u0085']) {
-      expect(body).not.toContain(hidden);
-    }
-
-    expect(body).toContain('‹/tool_result>');
-    // The document's own dash run is shorter than the fence the core drew around it.
-    const fence = /^(-{4,}) text of the attachment/u.exec(content.split('\n')[1] ?? '')?.[1] ?? '';
-
-    expect(fence.length).toBeGreaterThan(3);
+    expectNeutralized(content);
   });
 
   it('cannot forge a page marker: a line of the page that looks like one is indented', async () => {
@@ -132,37 +65,4 @@ describe('a PDF as the model reads it', () => {
   });
 });
 
-describe('what the upload refuses', () => {
-  async function upload(bytes: Uint8Array) {
-    return await ingestAttachment({
-      types: freshTypes(),
-      store: new MemoryAttachments(),
-      input: { mediaType: 'application/pdf', data: Buffer.from(bytes).toString('base64') },
-    }).catch((caughtError: unknown) => caughtError);
-  }
-
-  it('refuses garbage and an encrypted PDF as invalid attachments', async () => {
-    const encrypted = buildTestPdf({
-      pages: ['x'],
-      trailerExtra: '/Encrypt 100 0 R',
-      extraObjects: ['<< /Filter /Standard >>'],
-    });
-
-    for (const bytes of [Buffer.from('not a pdf'), encrypted]) {
-      expect(await upload(bytes)).toBeInstanceOf(AttachmentError);
-      expect(await upload(bytes)).toMatchObject({ reason: 'invalid_attachment' });
-    }
-  });
-});
-
-describe('the extension', () => {
-  it('contributes its one type under its own name, as its manifest declares, and stops its workers when the run ends', async () => {
-    const host = new ExtensionHost({ extensions: [createPdfExtension()] });
-    const { contributions, failed } = await host.activate({ signal: new AbortController().signal });
-
-    expect(failed).toEqual([]);
-    expect(contributions.attachmentTypes.map((each) => each.name)).toEqual(['pdf.document']);
-    expect(contributions.attachmentTypes[0]?.mediaTypes).toEqual(['application/pdf']);
-    expect(await host.deactivate()).toEqual([]);
-  });
-});
+describeRefusedUploads();

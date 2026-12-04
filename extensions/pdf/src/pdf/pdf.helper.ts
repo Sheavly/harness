@@ -1,44 +1,23 @@
 import type { Extension } from '@sheavly/extension/extension/extension.types';
 import { defineExtension } from '@sheavly/extension/extension/extension.utils';
 import { readManifest } from '@sheavly/extension/manifest/manifest.helper';
-import {
-  PDF_CACHE_MAX_CHARS,
-  PDF_CACHE_MAX_ENTRIES,
-  PDF_DEADLINE_MS,
-  PDF_MAX_QUEUED,
-  PDF_MAX_WORKERS,
-  PDF_QUEUE_WAIT_MS,
-  PDF_WORKER_LIMITS,
-} from './pdf.constants.js';
-import type { PdfExtensionOptions } from './pdf.types.js';
-import { PdfTextCache } from './pdf-cache.service.js';
-import { pdfWorkerLimits } from './pdf-limits.utils.js';
-import { PdfWorkerPool } from './pdf-pool.service.js';
-import { PdfReader } from './pdf-reader.service.js';
+import type { WorkerPool } from '@sheavly/worker-pool/worker-pool/worker-pool.service';
+import type { PdfExtensionOptions, PdfReader } from './pdf.types.js';
+import { newPdfReader } from './pdf-reader.helper.js';
 import { pdfType } from './pdf-type.helper.js';
 
 // src/pdf/ and dist/pdf/ are both two levels below the workspace root.
 const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
 
 /**
- * A reader over a pool and a cache with the production bounds: at most `PDF_MAX_WORKERS` worker
- * threads and `PDF_MAX_QUEUED` waiting parses in all, so an app creates ONE per process and passes
- * it to every `createPdfExtension`, not one per conversation. The app closes it (`close`) when the
- * process ends: that terminates the workers still running. Worst case memory is in
- * `PDF_MAX_WORKERS`.
+ * A reader of PDFs with the production bounds. An app creates ONE per process and passes it to
+ * every `createPdfExtension`, not one per conversation, and gives it the process's one `pool`
+ * (shared with the readers of other formats), so the workers that parse hostile files are at most
+ * the pool's, whatever the mix. Given no pool the reader makes its own. Closing the reader closes
+ * its pool, which terminates the workers still running: with a shared pool, the app closes it once.
  */
-export function createPdfReader(): PdfReader {
-  return new PdfReader({
-    pool: new PdfWorkerPool({
-      maxWorkers: PDF_MAX_WORKERS,
-      maxQueued: PDF_MAX_QUEUED,
-      queueWaitMs: PDF_QUEUE_WAIT_MS,
-      deadlineMs: PDF_DEADLINE_MS,
-      limits: pdfWorkerLimits(),
-      resourceLimits: { ...PDF_WORKER_LIMITS },
-    }),
-    cache: new PdfTextCache({ maxEntries: PDF_CACHE_MAX_ENTRIES, maxChars: PDF_CACHE_MAX_CHARS }),
-  });
+export function createPdfReader(params: { pool?: WorkerPool } = {}): PdfReader {
+  return newPdfReader({ pool: params.pool });
 }
 
 /**

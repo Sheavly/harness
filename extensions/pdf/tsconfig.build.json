@@ -16,6 +16,9 @@
     },
     {
       "path": "../../packages/extension/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/worker-pool/tsconfig.build.json"
     }
   ],
   "exclude": ["src/**/__tests__", "src/testing"]
