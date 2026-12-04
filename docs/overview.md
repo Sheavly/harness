@@ -56,6 +56,7 @@ flowchart BT
     agents["@sheavly/agents"]
     attachments["@sheavly/attachments"]
     coding["@sheavly/coding"]
+    pdf["@sheavly/pdf"]
     text_files["@sheavly/text-files"]
     web["@sheavly/web"]
   end
@@ -70,6 +71,7 @@ flowchart BT
   backend --> attachments
   backend --> coding
   backend --> host
+  backend --> pdf
   backend --> providers
   backend --> storage
   backend --> summary
@@ -86,6 +88,7 @@ flowchart BT
   host --> tools
   logger --> runtime
   loop --> runtime
+  pdf --> extension
   process --> runtime
   providers --> core
   runtime --> core

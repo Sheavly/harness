@@ -61,6 +61,10 @@ the manifest's `attachmentTypes`:
 - First-party attachment types: `text-files.text` (`extensions/text-files`: plain text, Markdown,
   CSV, TSV, JSON and NDJSON, checked as strict UTF-8 and read as text). It is the worked example
   of a type with no dependency: see its [design](../../../extensions/text-files/docs/design.md).
+  And `pdf.document` (`extensions/pdf`: PDF files, read as the document's text), the worked
+  example of a complex format with a third-party library: it parses in a worker thread with a
+  heap limit and a deadline, because `toText` must not hold the event loop and a hostile file must
+  not take the server down. See its [design](../../../extensions/pdf/docs/design.md).
 - Tests build one with `fakeAttachmentType({ name, mediaTypes })`
   (`@sheavly/extension/testing/extension.fake`); `fakeExtension` declares the names a
   `contributes.attachmentTypes` holds.
