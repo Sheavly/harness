@@ -1,6 +1,7 @@
+import type { AttachmentInput } from '@sheavly/protocol/attachment/attachment.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
-import type { ModelEffort } from '@sheavly/protocol/model/model.types';
+import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { PromptSent } from '@sheavly/protocol/node-command/node-command.types';
 import type { ModelChoice } from '@sheavly/protocol/server/server.types';
 import type { ChatItem } from '../../transcript/transcript.types.js';
@@ -40,9 +41,14 @@ export function fakeChatConversation(
   params: {
     skills?: string[];
     answer?: (line: { text: string; messageId: MessageId }) => Promise<PromptSent>;
+    /** The media types each model takes natively (`[]`: sees no file); none listed: not reported. */
+    native?: Partial<Record<ModelId, string[]>>;
   } = {},
 ) {
+  const native = params.native ?? {};
   const submitted: string[] = [];
+  /** The attachments each submit carried, in the order sent. */
+  const files: AttachmentInput[][] = [];
   const ids: MessageId[] = [];
   const queuesSet: string[][] = [];
   let stops = 0;
@@ -52,10 +58,11 @@ export function fakeChatConversation(
     params.answer ??
     (({ messageId }) => Promise.resolve(lineAnswer({ status: 'started', messageId })));
   const conversation: ChatConversation = {
-    submit: (text) => {
+    submit: (text, attachments) => {
       const messageId = messageIdOf(ids.length + 1);
 
       submitted.push(text);
+      files.push([...(attachments ?? [])]);
       ids.push(messageId);
 
       return answer({ text, messageId });
@@ -85,6 +92,7 @@ export function fakeChatConversation(
         model: {
           ...(MODELS.find((choice) => choice.id === model) ?? FAST_CHOICE),
           effort: efforts.get(model) ?? 'medium',
+          ...(native[model] && { native: native[model] }),
         },
         models: MODELS,
       }),
@@ -97,7 +105,7 @@ export function fakeChatConversation(
     },
   };
 
-  return { conversation, submitted, ids, queuesSet, stops: () => stops, model: () => model };
+  return { conversation, submitted, files, ids, queuesSet, stops: () => stops, model: () => model };
 }
 
 /**
@@ -106,7 +114,7 @@ export function fakeChatConversation(
  * says another. `items` builds what the feed hands it.
  */
 export function recordingChat(
-  params: { fake?: ReturnType<typeof fakeChatConversation>; look?: Look } = {},
+  params: { fake?: ReturnType<typeof fakeChatConversation>; look?: Look; cwd?: string } = {},
 ) {
   const fake = params.fake ?? fakeChatConversation();
   const written: string[] = [];
@@ -120,6 +128,7 @@ export function recordingChat(
     conversation: fake.conversation,
     renderer,
     write: (out) => written.push(out),
+    ...(params.cwd && { cwd: params.cwd }),
     onQueue: (queue) => queues.push(queue),
     onBusy: (busy) => told.push(busy ? 'busy' : 'ready'),
     onSend: (text) => told.push(`send ${text}`),

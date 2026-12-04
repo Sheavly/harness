@@ -402,6 +402,35 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   one, from the next model call on, keeping the history
   ([models and keys](../../backend/docs/harness.md#models-and-keys)). The switch is made by
   id; a name only finds the model, and one that two models share is refused.
+- `/attach <path> [more paths]` stages files for your next message (a path is relative to the
+  directory you started the chat in, or absolute; a leading `~` or `~/` is your home folder
+  (`~user` is not expanded); a path with spaces goes in quotes).
+  `/attachments` lists what is staged, with name, type and size, and `/detach [name]` takes one
+  file off, or every one. The staged files are sent with the next message you send, including one
+  the backend queues behind a run; once it is sent, exactly those files are cleared, and a file
+  you stage while the send is still in flight stays staged for the next message. A message the
+  backend refuses keeps them all. A file must be a regular file of 1 byte to 2 MB (a link to one
+  is followed), and all the staged files of one message together at most 3 MB and 20 files, the
+  limits holding across `/attach` commands, even ones that overlap (the ones that fit are staged,
+  the rest refused). The file is read from one open handle: it is checked and read there, and
+  never more than the limit and one byte are read, so a file that grows while being read, or a
+  special file (a pipe, a device) that claims a small size, is refused, not read whole. Its type
+  comes from its extension (the same table the workbook uses: images, PDF, text, CSV, JSON,
+  `.xlsx`); an unknown extension, a missing file, a directory or one too large is refused with
+  why, and nothing is staged. Names and paths are printed with control characters (escapes,
+  bidi overrides, newlines) shown as `\u…` escapes.
+  **A model that cannot see images is told, never blocked.** The chat reads which media types the
+  model in use takes (`model.native` of the conversation's details) and, when you stage an image
+  it cannot see, prints one line, such as `⚠ DeepSeek V4 Flash can't see images: shot.png will
+reach it as a placeholder. /model to switch.` The file is still staged and sent: the model reads a
+  named placeholder instead of the picture. The same line appears when `/model` switches to such
+  a model while images are staged, and, from the backend, when a message that carried an image
+  starts on a model that cannot see it (`attachmentNotices` of `prompt_started`), as a notice, not
+  an error. The backend's notice leaves out the files you were already warned about for that
+  message (so nothing is said twice) and is always printed for any other file, such as one another
+  client sent. A notice in a replayed history (resuming or attaching to a conversation) is not
+  printed again: it was told when the prompt ran. A server that does not say what its model sees is not warned about. Files the model
+  reads as text (PDF, spreadsheets, text) are never named. The staged files are not in the status line.
 - `/<skill>` anywhere in a message runs that [skill](../../../extensions/coding/docs/skills.md)
   with the message, at the start (`/git submit`), in the middle or at the end
   (`review this, then /git`), including `disable-model-invocation` skills. A message that starts

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { completeSkillMention } from '@sheavly/coding/skills/skills.utils';
 import { CHAT_COMMANDS, EXIT_COMMANDS, GONE_TERMINAL_CODES } from './chat.constants.js';
 import type { ConversationId, ModelChoice } from '@sheavly/protocol/server/server.types';
@@ -74,6 +75,10 @@ export function parseChatInput(line: string): ChatInput {
     return { kind: 'usage', message: `${command} takes no arguments.` };
   }
 
+  const attachment = parseAttachmentCommand({ command, rest, text });
+
+  if (attachment) return attachment;
+
   if ((command === '/model' || command === '/effort') && rest.length > 1) {
     return { kind: 'usage', message: `${command} takes at most one name.` };
   }
@@ -84,6 +89,52 @@ export function parseChatInput(line: string): ChatInput {
   if (command === '/errors') return { kind: 'errors', target: rest.join(' ') || undefined };
 
   return { kind: 'prompt', text };
+}
+
+/**
+ * The attachment commands: `/attach` and its paths (separated by spaces, a path with spaces in
+ * single or double quotes; none is a usage message, since there is nothing to stage),
+ * `/attachments` and `/detach [name]`. Undefined for any other command.
+ */
+function parseAttachmentCommand(params: {
+  command: string | undefined;
+  rest: string[];
+  text: string;
+}): ChatInput | undefined {
+  const { command, rest, text } = params;
+
+  if (command === '/attachments') {
+    return rest.length === 0
+      ? { kind: 'attachments' }
+      : { kind: 'usage', message: '/attachments takes no arguments.' };
+  }
+
+  if (command === '/detach') {
+    return rest.length > 1
+      ? { kind: 'usage', message: '/detach takes at most one name.' }
+      : { kind: 'detach', name: rest[0] };
+  }
+
+  if (command !== '/attach') return undefined;
+
+  const paths = [...text.slice('/attach'.length).matchAll(/"([^"]+)"|'([^']+)'|(\S+)/g)].map(
+    (match) => match[1] ?? match[2] ?? match[3] ?? '',
+  );
+
+  if (paths.length === 0) {
+    return { kind: 'usage', message: '/attach needs a file: /attach <path> [more paths].' };
+  }
+
+  return { kind: 'attach', paths };
+}
+
+/** A typed `~` or `~/…` as under `home`; `~user` and a `~` anywhere else are left as typed. */
+export function expandHome(params: { typed: string; home: string }): string {
+  const { typed, home } = params;
+
+  if (typed === '~') return home;
+
+  return typed.startsWith('~/') ? path.join(home, typed.slice(2)) : typed;
 }
 
 /**

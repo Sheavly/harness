@@ -122,7 +122,8 @@ Which color is the shape in the attached image? Answer with one word.
   call exist, so a bad entry costs nothing.
 - **Limits:** at most 20 files, 2 MiB a file and 3 MiB a prompt. Files are sent inline (base64 in
   the prompt request, which the backend reads up to 5 MB); a larger one would need an upload,
-  which the workbook does not do.
+  which the workbook does not do. A file is read from one open handle after the checks above,
+  never more than the limit and one byte, so a file that grows while read is refused too.
 - **What is sent:** the prompt text and the files' bytes, with each run of the prompt (a `check`
   attempt included, and `run <prompt> --continue`). `ask` and `continue "<text>"` send none.
 - **The transcript** shows what was attached as `→ attachments: name (type, size), …` and never a

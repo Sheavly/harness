@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { messageIdSchema } from '../message/message.validator.js';
-import { attachmentListSchema } from '../attachment/attachment.validator.js';
+import {
+  attachmentListSchema,
+  attachmentNoticesSchema,
+} from '../attachment/attachment.validator.js';
 import { queuedAttachmentsSchema, queuedLinesSchema } from '../server/server.validator.js';
 import { EMPTY_LINE } from './queue.constants.js';
 
@@ -43,7 +46,9 @@ export const queueChangedSchema = z
  * `text` started as the conversation's next prompt: the entries of its run follow. `messageId` is
  * the id the line was accepted with, which the user message of that run has. `attachments` are the
  * references the line carried, which that message has too; `queued` and `queuedAttachments` are the
- * lines left behind it.
+ * lines left behind it. `attachmentNotices` names those of them the model it starts on will not
+ * see (an image to a model that takes none): it is judged when the line starts, so it is the one
+ * answer for a queued line, and it is what every client following the conversation hears.
  */
 export const promptStartedSchema = z
   .object({
@@ -51,6 +56,7 @@ export const promptStartedSchema = z
     messageId: messageIdSchema,
     text: lineSchema,
     attachments: attachmentListSchema.exactOptional(),
+    attachmentNotices: attachmentNoticesSchema.exactOptional(),
     queued: queuedLinesSchema,
     queuedAttachments: queuedAttachmentsSchema.exactOptional(),
   })

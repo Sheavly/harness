@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type {
   attachmentFactsSchema,
   attachmentInputSchema,
+  attachmentNoticeSchema,
   attachmentRefSchema,
   inlineAttachmentSchema,
   storedAttachmentSchema,
@@ -14,6 +15,9 @@ export type AttachmentFacts = z.infer<typeof attachmentFactsSchema>;
 
 /** An attachment as a message keeps it: a reference and what is known about the bytes. */
 export type StoredAttachment = z.infer<typeof storedAttachmentSchema>;
+
+/** A prompt's attachment the model will not see as it is (`attachmentNoticeSchema`). */
+export type AttachmentNotice = z.infer<typeof attachmentNoticeSchema>;
 
 /** A file with its base64 bytes, on its way into the store. */
 export type InlineAttachment = z.infer<typeof inlineAttachmentSchema>;

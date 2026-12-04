@@ -14,8 +14,10 @@ export async function seedModel(params: {
   pricing?: NonNullable<Model['pricing']>;
   /** The size of the model's context in tokens, as its file sets it; none leaves it to the default. */
   contextWindow?: number;
+  /** The media types the model takes as they are, as its file lists them; `[]` sees no file. */
+  native?: string[];
 }): Promise<void> {
-  const { backend, pricing, contextWindow } = params;
+  const { backend, pricing, contextWindow, native } = params;
   const profile = profileIdSchema.parse('00000000-0000-4000-8000-000000000001');
   const model = modelIdSchema.parse('00000000-0000-4000-8000-000000000002');
 
@@ -29,6 +31,7 @@ export async function seedModel(params: {
       definition: { model: 'test' },
       ...(pricing && { pricing }),
       ...(contextWindow && { contextWindow }),
+      ...(native && { native }),
     },
   });
   await backend.setup.putCredential({ profile, model, secrets: { apiKey: 'fake-test-key' } });

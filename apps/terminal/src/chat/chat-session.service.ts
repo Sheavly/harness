@@ -23,6 +23,7 @@ import type { StopResult } from '../interrupt/interrupt.types.js';
 import { describeFailure, plainTerminalText } from '../render/terminal-text.utils.js';
 import { runEffortCommand, runModelCommand } from './chat-model.helper.js';
 import { OwedMessages } from './owed-messages.service.js';
+import { ChatAttachments } from './chat-attachments.service.js';
 
 /**
  * The chat's logic, apart from how a person types to it or sees it: lines go in (`submit`), the
@@ -32,7 +33,8 @@ import { OwedMessages } from './owed-messages.service.js';
  * feed's items through `hear`. A UI decides what a key does (Ctrl+C is `stop`) and what to show;
  * this only does it.
  *
- * The chat's commands (`/help`, `/model`, `/stop`, `/exit`, `/close`) and skills (`/<name>`) are read here, so every
+ * The chat's commands (`/help`, `/model`, `/attach`, `/attachments`, `/detach`, `/stop`, `/exit`,
+ * `/close`) and skills (`/<name>`) are read here, so every
  * UI that has a text box treats them the same.
  */
 export class ChatSession {
@@ -45,6 +47,8 @@ export class ChatSession {
   readonly #onReplyComplete: () => void;
   readonly #onExit: (leave: Leave) => void;
   readonly #describer: Describer;
+  /** The files staged for the next message. */
+  readonly #attachments: ChatAttachments;
   /** Draws the feed's items, as every view of a transcript does. */
   readonly #hearing: ItemHearing;
   /** The lines the backend accepted from this chat and has not finished with. */
@@ -93,8 +97,14 @@ export class ChatSession {
     columns?: () => number;
     /** The colours of what `/changes` and `/errors` print; the default theme's if none. */
     palette?: Palette;
+    /** The folder `/attach` reads relative paths from: the terminal's own unless a test says. */
+    cwd?: string;
   }) {
     this.#conversation = params.conversation;
+    this.#attachments = new ChatAttachments({
+      conversation: params.conversation,
+      cwd: params.cwd ?? process.cwd(),
+    });
     this.#write = params.write;
     this.#onQueue = params.onQueue ?? (() => undefined);
     this.#onBusy = params.onBusy ?? (() => undefined);
@@ -282,9 +292,16 @@ export class ChatSession {
         this.#print(this.describeFailures(parsed.target));
         break;
       case 'model':
-        await this.#printCommand(() =>
-          runModelCommand({ conversation: this.#conversation, typed: parsed.name }),
-        );
+        await this.#printCommand(() => this.#modelCommand(parsed.name));
+        break;
+      case 'attach':
+        await this.#printCommand(() => this.#attachments.attach(parsed.paths));
+        break;
+      case 'attachments':
+        this.#print(this.#attachments.list());
+        break;
+      case 'detach':
+        this.#print(this.#attachments.detach(parsed.name));
         break;
       case 'effort':
         await this.#printCommand(() =>
@@ -323,11 +340,26 @@ export class ChatSession {
 
     if (unknown) return `Unknown command /${unknown}; /help lists them.`;
 
-    const { messageId } = await this.#conversation.submit(text);
+    // Whether the backend starts the line or queues it, it takes these staged files with it; a
+    // file staged while the send is in flight is for the next line, so only these are cleared.
+    const sent = this.#attachments.takeSent();
+    const { messageId } = await this.#conversation.submit(text, sent.inputs);
 
+    this.#attachments.clearSent({ sent, messageId });
     this.#owed.owe(messageId);
 
     return undefined;
+  }
+
+  /** `/model`, and after a switch the warning for staged images the new model cannot see. */
+  async #modelCommand(typed: string | undefined): Promise<string> {
+    const said = await runModelCommand({ conversation: this.#conversation, typed });
+
+    if (typed === undefined) return said;
+
+    const warning = await this.#attachments.warnAfterSwitch();
+
+    return warning ? `${said}\n${warning}` : said;
   }
 
   /** The tree's notices of the backend's queue: what waits, and what was refused. */
@@ -340,6 +372,9 @@ export class ChatSession {
         break;
       case 'prompt_started':
         this.#showQueue(item.queued);
+
+        // The backend says what its model will not see, whichever client sent the files.
+        for (const line of this.#attachments.serverNotice(item)) this.#print(line);
         break;
       case 'prompt_refused':
         this.#showQueue(item.queued);

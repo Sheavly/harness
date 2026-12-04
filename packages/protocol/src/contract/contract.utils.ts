@@ -23,7 +23,10 @@ import {
   toolCallSchema,
   turnStopReasonSchema,
 } from '../message/message.validator.js';
-import { storedAttachmentSchema } from '../attachment/attachment.validator.js';
+import {
+  attachmentNoticeSchema,
+  storedAttachmentSchema,
+} from '../attachment/attachment.validator.js';
 import { historyMessageSchema, noticeMessageSchema } from '../history/history.validator.js';
 import {
   agentInfoSchema,
@@ -266,6 +269,7 @@ function contractSchemas(): Record<string, z.ZodType> {
     SwitchModelRequest: switchModelRequestSchema,
     RenameConversationRequest: renameConversationRequestSchema,
     StoredAttachment: storedAttachmentSchema,
+    AttachmentNotice: attachmentNoticeSchema,
     SendPromptRequest: sendPromptRequestSchema,
     YieldPromptResponse: yieldPromptResponseSchema,
     QueuedPrompts: queuedPromptsSchema,

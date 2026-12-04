@@ -5,6 +5,8 @@ When it asks to run a command, choose with the arrows or a number and press Ente
 Ctrl+C stops the running prompt; pressed again with nothing running, it leaves the chat.
 /stop stops the running prompt and keeps the conversation.
 /model lists the models of your profile; /model <name> switches to one from the next prompt on.
+/attach <path> [more paths] stages files for your next message (a path with spaces in quotes); /attachments
+lists them and /detach [name] takes one, or all, off. A model that can't see images is said, and still gets them as a placeholder.
 /effort shows reasoning effort; /effort low|medium|high|extreme sets it and remembers it for this model.
 File changes show as one collapsed line. /changes lists the files this chat changed; /changes <file>,
 /changes #<n> or /changes all shows their diffs. A failed step with more to say than its first line
@@ -43,8 +45,11 @@ export const GONE_TERMINAL_CODES = ['EPIPE', 'EIO', 'ERR_STREAM_DESTROYED'];
 
 /** The chat's own commands, offered by Tab completion at the start of a line. */
 export const CHAT_COMMANDS = [
+  '/attach',
+  '/attachments',
   '/changes',
   '/close',
+  '/detach',
   '/effort',
   '/errors',
   '/exit',

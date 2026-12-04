@@ -111,6 +111,14 @@ failed `storage_failed` (as `send` refuses it), all before `read` is called. A `
 for `live`) returns a file's record and bytes; a reference that is malformed, unknown, deleted or
 another conversation's is one `not_found` with one message.
 
+What the model sees is told, not enforced. `attachmentNoticesOf` (`conversations/attachment-notices.helper.ts`)
+names the attachments of a line that the live provider will not take natively and the core
+presents as a placeholder (`isCoreMediaType`, `nativeTypesOf(harness.provider)`; a file with a
+text form is never named); a line that starts carries them as `attachmentNotices` on its
+`prompt_started` and on the answer to a `started` prompt, judged as it starts, and
+`Conversations.details` reports `model.native` from the same provider each time, so it follows a
+model switch.
+
 A queued line with attachments is stored at enqueue time, so the queue, `queue.json`, the queue
 updates and the stream hold only references (`queuedAttachments`, one list per line; `attachments`
 on `prompt_started` and `prompt_refused`) and a quota or validation error reaches the sender when

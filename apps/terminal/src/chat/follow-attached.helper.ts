@@ -2,6 +2,7 @@ import type { Attached, AttachedEvent } from '@sheavly/client/attach/attach.type
 import { RefusedError } from '@sheavly/client/errors/client.errors';
 import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { RemoteConversation } from '../client/conversation.service.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import {
   itemOfLiveFrame,
   itemsOfAttachedEntry,
@@ -39,15 +40,37 @@ async function attachOrReopen(params: {
   return conversation.attachChannels(signal);
 }
 
-/** Has `session` draw what one event of the attached conversation shows. */
-function hearEvent(params: { session: ChatSession; event: AttachedEvent }): void {
-  const { session, event } = params;
+/**
+ * Has `session` draw what one event of the attached conversation shows. A replayed prompt's
+ * notice of files its model did not see was told when that prompt ran, to whoever sent it; it is
+ * not repeated for a history, so a replayed item goes without it.
+ */
+function hearEvent(params: {
+  session: ChatSession;
+  event: AttachedEvent;
+  replayed?: boolean;
+}): void {
+  const { session, event, replayed = false } = params;
 
   if (event.kind === 'live') session.hear(itemOfLiveFrame(event.frame));
 
   if (event.kind === 'entry') {
-    for (const item of itemsOfAttachedEntry(event)) session.hear(item);
+    for (const item of itemsOfAttachedEntry(event)) {
+      session.hear(replayed ? withoutNotices(item) : item);
+    }
   }
+}
+
+/** `item` as it is, but a `prompt_started` with no attachment notices. */
+function withoutNotices(item: ChatItem): ChatItem {
+  if (item.type !== 'prompt_started') return item;
+
+  return {
+    type: 'prompt_started',
+    text: item.text,
+    messageId: item.messageId,
+    queued: item.queued,
+  };
 }
 
 /** Whether the end of `channel` ends the feed: the tree's, or that of the `current` main agent. */
@@ -128,7 +151,7 @@ export async function followAttached(params: {
 
   try {
     for (const entry of attached.replay) {
-      hearEvent({ session, event: { kind: 'entry', ...entry } });
+      hearEvent({ session, event: { kind: 'entry', ...entry }, replayed: true });
       if (closesAgentChannel(entry.entry)) session.endLostRun();
     }
   } finally {

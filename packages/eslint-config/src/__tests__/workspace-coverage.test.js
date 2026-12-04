@@ -151,7 +151,8 @@ const STORED_DATA_ALLOWED = new RegExp(STORED_DATA_EXCEPTIONS.map((e) => e.files
  * agent's file-tool helper, the backend's model-call debug log, and the terminal's
  * developer tooling (its workbook), and the workspace's two scratch helpers, which create
  * the shared scratch folder and remove its stale entries (no user data; the same folder is exempt
- * in `packages/workspace/eslint.config.js`), and the confined reader, which calls `fs.open` with
+ * in `packages/workspace/eslint.config.js`), the terminal's attachment reader (the same read-only
+ * `fs.open` on one handle, bounded), and the confined reader, which calls `fs.open` with
  * `O_RDONLY` only to read through the open handle (`open` is on the rule's list because it can
  * write; this one never does), and the attachment store's files helper, which writes a file's
  * binary bytes (up to 32 MiB) atomically (exclusive temp file, fsync, rename) and reads them back
@@ -167,6 +168,7 @@ const FILE_WRITERS = new RegExp(
     '^packages[/\\\\]workspace[/\\\\]src[/\\\\]scratch[/\\\\]scratch(-root)?\\.helper\\.ts$',
     '^packages[/\\\\]workspace[/\\\\]src[/\\\\]instruction-context[/\\\\]confined-read\\.helper\\.ts$',
     '^apps[/\\\\]backend[/\\\\]src[/\\\\]harness[/\\\\]model-calls\\.helper\\.ts$',
+    '^apps[/\\\\]terminal[/\\\\]src[/\\\\]attachments[/\\\\]bounded-file\\.helper\\.ts$',
     '^apps[/\\\\]terminal[/\\\\]src[/\\\\]workbook[/\\\\](recorder\\.service|store\\.service|check\\.helper)\\.ts$',
   ].join('|'),
 );

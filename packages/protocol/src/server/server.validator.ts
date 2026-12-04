@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_QUEUED_ATTACHMENTS } from '../attachment/attachment.constants.js';
 import {
   attachmentListSchema,
+  mediaTypeSchema,
   promptAttachmentsSchema,
 } from '../attachment/attachment.validator.js';
 import { approvalResponseSchema } from '../approval/approval.validator.js';
@@ -124,6 +125,16 @@ export const modelChoiceSchema = z.object({
 });
 
 /**
+ * The model a conversation runs on now. `native` lists the media types it takes as they are: any
+ * file of another type reaches it as text or a placeholder line, so `[]` is a model that sees no
+ * file. A client reads it again after a switch (`PUT /model`), since it is the answer for the model
+ * in use. A server that does not report it leaves it out, which a client reads as unknown.
+ */
+export const modelInUseSchema = modelChoiceSchema.extend({
+  native: z.array(mediaTypeSchema).exactOptional(),
+});
+
+/**
  * The folder a conversation's agents work from, when they chose one (a git worktree, usually):
  * its absolute path, and the branch checked out there (left out on a detached HEAD). A UI shows the
  * branch once instead of repeating the path.
@@ -177,7 +188,7 @@ export const conversationDetailsSchema = conversationSummarySchema.extend({
   workspace: z.string(),
   /** The profile whose models and keys it runs on: fixed for the conversation's life. */
   profile: profileIdSchema,
-  model: modelChoiceSchema,
+  model: modelInUseSchema,
   models: z.array(modelChoiceSchema),
   projectTrust: z.enum(['trusted', 'untrusted', 'changed', 'no_hooks']),
   ignoredSettings: z.array(ignoredSettingSchema).min(1).max(MAX_IGNORED_SETTINGS).exactOptional(),

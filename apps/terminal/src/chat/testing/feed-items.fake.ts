@@ -1,3 +1,4 @@
+import type { AttachmentNotice } from '@sheavly/protocol/attachment/attachment.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import { callIdSchema, messageIdSchema } from '@sheavly/protocol/message/message.validator';
@@ -65,11 +66,17 @@ export function feedItems() {
       text: params.text,
     }),
     wake: (messageId: MessageId): ChatItem => ({ type: 'run_started', cause: 'wake', messageId }),
-    started: (params: { text: string; messageId: MessageId; queued?: string[] }): ChatItem => ({
+    started: (params: {
+      text: string;
+      messageId: MessageId;
+      queued?: string[];
+      attachmentNotices?: AttachmentNotice[];
+    }): ChatItem => ({
       type: 'prompt_started',
       text: params.text,
       messageId: params.messageId,
       queued: params.queued ?? [],
+      ...(params.attachmentNotices && { attachmentNotices: params.attachmentNotices }),
     }),
     changed: (queued: string[], dropped?: MessageId[]): ChatItem => ({
       type: 'queue_changed',

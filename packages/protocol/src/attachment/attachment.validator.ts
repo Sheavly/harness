@@ -93,6 +93,23 @@ export const attachmentListSchema = z
   );
 
 /**
+ * What a client is told about an attachment of a prompt the model will not see as it is. The
+ * reason is a fixed code, never text: `not_seen_by_model` is an image the model does not take
+ * natively, which reaches it as a placeholder line. `name` is the file's, as stored.
+ */
+export const attachmentNoticeSchema = z.object({
+  attachment: attachmentRefSchema,
+  name: attachmentNameSchema.exactOptional(),
+  reason: z.enum(['not_seen_by_model']),
+});
+
+/** The notices of one prompt: one per attachment at most, and none is left out of the field. */
+export const attachmentNoticesSchema = z
+  .array(attachmentNoticeSchema)
+  .min(1)
+  .max(MAX_ATTACHMENTS_PER_MESSAGE);
+
+/**
  * A file with its bytes in it, as base64: how a tool returns one, and one way a caller hands one
  * over. It is checked by the attachment type for its media type and stored before anything keeps
  * it; it is never kept.

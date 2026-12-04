@@ -434,6 +434,17 @@ missed one.
   `promptEntries` does this for a script, finding its
   prompt by id and never by its text. A `parts` prompt, a line over 20,000
   characters or a 101st line to a busy conversation is refused with `409 cannot_queue`.
+- **A client is told what the model cannot see.** `GET /conversations/:id` reports `model.native`:
+  the media types the model in use takes as they are (`[]`: a model that sees no file, as DeepSeek
+  V4 Flash does today), read from the live provider after the model's own list, so it is what the
+  next call really does, and the answer after a `PUT /model` is the new model's. A file of another
+  type reaches the model as text, or, for an image it cannot take, as a placeholder line. A prompt
+  that carries an image the model cannot take is answered (`started`) with `attachmentNotices`
+  (`{ attachment, name?, reason: "not_seen_by_model" }`, a fixed reason and never a path), and the
+  `prompt_started` update of the stream and of the tree channel carries the same list, judged when
+  the line starts (so a queued line's answer has none, and a switch while it waits is taken into
+  account). A file with a text form (PDF, spreadsheet, text) is never named. It warns and does not
+  refuse: the prompt runs.
 - **A prompt may carry attachments** (`attachments` in the body, inline base64 or a reference of
   the conversation's own file). They are checked and stored first, for a prompt that starts and for
   one that waits (its queue holds references only, so a refusal reaches the sender, not the run
