@@ -130,6 +130,22 @@ export class VerifyTimeoutError extends Error {
 }
 
 /**
+ * `migrateStored` re-sent a migration for `deadlineMs` and the server never answered: it may still
+ * be migrating, and asking again later joins it. The last fetch failure is the `cause`.
+ */
+export class MigrationTimeoutError extends Error {
+  override name = 'MigrationTimeoutError';
+  readonly deadlineMs: number;
+
+  constructor(params: { deadlineMs: number; cause: unknown }) {
+    const { deadlineMs, cause } = params;
+
+    super(`The migration did not answer within ${String(deadlineMs)} ms`, { cause });
+    this.deadlineMs = deadlineMs;
+  }
+}
+
+/**
  * A backend's answer didn't match the contract: the route's schema refused it. A client and
  * backend that drifted apart fail here, loudly, instead of passing on data no type describes.
  */
