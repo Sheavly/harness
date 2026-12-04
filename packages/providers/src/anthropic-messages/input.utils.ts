@@ -1,5 +1,7 @@
 import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
+import { assertNoNativeParts } from '../http/native-parts.utils.js';
 import { formatHarnessNotice } from '@sheavly/core/notice/notice.utils';
 import { ownReplay, safeReplaySource } from '../http/replay.utils.js';
 import type { ReplayDropHandler } from '@sheavly/core/adapter/replay.types';
@@ -21,7 +23,7 @@ type Block = Record<string, unknown>;
  * or thinking whose instructions, tools or preceding messages changed, is not replayed.
  */
 export function toMessagesApiMessages(params: {
-  messages: Message[];
+  messages: ProviderMessage[];
   reasoningSource: string | undefined;
   instructions: string | undefined;
   tools: Block[];
@@ -103,12 +105,15 @@ type PrefixContext = {
  * `notices` are the blocks to put back before an assistant message whose thinking is replayed.
  */
 function toMessage(params: {
-  message: Message;
+  message: ProviderMessage;
   reasoningSource: string | undefined;
   context: PrefixContext;
   onReplayDropped: ReplayDropHandler | undefined;
 }): { next: MessagesApiMessage; notices: NoticeBlock[] } {
   const { message, reasoningSource, context, onReplayDropped } = params;
+
+  assertNoNativeParts(message);
+
   const text = (value: string): Block[] => (value ? [{ type: 'text', text: value }] : []);
 
   switch (message.role) {

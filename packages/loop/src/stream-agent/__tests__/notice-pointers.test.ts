@@ -71,7 +71,7 @@ async function run(edit: (messages: readonly Message[]) => Message[]) {
   return { seen: seen[0] ?? [], sent: requests[0]?.messages ?? [] };
 }
 
-const noticeIn = (messages: readonly Message[]) =>
+const noticeIn = (messages: readonly Pick<Message, 'at' | 'content'>[]) =>
   messages.find((message) => message.at === NOTICE_AT)?.content;
 
 describe('a completion notice in the model input', () => {

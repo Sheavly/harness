@@ -152,7 +152,8 @@ when the loop starts the tool, and it completes **when the tool settles**, not w
 releases the result: matching is by item, so the item path holds no result for an order, and a UI
 sees a fast tool's result while the model still streams. It carries the call's `name`, `input`,
 `description` and `turn` (the ordinal of the model call in the run); at completion its result (the
-content, `isError`, `artifacts`) and `durationMs`, or, for a call that launched a node (a command, a
+content, `isError`, the `attachments` the tool returned as references, `artifacts`) and
+`durationMs`, or, for a call that launched a node (a command, a
 service, a sub-agent), the task and the node's id, as `task_running` does. A run's `done` comes
 after every one of its tool items has completed, an interrupted one included, so an item is never
 published after its channel closes.

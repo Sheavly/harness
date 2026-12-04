@@ -13,11 +13,19 @@ import {
   TARGET_RATIO,
 } from './summary.constants.js';
 import type { SummaryPolicy } from '@sheavly/core/summary/summary.types';
+import { attachmentTokens } from './attachment-cost.utils.js';
 import { noticeForView, visibleCallIds } from './notice-view.utils.js';
 
-/** A rough token count (characters over four): no tokenizer, and only ever used to compare. */
+/**
+ * A rough token count (characters over four, and `attachmentTokens` for each file a message
+ * carries): no tokenizer, and only ever used to compare.
+ */
 export function estimateTokens(message: HistoryMessage): number {
-  return Math.ceil(textOf(message).length / CHARS_PER_TOKEN);
+  const text = Math.ceil(textOf(message).length / CHARS_PER_TOKEN);
+
+  if (message.role !== 'user' && message.role !== 'tool') return text;
+
+  return (message.attachments ?? []).reduce((sum, file) => sum + attachmentTokens(file), text);
 }
 
 function textOf(message: HistoryMessage): string {

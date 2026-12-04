@@ -34,7 +34,8 @@
     "./*.errors": {
       "@sheavly/source": "./src/*.errors.ts",
       "default": "./dist/*.errors.js"
-    }
+    },
+    "./attachments/*": null
   },
   "files": [
     "dist",

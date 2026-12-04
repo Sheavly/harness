@@ -1,3 +1,7 @@
+import {
+  messagesWithoutAttachments,
+  presentForProvider,
+} from '../attachments/present-view.helper.js';
 import { contextState } from '../context/context.utils.js';
 import { runAfterTurn, runBeforeModelCall, runBeforeTurn } from '../hooks/hooks.helper.js';
 import { joinInstructions } from '../hooks/hooks.utils.js';
@@ -71,6 +75,20 @@ export async function runTurn(context: TurnContext): Promise<DoneReason | undefi
   // added to history yet, so it stays valid.
   if (signal.aborted) return 'interrupted';
 
+  // After every hook that edits the view, right before the call: hooks only ever saw references,
+  // and the provider is read now because a switch may have changed it since the last turn. A view
+  // with no attachment needs no presentation and no wait, so a run with no files is as it was.
+  const presented =
+    messagesWithoutAttachments(sent) ??
+    (await presentForProvider({
+      messages: sent,
+      provider: options.provider,
+      attachments: options.attachments,
+      signal,
+    }));
+
+  if (presented === undefined) return 'interrupted';
+
   const continuation = context.outputRecovery.pending;
 
   context.outputRecovery.pending = undefined;
@@ -78,7 +96,7 @@ export async function runTurn(context: TurnContext): Promise<DoneReason | undefi
     ...options,
     instructions: joinInstructions([options.instructions, ...instructions]),
     session: session.ref,
-    messages: sent,
+    messages: presented,
     state,
     continuation,
     signal,

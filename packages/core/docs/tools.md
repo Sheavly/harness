@@ -45,10 +45,20 @@ bytes as base64 `data`.
 - The result carries them with their bytes (`ToolRunResult.attachments`); the message has none
   yet. The loop has the attachment type for each media type check the bytes (`ingestAttachment`),
   stores them in the conversation's attachment store and puts the references on the history
-  message, so history, events and streams never hold the bytes. A type the run does not have, or
-  bytes that are not the file their type says, fail the call, so a tool cannot mislabel a file.
-- An `aroundToolCall` hook sees them on the result of `next()` and keeps them by returning
-  `attachments` with the rest; a result without `attachments` has none.
+  message, so history, events, items and streams never hold the bytes. A file the run cannot keep
+  (a type it does not have, bytes that are not the file their type says, a quota that ran out, a
+  store that fails) is left out and named in a line of the result's text with the reason, so a
+  tool cannot mislabel a file and the model knows which one is missing; the call itself does not
+  fail, and no path or store message reaches the model. A run with no attachment store keeps the
+  text, drops the files and says so in one line.
+- An `aroundToolCall` hook sees them on the result of `next()` with their bytes inline (the tool's
+  own output, before the loop stores anything) and keeps them by returning `attachments` with the
+  rest; a result without `attachments` has none. The loop stores what a hook returns, after the
+  hook, and checks each file with the inline schema again: only inline files are taken, so a hook
+  cannot attach a reference to a file already in the store (that file is refused and named in the
+  result's text, the others are kept).
+- By default a provider that has not declared `native` types gets every file as text or a
+  placeholder line; see [Attachments](providers.md#attachments).
 - Put what the model needs to know in `content` too: a model that cannot take a file reads that
   text and a placeholder line per attachment.
 - What a provider does with them: [Attachments](providers.md#attachments).

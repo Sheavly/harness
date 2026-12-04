@@ -54,11 +54,17 @@ const toolHeaderShape = {
   turn: z.number().int().nonnegative(),
 };
 
-/** What a tool returned, as a `tool_result` event carries it: the text the model reads, for a UI the artifacts, and how long it took. */
-const toolResultSchema = toolMessageSchema.pick({ content: true, isError: true }).extend({
-  artifacts: z.array(toolArtifactSchema).readonly().exactOptional(),
-  durationMs: z.number(),
-});
+/**
+ * What a tool returned, as a `tool_result` event carries it: the text the model reads, the
+ * references of the files it returned (the same the history message holds, never their bytes), for
+ * a UI the artifacts, and how long it took.
+ */
+const toolResultSchema = toolMessageSchema
+  .pick({ content: true, isError: true, attachments: true })
+  .extend({
+    artifacts: z.array(toolArtifactSchema).readonly().exactOptional(),
+    durationMs: z.number(),
+  });
 
 /** The background task a call launched, as a `task_running` event carries it: the task and the node it made. */
 const launchedTaskSchema = z.object({

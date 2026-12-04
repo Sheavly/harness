@@ -15,8 +15,10 @@ import type { ToolArtifacts, ToolAttachments } from '../tool/tool.types.js';
 
 /**
  * What a tool call produced: the text for history, the files it returned (with their bytes, not
- * yet stored), and any artifacts (for the UI). A hook that rewrites a result must pass
- * `attachments` on with the rest to keep them.
+ * yet stored: an `aroundToolCall` hook sees and returns them with their inline bytes, the tool's
+ * own output), and any artifacts (for the UI). A hook that rewrites a result must pass
+ * `attachments` on with the rest to keep them. The loop stores what is returned after the hook
+ * and takes only inline files, never a reference to a stored one.
  */
 export type ToolResult = Pick<ToolMessage, 'content' | 'isError'> & ToolAttachments & ToolArtifacts;
 

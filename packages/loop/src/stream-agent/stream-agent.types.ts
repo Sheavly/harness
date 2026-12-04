@@ -1,4 +1,5 @@
 import type { Provider } from '@sheavly/core/provider/provider.types';
+import type { ProviderMessage, RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import type { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 import type { Tool } from '@sheavly/core/tool/tool.types';
@@ -15,7 +16,7 @@ import type {
   DescribedCall,
 } from '@sheavly/protocol/event/event.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
-import type { Message, ToolMessage } from '@sheavly/protocol/message/message.types';
+import type { ToolMessage } from '@sheavly/protocol/message/message.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
@@ -36,6 +37,16 @@ export type AgentOptions = {
    * History only grows between calls. Must return at once: the loop does not wait for it.
    */
   keepHistory?: (messages: readonly HistoryMessage[]) => void;
+  /**
+   * The attachment types and store of this run. With it the loop keeps the files tools return
+   * (as references on the tool message) and resolves every attachment in the history right before
+   * each model call (`presentMessages`), so hooks that edit the view and the summarizer only see
+   * references (an `aroundToolCall` hook sees a tool's own files with their bytes) and
+   * an adapter only what its provider takes. Without it a run holds no attachments: a file a tool
+   * returns is dropped with a note, and none in the history is shown as more than its reference.
+   * A child run gets its parent's.
+   */
+  attachments?: RunAttachments;
   /** Model calls before the run stops with `max_turns`. Without it a run goes on until it is done or stopped. */
   maxTurns?: number;
   /** Extra calls after output truncation, unlimited by default. Set to zero to stop immediately. */
@@ -151,6 +162,8 @@ export type ToolStart = {
   tools: Tool[];
   hooks?: Hook[] | undefined;
   tasks?: TaskRegistry | undefined;
+  /** Where the files a tool returns are kept; without it they are dropped with a note. */
+  attachments?: RunAttachments | undefined;
   /** The run's session, passed on to tools (`context.session`). */
   session: SessionRef;
   signal: AbortSignal;
@@ -162,8 +175,11 @@ export type SampleContext = ToolStart & {
   provider: Provider;
   /** This turn's system instructions: the run's own plus what `beforeTurn` hooks added. */
   instructions?: string | undefined;
-  /** The messages this call sends: the history, as `beforeModelCall` hooks changed it. */
-  messages: readonly Message[];
+  /**
+   * The messages this call sends: the history, as `beforeModelCall` hooks changed it, with its
+   * attachments resolved for the provider.
+   */
+  messages: readonly ProviderMessage[];
   /** How full the context is for this call, read once by the turn. */
   state: ContextState;
   /** Recovery for this call only, never inserted into conversation history. */

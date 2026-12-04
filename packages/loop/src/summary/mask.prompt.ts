@@ -14,3 +14,16 @@ export function hiddenToolResult(params: { chars: number; reference: string | un
 
   return lines.join('\n');
 }
+
+/**
+ * What stands in for the attachments of an old tool result that is hidden: one line for each,
+ * already made safe for the model and holding its reference, under a note that the files were left
+ * out to save room and are still stored.
+ * @system-prompt-review
+ */
+export function hiddenAttachments(attachmentLines: readonly string[]): string {
+  return [
+    '[The attachments of an earlier tool result were left out to save room. They are still stored under these references.]',
+    ...attachmentLines,
+  ].join('\n');
+}

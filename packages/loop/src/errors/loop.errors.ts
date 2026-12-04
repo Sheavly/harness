@@ -133,6 +133,19 @@ export class DuplicateToolError extends Error {
   }
 }
 
+/**
+ * An attachment store or type failed with something that is not an `AttachmentError` (a bug: the
+ * stores map every failure to one). The message is fixed, since the original may hold a host path
+ * and this one reaches the run's events; the original is only the `cause`.
+ */
+export class AttachmentPresentationError extends Error {
+  override name = 'AttachmentPresentationError';
+
+  constructor(params: { cause: unknown }) {
+    super('attachments could not be presented', { cause: params.cause });
+  }
+}
+
 /** The run's event stream ended without its `done` event, so the run's outcome is unknown. */
 export class StreamEndedError extends Error {
   override name = 'StreamEndedError';

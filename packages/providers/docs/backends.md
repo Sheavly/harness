@@ -440,7 +440,12 @@ description, configSchema, toEndpoint })`. `toEndpoint` is a pure map from valid
 - **It speaks another protocol** (Google Gemini, Chat Completions): a protocol folder next to
   `responses/` and `anthropic-messages/` with its own `create<Name>Provider` that turns a
   `ProviderRequest` into that API's request and its stream into `StreamEvent`s, and backends built
-  on it. What every protocol shares is in `http/` (`sendRequest` and its retry policy, `readReply`,
+  on it. Its messages are `ProviderMessage`s: a message carries an attachment part only for a
+  media type the provider lists in `native`, and no built-in adapter lists one yet, so each one
+  maps text only and fails with a `ModelApiError` (`bad_payload`, `assertNoNativeParts` in
+  `http/native-parts.utils.ts`) on a part it cannot send, rather than sending a request without
+  the file. A wrapper around a provider (a switch, a price or window layer) passes `native` on, read
+  live like `contextWindow`. What every protocol shares is in `http/` (`sendRequest` and its retry policy, `readReply`,
   the output-token limits, the replay check, the config schemas, `parseToolArguments`); nothing in
   one protocol's folder is reused by another.
   - **Read the reply with `readReply`** (`http/reply-reader.helper.ts`), never your own loop over

@@ -6,6 +6,7 @@ import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { Message, ToolCall } from '@sheavly/protocol/message/message.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import { runAgent, streamAgent } from '../stream-agent.helper.js';
@@ -199,7 +200,7 @@ describe('interrupts', () => {
     expectValidHistory(interrupted);
 
     // Continue: the next provider call must receive the interrupted history intact.
-    const seen: Message[][] = [];
+    const seen: ProviderMessage[][] = [];
     const secondRun: Provider = {
       async *stream({ messages }) {
         seen.push(messages);

@@ -1,0 +1,110 @@
+import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
+import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import { safeName } from '@sheavly/core/attachment/attachment.utils';
+import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
+import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
+import type {
+  InlineAttachment,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
+import type { ToolMessage } from '@sheavly/protocol/message/message.types';
+import { validate } from '@sheavly/core/validation/validation.validator';
+import { inlineAttachmentSchema } from '@sheavly/protocol/attachment/attachment.validator';
+import { attachmentNotKept, noAttachmentStoreNote } from './tool-attachments.prompt.js';
+import type { AttachmentRefusal } from './tool-attachments.types.js';
+
+/**
+ * What the model is told about a failed ingest: the reason, never the error's own message, which
+ * a store may fill with a path or a host detail. Anything that is not an `AttachmentError` (a
+ * store that throws something else) is as unavailable as a store that is down.
+ */
+function refusalOf(params: { error: unknown; types: AttachmentTypes }): AttachmentRefusal {
+  const { error, types } = params;
+
+  if (!(error instanceof AttachmentError)) return { reason: 'unavailable' };
+
+  switch (error.reason) {
+    case 'quota_exceeded':
+      return { reason: 'quota_exceeded' };
+    case 'unsupported_type':
+      return { reason: 'unsupported_type', accepted: types.mediaTypes() };
+    case 'invalid_attachment':
+      return { reason: 'invalid_attachment' };
+    case 'not_found':
+    case 'unavailable':
+      return { reason: 'unavailable' };
+  }
+}
+
+/** The file's name made safe for the model, when it has one: a hook's file is not checked yet. */
+function nameOf(file: unknown): string | undefined {
+  if (typeof file !== 'object' || file === null || !('name' in file)) return undefined;
+
+  return typeof file.name === 'string' ? safeName(file.name) : undefined;
+}
+
+/** `message` with `notes` on lines after its text. */
+function withNotes(params: { message: ToolMessage; notes: readonly string[] }): ToolMessage {
+  const { message, notes } = params;
+
+  return { ...message, content: [message.content, ...notes].join('\n') };
+}
+
+/**
+ * Puts the files a tool returned in the run's store and the references on its result message, so
+ * history holds references and never bytes. Files are kept one after another, in order: one the
+ * run cannot keep (a quota that ran out, a type it does not take, bytes that are not the file they
+ * claim, a store that is down or lies) leaves a line in the result's text saying which and why,
+ * and never fails the call. A run with no store keeps the text, drops the files and says so.
+ *
+ * `inline` is what the result holds after every `aroundToolCall` hook, which is plain code that
+ * may return anything, so each file is checked again with the schema of a tool's own files: only
+ * inline files are taken, never a reference to a file already stored (a hook could name another
+ * conversation's). One that is not inline is refused like bytes that are not a valid file.
+ *
+ * `signal` is passed to the ingest: once it aborts no further file is offered to the store, since
+ * the call is being stopped and its result replaced. The store has no delete, so a file whose put
+ * finished after the stop stays in it, unreferenced, until the conversation is deleted, and counts
+ * against its quota.
+ */
+export async function keepToolAttachments(params: {
+  message: ToolMessage;
+  inline: readonly InlineAttachment[] | undefined;
+  attachments: RunAttachments | undefined;
+  signal: AbortSignal;
+}): Promise<ToolMessage> {
+  const { message, inline: returned = [], attachments, signal } = params;
+
+  if (returned.length === 0) return message;
+
+  if (!attachments) return withNotes({ message, notes: [noAttachmentStoreNote(returned.length)] });
+
+  const { types, store } = attachments;
+  const kept: StoredAttachment[] = [];
+  const notes: string[] = [];
+
+  for (const [index, returnedFile] of returned.entries()) {
+    if (signal.aborted) break;
+
+    const checked = validate({ schema: inlineAttachmentSchema, input: returnedFile });
+    const name = nameOf(returnedFile);
+    const note = (refusal: AttachmentRefusal) =>
+      attachmentNotKept({ position: index + 1, name, refusal });
+
+    if (!checked.success) {
+      notes.push(note({ reason: 'invalid_attachment' }));
+      continue;
+    }
+
+    try {
+      kept.push(await ingestAttachment({ types, store, input: checked.data, signal }));
+    } catch (caughtError) {
+      // The abort is not the file's fault: no note, and the loop ends.
+      if (signal.aborted) break;
+
+      notes.push(note(refusalOf({ error: caughtError, types })));
+    }
+  }
+
+  return { ...withNotes({ message, notes }), ...(kept.length > 0 && { attachments: kept }) };
+}

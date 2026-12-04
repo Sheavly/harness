@@ -127,6 +127,7 @@ export function createConversation(options: ConversationOptions): Conversation {
       instructions: options.instructions ?? harness.instructions,
       ...(options.maxTurns !== undefined && { maxTurns: options.maxTurns }),
       ...(options.summary && { summary: options.summary }),
+      ...(options.attachments && { attachments: options.attachments }),
     })[Symbol.asyncIterator]();
     let completed = false;
     const record = (event: AgentEvent) => {

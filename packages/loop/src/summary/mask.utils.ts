@@ -1,5 +1,6 @@
-import type { Message } from '@sheavly/protocol/message/message.types';
-import { hiddenToolResult } from './mask.prompt.js';
+import { namedLine } from '@sheavly/core/attachment/attachment.utils';
+import type { Message, ToolMessage } from '@sheavly/protocol/message/message.types';
+import { hiddenAttachments, hiddenToolResult } from './mask.prompt.js';
 import {
   MASK_KEEP_SHARE,
   MASK_MIN_CHARS,
@@ -45,8 +46,10 @@ function hiddenCount(params: { view: readonly Message[]; window: number }): numb
  * `MASK_START_SHARE` of the window, and decides from the view itself, never from a reported
  * usage, so what is hidden only grows until a summary: it cannot flip back and break the cached
  * prompt prefix. Calls stay paired with their results, the error flag stays, and a result's
- * `output_ref` line is kept. Returns `view` itself when nothing is hidden. Without a known
- * window nothing is hidden.
+ * `output_ref` line is kept. A hidden result that is short but has files is rewritten too: its
+ * text stays, and its files are dropped from the view and named by lines that keep their
+ * references. Returns `view` itself when nothing is hidden. Without a known window nothing is
+ * hidden.
  */
 export function maskOldToolOutput(params: {
   view: readonly Message[];
@@ -73,14 +76,31 @@ export function maskOldToolOutput(params: {
 
     seen += 1;
 
-    if (ordinal >= hidden || message.content.length < MASK_MIN_CHARS) return message;
+    if (ordinal >= hidden) return message;
 
-    return {
-      ...message,
-      content: hiddenToolResult({
+    return maskedResult(message);
+  });
+}
+
+/**
+ * An old tool result as the model is now sent it: its large text replaced by the note, and its
+ * attachments dropped from the message and named by placeholder lines that keep their references,
+ * so the files are still known and can be read again. The stored message keeps them all.
+ */
+function maskedResult(message: ToolMessage): ToolMessage {
+  const { attachments = [], ...rest } = message;
+  const long = message.content.length >= MASK_MIN_CHARS;
+
+  if (!long && attachments.length === 0) return message;
+
+  const text = long
+    ? hiddenToolResult({
         chars: message.content.length,
         reference: referenceLine(message.content),
-      }),
-    };
-  });
+      })
+    : message.content;
+
+  if (attachments.length === 0) return { ...rest, content: text };
+
+  return { ...rest, content: `${text}\n${hiddenAttachments(attachments.map(namedLine))}` };
 }

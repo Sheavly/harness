@@ -1,4 +1,6 @@
 import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
+import { assertNoNativeParts } from '../http/native-parts.utils.js';
 import { parseOrThrow } from '@sheavly/core/validation/validation.validator';
 import { ModelApiError } from '../errors/providers.errors.js';
 import { ownReplay } from '../http/replay.utils.js';
@@ -7,7 +9,7 @@ import { chatReasoningSchema } from './chat-completions.validator.js';
 
 /** Converts fresh message objects, excluding reasoning from other protocols/endpoints/models. */
 export function chatMessages(params: {
-  messages: Message[];
+  messages: ProviderMessage[];
   source: string;
   replayReasoning: boolean;
   onReplayDropped?: ReplayDropHandler | undefined;
@@ -15,6 +17,8 @@ export function chatMessages(params: {
   const { messages, source, replayReasoning, onReplayDropped } = params;
 
   return messages.map((message) => {
+    assertNoNativeParts(message);
+
     if (message.role === 'user') return { role: 'user', content: message.content };
 
     if (message.role === 'tool') {

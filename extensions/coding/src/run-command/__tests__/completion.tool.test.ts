@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { ProcessResult } from '@sheavly/process/process/process.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage as Message } from '@sheavly/core/attachment/attachment.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';

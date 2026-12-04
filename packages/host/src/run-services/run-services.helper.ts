@@ -1,3 +1,4 @@
+import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { HostService } from '@sheavly/extension/extension/extension.types';
 import { hostService } from '@sheavly/extension/extension/extension.utils';
@@ -41,8 +42,13 @@ export function runServices(params: {
   harness: Harness;
   outputs?: OutputStore | undefined;
   runSession: RunLoop;
+  /**
+   * The run's attachment types and store, which every child run is given too: a sub-agent shares
+   * its parent's store, so a reference one holds is valid in the other. No extension holds it.
+   */
+  attachments?: RunAttachments | undefined;
 }): HostService[] {
-  const { harness, outputs, runSession } = params;
+  const { harness, outputs, runSession, attachments } = params;
   const { sessions, tasks, mainSession, approvals } = harness;
   // The sub-agents each extension's child-sessions scope started, which its own background-tasks
   // scope may pair a task with (`StartTask.agentSessionId`): the harness's sub-agent tool starts a
@@ -72,6 +78,7 @@ export function runServices(params: {
           tasks,
           main: mainSession,
           runLoop: runSession,
+          attachments,
           channels: harness.nodeChannels,
           started: startedBy(guard.extension),
         }),

@@ -223,6 +223,53 @@ describe('ingestAttachment', () => {
   });
 });
 
+describe('ingestAttachment with a signal', () => {
+  it('keeps nothing when the signal had already aborted', async () => {
+    const store = new MemoryAttachments();
+
+    await expect(
+      ingestAttachment({ types, store, input: png, signal: AbortSignal.abort() }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(store.size).toBe(0);
+  });
+
+  it('rejects when the abort came during the put, and the file the put kept stays in the store', async () => {
+    const base = new MemoryAttachments();
+    const controller = new AbortController();
+    const store = {
+      put: async (put: Parameters<MemoryAttachments['put']>[0]) => {
+        controller.abort();
+
+        return base.put(put);
+      },
+      info: (ref: Parameters<MemoryAttachments['info']>[0]) => base.info(ref),
+      read: (ref: Parameters<MemoryAttachments['read']>[0]) => base.read(ref),
+    };
+
+    await expect(
+      ingestAttachment({ types, store, input: png, signal: controller.signal }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    // The documented limit: the store has no delete.
+    expect(base.size).toBe(1);
+  });
+
+  it('stops ingesting the later files once aborted', async () => {
+    const store = new MemoryAttachments();
+    const controller = new AbortController();
+    const abortAfterFirst = ingestAttachments({
+      types,
+      store,
+      inputs: [png, png, png],
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    await expect(abortAfterFirst).rejects.toMatchObject({ name: 'AbortError' });
+    expect(store.size).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('ingestAttachments', () => {
   it('keeps them in order, and stops at the first one the quota refuses', async () => {
     const store = new MemoryAttachments(2);

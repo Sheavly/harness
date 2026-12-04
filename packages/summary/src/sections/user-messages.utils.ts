@@ -1,5 +1,6 @@
 import type { Message } from '@sheavly/protocol/message/message.types';
 import { summarySectionIdSchema } from '@sheavly/protocol/message/message.validator';
+import { attachmentLine } from './attachment-line.utils.js';
 import { mergeEntries } from './entries.utils.js';
 import {
   USER_MESSAGE_MAX_CHARS,
@@ -51,7 +52,10 @@ export function userMessagesSection(
       const added = messages.flatMap((message) => {
         if (message.role !== 'user' || !include(message)) return [];
 
-        const text = message.content.trim();
+        // A file the user sent is part of what they asked for: its placeholder keeps the reference
+        // in the summary, and its bytes and text never reach it.
+        const lines = (message.attachments ?? []).map((file) => attachmentLine({ file }));
+        const text = [message.content.trim(), ...lines].filter(Boolean).join('\n');
 
         if (!text) return [];
 

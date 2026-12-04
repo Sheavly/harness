@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
@@ -11,7 +12,7 @@ import type { Message } from '@sheavly/protocol/message/message.types';
 const prompt: Message = { role: 'user', content: 'ping' };
 
 /** Wraps a provider and keeps a copy of the messages each model call was sent. */
-function recording(inner: Provider, sent: Message[][]): Provider {
+function recording(inner: Provider, sent: ProviderMessage[][]): Provider {
   return {
     contextWindow: 1_000,
     stream: (request) => {
@@ -33,7 +34,7 @@ const hideToolOutput = (name = 'hide'): Hook =>
 
 describe('beforeModelCall in the loop', () => {
   it('sends the hook’s messages to the model call, and keeps stored history as it was', async () => {
-    const sent: Message[][] = [];
+    const sent: ProviderMessage[][] = [];
     const history = await runAgent({
       provider: recording(twoTurns(), sent),
       tools: [ping],
@@ -101,7 +102,7 @@ describe('beforeModelCall in the loop', () => {
   });
 
   it('runs hooks in order, each seeing the previous result', async () => {
-    const sent: Message[][] = [];
+    const sent: ProviderMessage[][] = [];
     const seen: string[] = [];
     const spy = defineHook({
       name: 'spy',
@@ -180,7 +181,7 @@ describe('beforeModelCall in the loop', () => {
 
   /** Runs twoTurns with one hook; returns what each call was sent and the hook_failed events. */
   async function runWith(hook: Hook) {
-    const sent: Message[][] = [];
+    const sent: ProviderMessage[][] = [];
     const events: AgentEvent[] = [];
     const history = await runAgent({
       provider: recording(twoTurns(), sent),
@@ -240,7 +241,7 @@ describe('beforeModelCall in the loop', () => {
 
   it('ends the run as interrupted when a hook fails because the run was aborted', async () => {
     const controller = new AbortController();
-    const sent: Message[][] = [];
+    const sent: ProviderMessage[][] = [];
     const abortsThenThrows = defineHook({
       name: 'slow',
       beforeModelCall: async () => {
@@ -297,7 +298,7 @@ describe('beforeModelCall in the loop', () => {
   });
 
   it('gives the hook a copy, so changing it in place changes nothing stored', async () => {
-    const sent: Message[][] = [];
+    const sent: ProviderMessage[][] = [];
     const sneaky = defineHook({
       name: 'sneaky',
       beforeModelCall: async ({ messages }) => {

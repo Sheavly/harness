@@ -111,12 +111,20 @@ export class ProviderSwitch implements Provider {
       get contextWindow() {
         return provider.contextWindow;
       },
+      get native() {
+        return provider.native;
+      },
     };
   }
 
   /** The active provider's window, so it follows a swap; none when it reports none. */
   get contextWindow(): number | undefined {
     return this.activeName ? this.providers.get(this.activeName)?.contextWindow : undefined;
+  }
+
+  /** The active provider's native media types, read live like the window. */
+  get native(): readonly string[] | undefined {
+    return this.activeName ? this.providers.get(this.activeName)?.native : undefined;
   }
 
   stream(request: ProviderRequest): AsyncIterable<StreamEvent> {

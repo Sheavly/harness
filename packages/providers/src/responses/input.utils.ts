@@ -1,4 +1,5 @@
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
+import { assertNoNativeParts } from '../http/native-parts.utils.js';
 import { ownReplay } from '../http/replay.utils.js';
 import type { ReplayDropHandler } from '@sheavly/core/adapter/replay.types';
 import { CACHE_BREAKPOINT, MAX_CACHE_BREAKPOINTS } from './responses.constants.js';
@@ -9,7 +10,7 @@ import { CACHE_BREAKPOINT, MAX_CACHE_BREAKPOINTS } from './responses.constants.j
  * Keep the boundary before the latest tool-call turn available for lookup, even when that turn
  * adds enough parallel results to fill every write slot. Remaining slots mark the latest results.
  */
-export function breakpointIndexes(messages: Message[]): Set<number> {
+export function breakpointIndexes(messages: ProviderMessage[]): Set<number> {
   const eligible = messages.flatMap((message, index) =>
     message.role === 'assistant' ? [] : [index],
   );
@@ -46,12 +47,15 @@ function textBlock(params: { text: string; marked: boolean }) {
  * Responses API emits them (the model reasons, then acts).
  */
 export function toInputItems(params: {
-  message: Message;
+  message: ProviderMessage;
   reasoningSource: string | undefined;
   onReplayDropped?: ReplayDropHandler | undefined;
   cache?: { marked: boolean };
 }): unknown[] {
   const { message, reasoningSource, cache } = params;
+
+  assertNoNativeParts(message);
+
   const content = (text: string) => (cache ? textBlock({ text, marked: cache.marked }) : text);
 
   switch (message.role) {

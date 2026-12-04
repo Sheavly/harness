@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConnectionLostError } from '@sheavly/core/errors/connection.errors';
+import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import { itemIdSchema, itemSchema } from '@sheavly/protocol/item/item.validator';
 import type { ToolCall, ToolMessage } from '@sheavly/protocol/message/message.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
@@ -95,6 +96,32 @@ describe('the completed item of a tool call', () => {
     expect(without).not.toHaveProperty('result.artifacts');
     expect(itemSchema.safeParse(withArtifacts).success).toBe(true);
     expect(itemSchema.safeParse(without).success).toBe(true);
+  });
+
+  it('carries the references of the files the tool returned, and none when it returned none', () => {
+    const file = {
+      attachment: attachmentRefSchema.parse('5b0f2d0e-3a55-4a64-8d52-6c1f4a2f9e10'),
+      mediaType: 'image/png',
+      name: 'shot.png',
+      bytes: 70,
+    };
+    const message: ToolMessage = {
+      ...tool({ content: 'out', isError: false }),
+      attachments: [file],
+    };
+    const base = { id: ID, described, turn: 1, reason: 'completed' } as const;
+    const outcome = { type: 'tool_result', ...described, message, durationMs: 5 } as const;
+    const withFile = completedTool({ ...base, message, outcome });
+    const plain = tool({ content: 'out', isError: false });
+    const without = completedTool({
+      ...base,
+      message: plain,
+      outcome: { ...outcome, message: plain },
+    });
+
+    expect(withFile).toMatchObject({ result: { attachments: [file] } });
+    expect(without).not.toHaveProperty('result.attachments');
+    expect(itemSchema.safeParse(withFile).success).toBe(true);
   });
 
   it.each(['interrupted', 'failed'] as const)(

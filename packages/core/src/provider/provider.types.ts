@@ -1,6 +1,6 @@
 import type { StreamEvent } from '../message/message.types.js';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '../attachment/attachment.types.js';
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
 
 // --- Provider contract (Anthropic, OpenAI, local, ... all implement this) ---
@@ -25,7 +25,12 @@ export type ProviderRequest = {
    * otherwise leaves it out: a caller cannot rely on it being applied.
    */
   temperature?: number | undefined;
-  messages: Message[];
+  /**
+   * The conversation as this provider takes it: attachments are already resolved (a file the
+   * provider declared in `native` carries its bytes, every other is text in the message). An
+   * adapter never sees an attachment reference it cannot read.
+   */
+  messages: ProviderMessage[];
   /**
    * Transient harness data. An adapter formats it with `formatHarnessNotice` and sends it after
    * history, so the cached prefix is unchanged. Never stored in `messages` or attributed to the
@@ -57,8 +62,9 @@ export type Provider = {
    * The media types the model takes as they are (`image/png`, `application/pdf`). The loop reads
    * it before each model call, like `contextWindow`, so a provider that can change model answers
    * for the one its next call goes to. An attachment of another type reaches the model as text,
-   * or as a placeholder when its type has no text form. Absent means images (a model that cannot
-   * see them says `[]`). A wrapper around a provider must pass it on.
+   * or as a placeholder when its type has no text form. Absent means none, the same as `[]`: an
+   * adapter declares a type only when it can send it, since a request that carries a part the
+   * adapter cannot map fails. A wrapper around a provider must pass it on.
    */
   readonly native?: readonly string[] | undefined;
 };

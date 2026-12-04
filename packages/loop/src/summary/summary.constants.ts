@@ -46,3 +46,21 @@ export const MASK_MIN_CHARS = 400;
 
 /** The token estimate for text with no tokenizer: one token per this many characters. */
 export const CHARS_PER_TOKEN = 4;
+
+/**
+ * What an image attachment is estimated to cost, flat, in tokens. Providers bill an image by its
+ * size, not its bytes: about one token per 750 pixels, with the image first scaled down to roughly
+ * a megapixel or a little more, so one costs at most about 1,600 tokens whatever it measures
+ * (OpenAI's tiles and Anthropic's pixel formula both land at or under that for a large image).
+ * This is an estimate, deliberately at the high end so the context is never under-counted: it
+ * counts the image even when the provider is sent text for it, which is smaller.
+ */
+export const IMAGE_ATTACHMENT_TOKENS = 1_600;
+
+/**
+ * The most file text one attachment adds to a message (the core's per-attachment cap), as an
+ * estimate for any file that is not an image: the type might give a text form up to it, and a
+ * file never gives more text than its own size in bytes. The loop does not run a text form to
+ * count it, so this is the cost it assumes.
+ */
+export const ATTACHMENT_TEXT_ESTIMATE_CHARS = 12_000;

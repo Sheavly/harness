@@ -6,7 +6,7 @@ import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { blockTool } from '@sheavly/runtime/testing/block-tool.fake';
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { createConversation } from '../conversation/conversation.helper.js';
 import { Conversations } from '../conversations/conversations.service.js';
@@ -81,7 +81,7 @@ export function scriptedConversations(params: {
   /** What a reopen finds wrong with the stored agent channels. */
   onStoredChannelsProblem?: (problem: StoredChannelsProblem) => void;
 }) {
-  const sent: Message[][] = [];
+  const sent: ProviderMessage[][] = [];
   const disposed: string[] = [];
   const created: Parameters<CreateConversation>[0][] = [];
   const conversations = new Conversations({

@@ -3,6 +3,7 @@ import { ConnectionLostError } from '@sheavly/core/errors/connection.errors';
 import { toDefinition } from '@sheavly/core/tool/tool.utils';
 import { describeCall } from '@sheavly/core/tool/tool.validator';
 import { untilAborted, whenAborted } from '../abort/abort.utils.js';
+import { keepToolAttachments } from '../attachments/tool-attachments.helper.js';
 import { contextNotice } from '../context/context.utils.js';
 import type { ToolOutcome } from '../events/events.types.js';
 import { runToolCall } from '../hooks/hooks.helper.js';
@@ -219,7 +220,9 @@ function trackFinish(params: {
 }
 
 /** What a tool run that was stopped came to: the placeholder, and who stopped it. */
-type ToolRun = Awaited<ReturnType<typeof runToolCall>> & { stoppedBy: ToolStop['by'] };
+type ToolRun = Pick<Awaited<ReturnType<typeof runToolCall>>, 'message' | 'artifacts'> & {
+  stoppedBy: ToolStop['by'];
+};
 
 /**
  * Starts a tool now, through the run's hooks. `runToolCall` never throws, so one failure can't
@@ -236,11 +239,17 @@ async function startTool(params: {
   stopped: Promise<ToolStop>;
 }): Promise<StartedTool> {
   const { start, described, stopped } = params;
-  const { tools, hooks = [], tasks, session, signal, onHookError } = start;
+  const { tools, hooks = [], tasks, session, signal, onHookError, attachments } = start;
   const { call, description } = described;
   const started = performance.now();
   const raced = await Promise.race([
-    runToolCall({ hooks, tools, call, signal, session, onHookError }),
+    // Inside the race: a store that is slow or ignores the abort cannot hold a stopped call open.
+    runToolCall({ hooks, tools, call, signal, session, onHookError }).then(
+      async ({ message, artifacts, attachments: inline }) => ({
+        message: await keepToolAttachments({ message, inline, attachments, signal }),
+        artifacts,
+      }),
+    ),
     stopped.then(({ content, by }): ToolRun => {
       const placeholder: ToolMessage = {
         role: 'tool',

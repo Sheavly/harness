@@ -24,6 +24,10 @@ it names, whatever order they were given in; project hooks may export `after` to
 it when the run starts: a duplicate name, an unknown name or a cycle fails the run before its first
 model call.
 
+`aroundToolCall` sees the result's `attachments` with inline bytes (the tool's own output, before
+the loop stores them); every other handler sees messages that hold references only. The loop
+stores what the hook returns after it, taking only inline files, never a reference.
+
 A handler that throws never fails the run: it is reported as a `hook_failed` event and a
 `hook-failed` notice the model sees, and the run goes on without that contribution. The exceptions
 fail closed: `aroundToolCall` and `approval` block the call.

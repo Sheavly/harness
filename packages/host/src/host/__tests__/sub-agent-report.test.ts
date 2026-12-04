@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import { runSession } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
@@ -34,7 +34,7 @@ const text = (content: string): StreamEvent => ({ type: 'text_delta', text: cont
 async function handoff(child: Script[]) {
   const sessions = new SessionRegistry();
   const tasks = new TaskRegistry();
-  let seen: readonly Message[] = [];
+  let seen: readonly ProviderMessage[] = [];
   const provider = routedProvider({
     Main: [
       calls(

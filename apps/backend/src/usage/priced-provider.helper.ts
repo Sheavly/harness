@@ -33,5 +33,8 @@ export function pricedProvider(params: { provider: Provider; model: Model }): Pr
     get contextWindow() {
       return provider.contextWindow;
     },
+    get native() {
+      return provider.native;
+    },
   };
 }

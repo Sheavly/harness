@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { collect, fakeFetch, fakeFetchSequence } from '@sheavly/testing/fetch/fake-fetch.fake';
 import type { Provider } from '@sheavly/core/provider/provider.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage as Message } from '@sheavly/core/attachment/attachment.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { createMessagesProvider } from '../../anthropic-messages/messages.helper.js';
 import { createResponsesProvider } from '../../responses/responses.helper.js';

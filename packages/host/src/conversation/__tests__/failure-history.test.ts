@@ -3,14 +3,14 @@ import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
-import type { Message } from '@sheavly/protocol/message/message.types';
+import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { createHarness } from '../../host/host.helper.js';
 import { createConversation } from '../conversation.helper.js';
 
 describe('failed conversation history', () => {
   it('keeps completed tool work and the user prompt, then continues from them', async () => {
-    const calls: Message[][] = [];
+    const calls: ProviderMessage[][] = [];
     const kept: (readonly HistoryMessage[])[] = [];
     const harness = createHarness({
       title: 'Recovery',
