@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { attachmentsLine, loadPromptAttachments } from '../attachments.helper.js';
-import { MAX_ATTACHMENT_FILE_BYTES, MAX_ATTACHMENT_TOTAL_BYTES } from '../workbook.constants.js';
+import {
+  MAX_ATTACHMENT_FILE_BYTES,
+  MAX_ATTACHMENT_TOTAL_BYTES,
+} from '../../attachments/attachment-files.constants.js';
 
 /** `attachments/` with the given files, and a `secret.txt` beside it, outside. */
 async function folder(files: Record<string, string | Buffer> = {}) {

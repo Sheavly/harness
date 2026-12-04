@@ -86,7 +86,7 @@ export type ChatItem =
   | ({ type: 'queue_changed' } & Pick<TreeEntryOf<'queue_changed'>, 'queued' | 'dropped'>)
   | ({ type: 'prompt_started' } & Pick<
       TreeEntryOf<'prompt_started'>,
-      'text' | 'messageId' | 'queued'
+      'text' | 'messageId' | 'queued' | 'attachmentNotices'
     >)
   | ({ type: 'prompt_refused' } & Pick<
       TreeEntryOf<'prompt_refused'>,

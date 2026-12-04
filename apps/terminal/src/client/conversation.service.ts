@@ -259,13 +259,16 @@ export class RemoteConversation {
    * what runs (a prompt, or a run it started itself); the answer says which, with the lines
    * waiting. The run's entries come only on the conversation's channels (`watchTranscript`,
    * `captureChannels`). `attachments` are files sent with the text, inline or uploaded references
-   * (`inlineAttachment`). Throws
+   * (`inlineAttachment`), a queued line's included. Throws
    * `RefusedError` for a send the backend refused (`cannot_queue`, `unknown_skill`, ...).
    */
-  submit(text: string, attachments?: AttachmentInput[]): Promise<PromptSent> {
+  submit(text: string, attachments?: readonly AttachmentInput[]): Promise<PromptSent> {
     return this.#client.call('sendPrompt', {
       id: this.id,
-      body: { text, ...(attachments && attachments.length > 0 && { attachments }) },
+      body: {
+        text,
+        ...(attachments && attachments.length > 0 && { attachments: [...attachments] }),
+      },
     });
   }
 

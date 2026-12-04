@@ -8,8 +8,8 @@ import { WorkbookAttachmentError } from '../errors/workbook.errors.js';
 import {
   MAX_ATTACHMENT_FILE_BYTES,
   MAX_ATTACHMENT_TOTAL_BYTES,
-  MEDIA_TYPES_BY_EXTENSION,
-} from './workbook.constants.js';
+} from '../attachments/attachment-files.constants.js';
+import { extensionOf, mediaTypeOfFile } from '../attachments/attachment-files.utils.js';
 import type { LoadedAttachment, PromptAttachment } from './workbook.types.js';
 
 /**
@@ -119,15 +119,12 @@ async function readSized(params: { file: string; entry: PromptAttachment }): Pro
 function mediaTypeFor(entry: PromptAttachment): string {
   if (entry.mediaType !== undefined) return entry.mediaType;
 
-  const extension = path.extname(entry.file).toLowerCase();
-  const known = Object.hasOwn(MEDIA_TYPES_BY_EXTENSION, extension)
-    ? MEDIA_TYPES_BY_EXTENSION[extension]
-    : undefined;
+  const known = mediaTypeOfFile(entry.file);
 
   if (known === undefined) {
     throw new WorkbookAttachmentError({
       file: entry.file,
-      reason: `no media type for "${extension}": name one with { file, mediaType }`,
+      reason: `no media type for "${extensionOf(entry.file)}": name one with { file, mediaType }`,
     });
   }
 

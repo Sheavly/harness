@@ -134,8 +134,11 @@ describe('completeChatLine', () => {
   it('completes / at the start to the chat commands and every skill', () => {
     expect(completeChatLine({ before: '/', skills })).toEqual([
       [
+        '/attach',
+        '/attachments',
         '/changes',
         '/close',
+        '/detach',
         '/effort',
         '/errors',
         '/exit',

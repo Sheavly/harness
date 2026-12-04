@@ -294,6 +294,7 @@ export function itemsOfTreeEntry(params: {
           text: entry.text,
           messageId: entry.messageId,
           queued: entry.queued,
+          ...(entry.attachmentNotices && { attachmentNotices: entry.attachmentNotices }),
         },
       ];
     case 'prompt_refused':

@@ -402,6 +402,24 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   one, from the next model call on, keeping the history
   ([models and keys](../../backend/docs/harness.md#models-and-keys)). The switch is made by
   id; a name only finds the model, and one that two models share is refused.
+- `/attach <path> [more paths]` stages files for your next message (a path is relative to the
+  directory you started the chat in, or absolute; a path with spaces goes in quotes).
+  `/attachments` lists what is staged, with name, type and size, and `/detach [name]` takes one
+  file off, or every one. The staged files are sent with the next message you send, including one
+  the backend queues behind a run, and are cleared once it is sent; a message the backend refuses
+  keeps them. A file must be a regular file of 1 byte to 2 MB (3 MB for all of one message), and
+  its type comes from its extension (the same table the workbook uses: images, PDF, text, CSV,
+  JSON, `.xlsx`); an unknown extension, a missing file, a directory or one too large is refused
+  with why, and nothing is staged.
+  **A model that cannot see images is told, never blocked.** The chat reads which media types the
+  model in use takes (`model.native` of the conversation's details) and, when you stage an image
+  it cannot see, prints one line, such as `⚠ DeepSeek V4 Flash can't see images: shot.png will
+reach it as a placeholder. /model to switch.` The file is still staged and sent: the model reads a
+  named placeholder instead of the picture. The same line appears when `/model` switches to such
+  a model while images are staged, and, from the backend, when a message that carried an image
+  starts on a model that cannot see it (`attachmentNotices` of `prompt_started`), as a notice, not
+  an error. A server that does not say what its model sees is not warned about. Files the model
+  reads as text (PDF, spreadsheets, text) are never named. The staged files are not in the status line.
 - `/<skill>` anywhere in a message runs that [skill](../../../extensions/coding/docs/skills.md)
   with the message, at the start (`/git submit`), in the middle or at the end
   (`review this, then /git`), including `disable-model-invocation` skills. A message that starts

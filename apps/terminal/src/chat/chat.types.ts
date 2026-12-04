@@ -48,6 +48,12 @@ export type ChatInput =
   | { kind: 'changes'; target: string | undefined }
   /** `/errors` lists the failed steps with more to say; `/errors #<n>` shows one in full. */
   | { kind: 'errors'; target: string | undefined }
+  /** `/attach <path> [more paths]` stages files for the next message. */
+  | { kind: 'attach'; paths: string[] }
+  /** `/attachments` lists the staged files. */
+  | { kind: 'attachments' }
+  /** `/detach [name]` takes off one staged file, or all of them. */
+  | { kind: 'detach'; name: string | undefined }
   /** A chat command typed with arguments it does not take: reported, never sent to the model. */
   | { kind: 'usage'; message: string }
   | { kind: 'empty' };
