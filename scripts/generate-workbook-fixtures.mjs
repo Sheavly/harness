@@ -254,11 +254,33 @@ export function buildFixtures() {
   };
 }
 
+export const WORKSPACES_DIR = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'workbook',
+  'workspaces',
+);
+
+/**
+ * Files a fixture workspace holds (`workbook/workspaces/`), by path inside that folder: the
+ * `attach-file-image` check imports the picture into the conversation with `attach_file`.
+ */
+export function buildWorkspaceFixtures() {
+  // Named without the colour, so a reply of "red" cannot come from the file name.
+  return { 'attach-photo/shape.png': buildCirclePng() };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(FIXTURES_DIR, { recursive: true });
 
   for (const [name, bytes] of Object.entries(buildFixtures())) {
     writeFileSync(path.join(FIXTURES_DIR, name), bytes);
     console.log(`${name}: ${String(bytes.length)} bytes`);
+  }
+
+  for (const [name, bytes] of Object.entries(buildWorkspaceFixtures())) {
+    mkdirSync(path.dirname(path.join(WORKSPACES_DIR, name)), { recursive: true });
+    writeFileSync(path.join(WORKSPACES_DIR, name), bytes);
+    console.log(`workspaces/${name}: ${String(bytes.length)} bytes`);
   }
 }
