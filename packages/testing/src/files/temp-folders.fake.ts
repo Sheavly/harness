@@ -25,8 +25,10 @@ export function useTempFolders<const Name extends string>(params: {
     for (const name of names) await mkdir(path.join(base, name), { recursive: true });
   });
 
+  // A conversation can still be flushing its last write when the test ends, which makes the first
+  // removal fail with ENOTEMPTY: Node retries that code when `maxRetries` is set.
   afterEach(async () => {
-    await rm(base, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
 
   const folders = {
