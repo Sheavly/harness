@@ -7,6 +7,7 @@ import { workerFileUrl } from '@sheavly/worker-pool/worker-pool/worker-url.utils
 import {
   PDF_CACHE_MAX_CHARS,
   PDF_CACHE_MAX_ENTRIES,
+  PDF_CACHE_TIMEOUT_MS,
   PDF_DEADLINE_MS,
   PDF_WORKER_FILE,
   PDF_WORKER_LIMITS,
@@ -49,7 +50,14 @@ export function newPdfReader(settings: PdfReaderSettings = {}): PdfReader {
       maxSize: PDF_CACHE_MAX_CHARS,
       sizeOf: weightOf,
     }),
+    cacheTimeoutMs = PDF_CACHE_TIMEOUT_MS,
   } = settings;
 
-  return new WorkerReader({ pool, cache, jobFor: pdfJobOf(settings), conclude: concludePdf });
+  return new WorkerReader({
+    pool,
+    cache,
+    jobFor: pdfJobOf(settings),
+    conclude: concludePdf,
+    cacheTimeoutMs,
+  });
 }

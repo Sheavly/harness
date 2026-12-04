@@ -40,6 +40,8 @@ export type PdfReaderSettings = {
   workerUrl?: URL | undefined;
   /** The text results the cache keeps, in all; absent, the production bound. */
   cache?: OutcomeCache<PdfOutcome> | undefined;
+  /** How long a deadline is remembered, in ms; absent, `PDF_CACHE_TIMEOUT_MS`; 0 turns it off. */
+  cacheTimeoutMs?: number | undefined;
 };
 
 /** What the cache keeps for a file: its text form, or why it has none. Never a thrown error. */

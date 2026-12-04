@@ -28,5 +28,8 @@ export function testPdfReader(
     settings.cache ??
     new OutcomeCache<PdfOutcome>({ maxEntries: 8, maxSize: 1_000_000, sizeOf: () => 1 });
 
-  return { reader: newPdfReader({ ...settings, pool, cache }), pool, cache };
+  // The timeout memory is off unless a test asks for it: the suites read one file twice and expect a worker.
+  const { cacheTimeoutMs = 0 } = settings;
+
+  return { reader: newPdfReader({ ...settings, pool, cache, cacheTimeoutMs }), pool, cache };
 }

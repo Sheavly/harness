@@ -100,6 +100,9 @@ export const PDF_WORKER_FILE = './pdf-extract-worker.helper';
 export const PDF_CACHE_MAX_ENTRIES = 16;
 export const PDF_CACHE_MAX_CHARS = 8_000_000;
 
+/** How long (ms) a read that hit `PDF_DEADLINE_MS` is answered again without a worker, so a costly PDF is not retried on every model call. */
+export const PDF_CACHE_TIMEOUT_MS = 60_000;
+
 /** Runs of these inside a line collapse to one space; a line's trailing ones go. */
 export const HORIZONTAL_SPACE_PATTERN = /[^\S\n]+/gu;
 export const BLANK_LINES_PATTERN = /\n{3,}/gu;

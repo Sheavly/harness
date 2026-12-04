@@ -211,7 +211,11 @@ reader })` (the backend: `createBackend` makes the pool and both readers, passes
   hostile file costs one parse and not one per model call. A deadline, the memory limit, a crashed
   or unreadable worker, a full queue and an abort say nothing about the file and are **not** kept
   (`PDF_FAILURE_CACHEABLE`): the next call tries again, so a machine that was busy once does not
-  make a good PDF unreadable for ever. The cache is per process, with the pool.
+  make a good PDF unreadable for ever. The cache is per process, with the pool. One exception to
+  that, and not in this cache: the reader opts in (`PDF_CACHE_TIMEOUT_MS`, 60,000) to the pool
+  package's short memory of a real deadline, so a PDF that is too costly to parse is answered with
+  the retry line for a minute without a worker, then tried again. An abort, a cut call budget, a
+  crash and the memory limit are never remembered.
 
 ## Limits, and what is deliberately not done
 
