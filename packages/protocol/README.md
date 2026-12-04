@@ -19,44 +19,44 @@ routes. Optional `ModelIdentity` metadata keeps the chosen model separate from i
 display name and adapter definition; a model need not have one. Catalogue values
 belong to the backend app; this package defines and validates only their wire shapes.
 
-| Module               | What it holds                                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| `event/`             | The loop's `AgentEvent`s and the `ToolArtifact` they carry                                        |
-| `session/`           | `SessionRef`, `SessionInfo`, the `SessionUpdate` stream                                           |
-| `stream/`            | `StreamEntry`: every session's events and updates, in one order                                   |
-| `approval/`          | `ApprovalRequest`, `ApprovalUpdate`, `ApprovalResponse`                                           |
-| `queue/`             | `QueueUpdate`: queued lines (and their attachment references) joining, starting or refused        |
-| `node/`              | `NodeInfo`: one unit of work of any kind (agent, command, service, extension kind), its state     |
-| `channel/`           | A node's channel: cursors, its `opened`, `updated`, `event`, `closed` entries, a log's shape      |
-| `item/`              | `Item`, what an agent's channel holds for a reply, and `ItemEvent`, its live progress             |
-| `tree/`              | The tree channel: its entries, its snapshot, and the fold from entries to a tree                  |
-| `subscription/`      | The subscribe request, its limits, and its stream's frames (entry, head, end, snapshot, live)     |
-| `node-command/`      | Commands addressed by node: a message to an agent, and the ids a prompt send returns              |
-| `task/`              | Background task states                                                                            |
-| `status/`            | The one status table (session, run, task, node, turn stop) and `runEnd`: how a run ended          |
-| `message/`           | What a model is sent, and the `PromptPart`s a user typed                                          |
-| `attachment/`        | `StoredAttachment`: a file as a message keeps it, a reference; `AttachmentInput`: one handed over |
-| `history/`           | `HistoryMessage`: the stored conversation, above message, session and task                        |
-| `skill/`             | `SkillInfo`: a skill as a UI lists it                                                             |
-| `server/`            | The server's requests, responses and `ServerError` codes                                          |
-| `output/`            | `OutputRef`, `OutputLog`: the reference to a command's complete output, and its completeness      |
-| `store/`             | `StoredConversation`: a past conversation as the store lists it                                   |
-| `model/`             | A model's id, name and file, `AdapterDescription`, and the `KeyCheck` result                      |
-| `setup/`             | `GET /setup` and the profile, model and credential requests of a setup UI                         |
-| `id/`                | `lowercaseUuidSchema`: the shape of every id a file or folder is named by                         |
-| `profile/`           | A profile's identity and model preferences                                                        |
-| `terminal-settings/` | Global terminal preferences, shared by every profile                                              |
-| `usage/`             | Per-call token usage and cost estimates, and the usage channel: its entries and its snapshot      |
-| `notice/`            | `HarnessNotice`: model and UI data carried by `harness_notice` events                             |
-| `connection/`        | `ModelConnection`: a model call waiting for the network, or retrying an unreachable provider      |
-| `extension/`         | The envelope fields, name patterns and size caps of an extension's events and notices             |
-| `permission/`        | A folder's command permissions: its mode and the commands the user allowed                        |
-| `time/`              | `timestampSchema`: when something happened, in milliseconds since the epoch                       |
-| `api/`               | `API_ROUTES`: every HTTP route's method, path, schemas and `public` flag; `openApiDocument`       |
-| `contract/`          | `contract.schema.json`, generated from the schemas                                                |
-| `version/`           | `PROTOCOL_VERSION`, the semver functions and `checkProtocolVersion`: which side is older          |
-| `handshake/`         | The nonce, instance id and proof schemas, `handshakeProof` and `verifyHandshakeProof`             |
-| `discovery/`         | `DiscoveryFile`: what a running server writes for local clients, and `peekFormatVersion`          |
+| Module               | What it holds                                                                                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event/`             | The loop's `AgentEvent`s and the `ToolArtifact` they carry                                                                                                                                                                |
+| `session/`           | `SessionRef`, `SessionInfo`, the `SessionUpdate` stream                                                                                                                                                                   |
+| `stream/`            | `StreamEntry`: every session's events and updates, in one order                                                                                                                                                           |
+| `approval/`          | `ApprovalRequest`, `ApprovalUpdate`, `ApprovalResponse`                                                                                                                                                                   |
+| `queue/`             | `QueueUpdate`: queued lines (and their attachment references) joining, starting or refused                                                                                                                                |
+| `node/`              | `NodeInfo`: one unit of work of any kind (agent, command, service, extension kind), its state                                                                                                                             |
+| `channel/`           | A node's channel: cursors, its `opened`, `updated`, `event`, `closed` entries, a log's shape                                                                                                                              |
+| `item/`              | `Item`, what an agent's channel holds for a reply, and `ItemEvent`, its live progress                                                                                                                                     |
+| `tree/`              | The tree channel: its entries, its snapshot, and the fold from entries to a tree                                                                                                                                          |
+| `subscription/`      | The subscribe request, its limits, and its stream's frames (entry, head, end, snapshot, live)                                                                                                                             |
+| `node-command/`      | Commands addressed by node: a message to an agent, and the ids a prompt send returns                                                                                                                                      |
+| `task/`              | Background task states                                                                                                                                                                                                    |
+| `status/`            | The one status table (session, run, task, node, turn stop) and `runEnd`: how a run ended                                                                                                                                  |
+| `message/`           | What a model is sent, and the `PromptPart`s a user typed                                                                                                                                                                  |
+| `attachment/`        | `StoredAttachment`: a file as a message keeps it, a reference; `AttachmentInput`: one handed over; `attachmentUploadQuerySchema`: an upload's `name` (its bytes are the route's raw body)                                 |
+| `history/`           | `HistoryMessage`: the stored conversation, above message, session and task                                                                                                                                                |
+| `skill/`             | `SkillInfo`: a skill as a UI lists it                                                                                                                                                                                     |
+| `server/`            | The server's requests, responses and `ServerError` codes (a refused file has its own: `payload_too_large`, `unsupported_type`, `invalid_attachment`, `quota_exceeded`; an upload may also be `request_timeout` or `busy`) |
+| `output/`            | `OutputRef`, `OutputLog`: the reference to a command's complete output, and its completeness                                                                                                                              |
+| `store/`             | `StoredConversation`: a past conversation as the store lists it                                                                                                                                                           |
+| `model/`             | A model's id, name and file, `AdapterDescription`, and the `KeyCheck` result                                                                                                                                              |
+| `setup/`             | `GET /setup` and the profile, model and credential requests of a setup UI                                                                                                                                                 |
+| `id/`                | `lowercaseUuidSchema`: the shape of every id a file or folder is named by                                                                                                                                                 |
+| `profile/`           | A profile's identity and model preferences                                                                                                                                                                                |
+| `terminal-settings/` | Global terminal preferences, shared by every profile                                                                                                                                                                      |
+| `usage/`             | Per-call token usage and cost estimates, and the usage channel: its entries and its snapshot                                                                                                                              |
+| `notice/`            | `HarnessNotice`: model and UI data carried by `harness_notice` events                                                                                                                                                     |
+| `connection/`        | `ModelConnection`: a model call waiting for the network, or retrying an unreachable provider                                                                                                                              |
+| `extension/`         | The envelope fields, name patterns and size caps of an extension's events and notices                                                                                                                                     |
+| `permission/`        | A folder's command permissions: its mode and the commands the user allowed                                                                                                                                                |
+| `time/`              | `timestampSchema`: when something happened, in milliseconds since the epoch                                                                                                                                               |
+| `api/`               | `API_ROUTES`: every HTTP route's method, path, schemas and `public` flag, a file's routes (`rawBody` in, `bytes` out) included; `openApiDocument`                                                                         |
+| `contract/`          | `contract.schema.json`, generated from the schemas                                                                                                                                                                        |
+| `version/`           | `PROTOCOL_VERSION`, the semver functions and `checkProtocolVersion`: which side is older                                                                                                                                  |
+| `handshake/`         | The nonce, instance id and proof schemas, `handshakeProof` and `verifyHandshakeProof`                                                                                                                                     |
+| `discovery/`         | `DiscoveryFile`: what a running server writes for local clients, and `peekFormatVersion`                                                                                                                                  |
 
 Conversation details carry no usage. What a conversation has used, per node and in total, and how
 full each agent's context is (`used`, `cached`, `window`, each omitted when unknown, so a client

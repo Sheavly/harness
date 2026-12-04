@@ -6,10 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { ServerAlreadyListeningError, UnsupportedServerError } from '../../errors/listen.errors.js';
 import { testApi } from '../../testing/api.fake.js';
 import { useOpenedServers } from '../../testing/opened-servers.fake.js';
+import { UPLOAD_TOTAL_TIMEOUT_MS } from '../../api/attachment.constants.js';
 import {
   CONNECTIONS_CHECK_INTERVAL_MS,
   HEADERS_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
+  UPLOAD_REQUEST_TIMEOUT_MS,
 } from '../listen.constants.js';
 import { listenServer } from '../listen.helper.js';
 import { configureServerTimeouts } from '../server-timeouts.helper.js';
@@ -60,12 +62,17 @@ describe('configureServerTimeouts', () => {
 
     configureServerTimeouts({ server });
 
+    // Node's own timeout is the longer one, the upload's; the others are held to the shorter.
     expect(server).toMatchObject({
-      requestTimeout: REQUEST_TIMEOUT_MS,
+      requestTimeout: UPLOAD_REQUEST_TIMEOUT_MS,
       headersTimeout: HEADERS_TIMEOUT_MS,
       connectionsCheckingInterval: CONNECTIONS_CHECK_INTERVAL_MS,
     });
-    expect([REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS]).toEqual([30_000, 10_000]);
+    expect([REQUEST_TIMEOUT_MS, UPLOAD_REQUEST_TIMEOUT_MS, HEADERS_TIMEOUT_MS]).toEqual([
+      30_000, 125_000, 10_000,
+    ]);
+    // The upload's allowance is a little more than the upload's own deadline, never less.
+    expect(UPLOAD_REQUEST_TIMEOUT_MS).toBeGreaterThanOrEqual(UPLOAD_TOTAL_TIMEOUT_MS);
   });
 
   it('takes other values when asked', () => {
@@ -74,12 +81,13 @@ describe('configureServerTimeouts', () => {
     configureServerTimeouts({
       server,
       requestTimeoutMs: 5,
+      uploadRequestTimeoutMs: 6,
       headersTimeoutMs: 4,
       checkIntervalMs: 3,
     });
 
     expect(server).toMatchObject({
-      requestTimeout: 5,
+      requestTimeout: 6,
       headersTimeout: 4,
       connectionsCheckingInterval: 3,
     });
@@ -112,6 +120,24 @@ describe('configureServerTimeouts', () => {
 
     expect(answer).toMatch(/^HTTP\/1\.1 408 /);
     expect(closedAfterMs).toBeLessThan(CLIENT_GIVES_UP_MS);
+  });
+
+  it('gives the upload route a longer allowance than any other: a body that stalls past the short one is not cut there', async () => {
+    // Both routes read their whole body, so each one stalls on the body that never ends.
+    const { port } = await startServer({
+      fetch: async (request) => new Response(await request.arrayBuffer()),
+      timeouts: { ...SHORT, uploadRequestTimeoutMs: 1200 },
+    });
+    const head = (length: number) =>
+      `POST /conversations/x/attachments HTTP/1.1\r\nHost: ${HOST}\r\nContent-Type: image/png\r\nContent-Length: ${String(length)}\r\n\r\n`;
+    const upload = await sendThenStall({ port, text: `${head(50)}abcde` });
+    const other = await sendThenStall({ port, text: `${headOf(50)}{"non` });
+
+    // Past the short allowance the upload is still open; Node ends it at its own, longer one.
+    expect(upload.closedAfterMs).toBeGreaterThan(SHORT.requestTimeoutMs * 2);
+    expect(upload.closedAfterMs).toBeLessThan(CLIENT_GIVES_UP_MS);
+    expect(other.closedAfterMs).toBeLessThan(upload.closedAfterMs);
+    expect(other.answer).toMatch(/^HTTP\/1\.1 408 /);
   });
 
   it('closes a connection whose headers never finish', async () => {

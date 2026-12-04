@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { contractDefinitions, contractName } from '../contract/contract.utils.js';
 import { serverErrorSchema } from '../server/server.validator.js';
 import { PROTOCOL_VERSION } from '../version/protocol-version.constants.js';
@@ -28,6 +29,20 @@ function successOf(response: ApiResponse): Record<string, unknown> {
     };
   }
 
+  if ('bytes' in response) {
+    return {
+      description:
+        'The file’s bytes, with the Content-Type stored for it, as an attachment (never rendered)',
+      headers: {
+        'Content-Disposition': { schema: { type: 'string' } },
+        'X-Content-Type-Options': { schema: { type: 'string', const: 'nosniff' } },
+        'Content-Security-Policy': { schema: { type: 'string' } },
+        'Cache-Control': { schema: { type: 'string', const: 'private, no-store' } },
+      },
+      content: { '*/*': { schema: { type: 'string', format: 'binary' } } },
+    };
+  }
+
   if ('stream' in response) {
     // OpenAPI 3.2's `itemSchema`: each SSE event's data is one item.
     return {
@@ -49,12 +64,26 @@ function parametersOf(route: ApiRoute): Record<string, unknown>[] {
     schema: { type: 'string' },
   }));
 
+  if (route.rawBody) return [...pathParams, ...queryParametersOf(route.rawBody.query)];
+
   if (!('resumesWithLastEventId' in route.response)) return pathParams;
 
   return [
     ...pathParams,
     { name: LAST_EVENT_ID_HEADER, in: 'header', required: false, schema: { type: 'string' } },
   ];
+}
+
+/** The URL query parameters a raw body's `query` schema describes, each as an OpenAPI parameter. */
+function queryParametersOf(query: z.ZodObject): Record<string, unknown>[] {
+  const { properties = {}, required = [] } = z.toJSONSchema(query, { io: 'input' });
+
+  return Object.entries(properties).map(([name, schema]) => ({
+    name,
+    in: 'query',
+    required: required.includes(name),
+    schema,
+  }));
 }
 
 /** One route as an OpenAPI operation: its params, body, success and the shared error. */
@@ -77,6 +106,13 @@ function operationOf(params: { operation: string; route: ApiRoute }): Record<str
         content: { 'application/json': { schema: refTo(route.body) } },
       },
     }),
+    ...(route.rawBody && {
+      requestBody: {
+        required: true,
+        description: `The file's bytes, at most ${String(route.rawBody.maxBytes)}; the Content-Type is the file's media type`,
+        content: { '*/*': { schema: { type: 'string', format: 'binary' } } },
+      },
+    }),
     responses: { [String(route.response.status)]: successOf(route.response), default: error },
   };
 }
@@ -85,8 +121,16 @@ function operationOf(params: { operation: string; route: ApiRoute }): Record<str
 function answerCell(response: ApiResponse): string {
   if ('schema' in response) return `\`${contractName(response.schema) ?? '?'}\``;
   if ('stream' in response) return `\`${contractName(response.stream) ?? '?'}\`s (SSE)`;
+  if ('bytes' in response) return 'the file’s bytes';
 
   return `nothing (\`${response.status}\`)`;
+}
+
+/** What a route takes as its body, as the route table says it. */
+function bodyCell(route: ApiRoute): string {
+  if (route.rawBody) return `raw bytes (at most ${String(route.rawBody.maxBytes)})`;
+
+  return route.body ? `\`${contractName(route.body) ?? '?'}\`` : 'none';
 }
 
 /**
@@ -97,7 +141,7 @@ function answerCell(response: ApiResponse): string {
 function routeTableMarkdown(): string {
   const rows = Object.values(API_ROUTES).map((route: ApiRoute) => {
     const request = `\`${route.method.toUpperCase()} ${route.path}\``;
-    const body = route.body ? `\`${contractName(route.body) ?? '?'}\`` : 'none';
+    const body = bodyCell(route);
 
     const token = route.public ? 'none' : 'bearer';
 

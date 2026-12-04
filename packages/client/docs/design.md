@@ -27,6 +27,24 @@ for await (const entry of promptEntries({ client, id, prompt: { text: 'hi' } }))
 - `call`: a route that answers JSON. The answer is parsed with the route's schema, so ids keep
   their brands, and one off the contract throws `AnswerError`.
 - `send`: a route that answers nothing (`204`).
+- `upload`: a route that takes a file as its raw body (`{ file: { bytes, mediaType, name? } }`:
+  the media type is the request's `Content-Type`, the name goes in the query) and answers JSON,
+  parsed as `call` does. `download`: a route that answers a file: its bytes (read to at most
+  `MAX_ATTACHMENT_BYTES`: a longer one throws `AnswerTooLargeError`), the media type the backend
+  stored, and the name from its `Content-Disposition` (`filename*`, UTF-8 only, decoded from
+  percent-encoded bytes, else the plain `filename`), for showing and never a path to write to:
+  it is cut to its last path component, stripped of control and bidirectional characters, capped
+  at 255 characters and `undefined` when empty, `.` or `..`. A caller that writes it to disk must
+  still choose its own path. The conversation id and reference are validated as UUIDs before the
+  URL is built (`InvalidParamError`), so `.` or `..` cannot normalise into another route. An
+  upload has a deadline and minimum rate (see `apps/backend` `docs/api.md`) and may be refused
+  with `request_timeout` (408) or `busy` (503): a plain `RefusedError` with that code.
+  A file the backend refuses on these two routes throws `AttachmentRefusedError` (a
+  `RefusedError`; the same codes on another route stay a `RefusedError`), whose `reason`
+  is `payload_too_large`, `unsupported_type`, `invalid_attachment` or `quota_exceeded`; a failing
+  disk is a plain `RefusedError` with `storage_failed`, so a UI tells a full conversation, a bad
+  file and a fault apart. `inlineAttachment` and `attachmentReference` (`attachment/`) build the
+  `attachments` of a prompt or of a queued line.
 - `stream`: a route's server-sent events, as entries (`readEntries`: each `entry` frame parsed
   with `streamEntrySchema`, heartbeats skipped). `open` hands back the raw stream, to save.
 - A refused request throws `RefusedError`, with the backend's `code` (`not_found`,

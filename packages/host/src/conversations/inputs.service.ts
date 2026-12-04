@@ -67,7 +67,7 @@ export class ConversationInputs {
   }) {
     this.#queues = new ConversationQueues({ store: params.store });
     this.#files = new PromptFiles({
-      ready: (id) => params.storage.settled(id),
+      storage: params.storage,
       onFailure: params.onPromptFailure,
     });
     this.#storage = params.storage;
@@ -210,6 +210,11 @@ export class ConversationInputs {
     });
 
     return { status: 'queued', node, messageId: added.messageId, ...added.queue };
+  }
+
+  /** See `Conversations.uploadAttachment`. */
+  upload(params: Parameters<PromptFiles['upload']>[0]) {
+    return this.#files.upload(params);
   }
 
   /** The lines waiting in conversation `id`, oldest first. */

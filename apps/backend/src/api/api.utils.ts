@@ -28,6 +28,8 @@ const CONVERSATION_FAILURES: Record<ConversationsError['reason'], (message: stri
     conversation_live: (message) => ({ status: 409, code: 'conversation_live', message }),
     // A command the node's kind cannot take (cancel an extension's node, message a command).
     bad_request: (message) => ({ status: 400, code: 'bad_request', message }),
+    // The host holds as many uploads as it takes: nothing was read, and asking again shortly works.
+    busy: (message) => ({ status: 503, code: 'busy', message }),
   };
 
 /**
@@ -59,19 +61,25 @@ const SETUP_FAILURES: Record<SetupError['reason'], (message: string) => ApiFailu
 };
 
 /**
- * Each way an attachment of a prompt is refused, in the codes the API has: a file the run cannot
- * take or that is not what it claims is the caller's to fix (`bad_request`), a reference that is
- * not this conversation's is `not_found`, and storage that fails is `storage_failed` (507). A
- * conversation that holds as much as it may is `413`, which a client tells from a failing disk by
- * its status: the protocol has no code of its own for it yet (the code stays `storage_failed`), and
- * the next layer settles the final vocabulary.
+ * Each way an attachment is refused, one code each so a client tells them apart by `code`:
+ * a reference that is not this conversation's is `not_found` (404, the same answer as one that never
+ * was); a media type no attachment type takes is `unsupported_type` (415); bytes that are not the
+ * type they claim, or a message with too many files or too much data, `invalid_attachment` (422);
+ * a conversation that holds as much as it may is `quota_exceeded` (507: the server has no room, the
+ * request itself is fine, and no smaller retry helps until files go; `413` stays for a request body
+ * that is too large); storage that fails is `storage_failed` (507, the code a failed conversation
+ * store already has). A fault's message is fixed text: the cause is in the server's log.
  */
 const ATTACHMENT_FAILURES: Record<AttachmentError['reason'], (message: string) => ApiFailure> = {
   not_found: (message) => ({ status: 404, code: 'not_found', message }),
-  unsupported_type: (message) => ({ status: 422, code: 'bad_request', message }),
-  invalid_attachment: (message) => ({ status: 422, code: 'bad_request', message }),
-  quota_exceeded: (message) => ({ status: 413, code: 'storage_failed', message }),
-  unavailable: (message) => ({ status: 507, code: 'storage_failed', message }),
+  unsupported_type: (message) => ({ status: 415, code: 'unsupported_type', message }),
+  invalid_attachment: (message) => ({ status: 422, code: 'invalid_attachment', message }),
+  quota_exceeded: (message) => ({ status: 507, code: 'quota_exceeded', message }),
+  unavailable: () => ({
+    status: 507,
+    code: 'storage_failed',
+    message: 'The attachment could not be stored or read; see the server log',
+  }),
 };
 
 /** The answer for an error of a domain's own error class, or `undefined` for any other. */
@@ -84,7 +92,8 @@ function domainFailure(error: unknown): ApiFailure | undefined {
     return SUBSCRIPTION_FAILURES[error.reason](error.message);
   }
 
-  // Its message says what to do next and holds no path or stored text: it is written for a person.
+  // Its message says what to do next and holds no path or stored text: it is written for a person
+  // (a storage fault's is replaced by a fixed one above).
   if (error instanceof AttachmentError) return ATTACHMENT_FAILURES[error.reason](error.message);
 
   if (error instanceof SetupError) return SETUP_FAILURES[error.reason](error.message);
@@ -92,21 +101,34 @@ function domainFailure(error: unknown): ApiFailure | undefined {
   return undefined;
 }
 
+/** The answer for an `HTTPException` the guards and body readers throw; any other status is a bad request. */
+function httpFailure(error: HTTPException): ApiFailure {
+  if (error.status === 401) {
+    return { status: 401, code: 'unauthorized', message: 'A valid bearer token is required' };
+  }
+
+  // The request's host or origin is not one this server answers (`refusalOf`).
+  if (error.status === 403) return { status: 403, code: 'forbidden', message: error.message };
+
+  // An upload whose body stopped coming or took too long (`readBoundedBody`, `withinDeadline`).
+  if (error.status === 408) {
+    return { status: 408, code: 'request_timeout', message: error.message };
+  }
+
+  // A body over what its route reads (`readBoundedBody`, `limitBody`): said before it is parsed.
+  if (error.status === 413) {
+    return { status: 413, code: 'payload_too_large', message: error.message };
+  }
+
+  return { status: 400, code: 'bad_request', message: error.message };
+}
+
 /**
  * How the API answers `error`: the caller's mistakes by their protocol code, and anything else
  * as `internal`, without its message (it can hold paths or a provider's reply, never for a client).
  */
 export function toApiFailure(error: unknown): ApiFailure {
-  if (error instanceof HTTPException) {
-    if (error.status === 401) {
-      return { status: 401, code: 'unauthorized', message: 'A valid bearer token is required' };
-    }
-
-    // The request's host or origin is not one this server answers (`refusalOf`).
-    if (error.status === 403) return { status: 403, code: 'forbidden', message: error.message };
-
-    return { status: 400, code: 'bad_request', message: error.message };
-  }
+  if (error instanceof HTTPException) return httpFailure(error);
 
   const domain = domainFailure(error);
 

@@ -32,6 +32,7 @@ import {
 } from '../store/store.validator.js';
 import { treeSnapshotSchema } from '../tree/tree.validator.js';
 import { usageSnapshotSchema } from '../usage/usage-channel.validator.js';
+import { ATTACHMENT_ROUTES } from './attachment-routes.constants.js';
 import { FOLDER_ROUTES } from './folder-routes.constants.js';
 import { PUBLIC_ROUTES } from './public-routes.constants.js';
 import { SETUP_ROUTES } from './setup-routes.constants.js';
@@ -277,6 +278,7 @@ export const API_ROUTES = {
       'Whether a migration of a kept conversation runs now, and how far: planning with no total, then writing with the channels done of the total; an unknown one is not_found',
     response: { status: 200, schema: migrationStatusSchema },
   },
+  ...ATTACHMENT_ROUTES,
   ...SETUP_ROUTES,
   ...FOLDER_ROUTES,
   ...PUBLIC_ROUTES,

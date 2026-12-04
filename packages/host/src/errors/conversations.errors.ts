@@ -11,7 +11,9 @@
  * stored conversation that is live, or being reopened, is `conversation_live`: a live one can
  * still write, and a write after the delete would make its folder again. Renaming one that is
  * live, being reopened or being closed through the stored route is `conversation_live` too: its
- * keeper writes the index, and a second writer would race it.
+ * keeper writes the index, and a second writer would race it. An upload the host cannot take now,
+ * because this conversation or the host already has as many as it takes at once, is `busy`: nothing
+ * was read, and the sender asks again shortly.
  */
 type ConversationFailure =
   | 'not_found'
@@ -22,6 +24,7 @@ type ConversationFailure =
   | 'cannot_queue'
   | 'node_ended'
   | 'conversation_live'
+  | 'busy'
   | 'bad_request';
 
 export class ConversationsError extends Error {

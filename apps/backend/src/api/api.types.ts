@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import type { Conversations } from '@sheavly/host/conversations/conversations.service';
+import type { ATTACHMENT_ROUTES } from '@sheavly/protocol/api/attachment-routes.constants';
 import type { PublicRouteName, RouteBody, RouteName } from '@sheavly/protocol/api/api.types';
 import type { InstanceId } from '@sheavly/protocol/handshake/handshake.types';
 import type { ServerVersion } from '@sheavly/protocol/version/version.types';
@@ -48,11 +49,16 @@ export type ApiOptions = {
    * and the conversation's id when the route has one. The client is told none of it.
    */
   logs: BackendLogs;
+  /** How long an upload's body may stall and take in all; unset: the constants (a test shortens them). */
+  uploadTimeouts?: UploadTimeouts;
 };
+
+/** How long an upload may take: no byte for `idleMs`, or not finished within `totalMs`, is refused. */
+export type UploadTimeouts = { idleMs: number; totalMs: number };
 
 /** A failure, as the API answers it: an HTTP status and one of the protocol's codes. */
 export type ApiFailure = {
-  status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 507;
+  status: 400 | 401 | 403 | 404 | 408 | 409 | 413 | 415 | 422 | 429 | 500 | 503 | 507;
   code: ServerErrorCode;
   message: string;
 };
@@ -104,11 +110,14 @@ export type WorkspaceRouteName =
 export type PermissionRouteName =
   'queryPermissions' | 'setPermissionMode' | 'allowCommand' | 'revokeCommand';
 
+/** The routes on a conversation's attachments: a file's bytes in, and its bytes out. */
+export type AttachmentRouteName = keyof typeof ATTACHMENT_ROUTES;
+
 /**
- * The routes on the live conversations: all but the setup's, the folders' and the public ones,
- * which `identityHandlers` serves without any of the user's data.
+ * The routes on the live conversations: all but the setup's, the folders', the attachments' and
+ * the public ones, which `identityHandlers` serves without any of the user's data.
  */
 export type ConversationRouteName = Exclude<
   RouteName,
-  SetupRouteName | WorkspaceRouteName | PermissionRouteName | PublicRouteName
+  SetupRouteName | WorkspaceRouteName | PermissionRouteName | AttachmentRouteName | PublicRouteName
 >;

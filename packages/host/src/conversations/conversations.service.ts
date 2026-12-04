@@ -325,9 +325,8 @@ export class Conversations {
    */
   rename(params: { id: ConversationId; title: string }): void {
     const title = validTitleOf(params.title);
-    const live = this.get(params.id);
 
-    renameConversation({ id: params.id, live, keepers: this.#keepers, title });
+    renameConversation({ id: params.id, live: this.get(params.id), keepers: this.#keepers, title });
     this.#inputs.setTitleSource({ id: params.id, source: 'user' });
   }
 
@@ -394,6 +393,24 @@ export class Conversations {
     params: Omit<Parameters<ConversationInputs['submit']>[0], 'live'>,
   ): Promise<PromptSent> {
     return this.#inputs.submit({ ...params, live: this.get(params.id) });
+  }
+
+  /**
+   * Stores one file uploaded to conversation `id` and returns its reference, as the prompt's
+   * attachments are stored (same gate, type check, facts from the bytes, quota), and the file stays
+   * with the conversation whether or not a prompt ever names it. `read` supplies the whole body
+   * through a bounded reader stage (one body per conversation at a time, `MAX_CONCURRENT_BODY_READS`
+   * in all) and only then does the upload take its ingest turn, so a slow body never holds an
+   * ingest slot or the conversation's turn. `signal` is the request's: when it aborts, in a line,
+   * while reading or while storing, nothing is kept and the call rejects with `bad_request`.
+   * Throws `not_found` for a conversation that is not live, `storage_failed` for one whose storage
+   * failed (as `send` does), `busy` when the conversation or the host holds as many uploads as it
+   * takes (before `read`), `bad_request` for a conversation that keeps no attachments (before
+   * `read`) and an `AttachmentError` (`unsupported_type` before `read` is called,
+   * `invalid_attachment`, `quota_exceeded`, `unavailable`) for a file that cannot be kept.
+   */
+  async uploadAttachment(params: Omit<Parameters<ConversationInputs['upload']>[0], 'live'>) {
+    return this.#inputs.upload({ ...params, live: this.get(params.id) });
   }
 
   /** Asks conversation `id`'s running prompt to end at its completion point; false if none runs. */

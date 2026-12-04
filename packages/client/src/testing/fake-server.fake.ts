@@ -4,6 +4,8 @@ import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { createClient } from '../client/client.helper.js';
+import type { DownloadedFile } from '../client/client.types.js';
+import { fileResponse, isOverRawLimit, uploadOf } from './fake-file.fake.js';
 import type { FakeCall, FakeHandlers, FakeRefusal } from './testing.types.js';
 
 /** A route of the API, as a fake matches a request against it. */
@@ -88,8 +90,12 @@ export function fakeServer(handlers: FakeHandlers) {
     const params = Object.fromEntries(
       matcher.params.map((param, index) => [param, values[index] ?? '']),
     );
-    const text = await request.text();
-    const call = { params, body: text ? (JSON.parse(text) as unknown) : undefined };
+    const call = { params, body: await bodyOf({ request, name: matcher.name }) };
+
+    // The real route reads at most its limit and refuses before any handler runs.
+    if (isOverRawLimit({ name: matcher.name, body: call.body })) {
+      return refusal({ status: 413, code: 'payload_too_large', message: 'The body is too large' });
+    }
 
     calls.push({ name: matcher.name, call });
 
@@ -97,6 +103,17 @@ export function fakeServer(handlers: FakeHandlers) {
   };
 
   return { fetch, calls };
+}
+
+/** Test-only: a request's body as a fake handler gets it: the file as sent, or the parsed JSON. */
+async function bodyOf(params: { request: Request; name: RouteName }): Promise<unknown> {
+  const { request, name } = params;
+
+  if ('rawBody' in API_ROUTES[name]) return uploadOf(request);
+
+  const text = await request.text();
+
+  return text ? (JSON.parse(text) as unknown) : undefined;
 }
 
 /** Test-only: a client of `server`, with a token of the shape the real one has. */
@@ -124,6 +141,8 @@ async function answer(params: {
   if (result && typeof result === 'object' && 'refuse' in result) {
     return refusal((result as FakeRefusal).refuse);
   }
+
+  if ('bytes' in route.response) return fileResponse(result as DownloadedFile);
 
   if ('stream' in route.response) {
     return name === 'streamChannels'

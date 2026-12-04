@@ -19,6 +19,17 @@ export const FALLBACK_PORT_ATTEMPTS = 20;
  */
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+/**
+ * How long a client has to send the request of the upload route, whose body may be 32 MiB: a little
+ * more than the upload's own deadline (`UPLOAD_TOTAL_TIMEOUT_MS`, 120 s), so a slow upload is told
+ * `request_timeout` by the route and not cut off by the socket. Every other route keeps
+ * `REQUEST_TIMEOUT_MS`.
+ */
+export const UPLOAD_REQUEST_TIMEOUT_MS = 125_000;
+
+/** The one route that gets `UPLOAD_REQUEST_TIMEOUT_MS`: `POST /conversations/{id}/attachments`. */
+export const UPLOAD_PATH_PATTERN = /^\/conversations\/[^/?]+\/attachments$/;
+
 /** How long a client has to send the request's headers (Node's default is 60 s). */
 export const HEADERS_TIMEOUT_MS = 10_000;
 

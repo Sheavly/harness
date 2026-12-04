@@ -20,6 +20,7 @@ import { runEnd } from '@sheavly/protocol/status/run-end.utils';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { createDefaultRegistry } from '@sheavly/providers/registry/default-registry.helper';
 import { createApiApp } from '../api/api.helper.js';
+import type { UploadTimeouts } from '../api/api.types.js';
 import { parseRequestEnv } from '../harness/settings.validator.js';
 import { LOG_EVENT } from '../logging/logging.constants.js';
 import type { BackendLogs } from '../logging/logging.types.js';
@@ -128,6 +129,10 @@ export function testApiWith(params: {
   setup?: ProfileSetup | undefined;
   logs?: BackendLogs | undefined;
   cancelWaitMs?: number | undefined;
+  /** Serve these conversations instead of the scripted ones (`scripts`, `store` are then unused). */
+  conversations?: Conversations | undefined;
+  /** Shorter idle and total limits for an upload's body than the constants. */
+  uploadTimeouts?: UploadTimeouts | undefined;
 }) {
   const { scripts, store, cancelWaitMs } = params;
   const setup =
@@ -141,36 +146,38 @@ export function testApiWith(params: {
     env: process.env,
     remoteSetupAllowed: true,
   });
-  const conversations = new Conversations({
-    ...(store && { store }),
-    ...(cancelWaitMs !== undefined && { cancelWaitMs }),
-    onPromptFailure: ({ id, error }) =>
-      logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
-    onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),
-    create: async ({ messages, storage }) => {
-      const harness = createHarness({
-        provider: routedProvider(scripts),
-        title: 'Chat',
-        ...harnessStorageOptions(storage),
-      });
+  const conversations =
+    params.conversations ??
+    new Conversations({
+      ...(store && { store }),
+      ...(cancelWaitMs !== undefined && { cancelWaitMs }),
+      onPromptFailure: ({ id, error }) =>
+        logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
+      onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),
+      create: async ({ messages, storage }) => {
+        const harness = createHarness({
+          provider: routedProvider(scripts),
+          title: 'Chat',
+          ...harnessStorageOptions(storage),
+        });
 
-      return {
-        harness,
-        conversation: createConversation({
+        return {
           harness,
-          run: streamAgent,
-          tools: [blockTool, askingTool(harness.approvals)],
-          messages: messages ?? [],
-          ...(storage && {
-            keepHistory: storage.keepHistory,
-            resumed: storage.resume !== undefined,
+          conversation: createConversation({
+            harness,
+            run: streamAgent,
+            tools: [blockTool, askingTool(harness.approvals)],
+            messages: messages ?? [],
+            ...(storage && {
+              keepHistory: storage.keepHistory,
+              resumed: storage.resume !== undefined,
+            }),
           }),
-        }),
-        skills: reviewSkill,
-        run: twoModelRun(),
-      };
-    },
-  });
+          skills: reviewSkill,
+          run: twoModelRun(),
+        };
+      },
+    });
   const app = createApiApp({
     conversations,
     setup,
@@ -180,6 +187,7 @@ export function testApiWith(params: {
     instanceId: TEST_INSTANCE_ID,
     serverVersion: TEST_SERVER_VERSION,
     logs,
+    ...(params.uploadTimeouts && { uploadTimeouts: params.uploadTimeouts }),
   });
   const request = async (path: string, init: TestRequest = {}) =>
     app.request(path, {

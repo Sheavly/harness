@@ -11,6 +11,8 @@ import type {
 import {
   attachmentFactsSchema,
   attachmentInputSchema,
+  attachmentNameSchema,
+  mediaTypeSchema,
 } from '@sheavly/protocol/attachment/attachment.validator';
 import { AttachmentError } from '../errors/attachment.errors.js';
 import { validate } from '../validation/validation.validator.js';
@@ -100,16 +102,23 @@ async function checkInput(params: {
   }
 
   const { mediaType, name, data } = checked.data;
-  const bytes = Buffer.from(data, 'base64');
 
-  if (bytes.length === 0 || bytes.length > MAX_ATTACHMENT_BYTES) {
+  return checkedBytes({ types, file: { bytes: Buffer.from(data, 'base64'), mediaType, name } });
+}
+
+/** The size bound and the attachment type's reading of bytes already in memory. */
+function checkedBytes(params: { types: AttachmentTypes; file: AttachmentBytes }): Checked {
+  const { types, file } = params;
+  const { bytes, mediaType, name } = file;
+
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_ATTACHMENT_BYTES) {
     throw new AttachmentError({
       reason: 'invalid_attachment',
-      message: `A file must hold between 1 byte and ${MAX_ATTACHMENT_BYTES} bytes; this one holds ${bytes.length}.`,
+      message: `A file must hold between 1 byte and ${MAX_ATTACHMENT_BYTES} bytes; this one holds ${bytes.byteLength}.`,
     });
   }
 
-  const facts = inspectedFacts({ types, file: { bytes, mediaType, name } });
+  const facts = inspectedFacts({ types, file });
 
   return { put: { bytes, mediaType, name, facts } };
 }
@@ -181,6 +190,52 @@ export async function ingestAttachments(params: {
 
   try {
     return await storeChecked({ store, checked, created, signal });
+  } catch (caughtError) {
+    throw await undoPuts({ store, refs: created, failure: caughtError, onLeftover });
+  }
+}
+
+/**
+ * `ingestAttachment` for a file already in memory as bytes (an upload's body), so nothing is
+ * encoded to base64 and decoded again, which would hold the file three or four times over. The
+ * same checks: the media type and name are well formed, the size is between 1 byte and
+ * `MAX_ATTACHMENT_BYTES`, the type for the media type reads the bytes, and the file is taken back
+ * on an abort or a failed put. An internal input, never part of the protocol's schemas.
+ *
+ * @throws AttachmentError as `ingestAttachments` does (never `not_found`); the signal's reason on abort.
+ */
+export async function ingestAttachmentBytes(params: {
+  types: AttachmentTypes;
+  store: AttachmentStore;
+  file: AttachmentBytes;
+  signal?: AbortSignal | undefined;
+  onLeftover?: ((leftovers: readonly LeftoverFile[]) => void) | undefined;
+}): Promise<StoredAttachment> {
+  const { types, store, file, signal, onLeftover } = params;
+  const { mediaType, name } = file;
+
+  signal?.throwIfAborted();
+
+  if (
+    !mediaTypeSchema.safeParse(mediaType).success ||
+    (name !== undefined && !attachmentNameSchema.safeParse(name).success)
+  ) {
+    throw new AttachmentError({
+      reason: 'invalid_attachment',
+      message:
+        'The attachment is not well formed: it needs a lowercase media type and a name that is one name if it has one.',
+    });
+  }
+
+  const checked = checkedBytes({ types, file });
+  const created: AttachmentRef[] = [];
+
+  try {
+    const [stored] = await storeChecked({ store, checked: [checked], created, signal });
+
+    if (stored) return stored;
+
+    throw new AttachmentError({ reason: 'unavailable', message: 'The attachment was not kept.' });
   } catch (caughtError) {
     throw await undoPuts({ store, refs: created, failure: caughtError, onLeftover });
   }

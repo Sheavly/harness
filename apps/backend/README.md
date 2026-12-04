@@ -38,7 +38,12 @@ A prompt may carry attachments (inline base64, or a reference of the conversatio
 harness builds one registry of the attachment types a run understands (the core's images and what
 its extensions contribute) and each conversation keeps its files in its own store, under its
 profile and folder, so deleting the conversation deletes them ([attachments](docs/harness.md#attachments)).
-A file that cannot be kept refuses the prompt before it has any effect.
+A file that cannot be kept refuses the prompt before it has any effect. A file can be uploaded
+first, as the raw body of `POST /conversations/:id/attachments` (up to 32 MiB, bounded while it
+streams) and named in a prompt by its reference, and downloaded again from
+`GET /conversations/:id/attachments/:attachment` as a download with the type stored for it, never
+rendered; an inline file in a prompt is for small ones (the prompt's JSON body is at most 5 MB).
+Each way a file is refused has its own error code ([files](docs/api.md#files)).
 
 The ordinary SSE stream also carries structured `harness_notice` events before model calls.
 Every UI receives the shared protocol payload without a special endpoint or provider imports
