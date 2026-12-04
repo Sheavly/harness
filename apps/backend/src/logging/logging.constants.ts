@@ -10,6 +10,7 @@ export const LOG_EVENT = {
   FILE_READS_PROBLEM: 'file_reads.problem',
   WORKING_ROOT_FAILED: 'working_root.read_failed',
   SCRATCH_PRUNE_FAILED: 'scratch.prune_failed',
+  WORKER_TERMINATE_FAILED: 'worker_pool.terminate_failed',
   STORED_CHANNELS_PROBLEM: 'conversation.stored_channels_problem',
   MIGRATING_PRE_CHANNEL: 'conversation.migrating_pre_channel',
   PRE_CHANNEL_MIGRATED: 'conversation.pre_channel_migrated',
@@ -31,6 +32,8 @@ export const LOG_EVENT_MEANING = {
     'The conversation could not read its working root for the header a UI shows (fields: conversationId, error).',
   SCRATCH_PRUNE_FAILED:
     'Removing stale entries from the shared scratch folder at startup failed; the server started anyway (fields: error).',
+  WORKER_TERMINATE_FAILED:
+    'Stopping a worker thread of the shared pool (a PDF or workbook read) failed; the read it belonged to ended as it would have and the pool went on (fields: error).',
   STORED_CHANNELS_PROBLEM:
     'Reopening a stored conversation found its agent channels not migrated to the item form: the migration failed or was not tried again because nothing changed, or channels could not be read or were not read again (fields: conversationId, code the kind of problem, reason a store reason or an error name for a failure, channels at most a few node ids, count how many); never a message, a path or stored text. A conversation stored before the channel layout that could not be given its channels is the same event with code `pre_channel_failed` (fields: reason the closed reason, then the problems the builders had counted as kind:count pairs, durationMs).',
   MIGRATING_PRE_CHANNEL:

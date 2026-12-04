@@ -78,7 +78,10 @@ export function createBackend(params: {
   // pool's few whatever the mix of formats and however many conversations run: a workbook and a PDF
   // queue behind each other. One reader per format, over that pool. `shared.close` closes the pool,
   // which stops the workers still running, when the server stops.
-  const workerPool = new WorkerPool({ ...WORKER_POOL_DEFAULTS });
+  const workerPool = new WorkerPool({
+    ...WORKER_POOL_DEFAULTS,
+    onTerminateFailure: (error) => logs.server.warn(LOG_EVENT.WORKER_TERMINATE_FAILED, { error }),
+  });
   const pdfReader = createPdfReader({ pool: workerPool });
   const spreadsheetReader = createSpreadsheetReader({ pool: workerPool });
 

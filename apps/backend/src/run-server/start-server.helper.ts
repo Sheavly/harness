@@ -46,6 +46,29 @@ async function claim(params: {
   return start;
 }
 
+/**
+ * Closes the backend a refused start built, in the order a stop does (the conversations first, then
+ * what they share, the worker pool, which a failing conversation does not skip): a caller that goes
+ * on living was only asked to start one and must not keep it. A failure to close is told, but never
+ * replaces the refusal the caller needs.
+ */
+async function closeRefusedBackend(params: {
+  built: BuiltServer;
+  log: (text: string) => void;
+}): Promise<void> {
+  const { built, log } = params;
+
+  try {
+    try {
+      await built.conversations.closeAll();
+    } finally {
+      await built.shared.close();
+    }
+  } catch (caughtError) {
+    log(`A refused start could not close the backend it built: ${String(caughtError)}\n`);
+  }
+}
+
 /** Listens; a failure releases the lock first and is thrown as the error it is. */
 async function listenOrRelease(params: {
   built: BuiltServer;
@@ -119,13 +142,7 @@ export async function startServer(params: {
   const claimed = await claim({ env, server, settings, guard, log });
 
   if (claimed.status === 'refused') {
-    // A caller that goes on living (it was only asked to start one) must not keep a built backend.
-    // A failure to close it is told, but never replaces the refusal the caller needs.
-    await Promise.all([built.conversations.closeAll(), built.shared.close()]).catch(
-      (caughtError: unknown) => {
-        log(`A refused start could not close the backend it built: ${String(caughtError)}\n`);
-      },
-    );
+    await closeRefusedBackend({ built, log });
 
     return { status: 'refused', message: claimed.message };
   }
