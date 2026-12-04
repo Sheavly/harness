@@ -71,7 +71,7 @@ describe('the extension manifest schema', () => {
       workKinds: ['notes.sync'],
       attachmentTypes: ['notes.outline'],
       emits: { events: ['notes.added'], entries: ['notes.row'], modelFacingNotices: true },
-      serves: { actions: ['notes.clear'] },
+      serves: { actions: ['clear', 'export-all'] },
     };
 
     expect(extensionManifestSchema.parse(full)).toEqual(full);
@@ -363,13 +363,10 @@ describe('the extension manifest schema', () => {
     });
   });
 
-  describe('the reserved fields (emits, serves)', () => {
-    it('require event kinds and action names inside the extension’s own namespace', () => {
+  describe('emits and serves', () => {
+    it('require event kinds inside the extension’s own namespace', () => {
       expect(problems({ name: 'notes', emits: { events: ['other.added'] } })).toEqual([
         '"other.added" must start with "notes."',
-      ]);
-      expect(problems({ name: 'notes', serves: { actions: ['other.clear'] } })).toEqual([
-        '"other.clear" must start with "notes."',
       ]);
     });
 
@@ -377,9 +374,22 @@ describe('the extension manifest schema', () => {
       expect(problemPaths({ name: 'notes', emits: { events: ['added'] } })).toContain(
         'emits.events.0',
       );
-      expect(problemPaths({ name: 'notes', serves: { actions: ['notes.Clear'] } })).toContain(
-        'serves.actions.0',
-      );
+    });
+
+    // The route carries the extension, so an action is a bare kebab name that is safe in a path.
+    it.each(['Clear', 'notes.clear', 'a/b', '..', '%2e', 'two words', 'under_score', '-lead', ''])(
+      'refuse the action %j, which is not a kebab name',
+      (action) => {
+        expect(problemPaths({ name: 'notes', serves: { actions: [action] } })).toContain(
+          'serves.actions.0',
+        );
+      },
+    );
+
+    it('accept kebab action names, however many parts', () => {
+      expect(
+        problems({ name: 'notes', serves: { actions: ['clear', 'export-all', 'a1-b2'] } }),
+      ).toEqual([]);
     });
 
     it.each([
@@ -412,8 +422,8 @@ describe('the extension manifest schema', () => {
       expect(problems({ name: 'notes', emits: { events: ['notes.a', 'notes.a'] } })).toEqual([
         '"notes.a" is listed twice',
       ]);
-      expect(problems({ name: 'notes', serves: { actions: ['notes.a', 'notes.a'] } })).toEqual([
-        '"notes.a" is listed twice',
+      expect(problems({ name: 'notes', serves: { actions: ['a', 'a'] } })).toEqual([
+        '"a" is listed twice',
       ]);
     });
   });

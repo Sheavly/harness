@@ -2,6 +2,7 @@ import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { z } from 'zod';
+import type { ActionContribution } from '../action/action.types.js';
 import type { Contributions, Extension, SettingValue } from '../extension/extension.types.js';
 import { defineExtension } from '../extension/extension.utils.js';
 import { hookOf } from '../host/hook-order.utils.js';
@@ -24,6 +25,22 @@ export function fakeAttachmentType(params: {
   mediaTypes: readonly string[];
 }): AttachmentType {
   return { name: params.name, mediaTypes: params.mediaTypes, inspect: () => ({}) };
+}
+
+/**
+ * An action of this name that takes `{ text }` and answers `{ echoed }` with it, unless a
+ * `handler` says otherwise (it gets the parsed input and the call's signal).
+ */
+export function fakeAction(params: {
+  name: string;
+  handler?: ActionContribution['handler'];
+}): ActionContribution {
+  return {
+    name: params.name,
+    request: z.object({ text: z.string() }),
+    response: z.object({ echoed: z.string() }),
+    handler: params.handler ?? (({ input }) => ({ echoed: (input as { text: string }).text })),
+  };
 }
 
 /** A hook with the given name that handles `sessionStart` and adds nothing. */
@@ -78,6 +95,7 @@ function contributedNames(contributes: Contributions = {}) {
       ]),
     ],
     attachmentTypes: (contributes.attachmentTypes ?? []).map((type) => type.name),
+    actions: (contributes.actions ?? []).map((action) => action.name),
     entries: (contributes.entries ?? []).map((entry) => entry.type),
     events: (contributes.events ?? []).map((event) => event.kind),
     notices: contributes.notices ?? [],
@@ -119,7 +137,7 @@ function fakeManifest(fields: FakeExtensionFields): ExtensionManifest {
       entries: [...new Set([...(fields.emits?.entries ?? []), ...contributed.entries])],
       modelFacingNotices: fields.emits?.modelFacingNotices ?? contributed.notices.length > 0,
     },
-    serves: { actions: [] },
+    serves: { actions: [...new Set([...(fields.actions ?? []), ...contributed.actions])] },
     ...(fields.grants === undefined ? {} : { grants: [...fields.grants] }),
   };
 }

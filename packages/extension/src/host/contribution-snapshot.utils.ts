@@ -1,4 +1,5 @@
 import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
+import type { ActionContribution } from '../action/action.types.js';
 import { hasTextForm, isCoreMediaType } from '@sheavly/core/attachment/attachment.utils';
 import { mediaTypeSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import type { Tool } from '@sheavly/core/tool/tool.types';
@@ -15,7 +16,6 @@ import type {
   RecordedEmit,
   RecordedNodeKind,
 } from '../emit/emit.types.js';
-import { ExtensionEmitError } from '../errors/emit.errors.js';
 import { ExtensionContributionChangedError } from '../errors/extension.errors.js';
 import type {
   ContributionKind,
@@ -28,6 +28,8 @@ import type {
   WorkKindContribution,
 } from '../extension/extension.types.js';
 import type { ExtensionManifest } from '../manifest/manifest.types.js';
+import { assertEveryActionServed, checkedAction } from './action-check.utils.js';
+import { hasSafeParse, invalidContribution } from './contribution-check.utils.js';
 import { assertDeclared, declaredNoticeTopics } from './declaration.utils.js';
 import type {
   CheckedEntry,
@@ -157,15 +159,6 @@ function checkedList<TContribution, TItem>(params: {
   return Object.freeze(entries);
 }
 
-/** Throws the `ExtensionEmitError` for a contribution whose name or version is not valid. */
-function invalidContribution(params: { extension: string; name: string; problem: string }): never {
-  throw new ExtensionEmitError({
-    ...params,
-    emitted: params.name,
-    failure: 'invalid-contribution',
-  });
-}
-
 /**
  * What the emitter is armed from: each checked entry's recorded name, with its version and schema
  * read once, frozen. The name must be a qualified name in the extension's namespace and the
@@ -184,16 +177,6 @@ function recordedEmits(params: {
 
 /** What every contribution with a name and a data schema carries. */
 type Versioned = { version: number; schema: z.ZodType };
-
-/**
- * Whether `schema` can be used as a zod schema: an object or function with a `safeParse`
- * function. It is duck-typed so a second copy of zod in an extension still passes.
- */
-function hasSafeParse(schema: unknown): boolean {
-  const isObject = (typeof schema === 'object' && schema !== null) || typeof schema === 'function';
-
-  return isObject && 'safeParse' in schema && typeof schema.safeParse === 'function';
-}
 
 /** One checked entry as recorded: its name, version and schema validated (see `recordedEmits`). */
 function recordedEmit(params: { extension: string; name: string; item: Versioned }): RecordedEmit {
@@ -321,6 +304,7 @@ export function snapshotContributions(params: {
     notices: contributions.notices,
     nodeKinds: contributions.nodeKinds,
     entries: contributions.entries,
+    actions: contributions.actions,
   };
 
   // One copy of the one read: the grant, the section checks and the merge all use it, so a getter
@@ -377,10 +361,21 @@ export function snapshotContributions(params: {
     source: sources.entries,
     read: (entry: EntryContribution) => ({ name: entry.type, item: entry }),
   });
+  const actions = checkedList({
+    extension,
+    use: 'action',
+    allowed: manifest.serves.actions,
+    declareIn: 'serves.actions',
+    source: sources.actions,
+    read: (action: ActionContribution) => checkedAction({ extension, action }),
+  });
+
+  assertEveryActionServed({ manifest, entries: actions });
 
   return {
     nodeKinds,
     entries,
+    actions,
     recorded: {
       nodeKinds: recordedNodeKinds({ extension, entries: nodeKinds }),
       entries: recordedEmits({ extension, entries }),
@@ -616,6 +611,32 @@ function assertSnapshotUnchanged(params: {
       changed({
         extension,
         contribution: 'attachment type',
+        problem: `the ${drifted.join(' and ')} of "${entry.name}" changed after the check`,
+      });
+    }
+  });
+  assertListUnchanged({
+    extension,
+    contribution: 'action',
+    source: sources.actions,
+    current: returned.actions,
+    entries: snapshot.actions,
+    nameOf: (action) => action.name,
+  });
+  snapshot.actions.forEach((entry, index) => {
+    // The list holds the checked objects, and the host's copy is compared with what the extension's
+    // own action says now: the schemas are held by reference, so they must be the same ones.
+    const live = sources.actions?.[index];
+    const drifted = [
+      live?.name !== entry.name && 'name',
+      live?.request !== entry.item.request && 'request schema',
+      live?.response !== entry.item.response && 'response schema',
+    ].filter(Boolean);
+
+    if (drifted.length > 0) {
+      changed({
+        extension,
+        contribution: 'action',
         problem: `the ${drifted.join(' and ')} of "${entry.name}" changed after the check`,
       });
     }

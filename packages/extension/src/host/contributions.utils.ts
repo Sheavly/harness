@@ -1,5 +1,6 @@
 import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
+import type { RecordedAction } from '../action/action.types.js';
 import { ContributionCollisionError } from '../errors/extension.errors.js';
 import type { ContributionKind } from '../extension/extension.types.js';
 import { BASE_INSTRUCTIONS_SECTION } from '../instructions/instructions.constants.js';
@@ -79,6 +80,23 @@ function mergeAttachmentTypes(
 }
 
 /**
+ * The actions of every extension, each with the extension that serves it. A name is unique within
+ * its extension (two of one name collide, naming the extension twice), and two extensions cannot
+ * share one, since the graph refuses a repeated extension name; the key is `<extension>/<name>`.
+ */
+function mergeActions(contributed: readonly ContributedBy[]): RecordedAction[] {
+  const lists = contributed.map(({ extension, snapshot }) => ({
+    extension,
+    entries: snapshot.actions.map(({ name, item }) => ({
+      name: `${extension}/${name}`,
+      action: Object.freeze({ ...item, extension }),
+    })),
+  }));
+
+  return mergeNamed({ contribution: 'action', lists }).map(({ action }) => action);
+}
+
+/**
  * The one replacement base, or `undefined` when no extension holds it. A second extension that
  * brings one collides with the first, naming both, whatever their order.
  */
@@ -142,5 +160,6 @@ export function mergeContributions(contributed: readonly ContributedBy[]): Merge
       contribution: 'entry type',
       lists: listsOf((s) => s.recorded.entries),
     }),
+    actions: mergeActions(contributed),
   };
 }

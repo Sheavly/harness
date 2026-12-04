@@ -1,6 +1,7 @@
 import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
+import type { ActionContribution, RecordedAction } from '../action/action.types.js';
 import type {
   EntryContribution,
   EventContribution,
@@ -94,6 +95,12 @@ export type MergedContributions = {
   nodeKinds: readonly RecordedNodeKind[];
   /** The entry types as recorded at the check, one owner each. */
   entries: readonly RecordedEmit[];
+  /**
+   * The actions of every extension, each the host's own frozen copy taken at the check (name read
+   * once, schemas held by reference, the handler delegating to the extension's own), with the
+   * extension that serves it. An action name is unique within its extension.
+   */
+  actions: readonly RecordedAction[];
 };
 
 /** A setting an activated extension declared, with the value in effect. */
@@ -148,7 +155,10 @@ export type ContributionSnapshot = {
     notices: Contributions['notices'];
     nodeKinds: Contributions['nodeKinds'];
     entries: Contributions['entries'];
+    actions: Contributions['actions'];
   };
+  /** Each item is the host's own frozen copy: the name read once, the schemas by reference. */
+  actions: readonly CheckedEntry<ActionContribution>[];
   tools: readonly CheckedEntry<Tool>[];
   hooks: readonly CheckedEntry<RecordedHook>[];
   /** Each item is the host's own frozen copy, its text read and validated once. */

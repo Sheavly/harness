@@ -93,12 +93,16 @@ block the read, which needs write access to the extension's own directory (see
 ## Extending
 
 - A new kind of contribution: add it to `Contributions` and a collision-checked list to
-  `mergeContributions`, plus a `ContributionKind` for its messages.
+  `mergeContributions`, plus a `ContributionKind` for its messages. It goes through all three of
+  `snapshotContributions` (read once, held to the manifest), `assertSnapshotUnchanged` (the drift
+  check: list, names, and whatever the host holds by reference) and the merge; actions
+  (`host/action-check.utils.ts`) are the worked example, with a drift test per kind.
 - A new failure the host should report instead of throw: add a step kind in
   `extension-host.service.ts` and a field on `ActivationResult`.
 - A new field of the manifest: add it to the schema in `manifest.validator.ts`, rerun
   `npm run schema -w @sheavly/extension`, and enforce it in the host or say in
-  [manifest](manifest.md) that it is reserved (`serves` still is; `emits` is enforced).
+  [manifest](manifest.md) that it is reserved (`emits` and `serves` are both enforced now, so
+  none is reserved at present).
 - Tests use `fakeExtension`, `fakeHook`, `fakeTool` and `fakeSetting` (`testing/`); `fakeExtension`
   builds an in-memory manifest from what the test declares. They are not public API of the built
   package, only of the workspaces' tests.

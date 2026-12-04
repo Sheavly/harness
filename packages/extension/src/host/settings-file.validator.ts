@@ -1,6 +1,8 @@
-import { QUALIFIED_NAME_PATTERN } from '@sheavly/protocol/extension/extension.constants';
+import {
+  MAX_EXTENSION_NAME_CHARS,
+  QUALIFIED_NAME_PATTERN,
+} from '@sheavly/protocol/extension/extension.constants';
 import { z } from 'zod';
-import { MAX_NAME_LENGTH } from '../manifest/manifest.constants.js';
 import {
   MAX_SETTING_VALUE_CHARS,
   MAX_SETTINGS_FILE_ENTRIES,
@@ -17,7 +19,7 @@ const settingNames = z.unknown().superRefine((value, context) => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return;
 
   for (const name of Object.keys(value)) {
-    if (name.length > MAX_NAME_LENGTH || !QUALIFIED_NAME_PATTERN.test(name)) {
+    if (name.length > MAX_EXTENSION_NAME_CHARS || !QUALIFIED_NAME_PATTERN.test(name)) {
       context.addIssue({
         code: 'custom',
         path: [name],

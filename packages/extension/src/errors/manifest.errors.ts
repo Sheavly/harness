@@ -36,6 +36,27 @@ export class ExtensionGrantError extends Error {
 }
 
 /**
+ * An extension's `sheavly.json` lists an action in `serves.actions` that its `activate` did not
+ * contribute, so a UI would be offered an action nothing answers. Names the extension and the
+ * action; the fix is a contribution (`defineAction`) or removing the entry.
+ */
+export class ExtensionUnservedError extends Error {
+  override name = 'ExtensionUnservedError';
+  readonly extension: string;
+  readonly action: string;
+
+  constructor(params: { extension: string; action: string }) {
+    const { extension, action } = params;
+
+    super(
+      `Extension ${extension} declares the action ${quotedName(action)} in serves.actions, but its activate did not return it in actions: contribute it, or remove it from the manifest.`,
+    );
+    this.extension = extension;
+    this.action = action;
+  }
+}
+
+/**
  * An extension did something its manifest does not declare: it read or provided a service, or
  * contributed a tool, hook or work kind, that `sheavly.json` does not list. Names the extension,
  * what it did and the name, so the manifest or the code can be fixed.
