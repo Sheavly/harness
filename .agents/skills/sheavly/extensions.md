@@ -36,7 +36,8 @@ errors and the JSON Schema are in `packages/extension/docs/manifest.md`; the sha
   "tools": ["add_note"],
   "hooks": ["notes-instructions"],
   "workKinds": ["notes.sync"],
-  "emits": { "events": ["notes.progress"], "entries": ["notes.row"], "modelFacingNotices": true }
+  "emits": { "events": ["notes.progress"], "entries": ["notes.row"], "modelFacingNotices": true },
+  "serves": { "actions": ["clear-notes"] }
 }
 ```
 
@@ -64,8 +65,8 @@ errors and the JSON Schema are in `packages/extension/docs/manifest.md`; the sha
   `"*"` is for `hooks` only. Prefer a prefix. A `workKinds` entry, and a wildcard's prefix, must
   be inside `<extension>.`, and the manifest `name` cannot be one the harness owns (`agent`,
   `command`, `service`, `tree`, `usage`).
-- `emits` is enforced (see "Emitting events and notices" below). `serves` is reserved:
-  validated, not enforced, because actions don't exist yet.
+- `emits` is enforced (see "Emitting events and notices" below), and so is `serves.actions` (see
+  "Serving actions to a UI" below): kebab names, exactly the actions `activate` returns.
 
 ### What the host does with it
 
@@ -96,6 +97,10 @@ The host holds an extension to its manifest and fails loudly, naming the extensi
 - **After `activate`, for emits**: each contributed event `kind` must be listed exactly in
   `emits.events`, and a contributed notice needs `emits.modelFacingNotices: true` and a `topic`
   in the extension's own namespace; the same re-verification and collision check apply.
+- **After `activate`, for actions**: each contributed action must be listed in `serves.actions`
+  and each listed one must be contributed (both fail the activation; unlike a tool, an action
+  declared and not returned is a mistake), with the same read-once, re-verification and collision
+  checks (see "Serving actions to a UI").
 - **At each emit**: see "Emitting events and notices".
 
 Both land in `result.failed` as an `ExtensionActivationError` whose `cause` is the
@@ -149,6 +154,9 @@ A contribution adds to the loop and never owns it. It can be:
   cursor or schema changes after the check, a collision on a repeated name). A node kind is
   started through `BACKGROUND_TASKS` (see "Common recipes"); the work kind of the same name, with
   its `completion`, is recorded with it (`packages/extension/docs/node-kinds.md`);
+- `actions: [defineAction({ name, request, response, handler })]`, what a UI may call on the
+  extension through the one open route, declared in the manifest's `serves.actions`
+  (see "Serving actions to a UI");
 - `instructions: [{ name, text }]`, named sections of the system prompt, declared in the
   manifest's `instructions` and needing the `system-prompt:extend` grant; the host adds no header
   and caps a section at `MAX_INSTRUCTION_CHARS`. `baseInstructions: string` replaces the generic
@@ -246,6 +254,52 @@ work; a tool passes `context.session`, the default is the main session).
   notice reaches the model as `<harness-notice kind="extension-notice" extension="…">` with the
   `text` escaped and fenced as data; `data` never reaches the model. Events are not stored in
   history (they replay from the stream); notices are, and `notice` hooks never see them.
+
+### Serving actions to a UI
+
+A UI acts on what an extension shows (press a button, submit a form, ask for more) through the
+harness's **one open route**, `POST /conversations/{id}/extensions/{extension}/{action}`; the
+typed route table and every protocol union stay closed, and an extension never edits them. The
+route belongs to a conversation because an extension is activated once per conversation: the
+action runs against that conversation's instance and its services. Declare it, return it, and
+test it:
+
+1. In `sheavly.json`: `"serves": { "actions": ["clear-notes"] }` (kebab names; the extension's
+   name is already in the route).
+2. From `activate`: `actions: [defineAction({ name, request, response, handler })]`
+   (`@sheavly/extension/action/action.utils`). `request` and `response` are zod schemas in code
+   (payload schemas are checked at run time; the manifest holds only the names); the handler gets
+   `{ input, signal }`, `input` as `request` parsed it, and answers what `response` accepts. It is
+   a closure of `activate`: it reaches the run only through the services, settings and `emit` the
+   extension was given.
+3. The host holds the manifest and the code to each other, both ways: an action not listed, or one
+   listed and not returned, fails the activation (`ExtensionUndeclaredError` with `use: 'action'`,
+   `ExtensionUnservedError`), and a list, name or schema changed after the check fails the
+   extension (`ExtensionContributionChangedError`). The check compares schema identity, so pass
+   `defineAction` schemas that are module-level constants: one rebuilt inside `activate` makes
+   the drift check fire on a reload.
+
+What a call gets, owned by `ExtensionActions` (`@sheavly/extension/action/extension-actions.service`)
+and the same for any transport: names must be kebab names, never normalised (`..`, a slash or an
+upper-case letter is looked up nowhere, `not_found`); the body is parsed with `request` before
+the handler runs (`bad_request` with the issues by path, as a built-in route refuses a body); the
+handler runs with the request's `AbortSignal` (it aborts when the client goes away) and a 30 s
+deadline (`ACTION_TIMEOUT_MS`; the call stops waiting, a handler that ignores the signal keeps
+running, so honour it); the answer is parsed with `response`, must be JSON (a `Date`, `undefined`
+or `NaN` is refused even under `z.any()`) and at most `MAX_ACTION_RESPONSE_BYTES`; a handler that
+throws, a time-out and an answer off its schema are `internal` with the fixed message and the
+cause only in the log (`ExtensionActionError.reason`: `failed`, `timeout`, `invalid_response`).
+An extension that is not active in the conversation (never loaded, or skipped) is `not_found`
+too. The route has the token, `Host`/`Origin` and body-limit gates of every private route; a UI
+calls it with `client.extension({ id, name }).call(action, body)`. This is least privilege, not a
+sandbox: the handler is Node code. What is not enforced: that a handler honours its signal, and
+that what it does is right (review).
+
+Three things a handler's author must know. A custom message in a `request` schema (`.refine`,
+`.superRefine` or a custom error) is echoed to the caller in the `bad_request`, so it must hold
+no secret. Two calls to one action can run at once and nothing serialises them, so guard shared
+state yourself. The deadline starts after the body is parsed, and a handler that never yields
+can block the event loop whatever the deadline says.
 
 Services are not contributions: an extension shares a typed service (`defineService<T>(name)`)
 with `context.services.provide(KEY, value)`, and the ones that depend on it read it with
@@ -524,6 +578,10 @@ changes.
   `notices` with their schemas, and use `context.emit` (types from
   `@sheavly/extension/emit/emit.types`); see "Emitting events and notices" and
   `apps/backend/src/harness/__tests__/third-party-emit.test.ts`.
+- Serving a UI: list the action names in `serves.actions`, return `actions` made with
+  `defineAction` (`@sheavly/extension/action/action.utils`) and test it end to end like
+  `apps/backend/src/harness/__tests__/third-party-action.test.ts` (a `sheavly.json` read with
+  `readManifest`, called by the real client over HTTP); see "Serving actions to a UI".
 - Declaring a node kind and its entry types: list the kind in `workKinds` and the entry types in
   `emits.entries`, and return `nodeKinds` and `entries` with their schemas from `activate`; the
   host checks and records them (`apps/backend/src/harness/__tests__/third-party-node-kinds.test.ts`).
@@ -702,7 +760,7 @@ differently named but identical type. Also review-only
 for the import rule: a registry reached through a type-only import turned into a value, a dynamic
 `import()` of a non-literal path, a computed `require`, `globalThis`, a registry obtained from
 another object the extension is handed, and a grant that is declared but needlessly broad (the host fails a grant nobody defines, not one
-the code never uses). `serves` is reserved: nothing enforces it yet. "An extension reaches what it
+the code never uses). "An extension reaches what it
 needs through `@sheavly/extension` and the scoped services" is held by those checks, by review and
 by `third-party-emit.test.ts`.
 

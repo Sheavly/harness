@@ -8,7 +8,8 @@ only known at run time; a placed hook is named by its inner hook. The `events` (
 exactly in `emits.events`) and `notices` (topics in its own namespace, with
 `emits.modelFacingNotices` set) it returns are held to the manifest the same way; with their
 `data` schemas they say what its `context.emit` may send. The `attachmentTypes` it returns (see
-[Attachment types](#attachment-types)) are held to the manifest's `attachmentTypes` too.
+[Attachment types](#attachment-types)) are held to the manifest's `attachmentTypes` too, and the
+`actions` it returns (see [Actions](#actions)) to its `serves.actions`, in both directions.
 
 The `nodeKinds` (`{ kind, version, schema, cursor? }`, each `kind` declared in `workKinds`) and
 `entries` (`{ type, version, schema }`, each `type` listed in `emits.entries`) it returns are
@@ -75,6 +76,76 @@ the manifest's `attachmentTypes`:
 - Tests build one with `fakeAttachmentType({ name, mediaTypes })`
   (`@sheavly/extension/testing/extension.fake`); `fakeExtension` declares the names a
   `contributes.attachmentTypes` holds.
+
+## Actions
+
+A UI acts on what an extension shows (press a button, submit a form, ask for more) through the
+harness's one open route, `POST /conversations/{id}/extensions/{extension}/{action}`. The route
+table of the protocol stays closed; this is its single documented member, and the extension
+declares what it serves.
+
+1. **Declare it** in `sheavly.json`: `"serves": { "actions": ["add-note"] }`, kebab names (the
+   extension's name is in the route already). Nothing else lists them: an installer reads the
+   actions an extension serves without running it.
+2. **Contribute it**: `activate` returns `actions: [defineAction({ name, request, response, handler })]`
+   (`@sheavly/extension/action/action.utils`). `request` and `response` are zod schemas, in code
+   (v1 validates payloads at run time, not in the manifest); `handler({ input, signal })` gets
+   `input` as `request` parsed it and the `signal` of the call, and returns (or resolves) what
+   `response` accepts. It is a closure of `activate`, so it reaches the run through the services,
+   settings and `emit` the extension was given and nothing it did not declare.
+
+```ts
+actions: [
+  defineAction({
+    name: 'add-note',
+    request: z.object({ title: z.string().min(1) }),
+    response: z.object({ count: z.number() }),
+    handler: async ({ input, signal }) => ({ count: await store.add(input.title, signal) }),
+  }),
+],
+```
+
+- **The host holds it to the manifest, both ways.** A contributed action `serves.actions` does not
+  list fails the activation (`ExtensionUndeclaredError`, `use: 'action'`, naming
+  `serves.actions`), and so does a listed action `activate` did not return
+  (`ExtensionUnservedError`): unlike a tool, an action is the extension's public surface, so the
+  manifest says exactly what it serves. A name that is not a kebab name, a `request` or `response`
+  that is not a zod schema (an object with a `safeParse` function) or a handler that is not a
+  function fails it too (`ExtensionEmitError`, `invalid-contribution`). The host reads the name
+  once, holds the schemas by reference and the handler through a frozen copy that calls the
+  extension's own; a list, name or schema changed after the check raises
+  `ExtensionContributionChangedError`. Two actions of one name in one extension collide
+  (`ContributionCollisionError`). `ActivationResult.contributions.actions` holds them, each with
+  the extension that serves it.
+- **`ExtensionActions` calls them.** The app builds one from `contributions.actions` and
+  `ActivationResult.active` (`@sheavly/extension/action/extension-actions.service`) and
+  `call({ extension, action, body, signal })` does what the route needs, the same for any
+  transport: names must be kebab names (never normalised: `..`, a slash or an upper-case letter
+  is looked up nowhere), the body is parsed with `request` before the handler runs
+  (`invalid_request`, the issues by path), the handler runs under the caller's `signal` and a
+  deadline of `ACTION_TIMEOUT_MS` (30 s; the call stops waiting even if the handler ignores the
+  signal, which keeps running), and the answer is parsed with `response` and must be JSON of at
+  most `MAX_ACTION_RESPONSE_BYTES` (a `Date`, `undefined`, a function or `NaN` is refused even
+  under `z.any()`). Everything else is an `ExtensionActionError` whose `reason` is
+  `unknown_extension`, `unknown_action`, `invalid_request`, `invalid_response`, `failed`,
+  `timeout` or `aborted`; only `invalid_request` has a message for the caller, and the cause of
+  the others (what the handler threw, the schema's issue paths) is `cause`, for a log.
+- **Write schemas as module-level constants.** The drift check compares schema identity, so a
+  schema rebuilt inside `activate` makes `ExtensionContributionChangedError` fire on a reload.
+  A custom message in a request schema (`.refine`, `.superRefine`, a custom error) is echoed to
+  the caller in `invalid_request`, so it must hold no secret.
+- **Calls are not serialised and the deadline is not preemptive.** Two calls to one action can
+  run at once. The deadline starts after the body is parsed, and a handler that never yields can
+  block the event loop whatever the deadline says.
+- **Per conversation.** An extension is activated once per harness, so an action runs against the
+  conversation's own instance. The backend serves the route under the conversation, and answers
+  `not_found` for an extension that is not active in it (see the backend's
+  [API](../../../apps/backend/docs/api.md#extension-actions)).
+- Tests build one with `fakeAction({ name, handler? })` (`@sheavly/extension/testing/extension.fake`;
+  it takes `{ text }` and answers `{ echoed }` unless told otherwise); `fakeExtension` declares the
+  names a `contributes.actions` holds, and `actions: [...]` declares more, to test a declared
+  action nothing answers. `apps/backend/src/harness/__tests__/third-party-action.test.ts` is the
+  acceptance test: an extension from public exports only, called over HTTP by the real client.
 
 ## System-prompt sections
 

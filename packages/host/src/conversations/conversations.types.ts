@@ -1,3 +1,4 @@
+import type { ExtensionActions } from '@sheavly/extension/action/extension-actions.service';
 import type { Harness } from '../host/host.types.js';
 import type { Conversation } from '../conversation/conversation.types.js';
 import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
@@ -81,6 +82,12 @@ export type LiveConversation = {
   harness: Harness;
   conversation: Conversation;
   skills?: ConversationSkills | undefined;
+  /**
+   * The actions the conversation's extensions serve (`ExtensionActions`, built from what its
+   * extension host merged): what `Conversations.callAction` calls. A conversation without any
+   * (an app with no extensions) answers every call as `not_found`.
+   */
+  actions?: Pick<ExtensionActions, 'call'> | undefined;
   /**
    * The attachment types and store the conversation's runs keep files with (the same ones its
    * `createConversation` was given). A prompt that carries attachments is refused (`bad_request`)

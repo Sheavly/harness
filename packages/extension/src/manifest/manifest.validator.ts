@@ -1,5 +1,6 @@
 import {
   EXTENSION_NAME_PATTERN,
+  MAX_EXTENSION_NAME_CHARS,
   QUALIFIED_NAME_PATTERN,
 } from '@sheavly/protocol/extension/extension.constants';
 import { RESERVED_EXTENSION_NAMES } from '@sheavly/protocol/node/node.constants';
@@ -18,7 +19,6 @@ import {
   CREDENTIAL_WORDS,
   GRANT_PATTERN,
   MAX_LIST_SIZE,
-  MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
 } from './manifest.constants.js';
 import type { Problem } from './manifest.types.js';
@@ -46,18 +46,18 @@ type Fields = {
 
 const kebabName = z
   .string()
-  .max(MAX_NAME_LENGTH)
+  .max(MAX_EXTENSION_NAME_CHARS)
   .regex(EXTENSION_NAME_PATTERN, 'must be lowercase words joined by hyphens');
 
 const qualifiedName = z
   .string()
-  .max(MAX_NAME_LENGTH)
+  .max(MAX_EXTENSION_NAME_CHARS)
   .regex(QUALIFIED_NAME_PATTERN, 'must be <extension>.<name>, lowercase words joined by hyphens');
 
 /** A service name matches by exact name, so it is a kebab name and never a wildcard. */
 const serviceName = z
   .string()
-  .max(MAX_NAME_LENGTH)
+  .max(MAX_EXTENSION_NAME_CHARS)
   .refine(
     (name) => !name.includes('*'),
     'a service name cannot contain "*": services match by exact name',
@@ -67,10 +67,13 @@ const serviceName = z
 /** A verb-level capability a host service understands: `<noun>:<verb>`, in lowercase kebab parts. */
 const grantName = z
   .string()
-  .max(MAX_NAME_LENGTH)
+  .max(MAX_EXTENSION_NAME_CHARS)
   .regex(GRANT_PATTERN, 'must be <noun>:<verb>, each lowercase words joined by hyphens');
 
-const names = z.array(z.string().min(1).max(MAX_NAME_LENGTH)).max(MAX_LIST_SIZE).default([]);
+const names = z
+  .array(z.string().min(1).max(MAX_EXTENSION_NAME_CHARS))
+  .max(MAX_LIST_SIZE)
+  .default([]);
 
 const extensionNames = z.array(kebabName).max(MAX_LIST_SIZE).default([]);
 
@@ -264,7 +267,10 @@ function settingProblems(fields: Fields): Problem[] {
   ];
 }
 
-/** Events, entry types and actions are `<extension>.<kind>` in the extension's own namespace, once each. */
+/**
+ * Events and entry types are `<extension>.<kind>` in the extension's own namespace, once each;
+ * an action is a kebab name (the route carries the extension), once.
+ */
 function reservedProblems(fields: Fields): Problem[] {
   const { events, entries } = fields.emits;
   const { actions } = fields.serves;
@@ -274,7 +280,6 @@ function reservedProblems(fields: Fields): Problem[] {
     ...repeats({ path: ['emits', 'events'], list: events }),
     ...outsideNamespace({ path: ['emits', 'entries'], list: entries, extension: fields.name }),
     ...repeats({ path: ['emits', 'entries'], list: entries }),
-    ...outsideNamespace({ path: ['serves', 'actions'], list: actions, extension: fields.name }),
     ...repeats({ path: ['serves', 'actions'], list: actions }),
   ];
 }
@@ -351,9 +356,13 @@ export const extensionManifestSchema = z
      * offers `system-prompt:extend` and `system-prompt:replace` itself: they need no service.
      */
     grants: z.array(grantName).max(MAX_LIST_SIZE).optional(),
-    /** Reserved: validated, not yet enforced by the host. */
+    /**
+     * Enforced by the host: the actions it serves to a UI, by exact name, a lowercase kebab name
+     * (the extension's name is already in the route's path, so it is not repeated). The host
+     * refuses an action contributed but not listed here, and one listed but not contributed.
+     */
     serves: z
-      .strictObject({ actions: z.array(qualifiedName).max(MAX_LIST_SIZE).default([]) })
+      .strictObject({ actions: z.array(kebabName).max(MAX_LIST_SIZE).default([]) })
       .prefault({}),
   })
   .check((context) => {

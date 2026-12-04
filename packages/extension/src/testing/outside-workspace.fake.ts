@@ -17,6 +17,7 @@ const ENTRY = 'src/outside-notes.helper.ts';
 /** What a third party writes: imports through package specifiers only. */
 const FIXTURE_SOURCE = `import { defineHook } from '@sheavly/core/hook/hook.utils';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
+import { defineAction } from '@sheavly/extension/action/action.utils';
 import { ScopeDeactivatedError } from '@sheavly/extension/errors/scopes.errors';
 import { defineExtension } from '@sheavly/extension/extension/extension.utils';
 import { readManifest } from '@sheavly/extension/manifest/manifest.helper';
@@ -59,6 +60,14 @@ export const outsideExtension = defineExtension({
           },
         }),
       ],
+      actions: [
+        defineAction({
+          name: 'count',
+          request: z.object({ extra: z.number().default(0) }),
+          response: z.object({ sessions: z.number() }),
+          handler: async ({ input }) => ({ sessions: info.list().length + input.extra }),
+        }),
+      ],
     };
   },
 });
@@ -72,6 +81,7 @@ function manifestText(grants: readonly string[]): string {
     grants,
     tools: ['count_sessions'],
     hooks: ['outside-session-note'],
+    serves: { actions: ['count'] },
   });
 }
 

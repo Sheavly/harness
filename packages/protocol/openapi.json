@@ -717,6 +717,37 @@
         }
       }
     },
+    "/conversations/{id}/extensions/{extension}/{action}": {
+      "post": {
+        "operationId": "callExtensionAction",
+        "summary": "Call an action an extension of the conversation serves, by extension name and action name (lowercase words joined by hyphens, both declared in the extension’s sheavly.json): the body is parsed with the action’s own request schema (a body that does not match is bad_request) and the answer is the action’s own response schema’s output, any JSON value. An extension or action the conversation does not have, or an extension that is not active in it, is not_found; an action that fails, times out or answers off its schema is internal, with no detail",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "extension", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "action", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/JsonValue" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/JsonValue" } }
+            }
+          },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      }
+    },
     "/setup": {
       "get": {
         "operationId": "getSetup",

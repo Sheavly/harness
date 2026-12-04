@@ -1,6 +1,7 @@
 import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
+import type { ActionContribution } from '../action/action.types.js';
 import type {
   EntryContribution,
   EventContribution,
@@ -25,7 +26,8 @@ export type ContributionKind =
   | 'instruction'
   | 'base instructions'
   | 'attachment type'
-  | 'media type';
+  | 'media type'
+  | 'action';
 
 /**
  * Where an extension's code comes from. `builtin` ships with the harness; `project` is code from
@@ -204,6 +206,7 @@ export type UndeclaredUse =
   | 'entry type'
   | 'instruction'
   | 'attachment type'
+  | 'action'
   | 'grant';
 
 /** The settings an extension declared, as it reads them. */
@@ -271,6 +274,12 @@ export type Contributions = {
   nodeKinds?: readonly NodeKindContribution[] | undefined;
   /** Entry types of its nodes' channels; each must be in the manifest's `emits.entries`. */
   entries?: readonly EntryContribution[] | undefined;
+  /**
+   * Actions it serves to a UI (`defineAction`): the request and response schemas and the handler
+   * of each. The names are exactly the manifest's `serves.actions`: the host refuses one that is
+   * not listed and one listed that is not contributed.
+   */
+  actions?: readonly ActionContribution[] | undefined;
 };
 
 /** What `activate` receives. */

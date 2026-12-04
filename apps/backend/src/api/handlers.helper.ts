@@ -1,4 +1,5 @@
 import type { Context } from 'hono';
+import { callConversationAction } from '@sheavly/host/conversations/action.helper';
 import { ConversationsError } from '@sheavly/host/errors/conversations.errors';
 import type { Conversations } from '@sheavly/host/conversations/conversations.service';
 import { approvalIdSchema } from '@sheavly/protocol/approval/approval.validator';
@@ -157,6 +158,20 @@ export function apiHandlers(
         answersApprovals: body.approvals === true,
       });
     },
+    // The names are the path's, checked as kebab names where the action is looked up (never
+    // normalised, so an encoded slash or `..` finds nothing); the body is the contract's open JSON
+    // value, which the action's own request schema parses. The request's signal reaches the handler.
+    // `Response.json`, not `c.json`: Hono's JSON typing cannot take a recursive JSON value.
+    callExtensionAction: async ({ c, id, body }) =>
+      Response.json(
+        await callConversationAction({
+          live: conversations.get(id),
+          extension: c.req.param('extension') ?? '',
+          action: c.req.param('action') ?? '',
+          body,
+          signal: c.req.raw.signal,
+        }),
+      ),
     getTree: async ({ c, id }) => c.json(await conversations.tree(id)),
     getUsage: async ({ c, id }) => c.json(await conversations.usage(id)),
     // A request that cannot be served is refused here, before a stream opens, as an HTTP failure.

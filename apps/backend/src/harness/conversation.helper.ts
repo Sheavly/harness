@@ -85,6 +85,7 @@ export function harnessConversation(params: {
   return {
     harness,
     attachments,
+    actions: harness.actions,
     conversation: createConversation({
       harness,
       run: streamAgent,

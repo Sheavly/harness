@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolContext } from '@sheavly/core/tool/tool.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import { ExtensionActions } from '../../action/extension-actions.service.js';
 import { ExtensionActivationError } from '../../errors/extension.errors.js';
 import { ExtensionUndeclaredError } from '../../errors/manifest.errors.js';
 import { ScopeDeactivatedError } from '../../errors/scopes.errors.js';
@@ -124,6 +125,29 @@ describe('an extension built from public exports only', () => {
     expect(added).toEqual(['Sessions at start: 0 sessions']);
     expect(await tool?.execute({ input: {}, signal, context: toolContext })).toBe('0 sessions');
     expect(listedBy).toEqual(['outside-notes', 'outside-notes']);
+  });
+
+  it('serves an action declared in its manifest, validated on both sides, through public exports', async () => {
+    const { host } = await hostOver({ grants: [GRANT] });
+    const result = await host.activate({ signal });
+    const actions = new ExtensionActions({
+      actions: result.contributions.actions,
+      active: result.active,
+    });
+
+    expect(
+      result.contributions.actions.map(({ extension, name }) => ({ extension, name })),
+    ).toEqual([{ extension: 'outside-notes', name: 'count' }]);
+    // The request schema's default is applied before the handler sees the input.
+    await expect(
+      actions.call({ extension: 'outside-notes', action: 'count', body: {} }),
+    ).resolves.toEqual({ sessions: 0 });
+    await expect(
+      actions.call({ extension: 'outside-notes', action: 'count', body: { extra: 2 } }),
+    ).resolves.toEqual({ sessions: 2 });
+    await expect(
+      actions.call({ extension: 'outside-notes', action: 'count', body: { extra: 'two' } }),
+    ).rejects.toMatchObject({ reason: 'invalid_request' });
   });
 
   it('has its tool report the scope gone, through the public error, once the host deactivates it', async () => {

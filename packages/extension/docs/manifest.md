@@ -48,7 +48,7 @@ every other field defaults to empty.
 | `instructions`                | The names of the system-prompt sections it may contribute (`Contributions.instructions[].name`), by exact name: no `*`, no duplicates, and not `baseInstructions`, which is reserved for the replacement base (the app uses it to omit the replacement). A declared name may go unused. Contributing any needs the `system-prompt:extend` grant; see [`system-prompt:extend`](#the-system-prompt-grants). |
 | `attachmentTypes`             | The attachment types it may contribute (`Contributions.attachmentTypes[].name`), by exact name `<extension>.<name>`: inside the extension's own namespace, no `*`, no duplicates. A declared name may go unused. See [Attachment types](contributions.md#attachment-types).                                                                                                                               |
 | `grants`                      | Optional. `<noun>:<verb>` capabilities (lowercase kebab parts, one colon, no duplicates) it asks of the host's per-extension services; see [`grants`](#grants).                                                                                                                                                                                                                                           |
-| `emits`, `serves`             | `emits` is enforced (see below); `serves` is reserved.                                                                                                                                                                                                                                                                                                                                                    |
+| `emits`, `serves`             | Both are enforced (see below): `emits` for events, notices and entry types, `serves.actions` for the actions it serves to a UI.                                                                                                                                                                                                                                                                           |
 
 Every list rejects a repeated name, and the schema reports where: `tools[2]`, `settings[0].default`.
 
@@ -185,7 +185,7 @@ check, so an installer should read the section names and treat these grants as "
 model". A blank replacement is refused because it would silently drop the core guidance, which is
 the app's choice and never an extension's.
 
-## `emits`, and the reserved `serves`
+## `emits`, and `serves`
 
 `emits: { events: string[]; entries: string[]; modelFacingNotices: boolean }` declares what the
 extension may send to a session through `context.emit`, and the entry types of its nodes'
@@ -203,9 +203,15 @@ channel with `context.emit.entry({ node, type, data, text })`, which needs no gr
 must be listed in `entries` and contributed. `opened` and `closed` are written by the host, are not
 `<extension>.<name>` and so can be listed in no manifest.
 
-`serves: { actions: string[] }` is validated (action names are `<extension>.<kind>`) but **not
-enforced by the host**: actions do not exist in the harness yet. It is in the schema so a manifest
-can declare them without a format change later.
+`serves: { actions: string[] }` lists the actions the extension serves to a UI, by exact name: a
+lowercase kebab name (`add-note`; the extension's name is already in the route, so it is not
+repeated, and a name with a dot, slash, space or upper-case letter is refused), once each, at most 1000. **The host enforces it both ways**: `activate` returns `actions` (`defineAction`: the zod
+schemas of the request and the response, and the handler), and a contributed action the manifest
+does not list, or a listed one `activate` does not return, fails the activation (see
+[Actions](contributions.md#actions)). Payload schemas stay in code and are checked at run time, on
+each call; the manifest holds only the names, so an installer reads what an extension serves
+without running it. (Earlier versions reserved the field with `<extension>.<kind>` names and did
+not enforce it; nothing used it.)
 
 ## Reading it
 
@@ -342,6 +348,16 @@ the name (`ExtensionUndeclaredError`).
   after the check. Two types that take one media type (a type listing one twice included) collide
   like any other contribution, naming both extensions, so a file is never read by whichever type
   came first.
+- **After `activate` returns, for actions**: each contributed action's `name` must be listed
+  exactly in `serves.actions` (`ExtensionUndeclaredError`, `use: 'action'`), and, unlike a tool,
+  each listed action must be contributed (`ExtensionUnservedError`): the manifest is exact for what
+  an extension serves to a UI. The name must be a kebab name, `request` and `response` zod schemas
+  and `handler` a function. The host reads the name once, holds the schemas by reference and
+  merges its own frozen copy whose handler calls the extension's; a list, a name or a schema
+  changed after the check fails the extension (`ExtensionContributionChangedError`), and two
+  actions of one name in an extension collide. The host does not check what a handler does: it
+  is the extension's code, reaching only what the extension read through its declared services.
+  See [Actions](contributions.md#actions).
 - **After `activate` returns, for the system prompt**: each contributed instruction `name` must be
   listed in `instructions`, the manifest must list `system-prompt:extend` (any section) and
   `system-prompt:replace` (a `baseInstructions`), and every text must be a non-blank string of at

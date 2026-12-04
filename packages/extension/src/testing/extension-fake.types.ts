@@ -49,6 +49,8 @@ export type FakeExtensionFields = {
   workKinds?: readonly string[];
   /** Attachment type names it may contribute; declared for `contributes.attachmentTypes` too. */
   attachmentTypes?: readonly string[];
+  /** Action names it lists in `serves.actions`; declared for `contributes.actions` too. */
+  actions?: readonly string[];
   settings?: readonly SettingManifest[];
   /**
    * What its manifest's `emits` declares. Event kinds and `modelFacingNotices` are declared for

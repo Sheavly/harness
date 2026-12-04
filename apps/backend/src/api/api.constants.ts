@@ -1,3 +1,12 @@
+import type { ApiFailure } from './api.types.js';
+
+/** The answer for any failure the client is told nothing of: fixed text, the detail is in the log. */
+export const INTERNAL_FAILURE: ApiFailure = {
+  status: 500,
+  code: 'internal',
+  message: 'The server failed; see its log',
+};
+
 /** A comment line sent while a stream is quiet, so a proxy in between never closes it as idle. */
 export const HEARTBEAT_MS = 15_000;
 
