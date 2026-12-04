@@ -36,7 +36,11 @@ list applies, so a text-only model on a Chat Completions endpoint would be sent 
 entry (`SETUP_MODELS`) may carry its own `native` (today `deepseek-v4-flash`: `[]`, since its
 endpoint answers 400 to an image); the backend uses it for a model file with no `native` of its
 own, matched by the model's `identity.model`. A model the catalogue does not list, or lists without
-`native` (DeepSeek V4.1 Flash takes images), keeps the adapter's list.
+`native` (DeepSeek V4.1 Flash takes images), keeps the adapter's list. A client is told what the
+model in use sees: `GET /conversations/:id` reports `model.native` (from the live provider, so it
+follows `PUT /model`), and a prompt with an image the model cannot take is answered with
+`attachmentNotices` and its `prompt_started` carries them: a warning, never a refusal
+([api](docs/api.md)).
 
 A prompt may carry attachments (inline base64, or a reference of the conversation's own file). Each
 harness builds one registry of the attachment types a run understands (the core's images and what
