@@ -60,6 +60,14 @@ describe('a node', () => {
     expect(nodeInfoSchema.parse(node)).toEqual(node);
   });
 
+  it('names the session an agent runs as, and has none for a node stored before it did', () => {
+    expect(nodeInfoSchema.parse({ ...AGENT, sessionId: 'session-1' })).toMatchObject({
+      sessionId: 'session-1',
+    });
+    expect(nodeInfoSchema.parse(AGENT)).not.toHaveProperty('sessionId');
+    expect(accepts({ ...AGENT, sessionId: 7 })).toBe(false);
+  });
+
   it('keeps the fallback text and data of a kind it does not know', () => {
     const unknown = {
       ...NOTES,

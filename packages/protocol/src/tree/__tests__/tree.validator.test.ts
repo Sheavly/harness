@@ -14,6 +14,7 @@ const ENDED = {
   endedAt: 2,
   lastOutcome: 'completed',
 };
+const SESSION_NODE = { ...RUNNING, sessionId: 's-1' };
 const REQUEST = {
   id: 'a1',
   callId: 'call_1',
@@ -41,6 +42,12 @@ describe('an entry of the tree channel', () => {
     ['an agent opening idle', entry('node_opened', { node: IDLE })],
     ['a node changing', entry('node_updated', { node: { ...RUNNING, status: 'editing core' } })],
     ['a node closing', entry('node_closed', { node: ENDED })],
+    ['an agent node that names its session', entry('node_opened', { node: SESSION_NODE })],
+    ['a session released', entry('session_released', { sessionId: 's-1', startedAt: 3 })],
+    [
+      'a sub-agent session released',
+      entry('session_released', { sessionId: 's-2', parentSessionId: 's-1', startedAt: 3 }),
+    ],
     ['an approval asked for', entry('approval_requested', { node: 'agent-1', request: REQUEST })],
     [
       'an approval answered',
@@ -85,6 +92,8 @@ describe('an entry of the tree channel', () => {
     ['a node that is updated after it ended', entry('node_updated', { node: ENDED })],
     ['a node that closes still running', entry('node_closed', { node: RUNNING })],
     ['a node that closes idle', entry('node_closed', { node: IDLE })],
+    ['a session released with no session', entry('session_released', { startedAt: 3 })],
+    ['a session released with no start time', entry('session_released', { sessionId: 's-1' })],
     [
       'an entry of another channel',
       { ...entry('node_opened', { node: RUNNING }), channel: 'agent-1' },

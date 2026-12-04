@@ -711,6 +711,15 @@ recorded kept under its id, so the total still covers the earlier nodes; it fail
 The conversation's write order goes on too (see "Ordering"), from the highest `order` stored on any
 channel, whether or not the reopen reads that channel otherwise.
 
+The sessions come back from the channels, not from the stream. An agent node names its session
+(`sessionId`), and that id is the link to the session's own history file. A restored session is a
+new node, so one session can be several nodes over a conversation's life (the main session keeps
+its id across reopens): a reopen groups the agent nodes by session id, in the order each session
+first appeared and with the content of its last node. A release is recorded on the tree as
+`session_released`, named by session id, because the release deletes the node registry's nodes and
+a restored node is not on the tree. A node stored without a `sessionId` (a conversation written
+before the id existed) restores its sub-agent as lost: it is not a live session and owes no report.
+
 ## Storage
 
 Per-channel logs, one append-only file or table per node channel. The cursor is the channel's own:

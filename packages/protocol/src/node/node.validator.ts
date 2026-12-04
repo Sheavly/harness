@@ -7,7 +7,7 @@ import {
 import { callIdSchema } from '../message/message.validator.js';
 import { modelEffortSchema, modelIdSchema } from '../model/model.validator.js';
 import { outputLogSchema } from '../output/output.validator.js';
-import { runOutcomeSchema } from '../session/session.validator.js';
+import { runOutcomeSchema, sessionIdSchema } from '../session/session.validator.js';
 import { NODE_STATES } from '../status/status.constants.js';
 import { timestampSchema } from '../time/time.validator.js';
 import {
@@ -81,6 +81,12 @@ const commonShape = {
 const agentNodeSchema = z.object({
   ...commonShape,
   kind: z.literal('agent'),
+  /**
+   * The session this agent runs as, the link to its stored history. A conversation's main session
+   * keeps its id across a reopen, so several nodes of one conversation can name the same one.
+   * Absent on a node stored before the id was written: a reopen restores it as lost.
+   */
+  sessionId: sessionIdSchema.exactOptional(),
   /** The model it runs on now. A node no model was recorded for has none. */
   modelId: modelIdSchema.exactOptional(),
   effort: modelEffortSchema.exactOptional(),

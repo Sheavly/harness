@@ -118,7 +118,14 @@ and `approvals` rules and its caps by channel; and the reserved extension names.
 - **The tree channel** (`tree/`): its entries are numbered. `node_opened`, `node_updated` and
   `node_closed` carry a node; `approval_requested`, `approval_resolved` and `approval_cancelled`
   carry the node that asked; the queue's changes, a storage failure and an extension's event are
-  the conversation's own. `prompt_started` and `prompt_refused` carry the message id the line was
+  the conversation's own. An agent node carries `sessionId`, the session it runs as and the link
+  to that session's stored history; it is optional because absence means something: the node was
+  stored before the id was written, and a reopen restores its sub-agent as lost. `session_released`
+  records that a session (named by that id, with its parent's and its start time) was released; it
+  changes no node, so `applyTreeEntry` ignores it and a snapshot does not hold it, and a reopen
+  reads it from the entries. Both are additive on the 0.1.0 line, which is not frozen: a client
+  that skips an entry type it does not know skips the release, and a release that predates the
+  entry cannot go on from a stored tree that holds one. `prompt_started` and `prompt_refused` carry the message id the line was
   accepted with, and `queue_changed` the ids of the lines a client's edit dropped, the same
   definitions as the stream's `queue` entries (`QueueUpdate`). A snapshot is
   every node (an ended one included) and every waiting approval, with the cursor to continue

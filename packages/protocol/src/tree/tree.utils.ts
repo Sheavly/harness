@@ -96,7 +96,8 @@ function withNode(params: { nodes: TreeView['nodes']; node: TreeView['nodes'][nu
  * `MAX_TREE_NODES`: then the oldest ended node nothing hangs from goes), an approval asked for waits,
  * and one answered or given up does not. Every other entry (the channel's own opening and closing, the
  * queue, a prompt, a storage failure, an extension's event) changes nothing in the tree, so a
- * client may fold the whole channel through this and ignore the entries it only shows.
+ * client may fold the whole channel through this and ignore the entries it only shows (a session's
+ * release is one: a reopen reads it from the entries).
  *
  * It is the one rule from entries to tree: a snapshot followed by the entries after its cursor
  * gives the same tree as every entry from the start. It is total (a node it has never seen is
@@ -127,6 +128,7 @@ export function applyTreeEntry(params: { tree: TreeView; entry: TreeChannelEntry
       };
     case 'opened':
     case 'closed':
+    case 'session_released':
     case 'queue_changed':
     case 'prompt_started':
     case 'prompt_refused':
