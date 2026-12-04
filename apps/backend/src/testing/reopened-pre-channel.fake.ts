@@ -31,8 +31,8 @@ export function useReopenedPreChannel() {
     for (const backend of backends.splice(0)) await backend.conversations.closeAll();
   });
 
-  /** A new backend over `home` and `project`, with conversation `id` reopened on it. */
-  async function reopenedOn(params: { home: string; project: string; id: string }) {
+  /** A new backend over `home` and `project`, closed after the test. */
+  function backendOn(params: { home: string; project: string }) {
     const backend = testBackend({
       home: params.home,
       workspace: params.project,
@@ -41,6 +41,12 @@ export function useReopenedPreChannel() {
 
     backends.push(backend);
 
+    return backend;
+  }
+
+  /** A new backend over `home` and `project`, with conversation `id` reopened on it. */
+  async function reopenedOn(params: { home: string; project: string; id: string }) {
+    const backend = backendOn(params);
     const response = await backend.call(`/stored-conversations/${params.id}/reopen`, {
       method: 'POST',
     });
@@ -50,6 +56,15 @@ export function useReopenedPreChannel() {
   }
 
   return {
+    /** The conversation as the earlier releases left it, with a new backend over its folders that has not opened it. */
+    async unopened(params: { oldest: boolean }) {
+      const world = await preChannelConversation({ run: await runs.ranFirst() });
+
+      if (params.oldest) await oldestFormConversation({ world });
+
+      return { world, backend: backendOn(world) };
+    },
+
     async reopened(params: { oldest: boolean; beforeReopen?: (folder: string) => Promise<void> }) {
       const world = await preChannelConversation({ run: await runs.ranFirst() });
 

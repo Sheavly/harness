@@ -162,6 +162,19 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   `204`. A conversation that is live, being reopened or being closed is refused with
   `conversation_live` (a live one is renamed through the live route); one nothing keeps is
   `not_found`. It is a new route, so the protocol version does not change.
+- **Migrating a kept conversation** (`POST /stored-conversations/{id}/migrate`) gives a
+  conversation stored before the channel layout its channels and changes nothing else (it is not
+  reopened; its `updatedAt` and every file but `channels/` stay). It answers
+  `MigrateStoredResponse`, `{ outcome, reason? }`: `migrated`, `has_channels`,
+  `nothing_to_migrate` or `failed`, where `reason` is a closed code and never a message, a path or
+  any text of the conversation. A failure leaves no channels, so the next call tries again. A
+  conversation that is live or being reopened is refused with `conversation_live`; one nothing
+  keeps is `not_found`. A call while a migration of that conversation runs joins it and gets its
+  answer, which a client uses to ask again when its own wait for the response ran out.
+  `GET /stored-conversations/{id}/migrate` answers `MigrationStatus` and changes nothing:
+  `{ state: 'idle' }`, or `{ state: 'running', phase, done, total? }` with `phase` `planning`
+  (no `total`) and then `writing`, where `done` of `total` counts channels written whole. Both are
+  new routes, so the protocol version does not change.
 
 ## Version
 
@@ -594,6 +607,8 @@ operation carries `security: []`:
 | `POST /stored-conversations/{id}/reopen`             | bearer | none                        | `StartConversationResponse`   |
 | `DELETE /stored-conversations/{id}`                  | bearer | none                        | nothing (`204`)               |
 | `PUT /stored-conversations/{id}/title`               | bearer | `RenameConversationRequest` | nothing (`204`)               |
+| `POST /stored-conversations/{id}/migrate`            | bearer | none                        | `MigrateStoredResponse`       |
+| `GET /stored-conversations/{id}/migrate`             | bearer | none                        | `MigrationStatus`             |
 | `GET /setup`                                         | bearer | none                        | `Setup`                       |
 | `GET /adapters`                                      | bearer | none                        | `AdaptersResponse`            |
 | `GET /setup/models`                                  | bearer | none                        | `ModelCatalogResponse`        |

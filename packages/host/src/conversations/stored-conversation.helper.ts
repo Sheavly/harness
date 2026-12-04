@@ -49,7 +49,8 @@ export async function readStoredConversation(params: {
   onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
 }): Promise<StoredConversationState> {
   const { store, id, onProblem } = params;
-  const preChannelFailure = await migratePreChannelConversation({ store, id, onProblem });
+  const migration = await migratePreChannelConversation({ store, id, onProblem });
+  const preChannelFailure = migration.outcome === 'failed' ? migration.reason : undefined;
   const stored = (await store.list()).find((conversation) => conversation.id === id);
 
   if (!stored) {

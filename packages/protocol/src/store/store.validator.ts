@@ -53,6 +53,34 @@ export const storedConversationsQuerySchema = z.object({
   profile: profileIdSchema.exactOptional(),
 });
 
+/**
+ * `POST /stored-conversations/{id}/migrate`: what the migration of a conversation stored before
+ * the channel layout came to. `migrated`: its channels were created; `has_channels`: it already
+ * had them; `nothing_to_migrate`: it has no stream entry to build them from; `failed`: it could
+ * not be built, and `reason` is the host's closed code for why (never a message, a path or any
+ * text the conversation holds). A failed migration leaves the conversation with no channels, so
+ * the next one tries again.
+ */
+export const migrateStoredResponseSchema = z.object({
+  outcome: z.enum(['migrated', 'has_channels', 'nothing_to_migrate', 'failed']),
+  reason: z.string().min(1).exactOptional(),
+});
+
+/**
+ * `GET /stored-conversations/{id}/migrate`: whether a migration of the conversation runs now.
+ * While it plans (a first pass over its stream) there is no `total`; while it writes, `total` is
+ * the number of channels it creates and `done` the number already written, whole.
+ */
+export const migrationStatusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('idle') }),
+  z.object({
+    state: z.literal('running'),
+    phase: z.enum(['planning', 'writing']),
+    done: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative().exactOptional(),
+  }),
+]);
+
 /** `QUERY /stored-conversations`: the kept conversations, oldest first, live or not. */
 export const storedConversationsResponseSchema = z.object({
   conversations: z.array(storedConversationSchema),

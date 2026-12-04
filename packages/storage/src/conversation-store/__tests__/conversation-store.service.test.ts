@@ -13,9 +13,8 @@ import { describe, expect, it } from 'vitest';
 import { CONVERSATION, READER, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import type { FileProblem } from '../../listing/listing.types.js';
+import { openStore } from '../../testing/open-store.fake.js';
 import { expectPrivate, useTempFolder } from '../../testing/temp-folder.fake.js';
-import { FileConversationStore } from '../conversation-store.service.js';
 
 const temp = useTempFolder('file-conversations-');
 const OTHER = conversationIdSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -24,13 +23,7 @@ const RECORD = { seq: 0, entry: { role: 'user' as const, content: 'hi' } };
 
 /** A store on the temp folder, and the problems its listing reported. */
 function open() {
-  const problems: FileProblem[] = [];
-  const store = new FileConversationStore({
-    folder: temp.path(),
-    onProblem: (problem) => problems.push(problem),
-  });
-
-  return { store, problems, conversations: path.join(temp.path(), 'conversations') };
+  return openStore(temp.path());
 }
 
 async function drain(source: AsyncIterable<{ seq: number }>) {

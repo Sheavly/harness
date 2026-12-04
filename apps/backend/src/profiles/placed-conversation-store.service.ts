@@ -248,6 +248,11 @@ export class PlacedConversationStore implements ConversationStore {
     return lists.flat().sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
   }
 
+  /** A conversation's index entry from its home: one index read once the home is known. */
+  async get(id: ConversationId): Promise<StoredConversation | undefined> {
+    return (await this.#homeOf(id))?.store.get(id);
+  }
+
   async writeIndex(conversation: StoredConversation): Promise<void> {
     await (await this.#placed(conversation.id)).store.writeIndex(conversation);
   }
@@ -321,9 +326,8 @@ export class PlacedConversationStore implements ConversationStore {
     for (const { placement, store } of await this.#profiles.everyStore({
       onProblem: this.#onProblem,
     })) {
-      if ((await store.list()).some((conversation) => conversation.id === id)) {
-        return { placement, store };
-      }
+      // One index read per folder, not a listing of it: asked once for each of thousands of ids.
+      if (await store.get(id)) return { placement, store };
     }
 
     return undefined;

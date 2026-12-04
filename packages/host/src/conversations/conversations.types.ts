@@ -208,6 +208,26 @@ export type StoredChannelsProblem =
  */
 export type PreChannelFailureReason = FailureProblem | StoreError['reason'] | 'unexpected';
 
+/**
+ * What migrating a conversation stored before the channel layout came to: it was `migrated`, it
+ * `has_channels` already (left as it is), it has `nothing_to_migrate` (no stream entry), or it
+ * `failed` for a closed reason and has no channels, so a later migration tries again.
+ */
+export type PreChannelMigration =
+  | { outcome: 'migrated' | 'has_channels' | 'nothing_to_migrate' }
+  | { outcome: 'failed'; reason: PreChannelFailureReason };
+
+/**
+ * How far the migration of one conversation is, written by the migration and read by whoever asks:
+ * the migration only increments `done`. `total` is the number of channels it creates, known once it
+ * has planned them (`writing`); `done` the channels written whole so far. Holds numbers only.
+ */
+export type RunningMigration = {
+  phase: 'planning' | 'writing';
+  done: number;
+  total: number | undefined;
+};
+
 /** What a migrated conversation's report holds, for the app's log: counts and kinds only. */
 export type PreChannelCounts = {
   /** How many channels were created: the tree and each node. */
@@ -249,6 +269,13 @@ export type ResumedStorage = {
   order?: ConversationOrder | undefined;
   /** The node counter it goes on with (`NodeIds.readStored`), so no new id is a stored one. */
   ids: NodeIds;
+};
+
+/** Which stored conversations `listStored` keeps: those whose title has `search`, of that folder and profile. */
+export type StoredListFilters = {
+  search?: string | undefined;
+  workspace?: string | undefined;
+  profile?: string | undefined;
 };
 
 /** What reopening a stored conversation starts from. */

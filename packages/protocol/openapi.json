@@ -604,6 +604,52 @@
         }
       }
     },
+    "/stored-conversations/{id}/migrate": {
+      "post": {
+        "operationId": "migrateStoredConversation",
+        "summary": "Give a conversation stored before the channel layout its channels, and nothing else (no reopen, its updatedAt and files stay); a repeated call joins the one running, and a failure leaves it as it was to try again; a live one is conversation_live, an unknown one not_found",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MigrateStoredResponse" }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getStoredConversationMigration",
+        "summary": "Whether a migration of a kept conversation runs now, and how far: planning with no total, then writing with the channels done of the total; an unknown one is not_found",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MigrationStatus" } }
+            }
+          },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      }
+    },
     "/setup": {
       "get": {
         "operationId": "getSetup",
@@ -4447,6 +4493,36 @@
           }
         },
         "required": ["conversations"]
+      },
+      "MigrateStoredResponse": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": ["migrated", "has_channels", "nothing_to_migrate", "failed"]
+          },
+          "reason": { "type": "string", "minLength": 1 }
+        },
+        "required": ["outcome"]
+      },
+      "MigrationStatus": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": { "state": { "type": "string", "const": "idle" } },
+            "required": ["state"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": { "type": "string", "const": "running" },
+              "phase": { "type": "string", "enum": ["planning", "writing"] },
+              "done": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+            },
+            "required": ["state", "phase", "done"]
+          }
+        ]
       },
       "ModelId": {
         "type": "string",

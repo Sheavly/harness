@@ -25,6 +25,8 @@ import {
   subscribeRequestSchema,
 } from '../subscription/subscription.validator.js';
 import {
+  migrateStoredResponseSchema,
+  migrationStatusSchema,
   storedConversationsQuerySchema,
   storedConversationsResponseSchema,
 } from '../store/store.validator.js';
@@ -258,6 +260,22 @@ export const API_ROUTES = {
       'Give a kept conversation a title of your own, which no automatic title replaces and which leaves its updatedAt; a live one is conversation_live, an unknown one not_found',
     body: renameConversationRequestSchema,
     response: { status: 204 },
+  },
+  migrateStoredConversation: {
+    effect: 'change',
+    method: 'post',
+    path: '/stored-conversations/{id}/migrate',
+    summary:
+      'Give a conversation stored before the channel layout its channels, and nothing else (no reopen, its updatedAt and files stay); a repeated call joins the one running, and a failure leaves it as it was to try again; a live one is conversation_live, an unknown one not_found',
+    response: { status: 200, schema: migrateStoredResponseSchema },
+  },
+  getStoredConversationMigration: {
+    effect: 'read',
+    method: 'get',
+    path: '/stored-conversations/{id}/migrate',
+    summary:
+      'Whether a migration of a kept conversation runs now, and how far: planning with no total, then writing with the channels done of the total; an unknown one is not_found',
+    response: { status: 200, schema: migrationStatusSchema },
   },
   ...SETUP_ROUTES,
   ...FOLDER_ROUTES,
