@@ -36,17 +36,17 @@ to a terminal: pipe it to the program that reads it. That program should run
 `node apps/sheavly/dist/cli.js connection --json`, since `npm run` may print its own banner
 first.
 
-| Command                   | What it does                                                                                      |
-| ------------------------- | ------------------------------------------------------------------------------------------------- |
-| `--version`               | Prints the version of this package                                                                |
-| `--help`                  | Lists the commands; `sheavly <command> --help` says what one takes                                |
-| `serve [options]`         | Runs the backend in the foreground with the environment's settings and `--trust`                  |
-| `chat [options]`          | Opens the terminal chat on your running server, or the one `BACKEND_URL` names                    |
-| `connection --json`       | Prints your running server's connection as JSON, token included, to a pipe (a secret)             |
-| `conversations <command>` | Lists, renames, resumes and deletes your conversations: list, rename, resume, delete              |
-| `service <action>`        | Runs the server as a systemd user service: install, uninstall, start, stop, restart, status, logs |
-| `setup`                   | Runs the guided setup (profile, model, key) on your server, or one it starts and stops itself     |
-| `doctor`                  | Reports Node, the home, the server and the profile; exits 1 when one is wrong                     |
+| Command                   | What it does                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--version`               | Prints the version of this package                                                                   |
+| `--help`                  | Lists the commands; `sheavly <command> --help` says what one takes                                   |
+| `serve [options]`         | Runs the backend in the foreground with the environment's settings and `--trust`                     |
+| `chat [options]`          | Opens the terminal chat on your running server, or the one `BACKEND_URL` names                       |
+| `connection --json`       | Prints your running server's connection as JSON, token included, to a pipe (a secret)                |
+| `conversations <command>` | Lists, renames, resumes, deletes, migrates your conversations: list, rename, resume, delete, migrate |
+| `service <action>`        | Runs the server as a systemd user service: install, uninstall, start, stop, restart, status, logs    |
+| `setup`                   | Runs the guided setup (profile, model, key) on your server, or one it starts and stops itself        |
+| `doctor`                  | Reports Node, the home, the server and the profile; exits 1 when one is wrong                        |
 
 `conversations` works on the conversations your server holds, running or stored, through its
 API, and picks the server as `chat` does: the one `BACKEND_URL` names (with `BACKEND_TOKEN`)
@@ -59,6 +59,7 @@ sheavly conversations list [--json]          # id, state, last active, title; ne
 sheavly conversations rename <id> <title...> # the words after the id are the title
 sheavly conversations resume <id>            # the same as `sheavly chat --resume <full id>`
 sheavly conversations delete <id> [--yes]    # permanent; asks first unless --yes
+sheavly conversations migrate [<id>…] [--json] # give older conversations their channels, with a bar
 ```
 
 An `<id>` is the whole id or its start, at least 4 characters, in any case; a start that
@@ -74,6 +75,53 @@ terminal on stdin, refuses unless `--yes` is given. Any answer but `y` or `yes`,
 the input (Ctrl+D), prints `not deleted` on stderr and exits 1, so a script can test the
 command. Titles are your own text and are shown with
 control characters escaped. `sheavly conversations list --help` shows the group's help.
+
+`migrate` gives the stored conversations that predate the channel layout their channels
+(`POST /stored-conversations/{id}/migrate`), one at a time and **oldest first**, so a Ctrl+C
+leaves the newest, the ones you are most likely to resume, still to do. With no id it takes every
+stored conversation of the server; with ids (whole or at least 4 characters, as above) only those,
+and an unknown or ambiguous start is refused before anything is done. It only adds the
+conversation's `channels` folder: its last activity (`updatedAt`), title, order in `list` and
+every other file stay as they were. A migration that fails leaves no channels, so running the
+command again retries it. A running conversation is skipped and counted, and so is one that
+already has channels. The first migration of a very long conversation takes minutes: the server
+keeps working past the five minutes Node waits for an answer, and the command asks again for up
+to 30 minutes per conversation.
+
+Progress goes to stderr and the summary to stdout. On a terminal stderr shows one redrawn line for
+the conversation in hand, once it has run for a moment, and a last line for each one that did work:
+
+```text
+[12/40] 3f9a2c1e  [██████████░░░░░░░░░░] 53%  7/13 channels · 38s · all 27%
+[12/40] 3f9a2c1e  ⠋ planning…  12s
+[12/40] 3f9a2c1e migrated · 38s
+```
+
+The bar counts channels written; the server first plans (a pass over the whole conversation, with
+no total yet), which shows the spinner. `all 27%` is how many of the run's conversations are
+finished, shown for a run of more than one. The line is never wider than the terminal (80 columns
+when it does not say): on a narrower one `all 27%` goes first, then the time, then the bar
+shrinks (to 8 cells), then the channel count, and the percent stays. Without a terminal there are
+no redraws: a `[12/40] 3f9a2c1e migrating…` line, then a line at each 10% (every 30 seconds while
+planning), then the last line (`migrated · 38s`, or `failed (reason) · 38s`). A migration whose
+first call timed out and that a repeated call found already done counts as migrated and says
+`migrated (finished while waiting) · 38s`. `--json` shows no progress at all. A reason is the
+server's text, so it is written escaped (a control character as `\u001b`) and cut at 40
+characters in the lines and the summary. The summary, with a failure counted under the server's
+reason code and the run does not stop for it:
+
+```text
+Migrated 12, already had channels 2,600, nothing to migrate 20, skipped live 1, failed 2 (reasons: incomplete ×1, quota ×1)
+Processed 2,635 of 2,635 conversations (100%)
+```
+
+With `--json` stdout is one object `{ migrated, hadChannels, nothingToMigrate, live, failed: [{ id,
+reason }], interrupted }` with full ids. Exit codes: 0 when nothing failed, 1 when a conversation
+failed, 130 after a Ctrl+C. The first Ctrl+C stops the run from starting another conversation and
+lets the one in hand finish (it finishes on the server whatever the command does), then prints
+the summary with `interrupted` and exits 130 (a Ctrl+C that comes after the last conversation was
+done interrupts nothing: the exit code is 0 or 1 as usual); a second Ctrl+C ends the command at once, and the
+server goes on migrating that conversation. There is no `--dry-run`.
 
 An unknown command or a missing one exits 2 with a message that points to `--help`; `--help` or
 `-h` anywhere after a command shows its help and runs nothing (quote a first message that holds

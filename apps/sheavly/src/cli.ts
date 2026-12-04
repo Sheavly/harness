@@ -6,7 +6,7 @@
  *   node apps/sheavly/dist/cli.js      after `npm run build`
  *
  * `sheavly --version`, `sheavly --help`, `sheavly serve`, `sheavly service`, `sheavly chat`,
- * `sheavly connection`, `sheavly conversations`, `sheavly setup` and `sheavly doctor`: see apps/sheavly/docs/design.md. An
+ * `sheavly connection`, `sheavly conversations` (`migrate` listens for the first Ctrl+C), `sheavly setup` and `sheavly doctor`: see apps/sheavly/docs/design.md. An
  * uncaught error is one line and a non-zero exit code; the stack only with SHEAVLY_DEBUG set. This
  * file wires the commands to the process; the table, the help and the exit codes are `dispatch`.
  */
@@ -21,6 +21,7 @@ import { createChatCommand } from './chat/chat.helper.js';
 import { findChatServer, findVerifiedServer } from './chat/find-server.helper.js';
 import { createConnectionCommand } from './connection/connection.helper.js';
 import { createConversationsCommand } from './conversations/conversations.helper.js';
+import { watchInterrupt } from './conversations/migrate-interrupt.helper.js';
 import { dispatch } from './dispatch/dispatch.helper.js';
 import { createDoctorCommand } from './doctor/doctor.helper.js';
 import { createServeCommand } from './serve/serve.helper.js';
@@ -61,6 +62,17 @@ const code = await dispatch({
       interactive: process.stdin.isTTY && process.stdout.isTTY,
       confirm: askYesNo,
       streams,
+      migration: {
+        stderrIsTerminal: process.stderr.isTTY,
+        columns: () => process.stderr.columns,
+        now: () => performance.now(),
+        repeat: ({ ms, tick }) => {
+          const timer = setInterval(tick, ms);
+
+          return () => clearInterval(timer);
+        },
+        watchInterrupt,
+      },
     }),
     createDoctorCommand({
       nodeVersion: process.versions.node,

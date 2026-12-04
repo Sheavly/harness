@@ -1,9 +1,10 @@
 export const CONVERSATIONS_NAME = 'conversations';
 
-export const CONVERSATIONS_SUMMARY = 'List, rename, resume and delete your stored conversations';
+export const CONVERSATIONS_SUMMARY =
+  'List, rename, resume, delete and migrate your stored conversations';
 
 /** The subcommands, in the order the help lists them. */
-export const CONVERSATION_ACTIONS = ['list', 'rename', 'resume', 'delete'] as const;
+export const CONVERSATION_ACTIONS = ['list', 'rename', 'resume', 'delete', 'migrate'] as const;
 
 export const JSON_FLAG = '--json';
 export const YES_FLAG = '--yes';
@@ -45,7 +46,7 @@ export const STORED_STATE = 'stored';
 
 export const CONVERSATIONS_HELP = `Usage: sheavly conversations <command> [options]
 
-Lists, renames, resumes and deletes the conversations your server holds, running or stored. It
+Lists, renames, resumes, deletes and migrates the conversations your server holds, running or stored. It
 works on the server BACKEND_URL names (with BACKEND_TOKEN), as \`sheavly chat\` does, and
 otherwise on your running server (\`sheavly serve\`), found as \`sheavly chat\` finds it. With
 BACKEND_URL set it never falls back to a server it finds.
@@ -55,6 +56,7 @@ Commands:
   rename <id> <title...>      Give a conversation, running or stored, a title of your own
   resume <id>                 Open the chat on it (\`sheavly chat --resume <id>\`)
   delete <id> [--yes]         Delete a stored conversation for good; asks first unless --yes
+  migrate [<id>…] [--json]    Give conversations stored before the channel layout their channels
 
 list prints the first 8 characters of each id, the state (\`running\`: live on the server, so a
 chat you left with /exit can be found; \`stored\`: kept on disk), the local time of its last
@@ -71,6 +73,20 @@ its last activity.
 \`delete\` is permanent. It asks \`[y/N]\` on a terminal, and without one it refuses unless you
 pass --yes. Any answer but y or yes (or the end of the input) prints \`not deleted\` and exits 1. It refuses a running conversation and never closes one: resume it and type /close
 first. Titles are your own text and are shown with control characters escaped.
+
+\`migrate\` gives each stored conversation that has no channels yet its channels, one at a time,
+oldest first, so a Ctrl+C leaves the newest, the ones you are most likely to resume, still to do.
+With ids it does only those. It only adds the conversation's \`channels\` folder: its last activity,
+title and files stay as they were, and a run that fails or is stopped leaves nothing half done, so
+running it again retries. A running conversation is skipped. The first migration of a very long
+conversation takes minutes; the command waits past the server's five-minute header limit. Progress
+goes to stderr: on a terminal one line per conversation with a bar and percent (a spinner while the
+server plans), otherwise a line at the start and at each 10%; \`--json\` shows none. The summary is on
+stdout: \`Migrated 12, already had channels 2,600, nothing to migrate 20, skipped live 1, failed 2
+(reasons: incomplete ×1, quota ×1)\`; with --json one object { migrated, hadChannels,
+nothingToMigrate, live, failed: [{ id, reason }], interrupted }. Exit 1 when anything failed. The
+first Ctrl+C lets the conversation in hand finish, prints the summary and exits 130; a second ends
+the command at once (the server goes on migrating).
 
 Every command answers --help with this text.
 `;

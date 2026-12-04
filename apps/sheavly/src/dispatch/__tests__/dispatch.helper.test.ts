@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CliCommand } from '../../command/command.types.js';
-import { UsageError } from '../../errors/cli.errors.js';
+import { ExitError, UsageError } from '../../errors/cli.errors.js';
 import { dispatch } from '../dispatch.helper.js';
 
 /** A command that records what it was run with; `fails` makes it throw that. */
@@ -117,6 +117,17 @@ describe('dispatch', () => {
 
     expect(await run.result).toBe(1);
     expect(run.err()).toBe('sheavly: [ { "path": ["SERVER_TOKEN"], "message": "too short" } ]\n');
+  });
+
+  it('ends with the exit code of a command that said everything itself, and prints nothing more', async () => {
+    const run = setup({
+      commands: [fakeCommand('a', new ExitError({ code: 130 })).command],
+      argv: ['a'],
+    });
+
+    expect(await run.result).toBe(130);
+    expect(run.err()).toBe('');
+    expect(run.out()).toBe('');
   });
 
   it('prints the stack of that error only with SHEAVLY_DEBUG set', async () => {

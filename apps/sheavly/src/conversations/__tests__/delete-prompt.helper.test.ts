@@ -4,6 +4,7 @@ import { ConversationsError } from '../../errors/cli.errors.js';
 import { askYesNoOn } from '../../service/ask.helper.js';
 import { seedThree } from '../../testing/conversations-world.fake.js';
 import { useFinderScenarios } from '../../testing/finder-scenarios.fake.js';
+import { manualMigration } from '../../testing/migration-deps.fake.js';
 import { createConversationsCommand } from '../conversations.helper.js';
 import { shortId } from '../short-id.utils.js';
 
@@ -26,6 +27,7 @@ async function deleteAnswering(params: { answer?: string; interactive?: boolean 
     interactive,
     confirm,
     streams: { out: (text) => out.push(text), err: (text) => out.push(text) },
+    migration: manualMigration({ terminal: false }).migration,
   });
 
   output.setEncoding('utf8');

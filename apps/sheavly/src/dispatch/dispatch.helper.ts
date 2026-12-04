@@ -1,5 +1,5 @@
 import type { CliCommand, Streams } from '../command/command.types.js';
-import { UsageError } from '../errors/cli.errors.js';
+import { ExitError, UsageError } from '../errors/cli.errors.js';
 import { DEBUG_ENV, FAILURE_EXIT, USAGE_EXIT } from './dispatch.constants.js';
 import { renderHelp } from './help.utils.js';
 
@@ -10,6 +10,9 @@ function report(params: {
   streams: Streams;
 }): number {
   const { caughtError, env, streams } = params;
+
+  // The command said everything itself; only its exit code is left.
+  if (caughtError instanceof ExitError) return caughtError.code;
 
   if (caughtError instanceof UsageError) {
     streams.err(`${caughtError.message}\n`);

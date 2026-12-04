@@ -830,6 +830,22 @@ agent channels below, which retries a transient failure because its conversation
 channels that it can leave in the earlier form; this one cannot, because the failed reopen itself
 writes channels.
 
+A home can hold thousands of conversations stored before the channel layout, and replay keeps a
+deprecated fallback to the old stream for the ones never reopened, so they can be migrated on
+purpose, all at once, without reopening: `sheavly conversations migrate` (see the
+[sheavly README](../apps/sheavly/README.md)), which calls `POST
+/stored-conversations/{id}/migrate` for each. Reopening and closing would not do: closing moves a
+conversation's `updatedAt` to now, which `--resume` and `list` order by, and a reopen also
+appends to the history and adds a main agent. The migrate route does only what the first step of
+a reopen does: it adds `channels/` and changes no other file and not the index. It differs from
+the reopen in one way: a migration that fails leaves the conversation without channels, so the
+next migrate or reopen tries again, where a failed reopen writes channels of its own and is not
+tried again. The first migration of a very long conversation takes minutes, longer than the five
+minutes Node's `fetch` waits for the response's headers; the server goes on, and the client
+(`migrateStored` in `@sheavly/client`) sends the call again, which joins the running migration,
+until its deadline of 30 minutes. `GET /stored-conversations/{id}/migrate` says how far one is:
+planning (no total) and then the channels written of the channels there are.
+
 Known limits of the channel migration:
 
 - An open waits for the migration to finish; there is no timeout. It waits for one migration, once

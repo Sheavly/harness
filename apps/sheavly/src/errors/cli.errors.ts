@@ -54,6 +54,20 @@ export class ConversationsError extends Error {
   override name = 'ConversationsError';
 }
 
+/**
+ * A command that has already printed everything the user needs to see ends with `code` and no
+ * further line: a run that counted failures (1) or was interrupted (130).
+ */
+export class ExitError extends Error {
+  override name = 'ExitError';
+  readonly code: number;
+
+  constructor(params: { code: number }) {
+    super(`ended with exit code ${String(params.code)}`);
+    this.code = params.code;
+  }
+}
+
 /** The command line's own `package.json` could not be read or has no version. */
 export class VersionError extends Error {
   override name = 'VersionError';

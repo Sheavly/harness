@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listedRows, seedThree } from '../../testing/conversations-world.fake.js';
 import { useFinderScenarios } from '../../testing/finder-scenarios.fake.js';
+import { manualMigration } from '../../testing/migration-deps.fake.js';
 import { createConversationsCommand } from '../conversations.helper.js';
 import { shortId } from '../short-id.utils.js';
 
@@ -85,6 +86,7 @@ describe.skipIf(process.platform === 'win32')('sheavly conversations resume, whi
       interactive: false,
       confirm: vi.fn(),
       streams: { out: vi.fn(), err: vi.fn() },
+      migration: manualMigration({ terminal: false }).migration,
     });
 
     await command.run({ args: ['resume', shortId(older)], env: environment });

@@ -128,9 +128,9 @@ several (a settings error lists its issues).
   left-over file, impostor and other-protocol cases of `chat`'s tests, and searches stdout and
   stderr of each refusal for the token, with `SHEAVLY_DEBUG` set as well.
 
-- **`conversations`** lists, renames, resumes and deletes the conversations the user's server
-  holds (`conversations/`), through its API only (`queryStoredConversations`, the rename and
-  stored-delete routes and, for `resume`, the chat): the launcher reads no stored data. The group
+- **`conversations`** lists, renames, resumes, deletes and migrates the conversations the user's
+  server holds (`conversations/`), through its API only (`queryStoredConversations`, the rename,
+  stored-delete and migrate routes and, for `resume`, the chat): the launcher reads no stored data. The group
   is one command of the table; `conversations.helper.ts` names the subcommand and each
   `<name>.helper.ts` takes its own arguments, so a wrong argument is a usage error (exit 2) before
   any server is looked for. Only then is the server chosen (`select-server.helper.ts`) exactly as
@@ -143,7 +143,7 @@ several (a settings error lists its issues).
   beforehand, as for `chat`: an unreachable one fails on the first call. `resume` hands the chat
   the found server, and none when `BACKEND_URL` is set, so the terminal connects to that one
   itself. `--help` or `-h` anywhere prints the group's help (the dispatcher does not
-  know subcommands), so `conversations list --help` shows all four, and a title that is `-h` or
+  know subcommands), so `conversations list --help` shows all five, and a title that is `-h` or
   `--help` cannot be given to `rename`.
   - **`list [--json]`** prints the stored listing newest first (`updatedAt` descending, ties by
     id): the first 8 characters of the id, the state, the local time of the last activity as
@@ -180,6 +180,52 @@ state, workspace, profile, startedAt, updatedAt }` with the whole title and the 
     when the stream closes, so nothing hangs) included, prints `not deleted` on stderr and exits
     1, so `if sheavly conversations delete …` is false for a decline; with no terminal
     and no `--yes` it exits 1 saying to pass `--yes`, and deletes nothing.
+  - **`migrate [<id>…] [--json]`** gives conversations stored before the channel layout their
+    channels, through `migrateStored` of `@sheavly/client` (`migrate-one.helper.ts`), which sends
+    `POST /stored-conversations/{id}/migrate`, asks again when Node's fetch gives up waiting for
+    headers (the server keeps migrating and a repeated call joins it) and polls
+    `GET /stored-conversations/{id}/migrate` for the progress. It only adds `channels/`: no
+    `updatedAt` change, no reopen, and a failure leaves no channels, so the next run retries. The
+    conversations are the stored listing **oldest first** (`migrate-select.utils.ts`; with ids,
+    the ones they name, resolved like the siblings, all before any work), so a Ctrl+C leaves the
+    newest, the ones most likely to be resumed, still to do. One at a time: a conversation the
+    listing says is `open` is skipped and counted as live, and so is one whose call answers
+    `conversation_live`; `has_channels` and `nothing_to_migrate` are counted; a `failed` outcome,
+    or any other failure, is counted under a closed reason code (the server's `reason`, the
+    refusal's `code`, `timeout`, `unreachable`), never a message, and does not stop the run.
+    A reason is the server's text: wherever it is printed (a last line, the summary) it goes
+    through `shownReason`, which is `escapeLine` cut at 40 characters. A `migrated` the client
+    flags `afterTimeout` (its first call timed out, and the re-send found the channels that call
+    made) is counted as migrated (`migrate-answer.utils.ts`) and its last line says `migrated
+(finished while waiting)`.
+    The summary (`migrate-lines.utils.ts`) is on stdout, one counts line and, for more than one
+    conversation, `Processed N of M conversations (P%)`; with `--json` one object `{ migrated,
+hadChannels, nothingToMigrate, live, failed: [{ id, reason }], interrupted }`. Exit 1 when
+    anything failed, 130 after Ctrl+C: the command throws `ExitError` after printing, which the
+    dispatcher turns into that code without a line of its own.
+  - **The progress** goes to stderr and is `migrate-progress.service.ts`, one `MigrationProgress`
+    per conversation, fed the client's `onProgress` statuses. The unit is channels: while the
+    server `planning` there is no total (a spinner), while `writing` the total is the channels
+    to write. On a terminal it keeps the latest status and redraws one line (`\r` and erase,
+    `progress-bar.utils.ts` and `barLine`, 20 cells at most) from an injected timer about four times
+    a second, so the spinner turns between the polls, and clears it at the end; without a terminal
+    it writes a start line, a line at each 10% step (30 seconds apart while planning) and the
+    last line, and `--json` builds no progress at all. Nothing is shown for a status that has run
+    less than 1.5 seconds, so a conversation that only needed a look (has channels) leaves no
+    line; the last line is written only for one that migrated or failed. The clock, the timer,
+    whether stderr is a terminal, its width and the Ctrl+C listener are
+    `ConversationsDeps.migration`. The width (`columns`, read at each redraw, 80 when unknown) is
+    a limit of `barLine`: a line that wraps leaves rows the `\r` and erase cannot clear, so it is
+    never wider than `columns - 1`. It gives up, in order, `all N%`, the time, bar cells (down to
+    8), the channel count, and last the label's end; the percent stays.
+  - **Ctrl+C.** Only `migrate` listens: `migrate-interrupt.helper.ts`'s `watchInterrupt`
+    registers a once-only SIGINT handler when the command starts and removes it in a `finally`,
+    an error exit included, so every other command keeps the default. The first Ctrl+C aborts
+    the signal the loop reads between two conversations; the call in hand is never aborted (it
+    finishes on the server regardless). The run is `interrupted` only if that left a conversation
+    unprocessed: then the summary is printed with `interrupted` and the exit is 130; a Ctrl+C
+    after the last conversation was done changes nothing. `once` restores the default, so the second Ctrl+C
+    kills the process.
   - **Titles are data.** Every place a title or a typed id is printed (the list, the prompt, the
     messages) goes through `escapeLine` (`escape-line.utils.ts`): white space runs, line breaks
     included, become one space, control and format characters (ESC, BEL, bidirectional
@@ -194,7 +240,14 @@ state, workspace, profile, startedAt, updatedAt }` with the whole title and the 
     `--json`, the refusals, no server, the help; `backend-url`: a closed `BACKEND_URL` fails and
     touches nothing on the found server, and `resume` hands the chat no server then). The `[y/N]` prompt is the real reader on streams
     the test controls (`delete-prompt.helper.test.ts`, `ask.helper.test.ts`), since a process test has no terminal; the
-    pure parts (`resolve-id`, `list-format`, `escape-line`) have their own tests.
+    pure parts (`resolve-id`, `list-format`, `escape-line`, the bar and the lines) have their own
+    tests. `migrate` has `migrate.processes.test.ts` (conversations stored without `channels/` by
+    stopping the server, removing the folder from the test's own home and starting it again, since
+    a running server caches what it read), `migrate-command.helper.test.ts` (a terminal, an
+    injected Ctrl+C before and after the last conversation, escaped reasons, and the real SIGINT
+    listener removed after an error exit), `migrate-answer.utils.test.ts`, `migrate-progress.service.test.ts` (an injected clock and timer) and
+    `migrate-interrupt.processes.test.ts` (the real command line, SIGINT sent to it while a
+    listener of the test holds a migration).
 - **`service`** runs the server as a systemd user service on Linux: `install`, `uninstall`,
   `start`, `stop`, `restart`, `status` and `logs` (`service/`, see
   [the service](../../../docs/shipping.md#the-service)). Every program it runs (`systemctl`,
