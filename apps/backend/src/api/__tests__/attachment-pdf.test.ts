@@ -2,12 +2,12 @@ import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildTestPdf } from '@sheavly/pdf/testing/pdf-builder.fake';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
-import { until } from '@sheavly/testing/wait/until.fake';
 import {
-  isIdle,
+  expectNamedWithoutText,
+  expectRefusedUpload,
+  expectServerAnswersWhileReading,
   modelSees,
   servedBackend,
-  submitFile,
   uploadFile,
 } from '../../testing/served-attachments.fake.js';
 
@@ -18,7 +18,6 @@ const folders = useTempFolders({ prefix: 'attachment-pdf-', names: ['app'] });
 const served = () => servedBackend(folders);
 const upload = (params: { world: Awaited<ReturnType<typeof served>>; bytes: Uint8Array }) =>
   uploadFile({ ...params, mediaType: 'application/pdf', name: 'doc.pdf' });
-const idle = isIdle;
 
 describe('a PDF through the backend', () => {
   it('is read by the model as fenced text with its reference, the page count and a marker for each page', async () => {
@@ -67,12 +66,12 @@ describe('a PDF through the backend', () => {
       world,
       bytes: Buffer.from('%PDF-1.7\nthis is not a document at all\n%%EOF'),
     });
-    const sent = await modelSees({ world, attachment: stored.attachment });
 
-    expect(sent).toContain(`attachment=${stored.attachment}`);
-    expect(sent).not.toContain('text of the attachment');
-    expect(sent).not.toMatch(/pdf\.js|pdfjs|unpdf|Invalid PDF/iu);
-    expect(idle(world)).toBe(true);
+    await expectNamedWithoutText({
+      world,
+      attachment: stored.attachment,
+      leaks: /pdf\.js|pdfjs|unpdf|Invalid PDF/iu,
+    });
   });
 
   it.each([
@@ -88,10 +87,8 @@ describe('a PDF through the backend', () => {
     ['a PDF cut short', buildTestPdf({ pages: ['x'] }).subarray(0, 300)],
   ])('is refused with 422 for %s, labelled application/pdf', async (_label, bytes) => {
     const world = await served();
-    const refused = await upload({ world, bytes }).catch((caughtError: unknown) => caughtError);
 
-    expect(refused).toMatchObject({ status: 422, reason: 'invalid_attachment' });
-    expect(world.requests).toEqual([]);
+    await expectRefusedUpload({ world, upload: () => upload({ world, bytes }) });
   });
 });
 
@@ -111,17 +108,10 @@ describe('a PDF built to cost a great deal to read, through the backend', () => 
     );
     const stored = await upload({ world, bytes: bomb });
 
-    await submitFile({ world, attachment: stored.attachment });
-    // The parse is running in a worker now (it inflates for seconds): the server is not.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(idle(world)).toBe(false);
-
-    const started = performance.now();
-
-    await world.client.call('startConversation', { body: {} });
-
-    expect(performance.now() - started).toBeLessThan(1000);
-    expect(idle(world)).toBe(false);
-    await until(() => idle(world), 25_000);
+    await expectServerAnswersWhileReading({
+      world,
+      attachment: stored.attachment,
+      timeoutMs: 25_000,
+    });
   }, 60_000);
 });

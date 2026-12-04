@@ -31,11 +31,13 @@
     "@sheavly/protocol": "^0.1.0",
     "@sheavly/providers": "^0.0.0",
     "@sheavly/runtime": "^0.0.0",
+    "@sheavly/spreadsheet": "^0.0.0",
     "@sheavly/storage": "^0.0.0",
     "@sheavly/summary": "^0.0.0",
     "@sheavly/text-files": "^0.0.0",
     "@sheavly/tools": "^0.0.0",
     "@sheavly/web": "^0.0.0",
+    "@sheavly/worker-pool": "^0.0.0",
     "@sheavly/workspace": "^0.0.0",
     "hono": "^4.13.16",
     "zod": "^4.6.7"

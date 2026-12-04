@@ -9,6 +9,7 @@ import type { PermissionStore } from '@sheavly/storage/permission-store/permissi
 import type { TrustStore } from '@sheavly/coding/trust/trust.service';
 import type { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import type { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
+import type { createSpreadsheetReader } from '@sheavly/spreadsheet/spreadsheet/spreadsheet.helper';
 import { findSkills } from '@sheavly/coding/skills/skills.helper';
 import { harnessConversation } from './conversation.helper.js';
 import { createBackendHarness } from './harness.helper.js';
@@ -63,6 +64,8 @@ export async function servedConversation(params: {
   searchChains: SearchChains;
   /** The process's one PDF reader, shared with the backend's other conversations: at most its workers run at once in all. */
   pdfReader: ReturnType<typeof createPdfReader>;
+  /** The process's one spreadsheet reader, over the same worker pool as `pdfReader`: one bound on workers for both. */
+  spreadsheetReader: ReturnType<typeof createSpreadsheetReader>;
   log: (text: string) => void;
   /** Where an error that ends without a caller is logged, under this conversation's id. */
   logs: BackendLogs;
@@ -78,6 +81,7 @@ export async function servedConversation(params: {
     fileLocks,
     searchChains,
     pdfReader,
+    spreadsheetReader,
     log,
     logs,
   } = params;
@@ -132,6 +136,7 @@ export async function servedConversation(params: {
     scratchRoot: sharedScratchRoot(),
     fileLocks,
     pdfReader,
+    spreadsheetReader,
     permissions,
     title: 'Conversation',
     trustStore,

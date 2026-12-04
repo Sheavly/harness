@@ -3,6 +3,9 @@ import { Conversations } from '@sheavly/host/conversations/conversations.service
 import type { AdapterRegistry } from '@sheavly/providers/registry/registry.service';
 import { sheavlyHome } from '@sheavly/storage/home/home.helper';
 import { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
+import { createSpreadsheetReader } from '@sheavly/spreadsheet/spreadsheet/spreadsheet.helper';
+import { WORKER_POOL_DEFAULTS } from '@sheavly/worker-pool/worker-pool/worker-pool.constants';
+import { WorkerPool } from '@sheavly/worker-pool/worker-pool/worker-pool.service';
 import { servedConversation } from './harness/served.helper.js';
 import { createBackendLogs } from './logging/backend-logs.helper.js';
 import type { BackendLogs } from './logging/logging.types.js';
@@ -70,14 +73,18 @@ export function createBackend(params: {
   const fileLocks = new KeyedLocks();
   // Likewise for search: one chain per backend order, so a rate limit is remembered by all.
   const searchChains = new SearchChains();
-  // One PDF reader for the whole process, so the workers that parse PDFs are at most the reader's
-  // few however many conversations run (one per conversation would multiply them). `shared.close`
-  // stops them when the server stops.
-  const pdfReader = createPdfReader();
+  // ONE worker pool for the whole process, shared by the readers of every format that is parsed in
+  // worker threads (PDFs and workbooks), so the workers that parse hostile files are at most the
+  // pool's few whatever the mix of formats and however many conversations run: a workbook and a PDF
+  // queue behind each other. One reader per format, over that pool. `shared.close` closes the pool,
+  // which stops the workers still running, when the server stops.
+  const workerPool = new WorkerPool({ ...WORKER_POOL_DEFAULTS });
+  const pdfReader = createPdfReader({ pool: workerPool });
+  const spreadsheetReader = createSpreadsheetReader({ pool: workerPool });
 
   return {
     logs,
-    shared: { close: () => pdfReader.close() },
+    shared: { close: () => workerPool.close() },
     setup: profiles.setup({ request: settings.request, remoteSetupAllowed }),
     // The same trust store the conversations read, so a grant shows in the next one.
     workspaces: profiles.workspaces({ trust: trustStore, remoteSetupAllowed }),
@@ -105,6 +112,7 @@ export function createBackend(params: {
           fileLocks,
           searchChains,
           pdfReader,
+          spreadsheetReader,
           log,
           logs,
         }),

@@ -68,12 +68,21 @@ host that keeps nothing holds them in memory with the conversation. The pair goe
 reference in: a reference of another conversation is `not_found`. The backend's run takes the
 core's images and the one type of the first-party `text-files` extension (plain text, Markdown,
 CSV, TSV, JSON and NDJSON, read by the model as text; HTML, SVG, XML and UTF-16 are refused, see
-`extensions/text-files/docs/design.md`) and the one of the first-party `pdf` extension (PDF files,
-whose text is extracted in worker threads the run owns, two at a time at most, with a heap limit
-and a deadline; encrypted and unreadable files are refused, see `extensions/pdf/docs/design.md`);
-an embedding app that adds extensions through `createBackendHarness` gets theirs as well. The
+`extensions/text-files/docs/design.md`), the one of the first-party `pdf` extension (PDF files,
+whose text is extracted in worker threads with a heap limit and a deadline; encrypted and
+unreadable files are refused, see `extensions/pdf/docs/design.md`) and the one of the first-party
+`spreadsheet` extension (Excel `.xlsx` workbooks, whose cell contents are read by a bounded reader
+in a worker thread too; legacy `.xls`, macro-enabled `.xlsm` and `.ods` are not taken, see
+`extensions/spreadsheet/docs/design.md`). **One `WorkerPool` for the process**: `createBackend`
+makes it once, a PDF reader and a spreadsheet reader over it, passes them to every conversation's
+run (`pdfReader`, `spreadsheetReader`), and closes the pool when the server stops, so the workers
+that parse hostile files are at most two at a time in the whole process, whatever the formats and
+however many conversations run (a PDF and a workbook queue behind each other; see
+`packages/worker-pool/docs/design.md`). A run given no readers makes its own, for a test. An
+embedding app that adds extensions through `createBackendHarness` gets theirs as well. The
 first-party types take one media type each, which the host enforces when they activate together
-(`attachment-types.test.ts`), so a third-party type cannot take `application/pdf`.
+(`attachment-types.test.ts`), so a third-party type cannot take `application/pdf` or the `.xlsx`
+media type.
 
 The attachment tools come from the generic `attachments` extension, in every run. The conversation's
 store is made before the run (`BackendHarnessOptions.attachmentStore`, the host's
@@ -112,8 +121,8 @@ own search backend or a Tavily backend constructed with an injected API key. Cre
 not model input, and packages never discover them from the environment. See
 [web search](../../../packages/tools/docs/web-search.md) for the contract, bounds and artifacts.
 
-**Extensions.** The run is built by an `ExtensionHost` from six built-in extensions (`web`,
-`agents`, `attachments`, `text-files`, `pdf`, `coding`, in that order) and the ones an embedding app passes as `extensions`, after
+**Extensions.** The run is built by an `ExtensionHost` from seven built-in extensions (`web`,
+`agents`, `attachments`, `text-files`, `pdf`, `spreadsheet`, `coding`, in that order) and the ones an embedding app passes as `extensions`, after
 them. A third-party extension needs no edit of our source: it ships a `sheavly.json` manifest
 (`readManifest`, `@sheavly/extension/manifest/manifest.helper`) naming it, its dependencies, the
 services it reads and provides and the tools, hooks and work kinds it contributes, and passes it
