@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import type { ChannelEntry, EntryStore } from '@sheavly/core/store/store.types';
+import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
+import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
+import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
+import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import type { AgentNodeView, ResumedTree } from '../../nodes/nodes.types.js';
+import { readRestoredLog } from '../channel-restore.helper.js';
+
+const id = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000f1');
+const MAIN_NODE = nodeIdSchema.parse('a1');
+
+/** A store that says how often its stream was read: a restore from the channels reads none of it. */
+class StreamWatchingStore extends MemoryConversationStore {
+  streamReads = 0;
+
+  override entries(conversation: Parameters<MemoryConversationStore['entries']>[0]): EntryStore {
+    const entries = super.entries(conversation);
+
+    return {
+      ...entries,
+      read: (from) => {
+        this.streamReads += 1;
+
+        return entries.read(from);
+      },
+    };
+  }
+}
+
+/** The tree of a conversation whose bounded view holds no node at all, but whose ledger has its main agent. */
+function evictedRootTree(): Extract<ResumedTree, { tree: unknown }> {
+  const main: AgentNodeView = {
+    kind: 'agent',
+    id: MAIN_NODE,
+    title: 'Chat',
+    state: 'idle',
+    startedAt: 1,
+    sessionId: sessionIdSchema.parse('main'),
+  };
+
+  return {
+    next: 9,
+    last: { cursor: 's8', at: 8 },
+    tree: emptyTree(),
+    released: [],
+    agents: [main],
+  };
+}
+
+const opened: ChannelEntry = {
+  channel: 'a1',
+  cursor: 's0',
+  at: 1,
+  type: 'opened',
+  node: { id: 'a1', title: 'Chat' },
+};
+
+describe('restoring a conversation from its channels', () => {
+  it('goes by the agents the tree channel ever held, not by the nodes its bounded view still has', async () => {
+    const store = new StreamWatchingStore();
+    const log = await readRestoredLog({ store, id, resumedTree: evictedRootTree() });
+
+    expect(log.sessions.map((session) => session.id)).toEqual(['main']);
+    expect(log.tail).toEqual([]);
+    expect(store.streamReads).toBe(0);
+  });
+
+  it('counts a live session whose channel is missing as facts unknown, though the store reads it as empty', async () => {
+    const store = new StreamWatchingStore();
+    const log = await readRestoredLog({ store, id, resumedTree: evictedRootTree() });
+
+    expect(log.gaps).toEqual({ lostSessions: 0, factsUnknown: 1 });
+  });
+
+  it('counts no gap for a session whose channel holds entries, though none says its usage', async () => {
+    const store = new StreamWatchingStore();
+
+    await store.channel({ id, channel: 'a1' }).append(opened);
+
+    const log = await readRestoredLog({ store, id, resumedTree: evictedRootTree() });
+
+    expect(log.gaps).toBeUndefined();
+  });
+});

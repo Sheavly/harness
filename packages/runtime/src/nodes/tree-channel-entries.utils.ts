@@ -38,7 +38,7 @@ import {
   MAX_CUT_TOOL_CHARS,
   MAX_TREE_ENTRY_CHARS,
 } from './nodes.constants.js';
-import type { NodeRecord, TreeStamp } from './nodes.types.js';
+import type { NodeRecord, ReleasedSession, TreeStamp } from './nodes.types.js';
 
 /** What every entry of the tree channel has. */
 const stamped = ({ position, at }: TreeStamp) => ({
@@ -60,6 +60,24 @@ export function agentNodeEntry(
   },
 ): ChannelEntry {
   return { ...stamped(params), type: params.type, node: agentNodeOf(params.node) };
+}
+
+/**
+ * A session was released: its id, the session that started it (none for a main session) and when it
+ * started. A restored node is a new node, so the release is named by session, not by node.
+ */
+export function sessionReleasedEntry(
+  params: TreeStamp & { session: ReleasedSession },
+): ChannelEntry {
+  const { session } = params;
+
+  return {
+    ...stamped(params),
+    type: 'session_released',
+    sessionId: session.id,
+    ...(session.parentId !== undefined && { parentSessionId: session.parentId }),
+    startedAt: session.startedAt,
+  };
 }
 
 /**

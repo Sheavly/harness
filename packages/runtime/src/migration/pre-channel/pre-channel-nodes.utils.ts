@@ -1,12 +1,12 @@
 import { RUN_OUTCOMES, NODE_STATE_OF_OUTCOME } from '@sheavly/protocol/status/status.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
-import type { RunOutcome, SessionInfo } from '@sheavly/protocol/session/session.types';
+import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { NodeRecord } from '../../nodes/nodes.types.js';
 import { newNodeRecord } from '../../nodes/nodes.utils.js';
 import { NODE_KIND_OF_WORK } from '../../tasks/tasks.constants.js';
-import type { NodeEnd, SessionFallback } from './pre-channel.types.js';
+import type { NodeEnd, SessionFallback, SessionRelease } from './pre-channel.types.js';
 
 /** The snapshot of a session an entry carries, when the entry is one of the session's own changes. */
 export function snapshotOf(entry: StreamEntry): SessionInfo | undefined {
@@ -17,6 +17,23 @@ export function snapshotOf(entry: StreamEntry): SessionInfo | undefined {
   return update.type === 'session_released' || update.type === 'session_message'
     ? undefined
     : update.session;
+}
+
+/** The release an entry announces, when it is a session's `session_released`. */
+export function releaseOf(entry: StreamEntry): SessionRelease | undefined {
+  if (entry.kind !== 'update' || entry.update.type !== 'session_released') return undefined;
+
+  const { session } = entry.update;
+
+  return {
+    session: {
+      id: session.id,
+      startedAt: session.startedAt,
+      ...('parentId' in session && { parentId: session.parentId }),
+    },
+    seq: entry.seq,
+    at: entry.at,
+  };
 }
 
 /** Whether a session state is how a run ended (the session is over), and not `running` or `idle`. */
@@ -61,6 +78,7 @@ export function endOfLostNode(params: { outcome?: RunOutcome | undefined; at: nu
  */
 export function agentNode(params: {
   id: NodeId;
+  session: SessionId;
   parent: NodeId | undefined;
   info: SessionInfo | undefined;
   startedAt: number;
@@ -68,7 +86,7 @@ export function agentNode(params: {
   state: 'running' | 'idle';
   end?: NodeEnd | undefined;
 }): NodeRecord {
-  const { id, parent, info, startedAt, fallback, state, end } = params;
+  const { id, session, parent, info, startedAt, fallback, state, end } = params;
   const main = parent === undefined;
   const spawnedBy = info && 'startedByCall' in info ? info.startedByCall : undefined;
   const outcome = end ? end.outcome : info?.lastOutcome;
@@ -76,6 +94,7 @@ export function agentNode(params: {
   return newNodeRecord({
     id,
     kind: 'agent',
+    sessionId: session,
     title: info?.title ?? (main ? fallback.title : ''),
     state: end ? end.state : state,
     startedAt,

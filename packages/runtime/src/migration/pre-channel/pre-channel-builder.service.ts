@@ -87,7 +87,7 @@ export class PreChannelBuilder {
           stream: this.#sources.stream,
           stamper: new OrderStamper({ lane: 0, lanes }),
         }),
-        expected: 1 + nodes.length * 2 + this.#plan.queueEntries,
+        expected: 1 + nodes.length * 2 + this.#plan.queueEntries + this.#plan.releases.length,
         last: nodes.length === 0,
       }),
     };

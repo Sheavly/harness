@@ -122,6 +122,17 @@ export const NODE_CANCEL_WAIT_MS = 10_000;
 export const ORDER_READ_BATCH = 32;
 
 /**
+ * How many of an agent channel's newest entries a reopen reads to find its session's last token
+ * report and last user message, each window read again from the channel's end when the one before
+ * it held neither: most sessions are settled by the first, and none costs more than the last
+ * (`MAX_TAIL`, what a store answers a tail with).
+ */
+export const RESTORE_TAIL_WINDOWS = [64, 256, 1000] as const;
+
+/** How many sessions' agent channels a reopen reads at once. */
+export const RESTORE_READ_BATCH = 32;
+
+/**
  * What a reopened conversation adds to the highest `order` it could read when it could not read
  * every channel's newest entry (one is damaged, or the disk failed): the unread channel may hold
  * numbers above the rest, so the counter starts this far past, and a number is never repeated or

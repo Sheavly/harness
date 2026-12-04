@@ -7,7 +7,7 @@ import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/sessi
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
-import type { NodeRecord, NodeState } from '../../nodes/nodes.types.js';
+import type { NodeRecord, NodeState, ReleasedSession } from '../../nodes/nodes.types.js';
 import type { FAILURE_PROBLEMS, WARNING_PROBLEMS } from './pre-channel.constants.js';
 import type { RunTracker } from './pre-channel-runs.service.js';
 
@@ -69,6 +69,9 @@ export type SpawnPoint = {
   runs: number;
 };
 
+/** A session the stream released, and where: it becomes a `session_released` entry of the tree. */
+export type SessionRelease = { session: ReleasedSession; seq: number; at: number };
+
 /** What both kinds of node plan have. */
 type PlannedNode = {
   id: NodeId;
@@ -129,6 +132,8 @@ export type PreChannelPlan = {
   queueEntries: number;
   /** Approvals the stream holds: not on the migrated tree. */
   approvals: number;
+  /** The sessions the stream released, in stream order: the tree records each. */
+  releases: readonly SessionRelease[];
   /** How many nodes the stream never saw end, so they are closed as lost. */
   lost: number;
   /** What the conversation's index says of a main agent whose session never carried a snapshot. */
@@ -243,6 +248,7 @@ export type PlanDraft = {
   endAt: number;
   queueEntries: number;
   approvals: number;
+  releases: readonly SessionRelease[];
   lost: number;
   /** The text of each prompt the queue says started and a run names, by message id, cut to what a run's entry holds. */
   queueTexts: ReadonlyMap<string, string>;

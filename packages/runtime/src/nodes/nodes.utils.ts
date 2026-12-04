@@ -82,6 +82,7 @@ export function newNodeRecord(
     ...(status !== undefined && { status }),
     ...(params.endedAt !== undefined && { endedAt: params.endedAt }),
     ...(params.spawnedBy !== undefined && { spawnedBy: callIdOnNode(params.spawnedBy) }),
+    ...(params.sessionId !== undefined && kind === 'agent' && { sessionId: params.sessionId }),
     ...(params.modelId && { modelId: params.modelId }),
     ...(params.effort && { effort: params.effort }),
     ...(params.lastOutcome && { lastOutcome: params.lastOutcome }),

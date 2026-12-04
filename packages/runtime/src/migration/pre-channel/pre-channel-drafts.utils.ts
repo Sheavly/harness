@@ -68,6 +68,7 @@ export function agentDraftOf(params: {
   const record = (closing: NodeEnd | undefined, from = info) =>
     agentNode({
       id: segment.id,
+      session: segment.session,
       parent,
       info: from,
       startedAt: info?.startedAt ?? segment.firstAt,

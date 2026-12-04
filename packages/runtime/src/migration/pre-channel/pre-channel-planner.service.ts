@@ -12,13 +12,14 @@ import type {
   PlanDraft,
   SegmentState,
   SessionFallback,
+  SessionRelease,
   SpawnState,
   WorkState,
 } from './pre-channel.types.js';
 import { agentDraftOf, workDraftOf } from './pre-channel-drafts.utils.js';
 import { SessionForm } from './pre-channel-form.service.js';
 import { spawnKey } from './pre-channel-lookup.utils.js';
-import { snapshotOf } from './pre-channel-nodes.utils.js';
+import { releaseOf, snapshotOf } from './pre-channel-nodes.utils.js';
 import { RunTracker } from './pre-channel-runs.service.js';
 
 /** A session's lives, and the form that tells them apart. */
@@ -58,6 +59,8 @@ export class StreamPlanner {
   /** The prompt the queue started last: it precedes its run's entries, so one is all that waits. */
   #started: { messageId: MessageId; text: string } | undefined;
   readonly #problems = new Map<BuildProblem['kind'], number>();
+  /** Every session the stream released: one entry for each, and a session is released once. */
+  readonly #releases: SessionRelease[] = [];
   #queueEntries = 0;
   #approvals = 0;
   #lastSeq = -1;
@@ -71,6 +74,10 @@ export class StreamPlanner {
   hearAndPlan(entry: StreamEntry): void {
     this.#lastSeq = entry.seq;
     this.#lastAt = entry.at;
+
+    const release = releaseOf(entry);
+
+    if (release) this.#releases.push(release);
 
     if (entry.kind === 'queue') this.#hearQueue(entry);
     else if (entry.kind === 'approval') this.#approvals += 1;
@@ -99,6 +106,7 @@ export class StreamPlanner {
       endAt,
       queueEntries: this.#queueEntries,
       approvals: this.#approvals,
+      releases: this.#releases,
       lost: nodes.filter((node) => node.closed.state === 'lost').length,
       queueTexts: this.#queueTexts,
       problems: [...this.#problems].map(([kind, count]) => ({ kind, count })),

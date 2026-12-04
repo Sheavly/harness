@@ -33,6 +33,7 @@ export function treeConversation(
     nodes: world.sessions.nodes,
     tasks: world.tasks,
     approvals,
+    sessions: world.sessions,
     nodeIdOf: (session) => world.sessions.nodeIdOf(session),
     storage: {
       order: world.order,

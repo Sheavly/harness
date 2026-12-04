@@ -11,6 +11,7 @@ import {
   mainId,
   mainInfo,
   OldStream,
+  releasedChildStream,
   secondMessage,
   taskInfo,
   userRecord,
@@ -63,6 +64,16 @@ describe('the set of channels built from a conversation stored before the channe
 
     expect(set.channels.map(({ channel }) => channel)).toEqual(['tree', 'a1', 'a2', 'c3']);
     expect([...read.keys()]).toEqual(['tree', 'a1', 'a2', 'c3']);
+  });
+
+  it('builds a stream that released a session as a set that verifies, with the release on the tree', async () => {
+    const stream = releasedChildStream();
+    const { set, caught } = await firstFailure(sourcesOf({ entries: stream.entries, history: [] }));
+    const { read } = await builtChannels(sourcesOf({ entries: stream.entries, history: [] }));
+
+    expect(caught).toBeUndefined();
+    expect(set.report().ok).toBe(true);
+    expect((read.get('tree') ?? []).map((entry) => entry.type)).toContain('session_released');
   });
 
   it('makes a command’s channel its opening and its end in bytes, with no output copied', async () => {

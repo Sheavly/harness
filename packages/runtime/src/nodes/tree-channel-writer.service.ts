@@ -9,9 +9,10 @@ import type {
   QueueChanged,
 } from '@sheavly/protocol/queue/queue.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { SessionId } from '@sheavly/protocol/session/session.types';
+import type { SessionId, SessionUpdate } from '@sheavly/protocol/session/session.types';
 import type { TreeChannelEntry, TreeSnapshot, TreeView } from '@sheavly/protocol/tree/tree.types';
 import { applyTreeEntry, emptyTree, treeSnapshotOf } from '@sheavly/protocol/tree/tree.utils';
+import { emptyStoredTree, foldStoredTree } from './stored-tree.utils.js';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import type { ApprovalRegistry } from '../approvals/approvals.service.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
@@ -22,6 +23,7 @@ import type {
   NodeChannelStorage,
   NodeEntry,
   ResumedTree,
+  StoredTree,
 } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
 import { readStoredChannel } from './stored-channel.helper.js';
@@ -37,6 +39,7 @@ import {
   promptStartedEntry,
   queueChangedEntry,
   serverRestartedEntry,
+  sessionReleasedEntry,
   storageFailedEntry,
   treeOpenedEntry,
   workNodeEntry,
@@ -96,17 +99,25 @@ export class TreeChannelWriter
     store: Pick<ConversationStore, 'channel' | 'channels'>;
     id: ConversationId;
   }): Promise<ResumedTree | undefined> {
-    const resumed = await readStoredChannel({
+    const resumed = await readStoredChannel<TreeChannelEntry, StoredTree>({
       ...params,
       name: TREE_CHANNEL_NAME,
       schema: treeChannelEntrySchema,
-      empty: emptyTree(),
-      apply: ({ view, entry }) => applyTreeEntry({ tree: view, entry }),
+      empty: emptyStoredTree(),
+      apply: foldStoredTree,
     });
 
     if (!resumed || 'failure' in resumed) return resumed;
 
-    return { next: resumed.next, last: resumed.last, tree: resumed.view };
+    const { tree, released, agents } = resumed.view;
+
+    return {
+      next: resumed.next,
+      last: resumed.last,
+      tree,
+      released: [...released],
+      agents: [...agents.values()],
+    };
   }
 
   /**
@@ -120,10 +131,12 @@ export class TreeChannelWriter
     nodes: NodeRegistry;
     tasks: TaskRegistry;
     approvals: Pick<ApprovalRegistry, 'observe'>;
+    /** The session registry: its releases are recorded (`session_released`). */
+    sessions: { subscribe: (listener: (update: SessionUpdate) => void) => () => void };
     nodeIdOf: (session: SessionId) => NodeId | undefined;
     storage: NodeChannelStorage;
   }): TreeChannelWriter {
-    const { nodes, tasks, approvals, nodeIdOf, storage } = params;
+    const { nodes, tasks, approvals, sessions, nodeIdOf, storage } = params;
     const writer = new TreeChannelWriter({
       log: storage.log(TREE_CHANNEL_NAME),
       order: storage.order,
@@ -153,6 +166,11 @@ export class TreeChannelWriter
       const type = update.type === 'task_started' ? 'node_opened' : 'node_closed';
 
       writer.tell((stamp) => workNodeEntry({ ...stamp, type, node, task: update.task }));
+    });
+    sessions.subscribe((update) => {
+      if (update.type !== 'session_released') return;
+
+      writer.tell((stamp) => sessionReleasedEntry({ ...stamp, session: update.session }));
     });
     approvals.observe((update) => {
       writer.#approval({

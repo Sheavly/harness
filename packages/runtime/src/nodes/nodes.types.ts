@@ -120,10 +120,22 @@ export type NodeRecord = {
   endedAt?: number;
   /** The tool call, in the parent's history, that started it. */
   spawnedBy?: CallId;
+  /** The session an agent runs as: the link to its stored history. None for any other kind. */
+  sessionId?: SessionId;
   modelId?: ModelId;
   effort?: ModelEffort;
   /** How an agent's last run ended: set once a run finishes, whether it went idle or ended. */
   lastOutcome?: RunOutcome;
+};
+
+/**
+ * What the tree records of a released session: its id, the session that started it (none for a
+ * main session) and when it started. A `SessionInfo` is one.
+ */
+export type ReleasedSession = {
+  id: SessionId;
+  parentId?: SessionId | undefined;
+  startedAt: number;
 };
 
 /** What starts a node. A node always starts `running`, or as it was, when restored. */
@@ -137,6 +149,8 @@ export type OpenNode = {
   parent?: NodeId | undefined;
   title: string;
   spawnedBy?: CallId | undefined;
+  /** For an agent, the session it runs as. */
+  sessionId?: SessionId | undefined;
   modelId?: ModelId | undefined;
   effort?: ModelEffort | undefined;
 };
@@ -213,7 +227,36 @@ export type NodeCounterStorage =
  * which case the tree channel is not written and the failure is told.
  */
 export type ResumedTree =
-  { next: number; last: { cursor: string; at: number }; tree: TreeView } | { failure: StoreError };
+  | {
+      next: number;
+      last: { cursor: string; at: number };
+      tree: TreeView;
+      /** The sessions the channel's `session_released` entries name, in the order they were written. */
+      released: ReleasedSession[];
+      /**
+       * Every agent node the channel ever held, as its newest entry left it, in the order the nodes
+       * first appeared. Unlike `tree`, which keeps at most `MAX_TREE_NODES` nodes (an old ended one
+       * is dropped for a new one, commands and services included), nothing here is dropped: the
+       * sessions of a reopened conversation are read from it.
+       */
+      agents: AgentNodeView[];
+    }
+  | { failure: StoreError };
+
+/** An agent's node as the tree channel carries it. */
+export type AgentNodeView = Extract<TreeView['nodes'][number], { kind: 'agent' }>;
+
+/**
+ * What reading the stored tree channel folds: the tree, the releases it recorded and the agent
+ * nodes, by node id, in the order the nodes first appeared (a map keeps that order when a node's
+ * entry replaces an earlier one). The list and the map are added to in place as the entries are
+ * folded (`foldStoredTree`).
+ */
+export type StoredTree = {
+  tree: TreeView;
+  released: ReleasedSession[];
+  agents: Map<NodeId, AgentNodeView>;
+};
 
 /**
  * What the node channel writer knows of a channel it has begun: where it stands, and whether it

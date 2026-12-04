@@ -180,6 +180,14 @@ export class OldStream {
     });
   }
 
+  /** Adds the end of a session and then its release, both with the snapshot `session`. */
+  appendEndAndRelease(session: SessionInfo): this {
+    return this.appendUpdate({ type: 'session_ended', session }).appendUpdate({
+      type: 'session_released',
+      session,
+    });
+  }
+
   /** Adds a loop event of `session`, numbered by the session's own event count. */
   appendEvent(params: {
     session: SessionId;
@@ -237,3 +245,10 @@ export class OldStream {
     return this;
   }
 }
+
+/** The main session and a sub-agent that ended and was released: a stream a test goes on from. */
+export const releasedChildStream = () =>
+  new OldStream()
+    .appendUpdate({ type: 'session_started', session: mainInfo() })
+    .appendUpdate({ type: 'session_started', session: childInfo() })
+    .appendEndAndRelease(childInfo(endedAs('completed')));

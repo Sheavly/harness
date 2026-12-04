@@ -94,6 +94,22 @@ describe('an agent’s channel built from the stream, in the item form', () => {
     ]);
   });
 
+  it('names the session on its opened entry, and on each updated entry', async () => {
+    const { read } = await agentChannels(storySources());
+    const withNode = (channel: string) =>
+      (read.get(channel) ?? []).filter((entry) => entry.node !== undefined);
+
+    expect(withNode('a1').map((entry) => entry.type)).toEqual(['opened', 'updated', 'updated']);
+
+    for (const entry of withNode('a1')) {
+      expect(entry.node).toMatchObject({ sessionId: mainId() });
+    }
+
+    for (const entry of withNode('a2')) {
+      expect(entry.node).toMatchObject({ sessionId: childId() });
+    }
+  });
+
   it('is valid for every entry, as a reader of the channel checks them', async () => {
     const { read } = await agentChannels(storySources());
 
