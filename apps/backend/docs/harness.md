@@ -188,6 +188,19 @@ A reopened conversation replays the stored events and keeps the notices in histo
 `src/harness/__tests__/third-party-emit.test.ts` shows it from an extension that uses only public
 exports.
 
+**What an extension serves to a UI.** An extension serves actions through the API's one open
+route (`POST /conversations/:id/extensions/:extension/:action`, [the API](api.md#extension-actions)):
+it lists them in `serves.actions` and returns them from `activate` (`defineAction`: zod request and
+response schemas and a handler), and the host refuses the run if the two disagree.
+`createBackendHarness` builds an `ExtensionActions` over what the host merged and what activated
+(`BackendHarness.actions`), `harnessConversation` hands it to the `LiveConversation`, and
+`callConversationAction` (`@sheavly/host/conversations/action.helper`) calls it, so an action runs against its own conversation's instance of
+the extension (each conversation activates its extensions again) and an extension that did not
+activate, or one the run skipped, is `not_found`. The handler gets the request's signal and a 30 s
+deadline; a failure is the fixed `internal` answer with the cause logged under the conversation.
+`src/harness/__tests__/third-party-action.test.ts` shows it from an extension that uses only
+public exports, called over HTTP by the real client.
+
 **Layered extension settings.** The values of the settings extensions declare in their
 `sheavly.json` come from three files and then the manifest's default. Strongest first:
 

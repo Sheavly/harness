@@ -4,6 +4,7 @@ import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.s
 import { createCodingExtension } from '@sheavly/coding/extension/coding-extension.helper';
 import { importConfinedFile } from '@sheavly/coding/files/file-import.helper';
 import { CODING_RUN } from '@sheavly/coding/extension/coding-extension.utils';
+import { ExtensionActions } from '@sheavly/extension/action/extension-actions.service';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { createHarness } from '@sheavly/host/host/host.helper';
 import { runServices } from '@sheavly/host/run-services/run-services.helper';
@@ -177,7 +178,7 @@ export async function createBackendHarness(
     closeExtensions({ host, onProblem }).catch(onProblem);
   });
 
-  const { contributions, settings, failed, skipped, lateDeactivationErrors } = await host
+  const { contributions, active, settings, failed, skipped, lateDeactivationErrors } = await host
     .activate({ signal: lifetime.signal })
     .catch(async (caughtError: unknown) => {
       // The host stopped what had activated; its deactivate errors are told, the cause is thrown.
@@ -236,6 +237,8 @@ export async function createBackendHarness(
     workingRoots,
     attachmentTypes,
     attachmentStore,
+    // Only what activated and what its manifest declared: the host checked both before the merge.
+    actions: new ExtensionActions({ actions: contributions.actions, active }),
     tools: [...contributions.tools],
     hooks: [...contributions.hooks],
     workKinds: [...contributions.workKinds],

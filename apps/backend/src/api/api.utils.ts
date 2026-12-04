@@ -1,5 +1,6 @@
 import { HTTPException } from 'hono/http-exception';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
+import { ExtensionActionError } from '@sheavly/extension/errors/action.errors';
 import { ConversationsError } from '@sheavly/host/errors/conversations.errors';
 import { SubscriptionError } from '@sheavly/host/errors/subscription.errors';
 import { ApprovalRequestError } from '@sheavly/runtime/errors/approvals.errors';
@@ -8,6 +9,7 @@ import { API_ROUTES } from '@sheavly/protocol/api/api.constants';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { SetupError } from '../errors/setup.errors.js';
+import { INTERNAL_FAILURE } from './api.constants.js';
 import type { ApiFailure } from './api.types.js';
 
 /** Each way a call on the live conversations fails, as the API answers it. */
@@ -82,6 +84,25 @@ const ATTACHMENT_FAILURES: Record<AttachmentError['reason'], (message: string) =
   }),
 };
 
+/**
+ * Each way a call to an extension's action fails. A name nothing is served under is `not_found`
+ * (the message names a name only when it is a valid one) and a body the action's schema refuses is
+ * `bad_request`, as a built-in route's is, with the schema's own issues. What the action itself
+ * did wrong (it threw, answered off its schema or with something that is not JSON, ran past its
+ * time) is `internal` with the fixed message of every other server failure: the extension's text
+ * and cause are never sent, and `onError` logs them. A caller that went away is told nothing it
+ * will read.
+ */
+const ACTION_FAILURES: Record<ExtensionActionError['reason'], (message: string) => ApiFailure> = {
+  unknown_extension: (message) => ({ status: 404, code: 'not_found', message }),
+  unknown_action: (message) => ({ status: 404, code: 'not_found', message }),
+  invalid_request: (message) => ({ status: 400, code: 'bad_request', message }),
+  aborted: (message) => ({ status: 400, code: 'bad_request', message }),
+  invalid_response: () => INTERNAL_FAILURE,
+  failed: () => INTERNAL_FAILURE,
+  timeout: () => INTERNAL_FAILURE,
+};
+
 /** The answer for an error of a domain's own error class, or `undefined` for any other. */
 function domainFailure(error: unknown): ApiFailure | undefined {
   if (error instanceof ConversationsError) {
@@ -97,6 +118,8 @@ function domainFailure(error: unknown): ApiFailure | undefined {
   if (error instanceof AttachmentError) return ATTACHMENT_FAILURES[error.reason](error.message);
 
   if (error instanceof SetupError) return SETUP_FAILURES[error.reason](error.message);
+
+  if (error instanceof ExtensionActionError) return ACTION_FAILURES[error.reason](error.message);
 
   return undefined;
 }
@@ -152,7 +175,7 @@ export function toApiFailure(error: unknown): ApiFailure {
     return { status: 404, code: 'unknown_approval', message: error.message };
   }
 
-  return { status: 500, code: 'internal', message: 'The server failed; see its log' };
+  return INTERNAL_FAILURE;
 }
 
 /**

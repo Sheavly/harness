@@ -1,3 +1,4 @@
+import type { ExtensionActions } from '@sheavly/extension/action/extension-actions.service';
 import type { Extension, WorkKindContribution } from '@sheavly/extension/extension/extension.types';
 import type { SettingInfo, SkippedExtension } from '@sheavly/extension/host/extension-host.types';
 import type { LayeredSettings, SettingLayer } from '@sheavly/extension/host/setting-layers.types';
@@ -191,6 +192,11 @@ export type BackendHarness = Harness & {
   attachmentTypes: AttachmentTypes;
   /** The conversation's attachment store: the given one, or the run's own in memory. */
   attachmentStore: AttachmentStore;
+  /**
+   * The actions the run's extensions serve to a UI (`serves.actions` in their manifests), built
+   * from what the extension host merged: the conversation's `Conversations.callAction` calls them.
+   */
+  actions: ExtensionActions;
   tools: Tool[];
   hooks: Hook[];
   /** The kinds of background work the run's extensions declare. */
