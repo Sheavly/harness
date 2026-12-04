@@ -1,5 +1,6 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseChatInput } from '../chat.utils.js';
+import { expandHome, parseChatInput } from '../chat.utils.js';
 
 describe('parseChatInput: the attachment commands', () => {
   it('reads /attach with each path, a path with spaces in quotes', () => {
@@ -11,6 +12,24 @@ describe('parseChatInput: the attachment commands', () => {
       kind: 'attach',
       paths: ['my shot.png', 'other file.txt', 'x.csv'],
     });
+  });
+
+  it('expands a leading ~ and ~/ to the home folder, and nothing else', () => {
+    const home = path.join(path.sep, 'home', 'me');
+    const expanded = ['~', '~/a.png', '~/my shot.png', '~user/x.png', 'a/~/b.png', '~a.png'].map(
+      (typed) => expandHome({ typed, home }),
+    );
+
+    expect(expanded).toEqual([
+      home,
+      path.join(home, 'a.png'),
+      path.join(home, 'my shot.png'),
+      '~user/x.png',
+      'a/~/b.png',
+      '~a.png',
+    ]);
+    // The parser keeps a path as typed: the chat expands it when it stages.
+    expect(parseChatInput('/attach ~/a.png')).toEqual({ kind: 'attach', paths: ['~/a.png'] });
   });
 
   it('says how to use /attach with no path, and never sends it as a message', () => {

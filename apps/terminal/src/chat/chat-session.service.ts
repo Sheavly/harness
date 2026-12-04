@@ -23,7 +23,6 @@ import type { StopResult } from '../interrupt/interrupt.types.js';
 import { describeFailure, plainTerminalText } from '../render/terminal-text.utils.js';
 import { runEffortCommand, runModelCommand } from './chat-model.helper.js';
 import { OwedMessages } from './owed-messages.service.js';
-import { notSeenNotice } from '../attachments/attachment-messages.utils.js';
 import { ChatAttachments } from './chat-attachments.service.js';
 
 /**
@@ -341,10 +340,12 @@ export class ChatSession {
 
     if (unknown) return `Unknown command /${unknown}; /help lists them.`;
 
-    // Whether the backend starts the line or queues it, it takes the staged files with it.
-    const { messageId } = await this.#conversation.submit(text, this.#attachments.inputs);
+    // Whether the backend starts the line or queues it, it takes these staged files with it; a
+    // file staged while the send is in flight is for the next line, so only these are cleared.
+    const sent = this.#attachments.takeSent();
+    const { messageId } = await this.#conversation.submit(text, sent.inputs);
 
-    this.#attachments.clearSent();
+    this.#attachments.clearSent({ sent, messageId });
     this.#owed.owe(messageId);
 
     return undefined;
@@ -373,10 +374,7 @@ export class ChatSession {
         this.#showQueue(item.queued);
 
         // The backend says what its model will not see, whichever client sent the files.
-        if (item.attachmentNotices) {
-          this.#print(notSeenNotice(item.attachmentNotices.map(({ name }) => name ?? 'a file')));
-        }
-
+        for (const line of this.#attachments.serverNotice(item)) this.#print(line);
         break;
       case 'prompt_refused':
         this.#showQueue(item.queued);

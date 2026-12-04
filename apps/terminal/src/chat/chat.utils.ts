@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { completeSkillMention } from '@sheavly/coding/skills/skills.utils';
 import { CHAT_COMMANDS, EXIT_COMMANDS, GONE_TERMINAL_CODES } from './chat.constants.js';
 import type { ConversationId, ModelChoice } from '@sheavly/protocol/server/server.types';
@@ -125,6 +126,15 @@ function parseAttachmentCommand(params: {
   }
 
   return { kind: 'attach', paths };
+}
+
+/** A typed `~` or `~/…` as under `home`; `~user` and a `~` anywhere else are left as typed. */
+export function expandHome(params: { typed: string; home: string }): string {
+  const { typed, home } = params;
+
+  if (typed === '~') return home;
+
+  return typed.startsWith('~/') ? path.join(home, typed.slice(2)) : typed;
 }
 
 /**

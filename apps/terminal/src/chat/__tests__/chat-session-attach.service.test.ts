@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
@@ -162,6 +163,16 @@ describe('/attach: what it refuses', () => {
     expect(output()).toContain('→ staged note.txt');
     expect(output()).toContain('→ staged my note.txt');
     expect(output()).toContain('✗ note.txt: a file with that name is already staged');
+  });
+
+  it('reads a leading ~/ from the home folder, not from the working folder', async () => {
+    const { typed, output } = await chat();
+
+    await typed('/attach ~/no-such-sheavly-file.png');
+
+    expect(output()).toContain(
+      `✗ ${path.join(homedir(), 'no-such-sheavly-file.png')}: no such file`,
+    );
   });
 
   it('says how to use it when no path is given', async () => {
