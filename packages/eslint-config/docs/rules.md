@@ -520,6 +520,22 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     the folder resolves the rule with these options, so an override that drops them fails.
   - **What it can't see:** a tree named by a string (`'tree'`) or reached through a renamed import
     of the harness; those are left to review.
+- **A reopen does not read the stream** (`storedLogConfinement`, the host workspace's
+  `src/conversations/**`, spread into `packages/host/eslint.config.js`):
+  - **What it rejects:** `SessionRegistry.readStoredLog`, which reads every entry of a
+    conversation's stream, through `no-restricted-properties`, and an import of the reader from its
+    file (`@sheavly/runtime/sessions/stored-log.helper`), through `no-restricted-imports`. A reopen restores its sessions from the
+    tree and the agent channels (`SessionRegistry.readRestoredLog`), which reads the stream itself
+    only for a conversation with no tree to restore from, so the reopen cannot go back to reading it.
+  - **Where it's off:** the tests, which compare a restore against the stream on purpose, and
+    `restore-compare.helper.ts`, the one place that restores both ways to compare them (the
+    migration of a conversation stored before the channels reads the stream in `runtime`, not here).
+    `stored-log-confinement.test.js` pins the rejections, and checks that every file of the folder
+    resolves the rule with these options and that only the comparison helper does not.
+  - **What it can't see:** `readStoredLog` taken off the class under another name
+    (`const { readStoredLog } = SessionRegistry`: destructuring is not a member access), a relative
+    or re-exported import of the reader, or a stream read by hand through `entries(id).read()`;
+    the host's `readStoredConversation` test, which counts stream reads, covers the second.
 - **Reading a model reply** (`harness/no-handrolled-reply-reader`, source files): no import of the
   SSE reader (`http/sse.utils`). A protocol gives `readReply`
   (`packages/providers/src/http/reply-reader.helper.ts`) its `parse`, `step` and `finish`, so

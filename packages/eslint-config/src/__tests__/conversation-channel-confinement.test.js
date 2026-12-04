@@ -74,7 +74,8 @@ describe('conversationChannelConfinement', () => {
   it('is off for the tests, which build the tree writer to exercise the family, and for the rest of the host', async () => {
     for (const file of [
       'src/subscriptions/__tests__/subscription-tree.test.ts',
-      'src/conversations/lifecycle.helper.ts',
+      // `src/conversations` has its own import restriction (`storedLogConfinement`), on other paths.
+      'src/conversation/conversation.helper.ts',
       'src/host/host.helper.ts',
     ]) {
       expect(await resolvedFor(file), file).toEqual('off');
