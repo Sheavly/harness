@@ -122,10 +122,7 @@ export class FileConversationStore implements ConversationStore {
 
   async *userMessagesForMigration(id: ConversationId): AsyncGenerator<HistoryRecord> {
     try {
-      yield* userMessageRecords({
-        folder: this.#folderOf(id),
-        history: () => this.history({ id }).read(),
-      });
+      yield* userMessageRecords({ folder: this.#folderOf(id) });
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }
