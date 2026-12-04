@@ -453,8 +453,11 @@ export const SYNTAX_RULES = {
   // costing the server. A `new Worker(…)` of an extension's own starts workers the bound does not
   // count, with none of that. Enabled for every workspace's source but tests, with a `files:`
   // override for the pool's own service. Matches the import of `Worker` from `worker_threads`
-  // and `new Worker(…)` / `new x.Worker(…)`. Not covered: a worker made another way (`fork`,
-  // `child_process`, a `Worker` reached through a variable holding the module).
+  // and `new Worker(…)` / `new x.Worker(…)`, a renamed `Worker` destructured from
+  // `require('worker_threads')` or `await import('worker_threads')`, `require(…).Worker`, and any
+  // `process.getBuiltinModule('worker_threads')`. Not covered: a worker made another way (`fork`,
+  // `child_process`), a `Worker` reached through a variable holding the module and then renamed
+  // (`const W = threads.Worker`), which takes scope tracking a selector does not have.
   'no-direct-worker': [
     {
       selector:
@@ -466,6 +469,18 @@ export const SYNTAX_RULES = {
       selector: "NewExpression[callee.name='Worker'], NewExpression[callee.property.name='Worker']",
       message:
         "Do not start a worker thread yourself. Run the job in the process's one `WorkerPool` (`@sheavly/worker-pool/worker-pool/worker-pool.service`): its bound on workers, deadline, heap limits, abort and close are what keep a hostile file from costing the server, and a `new Worker` of your own is outside all of them. See packages/worker-pool/docs/design.md.",
+    },
+    {
+      selector:
+        ":matches(VariableDeclarator[init.callee.name='require'][init.arguments.0.value=/^(node:)?worker_threads$/], VariableDeclarator[init.type='AwaitExpression'][init.argument.source.value=/^(node:)?worker_threads$/]) > ObjectPattern > Property[key.name='Worker'][value.name!='Worker']",
+      message:
+        "Do not start a worker thread yourself, under another name either. Run the job in the process's one `WorkerPool` (`@sheavly/worker-pool/worker-pool/worker-pool.service`): its bound on workers, deadline, heap limits, abort and close are what keep a hostile file from costing the server. See packages/worker-pool/docs/design.md.",
+    },
+    {
+      selector:
+        ":matches(MemberExpression[property.name='Worker'][object.callee.name='require'][object.arguments.0.value=/^(node:)?worker_threads$/], CallExpression[callee.property.name='getBuiltinModule'][arguments.0.value=/^(node:)?worker_threads$/])",
+      message:
+        "Do not reach `worker_threads` for a `Worker` yourself (`require(…).Worker`, `process.getBuiltinModule`). Run the job in the process's one `WorkerPool` (`@sheavly/worker-pool/worker-pool/worker-pool.service`): its bound on workers, deadline, heap limits, abort and close are what keep a hostile file from costing the server. See packages/worker-pool/docs/design.md.",
     },
   ],
   // `relative.startsWith('..')` also matches a folder named `..x/`, so an "is inside" check built

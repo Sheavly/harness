@@ -21,6 +21,10 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
     // Another class that is called Worker is not the thread.
     "import { Worker } from './jobs.js'; const type = Worker;",
     'class Worker {} const made = 1;',
+    // A local class is not the thread, also when it is aliased from another module's object.
+    "class Worker {} const W = Worker; const made = new W(); const { Worker: Other } = require('./jobs.js');",
+    "const { Worker: Other } = await import('./jobs.js'); const { parentPort: port } = require('node:worker_threads');",
+    "process.getBuiltinModule('node:fs');",
     // Another name from the module, a type, starts nothing.
     "import type { WorkerOptions } from 'node:worker_threads';",
   ],
@@ -44,6 +48,26 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
     {
       code: "const { Worker } = await import('node:worker_threads'); const w = new Worker(url, { workerData });",
       errors: [{ messageId: 'm1' }],
+    },
+    {
+      code: "const { Worker: W } = require('node:worker_threads'); const w = new W(url);",
+      errors: [{ messageId: 'm2' }],
+    },
+    {
+      code: "const { Worker: W } = await import('node:worker_threads');",
+      errors: [{ messageId: 'm2' }],
+    },
+    {
+      code: "const W = require('worker_threads').Worker;",
+      errors: [{ messageId: 'm3' }],
+    },
+    {
+      code: "const threads = process.getBuiltinModule('node:worker_threads');",
+      errors: [{ messageId: 'm3' }],
+    },
+    {
+      code: "const threads = process.getBuiltinModule('worker_threads'); const W = threads.Worker; new W();",
+      errors: [{ messageId: 'm3' }],
     },
   ],
 });

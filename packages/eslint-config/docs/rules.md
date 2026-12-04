@@ -574,12 +574,17 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   bytes are parsed in a worker thread of the process's ONE `WorkerPool` (`@sheavly/worker-pool`),
   whose bound on workers is global only if every format runs on it, and whose deadline, heap
   limits, abort, queue, close and result cache keep a hostile file from costing the server. So no
-  `import { Worker } from 'node:worker_threads'` and no `new Worker(…)` / `new x.Worker(…)`; a
-  worker's own entry file imports `parentPort`, `workerData` and `isMainThread` only. The pool's
+  `import { Worker } from 'node:worker_threads'` and no `new Worker(…)` / `new x.Worker(…)`.
+  Also refused: a renamed destructure (`const { Worker: W } = require('worker_threads')` or
+  `await import('worker_threads')`), `require('worker_threads').Worker`, and any
+  `process.getBuiltinModule('worker_threads')` (with or without `node:`). A local `class Worker {}`
+  stays allowed. A worker's own entry file imports `parentPort`, `workerData` and `isMainThread` only. The pool's
   service (`packages/worker-pool/src/worker-pool/worker-pool.service.ts`) is the one `files:`
   exception, in that package's eslint.config.js. `no-direct-worker.test.js` pins what the rule
-  accepts and refuses and where the config applies it. Left to review: a worker made another way
-  (`child_process`, `fork`), a `Worker` reached through a variable that holds the module, and
+  accepts and refuses and where the config applies it. Out of scope, left to review: a worker made
+  another way (`child_process.fork` is a process, not a thread), a `Worker` renamed from a variable
+  that holds the module (`const W = threads.Worker; new W()`, which needs scope tracking a
+  selector lacks; the `getBuiltinModule` form of it is caught at the acquisition), and
   that a format uses the pool for its jobs correctly (a job with a deadline, limits and a check of
   what the worker posts).
 - **Lines of text** (`harness/no-multiline-regex`, every workspace's source except tests): no
