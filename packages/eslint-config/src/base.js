@@ -184,6 +184,12 @@ export function baseConfig(params) {
       ignores: testFiles,
       rules: { 'harness/no-adhoc-unknown-approval': 'error' },
     },
+    // --- Worker threads start in the process's one `WorkerPool`, never with a `new Worker` of one's own ---
+    {
+      files: SOURCE_FILES,
+      ignores: testFiles,
+      rules: { 'harness/no-direct-worker': 'error' },
+    },
     // --- Lines end at `\n` and `\r`, never at U+2028 or U+2029: no multiline regex on text ---
     {
       files: SOURCE_FILES,

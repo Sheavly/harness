@@ -1,8 +1,6 @@
-import path from 'node:path';
-import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { baseConfig } from '../base.js';
 import { harnessPlugin } from '../plugin.js';
+import { eslintForWorkspace, isRuleOn } from '../testing/rule-config.fake.js';
 import { typescriptRuleTester } from '../testing/rule-tester.fake.js';
 
 // A multiline regex breaks lines at U+2028 and U+2029 too, which JSON leaves unescaped inside a
@@ -66,27 +64,11 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
 
 // The rule as ESLint applies it: a later block in base.js could otherwise switch it off for
 // source, or on for tests, and the RuleTester above would not notice.
-const configOf = (workspace) =>
-  new ESLint({
-    cwd: import.meta.dirname,
-    overrideConfigFile: true,
-    overrideConfig: baseConfig({
-      tsconfigRootDir: path.resolve(import.meta.dirname, '../../../..', workspace),
-    }),
-  });
 const eslintFor = {
-  package: configOf('packages/eslint-config'),
-  app: configOf('apps/terminal'),
+  package: eslintForWorkspace('packages/eslint-config'),
+  app: eslintForWorkspace('apps/terminal'),
 };
-
-/** Whether `file`, a path under this test's folder as the config sees it, is linted by the rule. */
-async function isOn(params) {
-  const { eslint, file } = params;
-  const config = await eslint.calculateConfigForFile(path.resolve(import.meta.dirname, file));
-  const [severity] = config.rules['harness/no-multiline-regex'] ?? [0];
-
-  return severity !== 0;
-}
+const isOn = (params) => isRuleOn({ ...params, rule: 'harness/no-multiline-regex' });
 
 describe('no-multiline-regex: where it applies', () => {
   it('is on for the source of a package, a component too', async () => {

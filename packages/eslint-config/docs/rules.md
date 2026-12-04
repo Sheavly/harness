@@ -570,6 +570,18 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
 - **Is inside** (`harness/no-dotdot-prefix`, every file): no `relative.startsWith('..')`, which
   also matches a folder named `..x/`. Use `isInside` (`@sheavly/workspace`'s
   `workspace/workspace.utils`), or compare `relative === '..' || relative.startsWith(`..${path.sep}`)`.
+- **Worker threads** (`harness/no-direct-worker`, every workspace's source except tests): hostile
+  bytes are parsed in a worker thread of the process's ONE `WorkerPool` (`@sheavly/worker-pool`),
+  whose bound on workers is global only if every format runs on it, and whose deadline, heap
+  limits, abort, queue, close and result cache keep a hostile file from costing the server. So no
+  `import { Worker } from 'node:worker_threads'` and no `new Worker(…)` / `new x.Worker(…)`; a
+  worker's own entry file imports `parentPort`, `workerData` and `isMainThread` only. The pool's
+  service (`packages/worker-pool/src/worker-pool/worker-pool.service.ts`) is the one `files:`
+  exception, in that package's eslint.config.js. `no-direct-worker.test.js` pins what the rule
+  accepts and refuses and where the config applies it. Left to review: a worker made another way
+  (`child_process`, `fork`), a `Worker` reached through a variable that holds the module, and
+  that a format uses the pool for its jobs correctly (a job with a deadline, limits and a check of
+  what the worker posts).
 - **Lines of text** (`harness/no-multiline-regex`, every workspace's source except tests): no
   regex with the `m` flag or the `(?m:…)` modifier, and no `RegExp(…, 'm')` (also as a member,
   `globalThis.RegExp`) whose flags are written out as a string or a template literal. `^`, `$` and
