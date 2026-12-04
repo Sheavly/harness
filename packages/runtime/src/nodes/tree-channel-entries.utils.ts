@@ -475,6 +475,8 @@ export function promptStartedEntry(params: TreeStamp & Omit<PromptStarted, 'type
       own: params.attachments,
       queuedAttachments: params.queuedAttachments,
     }),
+    // Held with the references: the notices name them, and go with them when an entry is too big.
+    ...(attachments && params.attachmentNotices && { attachmentNotices: params.attachmentNotices }),
   }));
 }
 
