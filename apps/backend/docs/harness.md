@@ -65,9 +65,12 @@ and folder (`PlacedConversationStore.attachments`) and deleting the conversation
 host that keeps nothing holds them in memory with the conversation. The pair goes to
 `createConversation`, so every run and sub-agent shares it, and is returned as
 `LiveConversation.attachments`, which is what the host stores a prompt's files with and resolves a
-reference in: a reference of another conversation is `not_found`. The backend's served
-conversations run the built-in types only, since `servedConversation` adds no extensions of its
-own; an embedding app that adds extensions through `createBackendHarness` gets theirs.
+reference in: a reference of another conversation is `not_found`. The backend's run takes the
+core's images and the one type of the first-party `text-files` extension (plain text, Markdown,
+CSV, TSV, JSON and NDJSON, read by the model as text; HTML, SVG, XML and UTF-16 are refused, see
+`extensions/text-files/docs/design.md`); an embedding app that adds extensions through
+`createBackendHarness` gets theirs as well. The first-party types take one media type each, which
+the host enforces when they activate together (`attachment-types.test.ts`).
 
 The attachment tools come from the generic `attachments` extension, in every run. The conversation's
 store is made before the run (`BackendHarnessOptions.attachmentStore`, the host's
@@ -106,8 +109,8 @@ own search backend or a Tavily backend constructed with an injected API key. Cre
 not model input, and packages never discover them from the environment. See
 [web search](../../../packages/tools/docs/web-search.md) for the contract, bounds and artifacts.
 
-**Extensions.** The run is built by an `ExtensionHost` from four built-in extensions (`web`,
-`agents`, `attachments`, `coding`, in that order) and the ones an embedding app passes as `extensions`, after
+**Extensions.** The run is built by an `ExtensionHost` from five built-in extensions (`web`,
+`agents`, `attachments`, `text-files`, `coding`, in that order) and the ones an embedding app passes as `extensions`, after
 them. A third-party extension needs no edit of our source: it ships a `sheavly.json` manifest
 (`readManifest`, `@sheavly/extension/manifest/manifest.helper`) naming it, its dependencies, the
 services it reads and provides and the tools, hooks and work kinds it contributes, and passes it

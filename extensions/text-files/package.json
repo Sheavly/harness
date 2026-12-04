@@ -1,0 +1,36 @@
+{
+  "name": "@sheavly/text-files",
+  "version": "0.0.0",
+  "description": "Attachment type for text and data files: plain text, Markdown, CSV, TSV, JSON and NDJSON, checked as strict UTF-8 and shown to the model as text.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b tsconfig.build.json",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "prepack": "npm run build"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "sheavly": {
+    "domain": "generic"
+  },
+  "private": true,
+  "exports": {
+    "./*.helper": {
+      "@sheavly/source": "./src/*.helper.ts",
+      "default": "./dist/*.helper.js"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "sheavly.json"
+  ],
+  "dependencies": {
+    "@sheavly/core": "^0.0.0",
+    "@sheavly/extension": "^0.0.0"
+  },
+  "devDependencies": {
+    "@sheavly/protocol": "^0.1.0"
+  }
+}

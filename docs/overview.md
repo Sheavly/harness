@@ -56,6 +56,7 @@ flowchart BT
     agents["@sheavly/agents"]
     attachments["@sheavly/attachments"]
     coding["@sheavly/coding"]
+    text_files["@sheavly/text-files"]
     web["@sheavly/web"]
   end
   subgraph group_apps ["apps"]
@@ -72,6 +73,7 @@ flowchart BT
   backend --> providers
   backend --> storage
   backend --> summary
+  backend --> text_files
   backend --> web
   client --> protocol
   coding --> agents
@@ -92,6 +94,7 @@ flowchart BT
   terminal --> client
   terminal --> coding
   terminal --> storage
+  text_files --> extension
   tools --> runtime
   web --> agents
   workspace --> runtime

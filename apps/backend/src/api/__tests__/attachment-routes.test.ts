@@ -103,7 +103,8 @@ describe('uploading a file to a conversation', () => {
   });
 
   it.each([
-    ['text/plain', 'text/plain'],
+    ['text/html, which no type takes on purpose', 'text/html'],
+    ['an SVG image, which is markup', 'image/svg+xml'],
     ['a form post', 'application/x-www-form-urlencoded'],
     ['no media type at all', ''],
     ['something that is not a media type', 'not a type'],
@@ -137,7 +138,7 @@ describe('uploading a file to a conversation', () => {
     const made = attachmentApi();
     const id = await made.start();
     const { body, pulled } = endlessBody();
-    const response = await uploadStream({ made, id, type: 'text/plain', body });
+    const response = await uploadStream({ made, id, type: 'text/html', body });
 
     expect(response.status).toBe(415);
     // Only what a stream queues ahead of a reader that never came.

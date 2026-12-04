@@ -58,6 +58,9 @@ the manifest's `attachmentTypes`:
 - `ActivationResult.contributions.attachmentTypes` holds them in activation order; the app builds
   the run's `AttachmentTypes` registry from them and the core's image type, so a run understands
   exactly the formats its extensions bring.
+- First-party attachment types: `text-files.text` (`extensions/text-files`: plain text, Markdown,
+  CSV, TSV, JSON and NDJSON, checked as strict UTF-8 and read as text). It is the worked example
+  of a type with no dependency: see its [design](../../../extensions/text-files/docs/design.md).
 - Tests build one with `fakeAttachmentType({ name, mediaTypes })`
   (`@sheavly/extension/testing/extension.fake`); `fakeExtension` declares the names a
   `contributes.attachmentTypes` holds.

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { fakeAttachmentType } from '@sheavly/extension/testing/extension.fake';
 import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
 import { PNG_1X1_BASE64 } from '../../testing/attachments-run.constants.js';
 import { attachmentsRun } from '../../testing/attachments-run.fake.js';
@@ -30,6 +31,51 @@ describe('attach_file', () => {
       expect.objectContaining({ path: 'shots/shot.PNG', maxBytes: MAX_ATTACHMENT_BYTES }),
     );
   });
+
+  it.each([
+    ['notes.txt', 'text/plain'],
+    ['README.MD', 'text/markdown'],
+    ['guide.markdown', 'text/markdown'],
+    ['sales.csv', 'text/csv'],
+    ['sales.tsv', 'text/tab-separated-values'],
+    ['data.json', 'application/json'],
+    ['events.ndjson', 'application/x-ndjson'],
+    ['events.jsonl', 'application/x-ndjson'],
+  ])('guesses the media type of %s as %s when the run takes it', async (file, mediaType) => {
+    const bytes = Buffer.from('a');
+    const importFile = importing({ name: file, bytes });
+    const run = await attachmentsRun({
+      importFile,
+      types: [
+        fakeAttachmentType({
+          name: 'fake.data',
+          mediaTypes: [
+            'text/markdown',
+            'text/csv',
+            'text/tab-separated-values',
+            'application/json',
+            'application/x-ndjson',
+          ],
+        }),
+      ],
+    });
+    const result = await attach(run, { path: `docs/${file}` });
+
+    expect(result.isError).toBe(false);
+    expect(result.attachments?.[0]?.mediaType).toBe(mediaType);
+  });
+
+  it.each(['sales.tsv', 'events.jsonl', 'events.ndjson', 'guide.markdown'])(
+    'refuses %s before reading it when no type of the run takes its media type',
+    async (file) => {
+      const importFile = importing({ name: file, bytes: Buffer.from('a') });
+      const run = await attachmentsRun({ importFile });
+      const result = await attach(run, { path: file });
+
+      expect(result.isError).toBe(true);
+      expect(importFile).not.toHaveBeenCalled();
+    },
+  );
 
   it('describes only what the loop shows: no reference in the answer, a header that names it', () => {
     expect(ATTACH_FILE_PROMPTS.description).not.toContain('answers with');
