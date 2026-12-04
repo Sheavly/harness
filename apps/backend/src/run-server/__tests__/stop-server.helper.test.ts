@@ -19,6 +19,13 @@ function fakes(closeAll: () => Promise<void> = () => Promise.resolve()) {
         return closeAll();
       },
     },
+    shared: {
+      close: () => {
+        events.push('close shared');
+
+        return Promise.resolve();
+      },
+    },
   };
   const presence = {
     remove: () => {
@@ -46,16 +53,17 @@ describe('closeServer', () => {
       'remove file',
       'stop listening',
       'close conversations',
+      'close shared',
       'release lock',
     ]);
   });
 
-  it('releases the lock even when a conversation fails to close, and reports that failure', async () => {
+  it('closes what is shared and releases the lock even when a conversation fails to close, and reports that failure', async () => {
     const stuck = new Error('a conversation would not close');
     const { events, built, presence } = fakes(() => Promise.reject(stuck));
 
     await expect(closeServer({ built, presence })).rejects.toBe(stuck);
-    expect(events.at(-1)).toBe('release lock');
+    expect(events.slice(-2)).toEqual(['close shared', 'release lock']);
   });
 
   it('takes a server with no presence down too: nothing to remove, nothing to release', async () => {
@@ -63,6 +71,6 @@ describe('closeServer', () => {
 
     await closeServer({ built, presence: undefined });
 
-    expect(events).toEqual(['stop listening', 'close conversations']);
+    expect(events).toEqual(['stop listening', 'close conversations', 'close shared']);
   });
 });

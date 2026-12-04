@@ -41,6 +41,7 @@ describe('attach_file', () => {
     ['data.json', 'application/json'],
     ['events.ndjson', 'application/x-ndjson'],
     ['events.jsonl', 'application/x-ndjson'],
+    ['Report.PDF', 'application/pdf'],
   ])('guesses the media type of %s as %s when the run takes it', async (file, mediaType) => {
     const bytes = Buffer.from('a');
     const importFile = importing({ name: file, bytes });
@@ -55,6 +56,7 @@ describe('attach_file', () => {
             'text/tab-separated-values',
             'application/json',
             'application/x-ndjson',
+            'application/pdf',
           ],
         }),
       ],
@@ -106,7 +108,7 @@ describe('attach_file', () => {
     ['no extension at all', 'Makefile'],
     ['a hidden file with no extension', '.png'],
     ['an inherited name', 'x.constructor'],
-    ['a kind this run does not take', 'report.pdf'],
+    ['a kind this run does not take (a PDF with no pdf type)', 'report.pdf'],
   ])('refuses %s before reading anything', async (_label, path) => {
     const importFile = importing({ name: 'f', bytes: png });
     const run = await attachmentsRun({ importFile });

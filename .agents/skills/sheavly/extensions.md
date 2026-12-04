@@ -127,7 +127,9 @@ A contribution adds to the loop and never owns it. It can be:
   `<extension>.<name>` and declared in the manifest's `attachmentTypes`: it checks the bytes of its
   media types (`inspect`) and may give a text form (`toText`). The core knows images only, and two
   types taking one media type collide (`packages/extension/docs/contributions.md`, "Attachment types").
-  The first-party one is `text-files.text` (`extensions/text-files`: text and data files);
+  The first-party ones are `text-files.text` (`extensions/text-files`: text and data files) and
+  `pdf.document` (`extensions/pdf`: PDF files; a format that needs a library parses in a worker
+  thread with a heap limit and a deadline, never on the event loop);
 - `workKinds`, a declared kind of background work (name and whether it is `finite` or a
   `service`); the work itself still starts through `startWork` ([sessions-and-background-work.md](sessions-and-background-work.md));
 - `events` and `notices`, the kinds and topics it may emit, each with the schema of its `data`;

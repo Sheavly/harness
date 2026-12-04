@@ -25,14 +25,15 @@ import { askingPermissions } from '../../testing/permissions.fake.js';
 
 const PIXEL =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const PDF = Buffer.from('%PDF-1.7 a tiny document').toString('base64');
+const SHEET_TYPE = 'application/vnd.example.sheet';
+const SHEET = Buffer.from('a tiny spreadsheet').toString('base64');
 
-/** An extension that adds a format the core does not know, as a third party would. */
-const pdf = (): Extension => {
-  const types = [fakeAttachmentType({ name: 'pdf.document', mediaTypes: ['application/pdf'] })];
+/** An extension that adds a format neither the core nor a first-party extension knows, as a third party would. */
+const sheet = (): Extension => {
+  const types = [fakeAttachmentType({ name: 'sheet.document', mediaTypes: [SHEET_TYPE] })];
 
   return defineExtension({
-    manifest: manifestOf({ name: 'pdf', attachmentTypes: types.map((type) => type.name) }),
+    manifest: manifestOf({ name: 'sheet', attachmentTypes: types.map((type) => type.name) }),
     activate: () => ({ attachmentTypes: types }),
   });
 };
@@ -66,11 +67,12 @@ function harnessWith(extensions: Extension[], attachmentStore?: AttachmentStore)
 
 describe('the attachment types of a backend run', () => {
   it('are the core’s images and the ones its extensions contribute, built once for the harness', async () => {
-    const harness = await harnessWith([pdf()]);
+    const harness = await harnessWith([sheet()]);
 
     expect(harness.attachmentTypes.mediaTypes()).toEqual(
-      expect.arrayContaining(['application/pdf', 'image/png', 'image/jpeg']),
+      expect.arrayContaining([SHEET_TYPE, 'application/pdf', 'image/png', 'image/jpeg']),
     );
+    expect(harness.attachmentTypes.find(SHEET_TYPE)?.name).toBe('sheet.document');
     expect(harness.attachmentTypes.find('application/pdf')?.name).toBe('pdf.document');
     expect(harness.attachmentTypes.find('image/png')?.name).toBe('core.image');
   });
@@ -84,10 +86,11 @@ describe('the attachment types of a backend run', () => {
       .map((mediaType) => harness.attachmentTypes.find(mediaType)?.name);
 
     expect(harness.skippedExtensions).toEqual([]);
-    expect(new Set(owners)).toEqual(new Set(['core.image', 'text-files.text']));
+    expect(new Set(owners)).toEqual(new Set(['core.image', 'text-files.text', 'pdf.document']));
     expect(harness.attachmentTypes.mediaTypes()).toEqual(
       expect.arrayContaining([
         'image/png',
+        'application/pdf',
         'text/plain',
         'text/markdown',
         'text/csv',
@@ -107,7 +110,7 @@ describe('the attachment types of a backend run', () => {
     const conversations = new Conversations({
       store,
       create: async ({ id, messages, storage }) => {
-        const harness = await harnessWith([pdf()], storage?.attachments);
+        const harness = await harnessWith([sheet()], storage?.attachments);
 
         harnesses.push(harness);
 
@@ -132,7 +135,7 @@ describe('the attachment types of a backend run', () => {
         text: 'both',
         attachments: [
           { mediaType: 'image/png', name: 'a.png', data: PIXEL },
-          { mediaType: 'application/pdf', name: 'b.pdf', data: PDF },
+          { mediaType: SHEET_TYPE, name: 'b.sheet', data: SHEET },
         ],
       },
     });
@@ -142,7 +145,7 @@ describe('the attachment types of a backend run', () => {
 
     expect(user?.role === 'user' ? user.attachments?.map(({ name }) => name) : []).toEqual([
       'a.png',
-      'b.pdf',
+      'b.sheet',
     ]);
     expect(
       (await readdir(keptIn, { recursive: true })).some((each) => each.includes('attachments')),
@@ -187,7 +190,7 @@ describe('the attachment types of a backend run', () => {
     await expect(
       conversations.submit({
         id,
-        prompt: { text: 'x', attachments: [{ mediaType: 'application/pdf', data: PDF }] },
+        prompt: { text: 'x', attachments: [{ mediaType: SHEET_TYPE, data: SHEET }] },
       }),
     ).rejects.toSatisfy(
       (error) =>
@@ -219,16 +222,16 @@ describe('the attachment types of a backend run', () => {
 
   it('are built by a registry that names the extension of a type it refuses, whatever let it through', () => {
     const greedy = fakeAttachmentType({ name: 'greedy.images', mediaTypes: ['image/png'] });
-    const twice = fakeAttachmentType({ name: 'pdf.document', mediaTypes: ['application/pdf'] });
+    const twice = fakeAttachmentType({ name: 'sheet.document', mediaTypes: [SHEET_TYPE] });
 
     expect(() => runAttachmentTypes([greedy])).toThrow(AttachmentTypesError);
     expect(() => runAttachmentTypes([greedy])).toThrow(
       'Extension greedy: Attachment type greedy.images: image/png is already taken by core.image',
     );
     expect(() => runAttachmentTypes([twice, { ...twice }])).toThrow(
-      /Extension pdf: .*another type has the same name/,
+      /Extension sheet: .*another type has the same name/,
     );
-    expect(runAttachmentTypes([twice]).find('application/pdf')).toBe(twice);
+    expect(runAttachmentTypes([twice]).find(SHEET_TYPE)).toBe(twice);
   });
 
   it('fail the run at startup, naming both extensions, when two bring one media type', async () => {
@@ -241,6 +244,7 @@ describe('the attachment types of a backend run', () => {
       }),
     });
 
-    await expect(harnessWith([pdf(), other])).rejects.toThrow(/pdf.*other|other.*pdf/);
+    // `pdf` is first-party and in every run: a third party cannot take its media type.
+    await expect(harnessWith([other])).rejects.toThrow(/pdf.*other|other.*pdf/);
   });
 });

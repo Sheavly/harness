@@ -12,7 +12,8 @@
 // draws its own; nothing names the root `src/` from before the split, and code names no issue
 // (`stale-references.mjs`); and every code reference in AGENTS.md and the skills names code that
 // exists (`rule-references.mjs`); and a router skill's guides are linked, mapped in its
-// harness.json and cover every workspace (`skill-guides.mjs`). Lint runs the same checks on each workspace's files; this one also covers a
+// harness.json and cover every workspace (`skill-guides.mjs`); and every package a shipped
+// workspace needs at run time has a permissive license (`licenses.mjs`). Lint runs the same checks on each workspace's files; this one also covers a
 // workspace with no source.
 //
 //   node scripts/check-layout.mjs   prints each problem and exits 1, or exits 0
@@ -23,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { brokenLinkProblems } from './doc-links.mjs';
 import { copiedGraphProblems, generatedProblems } from './graph.mjs';
+import { findLicenseProblems } from './licenses.mjs';
 import { ruleReferenceProblems } from './rule-references.mjs';
 import { skillGuideProblems } from './skill-guides.mjs';
 import { staleReferenceProblems } from './stale-references.mjs';
@@ -312,7 +314,11 @@ function listRepoFiles(root) {
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const root = path.resolve(import.meta.dirname, '..');
   const files = listRepoFiles(root);
-  const problems = [...findLayoutProblems({ root, files }), ...findGraphProblems({ root, files })];
+  const problems = [
+    ...findLayoutProblems({ root, files }),
+    ...findGraphProblems({ root, files }),
+    ...findLicenseProblems({ root }),
+  ];
 
   for (const problem of problems) console.error(problem);
 

@@ -1,60 +1,14 @@
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
-import { fakeFetchSequence } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
-import { until } from '@sheavly/testing/wait/until.fake';
-import { testBackend } from '../../testing/backend.fake.js';
-import { seedFakeModel } from '../../testing/seed-model.fake.js';
+import { modelSees, servedBackend, uploadFile } from '../../testing/served-attachments.fake.js';
 
 // Through the real backend (the real harness, so the real `text-files` extension), its HTTP app and
 // a fake model behind `fetch`: what the model is sent for a text or data file.
 
 const folders = useTempFolders({ prefix: 'attachment-text-files-', names: ['app'] });
-const say = (text: string) => [{ type: 'response.output_text.delta', delta: text }];
 const utf8 = (text: string) => new TextEncoder().encode(text);
-
-async function served() {
-  const model = fakeFetchSequence({ responses: [say('ok')] });
-  const made = testBackend({
-    home: path.join(folders.base, 'sheavly'),
-    workspace: folders.app,
-    fetch: model.fetch,
-  });
-
-  await seedFakeModel(made);
-
-  const { id } = await made.client.call('startConversation', { body: {} });
-
-  return { ...made, id, requests: model.requests };
-}
-
-type Served = Awaited<ReturnType<typeof served>>;
-
-const upload = (params: { world: Served; bytes: Uint8Array; mediaType: string; name: string }) => {
-  const { world, bytes, mediaType, name } = params;
-
-  return world.client.upload('uploadAttachment', {
-    id: world.id,
-    file: { bytes, mediaType, name },
-  });
-};
-
-/** Names the uploaded file in a prompt, waits for the run, and returns what the model was sent. */
-async function modelSees(params: {
-  world: Served;
-  attachment: StoredAttachment['attachment'];
-}): Promise<string> {
-  const { world, attachment } = params;
-
-  await world.conversations.submit({
-    id: world.id,
-    prompt: { text: 'look at this', attachments: [{ attachment }] },
-  });
-  await until(() => world.conversations.get(world.id).conversation.state === 'idle');
-
-  return JSON.stringify(world.requests.map((request) => request.body));
-}
+const served = () => servedBackend(folders);
+const upload = uploadFile;
 
 describe('a text or data file through the backend', () => {
   it('is read by the model as fenced text with its reference line, never as native bytes', async () => {
