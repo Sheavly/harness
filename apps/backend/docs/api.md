@@ -430,9 +430,9 @@ missed one.
   the queue by a `PUT /queue` (its id in the `dropped` of a `queue_changed`) does not start, and
   says so by that id. A line an edit leaves out in the moment it is already starting is not in that
   `dropped`: it still starts, unless a stop reaches it first (then a `queue_changed` with its id in
-  `dropped` says it is gone) or it cannot start (then `prompt_refused`). `@sheavly/client`'s
-  `promptEntries` does this for a script, finding its
-  prompt by id and never by its text. A `parts` prompt, a line over 20,000
+  `dropped` says it is gone) or it cannot start (then `prompt_refused`). A reader finds its prompt
+  by id and never by its text; the channels say the same (the tree's `prompt_started` and the main
+  agent's `run_started` carry the id). A `parts` prompt, a line over 20,000
   characters or a 101st line to a busy conversation is refused with `409 cannot_queue`.
 - **A client is told what the model cannot see.** `GET /conversations/:id` reports `model.native`:
   the media types the model in use takes as they are (`[]`: a model that sees no file, as DeepSeek
@@ -478,8 +478,7 @@ payload_too_large` past it, counted while the body streams and refused before it
 - **A slow consumer is cut off, not buffered for.** A stream holds at most 1000 entries a client
   has not read yet (`SSE_QUEUE_LIMIT`). One that falls further behind ends, with what was queued
   dropped, and the client resumes after the last entry it got (`Last-Event-ID`), so nothing is
-  lost and the server's memory per stream is bounded. `@sheavly/client`'s `reconnectingEntries`
-  does this for a stream with no end of its own, such as `QUERY /stream` (`endless`), where an end
+  lost and the server's memory per stream is bounded. The stream has no end of its own, so an end
   can only be a cut: the prompt keeps running, and the client reads the rest with
   `Last-Event-ID`. The bound counts live entries only; a replay of history is sent whole. Without
   a store, a resume reaches back only as far as the entries kept in memory (`ENTRY_TAIL_SIZE`);

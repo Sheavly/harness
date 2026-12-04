@@ -148,11 +148,7 @@ export async function subscribeChannels(params: {
   let first: OpenedStream | undefined = await connect();
 
   async function* frames(): AsyncGenerator<SubscribeFrame> {
-    const failing: ReconnectProgress = {
-      lastEventId: undefined,
-      failures: 0,
-      failingSince: undefined,
-    };
+    const failing: ReconnectProgress = { failures: 0, failingSince: undefined };
 
     while (!signal.aborted && !progress.finished) {
       let stream: OpenedStream | undefined;
@@ -168,7 +164,7 @@ export async function subscribeChannels(params: {
         if (progress.finished) return;
 
         // The stream only ends after its last channel: one that ended before is a cut.
-        throw new StreamEndedError({ lastEventId: undefined });
+        throw new StreamEndedError();
       } catch (caughtError) {
         if (signal.aborted) return;
 

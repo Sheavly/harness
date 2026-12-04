@@ -8,6 +8,8 @@ import { createClient } from '../client.helper.js';
 
 const ID = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000ab');
 const FRAME = 'event: other\ndata: {}\n\n';
+/** What a subscription asks for: the tree from now. */
+const SUBSCRIBE = { subscriptions: [{ channel: 'tree' as const, from: 'now' }] };
 
 /** Collects garbage on demand without needing `--expose-gc` on the test runner. */
 function collectGarbage(): void {
@@ -41,9 +43,9 @@ async function slowStream(): Promise<string> {
 describe('a stream opened and not read yet', () => {
   it('is still open, and delivers what the server sends, after a garbage collection', async () => {
     const client = createClient({ url: await slowStream(), token: 'secret' });
-    const body = await client.open('streamConversation', { id: ID, body: {} });
+    const body = await client.open('streamChannels', { id: ID, body: SUBSCRIBE });
 
-    // A prompt opens its stream, sends, and reads after: nothing holds the response meanwhile.
+    // A reader opens its stream, sends, and reads after: nothing holds the response meanwhile.
     for (let round = 0; round < 3; round += 1) {
       await pause(20);
       collectGarbage();
@@ -73,7 +75,7 @@ describe('a stream opened and not read yet', () => {
       fetch: () => Promise.resolve(upstream),
     });
 
-    await client.open('streamConversation', { id: ID, body: {} });
+    await client.open('streamChannels', { id: ID, body: SUBSCRIBE });
 
     expect(upstream.body?.locked).toBe(true);
   });

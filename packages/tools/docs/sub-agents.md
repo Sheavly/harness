@@ -37,8 +37,8 @@ sub-agent on one task, `{ title, task }`.
   when it ends (`cancelSession`), leaving its parent's and siblings' running. A sub-agent
   below the cap has the task tools anyway; `withTaskTools` is read when each sub-agent starts.
 - **Approvals.** A sub-agent's tools ask the user through the same approval registry as the main
-  session; the request carries the sub-agent's `sessionId`. A UI names the asker from the
-  session updates: see `watchApprovals` in [@sheavly/client](../../client/docs/design.md).
+  session; the request carries the sub-agent's `sessionId`. A UI names the asker from the tree's
+  node: see `watchTreeApprovals` in [@sheavly/client](../../client/docs/design.md).
 - **Its own context.** A sub-agent sees only its task, not the parent's conversation.
 - **Scopes.** The tool reaches the run through `options.scopes` (`SubAgentScopes`): `children`
   (a `ChildSessionScope`: `startChild`, `setModel`, `send`, `report`, `onUpdate`, `runChild`),

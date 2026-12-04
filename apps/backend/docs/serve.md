@@ -221,4 +221,4 @@ curl -X DELETE -H "authorization: Bearer $T" $U/conversations/$ID
 ```
 
 A TypeScript UI uses the typed client instead: `createClient({ url, token })` from
-`@sheavly/client/client/client.helper`, with `readEntries` for the streams.
+`@sheavly/client/client/client.helper`, with `subscribeChannels` for the channels.

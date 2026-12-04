@@ -14,16 +14,16 @@ const client = createClient({ url, token });
 const { id } = await client.call('startConversation', { body: {} });
 const { skills } = await client.call('querySkills', { id, body: { search: 'review' } });
 
-for await (const entry of promptEntries({ client, id, prompt: { text: 'hi' } })) render(entry);
+const { messageId } = await client.call('sendPrompt', { id, body: { text: 'hi' } });
 ```
 
-- `promptEntries` (`prompt/`): `POST /conversations/:id/prompts` is answered at once, the prompt
-  started or queued, and its run's entries arrive on the conversation's stream. This follows that
-  stream from before the send (`followConversation`) and yields from the `prompt_started` that
-  names the `messageId` the answer gave to its run's end, or throws `PromptRefusedError` for a
-  queued prompt that could not start or that an edit of the queue removed. The prompt is known by
-  that id, never by its text, so two identical lines are told apart. A UI that shows every run, its
-  own and the conversation's, follows the stream itself and sends with `call('sendPrompt')`.
+- `sendPrompt` (`POST /conversations/:id/prompts`) is answered at once, the prompt started or
+  queued, with the `messageId` it was accepted with. What the prompt does is read from the
+  conversation's channels, which a UI follows from before it sends (see
+  [Subscriptions](#subscriptions)): the tree channel's `prompt_started` (or `prompt_refused`, or the
+  `dropped` of a `queue_changed` for a line an edit of the queue removed) and the main agent's
+  `run_started` name that `messageId`, and the agent's `done` ends the run. The prompt is known by
+  that id, never by its text, so two identical lines are told apart.
 - `call`: a route that answers JSON. The answer is parsed with the route's schema, so ids keep
   their brands, and one off the contract throws `AnswerError`.
 - `send`: a route that answers nothing (`204`).
@@ -45,8 +45,8 @@ for await (const entry of promptEntries({ client, id, prompt: { text: 'hi' } }))
   disk is a plain `RefusedError` with `storage_failed`, so a UI tells a full conversation, a bad
   file and a fault apart. `inlineAttachment` and `attachmentReference` (`attachment/`) build the
   `attachments` of a prompt or of a queued line.
-- `stream`: a route's server-sent events, as entries (`readEntries`: each `entry` frame parsed
-  with `streamEntrySchema`, heartbeats skipped). `open` hands back the raw stream, to save.
+- `open`: a route's server-sent event stream, raw: the subscriptions read it (`readSseFrames`
+  gives its frames).
 - A refused request throws `RefusedError`, with the backend's `code` (`not_found`,
   `unknown_model`, …) to branch on. The client reads at most 4 KB of a private route's refusal
   too: a longer one is cancelled at the bound and the error keeps its status with a fixed message and
@@ -105,50 +105,31 @@ undici drops `Authorization` when a redirect leaves the origin.
 
 ## Approvals
 
-An approval names the session that asked by id only (the stream entry's `sessionId`); a
-sub-agent's title, depth and parent live in the `session_*` updates, the one place they are
-kept. `watchApprovals` (`approvals/`) opens the stream as one that answers approvals, replays it
-from the start so sub-agents already running are known, and calls `onApproval` with a
-`HeardApproval`: the `update`, the `sessionId`, and `agent` (that sub-agent's last snapshot) when
-a sub-agent asked. The id is always there; whether and how to show `agent` is the UI's choice.
-`followApprovals` does the same over any stream of entries. A replay also re-sends approvals
-already answered, each followed by its answer, so key a UI by the approval's id.
-
-`watchTreeApprovals` reads them from the tree channel instead, see [Subscriptions](#subscriptions);
-it is what the terminal's chat and workbook use.
+An approval is a request on the tree channel, with the node that asked (an agent's title and
+parent are on that node). `watchTreeApprovals` (`approvals/`) follows the tree as one that answers
+approvals and calls `onApproval` with a `TreeApproval` (the request, its `node` and the `asker`,
+the node as the tree has it), once for each approval, and `onGone` when it no longer waits: see
+[Subscriptions](#subscriptions). Whether and how to show the asker is the UI's choice. Key a UI by
+the approval's id.
 
 ## Reconnecting
 
-The backend resumes a stream after the `Last-Event-ID` it is given, so a dropped connection loses
-nothing. `reconnectingEntries` (`client/`) does it for a UI: it takes an `open` that opens the
-stream after a `lastEventId`, yields each entry once and in order (an entry at or before the last
-one seen is skipped), and on a drop waits (250 ms, doubling to 5 s) and opens again. A stream
-that ends cleanly ends it (unless it is `endless`, a conversation's whole stream, which only the
-client leaves: its end is a cut by the backend, a slow consumer, and so a drop), and so does the
-`signal`. When the attempts in a row, with no entry arriving and no connection staying up for 30
-s between them, have failed for an hour (`RECONNECT_BUDGET_MS`, or `ReconnectPolicy.budgetMs`; the
-count of `attempts` is the other way to bound it), it throws `StreamLostError`, with the
-`lastEventId` it reached and the `cause`, so a UI can show that it lost the stream instead of
-guessing. The hour is read from `performance.now()`, which on Linux and macOS stops while the
-machine sleeps: a stream followed across a sleep, however long, is opened again on waking, and the
-time asleep is not spent. A refusal (4xx) or an entry off the
-contract is not retried. `watchApprovals` uses it. While the stream is down nobody listens for
-approvals, so a request made then is refused, not held.
+A subscription resumes after a drop from the cursor of the last frame of each channel, so a
+dropped connection loses nothing (see [Subscriptions](#subscriptions)). On a drop the client waits
+(250 ms, doubling to 5 s, `backoffAfter`) and opens again. A stream that stayed up 30 s was
+healthy, so it starts the count again. When the attempts in a row, with no frame arriving, have
+failed for an hour (`RECONNECT_BUDGET_MS`, or `ReconnectPolicy.budgetMs`; the count of `attempts`
+is the other way to bound it), it throws `StreamLostError`, with the `cause`, so a UI can show that
+it lost the stream instead of guessing. The hour is read from `performance.now()`, which on Linux
+and macOS stops while the machine sleeps: a stream followed across a sleep, however long, is
+opened again on waking, and the time asleep is not spent. A refusal (4xx) or an entry off the
+contract is not retried. While the tree is down nobody listens for approvals, so a request made
+then is refused, not held.
 
-A live stream (no `replay`, no `Last-Event-ID`) opens with a head frame, an `id` and nothing else:
-the `seq` of the last entry made before it opened. `readFrames` gives it (`readEntries` skips it),
-and `reconnectingEntries` resumes after it when no entry had arrived yet, so a drop before the
-first entry misses nothing made meanwhile, once the head has arrived (a drop before even that
-reopens with no id). A conversation with no entry yet sends none, which a started conversation
-never is (it has its `session_started`).
-
-A prompt's run is read from the conversation's stream too (`promptEntries`), so a cut stream is
-reopened after the last entry heard and the run's `done` still arrives. A line a client takes out
-of the queue (`PUT /queue`) gets no `prompt_refused`; its id is in the `dropped` of the
-`queue_changed` that follows, and `promptEntries` for it throws `PromptRefusedError`. A line the
-edit leaves out in the moment it is already starting is not in that `dropped`: it still starts,
-unless a stop reaches it first (then a later `queue_changed` drops it) or it cannot start (then
-`prompt_refused`).
+A line a client takes out of the queue (`PUT /queue`) gets no `prompt_refused`; its id is in the
+`dropped` of the `queue_changed` that follows. A line the edit leaves out in the moment it is
+already starting is not in that `dropped`: it still starts, unless a stop reaches it first (then a
+later `queue_changed` drops it) or it cannot start (then `prompt_refused`).
 
 `answerWhileWaiting` (`approvals/`) wraps a call to `answerApproval` and treats `unknown_approval`
 (answered elsewhere, or its call was interrupted) as done: the one place that rule lives.
@@ -210,7 +191,7 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   drop before the `head` of a `now` subscription reopens at `now`), so nothing is missed and
   nothing comes twice: a frame at or before a channel's last cursor is dropped, except a command's
   `closed` entry, whose cursor is that of the output before it. The wait, the budget and the
-  `StreamLostError` are those of `reconnectingEntries` (`ClientOptions.reconnect`). A channel the
+  `StreamLostError` are those of `ClientOptions.reconnect` (see Reconnecting). A channel the
   server cut off because the reader did not keep up (`end` with `cut_off`) is left and asked for
   again from its cursor, and counts as a failed attempt when nothing came of it, so it cannot loop for ever.
   A refusal (a 4xx, `cursor_out_of_range` included) and an entry off the contract are thrown, since
@@ -219,16 +200,14 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   ask again when one has ended, which a client that leaves one connection and opens another meets
   for a moment), once the first connection is open; the first connection's refusal is thrown at once.
   A server that cuts a channel off after every frame it sends is reconnected to with a wait each time
-  and never reaches the budget, since a frame that arrives starts the count again: the same as the
-  conversation stream's reconnect.
+  and never reaches the budget, since a frame that arrives starts the count again.
 - **Bounded.** The reader is pulled, and holds the frame being read (and the frames one chunk of the
   transport completes), in pieces joined a thousand at a time so that its size is about its
   characters however the server cuts it into chunks (3,000,000 one-character chunks of a frame held
   about 3 MiB). A frame past `MAX_SUBSCRIBE_FRAME_CHARS` (64 MiB; the tree's snapshot at its bounds
   is about 32 MiB) throws `AnswerTooLargeError` and is not retried; the bound is checked after each
   chunk, so a frame may pass it by one. A slow reader is cut off by the server and resumed, never
-  buffered for. The conversation stream's reader (`readEntries`) has no such bound and is not used
-  for subscriptions. A tree that grows past what a snapshot may hold (more than 1,000 nodes, or
+  buffered for. A tree that grows past what a snapshot may hold (more than 1,000 nodes, or
   more than 1,000 waiting approvals) is off the contract and is refused (`AnswerError`), not kept:
   the protocol's rule drops only an ended node nothing hangs from, so open nodes and the parents of
   kept ones would pile up without end, and each entry costs a pass over them all.
@@ -319,13 +298,12 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   tells of each approval once with the node that asked (`TreeApproval`), and when it no longer waits.
   It resolves once the server accepted the connection, which is when the claim counts: send the
   first prompt after it. While the connection is down nobody listens, and a request made then is
-  refused. It replaces `watchApprovals`, which reads the whole stream and goes with it.
-- The old whole-stream readers (`followConversation`, `promptEntries`, `watchApprovals`) stay while
-  the stream route does. The terminal has moved its approvals and its background counts to the tree
-  (`watchTreeApprovals`, `watchTree`) and reads its chat's transcript from a feed on the tree
-  channel and the main agent's channel, and its demo and workbook follow the channels of every node
-  (`followNode` and the tree); only its replay of an old stream still reads the stream, and the
-  readers go with the stream route.
+  refused.
+- Nothing in this package reads the conversation stream (`QUERY /conversations/{id}/stream`): the
+  terminal reads its approvals and its background counts from the tree (`watchTreeApprovals`,
+  `watchTree`), its chat's transcript from a feed on the tree channel and the main agent's channel,
+  and its demo and workbook from the channels of every node (`followNode` and the tree). A prompt
+  is sent with `call('sendPrompt')` and its run read from those channels.
 
 ## Testing a UI
 

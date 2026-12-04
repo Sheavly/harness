@@ -47,8 +47,7 @@ function announce(params: {
  * while it is down nobody listens, and a request made then is refused, not held. `ended` is
  * `watchTree`'s: it rejects when the tree channel fails (its conversation closed, or storing it
  * failed) or is refused, and with whatever `onApproval` or `onGone` throws, and each of those is
- * the end of the claim, so attach a handler to it. Replaces `watchApprovals`, which reads the
- * conversation's whole stream.
+ * the end of the claim, so attach a handler to it.
  */
 export async function watchTreeApprovals(params: {
   client: ReturnType<typeof createClient>;
