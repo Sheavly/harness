@@ -82,12 +82,23 @@ describe('the attachment tools in a backend run', () => {
   it('refuses a kind the run’s types do not take before reading the file', async () => {
     const run = await openRunWith({});
 
-    await writeFile(path.join(run.workspace.root, 'report.pdf'), 'pdf');
+    await writeFile(path.join(run.workspace.root, 'report.xlsx'), 'xlsx');
+
+    const result = await call(run, 'attach_file', { path: 'report.xlsx' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('This run does not take .xlsx files');
+  });
+
+  it('takes a .pdf, since every run has the pdf extension', async () => {
+    const run = await openRunWith({});
+
+    await writeFile(path.join(run.workspace.root, 'report.pdf'), '%PDF-1.7\n%%EOF');
 
     const result = await call(run, 'attach_file', { path: 'report.pdf' });
 
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('This run does not take .pdf files');
+    expect(result.isError).toBe(false);
+    expect(result.attachments?.[0]?.mediaType).toBe('application/pdf');
   });
 });
 

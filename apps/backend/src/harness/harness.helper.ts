@@ -10,6 +10,7 @@ import { runServices } from '@sheavly/host/run-services/run-services.helper';
 import { runSession } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import { sheavlyHome } from '@sheavly/storage/home/home.helper';
+import { createPdfExtension } from '@sheavly/pdf/pdf/pdf.helper';
 import { createTextFilesExtension } from '@sheavly/text-files/text-files/text-files.helper';
 import { createWebExtension } from '@sheavly/web/web/web.helper';
 import { createTavilySearchBackend } from '@sheavly/tools/web-search-backends/tavily-search.helper';
@@ -27,9 +28,10 @@ import { resolveSettings } from './setting-layers.helper.js';
 import { promptContribution } from './system-prompt.utils.js';
 
 /**
- * What a backend run includes, chosen here and nowhere else: five extensions, composed by an
+ * What a backend run includes, chosen here and nowhere else: six extensions, composed by an
  * `ExtensionHost`. `text-files` contributes the attachment type for text and data files (plain
- * text, Markdown, CSV, TSV, JSON, NDJSON), so such a file is accepted and read as text. `attachments` adds `read_attachment` and `attach_file` to every run (it reads
+ * text, Markdown, CSV, TSV, JSON, NDJSON), so such a file is accepted and read as text. `pdf`
+ * contributes the one for PDF files, whose text is extracted in worker threads. `attachments` adds `read_attachment` and `attach_file` to every run (it reads
  * the conversation's `attachmentStore` through the `attachments` run service, and imports files
  * through the folder `coding` confines the file tools to); `web` adds `web_fetch` and `web_search` (if enabled);
  * `agents` adds the task tools, `read_output`/`search_output` (with `outputs`), `start_agent` with
@@ -108,6 +110,8 @@ export async function createBackendHarness(
     }),
     // The text and data formats (plain text, Markdown, CSV, TSV, JSON, NDJSON), for every run.
     createTextFilesExtension(),
+    // PDF files, for every run: their text is extracted in worker threads this run owns.
+    createPdfExtension(),
     createCodingExtension({
       workspaceRoot,
       scratchRoot,
