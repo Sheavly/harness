@@ -16,8 +16,8 @@ const CONFINED_FILES = [
   'src/tui/chat-screen.service.ts',
   'src/tui/__tests__/chat-screen.service.test.ts',
 ];
-// What reads the stream on purpose: rendering, replay and the client itself, and the workbook,
-// which no longer does but is not confined by this block.
+// What uses the stream's types on purpose: rendering, replay and the client itself, and the
+// workbook, which no longer does but is not confined by this block.
 const FREE_FILES = [
   'src/render/render.service.ts',
   'src/render/__tests__/render.service.test.ts',
@@ -28,14 +28,12 @@ const FREE_FILES = [
   'src/client/__tests__/conversation.service.test.ts',
 ];
 const FORBIDDEN_IMPORTS = [
-  "import { followConversation } from '@sheavly/client/client/follow.helper';\nvoid followConversation;\n",
-  "import { promptEntries } from '@sheavly/client/prompt/prompt.helper';\nvoid promptEntries;\n",
   "import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';\nexport type Entry = StreamEntry;\n",
   "import { runEnd } from '@sheavly/protocol/status/run-end.utils';\nvoid runEnd;\n",
 ];
 
-// The chat reads the transcript feed, so the stream readers and the stream's own types stay out of
-// it. A static import and a re-export are seen, a type import included; an `import('…')`, a
+// The chat reads the transcript feed, so the stream's own types and helpers stay out of it. A
+// static import and a re-export are seen, a type import included; an `import('…')`, a
 // `createRequire` and a relative path into another package are not, and stay with review.
 describe('the terminal chat and TUI', () => {
   it('are confined by one block, for the chat and TUI folders, tests and fakes included', () => {

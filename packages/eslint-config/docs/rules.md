@@ -595,7 +595,7 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   stream was lost with it) and a label inside a value could pass for a line of its own. A line
   starts where nothing but `\r` or `\n` comes before, `(?<![^\r\n])`, and ends before one,
   `(?![^\r\n])`; its text is `[^\r\n]*`; or split on `\n` alone, as `fieldOf` does in
-  `packages/client/src/client/entries.helper.ts`. Left to review: flags held in a variable, a
+  `packages/client/src/client/sse.helper.ts`. Left to review: flags held in a variable, a
   pattern without the flag that uses `.` or `$` on text with separators in it, and plain-JS files
   outside `src/**/*.ts` (scripts, the hooks and this package's own utils still use the flag).
   `no-multiline-regex.test.js` pins what it allows and refuses, and where the config applies it.
@@ -726,15 +726,16 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   socket path, a path held in a variable, a template literal with expressions, a relative path
   through `node_modules`, or a file outside the folder that `src/client/` code is made to call;
   those stay with review.
-- **The chat and the TUI off the stream readers** (`transcriptFeedConfinement`, a config block the
+- **The chat and the TUI off the stream's types** (`transcriptFeedConfinement`, a config block the
   terminal app spreads into its config, not a `harness/*` rule: a `no-restricted-imports` with a
   message, as `replayConfinement` is): every file of `apps/terminal/src/chat/` and
   `apps/terminal/src/tui/`, tests and fakes included, may not import
-  `@sheavly/client/client/follow.helper`, `@sheavly/client/prompt/prompt.helper`,
   `@sheavly/protocol/stream/stream.types` or `@sheavly/protocol/status/run-end.utils`, a type
-  import and a re-export included. The chat reads the transcript feed
-  (`RemoteConversation.watchTranscript`); the stream is for replay of an old stream, which keeps
-  importing them, as do `render/` and `client/` (the workbook and the demo read channels). `transcript-feed-confinement.test.js`
+  import and a re-export included. The client no longer has a reader of the stream, so the rule
+  guards what is left: the stream's entry type and the helper that reads a run's end from it. The
+  chat reads the transcript feed (`RemoteConversation.watchTranscript`); the stream is for replay
+  of an old stream, which keeps importing them, as do `render/` and `client/` (the workbook and the
+  demo read channels). `transcript-feed-confinement.test.js`
   lints the real terminal config, warming its typed program once, and pins that each import is
   refused in a chat and a TUI file (a test and a fake too) and allowed in `render/`, `workbook/`,
   `replay/` and `client/`. It does not see `import('…')`, `createRequire`, a path in a variable or
