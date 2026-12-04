@@ -162,6 +162,13 @@ the line: a prompt that starts at once is given its id before it starts, and a q
 id from the queue, which keeps it beside the line (never stored: lines a reopen restores get new
 ones) and hands it to the run when the line starts. A client's edit of the queue (`setQueue`)
 keeps the id of a line it leaves, makes one for a new line, and says which lines it dropped.
+`callConversationAction({ live: conversations.get(id), extension, action, body, signal })`
+(`conversations/action.helper`) calls an action an extension of the conversation serves
+(`LiveConversation.actions`, an `ExtensionActions` the app builds from what its extension host
+merged) and answers its JSON: the body and the answer are validated by the action's own schemas, a
+conversation with no actions is `not_found`, and the rest is an `ExtensionActionError`
+(`@sheavly/extension`: an unknown extension or action, a refused body, a failed action), which the
+transport maps. It is a helper, not a `Conversations` method, because that service is at its line cap.
 `cancelNode({ id, node })` and `messageNode({ id, node, text })` command a node by
 its id: a command, a service or a sub-agent is killed and waited for, the main agent is stopped as
 `stop` does and is the one node that takes the user's message. `cancelNode` answers `{ ended }`:

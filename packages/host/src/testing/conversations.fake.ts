@@ -13,6 +13,7 @@ import { Conversations } from '../conversations/conversations.service.js';
 import type {
   ConversationSkills,
   CreateConversation,
+  LiveConversation,
   StoredChannelsProblem,
 } from '../conversations/conversations.types.js';
 import { createHarness } from '../host/host.helper.js';
@@ -80,6 +81,8 @@ export function scriptedConversations(params: {
   tools?: (harness: Harness) => Tool[];
   /** What a reopen finds wrong with the stored agent channels. */
   onStoredChannelsProblem?: (problem: StoredChannelsProblem) => void;
+  /** The actions each conversation's extensions serve (default: none). */
+  actions?: LiveConversation['actions'];
 }) {
   const sent: ProviderMessage[][] = [];
   const disposed: string[] = [];
@@ -121,6 +124,7 @@ export function scriptedConversations(params: {
         ...((params.skills ?? params.withSkills) && {
           skills: params.skills ?? reviewSkill,
         }),
+        ...(params.actions && { actions: params.actions }),
         run: twoModelRun(),
         dispose: async () => {
           disposed.push('disposed');
