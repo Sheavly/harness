@@ -69,6 +69,45 @@ describe('toModel', () => {
     expect(toModel(read(toModelFile(model)))).toEqual(model);
   });
 
+  it('keeps the media types a model takes in the envelope, an empty list included, across a round trip', () => {
+    for (const native of [['image/png'], []]) {
+      const file = read({ id: ID, name: 'Text', adapter: 'openai', model: 'm', native });
+      const model = toModel(file);
+
+      expect(model.native).toEqual(native);
+      expect(model.definition).toEqual({ model: 'm' });
+      expect(toModelFile(model)).toEqual(file);
+    }
+
+    expect(toModel(read({ id: ID, name: 'Plain', adapter: 'openai' }))).not.toHaveProperty(
+      'native',
+    );
+  });
+
+  it('refuses a native list that is not media types, and does not promote one from the adapter’s configuration', () => {
+    for (const native of ['image/png', ['png'], [1], ['IMAGE/PNG']]) {
+      expect(
+        modelFileSchema.safeParse({ id: ID, name: 'M', adapter: 'openai', native }).success,
+      ).toBe(false);
+    }
+
+    const model = toModel(read({ id: ID, name: 'Plain', adapter: 'openai' }));
+
+    expect(toModelFile({ ...model, definition: { native: [] } })).not.toHaveProperty('native');
+  });
+
+  it('refuses a native list that names a media type twice', () => {
+    const file = { id: ID, name: 'M', adapter: 'openai' };
+
+    expect(
+      modelFileSchema.safeParse({ ...file, native: ['image/png', 'image/jpeg', 'image/png'] })
+        .success,
+    ).toBe(false);
+    expect(
+      modelFileSchema.safeParse({ ...file, native: ['image/png', 'image/jpeg'] }).success,
+    ).toBe(true);
+  });
+
   it('offers 300k and 1M to pick from, with 300k as the default a model gets when it sets none', () => {
     expect(CONTEXT_WINDOW_CHOICES).toEqual([{ size: 300_000 }, { size: 1_000_000 }]);
     expect(DEFAULT_CONTEXT_WINDOW).toBe(300_000);

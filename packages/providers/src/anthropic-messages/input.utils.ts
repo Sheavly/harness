@@ -1,13 +1,13 @@
 import type { Message } from '@sheavly/protocol/message/message.types';
 import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
-import { assertNoNativeParts } from '../http/native-parts.utils.js';
 import { formatHarnessNotice } from '@sheavly/core/notice/notice.utils';
 import { ownReplay, safeReplaySource } from '../http/replay.utils.js';
 import type { ReplayDropHandler } from '@sheavly/core/adapter/replay.types';
 import type { MessagesApiMessage } from './messages.types.js';
 import { messagesReplaySchema } from './messages.validator.js';
 import { messagesPrefix } from './prefix.utils.js';
+import { toolResultBlock, userBlocks } from './files.utils.js';
 
 // Translation from our Message shape to Messages API messages.
 
@@ -112,13 +112,11 @@ function toMessage(params: {
 }): { next: MessagesApiMessage; notices: NoticeBlock[] } {
   const { message, reasoningSource, context, onReplayDropped } = params;
 
-  assertNoNativeParts(message);
-
   const text = (value: string): Block[] => (value ? [{ type: 'text', text: value }] : []);
 
   switch (message.role) {
     case 'user':
-      return { next: { role: 'user', content: text(message.content) }, notices: [] };
+      return { next: { role: 'user', content: userBlocks(message) }, notices: [] };
 
     case 'assistant': {
       const replayed = replayContent({ message, reasoningSource, context, onReplayDropped });
@@ -148,20 +146,7 @@ function toMessage(params: {
     }
 
     case 'tool':
-      return {
-        next: {
-          role: 'user',
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: message.toolCallId,
-              content: message.content,
-              is_error: message.isError,
-            },
-          ],
-        },
-        notices: [],
-      };
+      return { next: { role: 'user', content: [toolResultBlock(message)] }, notices: [] };
   }
 }
 

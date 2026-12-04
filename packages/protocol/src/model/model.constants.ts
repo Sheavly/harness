@@ -15,6 +15,9 @@ export const DEFAULT_CONTEXT_WINDOW = 300_000;
  */
 export const MAX_CONTEXT_WINDOW = 10_000_000;
 
+/** The most media types a model file may list as taken as they are: a sanity bound. */
+export const MAX_NATIVE_MEDIA_TYPES = 32;
+
 /**
  * The fields of a model's file that belong to the envelope (`ModelFile`). An adapter's own fields
  * can't use these names: the rest of the file is its definition.
@@ -26,4 +29,5 @@ export const RESERVED_MODEL_FIELDS = [
   'pricing',
   'identity',
   'contextWindow',
+  'native',
 ] as const;

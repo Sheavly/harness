@@ -81,15 +81,24 @@ describe('presentMessages: the native bytes of one call', () => {
     }
   });
 
-  it('counts the store’s recorded size, so many 32 MiB images never all get read', async () => {
-    const { store, reads, add } = claimingStore(() => 32 * 1024 * 1024);
+  it('counts the store’s recorded size, so many large images never all get read', async () => {
+    const { store, reads, add } = claimingStore(() => 8 * 1024 * 1024);
     const files = Array.from({ length: 12 }, () => add());
     const messages = await present({ store, files: files.map((file) => [file]) });
 
-    // 48 MiB holds one 32 MiB file; the other eleven are named without a read.
-    expect(nativeCount(messages)).toBe(1);
-    expect(reads).toHaveLength(1);
-    expect(messages.filter((message) => message.content.includes(LEFT_OUT))).toHaveLength(11);
+    // 20 MiB holds two 8 MiB files; the other ten are named without a read.
+    expect(nativeCount(messages)).toBe(2);
+    expect(reads).toHaveLength(2);
+    expect(messages.filter((message) => message.content.includes(LEFT_OUT))).toHaveLength(10);
+  });
+
+  it('names a single image larger than the whole budget without reading it', async () => {
+    const { store, reads, add } = claimingStore(() => 32 * 1024 * 1024);
+    const [message] = await present({ store, files: [[add()]] });
+
+    expect(message).not.toHaveProperty('attachments');
+    expect(message?.content).toContain(LEFT_OUT);
+    expect(reads).toEqual([]);
   });
 
   it('allows at most the number of files it is set to, however small they are', async () => {

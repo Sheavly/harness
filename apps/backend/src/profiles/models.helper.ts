@@ -6,6 +6,7 @@ import type { OpenProfile } from '@sheavly/storage/profile-registry/open-profile
 import type { ModelSwitch } from '../harness/harness.types.js';
 import type { ProfileModels, RequestSettings } from './profiles.types.js';
 import { withContextWindow } from '../usage/context-window.helper.js';
+import { withModelNative } from '../usage/native-types.helper.js';
 import { pricedProvider } from '../usage/priced-provider.helper.js';
 
 /**
@@ -48,7 +49,7 @@ export async function modelsOf(params: {
       models.switch.add(
         model.id,
         withContextWindow({
-          provider: pricedProvider({ provider, model }),
+          provider: pricedProvider({ provider: withModelNative({ provider, model }), model }),
           model,
           override: contextWindow,
         }),

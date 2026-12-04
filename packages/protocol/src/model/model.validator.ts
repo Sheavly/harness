@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { lowercaseUuidSchema } from '../id/id.validator.js';
-import { MAX_CONTEXT_WINDOW } from './model.constants.js';
+import { mediaTypeSchema } from '../attachment/attachment.validator.js';
+import { MAX_CONTEXT_WINDOW, MAX_NATIVE_MEDIA_TYPES } from './model.constants.js';
 
 /**
  * A model's id: a UUID in lowercase, the stem of its file (`models/<id>.json`), and what a request,
@@ -50,6 +51,18 @@ const modelMetadataShape = {
   identity: modelIdentitySchema.exactOptional(),
   /** What the agent is told its window is. Left out, `DEFAULT_CONTEXT_WINDOW` applies. */
   contextWindow: contextWindowSchema.exactOptional(),
+  /**
+   * The media types the model takes as they are, to narrow what its adapter sends: left out, the
+   * adapter's own list applies; `[]` is a model that cannot see files (it gets text and
+   * placeholders). It never adds a type the adapter cannot send. A text-only model must set `[]`:
+   * the default is the adapter's full list, since the harness cannot know which models see
+   * images. A type listed twice is refused.
+   */
+  native: z
+    .array(mediaTypeSchema)
+    .max(MAX_NATIVE_MEDIA_TYPES)
+    .refine((types) => new Set(types).size === types.length, 'List each media type once')
+    .exactOptional(),
 };
 
 /**

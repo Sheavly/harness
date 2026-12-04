@@ -310,6 +310,47 @@ describe('the files a tool returns', () => {
   });
 });
 
+describe('where the bytes are in what an adapter is given', () => {
+  /** Every request of a run with a user image and a tool image, for a provider taking `native`. */
+  async function bothImages(native: readonly string[]) {
+    const run = runAttachments();
+    const { history } = await userWith(run, [pngFile]);
+    const { provider, requests } = capture({ turns: [shootTurn, answer], native: () => native });
+
+    await runAgent({ provider, tools: [shoot([pngFile])], messages: history, attachments: run });
+
+    return requests;
+  }
+
+  it('are only ever the data of a native part of a user or tool message, never text', async () => {
+    const requests = await bothImages(['image/png']);
+    const last = requests.at(-1)?.messages ?? [];
+
+    expect(requests).toHaveLength(2);
+
+    for (const message of last) {
+      const { content } = message;
+      const parts = message.role === 'assistant' ? undefined : message.attachments;
+
+      expect(content).not.toContain(PNG_BASE64);
+      expect(JSON.stringify({ ...message, attachments: undefined })).not.toContain(PNG_BASE64);
+      expect(parts === undefined || parts.every((part) => part.data === PNG_BASE64)).toBe(true);
+    }
+
+    const holders = last.filter((message) => message.role !== 'assistant' && message.attachments);
+
+    expect(holders.map((message) => message.role)).toEqual(['user', 'tool']);
+  });
+
+  it('are in no request at all for a provider whose native list is empty: the model is given text', async () => {
+    const requests = await bothImages([]);
+
+    expect(JSON.stringify(requests.map((request) => request.messages))).not.toContain(PNG_BASE64);
+    expect(requests.at(-1)?.messages.some((message) => 'attachments' in message)).toBe(false);
+    expect(requests.at(-1)?.messages[0]?.content).toContain('[image: 1x1 png] attachment=');
+  });
+});
+
 describe('a run with no attachments option', () => {
   it('sends the messages exactly as they are, so nothing about a run without files changes', async () => {
     const history: HistoryMessage[] = [

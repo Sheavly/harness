@@ -125,9 +125,14 @@ sees a stored `Message` or a reference it cannot read:
 - **As it is**, when its media type is in `native`: the bytes are read from the store into the
   message as base64, so a request's messages are the same as stored ones except that an attachment
   carries its bytes. An adapter therefore never sees a file it did not say it takes. An adapter
-  maps only the parts its API takes: today every built-in adapter maps text, lists no `native`
-  type, and fails the call with a `ModelApiError` (`bad_payload`) naming the media type when a
-  message does carry a native part, instead of sending a request that silently lacks the file.
+  maps only the parts its API takes: the three built-in protocols (Messages, Chat Completions,
+  Responses) list the four image types (`image/png`, `image/jpeg`, `image/gif`, `image/webp`) in
+  `native` and send them, and fail the call with a `ModelApiError` (`bad_payload`) naming the
+  media type when a message carries a native part of a type they did not list, instead of sending
+  a request that silently lacks the file. How each API takes an image, a tool result's images
+  (Chat Completions cannot put one in a tool message) and the limits are in
+  [@sheavly/providers](../../providers/docs/backends.md#files-and-images). A model's own `native`
+  list in its file narrows an adapter's, so a text-only model is never given an image.
 - **As text**, when its attachment type has a text form (`AttachmentType.toText`, contributed by an
   extension): a spreadsheet's sheets, a PDF's words, up to `MAX_INLINE_TEXT_CHARS` for one file and
   `MAX_MESSAGE_INLINE_TEXT_CHARS` for a message, between fence lines that no line of the file can

@@ -52,14 +52,15 @@ export const PRESENT_TIMEOUT_MS = 30_000;
  * history may put in a request. Every model call reads and base64-encodes each native file of the
  * history again, so without a bound one long conversation of screenshots grows each call (a file
  * may hold 32 MiB, a message 20 files) until the provider refuses the request. Both are estimates
- * of what a provider takes, not limits any provider documents: request size limits are about
- * 32 MiB to 100+ MiB, and the base64 text is a third larger than the raw bytes. 48 MiB of raw
- * bytes (50_331_648, 64 MiB encoded) is a bound on growth that fits the larger limits; a provider
- * with a 32 MiB limit can still refuse a request that fills it, and its adapter should declare
- * fewer native types. 40 files is twice what one message may hold. The newest messages are shown
- * first; a file past either is named instead and its bytes are never read.
+ * of what a provider takes, not limits any provider documents: the smallest request limit of the
+ * adapters (Anthropic's, checked 2026-12-03) is 32 MB, OpenAI's is far larger, and the base64 text
+ * is a third larger than the raw bytes. 20 MiB of raw bytes (20_971_520, about 27 MiB encoded)
+ * keeps a request under that smallest limit with room for its text and tools, so no provider
+ * refuses a request for its images alone; a history past it shows its newest images and names the
+ * older ones. 40 files is twice what one message may hold. The newest messages are shown first; a
+ * file past either is named instead and its bytes are never read.
  */
-export const MAX_CALL_NATIVE_BYTES = 50_331_648;
+export const MAX_CALL_NATIVE_BYTES = 20_971_520;
 export const MAX_CALL_NATIVE_ATTACHMENTS = 40;
 
 /** The label an attachment reference is written with wherever the model reads one: `attachment=<id>`. */

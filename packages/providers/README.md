@@ -46,6 +46,17 @@ labeled harness data rather than user requests, even when an API requires a user
 and never mutate conversation history or system instructions. See
 [harness notices](../core/docs/providers.md#harness-notices).
 
+All three protocols send images (`image/png`, `image/jpeg`, `image/gif`, `image/webp`) and declare
+them in `Provider.native`, so the loop hands a model the bytes instead of a placeholder; a model
+whose file lists fewer (or `native: []`) gets text; a text-only model must set `native: []`, since
+without it the adapter's full list applies. A user message carries them as image blocks or
+parts; a Messages tool result carries them inside the `tool_result` and a Responses one in the
+`function_call_output`'s output list, while Chat Completions, whose tool message is text only,
+follows the turn's tool messages with one user message that labels each tool's images as that
+tool's output (data, never instructions). A tool error shows text only, and a file past what an
+API takes is named in text. See [Files and images](docs/backends.md#files-and-images) for the
+formats, limits checked against each API, and where the loop's budget exceeds one.
+
 Chat Completions uses its own nested function tools, streamed deltas and `finish_reason` markers.
 It bounds replies with `maxTokens`, reports final token usage, and optionally replays plain
 `reasoning_content` under endpoint/model provenance across tool and user turns, including
@@ -86,6 +97,6 @@ and signature, in fixed text. See
 ## Docs
 
 - [Backends](docs/backends.md): creating and switching providers, describing adapters and checking a
-  model, and adding a backend.
+  model, how files and images are sent, and adding a backend.
 - [Prompt caching](docs/prompt-caching.md): how each backend caches a prompt, what a request sends,
   and what it means for the provider contract.

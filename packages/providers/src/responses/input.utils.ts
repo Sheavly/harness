@@ -1,8 +1,8 @@
 import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
-import { assertNoNativeParts } from '../http/native-parts.utils.js';
 import { ownReplay } from '../http/replay.utils.js';
 import type { ReplayDropHandler } from '@sheavly/core/adapter/replay.types';
-import { CACHE_BREAKPOINT, MAX_CACHE_BREAKPOINTS } from './responses.constants.js';
+import { inputContent } from './content.utils.js';
+import { MAX_CACHE_BREAKPOINTS } from './responses.constants.js';
 
 // Translation from our Message shape to Responses API input items.
 
@@ -27,15 +27,6 @@ export function breakpointIndexes(messages: ProviderMessage[]): Set<number> {
   return new Set(marked);
 }
 
-/** One `input_text` block; with caching on, every user and tool message is sent in this form. */
-function textBlock(params: { text: string; marked: boolean }) {
-  const { text, marked } = params;
-
-  return [
-    { type: 'input_text', text, ...(marked && { prompt_cache_breakpoint: CACHE_BREAKPOINT }) },
-  ];
-}
-
 /**
  * `reasoningSource`: resend reasoning items produced by this backend + model; others are dropped
  * (another provider's encrypted reasoning would be rejected). Undefined = send none.
@@ -54,13 +45,9 @@ export function toInputItems(params: {
 }): unknown[] {
   const { message, reasoningSource, cache } = params;
 
-  assertNoNativeParts(message);
-
-  const content = (text: string) => (cache ? textBlock({ text, marked: cache.marked }) : text);
-
   switch (message.role) {
     case 'user':
-      return [{ role: 'user', content: content(message.content) }];
+      return [{ role: 'user', content: inputContent({ message, cache }) }];
     case 'assistant':
       return [
         ...ownReplay({
@@ -81,7 +68,7 @@ export function toInputItems(params: {
         {
           type: 'function_call_output',
           call_id: message.toolCallId,
-          output: content(message.content),
+          output: inputContent({ message, cache }),
         },
       ];
   }

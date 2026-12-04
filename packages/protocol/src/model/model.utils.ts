@@ -5,7 +5,7 @@ import type { Model, ModelFile } from './model.types.js';
  * hosting backend receives envelope fields as configuration.
  */
 export function toModel(file: ModelFile): Model {
-  const { id, name, adapter, pricing, identity, contextWindow, ...definition } = file;
+  const { id, name, adapter, pricing, identity, contextWindow, native, ...definition } = file;
 
   return {
     id,
@@ -15,6 +15,7 @@ export function toModel(file: ModelFile): Model {
     ...(pricing && { pricing }),
     ...(identity && { identity }),
     ...(contextWindow && { contextWindow }),
+    ...(native && { native }),
   };
 }
 
@@ -27,6 +28,7 @@ export function toModelFile(model: Model): ModelFile {
     identity: _identity,
     pricing: _pricing,
     contextWindow: _contextWindow,
+    native: _native,
     ...definition
   } = model.definition;
 
@@ -38,6 +40,7 @@ export function toModelFile(model: Model): ModelFile {
     ...(model.pricing && { pricing: model.pricing }),
     ...(model.identity && { identity: model.identity }),
     ...(model.contextWindow && { contextWindow: model.contextWindow }),
+    ...(model.native && { native: model.native }),
   };
 }
 
