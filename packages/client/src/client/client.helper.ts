@@ -1,6 +1,9 @@
 import { API_ROUTES, LAST_EVENT_ID_HEADER } from '@sheavly/protocol/api/api.constants';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
+import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { ExtensionActionCalls } from '../extension/extension-action-caller.service.js';
+import type { ExtensionActionCaller } from '../extension/extension-actions.types.js';
 import { AnswerError, AnswerTooLargeError, RedirectedError } from '../errors/client.errors.js';
 import { readBoundedBytes, readBoundedText } from './bounded-body.helper.js';
 import type {
@@ -19,7 +22,7 @@ import type {
 } from './client.types.js';
 import { parseServerError } from './client.validator.js';
 import { fileNameOf } from './content-disposition.utils.js';
-import { checkAttachmentParams } from './path-params.helper.js';
+import { checkAttachmentParams, checkExtensionParams } from './path-params.helper.js';
 import { refusalError } from './refusal.helper.js';
 import { PUBLIC_ANSWER_MAX_BYTES } from './public-answer.constants.js';
 import { REFUSAL_MAX_BYTES } from './refusal.constants.js';
@@ -40,6 +43,17 @@ export function createClient(options: ClientOptions) {
     /** Calls a route that answers JSON, and returns its answer, parsed. */
     call<N extends JsonRoute>(name: N, call: CallParams<N>): Promise<AnswerOf<N>> {
       return callJson({ options, name, call });
+    },
+    /**
+     * The actions extension `name` serves in conversation `id`: `client.extension({ id, name })
+     * .call(action, body)`, one call of the contract's single open route. Names are checked
+     * before the request, and the answer is the JSON the action's own schema allowed.
+     */
+    extension(target: { id: ConversationId; name: string }): ExtensionActionCaller {
+      return new ExtensionActionCalls({
+        ...target,
+        send: (call) => callJson({ options, name: 'callExtensionAction', call }),
+      });
     },
     /** Calls a route that answers nothing (`204`). */
     async send<N extends EmptyRoute>(name: N, call: CallParams<N>): Promise<void> {
@@ -207,6 +221,7 @@ async function request(params: {
   const { options, name, call } = params;
 
   checkAttachmentParams({ name, call });
+  checkExtensionParams({ name, call });
 
   const route = API_ROUTES[name];
   const path = route.path.replace(/\{(\w+)\}/g, (_match, param: string) =>
@@ -234,7 +249,8 @@ async function request(params: {
         ...('rawBody' in route && file && { 'content-type': file.mediaType }),
         ...(lastEventId !== undefined && { [LAST_EVENT_ID_HEADER]: String(lastEventId) }),
       },
-      ...('body' in route && { body: JSON.stringify(body ?? {}) }),
+      // Only a missing body is `{}`: `null` is a JSON value an open route (an action) may take.
+      ...('body' in route && { body: JSON.stringify(body === undefined ? {} : body) }),
       ...('rawBody' in route && file && { body: file.bytes as NonNullable<RequestInit['body']> }),
       ...(signal && { signal }),
     },
