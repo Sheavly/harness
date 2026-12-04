@@ -6,13 +6,17 @@ The files a stored prompt sends with its text (`attachments:` in its front matte
 third-party file is committed, so there is no licence to carry beyond the repository's own. Each
 holds one fact a model can only know by reading the file.
 
-| File             | Type              | Size    | Holds                                                     | Used by        |
-| ---------------- | ----------------- | ------- | --------------------------------------------------------- | -------------- |
-| `red-circle.png` | PNG, 128x128      | ~2.3 KB | a large red circle on white (2-colour palette)            | `attach-image` |
-| `codename.md`    | Markdown          | 162 B   | the codename `HALCYON-7342`                               | `attach-text`  |
-| `sales.csv`      | CSV               | 63 B    | five regions; the `units` column adds up to 980           | `attach-csv`   |
-| `vault.pdf`      | PDF, one page     | ~0.7 KB | the access phrase `QUARTZ-LANTERN-4471`                   | `attach-pdf`   |
-| `inventory.xlsx` | Excel, two sheets | ~2.9 KB | sheets `Summary` and `Stock`; Gaskets are 3817 on `Stock` | `attach-xlsx`  |
+| File             | Type              | Size    | Holds                                                     | Used by                                                   |
+| ---------------- | ----------------- | ------- | --------------------------------------------------------- | --------------------------------------------------------- |
+| `red-circle.png` | PNG, 128x128      | ~2.3 KB | a large red circle on white (2-colour palette)            | `attach-image`, `attach-image-text-only` (as `shape.png`) |
+| `codename.md`    | Markdown          | 162 B   | the codename `HALCYON-7342`                               | `attach-text`                                             |
+| `sales.csv`      | CSV               | 63 B    | five regions; the `units` column adds up to 980           | `attach-csv`                                              |
+| `vault.pdf`      | PDF, one page     | ~0.7 KB | the access phrase `QUARTZ-LANTERN-4471`                   | `attach-pdf`                                              |
+| `inventory.xlsx` | Excel, two sheets | ~2.9 KB | sheets `Summary` and `Stock`; Gaskets are 3817 on `Stock` | `attach-xlsx`                                             |
+
+The same script also writes `../workspaces/attach-photo/shape.png`, a byte-identical copy of
+`red-circle.png` named without its colour, which `attach-file-image` imports with `attach_file`
+(a test compares it with the generator, like the files above).
 
 ## Adding one
 

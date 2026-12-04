@@ -137,6 +137,25 @@ The prompts `attach-image`, `attach-text`, `attach-csv`, `attach-pdf` and `attac
 a PNG reaches a vision model as an image and that a Markdown, CSV, PDF and two-sheet Excel file
 are read.
 
+`attach-file-image` checks the `attach_file` tool instead: its workspace (`attach-photo`) holds
+`shape.png`, a copy of the red circle written by the same generator, and the model must import it
+and then name the colour.
+
+### Vision and text-only models
+
+Whether an image reaches a model as an image depends on the model, not the prompt. A prompt
+cannot pin a model (use `--model`), so the two image checks say which they are for:
+
+- `attach-image` and `attach-file-image` need a model that takes images (Sonnet 5.5, DeepSeek
+  V4.1 Flash: both pass).
+- `attach-image-text-only` is for a model that cannot see: `--model deepseek-v4-flash`
+  (add `--effort low` if the profile's effort for it is `medium`, which that endpoint refuses).
+  It expects the reply `CANNOT_SEE`, so on a vision model it fails by design. The picture is sent
+  as `shape.png`, so the colour cannot be guessed from the name.
+- A model is text-only to the backend when its model file says `native: []`, or the setup
+  catalogue lists it that way ([backend](../../backend/README.md)). Without either, the adapter's
+  four image types are sent and a text-only endpoint refuses the request.
+
 A prompt's name and its `workspace` are single file names (letters, digits, `-`, `_`, `.`),
 never paths, so a run can only read, copy and clear folders inside the workbook.
 
