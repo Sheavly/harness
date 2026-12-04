@@ -127,9 +127,17 @@ A contribution adds to the loop and never owns it. It can be:
   `<extension>.<name>` and declared in the manifest's `attachmentTypes`: it checks the bytes of its
   media types (`inspect`) and may give a text form (`toText`). The core knows images only, and two
   types taking one media type collide (`packages/extension/docs/contributions.md`, "Attachment types").
-  The first-party ones are `text-files.text` (`extensions/text-files`: text and data files) and
-  `pdf.document` (`extensions/pdf`: PDF files; a format that needs a library parses in a worker
-  thread with a heap limit and a deadline, never on the event loop);
+  The first-party ones are `text-files.text` (`extensions/text-files`: text and data files),
+  `pdf.document` (`extensions/pdf`: PDF files) and `spreadsheet.workbook`
+  (`extensions/spreadsheet`: Excel `.xlsx` workbooks). A format that parses hostile bytes (a
+  library, or a bounded reader of its own) does it in a worker thread with a heap limit and a
+  deadline, never on the event loop, and **in the process's one `WorkerPool`**
+  (`packages/worker-pool`): the app makes the pool once and a `WorkerReader` per format over it
+  (cache by the SHA-256 of the bytes, one read for identical bytes), so the bound on workers holds
+  for every format together. `harness/no-direct-worker` fails a `new Worker(…)` (and the import of
+  `Worker`) anywhere in source but the pool's own service; whether a format's job has a deadline,
+  heap limits and a parent-side check of what the worker posts, and whether the worker file
+  imports only `.ts` siblings so Node can run it from source, stays review-only;
 - `workKinds`, a declared kind of background work (name and whether it is `finite` or a
   `service`); the work itself still starts through `startWork` ([sessions-and-background-work.md](sessions-and-background-work.md));
 - `events` and `notices`, the kinds and topics it may emit, each with the schema of its `data`;
