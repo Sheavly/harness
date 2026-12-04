@@ -14,10 +14,10 @@ import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { blockTool } from '@sheavly/runtime/testing/block-tool.fake';
 import { routedProvider } from '@sheavly/testing/provider/routed-provider.fake';
 import type { Script } from '@sheavly/testing/provider/provider.types';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { z } from 'zod';
-import { readEntries } from '@sheavly/client/client/entries.helper';
-import { runEnd } from '@sheavly/protocol/status/run-end.utils';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import { createClient } from '@sheavly/client/client/client.helper';
+import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { createDefaultRegistry } from '@sheavly/providers/registry/default-registry.helper';
 import { createApiApp } from '../api/api.helper.js';
 import type { UploadTimeouts } from '../api/api.types.js';
@@ -25,6 +25,7 @@ import { parseRequestEnv } from '../harness/settings.validator.js';
 import { LOG_EVENT } from '../logging/logging.constants.js';
 import type { BackendLogs } from '../logging/logging.types.js';
 import { logStoredChannelsProblem } from '../logging/stored-channels-log.helper.js';
+import { runOnChannels } from './channel-run.fake.js';
 import { silentLogs } from './logs.fake.js';
 import { permissionStoreFor } from '../profiles/home.helper.js';
 import { PermissionSetup } from '../profiles/permission-setup.service.js';
@@ -133,8 +134,13 @@ export function testApiWith(params: {
   conversations?: Conversations | undefined;
   /** Shorter idle and total limits for an upload's body than the constants. */
   uploadTimeouts?: UploadTimeouts | undefined;
+  /** A host that keeps nothing: no store, so a conversation has no channels to read. */
+  keepsNothing?: boolean | undefined;
 }) {
-  const { scripts, store, cancelWaitMs } = params;
+  const { scripts, cancelWaitMs } = params;
+  // Kept in memory unless a test brings its own: the channels a front end reads exist only for a
+  // conversation that is kept.
+  const store = params.keepsNothing ? undefined : (params.store ?? new MemoryConversationStore());
   const setup =
     params.setup ?? testSetup({ home: path.join(tmpdir(), `sheavly-unused-${randomUUID()}`) });
   const logs = params.logs ?? silentLogs();
@@ -200,51 +206,26 @@ export function testApiWith(params: {
       ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
     });
 
+  // The real client over the same app, so a test reads the conversation as a front end does.
+  const client = createClient({
+    url: 'http://localhost',
+    token: TEST_TOKEN,
+    fetch: async (input, init) => app.request(new Request(input, init)),
+  });
+
   return {
     app,
+    client,
     conversations,
     request,
     start: () => startConversation(request),
-    runOf: (params: { id: string; text: string }) => runOf({ request, ...params }),
+    /**
+     * Sends `text` to conversation `id` and yields what its channels say of the run, from the main
+     * agent's `run_started` to its `done` (`runOnChannels`).
+     */
+    runOf: (params: { id: string; text: string }) =>
+      runOnChannels({ client, id: conversationIdSchema.parse(params.id), text: params.text }),
   };
-}
-
-/**
- * Test-only: sends `text` to conversation `id` through the API, as a client does, and yields the
- * frames of its run from the conversation's stream, opened before the send: from its
- * `prompt_started` to the main session's `done`. The send is answered at once; a refusal throws.
- */
-async function* runOf(params: {
-  request: (path: string, init?: TestRequest) => Promise<Response>;
-  id: string;
-  text: string;
-}): AsyncGenerator<{ cursor: string; entry: StreamEntry }> {
-  const { request, id, text } = params;
-  const stream = await request(`/conversations/${id}/stream`, { method: 'QUERY', body: {} });
-  const sent = await request(`/conversations/${id}/prompts`, { method: 'POST', body: { text } });
-
-  if (!sent.ok) {
-    await stream.body?.cancel();
-    throw new Error(`sending failed: ${String(sent.status)} ${await sent.text()}`);
-  }
-
-  let started = false;
-
-  try {
-    for await (const frame of readEntries(stream.body)) {
-      const { entry } = frame;
-
-      started ||=
-        entry.kind === 'queue' &&
-        entry.update.type === 'prompt_started' &&
-        entry.update.text === text;
-      if (!started) continue;
-      yield frame;
-      if (runEnd(entry) !== undefined) return;
-    }
-  } finally {
-    await stream.body?.cancel();
-  }
 }
 
 /** Test-only: starts a conversation through the API, as a client does, and returns its id. */

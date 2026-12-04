@@ -2,16 +2,16 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach } from 'vitest';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import type { Model } from '@sheavly/protocol/model/model.types';
-import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { testBackend } from './backend.fake.js';
+import { ranPrompt } from './channel-run.fake.js';
 import { modelRequest } from './model-request.fake.js';
 import { seedModel } from './seed-model.fake.js';
 import { untilSettled } from './settled.fake.js';
+import { streamedRun } from './stream-route.fake.js';
 
 /** The first prompt of a run, and the task its main agent gives the sub-agent it starts. */
 const FIRST = 'Inspect the project';
@@ -129,36 +129,20 @@ export function useSubAgentRuns() {
     return { backend, base };
   }
 
-  /** Sends `prompt` to conversation `id` and reads the main agent's stream entries until its run ends. */
-  async function sentPrompt(params: {
-    backend: Awaited<ReturnType<typeof openBackend>>['backend'];
-    id: ConversationId;
-    prompt: string;
-  }) {
-    const entries: StreamEntry[] = [];
-
-    for await (const entry of promptEntries({
-      client: params.backend.client,
-      id: params.id,
-      prompt: { text: params.prompt },
-    })) {
-      entries.push(entry);
-    }
-
-    return entries;
-  }
-
-  /**
-   * A conversation whose first prompt has run to its end: the main agent said its words and started
-   * a sub-agent, which waits for `release()`. The report that comes after it wakes a second run.
-   */
-  async function started(options: RunOptions = {}) {
+  /** A conversation with nothing sent yet, on a backend whose sub-agent waits for `release()`. */
+  async function begun(options: RunOptions) {
     const gate = Promise.withResolvers<undefined>();
     const { backend, base } = await openBackend({ gate, ...options });
     const id = conversationIdSchema.parse(
       (await backend.client.call('startConversation', { body: {} })).id,
     );
-    const stream = await sentPrompt({ backend, id, prompt: FIRST });
+
+    return { backend, base, id, gate };
+  }
+
+  /** What a conversation whose first run has ended is: its nodes, found on the tree, and how to go on. */
+  async function begunRun(run: Awaited<ReturnType<typeof begun>>) {
+    const { backend, base, id, gate } = run;
     const tree = await backend.client.call('getTree', { id });
     const main = tree.nodes.find((node) => node.kind === 'agent' && node.parent === undefined);
     const child = tree.nodes.find((node) => node.kind === 'agent' && node.parent !== undefined);
@@ -170,16 +154,47 @@ export function useSubAgentRuns() {
       /** The folder the backend lives in: its `home` and `project` are where another can reopen it. */
       base,
       id,
-      stream,
       main: main.id,
       child: child.id,
       release: () => gate.resolve(undefined),
     };
   }
 
-  /** `started`, with the sub-agent released and everything it started settled and stored. */
-  async function ranFirst(options: RunOptions = {}) {
-    const run = await started(options);
+  /**
+   * A conversation whose first prompt has run to its end, read through the channels: the main agent
+   * said its words and started a sub-agent, which waits for `release()`. The report that comes after
+   * it wakes a second run.
+   */
+  async function started(options: RunOptions = {}) {
+    const run = await begun(options);
+
+    await ranPrompt({ client: run.backend.client, id: run.id, text: FIRST });
+
+    return begunRun(run);
+  }
+
+  /**
+   * `started` for the one test that compares a run's channel with what the conversation stream
+   * takes for the same run: the first prompt is sent and read through that route, and `stream` is
+   * the main agent's entries of it.
+   */
+  async function startedOnStream(options: RunOptions = {}) {
+    const run = await begun(options);
+    const stream: StreamEntry[] = [];
+
+    for await (const { entry } of streamedRun({
+      request: async (path, init) => run.backend.call(path, init),
+      id: run.id,
+      text: FIRST,
+    })) {
+      stream.push(entry);
+    }
+
+    return { ...(await begunRun(run)), stream };
+  }
+
+  /** Releases the sub-agent of `run` and waits until everything it started has settled and is stored. */
+  async function settled<Run extends Awaited<ReturnType<typeof begunRun>>>(run: Run) {
     const live = run.backend.conversations.get(run.id);
 
     run.release();
@@ -190,5 +205,9 @@ export function useSubAgentRuns() {
     return run;
   }
 
-  return { started, ranFirst };
+  return {
+    started,
+    ranFirst: async (options: RunOptions = {}) => settled(await started(options)),
+    ranFirstOnStream: async (options: RunOptions = {}) => settled(await startedOnStream(options)),
+  };
 }

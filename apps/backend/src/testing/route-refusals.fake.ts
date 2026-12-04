@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { serverErrorSchema } from '@sheavly/protocol/server/server.validator';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
-import { reply, testApi } from './api.fake.js';
+import { reply, testApi, testApiWith } from './api.fake.js';
 import type { useOpenedServers } from './opened-servers.fake.js';
 import { servedConversation } from './served-conversation.fake.js';
 
@@ -14,7 +14,7 @@ type Served = Awaited<ReturnType<typeof servedConversation>>;
  */
 async function answersForAbsentConversations(params: { world: Served; route: string }) {
   const { world, route } = params;
-  const keepsNothing = testApi({ go: [reply('done')] });
+  const keepsNothing = testApiWith({ scripts: { go: [reply('done')] }, keepsNothing: true });
   const unkept = await keepsNothing.start();
   const answers = [
     await world.api.request(`/conversations/00000000-0000-4000-8000-000000000000/${route}`),

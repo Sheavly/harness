@@ -444,7 +444,7 @@ export const SYNTAX_RULES = {
       selector:
         ":matches(Literal[regex.flags=/m/], Literal[regex.pattern=/\\(\\?[ims]*m[ims]*(-[ims]*)?:/], :matches(NewExpression, CallExpression):matches([callee.name='RegExp'], [callee.property.name='RegExp']):matches([arguments.1.value=/m/], [arguments.1.quasis.0.value.cooked=/m/]))",
       message:
-        "Do not match lines with the `m` flag: its `^`, `$` and `.` also break at U+2028 and U+2029, which JSON leaves unescaped in a string, so a value is cut short, or a label inside a value is taken for a line of its own. Without it, a line starts where nothing but `\\r` or `\\n` comes before (`(?<![^\\r\\n])`) and ends before one (`(?![^\\r\\n])`), and its text is `[^\\r\\n]*`; or split on `\\n` alone, as `fieldOf` does in `packages/client/src/client/entries.helper.ts`. Text whose line structure is only ever yours is a `files:` override with its reason in this workspace's eslint.config.js.",
+        "Do not match lines with the `m` flag: its `^`, `$` and `.` also break at U+2028 and U+2029, which JSON leaves unescaped in a string, so a value is cut short, or a label inside a value is taken for a line of its own. Without it, a line starts where nothing but `\\r` or `\\n` comes before (`(?<![^\\r\\n])`) and ends before one (`(?![^\\r\\n])`), and its text is `[^\\r\\n]*`; or split on `\\n` alone, as `fieldOf` does in `packages/client/src/client/sse.helper.ts`. Text whose line structure is only ever yours is a `files:` override with its reason in this workspace's eslint.config.js.",
     },
   ],
   // Hostile bytes are parsed in a worker thread of the process's ONE `WorkerPool`

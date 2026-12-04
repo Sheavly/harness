@@ -2,16 +2,17 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { testBackend } from '../../testing/backend.fake.js';
+import { endsMainRun, ranPrompt } from '../../testing/channel-run.fake.js';
+import type { Heard } from '../../testing/testing.types.js';
 import { modelRequest } from '../../testing/model-request.fake.js';
 import { seedFakeModel } from '../../testing/seed-model.fake.js';
 import { untilSettled } from '../../testing/settled.fake.js';
 
-describe('sub-agent completion over the terminal prompt stream', () => {
+describe('sub-agent completion over the prompt’s channels', () => {
   it('ends the prompt, then wakes the parent with each review as it finishes', async () => {
     const base = await mkdtemp(path.join(tmpdir(), 'sub-agent-wake-'));
     const workspace = path.join(base, 'project');
@@ -67,28 +68,20 @@ describe('sub-agent completion over the terminal prompt stream', () => {
       const { id } = await backend.client.call('startConversation', { body: {} });
       const entries: StreamEntry[] = [];
       let ended = false;
+      let ran: Heard[] = [];
 
       running = (async () => {
-        for await (const entry of promptEntries({
-          client: backend.client,
-          id,
-          prompt: { text: 'Review the branch' },
-        })) {
-          entries.push(entry);
-        }
-
+        ran = await ranPrompt({ client: backend.client, id, text: 'Review the branch' });
         ended = true;
       })();
       // The prompt ends when the parent's model finishes, with both reviews still running.
       await running;
       expect(parentCalls).toBe(2);
       expect(ended).toBe(true);
-      expect(entries.some((entry) => entry.kind === 'event' && entry.event.type === 'done')).toBe(
-        true,
-      );
+      expect(ran.some(endsMainRun)).toBe(true);
 
-      // Each finished review wakes the idle parent by itself; the stream every UI follows
-      // carries what that run does.
+      // Each finished review wakes the idle parent by itself; the session registry every UI
+      // follows carries what that run does.
       const live = backend.conversations.get(id);
 
       live.harness.sessions.subscribeEntries((entry) => entries.push(entry));

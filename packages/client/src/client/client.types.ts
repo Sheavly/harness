@@ -88,11 +88,10 @@ export type SseFrame = {
 };
 
 /**
- * What a reconnecting stream has delivered so far, how many attempts in a row have failed since,
- * and when (by `performance.now()`) the first of them did.
+ * How many attempts in a row of a reconnecting stream have failed, and when (by
+ * `performance.now()`) the first of them did.
  */
 export type ReconnectProgress = {
-  lastEventId: number | undefined;
   failures: number;
   failingSince: number | undefined;
 };

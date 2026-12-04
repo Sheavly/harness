@@ -3,6 +3,8 @@ import { MAX_QUEUED_MESSAGES } from '@sheavly/runtime/sessions/sessions.constant
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
 import { conversationIdSchema, serverErrorSchema } from '@sheavly/protocol/server/server.validator';
 import { testApi } from '../../testing/api.fake.js';
+import { startsToolCall } from '../../testing/channel-run.fake.js';
+import type { Heard } from '../../testing/testing.types.js';
 import { mainNodeOf, postToNode, refusalOf } from '../../testing/node-route.fake.js';
 import { useOpenedServers } from '../../testing/opened-servers.fake.js';
 import { servedCommand, servedStuckCommand } from '../../testing/served-command.fake.js';
@@ -72,14 +74,12 @@ describe('cancelling a node over HTTP', () => {
     const id = await start();
     const harness = conversations.get(conversationIdSchema.parse(id)).harness;
     const node = harness.sessions.nodeIdOf(harness.mainSession.id);
-    const kinds: string[] = [];
+    let last: Heard | undefined;
 
-    for await (const { entry } of runOf({ id, text: 'wait' })) {
-      if (entry.kind !== 'event') continue;
+    for await (const heard of runOf({ id, text: 'wait' })) {
+      last = heard;
 
-      kinds.push(entry.event.type);
-
-      if (entry.event.type === 'tool_call_started') {
+      if (startsToolCall(heard)) {
         const answer = await request(`/conversations/${id}/nodes/${node}/cancel`, {
           method: 'POST',
         });
@@ -91,7 +91,10 @@ describe('cancelling a node over HTTP', () => {
     }
 
     // The run ended `done` because it was stopped, and its blocked tool call was answered.
-    expect(kinds.at(-1)).toBe('done');
+    expect(last).toMatchObject({
+      kind: 'entry',
+      entry: { type: 'event', event: { type: 'done' } },
+    });
 
     const history = (await (await request(`/conversations/${id}/messages`)).json()) as {
       messages: { role: string }[];

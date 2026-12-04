@@ -1,5 +1,5 @@
 import { ZodError } from 'zod';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import { RefusedError, StreamLostError } from '../../errors/client.errors.js';
@@ -306,6 +306,45 @@ describe('subscribeChannels, when it cannot go on', () => {
     });
 
     await givesUp(world);
+  });
+
+  it('counts a connection that stayed up as healthy: an idle stream cut now and then is not lost', async () => {
+    const world = served({
+      connections: [
+        [agentOpened('a'), DROP],
+        [DROP],
+        [DROP],
+        [agentUpdated({ name: 'a', n: 1 }), endedAs({ name: 'a', reason: 'completed' })],
+      ],
+      reconnect: { attempts: 1 },
+    });
+    // Each connection stays up a minute before it is cut: stable, so no failure adds up.
+    let clock = 0;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 60_000));
+
+    try {
+      const seen = await followed({ world, channels: [['a', 'start']] });
+
+      expect(seen.map(brief)).toEqual(['a opened s0', 'a updated s1', 'a end']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('does not count the time an open waited as a connection that stayed up', async () => {
+    const world = served({
+      connections: [[agentOpened('a'), DROP]],
+      reconnect: { attempts: 2 },
+    });
+    // Every attempt takes a minute to fail, but none had a stream open.
+    let clock = 0;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 60_000));
+
+    try {
+      await givesUp(world);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('does not ask again for a frame that is off the contract', async () => {

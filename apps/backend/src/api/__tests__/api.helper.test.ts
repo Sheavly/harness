@@ -3,11 +3,13 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API_ROUTES } from '@sheavly/protocol/api/api.constants';
 import { createClient } from '@sheavly/client/client/client.helper';
-import { readEntries } from '@sheavly/client/client/entries.helper';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
+import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { reply, testApi } from '../../testing/api.fake.js';
+import { readChannels } from '../../testing/channel-reader.fake.js';
+import { endsMainRun, heardUntil, ranPrompt, replyText } from '../../testing/channel-run.fake.js';
 import { collectingLogs } from '../../testing/logs.fake.js';
+import { followMainFromNow } from '../../testing/main-channel.fake.js';
 import { TEST_TOKEN } from '../../testing/testing.constants.js';
 import { honoPath } from '../api.utils.js';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
@@ -131,7 +133,7 @@ describe('the API’s guards', () => {
 
   it('ends a prompt whose run fails with a done as failed, and keeps serving', async () => {
     const { logs, entries: logged } = collectingLogs();
-    const { request, start, conversations, runOf } = testApi(
+    const { request, start, conversations, runOf, client } = testApi(
       {
         boom: [
           () => {
@@ -147,14 +149,21 @@ describe('the API’s guards', () => {
     const entries = [];
 
     // The run ends by itself: a failed run ends with its own `done`, like every other run.
-    for await (const { entry } of runOf({ id, text: 'boom' })) entries.push(entry);
+    for await (const heard of runOf({ id, text: 'boom' })) entries.push(heard);
 
     const frames = JSON.stringify(entries);
 
     expect(frames).toContain('"type":"run_failed"');
     expect(frames).toContain('"type":"done"');
     expect(frames).toContain('"reason":"failed"');
-    expect(frames).toContain('"lastOutcome":"failed"');
+    // The tree says how the main agent's run ended, once the notice of it has been written.
+    await vi.waitFor(async () => {
+      const { nodes } = await client.call('getTree', { id: conversationIdSchema.parse(id) });
+
+      expect(nodes.find((node) => node.parent === undefined)).toMatchObject({
+        lastOutcome: 'failed',
+      });
+    });
     // Logged as the run that nobody awaits throws, just after its `done` reached the stream.
     await vi.waitFor(() => {
       expect(logged).toHaveLength(1);
@@ -227,67 +236,56 @@ describe('over real HTTP, with the client UIs use', () => {
     return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   }
 
-  it('starts a conversation, streams a prompt over QUERY and SSE, and reads the history', async () => {
+  it('starts a conversation, follows a prompt through its channels over SSE, and reads the history', async () => {
     const url = await listen();
     const client = createClient({ url, token: TEST_TOKEN });
     const { id } = await client.call('startConversation', { body: {} });
 
-    // The stream is opened first: it sees the prompt's entries as they happen, over the socket.
-    const stream = await client.open('streamConversation', { id, body: {} });
-    const answered: string[] = [];
-    const streamed: string[] = [];
+    // The channels are followed first: they carry the prompt's entries as they happen, over the socket.
+    const reader = await readChannels({ client, id });
+    const answered = await ranPrompt({ client, id, text: 'hi' });
+    const streamed = await heardUntil({ reader, matches: endsMainRun });
 
-    for await (const entry of promptEntries({ client, id, prompt: { text: 'hi' } })) {
-      if (entry.kind === 'event' && entry.event.type === 'text_delta') {
-        answered.push(entry.event.text);
-      }
-    }
-
-    for await (const { entry } of readEntries(stream)) {
-      streamed.push(entry.kind === 'event' ? entry.event.type : entry.update.type);
-      if (streamed.includes('done')) break;
-    }
+    reader.stop();
 
     const history = await client.call('getMessages', { id });
 
-    expect(answered).toEqual(['hello']);
-    expect(streamed).toContain('text_delta');
+    expect(replyText(answered)).toBe('hello');
+    expect(replyText(streamed)).toBe('hello');
     expect(
       history.messages.flatMap((message) => ('content' in message ? [message.content] : [])),
     ).toEqual(['hi', 'hello']);
   });
 
-  it('serves structured notices to another UI through the ordinary client stream', async () => {
+  it('serves structured notices to another UI through the main agent’s channel', async () => {
     const url = await listen();
     const editor = createClient({ url, token: TEST_TOKEN });
     const viewer = createClient({ url, token: TEST_TOKEN });
     const { id } = await editor.call('startConversation', { body: {} });
 
-    for await (const _entry of promptEntries({
-      client: editor,
-      id,
-      prompt: { text: 'telemetry' },
-    }));
+    await ranPrompt({ client: editor, id, text: 'telemetry' });
 
-    const stream = await viewer.open('streamConversation', { id, body: { replay: false } });
+    // Joined late, at `now`: it hears only what the next run writes.
+    const joined = await followMainFromNow({ client: viewer, id });
     const sent: HarnessNotice[] = [];
     const observed: HarnessNotice[] = [];
 
-    for await (const entry of promptEntries({
-      client: editor,
-      id,
-      prompt: { text: 'telemetry' },
-    })) {
-      if (entry.kind === 'event' && entry.event.type === 'harness_notice') {
-        sent.push(entry.event.notice);
+    for (const heard of await ranPrompt({ client: editor, id, text: 'telemetry' })) {
+      if (
+        heard.kind === 'entry' &&
+        heard.entry.type === 'event' &&
+        heard.entry.event.type === 'harness_notice'
+      ) {
+        sent.push(heard.entry.event.notice);
       }
     }
 
-    for await (const { entry } of readEntries(stream)) {
-      if (entry.kind !== 'event') continue;
+    await joined.stopAfterRun();
 
-      if (entry.event.type === 'harness_notice') observed.push(entry.event.notice);
-      if (entry.event.type === 'done') break;
+    for (const entry of joined.entries) {
+      if (entry.type === 'event' && entry.event.type === 'harness_notice') {
+        observed.push(entry.event.notice);
+      }
     }
 
     expect(sent).toEqual([{ kind: 'context-usage', context: { used: 100 } }]);
@@ -308,20 +306,15 @@ describe('over real HTTP, with the client UIs use', () => {
     if (!found) throw new Error('the agent window doesn’t see the editor’s conversation');
     expect(found).toMatchObject({ id, running: false });
 
-    // The agent window follows the main session; the editor sends the prompt.
-    const stream = await agentWindow.open('streamConversation', {
-      id,
-      body: { session: found.session },
-    });
+    // The agent window follows the main agent's channel; the editor sends the prompt.
+    const joined = await followMainFromNow({ client: agentWindow, id });
 
-    for await (const _entry of promptEntries({ client: editor, id, prompt: { text: 'hi' } }));
+    await ranPrompt({ client: editor, id, text: 'hi' });
+    await joined.stopAfterRun();
 
-    const seen: string[] = [];
-
-    for await (const { entry } of readEntries(stream)) {
-      if (entry.kind === 'event' && entry.event.type === 'text_delta') seen.push(entry.event.text);
-      if (entry.kind === 'event' && entry.event.type === 'done') break;
-    }
+    const seen = joined.entries.flatMap((entry) =>
+      entry.type === 'item' && entry.item.kind === 'message' ? [entry.item.text] : [],
+    );
 
     expect(seen).toEqual(['hello']);
   });

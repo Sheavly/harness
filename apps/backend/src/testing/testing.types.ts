@@ -10,7 +10,25 @@ import type {
   TaskControl,
 } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
+import type { AttachedSource } from '@sheavly/client/attach/attach.types';
+import type { LiveFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { openBackendRun } from './backend-run.fake.js';
+
+/**
+ * Test-only: what a channel reader heard, in the order it arrived: an entry of the tree channel or
+ * of a node's channel, or what an item says as it happens (which no channel stores).
+ */
+export type Heard = { kind: 'entry'; entry: AttachedSource } | { kind: 'live'; frame: LiveFrame };
+
+/** Test-only: a conversation followed through its tree channel and the channel of every node. */
+export type ChannelReader = {
+  /** Everything heard so far, in arrival order. */
+  heard: readonly Heard[];
+  /** The `index`th thing heard: resolves when it arrives, rejects when the reader failed or stopped. */
+  at: (index: number) => Promise<Heard>;
+  /** Leaves every channel; what waits on `at` is rejected. */
+  stop: () => void;
+};
 
 /** Test-only: the scoped services a scope probe extension was given when the run activated it. */
 export type ProbeScopes = {

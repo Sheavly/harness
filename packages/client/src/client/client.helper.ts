@@ -1,7 +1,6 @@
 import { API_ROUTES, LAST_EVENT_ID_HEADER } from '@sheavly/protocol/api/api.constants';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { AnswerError, AnswerTooLargeError, RedirectedError } from '../errors/client.errors.js';
 import { readBoundedBytes, readBoundedText } from './bounded-body.helper.js';
 import type {
@@ -22,7 +21,6 @@ import { parseServerError } from './client.validator.js';
 import { fileNameOf } from './content-disposition.utils.js';
 import { checkAttachmentParams } from './path-params.helper.js';
 import { refusalError } from './refusal.helper.js';
-import { readEntries } from './entries.helper.js';
 import { PUBLIC_ANSWER_MAX_BYTES } from './public-answer.constants.js';
 import { REFUSAL_MAX_BYTES } from './refusal.constants.js';
 
@@ -88,19 +86,12 @@ export function createClient(options: ClientOptions) {
 
       if (!response.body) throw new AnswerError({ route: name, cause: 'no body' });
 
-      // Only the body leaves this function, and the caller may not read it for a while (a prompt
+      // Only the body leaves this function, and the caller may not read it for a while (a reader
       // opens its stream, sends, and reads after). Node's fetch cancels the body of a response that
       // is collected while it is still unread and unlocked, which ends the stream with nothing
       // wrong on the wire: the reader sees a clean end and misses what the server sent. Piping it
       // locks the original body now; the pipe moves only as fast as the caller reads.
       return response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>());
-    },
-    /** A route's stream as entries, each parsed with the protocol's schema, to its end. */
-    async *stream<N extends StreamRoute>(
-      name: N,
-      call: CallParams<N>,
-    ): AsyncGenerator<StreamEntry> {
-      for await (const { entry } of readEntries((await send({ name, call })).body)) yield entry;
     },
   };
 }

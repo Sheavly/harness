@@ -10,7 +10,6 @@ import {
 } from '@sheavly/client/attachment/attachment-input.helper';
 import { AttachmentRefusedError } from '@sheavly/client/errors/attachment-refused.errors';
 import { createClient } from '@sheavly/client/client/client.helper';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { PIXEL_PNG_BASE64 } from '@sheavly/host/testing/attachment-conversations.constants';
 import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
 import { fakeFetchSequence } from '@sheavly/testing/fetch/fake-fetch.fake';
@@ -18,6 +17,7 @@ import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { PNG_BYTES } from '../../testing/attachment-api.fake.js';
 import { testBackend } from '../../testing/backend.fake.js';
+import { ranPrompt } from '../../testing/channel-run.fake.js';
 import { seedFakeModel } from '../../testing/seed-model.fake.js';
 import { TEST_TOKEN } from '../../testing/testing.constants.js';
 import { watchUploadReads } from '../../testing/upload-reads.fake.js';
@@ -116,25 +116,23 @@ describe('an uploaded file, end to end', () => {
     expect(stored).toMatchObject({ mediaType: 'image/png', name: 'pixel.png', bytes: 70 });
     expect(stored.facts).toEqual({ width: 1, height: 1 });
 
-    const entries = [];
-
-    for await (const entry of promptEntries({
+    const heard = await ranPrompt({
       client: world.client,
       id,
-      prompt: { text: 'look', attachments: [attachmentReference(stored)] },
-    })) {
-      entries.push(entry);
-    }
-
+      text: 'look',
+      attachments: [attachmentReference(stored)],
+    });
     const { messages } = await world.client.call('getMessages', { id });
     const [first] = messages;
 
     expect(first?.role === 'user' ? first.attachments : undefined).toEqual([stored]);
     expect(imagesSent(world.requests)).toEqual([PIXEL_URL]);
-    // The run and the stream carry the reference, never the bytes.
-    expect(entries.some((entry) => entry.kind === 'queue')).toBe(true);
-    expect(JSON.stringify(entries)).toContain(stored.attachment);
-    expect(JSON.stringify(entries)).not.toContain(PIXEL_PNG_BASE64);
+    // The run and the channels carry the reference, never the bytes.
+    expect(
+      heard.some((each) => each.kind === 'entry' && each.entry.type === 'prompt_started'),
+    ).toBe(true);
+    expect(JSON.stringify(heard)).toContain(stored.attachment);
+    expect(JSON.stringify(heard)).not.toContain(PIXEL_PNG_BASE64);
     expect(JSON.stringify(messages)).not.toContain(PIXEL_PNG_BASE64);
   });
 

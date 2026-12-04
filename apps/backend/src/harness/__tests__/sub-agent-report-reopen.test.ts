@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { testBackend } from '../../testing/backend.fake.js';
+import { ranPrompt } from '../../testing/channel-run.fake.js';
 import { modelRequest } from '../../testing/model-request.fake.js';
 import { seedFakeModel } from '../../testing/seed-model.fake.js';
 
@@ -97,9 +97,8 @@ async function afterOnePrompt(params: {
     const { client } = backend;
     const { id } = await client.call('startConversation', { body: {} });
 
-    for await (const _entry of promptEntries({ client, id, prompt: { text: 'go' } })) {
-      // Drained to the end of the parent's turn.
-    }
+    // Read to the end of the parent's turn.
+    await ranPrompt({ client, id, text: 'go' });
 
     await params.run({ client, id });
   } finally {
@@ -134,7 +133,7 @@ describe('a sub-agent report across a restart', () => {
       fetch: model,
       run: async (conversation) => {
         // The turn can end before the sub-agent does: the conversation then wakes itself, in a run
-        // `promptEntries` does not follow, to deliver the report. So wait for the notice in history.
+        // the prompt's read does not follow, to deliver the report. So wait for the notice in history.
         await vi.waitFor(
           async () => {
             expect(await reportsOf(conversation)).toHaveLength(1);

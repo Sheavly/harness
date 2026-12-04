@@ -246,7 +246,7 @@ describe('following the main agent’s channel while a connection is cut', () =>
 
 describe('what a run costs on its channel', () => {
   it('is no more than a quarter above the stream the same run takes, and has fewer entries for the streamed text', async () => {
-    const { backend, id, main, stream } = await runs.ranFirst();
+    const { backend, id, main, stream } = await runs.ranFirstOnStream();
     const seen = await followed({ client: backend.client, id, node: main, stopAfter: 2 });
     // The first run only: from the channel's start to its first `done`, and the stream's entries
     // of the main agent (the run's prompt is its first entry) up to its `done`.

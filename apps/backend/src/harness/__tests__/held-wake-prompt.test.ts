@@ -2,12 +2,12 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { testBackend } from '../../testing/backend.fake.js';
+import { ranPrompt } from '../../testing/channel-run.fake.js';
 import { modelRequest } from '../../testing/model-request.fake.js';
 import { seedFakeModel } from '../../testing/seed-model.fake.js';
 import { untilSettled } from '../../testing/settled.fake.js';
@@ -80,7 +80,7 @@ describe('a line sent while the conversation waits on grouped work it started it
 
       live.harness.sessions.subscribeEntries((entry) => entries.push(entry));
 
-      for await (const _entry of promptEntries({ client, id, prompt: { text: 'go' } }));
+      await ranPrompt({ client, id, text: 'go' });
 
       reviews.FIRST_REVIEW.resolve(undefined);
       await until(() =>
