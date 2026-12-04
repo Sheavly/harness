@@ -33,6 +33,13 @@ export const MAX_PROBLEM_CHANNELS = 8;
  */
 export const RECORDED_STORE_REASONS: readonly StoreError['reason'][] = ['invalid'];
 
+/**
+ * How many prompts' attachments the host decodes, checks and stores at once, across every
+ * conversation. Each one holds up to a message's worth of bytes in memory while it works; the rest
+ * wait their turn, in the order they came, and give up when their request does.
+ */
+export const MAX_CONCURRENT_INGESTS = 4;
+
 /** The title of a conversation that has no prompt yet, and of an older one nothing has titled. */
 export const DEFAULT_CONVERSATION_TITLE = 'Conversation';
 

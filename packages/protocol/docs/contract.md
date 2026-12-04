@@ -667,7 +667,11 @@ returns `accepted: false`. Nothing is delivered to the run: a client sends furth
 next prompt. Unknown conversation ids use the ordinary `not_found` error.
 
 - A prompt is `text`, as a script types it (`/<name>` mentions in it run those skills), or
-  `parts`, as a UI builds it (exactly the skills picked run). Not both.
+  `parts`, as a UI builds it (exactly the skills picked run). Not both. Either may carry
+  `attachments` (`AttachmentInput`s, at most `MAX_ATTACHMENTS_PER_MESSAGE` and
+  `MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS` of inline data in all): the text may be empty, and
+  `parts` empty, only when there is at least one. The host stores the files before the prompt
+  starts or queues, so a prompt whose files cannot be kept is refused before it has any effect.
 - `POST /conversations/:id/prompts` answers at once with `PromptSent`, never with a stream:
   `{ status: 'started' | 'queued', node, messageId, queued }`, the `node` being the agent whose
   channel carries the run and `messageId` the user message the prompt is: a started prompt has it
@@ -690,6 +694,21 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   id is the one its answer gave, so a client finds what became of it by id and never by its text.
   A line an edit keeps keeps its id, a line it adds gets one, and lines restored when a
   conversation is reopened get new ones.
+- A queued line may carry attachments. They are stored when the line is queued, so the queue holds
+  references only: `queuedAttachments` (one list of `StoredAttachment`s per line, in the order of
+  `queued`, left out when no line has any) on `GET`/`PUT /queue`, on every queue update and on
+  `PromptSent`, and `attachments` on `prompt_started` and `prompt_refused` for the line itself. A
+  line with no text has an empty string in `queued` and at least one attachment (the schema
+  refuses an empty line otherwise); a UI shows it by the files (`describeAttachments`). At most
+  `MAX_QUEUED_ATTACHMENTS` references wait in a queue. A `PUT /queue` names a line's files by their
+  reference only: the host looks each one up in the conversation's store and keeps what the store
+  knows, so a size, type or fact a client sends is never kept, and another conversation's
+  reference is `not_found`. The tree channel's entries hold the references while they fit
+  `MAX_TREE_ENTRY_CHARS` and else say `attachmentsOmitted` (the stream and the queue have them); a
+  run's `run_started` entry holds the prompt's `attachments` the same way. Files a line stored
+  itself are deleted when the line is removed, edited away or refused, unless another line or a
+  message names them; a line that only named a stored file deletes nothing, and the lines a
+  restart restores delete nothing either.
 - A normal prompt's user message keeps `content`, what the model saw (with a skill's
   instructions), and may keep `parts`, what the user typed, for a UI to show the skills as chips.
   Providers send only `content`.

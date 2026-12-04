@@ -1,5 +1,6 @@
 import type { Harness } from '../host/host.types.js';
 import type { Conversation } from '../conversation/conversation.types.js';
+import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { DocumentStore, EntryStore, HistoryLog } from '@sheavly/core/store/store.types';
@@ -14,6 +15,7 @@ import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { MessageId, PromptPart } from '@sheavly/protocol/message/message.types';
 import type { ModelEffort, ModelId, ModelSelection } from '@sheavly/protocol/model/model.types';
@@ -23,6 +25,7 @@ import type {
   ConversationDetails,
   ConversationId,
   ConversationSummary,
+  QueuedPrompts,
   SendPromptRequest,
 } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
@@ -79,6 +82,12 @@ export type LiveConversation = {
   conversation: Conversation;
   skills?: ConversationSkills | undefined;
   /**
+   * The attachment types and store the conversation's runs keep files with (the same ones its
+   * `createConversation` was given). A prompt that carries attachments is refused (`bad_request`)
+   * by a conversation without them, and a reference is looked up in this store only.
+   */
+  attachments?: RunAttachments | undefined;
+  /**
    * What the run is, for `GET /conversations/:id`, and the model it starts on: every conversation
    * has one, since a conversation is always on a model and the host records which.
    */
@@ -133,6 +142,8 @@ export type ConversationStorage = {
   shell: DocumentStore;
   /** The conversation's complete command output, kept with it and readable after a reopen. */
   outputs: OutputStore;
+  /** The conversation's attachments: the files its messages refer to, kept with it. */
+  attachments: AttachmentStore;
   /**
    * Where each node's channel is kept, beside the stream (`createHarness`'s `channels`). A failed
    * write is announced once as `storage_failed` and ends no run: the stream is still the record.
@@ -160,15 +171,26 @@ export type PromptFailure = { id: ConversationId; error: unknown };
 
 /**
  * A line waiting in a conversation's queue, with the message id it was accepted with: the id the
- * user message has when the line starts. Never stored: lines a reopen restores get new ones.
+ * user message has when the line starts. Never stored: lines a reopen restores get new ones. Its
+ * `attachments` are references to files stored when the line was queued (none for a line of text).
  */
-export type QueuedLine = { text: string; messageId: MessageId };
+export type QueuedLine = QueuedEntry & { messageId: MessageId };
 
-/** One prompt's events, and the text and parts it sent. */
+/** What a queued line is without its id, which is what is stored and what a client edits. */
+export type QueuedEntry = { text: string; attachments: readonly StoredAttachment[] };
+
+/**
+ * The queue as the stream and the store show it: the lines, and the attachments of each (one list
+ * per line) when any line has some.
+ */
+export type QueueView = Pick<QueuedPrompts, 'queued' | 'queuedAttachments'>;
+
+/** One prompt's events, and the text, parts and stored attachments it sent. */
 export type SentPrompt = {
   events: AsyncIterable<AgentEvent>;
   text: string;
   parts?: PromptPart[] | undefined;
+  attachments?: StoredAttachment[] | undefined;
 };
 
 /**

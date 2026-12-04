@@ -5,6 +5,7 @@ import {
   MAX_CHANNEL_ENTRY_CHARS,
   TREE_ONLY_EVENT_TYPES,
 } from '@sheavly/protocol/channel/channel.constants';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { CursorKind, RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
@@ -307,7 +308,9 @@ export function head(params: { text: string; length: number }): string {
  * A prompt's entry also holds the prompt's `text`, cut as the tree channel's `prompt_started` cuts
  * it (to `MAX_QUEUED_LINE_CHARS`) and then halved until the entry is at most
  * `MAX_CHANNEL_ENTRY_CHARS` of JSON, as a store requires: control characters cost six characters
- * each as JSON, so a line of them does not fit. A wake has no text.
+ * each as JSON, so a line of them does not fit. A wake has no text. The prompt's `attachments`
+ * (references) stay while the entry fits with the text cut away; when even then it does not, they
+ * are left out and the entry says so (`attachmentsOmitted`): the user message has them.
  */
 export function runStartedEntry(params: {
   channel: string;
@@ -316,9 +319,11 @@ export function runStartedEntry(params: {
   cause: RunStartCause;
   messageId: MessageId;
   text?: string | undefined;
+  attachments?: readonly StoredAttachment[] | undefined;
 }): ChannelEntry {
-  const { channel, cursor, at, cause, messageId } = params;
-  const build = (text: string | undefined): ChannelEntry => ({
+  const { channel, cursor, at, cause, messageId, attachments } = params;
+  const hasAttachments = attachments !== undefined && attachments.length > 0;
+  const build = (text: string | undefined, withAttachments: boolean): ChannelEntry => ({
     channel,
     cursor,
     at,
@@ -326,16 +331,22 @@ export function runStartedEntry(params: {
     cause,
     messageId,
     ...(text !== undefined && { text }),
+    ...(hasAttachments && withAttachments && { attachments: [...attachments] }),
+    ...(hasAttachments && !withAttachments && { attachmentsOmitted: true }),
   });
+  const fits = (entry: ChannelEntry) => JSON.stringify(entry).length <= MAX_CHANNEL_ENTRY_CHARS;
 
-  if (params.text === undefined) return build(undefined);
+  if (params.text === undefined) return build(undefined, true);
 
+  // Without its text the entry is the least it can be with the references: if that is too large,
+  // they go and the text is cut as it was before they existed.
+  const withReferences = hasAttachments && fits(build('', true));
   let text = head({ text: params.text, length: MAX_QUEUED_LINE_CHARS });
-  let entry = build(text);
+  let entry = build(text, withReferences);
 
-  while (JSON.stringify(entry).length > MAX_CHANNEL_ENTRY_CHARS && text) {
+  while (!fits(entry) && text) {
     text = head({ text, length: Math.floor(text.length / 2) });
-    entry = build(text);
+    entry = build(text, withReferences);
   }
 
   return entry;

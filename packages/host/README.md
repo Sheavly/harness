@@ -61,6 +61,70 @@ entries reach every UI on the combined stream, with a `queue` entry for each cha
 Lines kept with a stored conversation are parked when it is reopened, until the user sends the
 next one; so is a queued line a stop reached while it prepared its skills.
 
+A prompt may carry `attachments` (`AttachmentInput`s: inline base64, or the reference of a file of
+this conversation). The host stores them before anything else happens, whether the prompt starts or
+waits (`ingestPromptAttachments`, `conversations/attachments.helper.ts`), with the run's
+`LiveConversation.attachments` (`{ types, store }`, the same the app gave `createConversation`):
+at most `MAX_ATTACHMENTS_PER_MESSAGE` files and `MAX_MESSAGE_INLINE_ATTACHMENT_BASE64_CHARS` of
+inline data, and a media type the run does not take, counted before any byte is decoded, and the
+declared size of the message (inline data plus the stored size of the files it names) held to
+`MAX_MESSAGE_ATTACHMENT_BYTES` before the first put; then each file is checked by its attachment
+type and stored (`ingestAttachments`, all or nothing: every file is checked before the first is
+stored, and what a later failure or an abort finds already stored is deleted again). A prompt that
+fails (an `AttachmentError`: `unsupported_type`, `invalid_attachment`, `quota_exceeded`,
+`not_found` for a reference that is not this conversation's; `ConversationsError` `bad_request`
+when the conversation keeps none, or when the prompt was stopped, or its request went away, while
+its files were stored) has made no history entry, no stream entry and no run, and has left nothing
+in the store: a prompt whose run could not start after its files were stored (the conversation
+closed meanwhile) deletes what it stored too, never a file a message holds. Storing goes through
+the `IngestGate` (`ingest-gate.service.ts`, used by `PromptFiles`): a conversation stores one
+prompt's files at a time, in the order the prompts came, and the host at most
+`MAX_CONCURRENT_INGESTS` (4) across all of them; the rest wait first come, first served, and stop
+waiting when their signal aborts. A prompt with no files never waits. The user message
+holds the `StoredAttachment` references and the `run_started` entry of the agent's channel
+(`attachments`) and the title say what the files were: a prompt of only attachments has an empty
+`text`, and its title and display text are the files' names, types and sizes (`describeAttachments`,
+`@sheavly/protocol/attachment/attachment.utils`), never blank. History and the stream carry
+references, never bytes. A new conversation cannot be started from history that holds attachments
+(`bad_request`): a reference belongs to the conversation that stored the file.
+
+A queued line with attachments is stored at enqueue time, so the queue, `queue.json`, the queue
+updates and the stream hold only references (`queuedAttachments`, one list per line; `attachments`
+on `prompt_started` and `prompt_refused`) and a quota or validation error reaches the sender when
+the line is queued. When the line starts, its references go to the run as they are, with no second
+ingest, but each is looked up in the conversation's store once more as the line starts, so a queue
+read back from `queue.json` that names a file this conversation does not have (hand-edited, or
+another conversation's) is refused (`prompt_refused`, `bad_request`) and never starts a run with a
+dangling reference. The queue owns the files its lines freshly stored (`QueueOwnership`): a line
+removed, cleared, edited away or refused, or one the queue could not take after its files were
+stored (the conversation closed or the queue filled meanwhile, `add`), has them deleted unless a
+message or another waiting line names them; a line that only named a stored file owns nothing, and
+a line that starts hands its files to the user message. A file a message or line holds is never
+deleted, and where ownership is unsure the file leaks rather than goes: the moment another prompt
+or line resolves a reference to an owned file (a prompt's or a new queued line's lookup,
+`onReferenced`, in the same synchronous step as the lookup and before any later await) the queue
+stops answering for it for good (`QueueOwnership.release`), since that prompt may hold it in a
+message before the history shows it. So a file named by a second line, a kept line's edited-away
+sibling or an immediate prompt stays in the store when its first line is removed, until the
+conversation is deleted; a reference to a file the queue is deleting at that moment is refused
+`not_found`. `handOver` likewise drops a file from the owned set even if a waiting line names it
+(that file was released already when the line resolved it). A prompt sent with `send` whose run
+is stopped before anyone reads its events is ended on its own, and takes back the files only it
+stored that no message names (`onAbandoned`); a start that fails after the run began ends the run
+first. A file that cannot be taken back when an abort stopped the store is told to
+`onPromptFailure`. Ownership is in memory: lines a restart restores own nothing, so their files are
+never deleted on a guess, and files orphaned by a crash or restart (stored, never part of a
+message or queue line) are not recovered: there is no sweeper, because the store can neither
+list nor collect. Deleting the conversation removes them. A follow-up could add
+`AttachmentStore.list` and an unreferenced-file collection when a conversation opens. A
+prompt with files waits in the `IngestGate` per conversation, while a later text-only prompt
+never does, so it can start before an earlier prompt with files that still waits there (ingestion
+awaited before queueing already, so the order was never held across the two). `setQueue` takes
+`queuedAttachments` too: each reference is looked up in this conversation's store, so a client's
+claim about a file (size, type, facts) is never kept and another conversation's reference is
+`not_found`. `queuedPrompts(id)` returns the lines with their attachments (`queue(id)` only the
+texts). A queue holds at most `MAX_QUEUED_ATTACHMENTS` references.
+
 `submit` answers with the ids of what it made (`PromptSent`): the main agent's `node`, which carries
 every run, and the `messageId` of the user message the prompt is. The host gives it when it accepts
 the line: a prompt that starts at once is given its id before it starts, and a queued line gets its

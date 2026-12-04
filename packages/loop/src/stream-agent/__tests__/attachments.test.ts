@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
-import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
@@ -12,6 +12,19 @@ import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { PNG_BASE64, pngFile } from '../../testing/attachments.constants.js';
 import { csvFile, runAttachments, shoot, shootCall } from '../../testing/attachments.fake.js';
 import { runAgent, streamAgent } from '../stream-agent.helper.js';
+
+/** `run`, whose store answers `info` as given and everything else as it does. */
+function withInfo(run: RunAttachments, info: AttachmentStore['info']): RunAttachments {
+  return {
+    ...run,
+    store: {
+      put: (params) => run.store.put(params),
+      read: (ref) => run.store.read(ref),
+      delete: (ref) => run.store.delete(ref),
+      info,
+    },
+  };
+}
 
 const answer: StreamEvent[] = [
   { type: 'text_delta', text: 'ok' },
@@ -145,16 +158,9 @@ describe('a user message with attachments reaches the provider resolved', () => 
   it('as a named line when the store cannot give the file, and the run goes on', async () => {
     const run = runAttachments();
     const { history, attachments } = await userWith(run, [pngFile]);
-    const broken: RunAttachments = {
-      ...run,
-      store: {
-        put: (params) => run.store.put(params),
-        read: (ref) => run.store.read(ref),
-        info: async () => {
-          throw new AttachmentError({ reason: 'unavailable', message: 'down at /srv/store' });
-        },
-      },
-    };
+    const broken = withInfo(run, async () => {
+      throw new AttachmentError({ reason: 'unavailable', message: 'down at /srv/store' });
+    });
     const { provider, requests } = capture({ turns: [answer] });
     const events: AgentEvent[] = [];
 
@@ -177,18 +183,11 @@ describe('a user message with attachments reaches the provider resolved', () => 
     const run = runAttachments();
     const { history } = await userWith(run, [pngFile]);
     const controller = new AbortController();
-    const hanging: RunAttachments = {
-      ...run,
-      store: {
-        put: (params) => run.store.put(params),
-        read: (ref) => run.store.read(ref),
-        info: () => {
-          controller.abort();
+    const hanging = withInfo(run, () => {
+      controller.abort();
 
-          return new Promise(() => undefined);
-        },
-      },
-    };
+      return new Promise(() => undefined);
+    });
     const { provider, requests } = capture({ turns: [answer] });
     const events: AgentEvent[] = [];
 
@@ -291,6 +290,43 @@ describe('the files a tool returns', () => {
     expect(requests[1]?.messages.find((message) => message.role === 'tool')?.content).toContain(
       'The file 3 (named "shot.png") was not kept',
     );
+  });
+
+  it('are all taken back when the run is stopped while the call keeps them', async () => {
+    const base = new MemoryAttachments();
+    const controller = new AbortController();
+    let puts = 0;
+    const run = runAttachments({
+      put: async (params) => {
+        puts += 1;
+
+        const stored = await base.put(params);
+
+        if (puts === 2) controller.abort();
+
+        return stored;
+      },
+      info: (ref) => base.info(ref),
+      read: (ref) => base.read(ref),
+      delete: (ref) => base.delete(ref),
+    });
+    const { provider } = capture({ turns: [shootTurn, answer] });
+    const events: AgentEvent[] = [];
+
+    for await (const event of streamAgent({
+      provider,
+      tools: [shoot([pngFile, pngFile, pngFile])],
+      messages: [{ role: 'user', content: 'shoot' }],
+      attachments: run,
+      signal: controller.signal,
+    })) {
+      events.push(event);
+    }
+
+    expect(puts).toBe(2);
+    expect(base.size).toBe(0);
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'interrupted' });
+    expect(JSON.stringify(events)).not.toContain('"attachments"');
   });
 
   it('are dropped with one note when the run has no attachment option, and no adapter sees any', async () => {

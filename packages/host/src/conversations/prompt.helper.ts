@@ -1,4 +1,5 @@
 import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { SendPromptRequest } from '@sheavly/protocol/server/server.types';
@@ -62,35 +63,60 @@ export function releaseOnAbort<TKey>(params: {
   return release;
 }
 
+/** The prompt's events, forgetting its stop switch once it ends, however it ends. */
+export async function* untilDone(params: {
+  release: () => void;
+  events: AsyncIterable<AgentEvent>;
+}) {
+  try {
+    yield* params.events;
+  } finally {
+    params.release();
+  }
+}
+
 /**
  * Prepares a prompt for sending, lets a wake run end so the prompt is the next one, then starts
  * it with `start`. The caller's stop switch is already registered, so a stop meanwhile aborts
  * `signal`; `onFailure` runs when any step throws (`start` included, which refuses a busy
  * conversation), because nothing iterates events to release the switch on that path.
+ *
+ * `ingest` stores the prompt's attachments and runs after the skills are known and the storage
+ * is healthy, and before the conversation is touched: a prompt it rejects has made no history
+ * entry and no run. A wake that is still running is settled after it, so a slow upload does not
+ * hold the conversation's own work back.
  */
 export async function prepareForSend(params: {
   prompt: SendPromptRequest;
   skills?: ConversationSkills | undefined;
   signal: AbortSignal;
   assertHealthy: () => void;
+  ingest: () => Promise<StoredAttachment[]>;
   settleWake: () => Promise<void>;
-  start: (prepared: Extract<PreparedPrompt, { text: string }>) => AsyncIterable<AgentEvent>;
+  start: (params: {
+    prepared: Extract<PreparedPrompt, { text: string }>;
+    attachments: StoredAttachment[];
+  }) => AsyncIterable<AgentEvent>;
   onFailure: () => void;
 }): Promise<{
   prepared: Extract<PreparedPrompt, { text: string }>;
+  attachments: StoredAttachment[];
   events: AsyncIterable<AgentEvent>;
 }> {
-  const { prompt, skills, signal, assertHealthy, settleWake, start, onFailure } = params;
+  const { prompt, skills, signal, assertHealthy, ingest, settleWake, start, onFailure } = params;
 
   try {
     const prepared = await preparePrompt({ prompt, skills, signal });
 
     assertHealthy();
+
+    const attachments = await ingest();
+
     // A run the conversation started for finished work ends first, so the user's line is the
     // next prompt rather than refused as `session_running`.
     await settleWake();
 
-    return { prepared, events: start(prepared) };
+    return { prepared, attachments, events: start({ prepared, attachments }) };
   } catch (caughtError) {
     onFailure();
     throw caughtError;

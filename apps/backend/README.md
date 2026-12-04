@@ -34,6 +34,12 @@ placeholders instead of images (`withModelNative`). **A text-only model must set
 its model file**: without `native` the adapter's full image list applies (the backend cannot know
 which models see images), so a text-only model on a Chat Completions endpoint would be sent images.
 
+A prompt may carry attachments (inline base64, or a reference of the conversation's own file). Each
+harness builds one registry of the attachment types a run understands (the core's images and what
+its extensions contribute) and each conversation keeps its files in its own store, under its
+profile and folder, so deleting the conversation deletes them ([attachments](docs/harness.md#attachments)).
+A file that cannot be kept refuses the prompt before it has any effect.
+
 The ordinary SSE stream also carries structured `harness_notice` events before model calls.
 Every UI receives the shared protocol payload without a special endpoint or provider imports
 and chooses its own presentation. Notices are not assistant messages or model-facing prose.

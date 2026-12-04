@@ -70,6 +70,14 @@ export type AttachmentStore = {
   info(ref: AttachmentRef): Promise<StoredAttachment>;
   /** The record and the bytes of `ref`. */
   read(ref: AttachmentRef): Promise<{ attachment: StoredAttachment; bytes: Uint8Array }>;
+  /**
+   * Removes the record and the bytes of `ref` and gives back their room in the quota (the count
+   * and the bytes). It resolves for a reference that is unknown, malformed, already deleted or of
+   * another conversation (nothing of it is touched): a delete is safe to repeat and to run as
+   * cleanup. Afterwards `info` and `read` say `not_found`. Rejects only with an `AttachmentError`
+   * (`unavailable` when storage fails), so a caller that cleans up after a failure can swallow it.
+   */
+  delete(ref: AttachmentRef): Promise<void>;
 };
 
 /**
@@ -78,6 +86,9 @@ export type AttachmentStore = {
  * whole tree of sessions shares one store and one set of types.
  */
 export type RunAttachments = { types: AttachmentTypes; store: AttachmentStore };
+
+/** A file a rollback could not delete, and why. */
+export type LeftoverFile = { attachment: AttachmentRef; cause: unknown };
 
 /**
  * A file with its bytes in it, as a provider is given one: base64, ready for a request. It holds

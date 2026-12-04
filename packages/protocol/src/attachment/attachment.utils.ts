@@ -17,6 +17,22 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
+ * An attachment as a person reads it in a list, a title or a preview: `photo.png (image/png,
+ * 1.5 KB)`. Plain text for a UI, never for a model (see `attachmentPlaceholder`): it always has
+ * the name (`unnamed` when the file had none), the media type and the size.
+ */
+export function describeAttachment(attachment: AttachmentLabel): string {
+  const { mediaType, name, bytes } = attachment;
+
+  return `${name ?? 'unnamed'} (${mediaType}, ${formatBytes(bytes)})`;
+}
+
+/** `describeAttachment` of each of `attachments`, joined by `, `; empty for none. */
+export function describeAttachments(attachments: readonly AttachmentLabel[]): string {
+  return attachments.map(describeAttachment).join(', ');
+}
+
+/**
  * The text that stands in for an attachment where its bytes cannot go: to a model that cannot
  * take it, in a summary, in a UI. An image whose type kept its size reads `[image: 1280x800 png]`;
  * any other file names itself, its type and its size, so the run goes on knowing it was there.

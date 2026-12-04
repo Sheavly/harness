@@ -10,7 +10,11 @@ import { sheavlyHome } from '@sheavly/storage/home/home.helper';
 import { createWebExtension } from '@sheavly/web/web/web.helper';
 import { createTavilySearchBackend } from '@sheavly/tools/web-search-backends/tavily-search.helper';
 import { memoryShellStore } from '@sheavly/workspace/working-root/memory-shell.helper';
+import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
+import type { MergedContributions } from '@sheavly/extension/host/extension-host.types';
+import { AttachmentTypesFailedAbort } from '../errors/attachment-types.errors.js';
 import { SystemPromptFailedAbort } from '../errors/system-prompt.errors.js';
+import { runAttachmentTypes } from './attachment-types.helper.js';
 import { routeEmission } from './extension-emit.helper.js';
 import { safeProblemReporter } from './extension-problems.helper.js';
 import type { BackendHarness, BackendHarnessOptions } from './harness.types.js';
@@ -154,6 +158,15 @@ export async function createBackendHarness(
     throw failed[0].cause;
   }
 
+  // The run's attachment types, once: the core's images and what the extensions contributed. One
+  // that cannot join stops the run here, naming its extension, never on the first upload.
+  const attachmentTypes = await attachmentTypesOrClose({
+    contributed: contributions.attachmentTypes,
+    lifetime,
+    host,
+    onProblem,
+  });
+
   try {
     // Refused loudly (naming the extension) when an extension replaces the base and the app passed
     // its own: the run never starts, like any extension that failed.
@@ -178,6 +191,7 @@ export async function createBackendHarness(
     workspace,
     fileLocks,
     workingRoots,
+    attachmentTypes,
     tools: [...contributions.tools],
     hooks: [...contributions.hooks],
     workKinds: [...contributions.workKinds],
@@ -189,6 +203,28 @@ export async function createBackendHarness(
     projectHooks: [...projectHooks],
     projectTrust,
   };
+}
+
+/**
+ * The run's `AttachmentTypes` from what the extensions contributed. When one cannot join, the
+ * run's extensions are stopped like for any failed start (they read only a generic reason from
+ * their `signal`) and the error naming the extension is thrown.
+ */
+async function attachmentTypesOrClose(params: {
+  contributed: MergedContributions['attachmentTypes'];
+  lifetime: AbortController;
+  host: ExtensionHost;
+  onProblem: (caughtError: unknown) => void;
+}): Promise<AttachmentTypes> {
+  const { contributed, lifetime, host, onProblem } = params;
+
+  try {
+    return runAttachmentTypes(contributed);
+  } catch (caughtError) {
+    lifetime.abort(new AttachmentTypesFailedAbort());
+    await closeExtensions({ host, onProblem });
+    throw caughtError;
+  }
 }
 
 /** Deactivates the run's extensions (once) and tells `onProblem` of each `deactivate` that threw. */

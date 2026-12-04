@@ -1,4 +1,5 @@
 import { HTTPException } from 'hono/http-exception';
+import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { ConversationsError } from '@sheavly/host/errors/conversations.errors';
 import { SubscriptionError } from '@sheavly/host/errors/subscription.errors';
 import { ApprovalRequestError } from '@sheavly/runtime/errors/approvals.errors';
@@ -58,6 +59,40 @@ const SETUP_FAILURES: Record<SetupError['reason'], (message: string) => ApiFailu
 };
 
 /**
+ * Each way an attachment of a prompt is refused, in the codes the API has: a file the run cannot
+ * take or that is not what it claims is the caller's to fix (`bad_request`), a reference that is
+ * not this conversation's is `not_found`, and storage that fails is `storage_failed` (507). A
+ * conversation that holds as much as it may is `413`, which a client tells from a failing disk by
+ * its status: the protocol has no code of its own for it yet (the code stays `storage_failed`), and
+ * the next layer settles the final vocabulary.
+ */
+const ATTACHMENT_FAILURES: Record<AttachmentError['reason'], (message: string) => ApiFailure> = {
+  not_found: (message) => ({ status: 404, code: 'not_found', message }),
+  unsupported_type: (message) => ({ status: 422, code: 'bad_request', message }),
+  invalid_attachment: (message) => ({ status: 422, code: 'bad_request', message }),
+  quota_exceeded: (message) => ({ status: 413, code: 'storage_failed', message }),
+  unavailable: (message) => ({ status: 507, code: 'storage_failed', message }),
+};
+
+/** The answer for an error of a domain's own error class, or `undefined` for any other. */
+function domainFailure(error: unknown): ApiFailure | undefined {
+  if (error instanceof ConversationsError) {
+    return CONVERSATION_FAILURES[error.reason](error.message);
+  }
+
+  if (error instanceof SubscriptionError) {
+    return SUBSCRIPTION_FAILURES[error.reason](error.message);
+  }
+
+  // Its message says what to do next and holds no path or stored text: it is written for a person.
+  if (error instanceof AttachmentError) return ATTACHMENT_FAILURES[error.reason](error.message);
+
+  if (error instanceof SetupError) return SETUP_FAILURES[error.reason](error.message);
+
+  return undefined;
+}
+
+/**
  * How the API answers `error`: the caller's mistakes by their protocol code, and anything else
  * as `internal`, without its message (it can hold paths or a provider's reply, never for a client).
  */
@@ -73,15 +108,9 @@ export function toApiFailure(error: unknown): ApiFailure {
     return { status: 400, code: 'bad_request', message: error.message };
   }
 
-  if (error instanceof ConversationsError) {
-    return CONVERSATION_FAILURES[error.reason](error.message);
-  }
+  const domain = domainFailure(error);
 
-  if (error instanceof SubscriptionError) {
-    return SUBSCRIPTION_FAILURES[error.reason](error.message);
-  }
-
-  if (error instanceof SetupError) return SETUP_FAILURES[error.reason](error.message);
+  if (domain) return domain;
 
   if (error instanceof SessionError && error.reason === 'session_running') {
     return { status: 409, code: 'session_running', message: error.message };

@@ -90,7 +90,12 @@ conversation keeps at most 1 GiB and 5,000 attachments (`quota_exceeded` past ei
 disk when it is reopened and again after a failed write or a failed delete. What a crash left
 (temp files, bytes with no record, a record with no bytes) is removed at the first use once it is
 an hour old; younger files may be another process's write and are left, their bytes counted. A put
-for a conversation that is not stored is `not_found` and makes no folder. They go when the
+for a conversation that is not stored is `not_found` and makes no folder. `delete(ref)` removes
+the record first and the bytes last (a put's order reversed, in the puts' queue), so a crash
+between the two leaves bytes with no record, which the first-use cleanup removes once old; it
+resolves for a reference that is malformed, unknown or already deleted, never follows a link (a
+link or folder under either name is `unavailable` and nothing is removed), removes a damaged
+record with its bytes, and gives the room back in the counted quota. They all go when the
 conversation is deleted, after which `attachments(id)` is a retired store: a put is `unavailable`,
 nothing is found.
 

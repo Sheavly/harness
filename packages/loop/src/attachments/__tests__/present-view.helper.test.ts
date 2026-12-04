@@ -87,6 +87,7 @@ describe('presentForProvider', () => {
     const store: AttachmentStore = {
       put: (params) => run.store.put(params),
       read: (ref) => run.store.read(ref),
+      delete: (ref) => run.store.delete(ref),
       info: () => Promise.reject(failure),
     };
     const caught = await presentForProvider({

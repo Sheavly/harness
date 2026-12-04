@@ -492,7 +492,15 @@ storage failures (file errors, system errors with an `E…` code such as `ENOSPC
 whose folder is not there is `not_found`: only `attachments/` is made, never the conversation's
 folder. Past 1 GiB or 5,000 files a put is `quota_exceeded`, counted from disk once and then as
 puts are accepted; a failed write, or a failed delete, drops the count so the next put measures
-the folder again. Puts run one at a time, so a burst cannot pass it. Deleting the conversation
+the folder again. Puts run one at a time, so a burst cannot pass it. `delete(ref)` runs in the
+same queue, so it never overlaps a put or another delete: it resolves for a malformed, unknown,
+deleted or retired reference, checks both names are regular files before removing anything (a
+link, folder or pipe under either name is `unavailable` and left alone), removes the record first
+and the bytes last, the reverse of a put, so a crash between the two leaves bytes with no record
+(a stray the first-use cleanup removes once old, never a record without bytes and never a delete
+that comes back), and subtracts the file and its bytes from the counted usage; a record that does
+not check, or bytes that are missing, were never counted as an attachment, so the count is dropped
+and measured again, as after a failed delete. Deleting the conversation
 retires the store (a put whose turn comes while it is retired is `unavailable`, one whose turn
 comes after `resume` works, and a put already running finishes first, since `retire` waits
 through the queue; `resume` is called only when the delete reached `retire` and then failed, and

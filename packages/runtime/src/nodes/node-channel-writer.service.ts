@@ -1,6 +1,7 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ConversationStore } from '@sheavly/core/store/store.types';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
@@ -298,6 +299,8 @@ export class NodeChannelWriter {
     cause: RunStartCause;
     messageId: MessageId;
     text?: string | undefined;
+    /** The references the prompt carried, when it had files. */
+    attachments?: readonly StoredAttachment[] | undefined;
   }): void {
     const { node, ...start } = params;
     const state = this.#begun.get(node);

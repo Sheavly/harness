@@ -115,6 +115,10 @@ tree channel.
 | `prompt_started` | Tree channel, and the main agent channel's `run_started` (cause `prompt`). See "Decisions this leaves" |
 | `prompt_refused` | Tree channel                                                                                           |
 
+The updates carry a line's attachment references (`queuedAttachments`, `attachments`), and the
+tree channel's entries leave them out, saying `attachmentsOmitted`, when they would not fit an
+entry. `run_started` holds the prompt's `attachments` the same way.
+
 ## Decisions this leaves
 
 Mapping every entry shows three places where today's behaviour does not carry over by itself. The

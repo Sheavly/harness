@@ -103,11 +103,17 @@ export function apiHandlers(
       }),
     // Answered at once, never held open for a run: the prompt's entries go on the conversation's
     // stream, which a client follows, and a line sent while it is busy waits in its queue.
-    sendPrompt: async ({ c, id, body }) => c.json(await conversations.submit({ id, prompt: body })),
+    // A request that goes away while its attachments are stored stops the prompt.
+    sendPrompt: async ({ c, id, body }) =>
+      c.json(await conversations.submit({ id, prompt: body, signal: c.req.raw.signal })),
     yieldPrompt: ({ c, id }) => c.json({ accepted: conversations.yieldPrompt(id) }),
-    getQueue: async ({ c, id }) => c.json({ queued: await conversations.queue(id) }),
+    getQueue: async ({ c, id }) => c.json(await conversations.queuedPrompts(id)),
     setQueue: async ({ c, id, body }) => {
-      await conversations.setQueue({ id, queued: body.queued });
+      await conversations.setQueue({
+        id,
+        queued: body.queued,
+        ...(body.queuedAttachments && { queuedAttachments: body.queuedAttachments }),
+      });
 
       return c.body(null, 204);
     },

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { messageIdSchema } from '../message/message.validator.js';
 import { nodeIdSchema } from '../node/node.validator.js';
-import { queuedPromptsSchema } from '../server/server.validator.js';
+import { queuedAttachmentsSchema, queuedLinesSchema } from '../server/server.validator.js';
 import { MAX_NODE_MESSAGE_CHARS } from './node-command.constants.js';
 
 /**
@@ -37,12 +37,14 @@ export const promptSentSchema = z.discriminatedUnion('status', [
     status: z.literal('started'),
     node: nodeIdSchema,
     messageId: messageIdSchema,
-    queued: queuedPromptsSchema.shape.queued,
+    queued: queuedLinesSchema,
+    queuedAttachments: queuedAttachmentsSchema.exactOptional(),
   }),
   z.object({
     status: z.literal('queued'),
     node: nodeIdSchema,
     messageId: messageIdSchema,
-    queued: queuedPromptsSchema.shape.queued,
+    queued: queuedLinesSchema,
+    queuedAttachments: queuedAttachmentsSchema.exactOptional(),
   }),
 ]);

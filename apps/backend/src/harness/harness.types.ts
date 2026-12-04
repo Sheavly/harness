@@ -1,6 +1,7 @@
 import type { Extension, WorkKindContribution } from '@sheavly/extension/extension/extension.types';
 import type { SettingInfo, SkippedExtension } from '@sheavly/extension/host/extension-host.types';
 import type { LayeredSettings, SettingLayer } from '@sheavly/extension/host/setting-layers.types';
+import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
@@ -159,6 +160,12 @@ export type BackendHarness = Harness & {
   fileLocks: KeyedLocks;
   /** The conversation's working root, shared by its main session and sub-agents. */
   workingRoots: WorkingRoots;
+  /**
+   * What this run understands as attachments: the core's image type and the types its extensions
+   * contributed, one registry for the harness (extensions are per harness). The conversation
+   * pairs it with its own attachment store.
+   */
+  attachmentTypes: AttachmentTypes;
   tools: Tool[];
   hooks: Hook[];
   /** The kinds of background work the run's extensions declare. */

@@ -25,7 +25,7 @@ belong to the backend app; this package defines and validates only their wire sh
 | `session/`           | `SessionRef`, `SessionInfo`, the `SessionUpdate` stream                                           |
 | `stream/`            | `StreamEntry`: every session's events and updates, in one order                                   |
 | `approval/`          | `ApprovalRequest`, `ApprovalUpdate`, `ApprovalResponse`                                           |
-| `queue/`             | `QueueUpdate`: a conversation's queued lines joining, starting or refused, on the stream          |
+| `queue/`             | `QueueUpdate`: queued lines (and their attachment references) joining, starting or refused        |
 | `node/`              | `NodeInfo`: one unit of work of any kind (agent, command, service, extension kind), its state     |
 | `channel/`           | A node's channel: cursors, its `opened`, `updated`, `event`, `closed` entries, a log's shape      |
 | `item/`              | `Item`, what an agent's channel holds for a reply, and `ItemEvent`, its live progress             |

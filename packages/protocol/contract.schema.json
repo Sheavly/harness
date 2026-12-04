@@ -2012,7 +2012,38 @@
             "type": { "type": "string", "const": "run_started" },
             "cause": { "type": "string", "enum": ["prompt", "wake"] },
             "messageId": { "$ref": "#/$defs/ModelId" },
-            "text": { "type": "string", "maxLength": 20000 }
+            "text": { "type": "string", "maxLength": 20000 },
+            "attachments": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "attachment": { "$ref": "#/$defs/ModelId" },
+                  "mediaType": {
+                    "type": "string",
+                    "maxLength": 127,
+                    "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "pattern": "^[^\\\\/]+$"
+                  },
+                  "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                  "facts": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                    }
+                  }
+                },
+                "required": ["attachment", "mediaType", "bytes"]
+              }
+            },
+            "attachmentsOmitted": { "type": "boolean", "const": true }
           },
           "required": ["cursor", "at", "channel", "type", "cause", "messageId"]
         },
@@ -2405,9 +2436,44 @@
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
+              "items": { "type": "string", "maxLength": 20000 }
             },
-            "dropped": { "maxItems": 100, "type": "array", "items": { "$ref": "#/$defs/ModelId" } }
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
+            },
+            "dropped": { "maxItems": 100, "type": "array", "items": { "$ref": "#/$defs/ModelId" } },
+            "attachmentsOmitted": { "type": "boolean", "const": true }
           },
           "required": ["channel", "cursor", "at", "type", "queued"]
         },
@@ -2421,11 +2487,76 @@
             "type": { "type": "string", "const": "prompt_started" },
             "messageId": { "$ref": "#/$defs/ModelId" },
             "text": { "type": "string", "maxLength": 20000 },
+            "attachments": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "attachment": { "$ref": "#/$defs/ModelId" },
+                  "mediaType": {
+                    "type": "string",
+                    "maxLength": 127,
+                    "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "pattern": "^[^\\\\/]+$"
+                  },
+                  "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                  "facts": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                    }
+                  }
+                },
+                "required": ["attachment", "mediaType", "bytes"]
+              }
+            },
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
-            }
+              "items": { "type": "string", "maxLength": 20000 }
+            },
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
+            },
+            "attachmentsOmitted": { "type": "boolean", "const": true }
           },
           "required": ["channel", "cursor", "at", "type", "messageId", "text", "queued"]
         },
@@ -2439,12 +2570,77 @@
             "type": { "type": "string", "const": "prompt_refused" },
             "messageId": { "$ref": "#/$defs/ModelId" },
             "text": { "type": "string", "maxLength": 20000 },
+            "attachments": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "attachment": { "$ref": "#/$defs/ModelId" },
+                  "mediaType": {
+                    "type": "string",
+                    "maxLength": 127,
+                    "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "pattern": "^[^\\\\/]+$"
+                  },
+                  "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                  "facts": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                    }
+                  }
+                },
+                "required": ["attachment", "mediaType", "bytes"]
+              }
+            },
             "error": { "type": "string", "maxLength": 2000 },
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
-            }
+              "items": { "type": "string", "maxLength": 20000 }
+            },
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
+            },
+            "attachmentsOmitted": { "type": "boolean", "const": true }
           },
           "required": ["channel", "cursor", "at", "type", "messageId", "text", "error", "queued"]
         },
@@ -2715,7 +2911,41 @@
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
+              "items": { "type": "string", "maxLength": 20000 }
+            },
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
             }
           },
           "required": ["status", "node", "messageId", "queued"]
@@ -2729,7 +2959,41 @@
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
+              "items": { "type": "string", "maxLength": 20000 }
+            },
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
             }
           },
           "required": ["status", "node", "messageId", "queued"]
@@ -3110,13 +3374,91 @@
       "oneOf": [
         {
           "type": "object",
-          "properties": { "text": { "type": "string", "minLength": 1 } },
+          "properties": {
+            "text": { "type": "string" },
+            "attachments": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaType": {
+                        "type": "string",
+                        "maxLength": 127,
+                        "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "pattern": "^[^\\\\/]+$"
+                      },
+                      "data": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 44739244,
+                        "format": "base64",
+                        "contentEncoding": "base64",
+                        "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                      }
+                    },
+                    "required": ["mediaType", "data"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "attachment": { "$ref": "#/$defs/ModelId" } },
+                    "required": ["attachment"]
+                  }
+                ]
+              }
+            }
+          },
           "required": ["text"]
         },
         {
           "type": "object",
           "properties": {
-            "parts": { "minItems": 1, "type": "array", "items": { "$ref": "#/$defs/PromptPart" } }
+            "parts": { "type": "array", "items": { "$ref": "#/$defs/PromptPart" } },
+            "attachments": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaType": {
+                        "type": "string",
+                        "maxLength": 127,
+                        "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "pattern": "^[^\\\\/]+$"
+                      },
+                      "data": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 44739244,
+                        "format": "base64",
+                        "contentEncoding": "base64",
+                        "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                      }
+                    },
+                    "required": ["mediaType", "data"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "attachment": { "$ref": "#/$defs/ModelId" } },
+                    "required": ["attachment"]
+                  }
+                ]
+              }
+            }
           },
           "required": ["parts"]
         }
@@ -3133,7 +3475,41 @@
         "queued": {
           "maxItems": 100,
           "type": "array",
-          "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
+          "items": { "type": "string", "maxLength": 20000 }
+        },
+        "queuedAttachments": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "attachment": { "$ref": "#/$defs/ModelId" },
+                "mediaType": {
+                  "type": "string",
+                  "maxLength": 127,
+                  "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "pattern": "^[^\\\\/]+$"
+                },
+                "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                "facts": {
+                  "type": "object",
+                  "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                  "additionalProperties": {
+                    "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                  }
+                }
+              },
+              "required": ["attachment", "mediaType", "bytes"]
+            }
+          }
         }
       },
       "required": ["queued"]
@@ -3147,7 +3523,41 @@
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
+              "items": { "type": "string", "maxLength": 20000 }
+            },
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
             },
             "dropped": { "maxItems": 100, "type": "array", "items": { "$ref": "#/$defs/ModelId" } }
           },
@@ -3159,10 +3569,74 @@
             "type": { "type": "string", "const": "prompt_started" },
             "messageId": { "$ref": "#/$defs/ModelId" },
             "text": { "type": "string" },
+            "attachments": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "attachment": { "$ref": "#/$defs/ModelId" },
+                  "mediaType": {
+                    "type": "string",
+                    "maxLength": 127,
+                    "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "pattern": "^[^\\\\/]+$"
+                  },
+                  "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                  "facts": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                    }
+                  }
+                },
+                "required": ["attachment", "mediaType", "bytes"]
+              }
+            },
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
+              "items": { "type": "string", "maxLength": 20000 }
+            },
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
             }
           },
           "required": ["type", "messageId", "text", "queued"]
@@ -3173,11 +3647,75 @@
             "type": { "type": "string", "const": "prompt_refused" },
             "messageId": { "$ref": "#/$defs/ModelId" },
             "text": { "type": "string" },
+            "attachments": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "attachment": { "$ref": "#/$defs/ModelId" },
+                  "mediaType": {
+                    "type": "string",
+                    "maxLength": 127,
+                    "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "pattern": "^[^\\\\/]+$"
+                  },
+                  "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                  "facts": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                    }
+                  }
+                },
+                "required": ["attachment", "mediaType", "bytes"]
+              }
+            },
             "error": { "type": "string" },
             "queued": {
               "maxItems": 100,
               "type": "array",
-              "items": { "type": "string", "minLength": 1, "maxLength": 20000 }
+              "items": { "type": "string", "maxLength": 20000 }
+            },
+            "queuedAttachments": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/$defs/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              }
             }
           },
           "required": ["type", "messageId", "text", "error", "queued"]

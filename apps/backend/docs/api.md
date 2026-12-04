@@ -335,6 +335,19 @@ missed one.
   `promptEntries` does this for a script, finding its
   prompt by id and never by its text. A `parts` prompt, a line over 20,000
   characters or a 101st line to a busy conversation is refused with `409 cannot_queue`.
+- **A prompt may carry attachments** (`attachments` in the body, inline base64 or a reference of
+  the conversation's own file). They are checked and stored first, for a prompt that starts and for
+  one that waits (its queue holds references only, so a refusal reaches the sender, not the run
+  that starts later). A file the run cannot keep is refused before any history entry, stream entry
+  or run exists: `422 bad_request` for a media type the run does not take, bytes that are not the
+  file they claim, too many or too large files; `404 not_found` for a reference that is not this
+  conversation's; `413 storage_failed` for a conversation that holds as much as it may (the
+  protocol has no code of its own for it yet: the status tells it from `507 storage_failed`, a
+  disk that fails); a prompt stopped (`PUT /stop`) while its files are stored is `400 bad_request`
+  with a fixed message, and nothing of it is kept. A prompt that fails after some of its files were
+  stored takes them back, so the quota is only spent by files a message or a queued line holds.
+  The request closing stops the storing. These codes, and routes to upload and download files,
+  are settled with the attachment routes.
 - `QUERY /stream` follows the whole conversation: every prompt, sub-agents, approvals and
   background tasks starting and ending (`kind: 'task'`, under the session whose tool started
   one). Its body filters it (`session`, with `subtree` the session's sub-agents too) and `replay`

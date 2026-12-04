@@ -1,3 +1,4 @@
+import { describeAttachments } from '@sheavly/protocol/attachment/attachment.utils';
 import { BLANK_PATTERN, DEFAULT_IGNORABLE_PATTERN } from '@sheavly/protocol/node/node.constants';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { partsText } from '@sheavly/protocol/message/message.utils';
@@ -83,11 +84,19 @@ export function titleSourceOf(stored: StoredConversation): TitleSource {
 
 /**
  * What the user typed in the first user message of `messages`: its `parts` as typed when it ran
- * skills (never the expanded content the model read), else its text. Undefined with no user message.
+ * skills (never the expanded content the model read), else its text; a message with no text but
+ * files reads as the files' descriptions, so a conversation that began with a pasted screenshot is
+ * titled by it. Undefined with no user message.
  */
 export function firstTypedText(messages: readonly HistoryMessage[]): string | undefined {
   for (const message of messages) {
-    if (message.role === 'user') return message.parts ? partsText(message.parts) : message.content;
+    if (message.role !== 'user') continue;
+
+    const typed = message.parts ? partsText(message.parts) : message.content;
+
+    return typed.trim() === '' && message.attachments
+      ? describeAttachments(message.attachments)
+      : typed;
   }
 
   return undefined;

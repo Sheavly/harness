@@ -38,6 +38,11 @@ export function storageHealthOf(params: {
     keepers.get(id)?.failure ?? live(id).harness.sessions.storageFailure;
 
   return {
+    // A new conversation's index is written after it starts; a file store keeps nothing for a
+    // conversation whose index it has not written, attachments included.
+    settled: async (id: ConversationId) => {
+      await keepers.get(id)?.flush();
+    },
     failed: (id: ConversationId) => failureOf(id) !== undefined,
     recover: async (id: ConversationId) => {
       if (!failureOf(id)) return;
@@ -125,6 +130,7 @@ export function storageOf(params: {
       entries: store.entries(id),
       shell: store.shell(id),
       outputs: store.outputs(id),
+      attachments: store.attachments(id),
       channels: {
         // One counter for every channel of the conversation: a new one starts at 0.
         order: resumed?.order ?? new ConversationOrder(),

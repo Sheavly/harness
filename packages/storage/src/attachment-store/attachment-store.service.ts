@@ -20,6 +20,7 @@ import {
   readBytesFile,
   readRecordFile,
   regularFileSize,
+  removeAttachmentFiles,
   writeBytesFile,
   writeRecordFile,
 } from './attachment-files.helper.js';
@@ -119,6 +120,20 @@ export class FileAttachmentStore implements AttachmentStore {
   }
 
   /**
+   * Removes the attachment `ref` and frees its room. The record goes first and the bytes last (a
+   * put's order reversed), so a crash between the two leaves bytes with no record: not an
+   * attachment, uncounted once old, and removed by the first use's cleanup, never a record with
+   * no bytes and never a delete that undoes itself. It runs in the puts' queue, so it never
+   * overlaps one. Resolves for a reference that is malformed, unknown, already deleted or of
+   * another conversation, and for a retired store. A link, folder or damaged record is not
+   * followed: it is `unavailable` and left alone, except that a damaged record of a regular file
+   * is removed with its bytes, since nothing can read it.
+   */
+  delete(ref: AttachmentRef): Promise<void> {
+    return this.#guard(() => this.#puts.run(() => this.#delete(ref)));
+  }
+
+  /**
    * For a conversation being deleted: its folder is about to go, and a put must not make it
    * again. A put whose turn comes while the store is retired is refused (`unavailable`), whether
    * it was queued before or made after this call; one whose turn comes after `resume` succeeds.
@@ -175,6 +190,36 @@ export class FileAttachmentStore implements AttachmentStore {
     usage.files += 1;
 
     return parsed.data;
+  }
+
+  async #delete(ref: AttachmentRef): Promise<void> {
+    const id = attachmentRefSchema.safeParse(ref);
+
+    if (!id.success || this.#retired) return;
+    await assertPlainFolder(this.#folder);
+
+    const recordFile = this.#file({ ref: id.data, extension: ATTACHMENT_RECORD_EXTENSION });
+    const bytesFile = this.#file({ ref: id.data, extension: ATTACHMENT_BYTES_EXTENSION });
+
+    let freed: number | undefined;
+
+    try {
+      freed = await removeAttachmentFiles({ recordFile, bytesFile });
+    } catch (caughtError) {
+      // It may have removed the record and not the bytes: measure the folder again.
+      this.#usage = undefined;
+      throw caughtError;
+    }
+
+    if (freed === undefined) return;
+
+    if (this.#usage && freed >= 0) {
+      this.#usage.bytes -= freed;
+      this.#usage.files -= 1;
+    } else {
+      // Damaged files were not counted as one attachment: measure the folder again.
+      this.#usage = undefined;
+    }
   }
 
   #assertRoom(params: { usage: AttachmentUsage; size: number }): void {

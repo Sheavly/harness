@@ -5,6 +5,7 @@ import type {
   ApprovalRequest,
   ApprovalResponse,
 } from '@sheavly/protocol/approval/approval.types';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import {
   MAX_NODE_CALL_ID_CHARS,
@@ -395,16 +396,50 @@ export function approvalCancelledEntry(
  * halved from the longest a line may be until the entry fits. A queue holds up to
  * `MAX_QUEUED_CHARS` together, more than an entry, and a notice only has to show what waits.
  */
-function fittedLines(build: (limit: number) => ChannelEntry): ChannelEntry {
-  let limit = MAX_QUEUED_LINE_CHARS;
-  let entry = build(limit);
+function fittedLines(
+  build: (params: { limit: number; attachments: boolean }) => ChannelEntry,
+): ChannelEntry {
+  const fitting = (attachments: boolean): ChannelEntry => {
+    let limit = MAX_QUEUED_LINE_CHARS;
+    let entry = build({ limit, attachments });
 
-  while (JSON.stringify(entry).length > MAX_TREE_ENTRY_CHARS && limit > 1) {
-    limit = Math.floor(limit / 2);
-    entry = build(limit);
-  }
+    while (JSON.stringify(entry).length > MAX_TREE_ENTRY_CHARS && limit > 1) {
+      limit = Math.floor(limit / 2);
+      entry = build({ limit, attachments });
+    }
 
-  return entry;
+    return entry;
+  };
+  const withReferences = fitting(true);
+
+  // References are small, but a hundred of them are not: when cutting every line to a character is
+  // not enough, they go and the entry says so, as a cut approval does.
+  return JSON.stringify(withReferences).length <= MAX_TREE_ENTRY_CHARS
+    ? withReferences
+    : fitting(false);
+}
+
+/**
+ * The attachment fields an entry holds: the references while `attachments` is set, and when it is
+ * not, only the marker that they were left out (nothing when there were none to leave out).
+ */
+function attachmentFields(params: {
+  attachments: boolean;
+  queuedAttachments?: readonly (readonly StoredAttachment[])[] | undefined;
+  own?: readonly StoredAttachment[] | undefined;
+}) {
+  const { attachments, queuedAttachments, own } = params;
+  const any =
+    (own?.length ?? 0) > 0 || (queuedAttachments?.some((list) => list.length > 0) ?? false);
+
+  if (!any) return {};
+
+  if (!attachments) return { attachmentsOmitted: true as const };
+
+  return {
+    ...(own && own.length > 0 && { attachments: [...own] }),
+    ...(queuedAttachments && { queuedAttachments: queuedAttachments.map((list) => [...list]) }),
+  };
 }
 
 /** The lines of `queued` cut to `limit` characters each. */
@@ -418,34 +453,45 @@ const cutLines = (params: { queued: readonly string[]; limit: number }) =>
 
 /** The conversation's queue changed: a line joined it, or a client replaced the lines. */
 export function queueChangedEntry(params: TreeStamp & Omit<QueueChanged, 'type'>): ChannelEntry {
-  return fittedLines((limit) => ({
+  return fittedLines(({ limit, attachments }) => ({
     ...stamped(params),
     type: 'queue_changed',
     queued: cutLines({ queued: params.queued, limit }),
     ...(params.dropped && { dropped: params.dropped }),
+    ...attachmentFields({ attachments, queuedAttachments: params.queuedAttachments }),
   }));
 }
 
 /** A queued line started as the conversation's next prompt, as the user message it became. */
 export function promptStartedEntry(params: TreeStamp & Omit<PromptStarted, 'type'>): ChannelEntry {
-  return fittedLines((limit) => ({
+  return fittedLines(({ limit, attachments }) => ({
     ...stamped(params),
     type: 'prompt_started',
     messageId: params.messageId,
     text: head({ text: params.text, length: limit }),
     queued: cutLines({ queued: params.queued, limit }),
+    ...attachmentFields({
+      attachments,
+      own: params.attachments,
+      queuedAttachments: params.queuedAttachments,
+    }),
   }));
 }
 
 /** A queued line left the queue without starting, for the reason `error` gives. */
 export function promptRefusedEntry(params: TreeStamp & Omit<PromptRefused, 'type'>): ChannelEntry {
-  return fittedLines((limit) => ({
+  return fittedLines(({ limit, attachments }) => ({
     ...stamped(params),
     type: 'prompt_refused',
     messageId: params.messageId,
     text: head({ text: params.text, length: limit }),
     error: head({ text: params.error, length: MAX_NODE_ERROR_CHARS }),
     queued: cutLines({ queued: params.queued, limit }),
+    ...attachmentFields({
+      attachments,
+      own: params.attachments,
+      queuedAttachments: params.queuedAttachments,
+    }),
   }));
 }
 

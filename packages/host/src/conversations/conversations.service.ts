@@ -4,6 +4,7 @@ import type { UsageSnapshot } from '@sheavly/protocol/usage/usage.types';
 import { SubscriptionHub } from '../subscriptions/subscription-hub.service.js';
 import type { Subscription } from '../subscriptions/subscription.service.js';
 import { snapshotOfChannel } from '../subscriptions/conversation-snapshot.helper.js';
+import { refuseSeededAttachments } from './attachments.helper.js';
 import { detailsOf } from './details.helper.js';
 import { skillsOf } from './skills.helper.js';
 import type { ConversationKeeper } from './keeper.service.js';
@@ -12,7 +13,7 @@ import { StoredOperations } from './stored-operations.service.js';
 import { ConversationInputs } from './inputs.service.js';
 import { switchModel } from './model-switch.helper.js';
 import { cancelNode, messageNode } from './node-commands.helper.js';
-import { readStoredConversation } from './stored-conversation.helper.js';
+import { readAndRepairStored } from './stored-reopen.helper.js';
 import { ModelChanges } from './model-changes.service.js';
 import type {
   CreateConversation,
@@ -28,9 +29,7 @@ import {
   announceChannelFailures,
   beginConversation,
   closeLiveConversation,
-  repairStoredChannels,
   requireLive,
-  requireStore,
 } from './lifecycle.helper.js';
 import { announceStorageFailure, keeperOf, storageHealthOf, storageOf } from './storage.helper.js';
 
@@ -46,6 +45,7 @@ import type {
   ConversationDetails,
   ConversationId,
   ConversationSummary,
+  QueuedPrompts,
   SendPromptRequest,
 } from '@sheavly/protocol/server/server.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
@@ -127,9 +127,13 @@ export class Conversations {
 
   /**
    * Starts a conversation, empty or continuing `messages`, and returns its id. `workspace` and
-   * `profile` are for the app to act on (see `StartConversationParams`).
+   * `profile` are for the app to act on (see `StartConversationParams`). Throws `bad_request` for
+   * `messages` that hold attachments: a reference belongs to the conversation that stored the
+   * file, and this one has none (see `refuseSeededAttachments`).
    */
   async start(params: StartConversationParams = {}): Promise<ConversationId> {
+    refuseSeededAttachments(params.messages);
+
     const id = conversationIdSchema.parse(randomUUID());
     const keeper = this.#keeperFor(id);
     const live = await this.#create({
@@ -219,21 +223,13 @@ export class Conversations {
   }
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
-    const store = requireStore({ store: this.#store, id });
-    const onProblem = this.#onStoredChannelsProblem;
-    const read = await readStoredConversation({ store, id, onProblem });
-    const { stored, logged, messages, resume, resumedTree, resumedUsage, order, ids } = read;
-
-    // Before this process has a node or a writer of its own: the stored agent channels are moved to
-    // the item form and every node channel still open is closed as lost, both once. Best effort,
-    // since the stream is the record: what could not be done is announced below, and does not stop
-    // the conversation reopening.
-    const repaired = await repairStoredChannels({
-      store,
+    // What could not be repaired is announced below, and does not stop the conversation reopening.
+    const { read, repaired } = await readAndRepairStored({
+      store: this.#store,
       id,
-      order,
       onProblem: this.#onStoredChannelsProblem,
     });
+    const { stored, logged, messages, resume, resumedTree, resumedUsage, order, ids } = read;
 
     // Parked by the queue: reopening never runs them. A broken file fails the reopen here, before
     // anything is live, rather than leave a conversation without its queue.
@@ -383,11 +379,20 @@ export class Conversations {
    * waits in the conversation's queue, which starts it when what runs has ended. Either way the
    * conversation reads its run, so its entries reach clients on the stream whoever follows it.
    * Throws as `send` does for a prompt that starts, and `cannot_queue` for one that must wait but
-   * cannot: one that picks skills as `parts`, one too long for the queue, or a full queue. The
-   * answer names the agent node whose channel carries the run, and the message a prompt that
-   * started became.
+   * cannot: one that picks skills as `parts`, one too long for the queue, one with more files
+   * than the queue may hold, or a full queue. The answer names the agent node whose channel
+   * carries the run, and the message a prompt that started became.
+   *
+   * A prompt may carry `attachments` (inline base64, or a reference to a file of this
+   * conversation). They are checked and stored before anything else happens, whether the prompt
+   * starts or waits: one that cannot be kept (a type the run does not take, bytes that are not the
+   * type they claim, the quota, a reference of another conversation, too many or too large, an
+   * aborted `signal`) rejects the call with an `AttachmentError` before any history entry, stream
+   * entry or run exists. A queued line holds the references from then on, never the bytes.
    */
-  async submit(params: { id: ConversationId; prompt: SendPromptRequest }): Promise<PromptSent> {
+  async submit(
+    params: Omit<Parameters<ConversationInputs['submit']>[0], 'live'>,
+  ): Promise<PromptSent> {
     return this.#inputs.submit({ ...params, live: this.get(params.id) });
   }
 
@@ -444,15 +449,32 @@ export class Conversations {
    * conversation never sends it. `not_found` when the conversation is not live.
    */
   async queue(id: ConversationId): Promise<string[]> {
-    this.get(id);
-
+    // The queue of a conversation that is not live is `not_found`.
     return this.#inputs.lines(id);
   }
 
-  /** Replaces conversation `id`'s queued lines, whole: they start in their new order. */
-  async setQueue(params: { id: ConversationId; queued: readonly string[] }): Promise<void> {
-    this.get(params.id);
-    await this.#inputs.replace(params);
+  /**
+   * The lines waiting in conversation `id` and, when any has files, the references of each line's
+   * files (`queuedAttachments`, one list per line). `not_found` when the conversation is not live.
+   */
+  async queuedPrompts(id: ConversationId): Promise<QueuedPrompts> {
+    return this.#inputs.view(id);
+  }
+
+  /**
+   * Replaces conversation `id`'s queued lines, whole: they start in their new order. A line keeps
+   * its files by naming them again in `queuedAttachments` (one list per line); a line left out is
+   * removed, and the files it freshly stored are deleted unless another line or a message names
+   * them (a restored line's files are not). Each reference is looked up in this conversation's
+   * store (`not_found` for another's), so what a client sends of a file is only its reference.
+   * `bad_request` for a queue that does not fit.
+   */
+  async setQueue(params: {
+    id: ConversationId;
+    queued: readonly string[];
+    queuedAttachments?: QueuedPrompts['queuedAttachments'];
+  }): Promise<void> {
+    await this.#inputs.edit({ ...params, live: this.get(params.id) });
   }
 
   /** The history so far, valid to continue from. */
