@@ -36,6 +36,17 @@ One entry in `API_ROUTES` (`packages/protocol/src/api/api.constants.ts`), named 
 
 A route that takes a file's bytes declares `rawBody: { maxBytes, query }` instead of `body` (its `Content-Type` is the file's, its metadata the URL's `query`), and one that serves a file answers `response: { status: 200, bytes: true }`; its handler is in `attachment-handlers.helper.ts`, not `apiHandlers`. A body is always bounded before it is parsed or stored: a JSON body by `MAX_BODY_BYTES` (`413 payload_too_large`), a raw one by `maxBytes`, refused from its `Content-Length` before the handler and counted while it streams (`readBoundedBody`). The handler hands the request's `signal` to the host, so a client that goes away stores nothing, and a file it serves carries the safe headers (`downloadHeaders`). `body-limits.test.ts` derives every route that takes a body from the contract and sends each one byte more than it reads, so a new route that reads a body without a bound fails it. A UI calls such a route with `client.upload` / `client.download`.
 
+An extension never adds a route: the typed table stays closed and exhaustive. What an extension
+serves to a UI is an **action** of the table's one open route, `callExtensionAction`
+(`POST /conversations/{id}/extensions/{extension}/{action}`, `EXTENSION_ROUTES` in
+`packages/protocol/src/api/extension-routes.constants.ts`), whose body and answer are any JSON value
+validated by the extension's own schemas. It is documented as one path in `openapi.json`, and the
+only entry of the table with an open body (a protocol test pins that); a second open route is the
+mistake, not an addition. The extension declares the action in `sheavly.json` (`serves.actions`) and
+returns it from `activate` (`defineAction`): see [extensions.md](extensions.md), "Serving actions to a UI".
+Its handler is in `apiHandlers` like any conversation route, so its token check, body bound and
+error mapping (`ExtensionActionError` in `toApiFailure`) are the built-in routes'.
+
 ## A hook
 
 `defineHook({ name, sessionStart?, beforeTurn?, beforeModelCall?, beforeSummary?, afterSummary?, aroundToolCall?, afterTurn?, taskCompleted?, notice?, approval?, sessionEnd?, onError? })` from `@sheavly/core/hook/hook.utils`, passed in the loop's `hooks` option (order matters).
