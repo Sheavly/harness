@@ -79,6 +79,8 @@ import {
   workspaceRequestSchema,
 } from '../setup/setup.validator.js';
 import {
+  migrateStoredResponseSchema,
+  migrationStatusSchema,
   storedConversationSchema,
   storedConversationsQuerySchema,
   storedConversationsResponseSchema,
@@ -281,6 +283,8 @@ function contractSchemas(): Record<string, z.ZodType> {
     StoredConversation: storedConversationSchema,
     StoredConversationsQuery: storedConversationsQuerySchema,
     StoredConversationsResponse: storedConversationsResponseSchema,
+    MigrateStoredResponse: migrateStoredResponseSchema,
+    MigrationStatus: migrationStatusSchema,
     ModelId: modelIdSchema,
     AdapterKind: adapterKindSchema,
     ModelFile: modelFileSchema,

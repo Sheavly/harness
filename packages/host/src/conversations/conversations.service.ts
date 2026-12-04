@@ -6,12 +6,13 @@ import type { Subscription } from '../subscriptions/subscription.service.js';
 import { snapshotOfChannel } from '../subscriptions/conversation-snapshot.helper.js';
 import { detailsOf } from './details.helper.js';
 import { skillsOf } from './skills.helper.js';
-import { ConversationKeeper } from './keeper.service.js';
+import type { ConversationKeeper } from './keeper.service.js';
 import { StoredAccess } from './stored-access.service.js';
+import { StoredOperations } from './stored-operations.service.js';
 import { ConversationInputs } from './inputs.service.js';
 import { switchModel } from './model-switch.helper.js';
 import { cancelNode, messageNode } from './node-commands.helper.js';
-import { listStoredConversations, readStoredConversation } from './stored-conversation.helper.js';
+import { readStoredConversation } from './stored-conversation.helper.js';
 import { ModelChanges } from './model-changes.service.js';
 import type {
   CreateConversation,
@@ -21,6 +22,7 @@ import type {
   SentPrompt,
   StartConversationParams,
   StoredChannelsProblem,
+  StoredListFilters,
 } from './conversations.types.js';
 import {
   announceChannelFailures,
@@ -30,7 +32,7 @@ import {
   requireLive,
   requireStore,
 } from './lifecycle.helper.js';
-import { announceStorageFailure, storageHealthOf, storageOf } from './storage.helper.js';
+import { announceStorageFailure, keeperOf, storageHealthOf, storageOf } from './storage.helper.js';
 
 import { summaryOf } from './conversations.utils.js';
 import { renameConversation, validTitleOf } from './rename.helper.js';
@@ -49,7 +51,11 @@ import type {
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { SkillInfo } from '@sheavly/protocol/skill/skill.types';
 import type { SubscribeRequest } from '@sheavly/protocol/subscription/subscription.types';
-import type { StoredConversation } from '@sheavly/protocol/store/store.types';
+import type {
+  MigrateStoredResponse,
+  MigrationStatus,
+  StoredConversation,
+} from '@sheavly/protocol/store/store.types';
 import type { TreeSnapshot } from '@sheavly/protocol/tree/tree.types';
 
 /**
@@ -76,6 +82,8 @@ export class Conversations {
   readonly #inputs: ConversationInputs;
   /** The reopens, closes and deletes under way, which never overlap on one conversation. */
   readonly #stored = new StoredAccess();
+  /** Delete, rename and migrate of a stored conversation, through the same `#stored`. */
+  readonly #storedOps: StoredOperations;
   readonly #subscriptions: SubscriptionHub;
 
   constructor(params: {
@@ -101,6 +109,12 @@ export class Conversations {
     this.#create = params.create;
     this.#store = params.store;
     this.#onStoredChannelsProblem = params.onStoredChannelsProblem;
+    this.#storedOps = new StoredOperations({
+      access: this.#stored,
+      store: params.store,
+      isLive: (id) => this.#live.has(id),
+      onProblem: params.onStoredChannelsProblem,
+    });
     this.#subscriptions = new SubscriptionHub({ store: params.store });
     this.#inputs = new ConversationInputs({
       store: params.store,
@@ -165,9 +179,7 @@ export class Conversations {
    * waits for it and finds nothing (`not_found`).
    */
   async deleteStored(id: ConversationId): Promise<void> {
-    const store = requireStore({ store: this.#store, id });
-
-    await this.#stored.delete({ store, id, isLive: () => this.#live.has(id) });
+    await this.#storedOps.delete(id);
   }
 
   /**
@@ -181,11 +193,29 @@ export class Conversations {
    * they began.
    */
   async renameStored(params: { id: ConversationId; title: string }): Promise<void> {
-    const { id } = params;
-    const title = validTitleOf(params.title);
-    const store = requireStore({ store: this.#store, id });
+    await this.#storedOps.rename(params);
+  }
 
-    await this.#stored.rename({ store, id, title, isLive: () => this.#live.has(id) });
+  /**
+   * Gives stored conversation `id` its channels if it was stored before the channel layout, and
+   * changes nothing else: it is not reopened, and its `updatedAt`, index, stream, history and
+   * outputs stay as they are. Answers `migrated`, `has_channels`, `nothing_to_migrate` or `failed`
+   * with a closed `reason`; a failure leaves no channels, so the next call (or a reopen) tries
+   * again. Waits for a close, a delete or a rename of `id`; throws `conversation_live` for a live
+   * conversation or one being reopened, and `not_found` for an unknown one. A call while one runs
+   * for `id` joins it, and a reopen that comes after waits for it.
+   */
+  async migrateStored(id: ConversationId): Promise<MigrateStoredResponse> {
+    return this.#storedOps.migrate(id);
+  }
+
+  /**
+   * How far the migration of stored conversation `id` is (`migrateStored`): `idle`, or running,
+   * `planning` with no total and then `writing` with the channels done of the total. `not_found`
+   * for an unknown conversation.
+   */
+  async migrationProgress(id: ConversationId): Promise<MigrationStatus> {
+    return this.#storedOps.migrationStatus(id);
   }
 
   async #reopenStored(id: ConversationId): Promise<ConversationId> {
@@ -242,18 +272,8 @@ export class Conversations {
    * reading every history to search it would make listing as slow as the history is long.
    * `workspace` and `profile` keep only the conversations of that folder or that profile.
    */
-  async listStored(
-    params: {
-      search?: string | undefined;
-      workspace?: string | undefined;
-      profile?: string | undefined;
-    } = {},
-  ): Promise<StoredConversation[]> {
-    return listStoredConversations({
-      store: this.#store,
-      isLive: (id) => this.#live.has(id),
-      ...params,
-    });
+  async listStored(filters: StoredListFilters = {}): Promise<StoredConversation[]> {
+    return this.#storedOps.list(filters);
   }
 
   /** The conversation `id`, or a `not_found` error. */
@@ -340,20 +360,7 @@ export class Conversations {
 
   /** The keeper of conversation `id`, made on first ask; none when the host keeps nothing. */
   #keeperFor(id: ConversationId): ConversationKeeper | undefined {
-    if (!this.#store) return undefined;
-
-    const keeper =
-      this.#keepers.get(id) ??
-      new ConversationKeeper({
-        store: this.#store,
-        id,
-        // Looked up when it fires: the conversation may be gone by then.
-        onFailure: (failure) => announceStorageFailure({ live: this.#live.get(id), failure }),
-      });
-
-    this.#keepers.set(id, keeper);
-
-    return keeper;
+    return keeperOf({ store: this.#store, keepers: this.#keepers, live: this.#live, id });
   }
 
   /**

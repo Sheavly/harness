@@ -158,7 +158,29 @@ await client.send('deleteStoredConversation', { id });
 // A kept conversation is named without reopening it, and keeps its last activity; a live one is refused
 // (`conversation_live`: `renameConversation` names it), an unknown one is `not_found`, a bad title `bad_request`:
 await client.send('renameStoredConversation', { id, body: { title: 'Release notes' } });
+// A kept conversation stored before the channel layout is migrated (a live one is refused, `conversation_live`):
+const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
 ```
+
+- `migrateStored({ client, id, deadlineMs?, onProgress?, pollMs?, now?, wait? })` (`client/`) calls
+  `migrateStoredConversation` and returns its `{ outcome, reason? }`. The first migration of a huge
+  conversation can outlast the five minutes Node's fetch waits for response headers (the global
+  `fetch` throws `TypeError: fetch failed` whose `cause` is undici's error with the code
+  `UND_ERR_HEADERS_TIMEOUT`, found by walking the `cause` chain). The server keeps migrating and a
+  repeated call joins it, so that failure is never reported: the call is sent again, after a 1 s
+  pause (`MIGRATE_RESEND_PAUSE_MS`, so a proxy that fails at once is not spun on), until
+  `deadlineMs` (30 minutes, from the first send) has passed, then `MigrationTimeoutError`. Any other
+  failure is the client's own typed error (`not_found`, `conversation_live` as a `RefusedError`).
+  A re-send is not equivalent to a first call: a call that outlasted five minutes can only have been
+  a running migration, so when a re-send after a timeout answers `has_channels` the earlier call
+  made them, and the result is `{ outcome: 'migrated', afterTimeout: true }` (finished while
+  waiting). `nothing_to_migrate`, `failed` and a `migrated` answer pass through unchanged, and a
+  `has_channels` of a first call stays `has_channels`.
+  With `onProgress`, `getStoredConversationMigration` is polled every `pollMs` (1 s) while the call
+  is outstanding and each `MigrationStatus` is passed on; a failed poll is skipped, a callback that
+  throws ends the polling (its result and the call's are untouched), and polling ends when the call
+  settles, either way. Time is `performance.now()` and the waits (between polls and before a
+  re-send) are injected (`now`, `wait`), so a test needs no real time.
 
 - `subscribeChannels({ client, id, subscriptions, approvals?, signal })` (`client/`) is the base:
   the frames of the channels, each once. Entries and `head` and `snapshot` frames are given as they

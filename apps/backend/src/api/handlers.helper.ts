@@ -60,6 +60,9 @@ export function apiHandlers(
 
       return c.body(null, 204);
     },
+    migrateStoredConversation: async ({ c, id }) => c.json(await conversations.migrateStored(id)),
+    getStoredConversationMigration: async ({ c, id }) =>
+      c.json(await conversations.migrationProgress(id)),
     startConversation: async ({ c, body }) =>
       c.json(
         {

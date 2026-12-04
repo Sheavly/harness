@@ -91,14 +91,20 @@ describe('sheavly conversations help', () => {
     expect(lines.filter((line) => /^ {2}conversations {2}/.test(line))).toHaveLength(1);
   }, 60_000);
 
-  it('lists the four subcommands for the group, and for each one, without starting anything', async () => {
-    for (const args of [['--help'], ['list', '--help'], ['rename', '--help'], ['delete', '-h']]) {
+  it('lists the five subcommands for the group, and for each one, without starting anything', async () => {
+    for (const args of [
+      ['--help'],
+      ['list', '--help'],
+      ['rename', '--help'],
+      ['delete', '-h'],
+      ['migrate', '--help'],
+    ]) {
       const result = await conversations(args);
 
       expect(result.exit.code).toBe(0);
       expect(result.out).toContain('Usage: sheavly conversations <command> [options]');
 
-      for (const name of ['list', 'rename', 'resume', 'delete']) {
+      for (const name of ['list', 'rename', 'resume', 'delete', 'migrate']) {
         expect(result.out).toContain(`  ${name} `);
       }
     }
@@ -110,7 +116,7 @@ describe('sheavly conversations help', () => {
 
     expect([missing.exit.code, unknown.exit.code]).toEqual([2, 2]);
     expect(unknown.err).toBe(
-      '"sheavly conversations" takes one of list, rename, resume, delete, got "close". Run "sheavly conversations --help".\n',
+      '"sheavly conversations" takes one of list, rename, resume, delete, migrate, got "close". Run "sheavly conversations --help".\n',
     );
   }, 60_000);
 });

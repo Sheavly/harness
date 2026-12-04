@@ -122,10 +122,7 @@ export class FileConversationStore implements ConversationStore {
 
   async *userMessagesForMigration(id: ConversationId): AsyncGenerator<HistoryRecord> {
     try {
-      yield* userMessageRecords({
-        folder: this.#folderOf(id),
-        history: () => this.history({ id }).read(),
-      });
+      yield* userMessageRecords({ folder: this.#folderOf(id) });
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }
@@ -266,6 +263,25 @@ export class FileConversationStore implements ConversationStore {
       for (const problem of problems) this.#onProblem(problem);
 
       return items.sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
+  }
+
+  /**
+   * Conversation `id`'s index entry, read alone and parsed as `list` parses it. One that is deleted
+   * or has no index is `undefined`; an index that cannot be used goes to `onProblem`, as in `list`,
+   * and is `undefined` too.
+   */
+  async get(id: ConversationId): Promise<StoredConversation | undefined> {
+    if (this.#deleted.has(id)) return undefined;
+
+    try {
+      const listed = await this.#readListed(id);
+
+      if (listed && 'problem' in listed) this.#onProblem(listed.problem);
+
+      return listed && 'item' in listed ? listed.item : undefined;
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }

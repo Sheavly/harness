@@ -2,6 +2,7 @@ import type { AnswerOf } from '@sheavly/client/client/client.types';
 import type { ChatServer, RunChat } from '../chat/chat.types.js';
 import type { Streams } from '../command/command.types.js';
 import type { CONVERSATION_ACTIONS } from './conversations.constants.js';
+import type { MigrationDeps } from './migrate.types.js';
 
 export type ConversationAction = (typeof CONVERSATION_ACTIONS)[number];
 
@@ -36,6 +37,8 @@ export type ConversationsDeps = {
   interactive: boolean;
   confirm: (question: string) => Promise<boolean>;
   streams: Streams;
+  /** The clock, timer and Ctrl+C of the process, which `migrate` shows its progress with. */
+  migration: MigrationDeps;
 };
 
 /** The server a subcommand works on, and whether `BACKEND_URL` named it. */

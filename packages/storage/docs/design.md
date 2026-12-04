@@ -60,9 +60,15 @@ with no history for the model, as before.
 **For the migration to channels only**, `userMessagesForMigration(id)` yields the user messages of
 the main history as `HistoryRecord`s, in the order they were written: the user records of
 `history.jsonl` when the conversation has one, else the user messages of `history.json`, an array
-of messages with no `seq`, each taking its position in the array as `seq`. Nothing else of that
-array is parsed (its notices carry task snapshots of the old form), and a user message that is not
-one, or a file that is not JSON, is a `StoreError` that never shows what the file holds. Every
+of messages with no `seq`, each taking its position in the array as `seq`. Only user records are
+parsed, in both forms. `history.jsonl` is read line by line (never held whole): a line that is
+JSON but not a user record (a notice of an older shape, an assistant message, a tool message, a
+summary) is skipped unparsed, so an entry the current schema rejects cannot fail the migration,
+and a cut-off last line is skipped. The envelope of every line is checked as the model's reader
+checks it, skipped lines included: a line that is not `{ seq, entry }` with a numeric `seq`, or
+whose `seq` is not the count of lines before it (a missing line, a repeated `seq`), fails. A user
+message that is not valid, a line in the middle that is not JSON (it could have been a user
+message), or a `history.json` that is not JSON, is a `StoreError` that never shows what the file holds. `history()` still validates every entry. Every
 message of that form has `at`, but only some have an `id`; a record keeps what the message had, so
 the migration joins by id where there is one and by the time of the message otherwise, and never
 invents an id (`packages/runtime/docs/migration.md`). That form was also rewritten whole when a

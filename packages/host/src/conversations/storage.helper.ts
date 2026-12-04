@@ -5,7 +5,7 @@ import type { NodeCounterStorage } from '@sheavly/runtime/nodes/nodes.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { LiveConversation, ResumedStorage, StorageOf } from './conversations.types.js';
-import type { ConversationKeeper } from './keeper.service.js';
+import { ConversationKeeper } from './keeper.service.js';
 
 /** Throws `storage_failed` for conversation `id` when `failure` is set; nothing otherwise. */
 function refuseWhenStorageFailed(params: {
@@ -69,6 +69,34 @@ export function announceStorageFailure(params: {
     event: { seq: 0, type: 'storage_failed', error: params.failure.message },
   });
   harness.treeChannel?.noteStorageFailed(params.failure.message);
+}
+
+/**
+ * The keeper of conversation `id` among `keepers`, made and kept on first ask; none when the host
+ * keeps nothing. A failure of its writes is announced on the conversation's stream, which is looked
+ * up in `live` when it fires: the conversation may be gone by then.
+ */
+export function keeperOf(params: {
+  store: ConversationStore | undefined;
+  keepers: Map<ConversationId, ConversationKeeper>;
+  live: ReadonlyMap<ConversationId, LiveConversation>;
+  id: ConversationId;
+}): ConversationKeeper | undefined {
+  const { store, keepers, live, id } = params;
+
+  if (!store) return undefined;
+
+  const keeper =
+    keepers.get(id) ??
+    new ConversationKeeper({
+      store,
+      id,
+      onFailure: (failure) => announceStorageFailure({ live: live.get(id), failure }),
+    });
+
+  keepers.set(id, keeper);
+
+  return keeper;
 }
 
 /**

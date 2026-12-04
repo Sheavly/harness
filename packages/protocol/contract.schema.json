@@ -3093,6 +3093,36 @@
       },
       "required": ["conversations"]
     },
+    "MigrateStoredResponse": {
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": ["migrated", "has_channels", "nothing_to_migrate", "failed"]
+        },
+        "reason": { "type": "string", "minLength": 1 }
+      },
+      "required": ["outcome"]
+    },
+    "MigrationStatus": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "state": { "type": "string", "const": "idle" } },
+          "required": ["state"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": { "type": "string", "const": "running" },
+            "phase": { "type": "string", "enum": ["planning", "writing"] },
+            "done": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          },
+          "required": ["state", "phase", "done"]
+        }
+      ]
+    },
     "ModelId": {
       "type": "string",
       "allOf": [

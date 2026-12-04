@@ -153,7 +153,23 @@ reopened or being closed (`conversation_live`: its keeper writes the index, so `
 and answers `not_found` for one the store does not keep. `StoredAccess` runs two renames of one id
 in turn (the last wins), has a reopen that arrives during one wait for it, and orders a rename and a
 delete of one id as they began. A reopen of a conversation whose index title is a user's gives its
-main session that title, so every place it is shown agrees. The app gives a conversation's main session a title (the backend's is
+main session that title, so every place it is shown agrees. `migrateStored(id)` gives a conversation
+stored before the channel layout its channels without reopening it (`StoredAccess`, through
+`StoredOperations`): it runs only the pre-channel migration, so no live conversation, agent,
+history entry or repair is made and the index (its `updatedAt`), stream, histories and outputs are
+not touched. It answers `{ outcome, reason? }` (`migrated`, `has_channels`, `nothing_to_migrate`
+or `failed` with the closed reason the reopen's failure has; a failure leaves no channels, so the
+next call or a reopen tries again) and tells `onStoredChannelsProblem` as a reopen does. It waits
+for a close, a delete or a rename of the id that began first, refuses a live conversation or one
+being reopened (`conversation_live`), and answers `not_found` for an unknown one; a call while one
+runs joins it, and a reopen, a delete or a rename that comes after waits for it.
+`migrationProgress(id)` answers `{ state: 'idle' }` or `{ state: 'running', phase, done, total? }`:
+`planning` has no total (the builders' pass over the stream comes first), then `writing` has
+`total` the channels to create and `done` the channels written whole (the entries each channel will
+hold are not known beforehand for an agent's, so the unit is channels); it holds numbers only and
+is gone when the migration ends. Neither call lists the store: they read the one conversation's
+index (`ConversationStore.get`), so a bulk migration of thousands costs the same per conversation.
+The app gives a conversation's main session a title (the backend's is
 `Conversation`), and the host replaces it once, from the first prompt: the first line of what the
 user typed with something in it (a prompt's `parts` as typed, a skill as `/name`, never the
 expanded skill text), with escape and control characters removed, white space collapsed and cut at

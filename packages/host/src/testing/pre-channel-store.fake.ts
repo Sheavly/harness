@@ -1,4 +1,4 @@
-import type { NewChannel } from '@sheavly/core/store/store.types';
+import type { ChannelEntry, EntryStore, NewChannel } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
@@ -15,13 +15,55 @@ export class PreChannelStore extends MemoryConversationStore {
   refuse: Error | undefined;
   creates = 0;
   historyReads = 0;
+  /** How many times a conversation's stream was opened for reading. */
+  streamReads = 0;
+  /** Told each time the stream is opened, before anything is read from it. */
+  onStreamRead: (() => void) | undefined;
+  /** Awaited when a channel of a created set has been read to its end, with how many have been. */
+  afterChannel: ((written: number) => Promise<void>) | undefined;
+
+  /** How many times the whole store was listed; a migration lists nothing. */
+  listings = 0;
+
+  override async list() {
+    this.listings += 1;
+
+    return super.list();
+  }
 
   override async createChannels(params: { id: ConversationId; channels: readonly NewChannel[] }) {
     this.creates += 1;
 
     if (this.refuse) throw this.refuse;
 
-    return super.createChannels(params);
+    const channels = params.channels.map(({ channel, entries }, index) => ({
+      channel,
+      entries: this.#heldAfter({ entries, written: index + 1 }),
+    }));
+
+    return super.createChannels({ ...params, channels });
+  }
+
+  override entries(id: ConversationId): EntryStore {
+    const entries = super.entries(id);
+
+    return {
+      append: async (entry) => entries.append(entry),
+      read: (from) => {
+        this.streamReads += 1;
+        this.onStreamRead?.();
+
+        return entries.read(from);
+      },
+    };
+  }
+
+  async *#heldAfter(params: {
+    entries: AsyncIterable<ChannelEntry>;
+    written: number;
+  }): AsyncGenerator<ChannelEntry> {
+    yield* params.entries;
+    await this.afterChannel?.(params.written);
   }
 
   override userMessagesForMigration(id: ConversationId) {

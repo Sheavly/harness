@@ -290,6 +290,12 @@ export type ConversationStore = {
   queue(id: ConversationId): DocumentStore;
   /** Every stored conversation's index entry, oldest first. */
   list(): Promise<StoredConversation[]>;
+  /**
+   * Conversation `id`'s index entry, as `list` gives it, or `undefined` when the store has none for
+   * it (never kept, not written yet, or deleted). It reads that one conversation and no other, so
+   * it costs the same however many are kept: ask it instead of searching `list` for one id.
+   */
+  get(id: ConversationId): Promise<StoredConversation | undefined>;
   /** Writes `conversation`'s index entry, replacing the one stored for its `id`. */
   writeIndex(conversation: StoredConversation): Promise<void>;
   /**

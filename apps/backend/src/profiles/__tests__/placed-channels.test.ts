@@ -4,6 +4,7 @@ import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
+import { indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
 import { PlacedConversationStore } from '../placed-conversation-store.service.js';
 import { Profiles } from '../profiles.service.js';
@@ -75,6 +76,30 @@ async function placedWithTwoEntries() {
 
   return { files, placed };
 }
+
+/** A store that cannot be listed: a lookup of one conversation must not need it. */
+class Unlistable extends FileConversationStore {
+  override async list(): Promise<never> {
+    throw new Error('the whole store was listed');
+  }
+}
+
+describe('one conversation’s index through the placed store', () => {
+  it('is found, or not found, without listing any folder of any profile', async () => {
+    const files = new Unlistable({
+      folder: path.join(folders.base, 'unlistable'),
+      onProblem: () => undefined,
+    });
+    const placed = placedOver(files);
+    const other = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000dd');
+
+    await files.writeIndex(indexOf(ID, 10));
+
+    expect(await placed.get(ID)).toEqual(indexOf(ID, 10));
+    expect(await placed.get(other)).toBeUndefined();
+    expect(await placed.channels(ID)).toEqual([]);
+  });
+});
 
 describe('a conversation’s channels through the placed store', () => {
   it('are written where the conversation was placed, and read back from there', async () => {

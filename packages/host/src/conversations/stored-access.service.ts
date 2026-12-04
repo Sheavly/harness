@@ -1,6 +1,9 @@
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import type { MigrationStatus } from '@sheavly/protocol/store/store.types';
+import type { PreChannelMigration, RunningMigration } from './conversations.types.js';
 import { deleteStoredConversation } from './delete-stored.helper.js';
+import { refuseMigrationWhenBusy } from './migrate-stored.helper.js';
 import { InFlight } from './in-flight.service.js';
 import { refuseRenameWhenBusy, renameStoredConversation } from './rename-stored.helper.js';
 
@@ -18,6 +21,9 @@ export class StoredAccess {
   /** Each conversation being closed: no longer live, but its writes are not all done. */
   readonly #closing = new InFlight<ConversationId, void>();
   readonly #deleting = new InFlight<ConversationId, void>();
+  /** Each conversation whose channels are being migrated alone, with how far each is. */
+  readonly #migrating = new InFlight<ConversationId, PreChannelMigration>();
+  readonly #progress = new Map<ConversationId, RunningMigration>();
   /** The last rename queued for each conversation: a later one runs after it, so the last wins. */
   readonly #renaming = new Map<ConversationId, Promise<void>>();
 
@@ -41,10 +47,13 @@ export class StoredAccess {
         // ending and call a node that is about to close lost. The caller of `close` is the one to
         // hear of a failure. A delete under way goes first, so the reopen finds it gone.
         // A rename under way goes first too, so the reopened conversation shows its title.
+        // A migration under way goes first too, so the reopen finds the channels and does not
+        // build them a second time.
         await Promise.all([
           this.#closing.settled(id),
           this.#deleting.settled(id),
           this.#renamed(id),
+          this.#migrating.settled(id),
         ]);
 
         return isLive() ? id : read();
@@ -72,7 +81,11 @@ export class StoredAccess {
     await this.#deleting.run({
       key: id,
       start: async () => {
-        await Promise.all([this.#closing.settled(id), this.#renamed(id)]);
+        await Promise.all([
+          this.#closing.settled(id),
+          this.#renamed(id),
+          this.#migrating.settled(id),
+        ]);
         await deleteStoredConversation({
           store,
           id,
@@ -107,7 +120,11 @@ export class StoredAccess {
     // before anything awaits, so a reopen or a delete that follows sees it. A reopen that arrives
     // later waits for the last queued rename, so none is refused for a reopen it preceded; the
     // live and reopen tests above cannot change in between.
-    const before = Promise.all([this.#renamed(id), this.#deleting.settled(id)]);
+    const before = Promise.all([
+      this.#renamed(id),
+      this.#deleting.settled(id),
+      this.#migrating.settled(id),
+    ]);
     const turn = before.then(async () => renameStoredConversation({ store, id, title }));
 
     this.#renaming.set(id, turn);
@@ -117,6 +134,59 @@ export class StoredAccess {
     } finally {
       if (this.#renaming.get(id) === turn) this.#renaming.delete(id);
     }
+  }
+
+  /**
+   * Runs `migrate` as the migration of stored conversation `id`'s channels, once a close, a delete
+   * or a rename of it has ended, however it ended. Refused with `conversation_live` when it is live
+   * or being reopened, at once; a call while a migration of it runs joins it and gets its answer,
+   * and a reopen, a delete or a rename that comes after waits for it. `migrate` gets the progress
+   * to write while it runs, which is removed when it ends.
+   */
+  async migrate(params: {
+    id: ConversationId;
+    isLive: () => boolean;
+    migrate: (progress: RunningMigration) => Promise<PreChannelMigration>;
+  }): Promise<PreChannelMigration> {
+    const { id, isLive } = params;
+
+    if (!this.#migrating.has(id)) {
+      refuseMigrationWhenBusy({ id, isBusy: () => isLive() || this.#reopening.has(id) });
+    }
+
+    return this.#migrating.run({
+      key: id,
+      start: async () => {
+        // Taken in this call, as in `rename`: only what began before this migration is waited on.
+        // Both tests above ran in this same turn, so no reopen began between them and the wait.
+        await Promise.all([
+          this.#closing.settled(id),
+          this.#deleting.settled(id),
+          this.#renamed(id),
+        ]);
+
+        const progress: RunningMigration = { phase: 'planning', done: 0, total: undefined };
+
+        this.#progress.set(id, progress);
+
+        try {
+          return await params.migrate(progress);
+        } finally {
+          this.#progress.delete(id);
+        }
+      },
+    });
+  }
+
+  /** How far the migration of `id` is, a copy: `idle` when none runs. */
+  migrationStatus(id: ConversationId): MigrationStatus {
+    const progress = this.#progress.get(id);
+
+    if (!progress) return { state: 'idle' };
+
+    const { phase, done, total } = progress;
+
+    return { state: 'running', phase, done, ...(total !== undefined && { total }) };
   }
 
   /** Resolves when the last queued rename of `id` has ended, however it ended. */

@@ -157,6 +157,10 @@ export class MemoryConversationStore implements ConversationStore {
     return [...this.#index.values()].sort((a, b) => a.startedAt - b.startedAt);
   }
 
+  async get(id: ConversationId): Promise<StoredConversation | undefined> {
+    return this.#index.get(id);
+  }
+
   async writeIndex(conversation: StoredConversation): Promise<void> {
     this.#assertWritable();
     this.#index.set(conversation.id, conversation);

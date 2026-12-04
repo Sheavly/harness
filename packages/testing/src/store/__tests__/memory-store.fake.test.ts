@@ -5,6 +5,7 @@ import { describeChannelLog } from '../channel-contract.fake.js';
 import { describeChannelLimits } from '../channel-limits-contract.fake.js';
 import { describeChannelMigrations } from '../channel-migration-contract.fake.js';
 import { describeChannelSets, logOf, newChannel } from '../channel-set-contract.fake.js';
+import { describeStoreGet } from '../store-get-contract.fake.js';
 import {
   CONVERSATION as id,
   READER as session,
@@ -17,6 +18,8 @@ describeConversationStore({
   name: 'MemoryConversationStore',
   make: () => new MemoryConversationStore(),
 });
+
+describeStoreGet({ name: 'MemoryConversationStore', make: () => new MemoryConversationStore() });
 
 describeChannelLog({ name: 'MemoryConversationStore', make: () => new MemoryConversationStore() });
 describeChannelLimits({

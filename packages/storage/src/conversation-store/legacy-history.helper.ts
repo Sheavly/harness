@@ -5,6 +5,7 @@ import { parseOrThrow } from '@sheavly/core/validation/validation.validator';
 import { z } from 'zod';
 import { StorageFileError } from '../errors/storage.errors.js';
 import { readJsonFile } from '../json-file/json-file.helper.js';
+import { readJsonLines } from '../jsonl-file/jsonl-file.helper.js';
 import { assertReadableFile, isRegularFile } from './channel-migration.helper.js';
 import {
   HISTORY_LOG_FILE,
@@ -21,41 +22,84 @@ function isUserMessage(message: unknown): boolean {
   );
 }
 
+/** A line of `history.jsonl` in the envelope shape: `{ seq, entry }` with a numeric `seq`. */
+function envelopeOf(line: unknown): { seq: number; entry: unknown } | undefined {
+  if (typeof line !== 'object' || line === null) return undefined;
+  if (!('seq' in line) || typeof line.seq !== 'number' || !('entry' in line)) return undefined;
+
+  return { seq: line.seq, entry: line.entry };
+}
+
+function userRecordOf(params: { file: string; seq: number; input: unknown }): HistoryRecord {
+  const { file, seq, input } = params;
+
+  return parseOrThrow({
+    schema: historyRecordSchema,
+    input,
+    onInvalid: ({ error }) =>
+      new StorageFileError({
+        file,
+        cause: error,
+        reason: `message ${String(seq)} is not a user message (what it holds is not shown)`,
+      }),
+  });
+}
+
 async function* userMessagesOfArray(params: { file: string }): AsyncGenerator<HistoryRecord> {
   const { file } = params;
   const messages = await readJsonFile({ file, schema: legacyHistorySchema, holdsSecrets: true });
 
   for (const [seq, entry] of (messages ?? []).entries()) {
-    if (!isUserMessage(entry)) continue;
+    if (isUserMessage(entry)) yield userRecordOf({ file, seq, input: { seq, entry } });
+  }
+}
 
-    yield parseOrThrow({
-      schema: historyRecordSchema,
-      input: { seq, entry },
-      onInvalid: ({ error }) =>
-        new StorageFileError({
-          file,
-          cause: error,
-          reason: `message ${String(seq)} is not a user message (what it holds is not shown)`,
-        }),
-    });
+/**
+ * The user records of `history.jsonl`, read line by line. The envelope of every line is held to
+ * what the model's reader holds it to: a line that is not `{ seq, entry }` with a numeric `seq`,
+ * or whose `seq` is not the count of lines before it, is a damaged history and fails the read. Only
+ * the entry is left unjudged unless it is a user message: the migration needs no other, and an
+ * entry of an older shape (a notice) must not fail it. A line in the middle that is not JSON, and
+ * a user record that is not valid, fail too. A cut-off last line is skipped by the line reader.
+ */
+async function* userRecordsOfLog(params: { file: string }): AsyncGenerator<HistoryRecord> {
+  const { file } = params;
+  let count = 0;
+
+  for await (const value of readJsonLines({ file, schema: z.unknown() })) {
+    const envelope = envelopeOf(value);
+
+    if (envelope?.seq !== count) {
+      throw new StorageFileError({
+        file,
+        cause: undefined,
+        reason:
+          envelope === undefined
+            ? `line ${String(count)} is not a history record (what it holds is not shown)`
+            : `history skips from ${String(count)} to ${String(envelope.seq)}`,
+      });
+    }
+
+    if (isUserMessage(envelope.entry)) yield userRecordOf({ file, seq: count, input: value });
+
+    count += 1;
   }
 }
 
 /**
  * The user messages of a conversation's main history, for the migration to channels (see
  * `ConversationStore.userMessagesForMigration`): from `history.jsonl` when the conversation has
- * one, through `history` (the store's own log, which counts and checks it), else from the user
- * messages of `history.json`. The oldest form is read whole, as it was always written whole; a
- * message other than a user message is never parsed, since the migration needs none. A
- * conversation with neither file has none. A `history.jsonl` or `history.json` that is not a
- * regular file, or a `history.json` over `MAX_LEGACY_HISTORY_BYTES`, is a `StorageFileError`
+ * one, read line by line, else from the user messages of `history.json`, which is read whole, as
+ * it was always written whole. In both only user messages are parsed against the schema; any
+ * other entry is never judged, since the migration needs none and an older shape must not fail
+ * it. A conversation with neither file has none. A `history.jsonl` or `history.json` that is not
+ * a regular file, or a `history.json` over `MAX_LEGACY_HISTORY_BYTES`, is a `StorageFileError`
  * before anything is read.
  */
 export async function* userMessageRecords(params: {
   folder: string;
-  history: () => AsyncIterable<HistoryRecord>;
 }): AsyncGenerator<HistoryRecord> {
-  const { folder, history } = params;
+  const { folder } = params;
   const log = path.join(folder, HISTORY_LOG_FILE);
 
   // A `history.jsonl` that is a link or a folder is refused, not skipped: only a missing one lets
@@ -63,7 +107,7 @@ export async function* userMessageRecords(params: {
   await assertReadableFile({ file: log, maxBytes: Number.POSITIVE_INFINITY });
 
   if (await isRegularFile(log)) {
-    for await (const record of history()) if (record.entry.role === 'user') yield record;
+    yield* userRecordsOfLog({ file: log });
 
     return;
   }
