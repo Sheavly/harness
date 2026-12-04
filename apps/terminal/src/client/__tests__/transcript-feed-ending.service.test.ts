@@ -6,7 +6,7 @@ import { openOnFake } from '../../testing/remote-conversation.fake.js';
 import { quiet, transcribing } from '../../testing/transcript.fake.js';
 import { treeFeed, until } from '../../testing/tree-feed.fake.js';
 import { NoMainAgentError } from '../../errors/transcript.errors.js';
-import type { ChatItem } from '../transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 
 const DELTA = { seq: 1, type: 'text_delta', text: 'hi' };
 const NOTICE = { type: 'storage_failed', fields: { error: 'disk full' } };

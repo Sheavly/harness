@@ -720,8 +720,10 @@ below.
   files of a stored conversation without a server
   ([#280](https://github.com/Sheavly/harness/issues/280)). It is a tool of this repository and not
   part of the `sheavly` command; nothing outside this repository may rely on it or on the formats
-  it reads. It stays on whatever format the harness stores, and is updated with it (it moves to
-  channel logs with [#432](https://github.com/Sheavly/harness/issues/432)). The lint rule that
+  it reads. It stays on whatever format the harness stores, and is updated with it: it reads a
+  conversation's channels (the tree and each node's log, in the order they were written), and,
+  for a conversation never reopened since the channel layout, its old stream, a deprecated
+  fallback that goes with the old stream types. The lint rule that
   keeps the apps off the stored files (`harness/no-stored-data-access`, below) names it as an
   exception, with a `files:` override that gives its reason. The terminal's workbook, also a
   developer tool, keeps its own recorded runs and is not a front end either; it is an exception
@@ -796,8 +798,10 @@ opens that only skip it say nothing there. The host
 also tells the app (`onStoredChannelsProblem`), which the backend writes to the conversation's
 `log.jsonl` as a warning (`conversation.stored_channels_problem`) with the kind, the channel ids
 (at most a few) and the count, never a message, a path or stored text.
-Replay and the stored-conversation listing do not migrate: they read both forms, so a
-conversation that was never reopened is served as it was stored.
+Replay and the stored-conversation listing do not migrate. Replay reads a conversation's
+channels, in whichever form each agent's channel has, and one that was never reopened (no
+`channels/` yet) from its old stream, with a line on stderr saying that form is deprecated and
+that reopening the conversation once migrates it.
 
 A conversation stored before the channel layout at all (a `stream.jsonl`, a `history.jsonl` or the
 oldest form's `history.json`, `agents/` and `outputs/`, and no `channels/`) is given its channels

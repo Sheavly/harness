@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatItem } from '../../client/transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 import { CardPlacer } from '../card-placer.service.js';
 import { MAX_HELD_CARDS } from '../chat.constants.js';
 import { feedItems } from '../testing/feed-items.fake.js';

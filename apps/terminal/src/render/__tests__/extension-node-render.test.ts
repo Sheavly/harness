@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { recordingChat } from '../../chat/testing/chat-session.fake.js';
-import type { ExtensionNodeCard } from '../../client/transcript.types.js';
+import type { ExtensionNodeCard } from '../../transcript/transcript.types.js';
 import { createChatLook } from '../chat-look.utils.js';
 import { extensionLine } from '../extension-node.utils.js';
 import { logLook } from '../log-look.utils.js';

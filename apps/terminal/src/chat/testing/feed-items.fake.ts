@@ -5,7 +5,7 @@ import type { MessageId } from '@sheavly/protocol/message/message.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import type { ChatItem, SubAgentCard } from '../../client/transcript.types.js';
+import type { ChatItem, SubAgentCard } from '../../transcript/transcript.types.js';
 
 const MAIN_SESSION = sessionIdSchema.parse('main');
 const MAIN = { id: MAIN_SESSION, rootId: MAIN_SESSION, depth: 1 } as const;

@@ -2,10 +2,10 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
-import { Renderer } from '../../render/render.service.js';
-import { useTempFolders } from '../../testing/temp-folders.fake.js';
-import { replayStored } from '../replay.helper.js';
-import type { ReplayOptions } from '../replay.types.js';
+import { Renderer } from '../../../render/render.service.js';
+import { useTempFolders } from '../../../testing/temp-folders.fake.js';
+import { replayLegacyStream } from '../legacy-stream.helper.js';
+import type { LegacyReplayOptions } from '../legacy-stream.types.js';
 import {
   asJsonl,
   asSse,
@@ -33,10 +33,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function replayed(params: {
   files: Record<string, string>;
-  options?: Partial<ReplayOptions>;
+  options?: Partial<LegacyReplayOptions>;
 }) {
   const folder = await temp.make('replay');
   let out = '';
+  let warned = '';
 
   for (const [name, text] of Object.entries(params.files)) {
     await writeFile(path.join(folder, name), text);
@@ -44,9 +45,14 @@ async function replayed(params: {
 
   const options = { target: folder, from: 0, json: false, summary: false, ...params.options };
 
-  await replayStored({ options, folder, write: (text) => void (out += text) });
+  await replayLegacyStream({
+    options,
+    folder,
+    write: (text) => void (out += text),
+    warn: (text) => void (warned += text),
+  });
 
-  return out;
+  return { out, warned, folder };
 }
 
 /** What the live run prints: the demo feeds each entry of the stream to a `Renderer`. */
@@ -59,32 +65,46 @@ function live(): string {
   return out;
 }
 
-describe('replayStored', () => {
+describe('replayLegacyStream', () => {
   it('renders a stored conversation exactly as the live run printed it', async () => {
-    const out = await replayed({ files: { 'stream.jsonl': asJsonl(fixtureEntries()) } });
+    const { out } = await replayed({ files: { 'stream.jsonl': asJsonl(fixtureEntries()) } });
 
     expect(out).toBe(live());
     expect(out).toBe(GOLDEN);
   });
 
+  it('says once, on warn and before anything else, that the old stream form is deprecated and how to migrate', async () => {
+    const { out, warned, folder } = await replayed({
+      files: { 'stream.jsonl': asJsonl(fixtureEntries()) },
+    });
+    const id = path.basename(folder);
+
+    expect(warned.trimEnd().split('\n')).toHaveLength(1);
+    expect(warned).toContain('OLD stream form');
+    expect(warned).toContain('deprecated and will be removed');
+    expect(warned).toContain(`sheavly chat --resume=${id}`);
+    expect(out).not.toContain('deprecated');
+  });
+
   it('replays a conversation an older version stored as it replays today’s, with no finding', async () => {
     const files = { 'stream.jsonl': asJsonl([...fixtureEntries(), ...oldFormEntries()]) };
-    const out = await replayed({ files });
-    const summary = await replayed({ files, options: { summary: true } });
+    const { out } = await replayed({ files });
+    const { out: summary } = await replayed({ files, options: { summary: true } });
 
     expect(out).toContain(GOLDEN.trimEnd());
     expect(summary).toContain('Findings:\n  none');
     expect(summary).not.toContain('not an entry');
   });
 
-  it('renders a workbook run from its sessions.sse the same way', async () => {
-    const out = await replayed({ files: { 'sessions.sse': asSse(fixtureEntries()) } });
+  it('renders a workbook run from its sessions.sse the same way, without the deprecation line', async () => {
+    const { out, warned } = await replayed({ files: { 'sessions.sse': asSse(fixtureEntries()) } });
 
     expect(out).toBe(live());
+    expect(warned).toBe('');
   });
 
   it('starts at --from, by seq', async () => {
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': asJsonl(fixtureEntries()) },
       options: { from: 8 },
     });
@@ -94,7 +114,7 @@ describe('replayStored', () => {
   });
 
   it('keeps the stream main session when --from starts at a sub-agent entry', async () => {
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': asJsonl(fixtureEntries()) },
       options: { from: 7 },
     });
@@ -104,7 +124,7 @@ describe('replayStored', () => {
   });
 
   it('says when nothing is left to replay, instead of printing nothing', async () => {
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': asJsonl(fixtureEntries()) },
       options: { from: 99 },
     });
@@ -117,7 +137,7 @@ describe('replayStored', () => {
       'Look around',
       '\\u001b]0;pwned\\u0007Look',
     );
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': hostile },
       options: { summary: true },
     });
@@ -128,7 +148,7 @@ describe('replayStored', () => {
   });
 
   it('shows only the --session entries, with that session as the main one', async () => {
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': asJsonl(fixtureEntries()) },
       options: { session: HELPER, json: true },
     });
@@ -139,7 +159,7 @@ describe('replayStored', () => {
   });
 
   it('prints one entry per line with --json', async () => {
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': asJsonl(fixtureEntries()) },
       options: { json: true },
     });
@@ -154,7 +174,7 @@ describe('replayStored', () => {
 
   it('says when the stream ends with a tool still running, instead of hiding it', async () => {
     const unfinished = fixtureEntries().slice(0, 4);
-    const out = await replayed({ files: { 'stream.jsonl': asJsonl(unfinished) } });
+    const { out } = await replayed({ files: { 'stream.jsonl': asJsonl(unfinished) } });
 
     expect(out).toContain('the stream ends with 1 tool call(s) still running');
   });
@@ -163,7 +183,7 @@ describe('replayStored', () => {
     const withoutDone = fixtureEntries()
       .slice(0, -1)
       .filter((entry) => entry.seq !== 4);
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': asJsonl(withoutDone) },
       options: { summary: true, from: 6 },
     });
@@ -173,7 +193,7 @@ describe('replayStored', () => {
   });
 
   it('prints the summary as JSON with --summary --json', async () => {
-    const out = await replayed({
+    const { out } = await replayed({
       files: { 'stream.jsonl': asJsonl(fixtureEntries()) },
       options: { summary: true, json: true },
     });
@@ -189,9 +209,10 @@ describe('replayStored', () => {
     await writeFile(path.join(folder, 'stream.jsonl'), asJsonl(fixtureEntries()));
 
     for (const mode of [{}, { summary: true }, { json: true }]) {
-      await replayStored({
+      await replayLegacyStream({
         folder,
         write: () => undefined,
+        warn: () => undefined,
         options: { target: folder, from: 0, json: false, summary: false, ...mode },
       });
     }

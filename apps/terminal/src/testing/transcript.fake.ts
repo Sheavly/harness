@@ -1,5 +1,5 @@
 import type { treeFeed } from './tree-feed.fake.js';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import { openOnFake } from './remote-conversation.fake.js';
 
 /**

@@ -1,3 +1,5 @@
+/** @deprecated The old stream form exists only for conversations stored before channels; it is removed together with the old stream types. */
+
 import { runEnd } from '@sheavly/protocol/status/run-end.utils';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type {
@@ -6,7 +8,7 @@ import type {
   SessionSummary,
   StoredStream,
   TaskSummary,
-} from './replay.types.js';
+} from './legacy-stream.types.js';
 
 /** The `<kind>:<type>` an entry is counted under, e.g. `event:tool_result`. */
 function kindOf(entry: StreamEntry): string {

@@ -1,4 +1,4 @@
-import type { ExtensionNodeCard } from '../client/transcript.types.js';
+import type { ExtensionNodeCard } from '../transcript/transcript.types.js';
 import { EXTENSION_NODE_FIELD_MAX, EXTENSION_NODE_PREVIEW_MAX } from './render.constants.js';
 import type { ExtensionNodeRow } from './render.types.js';
 import { plainTerminalText } from './terminal-text.utils.js';

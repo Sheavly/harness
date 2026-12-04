@@ -1,6 +1,6 @@
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 
 /**
  * The call a tool item names, from its header (it started) or its completed form: the provider's

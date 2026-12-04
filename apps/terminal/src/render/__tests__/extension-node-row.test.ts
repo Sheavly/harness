@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
-import type { ExtensionNodeCard } from '../../client/transcript.types.js';
+import type { ExtensionNodeCard } from '../../transcript/transcript.types.js';
 import { extensionNodeRow } from '../extension-node.utils.js';
 import { EXTENSION_NODE_FIELD_MAX } from '../render.constants.js';
 

@@ -1,5 +1,5 @@
 import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import type { Look } from './render.types.js';
 import { MAX_NODE_STATUS_CHARS, MAX_NODE_TITLE_CHARS } from '@sheavly/protocol/node/node.constants';
 import { firstLine, modelLine, shortId } from './render.utils.js';

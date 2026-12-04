@@ -4,7 +4,7 @@ import type { ConversationId, ModelChoice } from '@sheavly/protocol/server/serve
 import type { ModelId } from '@sheavly/protocol/model/model.types';
 import type { SkillInfo } from '@sheavly/protocol/skill/skill.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import type { ChatInput, PendingWork, RunState } from './chat.types.js';
 
 /**

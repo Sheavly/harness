@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ChatSession } from '../../chat/chat-session.service.js';
 import { fakeChatConversation, hearAll } from '../../chat/testing/chat-session.fake.js';
 import { feedItems, messageIdOf } from '../../chat/testing/feed-items.fake.js';
-import type { ChatItem } from '../../client/transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 import { createChatLook } from '../../render/chat-look.utils.js';
 import { Renderer } from '../../render/render.service.js';
 import { defaultPalette } from '../../theme/palette.utils.js';

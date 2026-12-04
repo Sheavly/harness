@@ -3,8 +3,8 @@
  * a network call.
  *
  *   npm run replay -- ~/.sheavly/profiles/<profile>/workspaces/<key>/conversations/<id>
- *   npm run replay -- last --from 40 --session <id>
- *   npm run replay -- 0007 --summary        what the stream says about itself, and what is wrong
+ *   npm run replay -- ./<conversation> --node a2 --from s40     one node's channel, from a cursor
+ *   npm run replay -- 0007 --summary        what the stored run says about itself, and what is wrong
  *
  * See `npm run replay -- --help` and the debugging guide of the `sheavly` skill.
  */
@@ -15,7 +15,9 @@ import { parseReplayArgs } from './replay/replay-args.utils.js';
 import { replayStored } from './replay/replay.helper.js';
 import { replayFolder } from './replay/replay-target.helper.js';
 
-const { write, failure } = writeUntilReaderLeaves(process.stdout);
+const { write, failure, drained, gone } = writeUntilReaderLeaves(process.stdout);
+// What is wrong with the stored files goes to stderr, so it never mixes into --json or --summary.
+const warn = (text: string) => void process.stderr.write(text);
 const argv = process.argv.slice(2);
 
 try {
@@ -24,7 +26,14 @@ try {
   } else {
     const options = parseReplayArgs(argv);
 
-    await replayStored({ options, write, folder: await replayFolder(options.target) });
+    await replayStored({
+      options,
+      write,
+      warn,
+      drained,
+      gone,
+      folder: await replayFolder(options.target),
+    });
   }
 
   const outputFailure = await failure();

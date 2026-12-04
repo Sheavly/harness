@@ -3,7 +3,7 @@ import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { RemoteConversation } from '../client/conversation.service.js';
 import type { LinkFile } from '../changes/changes.types.js';
-import type { ChatItem } from '../client/transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import type { Renderer } from '../render/render.service.js';
 import type { RunningTool } from '../render/render.types.js';
 import type { Palette } from '../theme/theme.types.js';

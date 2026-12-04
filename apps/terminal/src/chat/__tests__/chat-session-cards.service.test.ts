@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatItem } from '../../client/transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 import { hearAll, recordingChat } from '../testing/chat-session.fake.js';
 import { messageIdOf } from '../testing/feed-items.fake.js';
 

@@ -8,13 +8,13 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import { NoMainAgentError } from '../errors/transcript.errors.js';
-import type { ChatItem } from './transcript.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 import {
   itemOfAgentEntry,
   itemOfLiveFrame,
   itemsOfTreeEntry,
   mainAgentOf,
-} from './transcript.utils.js';
+} from '../transcript/transcript.utils.js';
 
 /** How a source of the feed ended: nothing when it ended quietly, or what it failed with. */
 type Outcome = { failed: unknown } | undefined;

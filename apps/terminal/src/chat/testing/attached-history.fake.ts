@@ -15,7 +15,7 @@ import type { SentFrames } from '@sheavly/client/testing/testing.types';
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { RemoteConversation } from '../../client/conversation.service.js';
-import type { ChatItem } from '../../client/transcript.types.js';
+import type { ChatItem } from '../../transcript/transcript.types.js';
 import type { HistoryRow } from '../../testing/testing.types.js';
 import { MAIN_AGENT, childNode } from '../../testing/tree-feed.fake.js';
 import { feedItems, messageIdOf } from './feed-items.fake.js';

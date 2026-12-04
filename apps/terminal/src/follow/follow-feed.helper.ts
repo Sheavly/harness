@@ -12,7 +12,7 @@ import {
   itemOfLiveFrame,
   itemsOfTreeEntry,
   parentIndexOf,
-} from '../client/transcript.utils.js';
+} from '../transcript/transcript.utils.js';
 import { FollowNotRunningError } from '../errors/follow.errors.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
 import type { FollowFeedHandlers, FollowTarget } from './follow.types.js';

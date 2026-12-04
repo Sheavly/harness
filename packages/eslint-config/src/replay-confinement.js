@@ -1,6 +1,10 @@
-// Replay reads a stored stream and nothing else: no network, no process, no backend, no model. It
-// reads each stored line through the storage package's reader, which takes the forms older
-// versions wrote, never through the wire's `streamEntrySchema`, which refuses them.
+// Replay reads what a conversation stored and nothing else: no network, no process, no backend, no
+// model. It reads a stored stream line through the storage package's reader, which takes the forms
+// older versions wrote, never through the wire's `streamEntrySchema`, which refuses them, and a
+// channel's line through `storedChannelEntrySchema`, the one line parser of a channel file, never
+// through the schemas of a whole log, which an array of entries (a channel of hundreds of
+// megabytes) would have to be in memory for. A raw `JSON.parse` of a channel file cannot be told
+// from any other `JSON.parse` by lint, so that stays a review point.
 // An app spreads `replayConfinement` into its config; its files are relative to that app.
 
 /** Node built-ins that reach the network or start a process or thread; replay uses none. */
@@ -42,8 +46,8 @@ const STATIC_IMPORT_MESSAGE = 'Replay imports statically, so lint sees it.';
 
 export const replayConfinement = {
   files: ['src/replay/**/*.{ts,tsx,js,mjs}', 'src/replay.ts'],
-  // Its tests may stub `fetch` to prove it makes no call.
-  ignores: ['src/replay/**/__tests__/**', 'src/replay/testing/**'],
+  // Its tests and fakes, in any folder of it, may stub `fetch` to prove it makes no call.
+  ignores: ['src/replay/**/__tests__/**', 'src/replay/**/testing/**'],
   rules: {
     'no-restricted-imports': [
       'error',
@@ -54,6 +58,12 @@ export const replayConfinement = {
             importNames: ['streamEntrySchema'],
             message:
               "Replay reads a stored stream, which older versions wrote in forms the wire's schema refuses: read each line or frame with `parseStoredStreamEntry` (`@sheavly/storage/conversation-store/stored-stream.utils`).",
+          },
+          {
+            name: '@sheavly/protocol/channel/channel.validator',
+            importNames: ['channelLogSchema', 'channelBoundarySchema'],
+            message:
+              "Replay reads a channel's file a line at a time, so a channel of hundreds of megabytes is never in memory: read each line with `storedChannelEntrySchema` (`@sheavly/storage/conversation-store/channel-entry.validator`), never with the schema of a whole log or of a boundary entry.",
           },
         ],
         patterns: [
@@ -80,7 +90,7 @@ export const replayConfinement = {
               '**/client/**',
             ],
             message:
-              'Replay reads a stored stream and makes no network, process, backend or model call: it cannot import this.',
+              'Replay reads what a conversation stored and makes no network, process, backend or model call: it cannot import this.',
           },
         ],
       },

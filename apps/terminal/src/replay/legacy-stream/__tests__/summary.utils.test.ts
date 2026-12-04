@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StoredStream } from '../replay.types.js';
+import type { StoredStream } from '../legacy-stream.types.js';
 import { describeSummary } from '../summary-text.utils.js';
 import { summarizeStream } from '../summary.utils.js';
 import { fixtureEntries } from '../testing/stream.fake.js';

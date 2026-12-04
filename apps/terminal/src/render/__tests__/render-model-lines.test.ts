@@ -3,7 +3,7 @@ import { MAX_ITEM_DESCRIPTION_CHARS } from '@sheavly/protocol/item/item.constant
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { describe, expect, it } from 'vitest';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
-import type { SubAgentCard } from '../../client/transcript.types.js';
+import type { SubAgentCard } from '../../transcript/transcript.types.js';
 import { itemFeed } from '../../testing/item-feed.fake.js';
 import { itemRenderer } from '../../testing/item-renderer.fake.js';
 import { batchOf } from '../../testing/steps.fake.js';
