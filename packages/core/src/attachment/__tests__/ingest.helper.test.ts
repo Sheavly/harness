@@ -6,10 +6,10 @@ import {
 } from '@sheavly/protocol/attachment/attachment.constants';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
-import { MemoryAttachments } from '../../testing/attachments.fake.js';
 import { PNG_1X1_BASE64 } from '../../testing/images.constants.js';
 import { jpegHeader } from '../../testing/images.fake.js';
 import { textAttachmentType } from '../../testing/text-attachment-type.fake.js';
+import { MemoryAttachments } from '../memory-attachments.service.js';
 import { AttachmentTypes } from '../attachment-types.service.js';
 import { imageAttachmentType } from '../image-attachment.utils.js';
 import { ingestAttachment, ingestAttachments } from '../ingest.helper.js';

@@ -1,3 +1,4 @@
+import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type {
@@ -204,6 +205,16 @@ export class PlacedConversationStore implements ConversationStore {
       log: async (ref) => (await placed()).log(ref),
       read: async (params) => (await placed()).read(params),
       search: async (params) => (await placed()).search(params),
+    };
+  }
+
+  attachments(id: ConversationId): AttachmentStore {
+    const placed = () => this.#placed(id).then((home) => home.store.attachments(id));
+
+    return {
+      put: async (params) => (await placed()).put(params),
+      info: async (ref) => (await placed()).info(ref),
+      read: async (ref) => (await placed()).read(ref),
     };
   }
 

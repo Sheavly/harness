@@ -458,6 +458,8 @@ replaced is decided once.
         shell.json                            # working root shared by the agents
         queue.json                            # lines queued behind a running prompt
         outputs/                              # complete command output logs
+        attachments/<ref>.bin                 # an attachment's bytes, named by its reference alone
+        attachments/<ref>.json                # its record (media type, name, facts, size), written last
         channels/<channel>.jsonl              # one channel's log: a node's, the tree's or usage's
         channels/<channel>.idx                # where its lines start, for a restart (a cache)
         channels.importing/<channel>.jsonl    # only while a new channel set is written: staging, never read
@@ -470,6 +472,33 @@ replaced is decided once.
 Everything on disk is named by an id, never by what a person typed (`<profile-id>` and
 `<model-id>` are lowercase UUIDs; `<workspace-key>` is a hash of the workspace's real path). A
 person's names (`work`, `Astra 6`) are inside the files, as labels.
+
+**Attachments** (`ConversationStore.attachments(id)`, `FileAttachmentStore`) keep the bytes of the
+files a conversation's messages refer to. The file names come from the reference (a UUID the store
+makes) alone, never from the file's name or media type, which live in the record. The bytes are
+written first, to a temp file created exclusively, flushed and renamed, then the folder is flushed
+(a file system that refuses a folder flush with `EINVAL`, `ENOTSUP`, `EPERM` or `EBADF` is
+tolerated; any other failure removes the renamed file too); the record follows the same way, so a record always has its bytes. Bytes with no record, a record
+with no bytes (a delete that stopped partway) and temp files are a crash's, and are removed at the
+first put once they are an hour old; younger ones may be another process's write in flight, so
+they stay and their bytes count toward the quota. A read opens the record and the bytes with
+`O_NOFOLLOW | O_NONBLOCK`, requires a regular file (so a planted link or pipe fails and never
+blocks), caps the record at 64 KiB, reads at most the recorded size plus one byte, checks the
+record against `storedAttachmentSchema` and the bytes against the recorded size, and answers
+`unavailable` (cause kept, no path in the message) for anything damaged, never a success. Only
+storage failures (file errors, system errors with an `E…` code such as `ENOSPC`) are
+`unavailable`; any other error, Node's `ERR_*` codes included, is a bug and is rethrown. Only
+`ENOENT` is a missing path; a parent that is not a folder (`ENOTDIR`) is `unavailable`. A reference that is no UUID or has no files is `not_found`. A put for a conversation
+whose folder is not there is `not_found`: only `attachments/` is made, never the conversation's
+folder. Past 1 GiB or 5,000 files a put is `quota_exceeded`, counted from disk once and then as
+puts are accepted; a failed write, or a failed delete, drops the count so the next put measures
+the folder again. Puts run one at a time, so a burst cannot pass it. Deleting the conversation
+retires the store (a put whose turn comes while it is retired is `unavailable`, one whose turn
+comes after `resume` works, and a put already running finishes first, since `retire` waits
+through the queue; `resume` is called only when the delete reached `retire` and then failed, and
+a repeated failed delete of an already deleted id does not lift the deletion), removes the folder with the rest, and
+drops the store: `attachments(id)` of a deleted id is then a retired one (put `unavailable`, read
+and info `not_found`). Another process writing the same folder can at most overshoot the quota.
 
 `profile.json` stores the latest model/effort pair in `lastModelSelection` and the last effort of
 each model in `modelEfforts`. `ProfileRegistry.rememberModel` writes both together, using the
