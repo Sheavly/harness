@@ -3738,6 +3738,12 @@
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/StoredAttachment" }
               },
+              "attachmentNotices": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AttachmentNotice" }
+              },
               "queued": {
                 "maxItems": 100,
                 "type": "array",
@@ -4071,6 +4077,12 @@
                   "type": "array",
                   "items": { "$ref": "#/components/schemas/StoredAttachment" }
                 }
+              },
+              "attachmentNotices": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AttachmentNotice" }
               }
             },
             "required": ["status", "node", "messageId", "queued"]
@@ -4364,7 +4376,25 @@
           "startedAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
           "workspace": { "type": "string" },
           "profile": { "$ref": "#/components/schemas/ModelId" },
-          "model": { "$ref": "#/components/schemas/ModelChoice" },
+          "model": {
+            "type": "object",
+            "properties": {
+              "id": { "$ref": "#/components/schemas/ModelId" },
+              "name": { "type": "string" },
+              "adapter": { "$ref": "#/components/schemas/AdapterKind" },
+              "model": { "type": "string" },
+              "effort": { "$ref": "#/components/schemas/ModelEffort" },
+              "native": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 127,
+                  "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                }
+              }
+            },
+            "required": ["id", "name", "adapter", "model"]
+          },
           "models": { "type": "array", "items": { "$ref": "#/components/schemas/ModelChoice" } },
           "projectTrust": {
             "type": "string",
@@ -4467,6 +4497,15 @@
           }
         },
         "required": ["attachment", "mediaType", "bytes"]
+      },
+      "AttachmentNotice": {
+        "type": "object",
+        "properties": {
+          "attachment": { "$ref": "#/components/schemas/ModelId" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[^\\\\/]+$" },
+          "reason": { "type": "string", "enum": ["not_seen_by_model"] }
+        },
+        "required": ["attachment", "reason"]
       },
       "SendPromptRequest": {
         "oneOf": [
@@ -4625,6 +4664,12 @@
                 "maxItems": 20,
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/StoredAttachment" }
+              },
+              "attachmentNotices": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AttachmentNotice" }
               },
               "queued": {
                 "maxItems": 100,

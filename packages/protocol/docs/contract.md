@@ -696,6 +696,16 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   id is the one its answer gave, so a client finds what became of it by id and never by its text.
   A line an edit keeps keeps its id, a line it adds gets one, and lines restored when a
   conversation is reopened get new ones.
+- What the model sees of a file is told to a client, never blocked. `GET /conversations/:id`
+  answers `model.native` (`ModelInUse`): the media types the model in use takes as they are, `[]`
+  for a model that sees no file, and absent from a server that does not say (unknown, not none);
+  a client reads it again after `PUT /model`. A `started` `PromptSent`, and the `prompt_started`
+  update on the stream and the tree channel, carry `attachmentNotices` (`AttachmentNotice`:
+  `{ attachment, name?, reason: 'not_seen_by_model' }`, a fixed reason, at least one) for each image
+  the model it starts on cannot take, which reaches it as a placeholder line. A `queued` answer has
+  none: the line's `prompt_started` says it when it starts, and the tree channel's entry holds it
+  with the references (left out with them under `attachmentsOmitted`). A file with a text form is
+  never named.
 - A queued line may carry attachments. They are stored when the line is queued, so the queue holds
   references only: `queuedAttachments` (one list of `StoredAttachment`s per line, in the order of
   `queued`, left out when no line has any) on `GET`/`PUT /queue`, on every queue update and on

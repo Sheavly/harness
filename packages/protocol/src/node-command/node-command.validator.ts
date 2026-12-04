@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { attachmentNoticesSchema } from '../attachment/attachment.validator.js';
 import { messageIdSchema } from '../message/message.validator.js';
 import { nodeIdSchema } from '../node/node.validator.js';
 import { queuedAttachmentsSchema, queuedLinesSchema } from '../server/server.validator.js';
@@ -30,7 +31,10 @@ export const cancelNodeResponseSchema = z.object({ ended: z.boolean() });
  * that `started` has that message now; one that waits in the queue (`queued`) has it from the
  * moment the conversation accepts the line, and the queue's `prompt_started` (or `prompt_refused`)
  * update and the run's entries name the same id when the line starts. `queued` is the queue after
- * this request. What the prompt does arrives on the channels, never in this answer.
+ * this request. What the prompt does arrives on the channels, never in this answer, but for
+ * `attachmentNotices` on a `started` one: the attachments the model it started on will not see. A
+ * queued line has none here, since the model may change before it starts: its `prompt_started`
+ * carries them.
  */
 export const promptSentSchema = z.discriminatedUnion('status', [
   z.object({
@@ -39,6 +43,7 @@ export const promptSentSchema = z.discriminatedUnion('status', [
     messageId: messageIdSchema,
     queued: queuedLinesSchema,
     queuedAttachments: queuedAttachmentsSchema.exactOptional(),
+    attachmentNotices: attachmentNoticesSchema.exactOptional(),
   }),
   z.object({
     status: z.literal('queued'),

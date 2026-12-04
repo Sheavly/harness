@@ -5,6 +5,7 @@ import type {
   conversationSummarySchema,
   ignoredSettingSchema,
   modelChoiceSchema,
+  modelInUseSchema,
   queuedPromptsSchema,
   sendPromptRequestSchema,
   serverErrorCodeSchema,
@@ -25,6 +26,9 @@ export type IgnoredSettingReport = z.infer<typeof ignoredSettingSchema>;
 
 /** A model a conversation can use. */
 export type ModelChoice = z.infer<typeof modelChoiceSchema>;
+
+/** The model in use: a choice, and the media types it takes natively. */
+export type ModelInUse = z.infer<typeof modelInUseSchema>;
 
 /** What a conversation's run is: workspace, model and the choices, trust, the permission mode. */
 export type ConversationDetails = z.infer<typeof conversationDetailsSchema>;

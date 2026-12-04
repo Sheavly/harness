@@ -2317,6 +2317,12 @@
               "type": "array",
               "items": { "$ref": "#/$defs/StoredAttachment" }
             },
+            "attachmentNotices": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": { "$ref": "#/$defs/AttachmentNotice" }
+            },
             "queued": {
               "maxItems": 100,
               "type": "array",
@@ -2646,6 +2652,12 @@
                 "type": "array",
                 "items": { "$ref": "#/$defs/StoredAttachment" }
               }
+            },
+            "attachmentNotices": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": { "$ref": "#/$defs/AttachmentNotice" }
             }
           },
           "required": ["status", "node", "messageId", "queued"]
@@ -2912,7 +2924,25 @@
         "startedAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "workspace": { "type": "string" },
         "profile": { "$ref": "#/$defs/ModelId" },
-        "model": { "$ref": "#/$defs/ModelChoice" },
+        "model": {
+          "type": "object",
+          "properties": {
+            "id": { "$ref": "#/$defs/ModelId" },
+            "name": { "type": "string" },
+            "adapter": { "$ref": "#/$defs/AdapterKind" },
+            "model": { "type": "string" },
+            "effort": { "$ref": "#/$defs/ModelEffort" },
+            "native": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 127,
+                "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+              }
+            }
+          },
+          "required": ["id", "name", "adapter", "model"]
+        },
         "models": { "type": "array", "items": { "$ref": "#/$defs/ModelChoice" } },
         "projectTrust": {
           "type": "string",
@@ -3015,6 +3045,15 @@
         }
       },
       "required": ["attachment", "mediaType", "bytes"]
+    },
+    "AttachmentNotice": {
+      "type": "object",
+      "properties": {
+        "attachment": { "$ref": "#/$defs/ModelId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[^\\\\/]+$" },
+        "reason": { "type": "string", "enum": ["not_seen_by_model"] }
+      },
+      "required": ["attachment", "reason"]
     },
     "SendPromptRequest": {
       "oneOf": [
@@ -3169,6 +3208,12 @@
               "maxItems": 20,
               "type": "array",
               "items": { "$ref": "#/$defs/StoredAttachment" }
+            },
+            "attachmentNotices": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": { "$ref": "#/$defs/AttachmentNotice" }
             },
             "queued": {
               "maxItems": 100,
