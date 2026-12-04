@@ -38,6 +38,27 @@ workspace package, and the layout check holds it to that.
   the code contracts (`Tool`, `Hook`, `Adapter`) stay in `@sheavly/core`, and the queue's generic
   `Sequenced<T>` in the loop.
 
+## Attachments in messages
+
+A user or tool message may carry `attachments`: at most `MAX_ATTACHMENTS_PER_MESSAGE`
+`StoredAttachment`s (`attachment/`), and at most `MAX_MESSAGE_ATTACHMENT_BYTES` in all. A stored
+attachment is `{ attachment, mediaType, name?, bytes, facts? }`: a reference to bytes in the
+conversation's attachment store, the file's media type and name, its size, and a few `facts` its
+attachment type read from the bytes (an image's `width` and `height`, a PDF's page count).
+History, events and streams carry this and never the bytes, so a message stays small however many
+files it holds. The protocol knows no file format: a media type is any lowercase `type/subtype`,
+and which ones a run accepts is decided by its attachment types, so a new format is an
+extension, never a change here. An `AttachmentRef` is a lowercase uuid, never a path, and names a
+blob of its own conversation only: whatever resolves one must check that, since the schema cannot.
+
+A caller hands an attachment over as an `AttachmentInput`: `{ mediaType, name?, data }` with
+base64 `data` (at most `MAX_INLINE_ATTACHMENT_BASE64_CHARS`), or `{ attachment }` for one it
+uploaded, exactly one of the two. Before anything keeps it, the host has the attachment type for
+its media type check the bytes, takes the facts from them, stores it and keeps the reference. The
+field is absent when there are none, so an older reader is unaffected. `attachmentPlaceholder`
+writes the text (`[image: 1280x800 png]`, or the name, type and size of any other file) a model
+that cannot take the file, a summary or a UI says in its place.
+
 ## The wire model's schemas
 
 The schemas of [the wire model](wire-model.md) are in the contract beside the stream's.

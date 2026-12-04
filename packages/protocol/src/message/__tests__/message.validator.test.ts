@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+} from '../../attachment/attachment.constants.js';
 import { messageSchema, summaryMessageSchema } from '../message.validator.js';
 import { historyMessageSchema } from '../../history/history.validator.js';
 
@@ -72,6 +77,48 @@ describe('who wrote a user message', () => {
         false,
       );
     }
+  });
+});
+
+describe('the attachments of a message', () => {
+  const image = () => ({
+    attachment: crypto.randomUUID(),
+    mediaType: 'image/png',
+    bytes: 2048,
+    facts: { width: 640, height: 480 },
+  });
+  const pdf = () => ({
+    attachment: crypto.randomUUID(),
+    mediaType: 'application/pdf',
+    name: 'report.pdf',
+    bytes: 90_000,
+  });
+  const toolResult = { role: 'tool', toolCallId: 'c1', content: 'shot', isError: false };
+
+  it('are references, on a tool result and on a user message, in both schemas', () => {
+    for (const schema of [messageSchema, historyMessageSchema]) {
+      const attachments = [image(), pdf()];
+
+      expect(schema.safeParse({ ...toolResult, attachments }).success).toBe(true);
+      expect(schema.safeParse({ role: 'user', content: 'see', attachments }).success).toBe(true);
+    }
+  });
+
+  it('never hold the bytes: an inline attachment is not a stored one', () => {
+    const inline = { mediaType: 'image/png', data: 'aGk=' };
+
+    expect(messageSchema.safeParse({ ...toolResult, attachments: [inline] }).success).toBe(false);
+  });
+
+  it('are refused past the count and the total size a message may carry', () => {
+    const many = Array.from({ length: MAX_ATTACHMENTS_PER_MESSAGE + 1 }, image);
+    const heavy = Array.from(
+      { length: Math.ceil(MAX_MESSAGE_ATTACHMENT_BYTES / MAX_ATTACHMENT_BYTES) + 1 },
+      () => ({ ...pdf(), bytes: MAX_ATTACHMENT_BYTES }),
+    );
+
+    expect(messageSchema.safeParse({ ...toolResult, attachments: many }).success).toBe(false);
+    expect(messageSchema.safeParse({ ...toolResult, attachments: heavy }).success).toBe(false);
   });
 });
 

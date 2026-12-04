@@ -2482,6 +2482,36 @@
               "id": { "$ref": "#/components/schemas/ModelId" },
               "origin": { "type": "string", "const": "user" },
               "content": { "type": "string" },
+              "attachments": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/components/schemas/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              },
               "parts": { "type": "array", "items": { "$ref": "#/components/schemas/PromptPart" } },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
             },
@@ -2510,6 +2540,36 @@
               "role": { "type": "string", "const": "tool" },
               "toolCallId": { "$ref": "#/components/schemas/CallId" },
               "content": { "type": "string" },
+              "attachments": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/components/schemas/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              },
               "isError": { "type": "boolean" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
             },
@@ -2526,6 +2586,36 @@
               "id": { "$ref": "#/components/schemas/ModelId" },
               "origin": { "type": "string", "const": "user" },
               "content": { "type": "string" },
+              "attachments": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/components/schemas/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              },
               "parts": { "type": "array", "items": { "$ref": "#/components/schemas/PromptPart" } },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
             },
@@ -2554,6 +2644,36 @@
               "role": { "type": "string", "const": "tool" },
               "toolCallId": { "$ref": "#/components/schemas/CallId" },
               "content": { "type": "string" },
+              "attachments": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "attachment": { "$ref": "#/components/schemas/ModelId" },
+                    "mediaType": {
+                      "type": "string",
+                      "maxLength": 127,
+                      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^[^\\\\/]+$"
+                    },
+                    "bytes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 33554432 },
+                    "facts": {
+                      "type": "object",
+                      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "additionalProperties": {
+                        "anyOf": [{ "type": "string", "maxLength": 200 }, { "type": "number" }]
+                      }
+                    }
+                  },
+                  "required": ["attachment", "mediaType", "bytes"]
+                }
+              },
               "isError": { "type": "boolean" },
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
             },
@@ -4069,6 +4189,43 @@
                     "id": { "$ref": "#/components/schemas/ModelId" },
                     "origin": { "type": "string", "const": "user" },
                     "content": { "type": "string" },
+                    "attachments": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "attachment": { "$ref": "#/components/schemas/ModelId" },
+                          "mediaType": {
+                            "type": "string",
+                            "maxLength": 127,
+                            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255,
+                            "pattern": "^[^\\\\/]+$"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 33554432
+                          },
+                          "facts": {
+                            "type": "object",
+                            "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                            "additionalProperties": {
+                              "anyOf": [
+                                { "type": "string", "maxLength": 200 },
+                                { "type": "number" }
+                              ]
+                            }
+                          }
+                        },
+                        "required": ["attachment", "mediaType", "bytes"]
+                      }
+                    },
                     "parts": {
                       "type": "array",
                       "items": { "$ref": "#/components/schemas/PromptPart" }
@@ -4100,6 +4257,43 @@
                     "role": { "type": "string", "const": "tool" },
                     "toolCallId": { "$ref": "#/components/schemas/CallId" },
                     "content": { "type": "string" },
+                    "attachments": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "attachment": { "$ref": "#/components/schemas/ModelId" },
+                          "mediaType": {
+                            "type": "string",
+                            "maxLength": 127,
+                            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255,
+                            "pattern": "^[^\\\\/]+$"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 33554432
+                          },
+                          "facts": {
+                            "type": "object",
+                            "propertyNames": { "type": "string", "minLength": 1, "maxLength": 32 },
+                            "additionalProperties": {
+                              "anyOf": [
+                                { "type": "string", "maxLength": 200 },
+                                { "type": "number" }
+                              ]
+                            }
+                          }
+                        },
+                        "required": ["attachment", "mediaType", "bytes"]
+                      }
+                    },
                     "isError": { "type": "boolean" },
                     "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
                   },

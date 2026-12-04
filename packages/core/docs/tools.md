@@ -31,6 +31,29 @@ A tool is a folder with a `<name>.tool.ts` that returns
 - Include it from the backend that wants it: it adds its tools in `createBackendHarness`
   (`apps/backend/src/harness/harness.helper.ts`). No package adds a tool to a run.
 
+## Attachments
+
+A tool can return files the model reads (a screenshot, a spreadsheet, a PDF):
+`{ content, attachments }`, where each is an `InlineAttachment`
+(`@sheavly/protocol/attachment/attachment.types`): a `mediaType`, an optional `name`, and the file's
+bytes as base64 `data`.
+
+- `runTool` checks their shape with `toolAttachmentsSchema`: a lowercase media type, a name that is
+  one name, valid base64, at most `MAX_ATTACHMENTS_PER_MESSAGE` of at most
+  `MAX_INLINE_ATTACHMENT_BASE64_CHARS` each. One that is not valid fails the call with an error
+  result that names the problem and never echoes the data.
+- The result carries them with their bytes (`ToolRunResult.attachments`); the message has none
+  yet. The loop has the attachment type for each media type check the bytes (`ingestAttachment`),
+  stores them in the conversation's attachment store and puts the references on the history
+  message, so history, events and streams never hold the bytes. A type the run does not have, or
+  bytes that are not the file their type says, fail the call, so a tool cannot mislabel a file.
+- An `aroundToolCall` hook sees them on the result of `next()` and keeps them by returning
+  `attachments` with the rest; a result without `attachments` has none.
+- Put what the model needs to know in `content` too: a model that cannot take a file reads that
+  text and a placeholder line per attachment.
+- What a provider does with them: [Attachments](providers.md#attachments).
+- A new file type is an attachment type an extension contributes, never a change to a tool.
+
 ## Artifacts
 
 A tool can return data for a UI next to its text: `{ content, artifacts }`, where each artifact

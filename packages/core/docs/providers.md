@@ -106,3 +106,33 @@ once an adapter needs it; the research in
 A provider may expose `contextWindow`, the size of its model's context in tokens. The loop reads
 it before each model call, so a provider that can change model answers for the one its next call
 goes to. A provider that doesn't know it leaves it out, and the run goes on without it.
+
+## Attachments
+
+A provider may expose `native`, the media types its model takes as they are (`image/png`,
+`application/pdf`). The loop reads it before each model call, like `contextWindow`. A provider that
+leaves it out takes images (`IMAGE_MEDIA_TYPES`); a model that cannot see them says `[]`. A wrapper
+around a provider passes it on.
+
+A message in history holds an attachment as a reference to the conversation's attachment store,
+never the bytes. Right before a call the loop presents each one (`presentMessages`,
+`@sheavly/core/attachment/present.helper`) in the best form the provider takes:
+
+- **As it is**, when its media type is in `native`: the bytes are read from the store into the
+  message as base64, so a request's messages are `ProviderMessage`s, the same as stored ones
+  except that an attachment carries its bytes. An adapter therefore never sees a reference it
+  cannot read, and never a file it did not say it takes.
+- **As text**, when its attachment type has a text form (`AttachmentType.toText`, contributed by an
+  extension): a spreadsheet's sheets, a PDF's words, up to `MAX_INLINE_TEXT_CHARS` for one file and
+  `MAX_MESSAGE_INLINE_TEXT_CHARS` for a message, between fence lines that no line of the file can
+  imitate, with its reference and how to read the rest with `read_attachment`. The text is data: its
+  tags are swapped and it cannot start a section of its own. A text form is extension code, so it
+  gets an abort signal that fires after `TEXT_FORM_TIMEOUT_MS`, its text is cut to
+  `MAX_ATTACHMENT_TEXT_CHARS`, and whatever it throws, or when it runs out of time, the file is
+  named instead.
+- **As a placeholder line** (`[image: 1280x800 png]`, or the file's name, type and size), for a
+  type with no text form, and for any attachment that cannot be read back (deleted, a store that is
+  down, a text form that fails), so the run goes on without it.
+
+Which types a run has is the core's image type plus what extensions contribute, held in an
+`AttachmentTypes` registry that refuses two types for one media type.

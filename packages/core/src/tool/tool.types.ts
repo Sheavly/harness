@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { ToolArtifact } from '@sheavly/protocol/event/event.types';
+import type { InlineAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { ToolMessage } from '@sheavly/protocol/message/message.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
@@ -7,11 +8,24 @@ import type { SessionRef } from '@sheavly/protocol/session/session.types';
 /** What a tool returns for a UI beside its text; never kept in history, never sent to the model. */
 export type ToolArtifacts = { artifacts?: readonly ToolArtifact[] | undefined };
 
-/** What `execute` returns: text for the model, plus any artifacts for the UI. */
-export type ToolOutput = string | ({ content: string } & ToolArtifacts);
+/** The files a tool returned, with their bytes in them: not yet in the store, so not yet kept. */
+export type ToolAttachments = { attachments?: readonly InlineAttachment[] | undefined };
 
-/** What `runTool` returns: the history message, plus the tool's artifacts (not kept in history). */
-export type ToolRunResult = ToolMessage & ToolArtifacts;
+/**
+ * What `execute` returns: text for the model, plus the files it can read (a screenshot, a
+ * spreadsheet) and any artifacts for the UI. `runTool` checks their shape; the attachment type
+ * for each media type checks the bytes when the loop stores them, and a file it refuses fails the
+ * call.
+ */
+export type ToolOutput = string | ({ content: string } & ToolAttachments & ToolArtifacts);
+
+/**
+ * What `runTool` returns: the history message without its attachments, the files the tool
+ * returned (with their bytes), and its artifacts. Only the loop can store the files and put their
+ * references on the message, since only it knows the conversation's store and attachment types;
+ * until then nothing keeps them.
+ */
+export type ToolRunResult = Omit<ToolMessage, 'attachments'> & ToolAttachments & ToolArtifacts;
 
 /** About the call being executed; most tools don't need it. */
 export type ToolContext = {
