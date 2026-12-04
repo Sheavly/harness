@@ -63,6 +63,7 @@ export WORKBOOK_EFFORT=high                                                     
 ```
 workbook/
   prompts/<name>.md          stored prompts (committed): replay them by name
+  attachments/<file>         files a prompt sends with its text (committed)
   workspaces/<fixture>/      fixture projects (committed): copied fresh for each run
   workspaces/runs/<prompt>/  the workspace each prompt last ran in (git-ignored)
   runs/<id>/                 one folder per run (git-ignored)
@@ -84,6 +85,7 @@ description: write_file + edit_file, then read both back
 workspace: basic # a fixture folder name in workspaces/ to copy for each run (default: an empty folder)
 maxTurns: 20 # model calls per session (default: no limit)
 contextWindow: 40000 # tokens every model is told it has (default: each model's own)
+attachments: ['red-circle.png'] # files in attachments/ sent with the prompt (see Attachments)
 ---
 
 Create src/math.ts exporting a function add(a: number, b: number) …
@@ -93,6 +95,47 @@ Create src/math.ts exporting a function add(a: number, b: number) …
 ([serve](../../backend/docs/serve.md)). A small `contextWindow` lets a short run reach a limit
 that a model's real window would take a very long one to reach, such as the point where the
 conversation is summarized (`long-run-summary`).
+
+## Attachments
+
+`attachments` lists files sent with the prompt, from `workbook/attachments/`:
+
+```markdown
+---
+attachments:
+  ['red-circle.png', { 'file': 'data/export.bin', 'mediaType': 'text/csv', 'name': 'export.csv' }]
+---
+
+Which color is the shape in the attached image? Answer with one word.
+```
+
+- **An entry** is a path, or `{ 'file', 'mediaType'?, 'name'? }` (nothing else is accepted; the
+  value is JSON or YAML flow style as for `check`, so object keys are quoted). `file` is
+  relative to `workbook/attachments/`, with forward slashes. `name` (default: the file's name) is
+  what the model and the transcript call it. `mediaType` (default: from the extension, one of
+  `.png .jpg .jpeg .gif .webp .pdf .txt .md .csv .tsv .json .xlsx`) is required for any other
+  extension. Whether the run takes that type is up to the backend's attachment types: a refusal
+  fails the run, with the backend's reason.
+- **Paths are confined.** An absolute path, a `..` segment, a backslash or an empty one is refused
+  when the prompt is read; a file that resolves (symlinks followed) outside `workbook/attachments/`,
+  is not a regular file or is missing is refused before the run folder, the backend or any model
+  call exist, so a bad entry costs nothing.
+- **Limits:** at most 20 files, 2 MiB a file and 3 MiB a prompt. Files are sent inline (base64 in
+  the prompt request, which the backend reads up to 5 MB); a larger one would need an upload,
+  which the workbook does not do.
+- **What is sent:** the prompt text and the files' bytes, with each run of the prompt (a `check`
+  attempt included, and `run <prompt> --continue`). `ask` and `continue "<text>"` send none.
+- **The transcript** shows what was attached as `→ attachments: name (type, size), …` and never a
+  byte. The run's files hold the references the backend stored, as for any attachment.
+- **Checking it:** `expect.reply` and `expect.tools` (for example `read_attachment`) work as for
+  any prompt: they read the run's saved conversation and events.
+- **A new fixture** is added with `scripts/generate-workbook-fixtures.mjs` and described in
+  [`workbook/attachments/README.md`](../../../workbook/attachments/README.md): a test fails for one
+  that is not generated, not described, not small or not accepted by the real attachment types.
+
+The prompts `attach-image`, `attach-text`, `attach-csv`, `attach-pdf` and `attach-xlsx` check that
+a PNG reaches a vision model as an image and that a Markdown, CSV, PDF and two-sheet Excel file
+are read.
 
 A prompt's name and its `workspace` are single file names (letters, digits, `-`, `_`, `.`),
 never paths, so a run can only read, copy and clear folders inside the workbook.

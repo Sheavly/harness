@@ -4,6 +4,13 @@ The terminal app's workbook data: stored prompts (`prompts/`), the fixture proje
 (`workspaces/`), and the runs it saves (`runs/`, git-ignored). The code is in
 `apps/terminal/src/workbook/`; how to use it is [the workbook doc](../apps/terminal/docs/workbook.md).
 
+`attachments/` holds the files a prompt's `attachments:` front matter sends with it
+([what each is and how it is generated](attachments/README.md)). `attach-image` checks that a PNG
+reaches a vision model as an image (it needs a model that takes images, so it fails on one that
+does not); `attach-text`, `attach-csv`, `attach-pdf` and `attach-xlsx` check that a Markdown, CSV,
+PDF and two-sheet Excel file are read. Each is a live, paid call of a few cents at most, and none
+proves more than that model read that one fact; the offline tests cover the formats.
+
 `checkout-discount`, `checkout-plan-only` and `staging-boundary` provide multi-module repair,
 non-mutating planning and untrusted-support-data cases for the
 [agent prompt comparison](../docs/agent-prompts/evaluation.md#second-sonnet-comparison-proposal).
