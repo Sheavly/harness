@@ -9,6 +9,10 @@
     // default. Typecheck, lint, tests and `tsx` read source; plain `node` and the builds
     // (`tsconfig.build.json`, which clear it) read `dist/`.
     "customConditions": ["@sheavly/source"],
+    // A file a worker thread runs imports its siblings with their real `.ts` name, since Node runs
+    // the source by stripping types and resolves no `.js` for a `.ts` file; every workspace that reads
+    // that source must accept the specifier, and the build rewrites it to `.js`.
+    "rewriteRelativeImportExtensions": true,
     "types": ["node"],
 
     "strict": true,

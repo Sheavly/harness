@@ -7,8 +7,9 @@ type Closable = Pick<BuiltServer['conversations'], 'closeAll'>;
 
 /**
  * Takes a running server down: stops taking requests, then closes every conversation (its
- * prompts, tasks and processes) and what they share (the PDF worker threads). Out of the file first, so clients stop finding it; the lock last,
- * so a successor cannot start while conversations are still closing.
+ * prompts, tasks and processes) and what they share (the worker threads that read PDFs and
+ * workbooks). Out of the file first, so clients stop finding it; the lock last, so a successor
+ * cannot start while conversations are still closing.
  */
 export async function closeServer(params: {
   built: {
@@ -27,7 +28,7 @@ export async function closeServer(params: {
     await built.conversations.closeAll();
   } finally {
     try {
-      // After the conversations, which use what is shared (the PDF workers), and whether or not
+      // After the conversations, which use what is shared (the PDF and workbook workers), and whether or not
       // they all closed.
       await built.shared.close();
     } finally {

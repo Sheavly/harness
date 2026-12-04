@@ -25,15 +25,15 @@ import { askingPermissions } from '../../testing/permissions.fake.js';
 
 const PIXEL =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const SHEET_TYPE = 'application/vnd.example.sheet';
-const SHEET = Buffer.from('a tiny spreadsheet').toString('base64');
+const SHEET_TYPE = 'application/vnd.example.ledger';
+const SHEET = Buffer.from('a tiny ledger').toString('base64');
 
 /** An extension that adds a format neither the core nor a first-party extension knows, as a third party would. */
 const sheet = (): Extension => {
-  const types = [fakeAttachmentType({ name: 'sheet.document', mediaTypes: [SHEET_TYPE] })];
+  const types = [fakeAttachmentType({ name: 'ledger.document', mediaTypes: [SHEET_TYPE] })];
 
   return defineExtension({
-    manifest: manifestOf({ name: 'sheet', attachmentTypes: types.map((type) => type.name) }),
+    manifest: manifestOf({ name: 'ledger', attachmentTypes: types.map((type) => type.name) }),
     activate: () => ({ attachmentTypes: types }),
   });
 };
@@ -72,8 +72,13 @@ describe('the attachment types of a backend run', () => {
     expect(harness.attachmentTypes.mediaTypes()).toEqual(
       expect.arrayContaining([SHEET_TYPE, 'application/pdf', 'image/png', 'image/jpeg']),
     );
-    expect(harness.attachmentTypes.find(SHEET_TYPE)?.name).toBe('sheet.document');
+    expect(harness.attachmentTypes.find(SHEET_TYPE)?.name).toBe('ledger.document');
     expect(harness.attachmentTypes.find('application/pdf')?.name).toBe('pdf.document');
+    expect(
+      harness.attachmentTypes.find(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      )?.name,
+    ).toBe('spreadsheet.workbook');
     expect(harness.attachmentTypes.find('image/png')?.name).toBe('core.image');
   });
 
@@ -86,11 +91,14 @@ describe('the attachment types of a backend run', () => {
       .map((mediaType) => harness.attachmentTypes.find(mediaType)?.name);
 
     expect(harness.skippedExtensions).toEqual([]);
-    expect(new Set(owners)).toEqual(new Set(['core.image', 'text-files.text', 'pdf.document']));
+    expect(new Set(owners)).toEqual(
+      new Set(['core.image', 'text-files.text', 'pdf.document', 'spreadsheet.workbook']),
+    );
     expect(harness.attachmentTypes.mediaTypes()).toEqual(
       expect.arrayContaining([
         'image/png',
         'application/pdf',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'text/plain',
         'text/markdown',
         'text/csv',
@@ -100,6 +108,14 @@ describe('the attachment types of a backend run', () => {
       ]),
     );
     expect(harness.attachmentTypes.find('text/html')).toBeUndefined();
+    // Legacy binary workbooks, macro-enabled ones and OpenDocument spreadsheets are not taken.
+    expect(harness.attachmentTypes.find('application/vnd.ms-excel')).toBeUndefined();
+    expect(
+      harness.attachmentTypes.find('application/vnd.ms-excel.sheet.macroEnabled.12'),
+    ).toBeUndefined();
+    expect(
+      harness.attachmentTypes.find('application/vnd.oasis.opendocument.spreadsheet'),
+    ).toBeUndefined();
     expect(harness.attachmentTypes.find('image/svg+xml')).toBeUndefined();
   });
 
@@ -222,14 +238,14 @@ describe('the attachment types of a backend run', () => {
 
   it('are built by a registry that names the extension of a type it refuses, whatever let it through', () => {
     const greedy = fakeAttachmentType({ name: 'greedy.images', mediaTypes: ['image/png'] });
-    const twice = fakeAttachmentType({ name: 'sheet.document', mediaTypes: [SHEET_TYPE] });
+    const twice = fakeAttachmentType({ name: 'ledger.document', mediaTypes: [SHEET_TYPE] });
 
     expect(() => runAttachmentTypes([greedy])).toThrow(AttachmentTypesError);
     expect(() => runAttachmentTypes([greedy])).toThrow(
       'Extension greedy: Attachment type greedy.images: image/png is already taken by core.image',
     );
     expect(() => runAttachmentTypes([twice, { ...twice }])).toThrow(
-      /Extension sheet: .*another type has the same name/,
+      /Extension ledger: .*another type has the same name/,
     );
     expect(runAttachmentTypes([twice]).find(SHEET_TYPE)).toBe(twice);
   });

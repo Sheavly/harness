@@ -48,6 +48,7 @@ flowchart BT
     storage["@sheavly/storage"]
     summary["@sheavly/summary"]
     tools["@sheavly/tools"]
+    worker_pool["@sheavly/worker-pool"]
   end
   subgraph group_coding ["coding packages"]
     workspace["@sheavly/workspace"]
@@ -57,6 +58,7 @@ flowchart BT
     attachments["@sheavly/attachments"]
     coding["@sheavly/coding"]
     pdf["@sheavly/pdf"]
+    spreadsheet["@sheavly/spreadsheet"]
     text_files["@sheavly/text-files"]
     web["@sheavly/web"]
   end
@@ -73,6 +75,7 @@ flowchart BT
   backend --> host
   backend --> pdf
   backend --> providers
+  backend --> spreadsheet
   backend --> storage
   backend --> summary
   backend --> text_files
@@ -89,9 +92,12 @@ flowchart BT
   logger --> runtime
   loop --> runtime
   pdf --> extension
+  pdf --> worker_pool
   process --> runtime
   providers --> core
   runtime --> core
+  spreadsheet --> extension
+  spreadsheet --> worker_pool
   storage --> logger
   summary --> core
   terminal --> client

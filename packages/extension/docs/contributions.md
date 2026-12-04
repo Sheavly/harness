@@ -65,6 +65,13 @@ the manifest's `attachmentTypes`:
   example of a complex format with a third-party library: it parses in a worker thread with a
   heap limit and a deadline, because `toText` must not hold the event loop and a hostile file must
   not take the server down. See its [design](../../../extensions/pdf/docs/design.md).
+  And `spreadsheet.workbook` (`extensions/spreadsheet`: Excel `.xlsx` workbooks, read as their
+  cell contents), the worked example of a complex format with **no** dependency, read by a bounded
+  reader of its own over `node:zlib`, in the same worker pool. Both run their parses in the
+  process's one `WorkerPool` (`packages/worker-pool`), so the bound on workers is global whatever
+  the formats; a format never starts a thread of its own (`harness/no-direct-worker`). See its
+  [design](../../../extensions/spreadsheet/docs/design.md) and
+  [the pool's](../../worker-pool/docs/design.md).
 - Tests build one with `fakeAttachmentType({ name, mediaTypes })`
   (`@sheavly/extension/testing/extension.fake`); `fakeExtension` declares the names a
   `contributes.attachmentTypes` holds.

@@ -24,6 +24,9 @@
       "path": "../../extensions/pdf/tsconfig.build.json"
     },
     {
+      "path": "../../extensions/spreadsheet/tsconfig.build.json"
+    },
+    {
       "path": "../../extensions/text-files/tsconfig.build.json"
     },
     {
@@ -61,6 +64,9 @@
     },
     {
       "path": "../../packages/tools/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/worker-pool/tsconfig.build.json"
     },
     {
       "path": "../../packages/workspace/tsconfig.build.json"

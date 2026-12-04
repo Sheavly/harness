@@ -17,6 +17,7 @@ import type { IgnoredSettingReport, ModelChoice } from '@sheavly/protocol/server
 import type { ProjectTrust } from '@sheavly/coding/project-hooks/project-hooks.types';
 import type { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import type { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
+import type { createSpreadsheetReader } from '@sheavly/spreadsheet/spreadsheet/spreadsheet.helper';
 import type { SkillRoots } from '@sheavly/coding/skills/skills.types';
 import type { TrustStore } from '@sheavly/coding/trust/trust.service';
 import type { WorkingRoots } from '@sheavly/workspace/working-root/working-roots.service';
@@ -130,6 +131,13 @@ export type BackendHarnessOptions = Pick<
    * own (its own workers, closed when the run ends), which is for a test or a single run.
    */
   pdfReader?: ReturnType<typeof createPdfReader> | undefined;
+  /**
+   * The process's one spreadsheet reader (`createSpreadsheetReader`), made over the same
+   * `WorkerPool` as `pdfReader`, so a workbook and a PDF share the process's few worker threads.
+   * The app that made the pool closes it; this run never does. Default: a reader of this run's own
+   * (its own workers, closed when the run ends), which is for a test or a single run.
+   */
+  spreadsheetReader?: ReturnType<typeof createSpreadsheetReader> | undefined;
   /**
    * Hears of an extension's `deactivate` that threw, at the end of the session or when another
    * extension failed to activate. The run goes on, so a failure is told, never thrown.

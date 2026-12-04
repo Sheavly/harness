@@ -15,21 +15,23 @@ Worker threads bound the cost of a parse but are **not a sandbox** (same filesys
 rights as the process); the design says what mitigates that and what a production deployment
 should add.
 
-A server makes ONE reader at process level and passes it to every run, so the whole process runs at
-most 2 parse workers and shares one cache; the app closes it when it stops. With no `reader` the
-extension makes its own (for a test or an app with one run) and closes it when the run ends:
+A server makes ONE `WorkerPool` (`@sheavly/worker-pool`) at process level, shared with the readers
+of every other format parsed in worker threads (`spreadsheet`), and ONE PDF reader over it, passed
+to every run: the whole process runs at most 2 parse workers whatever the mix, and the PDFs share
+one cache; the app closes the pool when it stops. With no `reader` the extension makes its own
+(for a test or an app with one run) and closes it when the run ends:
 
 ```ts
 import { createPdfExtension, createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
 
-const reader = createPdfReader(); // once per process; `await reader.close()` at shutdown
+const reader = createPdfReader({ pool }); // once per process, over the process's one pool
 const extensions = [createPdfExtension({ reader })];
 const standalone = [createPdfExtension()];
 ```
 
-| Module | What it holds                                                                                                                                                                                                                                                          |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pdf/` | `createPdfExtension`: the extension that contributes `pdf.document`; `createPdfReader`: the process's shared worker pool and cache; `pdfType`: the type over a reader; `pdf-extract-worker.helper`: the worker's entry, started by the pool and never imported by code |
+| Module | What it holds                                                                                                                                                                                                                                                                                             |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdf/` | `createPdfExtension`: the extension that contributes `pdf.document`; `createPdfReader`: the PDF reader over the shared pool (its job, cache and rule of what is kept); `pdfType`: the type over a reader; `pdf-extract-worker.helper`: the worker's entry, started by the pool and never imported by code |
 
 ## Docs
 

@@ -103,7 +103,7 @@ call. The risks, and what answers each:
 | The parser loops or runs very long (a decompression bomb)   | A worker thread with a deadline (8 s, or what is left of a 9 s budget after the queue wait, both below the core's 10 s): the worker is terminated, the server's event loop was never involved.                                                                                                 |
 | It fills memory                                             | `resourceLimits` on the worker (256 MiB old generation, 32 MiB young, 4 MiB stack): the worker dies with `ERR_WORKER_OUT_OF_MEMORY`, the server lives.                                                                                                                                         |
 | A bug in the parser crashes the process                     | The crash is in the worker's thread: an `error` or `exit` event, handled as an unreadable file.                                                                                                                                                                                                |
-| Many PDFs at once (uploads, several conversations)          | At most 2 workers in the whole process (`PDF_MAX_WORKERS`, one shared pool), a first-come queue of 16 that waits at most 5 s, then the retry note.                                                                                                                                             |
+| Many PDFs at once (uploads, several conversations)          | At most 2 workers in the whole process (`WORKER_POOL_DEFAULTS`, one pool shared with every other format), a first-come queue of 16 that waits at most 5 s, then the retry note.                                                                                                                |
 | The same PDF parsed on every call, or at once               | A cache of the text by SHA-256 of the bytes, bounded; only what holds for the file is kept (text, `encrypted`, `unreadable`), never a timeout or a crash. Concurrent requests for the same bytes share one parse.                                                                              |
 | It runs code (JavaScript, `Launch`, `OpenAction`)           | PDF.js runs no document script in this build (no scripting option exists); a test with a never-ending script action parses normally.                                                                                                                                                           |
 | It reaches the network or the disk                          | No font, CMap, wasm or ICC URL is given, `useWorkerFetch`, `disableAutoFetch`, `disableStream`, `disableRange` are off or on as needed, and the worker is handed only the bytes; a test with URI actions, a URL file specification and a remote font shows a local server receives no request. |
@@ -135,29 +135,37 @@ they are one user's).
 
 ## Isolation design
 
-`pdf-pool.service.ts` (`PdfWorkerPool`) runs each parse in a **fresh `worker_thread`**: one worker,
-one document, terminated when it answers, when the deadline passes or when the caller's signal
-aborts. Nothing of one document survives into the next (no parser state, no font cache), and a
-worker needs no recycling policy. The cost is a start per parse (about 100 to 250 ms, mostly
-loading the 1.7 MB parser), which the cache pays once per PDF in a run.
+The machinery is the generic one of `@sheavly/worker-pool` (its `docs/design.md` is the full
+description; this section says what it means for PDFs): the `WorkerPool` runs each parse in a **fresh
+`worker_thread`**: one worker, one document, terminated when it answers, when the deadline passes or
+when the caller's signal aborts. Nothing of one document survives into the next (no parser state, no
+font cache), and a worker needs no recycling policy. The cost is a start per parse (about 100 to 250
+ms, mostly loading the 1.7 MB parser), which the cache pays once per PDF in a run. What is the
+PDF's own is the job (`pdf-job.utils.ts`: the worker file, the caps, the heap limits, the check of
+what the worker posts), the reader (`pdf-reader.helper.ts`) and the rule of what is kept
+(`pdf-conclude.utils.ts`).
 
-- **Slots.** `maxWorkers` (2) parses run at once; the rest wait in a FIFO queue of `maxQueued`
-  (16) for at most `PDF_QUEUE_WAIT_MS` (5,000), and a full queue or a wait that passes the bound
-  answers `AttachmentError` `unavailable` (read as the retry note, not cached). A waiting parse
+- **Slots.** `maxWorkers` (2) parses run at once, in the whole process and for every format; the
+  rest wait in a FIFO queue of `maxQueued` (16) for at most the pool's `queueWaitMs` (5,000, from
+  `WORKER_POOL_DEFAULTS`), and a full queue or a wait that passes the bound is a
+  `WorkerPoolBusyError` (read as the retry note, not cached). A waiting parse
   leaves the queue when its signal aborts. The slot is released after the worker is gone, so the
   number of live workers never exceeds the bound, even for one that is ending. A slot granted to a
   parse whose signal has aborted, or after `close`, starts no worker (checked right before the
   worker is made, with no `await` in between). A worker's `error`, `messageerror` or `exit`
   without an answer is `failed` (terminated, not cached); an `exit` after an answer changes
   nothing.
-- **One pool per process.** The pool and its cache live in a `PdfReader`
-  (`pdf-reader.service.ts`). `createPdfReader()` makes one with the production bounds; a server
-  makes **one** at process level and passes it to every conversation's `createPdfExtension({ reader
-})` (the backend: `createBackend` makes it, passes it through `servedConversation` to
-  `createBackendHarness`, and `closeServer` closes it after the conversations, so a stopping server
-  terminates running workers). With no `reader` option the extension makes its own and closes it in
-  `deactivate`: that is for tests and apps with one run, and gives that run its own 2 workers. A
-  run that ends never closes a reader it was given.
+- **One pool per process, for every format.** The cache and the sharing of identical parses live
+  in the PDF's reader, a `WorkerReader` over a `WorkerPool`. A server makes **one pool** at process
+  level, shared with the reader of every other format parsed in worker threads (the spreadsheet's),
+  and **one PDF reader** over it, which it passes to every conversation's `createPdfExtension({
+reader })` (the backend: `createBackend` makes the pool and both readers, passes them through
+  `servedConversation` to `createBackendHarness`, and `closeServer` closes the pool after the
+  conversations, so a stopping server terminates running workers). A PDF and a workbook therefore
+  queue behind each other: a hostile file costs at most the pool's workers, whatever the mix of
+  formats. `createPdfReader()` with no pool makes its own, and with no `reader` option the extension
+  makes its own and closes it in `deactivate`: that is for tests and apps with one run, and gives
+  that run its own 2 workers. A run that ends never closes a reader it was given.
   **Worst case memory:** 2 workers × (256 MiB old + 32 MiB young generation) of heap, plus the
   ArrayBuffers (inflated streams, images) the heap limit does not count and only the deadline
   bounds (a 300 MiB stream was measured at about 4 s): in the order of several hundred MiB to
@@ -171,7 +179,7 @@ loading the 1.7 MB parser), which the cache pays once per PDF in a run.
 - **Deadline.** `PDF_DEADLINE_MS` (8,000) is below the core's `TEXT_FORM_TIMEOUT_MS` (10,000), but
   the worker's clock starts after the slot is acquired, so a request queued behind two long parses
   would have been cut off by the core's timer on every model call. So: the wait for a worker is
-  bounded (`PDF_QUEUE_WAIT_MS`, 5,000), and the worker's deadline is the less of 8,000 and what is
+  bounded (the pool's `queueWaitMs`, 5,000), and the worker's deadline is the less of 8,000 and what is
   left of `PDF_CALL_BUDGET_MS` (9,000, the core's time less a margin for hashing and rendering)
   after the wait: at the worst 5 s wait + 4 s parse, always an answer before the core's abort. The
   extension cannot import the core's constant, so these are literals kept in step by a test that
@@ -188,21 +196,26 @@ loading the 1.7 MB parser), which the cache pays once per PDF in a run.
 - **The worker file.** `pdf-extract-worker.helper.ts` is the worker's entry and imports no file of
   this package, only types (erased) and `unpdf`, because Node resolves a worker's imports itself.
   Run from source (Vitest, `tsx`) it is the `.ts` file, which Node 24 runs by stripping its types;
-  built, it is `dist/pdf/pdf-extract-worker.helper.js`, a plain compiled file beside the pool. The
-  pool picks the suffix from its own `import.meta.url`. It is not an entry anything imports: on the
+  built, it is `dist/pdf/pdf-extract-worker.helper.js`, a plain compiled file beside the reader. The
+  reader picks the suffix from its own `import.meta.url` (`workerFileUrl`). It is not an entry
+  anything imports: on the
   main thread it does nothing. Both runs are tested: the suites start real workers from source, and
   the build was checked by importing the built extension and extracting text from a PDF (see the
   PR's test plan).
 - **What the worker is given.** The bytes (copied, never transferred, so the caller's view is
   intact) and the caps. It opens the document with every option that could reach beyond them off.
-- **Cache.** `pdf-cache.service.ts` (`PdfTextCache`) keeps the outcome by the SHA-256 of the bytes
+- **Cache.** The worker-pool package's `OutcomeCache` keeps the outcome by the SHA-256 of the bytes
   (never the name; the hash is computed off the event loop with `crypto.subtle`), least recently
   used first, at most 16 results and 8,000,000 characters in all; a text larger than that budget is
   not kept. A failure that is the parser's verdict (`unreadable`, `encrypted`) is kept too, so a
   hostile file costs one parse and not one per model call. A deadline, the memory limit, a crashed
   or unreadable worker, a full queue and an abort say nothing about the file and are **not** kept
   (`PDF_FAILURE_CACHEABLE`): the next call tries again, so a machine that was busy once does not
-  make a good PDF unreadable for ever. The cache is per process, with the pool.
+  make a good PDF unreadable for ever. The cache is per process, with the pool. One exception to
+  that, and not in this cache: the reader opts in (`PDF_CACHE_TIMEOUT_MS`, 60,000) to the pool
+  package's short memory of a real deadline, so a PDF that is too costly to parse is answered with
+  the retry line for a minute without a worker, then tried again. An abort, a cut call budget, a
+  crash and the memory limit are never remembered.
 
 ## Limits, and what is deliberately not done
 
@@ -230,11 +243,14 @@ loading the 1.7 MB parser), which the cache pays once per PDF in a run.
 The suites start the real worker: a hand-written PDF writer (`src/testing/pdf-builder.fake.ts`:
 a valid file with exact cross-reference offsets, text pages, a character map for hostile
 characters, and slots for hostile objects) feeds the pool, the type, the real core presentation and,
-in `apps/backend`, the real HTTP app. Worker behaviours a PDF cannot make on demand (never
-answering, spinning, filling memory, posting garbage, exiting) use an inline `data:` worker; the
-races of the pool (a message that cannot be read, a slot granted in the tick of an abort or a
-close) use a stand-in for `Worker` that the test drives. Waits are measured by the event loop's own
-delay (`event-loop.fake.ts`) with generous bounds, never by a tight wall-clock limit. The two 256
+in `apps/backend`, the real HTTP app. The tests of the pool itself (a worker that never answers,
+spins, fills memory, posts garbage or exits, the races of a slot granted in the tick of an abort or a
+close) moved with the pool to `@sheavly/worker-pool`; what a format shares (what the reader keeps,
+identical reads, one reader for every run, the retry note against the core's time, an abort and a
+deadline on a costly document, the refusals of an upload) is a suite written once there and passed
+by this type and by the spreadsheet type alike (`describeReaderKeeps`, `describeSharedRuns`,
+`describeCostlyReads` and the others, wired by `src/testing/pdf-format.fake.ts`). Waits are measured by the event loop's own
+delay (`maxEventLoopDelayMs`, in `@sheavly/worker-pool`'s `testing/`) with generous bounds, never by a tight wall-clock limit. The two 256
 MiB tests hold a worker and the test's own buffer of that size for a few seconds. The
 adversarial cases: a 10,000-page document (200 read, in under a second), a page tree that claims two
 billion pages, a stream whose length is a lie, a cross-reference table and a page tree that loop, objects nested

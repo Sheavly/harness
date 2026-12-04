@@ -42,6 +42,7 @@ describe('attach_file', () => {
     ['events.ndjson', 'application/x-ndjson'],
     ['events.jsonl', 'application/x-ndjson'],
     ['Report.PDF', 'application/pdf'],
+    ['Budget.XLSX', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   ])('guesses the media type of %s as %s when the run takes it', async (file, mediaType) => {
     const bytes = Buffer.from('a');
     const importFile = importing({ name: file, bytes });
@@ -57,6 +58,7 @@ describe('attach_file', () => {
             'application/json',
             'application/x-ndjson',
             'application/pdf',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           ],
         }),
       ],
@@ -67,7 +69,7 @@ describe('attach_file', () => {
     expect(result.attachments?.[0]?.mediaType).toBe(mediaType);
   });
 
-  it.each(['sales.tsv', 'events.jsonl', 'events.ndjson', 'guide.markdown'])(
+  it.each(['sales.tsv', 'events.jsonl', 'events.ndjson', 'guide.markdown', 'book.xlsx'])(
     'refuses %s before reading it when no type of the run takes its media type',
     async (file) => {
       const importFile = importing({ name: file, bytes: Buffer.from('a') });
@@ -105,6 +107,9 @@ describe('attach_file', () => {
 
   it.each([
     ['an extension no table lists', 'tool.exe'],
+    ['a legacy binary workbook (.xls), which no type takes', 'old.xls'],
+    ['a macro-enabled workbook (.xlsm), which no type takes', 'macros.xlsm'],
+    ['an OpenDocument spreadsheet (.ods), which no type takes', 'sheet.ods'],
     ['no extension at all', 'Makefile'],
     ['a hidden file with no extension', '.png'],
     ['an inherited name', 'x.constructor'],

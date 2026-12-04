@@ -1,45 +1,17 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { memoryTrust } from '@sheavly/coding/testing/trust.fake';
-import { TrustStore } from '@sheavly/coding/trust/trust.service';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
 import { buildTestPdf } from '@sheavly/pdf/testing/pdf-builder.fake';
-import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
-import { say } from '@sheavly/host/testing/conversations.fake';
-import { createBackendHarness } from '../harness.helper.js';
-import { askingPermissions } from '../../testing/permissions.fake.js';
+import { useHarnessFolder } from '../../testing/harness-folder.fake.js';
 
 // A served backend makes ONE reader for the process and gives it to every conversation's harness,
 // so the workers that parse PDFs are at most the reader's few, not a few per conversation.
 const signal = new AbortController().signal;
 const readers: ReturnType<typeof createPdfReader>[] = [];
-let base: string;
-
-beforeEach(async () => {
-  base = await mkdtemp(path.join(tmpdir(), 'pdf-shared-'));
-  await mkdir(path.join(base, 'project'));
-});
+const { harnessWith } = useHarnessFolder({ prefix: 'pdf-shared-' });
 
 afterEach(async () => {
   await Promise.all(readers.splice(0).map((reader) => reader.close()));
-  await rm(base, { recursive: true, force: true });
 });
-
-function harnessWith(pdfReader?: ReturnType<typeof createPdfReader>) {
-  const persistence = memoryTrust({ file: path.join(base, 'trusted.json') });
-
-  return createBackendHarness({
-    pdfReader,
-    env: {},
-    title: 'Test',
-    permissions: askingPermissions(),
-    trustStore: new TrustStore({ persistence }),
-    provider: scriptedProvider([say('ok')]),
-    workspaceRoot: path.join(base, 'project'),
-  });
-}
 
 async function textOfPdf(params: {
   harness: Awaited<ReturnType<typeof harnessWith>>;
@@ -58,8 +30,8 @@ describe('the PDF reader of a backend', () => {
 
     readers.push(reader);
 
-    const first = await harnessWith(reader);
-    const second = await harnessWith(reader);
+    const first = await harnessWith({ pdfReader: reader });
+    const second = await harnessWith({ pdfReader: reader });
 
     expect(await textOfPdf({ harness: first, pages: ['from the first'] })).toContain(
       'from the first',

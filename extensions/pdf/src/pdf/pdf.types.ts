@@ -1,5 +1,11 @@
+import type { OutcomeCache } from '@sheavly/worker-pool/worker-pool/outcome-cache.service';
+import type { WorkerPool } from '@sheavly/worker-pool/worker-pool/worker-pool.service';
+import type {
+  WorkerRead,
+  WorkerResourceLimits,
+} from '@sheavly/worker-pool/worker-pool/worker-pool.types';
+import type { WorkerReader } from '@sheavly/worker-pool/worker-pool/worker-reader.service';
 import type { PDF_FAILURE_CACHEABLE } from './pdf.constants.js';
-import type { PdfReader } from './pdf-reader.service.js';
 
 /** What the worker is asked to read: the caps are the caller's, so a test can shrink them. */
 export type PdfWorkerLimits = { maxPages: number; maxChars: number; maxImagePixels: number };
@@ -20,22 +26,22 @@ export type PdfFailureStatus = keyof typeof PDF_FAILURE_CACHEABLE;
 export type PdfWorkerOutput =
   { status: 'ok'; totalPages: number; pages: string[] } | { status: PdfFailureStatus };
 
-/** The pool's settings; `PDF_*` constants are the defaults and a test passes smaller ones. */
-export type PdfPoolOptions = {
-  maxWorkers: number;
-  maxQueued: number;
-  /** The longest a parse may wait for a worker before it is answered as busy. */
-  queueWaitMs: number;
-  deadlineMs: number;
-  limits: PdfWorkerLimits;
-  /** The heap and stack a worker may use, as `worker_threads` `resourceLimits`. */
-  resourceLimits: {
-    maxOldGenerationSizeMb: number;
-    maxYoungGenerationSizeMb: number;
-    stackSizeMb: number;
-  };
+/**
+ * What a PDF reader is made with besides the shared pool: `PDF_*` constants are the defaults and a
+ * test passes smaller ones.
+ */
+export type PdfReaderSettings = {
+  /** The pool the reader runs on, shared with every other reader of the process; absent, its own. */
+  pool?: WorkerPool | undefined;
+  deadlineMs?: number | undefined;
+  limits?: PdfWorkerLimits | undefined;
+  resourceLimits?: WorkerResourceLimits | undefined;
   /** The worker file; absent, the one beside this code (source or built). */
   workerUrl?: URL | undefined;
+  /** The text results the cache keeps, in all; absent, the production bound. */
+  cache?: OutcomeCache<PdfOutcome> | undefined;
+  /** How long a deadline is remembered, in ms; absent, `PDF_CACHE_TIMEOUT_MS`; 0 turns it off. */
+  cacheTimeoutMs?: number | undefined;
 };
 
 /** What the cache keeps for a file: its text form, or why it has none. Never a thrown error. */
@@ -49,7 +55,10 @@ export type PdfCacheableFailure = {
 }[PdfFailureStatus];
 
 /** What a read of a file gives: an outcome that holds for the file, or `retry` for one that does not. */
-export type PdfRead = PdfOutcome | { retry: true };
+export type PdfRead = WorkerRead<PdfOutcome>;
+
+/** The reader of PDFs: the shared reader over the pool, with the PDF worker and its cache. */
+export type PdfReader = WorkerReader<Uint8Array, PdfWorkerOutput, PdfOutcome>;
 
 /**
  * What an app may choose for the extension. `reader` is the process's one reader (`createPdfReader`):

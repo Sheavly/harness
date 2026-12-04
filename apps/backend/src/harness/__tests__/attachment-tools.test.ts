@@ -82,13 +82,40 @@ describe('the attachment tools in a backend run', () => {
   it('refuses a kind the run’s types do not take before reading the file', async () => {
     const run = await openRunWith({});
 
-    await writeFile(path.join(run.workspace.root, 'report.xlsx'), 'xlsx');
+    await writeFile(path.join(run.workspace.root, 'report.docx'), 'docx');
+
+    const result = await call(run, 'attach_file', { path: 'report.docx' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('This run does not take .docx files');
+  });
+
+  it('takes an .xlsx, since every run has the spreadsheet extension', async () => {
+    const run = await openRunWith({});
+
+    await writeFile(path.join(run.workspace.root, 'report.xlsx'), 'not read here');
 
     const result = await call(run, 'attach_file', { path: 'report.xlsx' });
 
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain('This run does not take .xlsx files');
+    expect(result.isError).toBe(false);
+    expect(result.attachments?.[0]?.mediaType).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
   });
+
+  it.each(['old.xls', 'macros.xlsm', 'sheet.ods'])(
+    'refuses %s before reading it: legacy, macro-enabled and OpenDocument workbooks are not taken',
+    async (file) => {
+      const run = await openRunWith({});
+
+      await writeFile(path.join(run.workspace.root, file), 'x');
+
+      const result = await call(run, 'attach_file', { path: file });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toMatch(/cannot be attached/);
+    },
+  );
 
   it('takes a .pdf, since every run has the pdf extension', async () => {
     const run = await openRunWith({});
