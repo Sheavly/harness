@@ -15,6 +15,9 @@
       "path": "../../extensions/agents/tsconfig.build.json"
     },
     {
+      "path": "../../extensions/attachments/tsconfig.build.json"
+    },
+    {
       "path": "../../extensions/coding/tsconfig.build.json"
     },
     {

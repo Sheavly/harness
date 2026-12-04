@@ -50,29 +50,29 @@ Pass `scratchRoot` (an absolute folder the app picks, e.g. `<tmpdir>/sheavly`) t
 tools also use a shared scratch folder outside the repo; see
 [file tools](docs/file-tools.md) and `@sheavly/workspace`.
 
-| Module              | What it holds                                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------------- |
-| `extension/`        | `createCodingExtension`, `CODING_RUN`, `CODING_HOOK_NAMES`: coding as an extension of a run       |
-| `file-reads/`       | `keepReadsWithConversation`: restores and keeps what the main agent read with its conversation    |
-| `instructions/`     | `CODING_INSTRUCTIONS`: the coding guidance the extension contributes as a prompt section          |
-| `read-file/`        | `read_file`, and the `FileRead` artifact with its `isFileRead` guard                              |
-| `grep/`             | `grep`: ripgrep search of the workspace, and the `GrepResult` artifact with its guard             |
-| `glob/`             | `glob`: files matching a pattern, newest first, and the `GlobResult` artifact with its guard      |
-| `read-skill/`       | `read_skill`: a skill's SKILL.md or a file in its folder, from the project's or the user's        |
-| `write-file/`       | `write_file`                                                                                      |
-| `edit-file/`        | `edit_file`                                                                                       |
-| `delete-file/`      | `delete_file`: removes one file, through the workspace and the file lock                          |
-| `run-command/`      | `run_command`: base-command permissions, safe git config, approvals                               |
-| `trail/`            | `fileTrail`: one short line per file-tool or `run_command` call, for a summary's trail            |
-| `working-root/`     | `set_working_root` and the hook that tells the agent its root each turn                           |
-| `files/`            | What the file tools share: `resolveWritable` / `resolveDeletable`, the `.env` guard, `FileChange` |
-| `trust/`            | `TrustStore`: which workspaces the user trusts to run their `.sheavly/` hooks, outside every repo |
-| `project-hooks/`    | `loadProjectHooks`: the `.sheavly/` hooks, only in a trusted workspace                            |
-| `project-settings/` | `readProjectSettings`: a project's `.sheavly/settings.json` text under confinement and a size cap |
-| `agents-md/`        | `agentsMdSource`: AGENTS.md files as append-only instruction context                              |
-| `skills/`           | `findSkills`, `skillsSource`, `skillRequest`; mentions and completion for UIs                     |
-| `errors/`           | `CommandRefusedError`, and the trust, project-hook, AGENTS.md and skill errors                    |
-| `testing/`          | Fakes for tests: `memoryTrust`, `useSkillFolders`, `fakeBeforeTurn`                               |
+| Module              | What it holds                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extension/`        | `createCodingExtension`, `CODING_RUN`, `CODING_HOOK_NAMES`: coding as an extension of a run                                                                                                             |
+| `file-reads/`       | `keepReadsWithConversation`: restores and keeps what the main agent read with its conversation                                                                                                          |
+| `instructions/`     | `CODING_INSTRUCTIONS`: the coding guidance the extension contributes as a prompt section                                                                                                                |
+| `read-file/`        | `read_file`, and the `FileRead` artifact with its `isFileRead` guard                                                                                                                                    |
+| `grep/`             | `grep`: ripgrep search of the workspace, and the `GrepResult` artifact with its guard                                                                                                                   |
+| `glob/`             | `glob`: files matching a pattern, newest first, and the `GlobResult` artifact with its guard                                                                                                            |
+| `read-skill/`       | `read_skill`: a skill's SKILL.md or a file in its folder, from the project's or the user's                                                                                                              |
+| `write-file/`       | `write_file`                                                                                                                                                                                            |
+| `edit-file/`        | `edit_file`                                                                                                                                                                                             |
+| `delete-file/`      | `delete_file`: removes one file, through the workspace and the file lock                                                                                                                                |
+| `run-command/`      | `run_command`: base-command permissions, safe git config, approvals                                                                                                                                     |
+| `trail/`            | `fileTrail`: one short line per file-tool or `run_command` call, for a summary's trail                                                                                                                  |
+| `working-root/`     | `set_working_root` and the hook that tells the agent its root each turn                                                                                                                                 |
+| `files/`            | What the file tools share: `resolveWritable` / `resolveDeletable`, the `.env` guard, `FileChange`, `importConfinedFile` (one file's bytes under `read_file`'s confinement, for the app's `attach_file`) |
+| `trust/`            | `TrustStore`: which workspaces the user trusts to run their `.sheavly/` hooks, outside every repo                                                                                                       |
+| `project-hooks/`    | `loadProjectHooks`: the `.sheavly/` hooks, only in a trusted workspace                                                                                                                                  |
+| `project-settings/` | `readProjectSettings`: a project's `.sheavly/settings.json` text under confinement and a size cap                                                                                                       |
+| `agents-md/`        | `agentsMdSource`: AGENTS.md files as append-only instruction context                                                                                                                                    |
+| `skills/`           | `findSkills`, `skillsSource`, `skillRequest`; mentions and completion for UIs                                                                                                                           |
+| `errors/`           | `CommandRefusedError`, and the trust, project-hook, AGENTS.md and skill errors                                                                                                                          |
+| `testing/`          | Fakes for tests: `memoryTrust`, `useSkillFolders`, `fakeBeforeTurn`                                                                                                                                     |
 
 ## Built-in hook names
 

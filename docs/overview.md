@@ -54,6 +54,7 @@ flowchart BT
   end
   subgraph group_extensions ["extensions"]
     agents["@sheavly/agents"]
+    attachments["@sheavly/attachments"]
     coding["@sheavly/coding"]
     web["@sheavly/web"]
   end
@@ -64,6 +65,8 @@ flowchart BT
   end
   agents --> extension
   agents --> tools
+  attachments --> extension
+  backend --> attachments
   backend --> coding
   backend --> host
   backend --> providers

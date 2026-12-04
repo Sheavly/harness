@@ -210,6 +210,8 @@ function checkDefinitions(params: {
 
   // Only the main run searches the conversation's history; sub-agents get no history tools.
   if (depth === 1) expected.push('search_history', 'read_history_entry');
+  // `attachments` shares nothing with sub-agents, so only the main run reads and attaches files.
+  if (depth === 1) expected.push('read_attachment', 'attach_file');
   if (depth > 1) expected.push('report_status');
   if (depth < 3) expected.push('start_agent', 'message_agent');
 

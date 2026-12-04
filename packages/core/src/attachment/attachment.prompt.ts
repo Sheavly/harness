@@ -27,6 +27,56 @@ export function renderAttachmentText(params: {
   total: number;
 }): string {
   const { placeholder, ref, text, shown, total } = params;
+
+  return renderEnvelope({ placeholder, ref, text, note: undefined, shown, total });
+}
+
+/**
+ * What the model reads when it asks `read_attachment` for the text of a file from `offset`: the
+ * same envelope as the first look (`renderAttachmentText`, which an offset of 0 gives exactly),
+ * then where the window sits and, when the file goes on, the offset to continue from. `offset`,
+ * `shown` and `total` count the file's own characters, and `text` is already made safe.
+ * @system-prompt-review
+ */
+export function renderAttachmentWindow(params: {
+  placeholder: string;
+  ref: string;
+  text: string;
+  offset: number;
+  shown: number;
+  total: number;
+}): string {
+  const { placeholder, ref, text, offset, shown, total } = params;
+
+  if (offset === 0) return renderAttachmentText({ placeholder, ref, text, shown, total });
+
+  const end = offset + shown;
+  const where = `Showing characters ${offset} to ${end} of ${total}.`;
+  const more =
+    end < total
+      ? ` Read the rest with read_attachment (${ATTACHMENT_REF_LABEL}${ref}, offset ${end}).`
+      : ' That is the end of the text.';
+
+  return renderEnvelope({
+    placeholder,
+    ref,
+    text,
+    note: `${where}${more}`,
+    shown,
+    total,
+  });
+}
+
+/** The placeholder, the fenced text, and the note: the one given, or the first look's own. */
+function renderEnvelope(params: {
+  placeholder: string;
+  ref: string;
+  text: string;
+  note: string | undefined;
+  shown: number;
+  total: number;
+}): string {
+  const { placeholder, ref, text, note, shown, total } = params;
   const fence = fenceDashes(text);
   const lines = [
     `${placeholder} ${ATTACHMENT_REF_LABEL}${ref}`,
@@ -35,7 +85,9 @@ export function renderAttachmentText(params: {
     `${fence} end of the attachment text ${fence}`,
   ];
 
-  if (shown < total) {
+  if (note !== undefined) {
+    lines.push(note);
+  } else if (shown < total) {
     lines.push(
       `Showing the first ${shown} of ${total} characters. Read the rest with read_attachment (${ATTACHMENT_REF_LABEL}${ref}, offset ${shown}).`,
     );

@@ -2,6 +2,7 @@ import type { Extension, WorkKindContribution } from '@sheavly/extension/extensi
 import type { SettingInfo, SkippedExtension } from '@sheavly/extension/host/extension-host.types';
 import type { LayeredSettings, SettingLayer } from '@sheavly/extension/host/setting-layers.types';
 import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
+import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
@@ -104,6 +105,12 @@ export type BackendHarnessOptions = Pick<
    * whole output and the run gets `read_output` and `search_output`. None keeps previews only.
    */
   outputs?: OutputStore | undefined;
+  /**
+   * The conversation's own attachment store, which `read_attachment` reads through the
+   * `attachments` run service and the conversation keeps its files in: one store for both, so a
+   * reference the model reads is one of this conversation's. Default: an in-memory store.
+   */
+  attachmentStore?: AttachmentStore | undefined;
   /** Keeps each sub-agent's history durably (see `SubAgentOptions.keepHistory`); none keeps nothing. */
   keepAgentHistory?: Parameters<typeof createSubAgentTool>[0]['keepHistory'];
   /** Where each session's durable history log is; with it the agent gets the history tools. */
@@ -166,6 +173,8 @@ export type BackendHarness = Harness & {
    * pairs it with its own attachment store.
    */
   attachmentTypes: AttachmentTypes;
+  /** The conversation's attachment store: the given one, or the run's own in memory. */
+  attachmentStore: AttachmentStore;
   tools: Tool[];
   hooks: Hook[];
   /** The kinds of background work the run's extensions declare. */

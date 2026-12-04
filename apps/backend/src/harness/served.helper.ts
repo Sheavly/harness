@@ -148,6 +148,7 @@ export async function servedConversation(params: {
       channels: storage.channels,
       shell: storage.shell,
       outputs: storage.outputs,
+      attachmentStore: storage.attachments,
       keepAgentHistory: storage.keepAgentHistory,
       logOf: storage.logOf,
     }),

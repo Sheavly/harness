@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import {
   APPROVALS,
+  ATTACHMENTS,
   BACKGROUND_TASKS,
   CHILD_SESSIONS,
   INSTRUCTIONS,
@@ -82,6 +83,7 @@ describe('runServices', () => {
     expect(grants.get(OUTPUT_READER.name)).toEqual(['output:read']);
     expect(grants.get(OUTPUT_CAPTURE.name)).toEqual(['output:capture']);
     expect(grants.get(MODEL.name)).toEqual(['model:call']);
+    expect(grants.get(ATTACHMENTS.name)).toEqual(['attachment:read']);
     expect(grants.get(APPROVALS.name)).toEqual([
       'approval:request',
       'approval:as-tool',
@@ -100,7 +102,8 @@ describe('runServices', () => {
       expect(names).not.toContain(removed);
     }
 
-    expect(names).toHaveLength(10);
+    expect(names).toContain(ATTACHMENTS.name);
+    expect(names).toHaveLength(11);
   });
 
   it('refuses to hand a scoped service to the app: only an extension can read it', () => {

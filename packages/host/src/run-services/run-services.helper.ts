@@ -4,6 +4,7 @@ import type { HostService } from '@sheavly/extension/extension/extension.types';
 import { hostService } from '@sheavly/extension/extension/extension.utils';
 import {
   APPROVALS,
+  ATTACHMENTS,
   BACKGROUND_TASKS,
   CHILD_SESSIONS,
   INSTRUCTIONS,
@@ -17,11 +18,12 @@ import {
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { Harness } from '../host/host.types.js';
 import { ApprovalsScope } from './approvals.service.js';
+import { AttachmentReaderScope } from './attachment-reader.service.js';
 import { BackgroundTasksScope } from './background-tasks.service.js';
 import { ChildSessionsScope } from './child-sessions.service.js';
 import { ModelScope } from './model.service.js';
 import { OutputCaptureScope, OutputReaderScope } from './output-scopes.service.js';
-import type { RunLoop } from './run-services.types.js';
+import type { AttachmentAccess, RunLoop } from './run-services.types.js';
 import { scopedService } from './scoped-service.helper.js';
 import { SessionInfoScope } from './session-info.service.js';
 import { TaskControlScope } from './task-control.service.js';
@@ -30,9 +32,9 @@ import { TaskControlScope } from './task-control.service.js';
  * The run services as `ExtensionHostOptions.services`, for every extension to read without a
  * dependency. Every one that can act on the run is built per extension and checks the grants its
  * manifest declares: `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`, `TASK_CONTROL`,
- * `OUTPUT_READER`, `OUTPUT_CAPTURE`, `MODEL` and `APPROVALS`. The output pair reads as not
- * provided (`find` answers `undefined`) when the app has no output store, though its grants stay
- * known. `INSTRUCTIONS` (a read-only view that composes the prompt at each read) and
+ * `OUTPUT_READER`, `OUTPUT_CAPTURE`, `ATTACHMENTS`, `MODEL` and `APPROVALS`. The output pair
+ * reads as not provided (`find` answers `undefined`) when the app has no output store, and
+ * `ATTACHMENTS` when it gives no `attachmentAccess`, though their grants stay known. `INSTRUCTIONS` (a read-only view that composes the prompt at each read) and
  * `MAIN_SESSION` need no grant. `runSession` is the
  * loop's runner, which `CHILD_SESSIONS` calls itself so no extension holds the loop or a registry.
  * Grants limit what a service does for an extension; they are not a sandbox, and an app filters
@@ -47,8 +49,14 @@ export function runServices(params: {
    * its parent's store, so a reference one holds is valid in the other. No extension holds it.
    */
   attachments?: RunAttachments | undefined;
+  /**
+   * The conversation's store and the run's types for the `attachments` service, which reads the
+   * text of its files for an extension. Separate from `attachments` because an app builds these
+   * services before its extensions have contributed the types.
+   */
+  attachmentAccess?: AttachmentAccess | undefined;
 }): HostService[] {
-  const { harness, outputs, runSession, attachments } = params;
+  const { harness, outputs, runSession, attachments, attachmentAccess } = params;
   const { sessions, tasks, mainSession, approvals } = harness;
   // The sub-agents each extension's child-sessions scope started, which its own background-tasks
   // scope may pair a task with (`StartTask.agentSessionId`): the harness's sub-agent tool starts a
@@ -120,6 +128,13 @@ export function runServices(params: {
       key: OUTPUT_CAPTURE,
       service: 'output-capture',
       build: (guard) => outputs && new OutputCaptureScope({ guard, store: outputs }),
+    }),
+    // Without an access (an app that keeps no attachments) it reads as not provided, like outputs.
+    scopedService({
+      key: ATTACHMENTS,
+      service: 'attachments',
+      build: (guard) =>
+        attachmentAccess && new AttachmentReaderScope({ guard, access: attachmentAccess }),
     }),
     // A read-only view: the harness keeps the object that takes contributions.
     hostService({

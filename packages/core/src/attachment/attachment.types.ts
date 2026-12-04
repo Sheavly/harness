@@ -87,6 +87,41 @@ export type AttachmentStore = {
  */
 export type RunAttachments = { types: AttachmentTypes; store: AttachmentStore };
 
+/**
+ * What reading a window of an attachment's text gives. `text` is the whole block for the model:
+ * the placeholder with the reference, the fenced and neutralized window and the note on where it
+ * sits and how to go on. Nothing in any answer says why a reference was refused: an unknown one, a
+ * malformed one and another conversation's are all `not_found`.
+ */
+export type AttachmentTextRead =
+  | { status: 'text'; text: string }
+  | { status: 'past_end'; total: number }
+  | { status: 'no_text_form' }
+  | { status: 'not_found' }
+  | { status: 'unavailable' };
+
+/**
+ * What an extension may do with the run's attachments: read the text form of one file of this
+ * conversation, and ask whether the run takes a media type. It never gives bytes, a record or a
+ * store, and a reference of another conversation is `not_found`.
+ */
+export type AttachmentReader = {
+  /**
+   * The characters `offset` to `offset + length` of the attachment's text form (the text the model
+   * is shown, cleaned and counted as in a message; `length` is held to
+   * `MAX_READ_ATTACHMENT_CHARS`). Rejects with the abort reason when `signal` aborts; every other
+   * failure is an answer, never a rejection.
+   */
+  readText(params: {
+    attachment: string;
+    offset: number;
+    length: number;
+    signal: AbortSignal;
+  }): Promise<AttachmentTextRead>;
+  /** Whether a type of the run takes `mediaType` (`attach_file` offers only those). */
+  takes(mediaType: string): boolean;
+};
+
 /** A file a rollback could not delete, and why. */
 export type LeftoverFile = { attachment: AttachmentRef; cause: unknown };
 

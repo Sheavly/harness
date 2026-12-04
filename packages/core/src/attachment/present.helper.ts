@@ -5,7 +5,6 @@ import { neutralize } from '../text/text.utils.js';
 import type { AttachmentTypes } from './attachment-types.service.js';
 import { renderAttachmentText, renderLeftOutAttachment } from './attachment.prompt.js';
 import {
-  MAX_ATTACHMENT_TEXT_CHARS,
   MAX_CALL_NATIVE_ATTACHMENTS,
   MAX_CALL_NATIVE_BYTES,
   MAX_CALL_INLINE_TEXT_CHARS,
@@ -14,12 +13,7 @@ import {
   PRESENT_TIMEOUT_MS,
   TEXT_FORM_TIMEOUT_MS,
 } from './attachment.constants.js';
-import type {
-  AttachmentStore,
-  ProviderMessage,
-  ResolvedAttachment,
-  TextAttachmentType,
-} from './attachment.types.js';
+import type { AttachmentStore, ProviderMessage, ResolvedAttachment } from './attachment.types.js';
 import {
   contentWithLines,
   cutText,
@@ -28,9 +22,9 @@ import {
   namedLine,
   safeName,
   unavailableLine,
-  visibleText,
 } from './attachment.utils.js';
 import { bytesOf, recordOf } from './store-record.helper.js';
+import { raceAbort, readableText, textOf } from './text-form.helper.js';
 
 /** How the model gets one attachment: as it is, as text that used part of the budget, or named. */
 type Presentation =
@@ -78,85 +72,6 @@ async function nativeFile(params: {
   };
 }
 
-/**
- * `work`, or a failure when `signal` aborts first, so a `toText` or a store that ignores its
- * signal is still left behind. A signal that is already aborted fails at once (it fires no event to
- * listen for), and the listener is removed when `work` ends, so a long-lived signal does not
- * collect them.
- */
-async function raceAbort<T>(params: { work: Promise<T>; signal: AbortSignal }): Promise<T> {
-  const { work, signal } = params;
-  const failure = () =>
-    new AttachmentError({
-      reason: 'unavailable',
-      message: 'It took too long.',
-      cause: signal.reason,
-    });
-
-  let onAbort: (() => void) | undefined;
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(failure());
-
-    if (signal.aborted) onAbort();
-    else signal.addEventListener('abort', onAbort, { once: true });
-  });
-
-  try {
-    // Racing both, even when the signal is already aborted, is what keeps a later failure of the
-    // work that is left behind from going unhandled.
-    return await Promise.race([work, aborted]);
-  } finally {
-    if (onAbort) signal.removeEventListener('abort', onAbort);
-  }
-}
-
-/**
- * The text form of a file, from extension code that may be slow, loud or wrong. It gets a signal
- * that aborts after `TEXT_FORM_TIMEOUT_MS`, or when the presentation's own `stop` fires, and
- * whatever it throws, or when it runs out of time, the file is named instead. A `toText` that
- * never yields cannot be stopped by any timer: its contract says it must.
- */
-async function textOf(params: {
-  type: TextAttachmentType;
-  record: StoredAttachment;
-  bytes: Uint8Array;
-  stop: AbortSignal;
-  timeoutMs: number;
-}): Promise<string> {
-  const { type, record, bytes, stop, timeoutMs } = params;
-  const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), stop]);
-
-  try {
-    // `toText` is extension code: it may throw at once instead of rejecting, and it may return
-    // something that is not text, so both are checked here and nowhere downstream.
-    const text = await raceAbort({
-      work: Promise.resolve().then(() =>
-        // A copy: extension code must not be able to change what the store gave, which a native
-        // attachment or another text form reads next.
-        type.toText({
-          bytes: bytes.slice(),
-          mediaType: record.mediaType,
-          name: record.name,
-          signal,
-        }),
-      ),
-      signal,
-    });
-
-    if (typeof text === 'string') return text;
-
-    throw new TypeError('toText did not return text');
-  } catch (caughtError) {
-    if (caughtError instanceof AttachmentError) throw caughtError;
-
-    throw new AttachmentError({
-      reason: 'invalid_attachment',
-      message: `The ${record.mediaType} text form failed.`,
-      cause: caughtError,
-    });
-  }
-}
-
 /** The file's text up to the budget, or `undefined` for a type with no text form. */
 async function fileText(params: {
   presenter: Presenter;
@@ -173,17 +88,10 @@ async function fileText(params: {
   // The time may have run out while the bytes were read.
   if (stop.aborted) return undefined;
 
-  // The text is capped before it is cleaned, so what `toText` returns bounds the work done on it;
-  // it is cleaned before it is cut, so the counts the note gives and the offset it names are of the
-  // text the model is shown. The note's total is the real length when the cap cut anything, so it
-  // never says a cut file is whole.
   const raw = await textOf({ type, record, bytes, stop, timeoutMs: textTimeoutMs });
-  const whole = visibleText(cutText({ text: raw, limit: MAX_ATTACHMENT_TEXT_CHARS }));
+  const { whole, total } = readableText(raw);
   const shown = cutText({ text: whole, limit: Math.min(MAX_INLINE_TEXT_CHARS, budget) });
   const text = neutralize(shown);
-  // Past the cap the cleaned length is not known without the work the cap avoids, so the raw
-  // length stands for it (an upper bound; hidden characters count in it).
-  const total = raw.length > MAX_ATTACHMENT_TEXT_CHARS ? raw.length : whole.length;
 
   return {
     kind: 'text',

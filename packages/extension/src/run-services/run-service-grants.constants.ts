@@ -72,6 +72,10 @@ export const RUN_SERVICE_GRANTS = {
   'output-capture': {
     create: 'output:capture',
   },
+  attachments: {
+    readText: 'attachment:read',
+    takes: 'attachment:read',
+  },
 } as const;
 
 // Frozen in the module that defines the table, so it is frozen when it first loads: `@sheavly/extension`

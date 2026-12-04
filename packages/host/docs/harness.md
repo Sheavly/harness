@@ -64,6 +64,7 @@ for `ExtensionHostOptions.services`. Every extension then reads it in `activate`
 | `TASK_CONTROL`             | Reading and cancelling any task of a given session, whatever started it            |
 | `OUTPUT_READER`            | Reading the complete command output; not provided when the app has no output store |
 | `OUTPUT_CAPTURE`           | Starting an output capture; not provided when the app has no output store          |
+| `ATTACHMENTS`              | The text of the conversation's files; not provided without an `attachmentAccess`   |
 | `MODEL`                    | The run's provider, for model calls                                                |
 | `APPROVALS`                | Asking the user to approve something, and whether anyone is there to answer        |
 

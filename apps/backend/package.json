@@ -20,6 +20,7 @@
     "@hono/node-server": "^2.1.6",
     "@hono/zod-validator": "^0.9.1",
     "@sheavly/agents": "^0.0.0",
+    "@sheavly/attachments": "^0.0.0",
     "@sheavly/coding": "^0.0.0",
     "@sheavly/core": "^0.0.0",
     "@sheavly/extension": "^0.0.0",

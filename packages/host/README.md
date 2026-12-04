@@ -449,4 +449,4 @@ linked to the right prompt. Providers never send these IDs to the model.
   a run on it.
 - [Scoped run services](docs/run-services.md): the per-extension services extensions read
   (`session-info`, `child-sessions`, `background-tasks`, `task-control`, `output-reader`,
-  `output-capture`, `model`), the grant each method checks and what each leaves out.
+  `output-capture`, `attachments`, `model`), the grant each method checks and what each leaves out.

@@ -7,7 +7,7 @@ import type { NodeChannelStorage } from '@sheavly/runtime/nodes/nodes.types';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import { createHarness } from '../host/host.helper.js';
 import { runServices } from '../run-services/run-services.helper.js';
-import type { RunLoop } from '../run-services/run-services.types.js';
+import type { AttachmentAccess, RunLoop } from '../run-services/run-services.types.js';
 import { noSubAgentRuns } from './run-loop.fake.js';
 
 /**
@@ -40,6 +40,7 @@ export function scopeRun(
     runSession?: RunLoop;
     channels?: NodeChannelStorage;
     attachments?: RunAttachments;
+    attachmentAccess?: AttachmentAccess;
   } = {},
 ) {
   const harness = createHarness({
@@ -72,6 +73,7 @@ export function scopeRun(
           outputs: options.outputs,
           runSession: options.runSession ?? noSubAgentRuns,
           attachments: options.attachments,
+          attachmentAccess: options.attachmentAccess,
         }),
       });
       const result = await host.activate({ signal: new AbortController().signal });

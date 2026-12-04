@@ -1,5 +1,8 @@
 import { createAgentsExtension } from '@sheavly/agents/agents/agents.helper';
+import { createAttachmentsExtension } from '@sheavly/attachments/attachments/attachments.helper';
+import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { createCodingExtension } from '@sheavly/coding/extension/coding-extension.helper';
+import { importConfinedFile } from '@sheavly/coding/files/file-import.helper';
 import { CODING_RUN } from '@sheavly/coding/extension/coding-extension.utils';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { createHarness } from '@sheavly/host/host/host.helper';
@@ -14,6 +17,7 @@ import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.
 import type { MergedContributions } from '@sheavly/extension/host/extension-host.types';
 import { AttachmentTypesFailedAbort } from '../errors/attachment-types.errors.js';
 import { SystemPromptFailedAbort } from '../errors/system-prompt.errors.js';
+import { lateAttachmentAccess } from './attachment-access.helper.js';
 import { runAttachmentTypes } from './attachment-types.helper.js';
 import { routeEmission } from './extension-emit.helper.js';
 import { safeProblemReporter } from './extension-problems.helper.js';
@@ -22,8 +26,10 @@ import { resolveSettings } from './setting-layers.helper.js';
 import { promptContribution } from './system-prompt.utils.js';
 
 /**
- * What a backend run includes, chosen here and nowhere else: three extensions, composed by an
- * `ExtensionHost`. `web` adds `web_fetch` and `web_search` (if enabled);
+ * What a backend run includes, chosen here and nowhere else: four extensions, composed by an
+ * `ExtensionHost`. `attachments` adds `read_attachment` and `attach_file` to every run (it reads
+ * the conversation's `attachmentStore` through the `attachments` run service, and imports files
+ * through the folder `coding` confines the file tools to); `web` adds `web_fetch` and `web_search` (if enabled);
  * `agents` adds the task tools, `read_output`/`search_output` (with `outputs`), `start_agent` with
  * `message_agent` and the history tools (with `logOf`); `coding` adds the file tools,
  * `read_skill`, `run_command`, the AGENTS.md, skills, scratch and working-root hooks, then the
@@ -75,6 +81,7 @@ export async function createBackendHarness(
     logOf,
     shell = memoryShellStore(),
     outputs,
+    attachmentStore = new MemoryAttachments(),
     onFileReadsProblem,
     onExtensionProblem,
     extensions = [],
@@ -88,6 +95,15 @@ export async function createBackendHarness(
   const allExtensions = [
     createWebExtension({ webFetch, webSearch }),
     createAgentsExtension({ subAgentProvider, summarizeWith, keepAgentHistory, logOf }),
+    // For every run, coding or not. The folder it may import from is the one coding confines the
+    // file tools to, read when the tool runs (coding has activated by then).
+    createAttachmentsExtension({
+      importFile: (request) => {
+        const { workspace: opened, workingRoots: roots } = host.service(CODING_RUN);
+
+        return importConfinedFile({ workspace: opened, workingRoots: roots, ...request });
+      },
+    }),
     createCodingExtension({
       workspaceRoot,
       scratchRoot,
@@ -114,9 +130,16 @@ export async function createBackendHarness(
   });
   const harness = createHarness(harnessOptions);
   const { sessions } = harness;
-  const host = new ExtensionHost({
+  const attachmentAccess = lateAttachmentAccess(attachmentStore);
+  // Annotated: `attachments`' importer reads the host, which is made from the extensions.
+  const host: ExtensionHost = new ExtensionHost({
     extensions: allExtensions,
-    services: runServices({ harness, outputs, runSession }),
+    services: runServices({
+      harness,
+      outputs,
+      runSession,
+      attachmentAccess: attachmentAccess.access,
+    }),
     settings: layered.values,
     settingSources: layered.sources,
     // The sink is the host's option, not a run service, and no scoped service hands out `publish`,
@@ -167,6 +190,8 @@ export async function createBackendHarness(
     onProblem,
   });
 
+  attachmentAccess.setTypes(attachmentTypes);
+
   try {
     // Refused loudly (naming the extension) when an extension replaces the base and the app passed
     // its own: the run never starts, like any extension that failed.
@@ -192,6 +217,7 @@ export async function createBackendHarness(
     fileLocks,
     workingRoots,
     attachmentTypes,
+    attachmentStore,
     tools: [...contributions.tools],
     hooks: [...contributions.hooks],
     workKinds: [...contributions.workKinds],

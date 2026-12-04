@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
+import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { ExtensionUndeclaredError } from '@sheavly/extension/errors/manifest.errors';
 import { RUN_SERVICE_GRANTS } from '@sheavly/extension/run-services/run-service-grants.constants';
 import type { GrantEntry } from '@sheavly/extension/run-services/run-service-grants.types';
@@ -87,7 +89,10 @@ async function callMember(params: {
 
 /** A run with `caller` holding `grants` and reading `service`, over a store so every scope exists. */
 async function callerOf(params: { service: string; grants: string[] }) {
-  const run = scopeRun({ outputs: new MemoryOutputStore() });
+  const run = scopeRun({
+    outputs: new MemoryOutputStore(),
+    attachmentAccess: { store: new MemoryAttachments(), types: () => new AttachmentTypes([]) },
+  });
 
   await run.activate([{ name: 'caller', requires: [params.service], grants: params.grants }]);
 
@@ -120,7 +125,12 @@ describe('RUN_SERVICE_GRANTS against the scopes the host builds', () => {
   it('offers a service exactly the grants its members need, and every scoped service is in the table', () => {
     const harness = createHarness({ provider: routedProvider({ go: [say('ok')] }), title: 'go' });
     const offered = new Map(
-      runServices({ harness, outputs: new MemoryOutputStore(), runSession }).flatMap((service) =>
+      runServices({
+        harness,
+        outputs: new MemoryOutputStore(),
+        runSession,
+        attachmentAccess: { store: new MemoryAttachments(), types: () => new AttachmentTypes([]) },
+      }).flatMap((service) =>
         'grants' in service ? [[service.name, [...service.grants].sort()] as const] : [],
       ),
     );
