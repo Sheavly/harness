@@ -2,13 +2,11 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { followConversation } from '@sheavly/client/client/follow.helper';
 import { followNode } from '@sheavly/client/nodes/follow-node.helper';
 import type { NodeChannelEntry } from '@sheavly/client/nodes/nodes.types';
 import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { TreeChannelEntry } from '@sheavly/protocol/tree/tree.types';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
@@ -70,7 +68,6 @@ async function queuedBehindARun() {
     );
     const stop = new AbortController();
     const tree: TreeChannelEntry[] = [];
-    const stream: StreamEntry[] = [];
     const main: NodeChannelEntry[] = [];
     const watched = await watchTree({
       client,
@@ -80,12 +77,6 @@ async function queuedBehindARun() {
       signal: stop.signal,
     });
 
-    // Not awaited at the end: the in-process transport leaves a read of the endless conversation
-    // stream pending after its abort, which the other tests that follow it leave as well.
-    void drain({
-      source: await followConversation({ client, id, body: {}, signal: stop.signal }),
-      into: stream,
-    });
     const mainNode = (await client.call('getTree', { id })).nodes.find(
       (node) => node.kind === 'agent' && node.parent === undefined,
     );
@@ -110,19 +101,14 @@ async function queuedBehindARun() {
     await until(
       () => main.filter((e) => e.type === 'event' && e.event.type === 'done').length === 3,
     );
-    // The stream's and the tree's readers are separate connections that may be behind the main
-    // channel's: they are waited for as well, so what is asserted on them is all of it.
-    await until(
-      () =>
-        stream.filter((entry) => entry.kind === 'event' && entry.event.type === 'done').length ===
-        3,
-    );
+    // The tree's reader is a separate connection that may be behind the main channel's: it is
+    // waited for as well, so what is asserted on it is all of it.
     await until(() => tree.filter((entry) => entry.type === 'prompt_started').length === 3);
     await untilSettled(backend.conversations.get(id));
     stop.abort();
     await Promise.all([watched.ended, channel]);
 
-    return { first, second, third, fourth, tree, stream, main, close };
+    return { first, second, third, fourth, tree, main, close };
   } catch (caughtError) {
     await close();
     throw caughtError;
@@ -141,10 +127,10 @@ const runStartsOf = (main: NodeChannelEntry[]) =>
 const droppedBy = (entry: { type: string; dropped?: MessageId[] }) =>
   entry.type === 'queue_changed' ? (entry.dropped ?? []) : [];
 
-/** The types of the loop events of `entries` that answer message `messageId`. */
-const eventsOf = (params: { stream: StreamEntry[]; messageId: MessageId }) =>
-  params.stream.flatMap((entry) =>
-    entry.kind === 'event' && entry.messageId === params.messageId ? [entry.event.type] : [],
+/** The types of the loop events on the main agent's channel that answer message `messageId`. */
+const eventsOf = (params: { main: NodeChannelEntry[]; messageId: MessageId }) =>
+  params.main.flatMap((entry) =>
+    entry.type === 'event' && entry.messageId === params.messageId ? [entry.event.type] : [],
   );
 
 describe('a prompt queued behind a run, over the real routes', () => {
@@ -167,8 +153,8 @@ describe('a prompt queued behind a run, over the real routes', () => {
     expect(new Set([first, second, third, fourth].map((sent) => sent.messageId)).size).toBe(4);
   });
 
-  it('starts with that same id on the tree’s prompt_started, the stream’s, the main channel’s run_started and the run’s events', () => {
-    const { first, second, fourth, tree, stream, main } = world;
+  it('starts with that same id on the tree’s prompt_started, the main channel’s run_started and the run’s events', () => {
+    const { first, second, fourth, tree, main } = world;
     const started = [
       { text: 'first', messageId: first.messageId },
       { text: 'second', messageId: second.messageId },
@@ -176,26 +162,18 @@ describe('a prompt queued behind a run, over the real routes', () => {
     ];
 
     expect(tree.filter((entry) => entry.type === 'prompt_started')).toMatchObject(started);
-    expect(
-      stream.flatMap((entry) =>
-        entry.kind === 'queue' && entry.update.type === 'prompt_started' ? [entry.update] : [],
-      ),
-    ).toMatchObject(started);
     expect(runStartsOf(main)).toEqual(started.map(({ text, messageId }) => [text, messageId]));
 
     for (const { messageId } of started) {
-      expect(eventsOf({ stream, messageId })).toContain('done');
+      expect(eventsOf({ main, messageId })).toContain('done');
     }
   });
 
-  it('reports the line the client replaced away as dropped, on the tree and the stream, and never starts it', () => {
-    const { third, tree, stream } = world;
+  it('reports the line the client replaced away as dropped on the tree, and never starts it', () => {
+    const { third, tree, main } = world;
 
     expect(tree.flatMap(droppedBy)).toEqual([third.messageId]);
-    expect(
-      stream.flatMap((entry) => (entry.kind === 'queue' ? droppedBy(entry.update) : [])),
-    ).toEqual([third.messageId]);
-    expect(eventsOf({ stream, messageId: third.messageId })).toEqual([]);
+    expect(eventsOf({ main, messageId: third.messageId })).toEqual([]);
     expect(runStartsOf(world.main).map(([text]) => text)).not.toContain('third');
   });
 });

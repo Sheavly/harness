@@ -83,7 +83,7 @@ describe('correlated chat diagnostics through the API', () => {
         if (text === 'fail') await api.conversations.useModel({ id, modelId: DEEP_ID });
         const entries = [];
 
-        for await (const { entry } of api.runOf({ id, text })) entries.push(entry);
+        for await (const heard of api.runOf({ id, text })) entries.push(heard);
 
         if (text === 'fail') expect(JSON.stringify(entries)).toContain('"type":"run_failed"');
       }

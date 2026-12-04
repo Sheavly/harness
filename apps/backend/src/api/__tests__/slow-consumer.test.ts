@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { readEntries } from '@sheavly/client/client/entries.helper';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { testApi } from '../../testing/api.fake.js';
+import { streamEntries } from '../../testing/stream-route.fake.js';
 import { SSE_QUEUE_LIMIT } from '../api.constants.js';
 
 const OVER = 200;
@@ -28,7 +28,7 @@ describe('a stream whose consumer is too slow', () => {
 
     const got: number[] = [];
 
-    for await (const { entry } of readEntries(stream.body)) got.push(entry.seq);
+    for await (const { entry } of streamEntries(stream.body)) got.push(entry.seq);
 
     // It ended on its own, short of the last entry: the consumer was cut off, not served.
     expect(got.length).toBeLessThan(made.length);
@@ -40,7 +40,7 @@ describe('a stream whose consumer is too slow', () => {
     });
     const rest: number[] = [];
 
-    for await (const { entry } of readEntries(resumed.body)) {
+    for await (const { entry } of streamEntries(resumed.body)) {
       rest.push(entry.seq);
       if (entry.seq === made.at(-1)) break;
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { attachChannels } from '@sheavly/client/attach/attach-channels.helper';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import type { AttachedEntry } from '@sheavly/client/attach/attach.types';
+import { ranPrompt, replyText } from '../../testing/channel-run.fake.js';
 import { refusalOf, useReopenedPreChannel } from '../../testing/reopened-pre-channel.fake.js';
 import { FRESH_ANSWER } from '../../testing/testing.constants.js';
 
@@ -82,21 +82,7 @@ describe.each(FORMS)('reopening a conversation stored by $form', ({ oldest }) =>
 
   it('answers a prompt on the new main agent, takes a message for it, and refuses the earlier nodes as ended', async () => {
     const { backend, world, nodes } = await reopening.reopened({ oldest });
-    const answered = [];
-
-    for await (const entry of promptEntries({
-      client: backend.client,
-      id: world.id,
-      prompt: { text: 'And now?' },
-    })) {
-      answered.push(entry);
-    }
-
-    const text = answered.flatMap(({ kind, ...entry }) =>
-      kind === 'event' && 'event' in entry && entry.event.type === 'text_delta'
-        ? [entry.event.text]
-        : [],
-    );
+    const answered = await ranPrompt({ client: backend.client, id: world.id, text: 'And now?' });
     const message = await backend.call(
       `/conversations/${world.id}/nodes/${nodes.main?.id}/messages`,
       {
@@ -105,7 +91,7 @@ describe.each(FORMS)('reopening a conversation stored by $form', ({ oldest }) =>
       },
     );
 
-    expect(text.join('')).toBe(FRESH_ANSWER);
+    expect(replyText(answered)).toBe(FRESH_ANSWER);
     expect(message.status).toBe(204);
 
     for (const node of [nodes.earlierMain, nodes.child, ...nodes.commands]) {

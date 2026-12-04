@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
-import { readEntries } from '@sheavly/client/client/entries.helper';
 import { promptSentSchema } from '@sheavly/protocol/node-command/node-command.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { DEEP_ID, FAST_ID } from '@sheavly/host/testing/run.fake';
-import { reply, testApi } from '../../testing/api.fake.js';
+import { answerApprovals } from '../../testing/approval-answerer.fake.js';
+import { reply, testApi, testApiWith } from '../../testing/api.fake.js';
+import { readChannels } from '../../testing/channel-reader.fake.js';
+import { heardUntil, itemOf, startsToolCall } from '../../testing/channel-run.fake.js';
+import { streamedRun, streamEntries } from '../../testing/stream-route.fake.js';
+import type { Heard } from '../../testing/testing.types.js';
 
 /** A well-formed id that no conversation's models have. */
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
@@ -45,12 +49,12 @@ describe('a conversation over HTTP', () => {
   });
 
   it('streams each prompt’s run in order with no gaps, the second on the first one’s history', async () => {
-    const { request, start, runOf } = testApi({ hi: [reply('hello'), reply('again')] });
+    const { request, start } = testApi({ hi: [reply('hello'), reply('again')] });
     const id = await start();
     const prompt = async (text: string) => {
       const frames = [];
 
-      for await (const frame of runOf({ id, text })) frames.push(frame);
+      for await (const frame of streamedRun({ request, id, text })) frames.push(frame);
 
       return frames;
     };
@@ -77,10 +81,10 @@ describe('a conversation over HTTP', () => {
   });
 
   it('streams the whole conversation to a client that joins late, from the start with replay', async () => {
-    const { request, start, runOf } = testApi({ hi: [reply('hello')] });
+    const { request, start } = testApi({ hi: [reply('hello')] });
     const id = await start();
 
-    for await (const _frame of runOf({ id, text: 'hi' }));
+    for await (const _frame of streamedRun({ request, id, text: 'hi' }));
 
     const stream = await request(`/conversations/${id}/stream`, {
       method: 'QUERY',
@@ -89,7 +93,7 @@ describe('a conversation over HTTP', () => {
     const kinds: string[] = [];
 
     // The stream stays open for later prompts: read until the replayed prompt's done.
-    for await (const { entry } of readEntries(stream.body)) {
+    for await (const { entry } of streamEntries(stream.body)) {
       kinds.push(kindOf(entry));
       if (kinds.includes('event:done')) break;
     }
@@ -111,11 +115,11 @@ describe('a conversation over HTTP', () => {
   });
 
   it('resumes right after the last entry a client got (Last-Event-ID)', async () => {
-    const { request, start, runOf } = testApi({ hi: [reply('hello')] });
+    const { request, start } = testApi({ hi: [reply('hello')] });
     const id = await start();
     const seqs: number[] = [];
 
-    for await (const { entry } of runOf({ id, text: 'hi' })) seqs.push(entry.seq);
+    for await (const { entry } of streamedRun({ request, id, text: 'hi' })) seqs.push(entry.seq);
 
     const resumed = await request(`/conversations/${id}/stream`, {
       method: 'QUERY',
@@ -123,7 +127,7 @@ describe('a conversation over HTTP', () => {
       headers: { 'last-event-id': String(seqs[1]) },
     });
 
-    for await (const { entry } of readEntries(resumed.body)) {
+    for await (const { entry } of streamEntries(resumed.body)) {
       expect(entry.seq).toBe((seqs[1] ?? 0) + 1);
       break;
     }
@@ -132,12 +136,12 @@ describe('a conversation over HTTP', () => {
   it('stops a running prompt, keeping history valid, and queues another sent while it runs', async () => {
     const { request, start, runOf } = testApi({ wait: [calls('block')] });
     const id = await start();
-    const kinds: string[] = [];
+    let last: Heard | undefined;
 
-    for await (const { entry } of runOf({ id, text: 'wait' })) {
-      kinds.push(kindOf(entry));
+    for await (const heard of runOf({ id, text: 'wait' })) {
+      last = heard;
 
-      if (entry.kind === 'event' && entry.event.type === 'tool_call_started') {
+      if (startsToolCall(heard)) {
         const second = await request(`/conversations/${id}/prompts`, {
           method: 'POST',
           body: { text: 'too soon' },
@@ -150,7 +154,10 @@ describe('a conversation over HTTP', () => {
       }
     }
 
-    expect(kinds.at(-1)).toBe('event:done');
+    expect(last).toMatchObject({
+      kind: 'entry',
+      entry: { type: 'event', event: { type: 'done' } },
+    });
 
     const messages = (await (await request(`/conversations/${id}/messages`)).json()) as {
       messages: { role: string }[];
@@ -160,34 +167,21 @@ describe('a conversation over HTTP', () => {
   });
 
   it('sends an approval to a client that answers them, and honours its answer', async () => {
-    const { request, start } = testApi({ go: [calls('ask'), reply('done')] });
-    const id = await start();
-    const stream = await request(`/conversations/${id}/stream`, {
-      method: 'QUERY',
-      body: { approvals: true },
-    });
+    const { client, start, runOf } = testApi({ go: [calls('ask'), reply('done')] });
+    const id = conversationIdSchema.parse(await start());
+    const answering = await answerApprovals({ client, id, response: { decision: 'skip' } });
+    const results: unknown[] = [];
 
-    await request(`/conversations/${id}/prompts`, { method: 'POST', body: { text: 'go' } });
-    let result: unknown;
+    for await (const heard of runOf({ id, text: 'go' })) {
+      const item = itemOf(heard);
 
-    for await (const { entry } of readEntries(stream.body)) {
-      if (entry.kind === 'approval' && entry.update.type === 'approval_requested') {
-        const answered = await request(
-          `/conversations/${id}/approvals/${entry.update.request.id}`,
-          { method: 'POST', body: { response: { decision: 'skip' } } },
-        );
-
-        expect(answered.status).toBe(204);
-      }
-
-      if (entry.kind === 'event' && entry.event.type === 'tool_result') {
-        result = entry.event.message;
-      }
-
-      if (entry.kind === 'event' && entry.event.type === 'done') break;
+      if (item?.kind === 'tool_call') results.push(item.result);
     }
 
-    expect(result).toMatchObject({ role: 'tool', content: 'skip' });
+    await answering.stop();
+
+    expect(answering.heard).toHaveLength(1);
+    expect(results).toMatchObject([{ content: 'skip', isError: false }]);
   });
 
   it('refuses an approval at once when only a stream that answers none listens', async () => {
@@ -195,10 +189,10 @@ describe('a conversation over HTTP', () => {
     const id = await start();
     const results: string[] = [];
 
-    for await (const { entry } of runOf({ id, text: 'go' })) {
-      if (entry.kind === 'event' && entry.event.type === 'tool_result') {
-        results.push(entry.event.message.content);
-      }
+    for await (const heard of runOf({ id, text: 'go' })) {
+      const item = itemOf(heard);
+
+      if (item?.kind === 'tool_call' && item.result) results.push(item.result.content);
     }
 
     expect(results[0]).toMatch(/listening/);
@@ -267,11 +261,12 @@ describe('a conversation over HTTP', () => {
     expect(await refused.json()).toMatchObject({ error: { code: 'storage_failed' } });
   });
 
-  it('streams a background task starting and ending, under the session that started it', async () => {
-    const { request, start, conversations } = testApi({});
+  it('tells of a background task starting and ending on the tree, under the agent that started it', async () => {
+    const { client, start, conversations } = testApi({});
     const id = conversationIdSchema.parse(await start());
     const { harness } = conversations.get(id);
-    const stream = await request(`/conversations/${id}/stream`, { method: 'QUERY', body: {} });
+    const main = harness.sessions.nodeIdOf(harness.mainSession.id);
+    const reader = await readChannels({ client, id });
 
     harness.tasks.start({
       command: 'npm test',
@@ -280,17 +275,27 @@ describe('a conversation over HTTP', () => {
       run: async () => ({ exitCode: 0 }),
     });
 
-    const seen: string[] = [];
+    const heard = await heardUntil({
+      reader,
+      matches: (each) => each.kind === 'entry' && each.entry.type === 'node_closed',
+    });
 
-    for await (const { entry } of readEntries(stream.body)) {
-      if (entry.kind === 'task') seen.push(`${entry.sessionId}:${entry.update.type}`);
-      if (seen.length === 2) break;
-    }
+    reader.stop();
 
-    expect(seen).toEqual([
-      `${harness.mainSession.id}:task_started`,
-      `${harness.mainSession.id}:task_ended`,
-    ]);
+    const seen = heard.flatMap((each) => {
+      if (each.kind !== 'entry') return [];
+
+      const { entry } = each;
+
+      if (entry.type !== 'node_opened' && entry.type !== 'node_closed') return [];
+
+      return entry.node.kind === 'command'
+        ? [`${entry.node.parent}:${entry.type}:${entry.node.state}`]
+        : [];
+    });
+
+    expect(main).toBeDefined();
+    expect(seen).toEqual([`${main}:node_opened:running`, `${main}:node_closed:completed`]);
   });
 
   it('closes a conversation: it is gone after', async () => {
@@ -346,7 +351,10 @@ describe('kept conversations over HTTP', () => {
   });
 
   it('lists nothing when the host keeps nothing', async () => {
-    const api = testApi({});
+    const api = testApiWith({ scripts: {}, keepsNothing: true });
+
+    // A conversation is live here, and a host with a store would list it: this one lists nothing.
+    await api.start();
 
     expect(await (await query(api)).json()).toEqual({ conversations: [] });
   });

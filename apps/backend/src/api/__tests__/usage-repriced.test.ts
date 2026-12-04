@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { testBackend } from '../../testing/backend.fake.js';
+import { ranPrompt } from '../../testing/channel-run.fake.js';
 
 // A reopened conversation keeps the cost recorded when each call was made, and prices only the calls
 // after it by the model's price as configured then.
@@ -52,11 +52,8 @@ describe('what a reopened conversation used, priced', () => {
       await client.send('setDefaultProfile', { body: { profile } });
       const { id } = await client.call('startConversation', { body: {} });
 
-      for (const text of ['first', 'second']) {
-        for await (const _entry of promptEntries({ client, id, prompt: { text } })) {
-          // Drain the stream so its final usage has been recorded.
-        }
-      }
+      // Each run is read to its end, so its usage has been recorded.
+      for (const text of ['first', 'second']) await ranPrompt({ client, id, text });
 
       expect((await client.call('getUsage', { id })).total).toMatchObject({
         calls: 2,
@@ -80,9 +77,8 @@ describe('what a reopened conversation used, priced', () => {
       await client.call('reopenConversation', { id });
       expect((await client.call('getUsage', { id })).total.estimatedCostUsd).toBeCloseTo(0.00054);
 
-      for await (const _entry of promptEntries({ client, id, prompt: { text: 'third' } })) {
-        // The new call is priced with the provider built on reopen, not the earlier call's rates.
-      }
+      // The new call is priced with the provider built on reopen, not the earlier call's rates.
+      await ranPrompt({ client, id, text: 'third' });
 
       const { total } = await client.call('getUsage', { id });
 

@@ -2,13 +2,12 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { filesHolding } from '@sheavly/testing/files/files-holding.fake';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { testBackend } from '../../testing/backend.fake.js';
+import { itemOf, ranPrompt } from '../../testing/channel-run.fake.js';
 
 let base = '';
 
@@ -56,21 +55,12 @@ describe('credential-reading commands', () => {
       command = `cat ${JSON.stringify(files[0])}`;
       await client.send('setDefaultProfile', { body: { profile } });
       const { id } = await client.call('startConversation', { body: {} });
-      const entries: StreamEntry[] = [];
+      const entries = await ranPrompt({ client, id, text: 'Try the command once.' });
+      const result = entries
+        .map(itemOf)
+        .find((item) => item?.kind === 'tool_call' && item.result !== undefined);
 
-      for await (const entry of promptEntries({
-        client,
-        id,
-        prompt: { text: 'Try the command once.' },
-      })) {
-        entries.push(entry);
-      }
-
-      const result = entries.find(
-        (entry) => entry.kind === 'event' && entry.event.type === 'tool_result',
-      );
-
-      expect(result).toMatchObject({ event: { type: 'tool_result', message: { isError: true } } });
+      expect(result).toMatchObject({ kind: 'tool_call', result: { isError: true } });
       expect(JSON.stringify(entries)).toContain("needs the user's approval");
       expect(JSON.stringify(entries)).not.toContain(key);
     } finally {

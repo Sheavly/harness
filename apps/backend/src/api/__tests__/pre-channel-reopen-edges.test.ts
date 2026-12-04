@@ -2,7 +2,7 @@ import { readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { attachChannels } from '@sheavly/client/attach/attach-channels.helper';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
+import { ranPrompt, replyText } from '../../testing/channel-run.fake.js';
 import { useReopenedPreChannel } from '../../testing/reopened-pre-channel.fake.js';
 import { FRESH_ANSWER } from '../../testing/testing.constants.js';
 
@@ -26,24 +26,15 @@ describe('reopening a conversation whose history cannot be read for the migratio
 
   it('reopens it as it was: no channel of the earlier life, a main agent that answers', async () => {
     const { backend, world, status, tree, nodes } = await reopenedWithBrokenHistory();
-    const answered: string[] = [];
 
     expect(status).toBe(200);
     // Only what the reopen made: its main agent, and no node of the stream's sessions.
     expect(tree.nodes.map((node) => node.kind)).toEqual(['agent']);
     expect(await readdir(path.join(world.conversation, 'channels'))).not.toContain('a2');
 
-    for await (const { kind, ...entry } of promptEntries({
-      client: backend.client,
-      id: world.id,
-      prompt: { text: 'And now?' },
-    })) {
-      if (kind === 'event' && 'event' in entry && entry.event.type === 'text_delta') {
-        answered.push(entry.event.text);
-      }
-    }
+    const answered = await ranPrompt({ client: backend.client, id: world.id, text: 'And now?' });
 
-    expect(answered.join('')).toBe(FRESH_ANSWER);
+    expect(replyText(answered)).toBe(FRESH_ANSWER);
     expect(nodes.main).toBeDefined();
   });
 

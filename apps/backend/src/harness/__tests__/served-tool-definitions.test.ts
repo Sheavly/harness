@@ -1,12 +1,12 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { promptEntries } from '@sheavly/client/prompt/prompt.helper';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { fakeFetchSequence } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
 import { setUpProfile } from '../../profiles/testing/profiles.fake.js';
 import { testBackend } from '../../testing/backend.fake.js';
+import { ranPrompt } from '../../testing/channel-run.fake.js';
 import { untilSettled } from '../../testing/settled.fake.js';
 
 const temp = useTempWorkspace({ prefix: 'served-tool-definitions-', perTest: true });
@@ -264,15 +264,7 @@ describe.each(protocols)('served $adapter tool definitions', ({ adapter, definit
 
       try {
         const { id } = await backend.client.call('startConversation', { body: {} });
-        const entries = [];
-
-        for await (const entry of promptEntries({
-          client: backend.client,
-          id,
-          prompt: { text: 'main' },
-        })) {
-          entries.push(entry);
-        }
+        const entries = await ranPrompt({ client: backend.client, id, text: 'main' });
 
         // The prompt ends when the main model finishes; the sub-agents it started run on.
         await untilSettled(backend.conversations.get(id));

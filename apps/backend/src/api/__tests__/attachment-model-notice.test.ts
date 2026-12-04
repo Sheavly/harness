@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inlineAttachment } from '@sheavly/client/attachment/attachment-input.helper';
-import { followConversation } from '@sheavly/client/client/follow.helper';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
+import type { TreeChannelEntry } from '@sheavly/protocol/tree/tree.types';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
 import { fakeFetchSequence } from '@sheavly/testing/fetch/fake-fetch.fake';
@@ -15,7 +15,7 @@ import { clientOverSocket } from '../../testing/socket-client.fake.js';
 import { allowedRequests } from '../request-origin.utils.js';
 
 // The real backend with a fake model behind `fetch`. The default model's file lists `native`; a
-// second model takes images. The details, the answer to a prompt and `prompt_started` say what the
+// second model takes images. The details, the answer to a prompt and the tree's `prompt_started` say what the
 // model in use sees.
 
 const folders = useTempFolders({ prefix: 'attachment-notice-', names: ['app'] });
@@ -84,30 +84,26 @@ async function world(native: string[] | undefined) {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-/** The `prompt_started` updates of the conversation's stream, gathered until `stop` is called. */
+/** The `prompt_started` entries of the conversation's tree channel, gathered until `stop` is called. */
 async function watchStarts(made: World) {
   const stopping = new AbortController();
-  const entries: StreamEntry[] = [];
-  const reading = followConversation({
+  const entries: Extract<TreeChannelEntry, { type: 'prompt_started' }>[] = [];
+  const watched = await watchTree({
     client: made.client,
     id: made.id,
-    body: {},
+    onChange: () => undefined,
+    onEntry: ({ entry }) => {
+      if (entry.type === 'prompt_started') entries.push(entry);
+    },
     signal: stopping.signal,
-  }).then(async (followed) => {
-    for await (const entry of followed) entries.push(entry);
   });
 
   return {
-    started: () =>
-      entries.flatMap((entry) =>
-        entry.kind === 'queue' && entry.update.type === 'prompt_started' ? [entry.update] : [],
-      ),
+    started: () => entries,
     stop: async () => {
       stopping.abort();
-      // Aborting the follow is how it ends: it rejects with the abort, and nothing else may.
-      await reading.catch((caughtError: unknown) => {
-        if (!stopping.signal.aborted) throw caughtError;
-      });
+      // Aborting the watch ends it quietly; a failure of the channel rejects.
+      await watched.ended;
     },
   };
 }
