@@ -17,10 +17,22 @@ export type WorkerPoolOptions = {
   maxQueued: number;
   /** The longest a job may wait for a worker before it is answered as busy. */
   queueWaitMs: number;
+  /**
+   * Told why terminating a worker failed (the thread is gone or going either way); without it the
+   * failure is dropped. The app that creates the pool wires it to its logger.
+   */
+  onTerminateFailure?: ((error: unknown) => void) | undefined;
 };
 
-/** What the pool says when a worker ends without an answer the file owns: never a verdict on the bytes. */
-export type PoolFailure = { status: 'timeout' | 'memory' | 'failed' };
+/**
+ * What the pool says when a worker ends without an answer the file owns: never a verdict on the
+ * bytes. `cutByBudget` marks a `timeout` that came from the caller's `budgetMs` running out before
+ * the job's own deadline: it says nothing about how costly the file is.
+ */
+export type PoolFailure = {
+  status: 'timeout' | 'memory' | 'failed';
+  cutByBudget?: true | undefined;
+};
 
 /**
  * One piece of work for a worker: what each caller of a shared pool says about its own file format.
@@ -61,4 +73,12 @@ export type WorkerReaderOptions<
   cache: OutcomeCache<Outcome>;
   jobFor: (input: Input) => WorkerJob<Output>;
   conclude: (output: Output | PoolFailure) => WorkerRead<Outcome>;
+  /**
+   * Opt in to a short negative cache: how long (ms) a read that ended in the job's own deadline is
+   * answered again without a worker. Off when absent or 0. Never for an abort, a cut budget, a crash or
+   * the memory limit, and never in `cache`.
+   */
+  cacheTimeoutMs?: number | undefined;
+  /** The clock of that cache, in ms; `performance.now` when absent. A test passes its own. */
+  now?: (() => number) | undefined;
 };

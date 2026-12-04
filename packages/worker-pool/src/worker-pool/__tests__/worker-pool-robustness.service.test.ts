@@ -11,8 +11,9 @@ type FakeWorker = EventEmitter & { terminated: boolean };
 // cannot be read, an abort in the very tick a slot is granted) and sees how many were ever made.
 const made = vi.hoisted(() => {
   const workers: FakeWorker[] = [];
+  const terminate: { failure?: Error | undefined } = {};
 
-  return { workers };
+  return { workers, terminate };
 });
 
 vi.mock('node:worker_threads', async () => {
@@ -31,6 +32,8 @@ vi.mock('node:worker_threads', async () => {
     terminate(): Promise<number> {
       this.terminated = true;
       this.emit('exit', 1);
+
+      if (made.terminate.failure) return Promise.reject(made.terminate.failure);
 
       return Promise.resolve(1);
     }
@@ -53,6 +56,38 @@ async function workerAt(index: number): Promise<FakeWorker> {
 
 afterEach(() => {
   made.workers.length = 0;
+  made.terminate.failure = undefined;
+});
+
+describe('a worker that cannot be terminated', () => {
+  it('is reported to onTerminateFailure, and the job still gets its answer and frees its slot', async () => {
+    const onTerminateFailure = vi.fn();
+    const pool = track(testWorkerPool({ onTerminateFailure }));
+    const failure = new Error('terminate failed');
+
+    made.terminate.failure = failure;
+
+    const run = pool.run({ job, signal: never });
+
+    (await workerAt(0)).emit('message', verdict);
+
+    expect(await run).toEqual(verdict);
+    expect(onTerminateFailure).toHaveBeenCalledWith(failure);
+    expect(pool.liveWorkers).toBe(0);
+  });
+
+  it('is dropped without a handler: no unhandled rejection, and close still resolves', async () => {
+    const pool = track(testWorkerPool());
+
+    made.terminate.failure = new Error('terminate failed');
+
+    const run = pool.run({ job, signal: never });
+
+    await workerAt(0);
+    await pool.close();
+
+    expect(await run).toEqual({ status: 'failed' });
+  });
 });
 
 describe('a worker the pool cannot trust', () => {
@@ -168,7 +203,10 @@ describe('the time a job may take', () => {
     const started = performance.now();
     const budgeted = { ...job, deadlineMs: 60_000, budgetMs: 150 };
 
-    expect(await pool.run({ job: budgeted, signal: never })).toEqual({ status: 'timeout' });
+    expect(await pool.run({ job: budgeted, signal: never })).toEqual({
+      status: 'timeout',
+      cutByBudget: true,
+    });
     expect(performance.now() - started).toBeLessThan(10_000);
     expect(made.workers[0]?.terminated).toBe(true);
   });
@@ -184,7 +222,7 @@ describe('the time a job may take', () => {
     holder.emit('message', verdict);
     await first;
 
-    expect(await second).toEqual({ status: 'timeout' });
+    expect(await second).toEqual({ status: 'timeout', cutByBudget: true });
     expect(made.workers).toHaveLength(1);
   });
 });

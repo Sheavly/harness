@@ -18,10 +18,16 @@ const output = await pool.run({ job, signal }); // job: { workerUrl, workerData,
 await pool.close(); // when the process ends
 ```
 
-| Module         | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `worker-pool/` | `WorkerPool` (slots, queue, deadline, heap limits, abort), `WorkerReader` (cache, in-flight de-duplication), `OutcomeCache`, `WORKER_POOL_DEFAULTS` (the process pool's bounds), `workerFileUrl` (the worker file beside a module, source or built), `digestOf` (the SHA-256 cache key), `textThroughReader` (a reader's answer as a text form), the job and option types, `WorkerPoolBusyError` and `WorkerPoolAbortedError` |
-| `testing/`     | Fakes for tests: `testWorkerPool`, `inlineWorker` and `scriptedWorker` (a worker written inline), `toyJob`, `maxEventLoopDelayMs`, `useTrackedPools`, and the suites every format parsed in the pool passes (`describeReaderKeeps`, `describeTypeBehaviour`, `describeSharedRuns`, `describeCostlyReads`, `describeFailedAnswers`, `presentedFor`)                                                                            |
+A `WorkerReader` takes an optional `cacheTimeoutMs` (a number of milliseconds, e.g. `60_000`): a
+read that ended in the job's own deadline is then answered again without a worker for that long,
+and tried again after. Aborts, a caller's cut budget, crashes and the memory limit are never
+remembered, and the permanent cache is unchanged. A pool takes an optional `onTerminateFailure`
+to hear of a worker that could not be terminated.
+
+| Module         | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `worker-pool/` | `WorkerPool` (slots, queue, deadline, heap limits, abort), `WorkerReader` (cache, in-flight de-duplication), `OutcomeCache`, `TimeoutCache`, `WORKER_POOL_DEFAULTS` (the process pool's bounds), `workerFileUrl` (the worker file beside a module, source or built), `digestOf` (the SHA-256 cache key), `textThroughReader` (a reader's answer as a text form), the job and option types, `WorkerPoolBusyError` and `WorkerPoolAbortedError` |
+| `testing/`     | Fakes for tests: `testWorkerPool`, `inlineWorker` and `scriptedWorker` (a worker written inline), `toyJob`, `maxEventLoopDelayMs`, `useTrackedPools`, and the suites every format parsed in the pool passes (`describeReaderKeeps`, `describeTypeBehaviour`, `describeSharedRuns`, `describeCostlyReads`, `describeFailedAnswers`, `presentedFor`)                                                                                            |
 
 ## Docs
 

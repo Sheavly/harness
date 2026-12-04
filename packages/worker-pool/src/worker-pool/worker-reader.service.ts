@@ -1,7 +1,9 @@
 import { abortError } from './abort.utils.js';
+import { TimeoutCache } from './timeout-cache.service.js';
+import { TIMEOUT_CACHE_MAX_ENTRIES } from './worker-pool.constants.js';
 import { WorkerPoolBusyError } from './worker-pool.errors.js';
 import type { WorkerPool } from './worker-pool.service.js';
-import type { WorkerRead, WorkerReaderOptions } from './worker-pool.types.js';
+import type { PoolFailure, WorkerRead, WorkerReaderOptions } from './worker-pool.types.js';
 
 /** One parse that callers of the same bytes share, and how many of them still wait for it. */
 type SharedParse<Outcome> = {
@@ -18,7 +20,8 @@ type SharedParse<Outcome> = {
  * crashed worker or a full queue (`retry`) is not, so the next call tries again. Callers that ask
  * for the same bytes (same SHA-256 `key`) at the same time share one parse; each keeps its own
  * signal, and the parse is stopped (its worker terminated) only when the last one that waits for
- * it aborts.
+ * it aborts. A format may opt in (`cacheTimeoutMs`) to remembering a deadline for a short time, so
+ * a costly file is not retried on every call; that memory is separate from the cache and expires.
  *
  * The cache is per reader and per process: how long a call takes shows whether the same bytes were
  * read lately.
@@ -27,8 +30,18 @@ export class WorkerReader<Input, Output extends { status: string }, Outcome exte
   readonly #options: WorkerReaderOptions<Input, Output, Outcome>;
   readonly #inFlight = new Map<string, SharedParse<Outcome>>();
 
+  readonly #timeouts: TimeoutCache<WorkerRead<Outcome>> | undefined;
+
   constructor(options: WorkerReaderOptions<Input, Output, Outcome>) {
     this.#options = options;
+
+    if (options.cacheTimeoutMs !== undefined && options.cacheTimeoutMs > 0) {
+      this.#timeouts = new TimeoutCache({
+        ttlMs: options.cacheTimeoutMs,
+        maxEntries: TIMEOUT_CACHE_MAX_ENTRIES,
+        now: options.now ?? (() => performance.now()),
+      });
+    }
   }
 
   /** How many parses are in flight now: a test's way to see that callers share one. */
@@ -58,6 +71,11 @@ export class WorkerReader<Input, Output extends { status: string }, Outcome exte
 
     if (kept) return kept;
 
+    // A timeout seen lately is answered as it was, without a worker, until its time to live is up.
+    const timedOut = this.#timeouts?.get(key);
+
+    if (timedOut) return timedOut;
+
     const parse = this.#inFlight.get(key) ?? this.#startParse({ key, input });
 
     return await this.#join({ parse, signal });
@@ -80,6 +98,8 @@ export class WorkerReader<Input, Output extends { status: string }, Outcome exte
         const read = conclude(output);
 
         if (!('retry' in read)) cache.set({ key, outcome: read });
+
+        this.#noteTimeout({ key, output, read });
 
         return read;
       },
@@ -104,6 +124,21 @@ export class WorkerReader<Input, Output extends { status: string }, Outcome exte
     promise.then(done, done);
 
     return parse;
+  }
+
+  /**
+   * Remembers a read that ended in the job's own deadline for the short time the format asked, and
+   * forgets the key on any other answer. An abort rejects before it gets here, so it is never kept.
+   */
+  #noteTimeout(params: { key: string; output: Output | PoolFailure; read: WorkerRead<Outcome> }) {
+    const { key, output, read } = params;
+
+    if (!this.#timeouts) return;
+
+    const hitDeadline = output.status === 'timeout' && !('cutByBudget' in output);
+
+    if (hitDeadline && 'retry' in read) this.#timeouts.remember({ key, value: read });
+    else this.#timeouts.forget(key);
   }
 
   /** Drops `parse` from the shared ones, unless a newer parse of the same bytes took its place. */

@@ -59,11 +59,17 @@ export class WorkerPool {
       if (this.#closed) throw new WorkerPoolBusyError();
 
       const budgetMs = job.budgetMs ?? Number.POSITIVE_INFINITY;
-      const deadlineMs = Math.min(job.deadlineMs, budgetMs - (performance.now() - askedAt));
+      const budgetLeftMs = budgetMs - (performance.now() - askedAt);
+      const deadlineMs = Math.min(job.deadlineMs, budgetLeftMs);
+      // Only the job's own deadline says the file is costly; a cut budget says the caller was short of time.
+      const timeout: PoolFailure =
+        budgetLeftMs < job.deadlineMs
+          ? { status: 'timeout', cutByBudget: true }
+          : { status: 'timeout' };
 
-      if (deadlineMs <= 0) return { status: 'timeout' };
+      if (deadlineMs <= 0) return timeout;
 
-      return await this.#runInWorker({ job, signal, deadlineMs });
+      return await this.#runInWorker({ job, signal, deadlineMs, timeout });
     } finally {
       this.#release();
     }
@@ -75,7 +81,19 @@ export class WorkerPool {
 
     for (const waiter of this.#queue.splice(0)) waiter.grant();
 
-    await Promise.all([...this.#live].map((worker) => worker.terminate()));
+    await Promise.all([...this.#live].map((worker) => this.#terminate(worker)));
+  }
+
+  /**
+   * Terminates `worker`; a rejection is reported to `onTerminateFailure` and goes no further. It
+   * must not escape: the job already has its answer (or its abort), the slot is released either
+   * way, and an unhandled rejection would take the process down.
+   */
+  #terminate(worker: Worker): Promise<void> {
+    return worker.terminate().then(
+      () => undefined,
+      (caughtError: unknown) => this.#options.onTerminateFailure?.(caughtError),
+    );
   }
 
   async #acquire(signal: AbortSignal): Promise<void> {
@@ -134,8 +152,9 @@ export class WorkerPool {
     job: WorkerJob<Output>;
     signal: AbortSignal;
     deadlineMs: number;
+    timeout: PoolFailure;
   }): Promise<Output | PoolFailure> {
-    const { job, signal, deadlineMs } = params;
+    const { job, signal, deadlineMs, timeout: timeoutFailure } = params;
 
     return new Promise((resolve, reject) => {
       const worker = new Worker(job.workerUrl, {
@@ -161,13 +180,13 @@ export class WorkerPool {
         settled = true;
         clearTimeout(timer);
         signal.removeEventListener('abort', onAbort);
-        void worker.terminate().finally(() => {
+        void this.#terminate(worker).finally(() => {
           this.#live.delete(worker);
           settle();
         });
       };
       const onAbort = () => finish(() => reject(abortError(signal)));
-      const timer = setTimeout(() => finish(() => resolve({ status: 'timeout' })), deadlineMs);
+      const timer = setTimeout(() => finish(() => resolve(timeoutFailure)), deadlineMs);
 
       signal.addEventListener('abort', onAbort, { once: true });
       // A check that throws is a bug in the job, not a verdict on the file: it rejects the run.

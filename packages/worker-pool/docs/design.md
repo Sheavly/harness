@@ -38,6 +38,21 @@ posts and what is worth keeping.
   at once so a later caller starts a new one. A busy pool is `retry`.
 - **`OutcomeCache`**: least recently used first, bounded by entries and by a size the caller
   defines (`sizeOf`); a result larger than the whole budget is not kept.
+- **The timeout cache** (opt in, `cacheTimeoutMs` in the reader's options, off when absent or 0): a
+  `TimeoutCache` of at most `TIMEOUT_CACHE_MAX_ENTRIES` keys, by the same SHA-256 as the outcome
+  cache, that remembers for `cacheTimeoutMs` that a read ended in the job's own deadline, so a file
+  that is costly to parse does not cost a whole deadline (and a worker slot) on every model call.
+  Within the time to live the read is answered as it was (what `conclude` said, `retry`) without a
+  worker; after it the file is tried again. Only a real worker deadline is kept: the pool marks a
+  `timeout` that came from the caller's `budgetMs` running out with `cutByBudget`, and an abort
+  rejects before the cache sees it, so neither is kept; a crash, `memory` and `failed` are not
+  either. Any later answer to the same bytes forgets the entry, and a success goes to the permanent
+  cache as always. The permanent `OutcomeCache` is unchanged: a timeout never goes in it. Time is
+  `performance.now()` unless the reader is given `now` (a test's clock). Entries share one lifetime,
+  so when full the oldest, which is also the first to expire, is dropped.
+- **A worker that cannot be terminated** is reported to `WorkerPoolOptions.onTerminateFailure` and
+  goes no further: the job has its answer, the slot is released, and no rejection is left
+  unhandled. The app that creates the pool wires it to its logger; the package logs nothing.
 - **`workerFileUrl`**: the worker file beside the calling module, `.ts` when run from source (Node
   strips the types), `.js` once built. Node resolves a worker's imports itself, and from source it
   resolves no `.js` for a `.ts` file, so a worker's code either is one file that imports only its
@@ -73,3 +88,11 @@ A worker thread is not a sandbox: same filesystem, network and user as the proce
 heap and event-loop blocking. `ArrayBuffer` memory is not counted by the heap limit; a job that
 inflates data must bound its own output (the spreadsheet worker does). A stronger boundary (a
 low-privilege process, Node's permission model) is not built here.
+
+**Known limit: output is checked after it is cloned.** Because the heap limit does not cover
+`ArrayBuffer`s and the parent runs `parseOutput` only on what `postMessage` has already
+structured-cloned into the parent, a hostile worker can post up to 256 MiB (the largest
+`ArrayBuffer` V8 allows here) before any check refuses it. This is bounded, not fixed: the worker
+dies at its deadline, and at most `maxWorkers` (2) run at once, so the most that is held at a time
+is a few hundred MiB per worker, released once the message is dropped. A fix would need the size
+bound in the worker's own thread or a process boundary.
