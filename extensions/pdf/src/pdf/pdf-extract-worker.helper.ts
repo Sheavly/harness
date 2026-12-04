@@ -68,13 +68,19 @@ async function extract(input: PdfWorkerInput): Promise<PdfWorkerOutput> {
   for (let number = 1; number <= Math.min(totalPages, maxPages); number += 1) {
     const page = await document.getPage(number);
     const content = await page.getTextContent();
-    const text = pageText({ items: content.items as TextPiece[], limit: maxChars });
+    // Cut to what is left of the budget, so the parent's check (no page and not all pages together
+    // past `maxChars`) holds for an honest worker.
+    const remaining = maxChars - length;
+    const text = pageText({ items: content.items as TextPiece[], limit: remaining }).slice(
+      0,
+      remaining,
+    );
 
     page.cleanup();
     pages.push(text);
     length += text.length;
 
-    if (length > maxChars) break;
+    if (length >= maxChars) break;
   }
 
   return { status: 'ok', totalPages, pages };

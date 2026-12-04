@@ -1,8 +1,6 @@
 import type { AttachmentBytes } from '@sheavly/core/attachment/attachment.types';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import {
-  PDF_ENCRYPT_KEY,
-  PDF_ENCRYPT_WINDOW_BYTES,
   PDF_ENCRYPTED_MESSAGE,
   PDF_EOF_MARKER,
   PDF_EOF_WINDOW_BYTES,
@@ -14,6 +12,7 @@ import {
   PDF_VERSION_PATTERN,
 } from './pdf.constants.js';
 import type { PdfFacts } from './pdf.types.js';
+import { looksEncrypted } from './pdf-encrypt.utils.js';
 
 function invalid(message: string): AttachmentError {
   return new AttachmentError({ reason: 'invalid_attachment', message });
@@ -32,16 +31,6 @@ function versionAfter(params: { head: Buffer; headerAt: number }): string | unde
   return PDF_VERSION_PATTERN.test(candidate) ? candidate : undefined;
 }
 
-/** Whether `/Encrypt` is in the first or the last bytes, where the trailers of a PDF are. */
-function looksEncrypted(buffer: Buffer): boolean {
-  const first = buffer.subarray(0, PDF_ENCRYPT_WINDOW_BYTES);
-  const last = buffer.subarray(Math.max(0, buffer.length - PDF_ENCRYPT_WINDOW_BYTES));
-
-  return (
-    first.includes(PDF_ENCRYPT_KEY, 0, 'latin1') || last.includes(PDF_ENCRYPT_KEY, 0, 'latin1')
-  );
-}
-
 /**
  * Checks a PDF by what its bytes show without parsing it: the `%PDF-` header near the start, a
  * `%%EOF` marker near the end, and no `/Encrypt` in a trailer. The facts are the version and
@@ -50,7 +39,8 @@ function looksEncrypted(buffer: Buffer): boolean {
  * table): its text form says so then.
  *
  * `/Encrypt` in a trailer also marks a file that only has an owner password, which some readers
- * open without asking for one: refusing it is the price of not parsing here.
+ * open without asking for one: refusing it is the price of not parsing here. The check is a hint
+ * (see `looksEncrypted`); the worker's password error is the authority.
  *
  * @throws AttachmentError `invalid_attachment`.
  */

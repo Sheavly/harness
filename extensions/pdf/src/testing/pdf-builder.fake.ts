@@ -14,6 +14,8 @@ type TestPdfSpec = {
   trailerExtra?: string;
   /** The `/Count` the page tree claims, when it lies about how many pages there are. */
   claimedCount?: number;
+  /** End with a cross-reference stream object (a placeholder, not readable by a parser) instead of a table and trailer. */
+  xrefStream?: boolean;
   /** Written after `%%EOF`. */
   trailingBytes?: string;
 };
@@ -112,13 +114,19 @@ export function buildTestPdf(spec: TestPdfSpec): Buffer {
   });
   extraObjects.forEach((body, index) => objects.set(FIRST_EXTRA_OBJECT + index, body));
 
-  return assemble({ objects, trailerExtra, trailing: spec.trailingBytes ?? '' });
+  return assemble({
+    objects,
+    trailerExtra,
+    trailing: spec.trailingBytes ?? '',
+    xrefStream: spec.xrefStream ?? false,
+  });
 }
 
 function assemble(params: {
   objects: Map<number, string>;
   trailerExtra: string;
   trailing: string;
+  xrefStream: boolean;
 }): Buffer {
   const { objects, trailerExtra, trailing } = params;
   const numbers = [...objects.keys()].sort((first, second) => first - second);
@@ -132,6 +140,16 @@ function assemble(params: {
   }
 
   const xrefAt = out.length;
+
+  if (params.xrefStream) {
+    // The table's place is taken by a cross-reference stream object whose dictionary holds the
+    // trailer entries; its data is a placeholder, enough for what inspects the bytes, not a parser.
+    out += `${String(size)} 0 obj\n<< /Type /XRef /Size ${String(size + 1)} /W [1 2 1] /Root 1 0 R ${trailerExtra} /Length 4 >>\nstream\nxxxx\nendstream\nendobj\n`;
+    out += `startxref\n${String(xrefAt)}\n%%EOF\n${trailing}`;
+
+    return Buffer.from(out, 'latin1');
+  }
+
   const rows = Array.from({ length: size }, (_unused, number) => {
     const offset = offsets.get(number);
 

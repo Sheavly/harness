@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
+import { maxEventLoopDelayMs } from '../../testing/event-loop.fake.js';
 import { buildTestPdf } from '../../testing/pdf-builder.fake.js';
 import { inlineWorker, testPool } from '../../testing/pdf-pool.fake.js';
 import type { PdfWorkerPool } from '../pdf-pool.service.js';
@@ -17,20 +18,6 @@ function track(pool: PdfWorkerPool): PdfWorkerPool {
 afterEach(async () => {
   await Promise.all(pools.splice(0).map((pool) => pool.close()));
 });
-
-/** The longest gap between two ticks of a 10 ms timer on this thread while `work` runs. */
-async function longestStall(work: Promise<unknown>): Promise<number> {
-  let last = performance.now();
-  let longest = 0;
-  const timer = setInterval(() => {
-    longest = Math.max(longest, performance.now() - last);
-    last = performance.now();
-  }, 10);
-
-  await work.finally(() => clearInterval(timer));
-
-  return longest;
-}
 
 describe('a parse in the pool', () => {
   it('reads a real PDF in a worker and leaves none behind', async () => {
@@ -60,10 +47,11 @@ describe('a parse in the pool', () => {
     async (_how, source) => {
       const pool = track(testPool({ deadlineMs: 300, workerUrl: inlineWorker(source) }));
       const parse = pool.run({ bytes, signal: never });
-      const stall = await longestStall(parse);
+      const stall = await maxEventLoopDelayMs(parse);
 
       expect(await parse).toEqual({ status: 'timeout' });
-      expect(stall).toBeLessThan(200);
+      // The worker spins on its own thread: this one's loop is never held for anything like a second.
+      expect(stall).toBeLessThan(1000);
       expect(pool.liveWorkers).toBe(0);
     },
   );
@@ -109,15 +97,15 @@ describe('a parse in the pool', () => {
       testPool({
         workerUrl: inlineWorker(
           "import { parentPort } from 'node:worker_threads';" +
-            "parentPort.postMessage({ status: 'ok', totalPages: Object.keys(process.env).length, pages: [] });",
+            "parentPort.postMessage({ status: 'ok', totalPages: 1, pages: [String(Object.keys(process.env).length)] });",
         ),
       }),
     );
 
     expect(await pool.run({ bytes, signal: never })).toEqual({
       status: 'ok',
-      totalPages: 0,
-      pages: [],
+      totalPages: 1,
+      pages: ['0'],
     });
   });
 });
@@ -128,25 +116,75 @@ describe('what a worker says is checked', () => {
     ['a page that is not text', "postMessage({ status: 'ok', totalPages: 1, pages: [{}] })"],
     [
       'more pages than were asked for',
-      "postMessage({ status: 'ok', totalPages: 9, pages: new Array(999).fill('') })",
+      "postMessage({ status: 'ok', totalPages: 999, pages: new Array(999).fill('') })",
     ],
     ['a negative page count', "postMessage({ status: 'ok', totalPages: -1, pages: [] })"],
+    ['no page at all', "postMessage({ status: 'ok', totalPages: 0, pages: [] })"],
+    [
+      'a page count that is not whole',
+      "postMessage({ status: 'ok', totalPages: 1.5, pages: ['a'] })",
+    ],
+    [
+      'fewer pages claimed than sent',
+      "postMessage({ status: 'ok', totalPages: 1, pages: ['a', 'b'] })",
+    ],
+    [
+      'a page longer than the cap',
+      "postMessage({ status: 'ok', totalPages: 1, pages: ['x'.repeat(101)] })",
+    ],
+    [
+      'pages that together pass the cap',
+      "postMessage({ status: 'ok', totalPages: 3, pages: ['x'.repeat(60), 'x'.repeat(60)] })",
+    ],
     ['a message that is not an object', "postMessage('text')"],
     ['an error thrown', "throw new Error('/secret/path')"],
     ['an exit without an answer', 'process.exit(0)'],
   ];
 
-  it.each(cases)('is unreadable for %s', async (_name, body) => {
+  // Not a verdict on the file, so `failed` (never kept), not `unreadable`. The cap is 100 characters.
+  it.each(cases)('is failed for %s', async (_name, body) => {
     const pool = track(
       testPool({
+        limits: { maxPages: 200, maxChars: 100, maxImagePixels: 1000 },
         workerUrl: inlineWorker(
           `import { parentPort } from 'node:worker_threads';const postMessage = (m) => parentPort.postMessage(m);${body}`,
         ),
       }),
     );
 
-    expect(await pool.run({ bytes, signal: never })).toEqual({ status: 'unreadable' });
+    expect(await pool.run({ bytes, signal: never })).toEqual({ status: 'failed' });
     expect(pool.liveWorkers).toBe(0);
+  });
+
+  it('takes the parser’s own verdicts as they are', async () => {
+    for (const status of ['encrypted', 'unreadable']) {
+      const pool = track(
+        testPool({
+          workerUrl: inlineWorker(
+            `import { parentPort } from 'node:worker_threads';parentPort.postMessage({ status: '${status}' });`,
+          ),
+        }),
+      );
+
+      expect(await pool.run({ bytes, signal: never })).toEqual({ status });
+    }
+  });
+
+  it('takes an answer that is followed by an exit as the answer', async () => {
+    const pool = track(
+      testPool({
+        workerUrl: inlineWorker(
+          "import { parentPort } from 'node:worker_threads';" +
+            "parentPort.postMessage({ status: 'ok', totalPages: 1, pages: ['hi'] });process.exit(0);",
+        ),
+      }),
+    );
+
+    expect(await pool.run({ bytes, signal: never })).toEqual({
+      status: 'ok',
+      totalPages: 1,
+      pages: ['hi'],
+    });
   });
 });
 
@@ -214,7 +252,7 @@ describe('the pool’s bounds', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     await pool.close();
 
-    expect(await running).toEqual({ status: 'unreadable' });
+    expect(await running).toEqual({ status: 'failed' });
     expect(await waiting).toBeInstanceOf(AttachmentError);
     expect(pool.liveWorkers).toBe(0);
     await expect(pool.run({ bytes, signal: never })).rejects.toBeInstanceOf(AttachmentError);

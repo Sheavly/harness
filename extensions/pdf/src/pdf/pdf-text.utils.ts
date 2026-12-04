@@ -1,5 +1,7 @@
 import {
   BLANK_LINES_PATTERN,
+  FORGED_MARKER_PATTERN,
+  FORGED_MARKER_PREFIX,
   HORIZONTAL_SPACE_PATTERN,
   LINE_END_PATTERN,
   PDF_TEXT_MAX_CHARS,
@@ -9,7 +11,8 @@ import { PDF_NO_TEXT_LINE, renderPageMarker, renderPdfHeader } from './pdf.promp
 /**
  * One page's text made tidy and deterministic: line endings become `\n`, a run of spaces or tabs
  * one space, a line's edges lose their spaces, three or more line breaks become two, and the page
- * is trimmed. Nothing else: no hyphen is joined and no word reflowed, because a guess that is
+ * is trimmed, and a line that looks like a page marker is indented so the page's own text cannot
+ * pass for one of ours. Nothing else: no hyphen is joined and no word reflowed, because a guess that is
  * sometimes wrong would change what the document says.
  */
 export function tidyPageText(raw: string): string {
@@ -20,7 +23,8 @@ export function tidyPageText(raw: string): string {
     .map((line) => line.trim())
     .join('\n')
     .replace(BLANK_LINES_PATTERN, '\n\n')
-    .trim();
+    .trim()
+    .replace(FORGED_MARKER_PATTERN, `${FORGED_MARKER_PREFIX}$1`);
 }
 
 /**

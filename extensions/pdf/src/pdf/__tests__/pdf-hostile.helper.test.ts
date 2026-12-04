@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { deflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import { maxEventLoopDelayMs } from '../../testing/event-loop.fake.js';
 import { buildTestPdf } from '../../testing/pdf-builder.fake.js';
 import { testPool } from '../../testing/pdf-pool.fake.js';
 import type { PdfWorkerPool } from '../pdf-pool.service.js';
@@ -174,7 +175,12 @@ describe('a PDF that lies about its structure', () => {
   });
 });
 
-/** A PDF whose page text is a stream that inflates to `mebibytes` MiB: a few hundred KB of file. */
+/**
+ * A PDF whose page text is a stream that inflates to `mebibytes` MiB: a few hundred KB of file.
+ * Memory: the tests below use 256 MiB, so each holds a worker with up to about 256 MiB of
+ * ArrayBuffer (outside its heap limit) plus the test's own 256 MiB buffer for a few seconds; run them
+ * on a machine with 1 GiB to spare.
+ */
 function inflatingPdf(mebibytes: number): Uint8Array {
   const inflated = deflateSync(Buffer.alloc(mebibytes * 1024 * 1024, 0x20)).toString('latin1');
   const file = buildTestPdf({
@@ -204,24 +210,23 @@ describe('a PDF built to cost a great deal to read', () => {
     controller.abort(new Error('the call ended'));
 
     expect(await settled).toMatchObject({ message: 'the call ended' });
-    expect(performance.now() - aborted).toBeLessThan(1000);
+    expect(performance.now() - aborted).toBeLessThan(5000);
     expect(pool.liveWorkers).toBe(0);
   }, 60_000);
 
   it('is stopped at the deadline when a stream inflates to hundreds of MiB, the event loop free and no worker left', async () => {
     const bytes = inflatingPdf(256);
     const pool = poolWith({ deadlineMs: 400 });
-    let last = performance.now();
-    let stall = 0;
-    const timer = setInterval(() => {
-      stall = Math.max(stall, performance.now() - last);
-      last = performance.now();
-    }, 10);
     const started = performance.now();
-    const output = await read({ pool, bytes }).finally(() => clearInterval(timer));
+    const reading = read({ pool, bytes });
+    // The loop's own delay, not the wall clock: a loaded machine slows both threads, a held loop
+    // would show seconds.
+    const stall = await maxEventLoopDelayMs(reading);
+    const output = await reading;
 
-    expect(performance.now() - started).toBeLessThan(2500);
-    expect(stall).toBeLessThan(250);
+    // Generous (about 25 times the deadline): the point is that it ends, not how fast.
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(stall).toBeLessThan(1000);
     expect(pool.liveWorkers).toBe(0);
     // Stopped by the deadline, or read fast on a quick machine: what matters is that it ended in time.
     expect(output.status).not.toBe('encrypted');

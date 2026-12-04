@@ -72,6 +72,39 @@ describe('inspecting a PDF', () => {
     );
   });
 
+  it('accepts a normal PDF that has the text /Encrypt in a content stream or in a string', () => {
+    const inStream = buildTestPdf({ pages: ['the key is /Encrypt 1 0 R'] });
+    const inString = buildTestPdf({
+      pages: ['x'],
+      extraObjects: ['<< /Note (see /Encrypt here) >>'],
+    });
+
+    expect(inspect(inStream)).toEqual({ version: '1.7' });
+    expect(inspect(inString)).toEqual({ version: '1.7' });
+  });
+
+  it('refuses an /Encrypt in the cross-reference stream dictionary, not in text before it', () => {
+    const encrypted = buildTestPdf({
+      pages: ['/Encrypt in the text'],
+      xrefStream: true,
+      trailerExtra: '/Encrypt 100 0 R',
+      extraObjects: ['<< /Filter /Standard >>'],
+    });
+    const plain = buildTestPdf({ pages: ['/Encrypt in the text'], xrefStream: true });
+
+    expect(refusal(encrypted).message).toMatch(/password protected/u);
+    expect(inspect(plain)).toEqual({ version: '1.7' });
+  });
+
+  it('refuses a linearized file whose first-page trailer has /Encrypt', () => {
+    const body =
+      '%PDF-1.7\n1 0 obj\n<< /Linearized 1 /L 9 >>\nendobj\nxref\n0 1\n0000000000 65535 f \n' +
+      'trailer\n<< /Size 1 /Root 1 0 R /Encrypt 5 0 R >>\nstartxref\n0\n%%EOF\n' +
+      `${'z'.repeat(20_000)}\nxref\n0 1\ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF\n`;
+
+    expect(refusal(Buffer.from(body, 'latin1')).message).toMatch(/password protected/u);
+  });
+
   it('works on a view into a larger buffer', () => {
     const pdf = buildTestPdf({ pages: ['x'] });
     const holder = Buffer.concat([Buffer.from('junk'), pdf]);

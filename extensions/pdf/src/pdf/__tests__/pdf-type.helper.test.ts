@@ -4,6 +4,7 @@ import { buildTestPdf } from '../../testing/pdf-builder.fake.js';
 import { testPool } from '../../testing/pdf-pool.fake.js';
 import { PdfTextCache } from '../pdf-cache.service.js';
 import type { PdfWorkerPool } from '../pdf-pool.service.js';
+import { PdfReader } from '../pdf-reader.service.js';
 import { pdfType } from '../pdf-type.helper.js';
 
 const pools: PdfWorkerPool[] = [];
@@ -14,7 +15,7 @@ function typeWith(params: { pool?: PdfWorkerPool } = {}) {
 
   pools.push(pool);
 
-  return { pool, cache, type: pdfType({ pool, cache }) };
+  return { pool, cache, type: pdfType({ reader: new PdfReader({ pool, cache }) }) };
 }
 
 async function textOf(params: {
