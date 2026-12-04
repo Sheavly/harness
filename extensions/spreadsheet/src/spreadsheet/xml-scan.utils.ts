@@ -1,0 +1,181 @@
+// Part of what the worker thread runs: see zip-directory.utils.ts for why it imports `.ts` siblings.
+import {
+  XML_BYTE_DOUBLE_QUOTE,
+  XML_BYTE_GT,
+  XML_BYTE_LT,
+  XML_BYTE_SINGLE_QUOTE,
+  XML_CDATA_END,
+  XML_CDATA_START,
+  XML_CLOSE_MARK,
+  XML_COMMENT_END,
+  XML_COMMENT_START,
+  XML_INSTRUCTION_END,
+  XML_INSTRUCTION_MARK,
+  XML_MAX_DEPTH,
+  XML_MAX_TAG_BYTES,
+  XML_MAX_TEXT_BYTES,
+} from './spreadsheet.constants.ts';
+import type { XmlHandlers, XmlScanEnd } from './spreadsheet.types.ts';
+import { closeTagName, parseOpenTag } from './xml-tag.utils.ts';
+import { decodeXmlText } from './xml-text.utils.ts';
+
+/** Where the scan goes on, how deep it is, and whether it ends here (and how). */
+type Step = { next: number; depth: number; end?: 'stopped' | 'refused' };
+
+/** The text of `data` from `from` to `to`, cut to `XML_MAX_TEXT_BYTES` so one text node cannot fill memory. */
+function slice(params: { data: Buffer; from: number; to: number }): string {
+  const { data, from, to } = params;
+
+  return data.toString('utf8', from, Math.min(to, from + XML_MAX_TEXT_BYTES));
+}
+
+/** The index of the `>` that ends the tag starting at `from`, quotes respected, within `XML_MAX_TAG_BYTES`; -1 for none. */
+function tagEnd(params: { data: Buffer; from: number }): number {
+  const { data, from } = params;
+  const limit = Math.min(data.length, from + XML_MAX_TAG_BYTES);
+  let quote = 0;
+
+  for (let at = from; at < limit; at += 1) {
+    const byte = data[at];
+
+    if (quote !== 0) {
+      if (byte === quote) quote = 0;
+    } else if (byte === XML_BYTE_DOUBLE_QUOTE || byte === XML_BYTE_SINGLE_QUOTE) {
+      quote = byte;
+    } else if (byte === XML_BYTE_GT) {
+      return at;
+    }
+  }
+
+  return -1;
+}
+
+/** An opening tag told to the handler, or a refusal for nesting deeper than a workbook has. */
+function openStep(params: {
+  inside: string;
+  next: number;
+  depth: number;
+  handlers: XmlHandlers;
+}): Step {
+  const { inside, next, depth, handlers } = params;
+  const tag = parseOpenTag(inside);
+  const deeper = tag.selfClosing ? depth : depth + 1;
+
+  if (deeper > XML_MAX_DEPTH) return { next, depth, end: 'refused' };
+
+  // A tag that closes itself is told as an open and a close, so a handler sees balanced events.
+  const stop = handlers.onOpen(tag) || (tag.selfClosing && handlers.onClose(tag.name));
+
+  return { next, depth: deeper, ...(stop && { end: 'stopped' as const }) };
+}
+
+/**
+ * A tag, opening or closing: found by the `>` that ends it (a tag that never ends is refused), then
+ * told to the handler.
+ */
+function readTag(params: { data: Buffer; at: number; depth: number; handlers: XmlHandlers }): Step {
+  const { data, at, depth, handlers } = params;
+  const closing = data.toString('latin1', at + 1, at + 2) === XML_CLOSE_MARK;
+  const from = closing ? at + 2 : at + 1;
+  const end = tagEnd({ data, from });
+
+  if (end < 0) return { next: at, depth, end: 'refused' };
+
+  const inside = data.toString('utf8', from, end);
+
+  if (!closing) return openStep({ inside, next: end + 1, depth, handlers });
+
+  const stop = handlers.onClose(closeTagName(inside));
+
+  return { next: end + 1, depth: Math.max(0, depth - 1), ...(stop && { end: 'stopped' as const }) };
+}
+
+/** What starts `<!`: a comment is skipped, CDATA is text, and anything else (a DOCTYPE, an ENTITY) is refused. */
+function readDeclaration(params: {
+  data: Buffer;
+  at: number;
+  depth: number;
+  handlers: XmlHandlers;
+}): Step {
+  const { data, at, depth, handlers } = params;
+  const refused: Step = { next: at, depth, end: 'refused' };
+
+  if (data.toString('latin1', at + 1, at + 1 + XML_COMMENT_START.length) === XML_COMMENT_START) {
+    const close = data.indexOf(XML_COMMENT_END, at + 1 + XML_COMMENT_START.length);
+
+    return close < 0 ? refused : { next: close + XML_COMMENT_END.length, depth };
+  }
+
+  if (data.toString('latin1', at + 1, at + 1 + XML_CDATA_START.length) !== XML_CDATA_START) {
+    return refused;
+  }
+
+  const from = at + 1 + XML_CDATA_START.length;
+  const close = data.indexOf(XML_CDATA_END, from);
+
+  if (close < 0) return refused;
+
+  const stop = handlers.onText(slice({ data, from, to: close }));
+
+  return { next: close + XML_CDATA_END.length, depth, ...(stop && { end: 'stopped' as const }) };
+}
+
+/** The markup that starts at the `<` at `at`: a closing tag, an instruction, a declaration, or an element. */
+function readMarkup(params: {
+  data: Buffer;
+  at: number;
+  depth: number;
+  handlers: XmlHandlers;
+}): Step {
+  const { data, at, depth } = params;
+  const mark = data.toString('latin1', at + 1, at + 2);
+
+  if (mark === XML_INSTRUCTION_MARK) {
+    const close = data.indexOf(XML_INSTRUCTION_END, at + 2);
+
+    return close < 0
+      ? { next: at, depth, end: 'refused' }
+      : { next: close + XML_INSTRUCTION_END.length, depth };
+  }
+
+  return mark === '!' ? readDeclaration(params) : readTag(params);
+}
+
+/**
+ * Reads XML from bytes as a stream of events, never building a tree, so what it holds is a few
+ * bytes of position however large the document: the memory of a read is the caller's. It is built
+ * to be fed hostile input and fails closed: a DOCTYPE or any declaration but a comment or CDATA
+ * (so no entity is ever defined, and none can expand), nesting past `XML_MAX_DEPTH`, a tag longer
+ * than `XML_MAX_TAG_BYTES` or that never ends, and a comment, instruction or CDATA that never ends
+ * all end the scan as `refused`. A text node is cut to `XML_MAX_TEXT_BYTES`; at most
+ * `XML_MAX_ATTRIBUTES` attributes of a tag are kept. Text is decoded as UTF-8 and its references as
+ * `decodeXmlText` says. It does not check that tags match or that the document is well formed:
+ * what it tells is what a reader that wants cells needs, and nothing it tells can grow.
+ */
+export function scanXml(params: { data: Buffer; handlers: XmlHandlers }): XmlScanEnd {
+  const { data, handlers } = params;
+  let position = 0;
+  let depth = 0;
+
+  while (position < data.length) {
+    const lt = data.indexOf(XML_BYTE_LT, position);
+    const textEnd = lt < 0 ? data.length : lt;
+
+    if (textEnd > position) {
+      const stop = handlers.onText(decodeXmlText(slice({ data, from: position, to: textEnd })));
+
+      if (stop) return { end: 'stopped', position: textEnd };
+    }
+
+    if (lt < 0) break;
+
+    const step = readMarkup({ data, at: lt, depth, handlers });
+
+    if (step.end) return { end: step.end, position: step.next };
+
+    position = step.next;
+    depth = step.depth;
+  }
+
+  return { end: 'done', position: data.length };
+}

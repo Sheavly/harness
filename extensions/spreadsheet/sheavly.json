@@ -1,0 +1,6 @@
+{
+  "$schema": "../../packages/extension/sheavly.schema.json",
+  "name": "spreadsheet",
+  "dependsOn": [],
+  "attachmentTypes": ["spreadsheet.workbook"]
+}
