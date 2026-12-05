@@ -1,0 +1,479 @@
+{
+  "catalogue": {
+    "major": 1,
+    "minor": 0
+  },
+  "changelogFingerprint": "a5e86a957a7d4c4ecc2840c4b7982d91057a06159523faf99543cca23130f863",
+  "fixtures": {
+    "wire view unchanged": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "section",
+            "title": "Tests",
+            "children": [
+              {
+                "type": "text",
+                "content": "ok"
+              },
+              {
+                "id": "go",
+                "type": "button",
+                "label": "Go",
+                "action": {
+                  "name": "go"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: sgr kept as tones in sgr mode": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "fail",
+                    "tone": "danger",
+                    "strong": true
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "text": "note",
+                    "em": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: sgr removed by default": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "fail plain"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: osc, csi, dcs and lone escapes removed": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "abc"
+                  }
+                ]
+              },
+              {
+                "text": [
+                  {
+                    "text": "abcd"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: controls, bidi and invisible characters removed": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "abcdefghi"
+                  }
+                ]
+              },
+              {
+                "text": [
+                  {
+                    "text": "keep\ttab‍joiner"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: carriage returns and newlines make lines": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "de"
+                  }
+                ]
+              },
+              {
+                "text": [
+                  {
+                    "text": "one"
+                  }
+                ]
+              },
+              {
+                "text": [
+                  {
+                    "text": "two"
+                  }
+                ]
+              },
+              {
+                "text": [
+                  {
+                    "text": "a"
+                  }
+                ]
+              },
+              {
+                "text": [
+                  {
+                    "text": "b"
+                  }
+                ]
+              },
+              {
+                "text": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: tone and time kept": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "x"
+                  }
+                ],
+                "tone": "danger",
+                "at": 1700000000000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: a line over 2000 characters splits into runs": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                  },
+                  {
+                    "text": "xxx"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: runs past the cap are folded into the last": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "a",
+                    "tone": "danger"
+                  },
+                  {
+                    "text": "b",
+                    "tone": "success"
+                  },
+                  {
+                    "text": "ababababab",
+                    "tone": "success"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "log: a line that is already runs is cleaned run by run": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "log",
+            "lines": [
+              {
+                "text": [
+                  {
+                    "text": "ab",
+                    "tone": "info",
+                    "strong": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "logs nested in containers": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "section",
+            "title": "T",
+            "children": [
+              {
+                "type": "list",
+                "items": [
+                  {
+                    "type": "log",
+                    "lines": [
+                      {
+                        "text": [
+                          {
+                            "text": "x"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "divider"
+          }
+        ]
+      }
+    },
+    "refusal: too many lines is at the log": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.1",
+          "code": "too_big"
+        }
+      ]
+    },
+    "refusal: too big once normalised is at the root": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root",
+          "code": "too_big"
+        }
+      ]
+    },
+    "refusal: an unknown component and a duplicate id": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.1",
+          "code": "duplicate_id"
+        },
+        {
+          "path": "root.children.2",
+          "code": "unknown_component"
+        }
+      ]
+    },
+    "refusal: raw lines that are not lines": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.0.lines.1.text",
+          "code": "invalid_type"
+        },
+        {
+          "path": "root.children.0.lines.2.tone",
+          "code": "invalid_type"
+        },
+        {
+          "path": "root.children.0.lines.3",
+          "code": "invalid_type"
+        }
+      ]
+    }
+  }
+}
