@@ -2,8 +2,11 @@
 
 What a UI shows, described once so any front end can draw it without knowing who sent it. This is
 the `view/` module of `@sheavly/protocol`: the wire schemas of the 16 core components and the rules
-every runtime applies to them. The design, the later pieces (the views channel, authoring shapes,
-the runtime, the extended components) and the reasons are in
+every runtime applies to them. The views channel that stores and replays views is the `views/`
+module ([the wire model](wire-model.md#the-views-channel)); it checks every root with
+`validateView`. A patch's `replace` may change a component's type and its id to a free one, and
+its `append` has no case for a `tree` node (an extended component, not in the core wire). The design, the later pieces (authoring shapes, the runtime, the extended
+components) and the reasons are in
 [the UI framework spec](../../../docs/ui-framework.md); this page is the contract of what is built.
 
 ## What is in it

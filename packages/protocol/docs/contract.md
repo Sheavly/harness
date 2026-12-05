@@ -69,7 +69,12 @@ answer of the node message and prompt routes.
 They are in `contract.schema.json` by name (`NodeInfo`, `Cursor`, `ChannelBoundary`,
 `ChannelEntry`, `ChannelLog`, `ItemId`, `Item`, `ItemEvent`, `TreeChannelEntry`, `TreeSnapshot`,
 `SubscribeRequest`,
-`ChannelHeadFrame`, `ChannelReplayedFrame`, `ChannelEndFrame`, `SubscribeFrame`, `MessageNodeRequest`, `PromptSent`).
+`ChannelHeadFrame`, `ChannelReplayedFrame`, `ChannelEndFrame`, `SubscribeFrame`, `MessageNodeRequest`, `PromptSent`),
+and the views channel's as `ViewsChannelEntry`, `ViewsSnapshot` and `ViewsRecord` (the `Views…` names are not the catalogue's:
+the catalogue's fingerprint reads the `View…` ones). A view's `root`
+is described there by its input, which is unconstrained: `validateView` runs first and the schema
+of a `ViewComponent` after it, and a reader in another language checks a root against
+`ViewComponent` and the bounds of [the view catalogue](view.md#the-bounds).
 JSON Schema cannot say what a refinement says, so a client that is not TypeScript reads the
 shapes, patterns and caps from it and takes the rest from the zod schemas and this page: the
 state, end and outcome of a node agreeing; a snapshot's links; a request's duplicates, `snapshot`
@@ -146,7 +151,20 @@ and `approvals` rules and its caps by channel; and the reserved extension names.
   count (it was kept before the channel), which makes the total `incomplete` from the start. A
   snapshot is the total and each node once. `applyUsageEntry` is the one rule from entries to usage,
   as `applyTreeEntry` is for the tree. `GET /conversations/{id}/usage` answers the snapshot.
-- **The conversation's own channels** (`CONVERSATION_CHANNEL_NAMES`: `tree`, `usage`): each is named
+- **The views channel** (`views/`): what a UI draws as keyed, owned trees of catalogue components
+  ([the view catalogue](view.md)), as state a late client can start from. Its entries are
+  `view_put` (a view whole, with its `rev` and the `order` that fixes its place), `view_patch` (up
+  to 50 `replace`, `append` and `remove` operations by component id, applied only on the revision
+  after the one held) and `view_removed` (`removed`, `expired`, `owner-stopped`, `conversation-closed`), and its
+  `opened` carries the catalogue version. A `root` is parsed by `validateView` (size, depth, count,
+  unique ids) before the component schema, a `data` by its size and depth before any recursive
+  parse, and an entry is at most `MAX_CHANNEL_ENTRY_CHARS` (a writer admits a change only when the
+  put of the view it makes fits with margin, root and `data` together). A
+  snapshot is every live view (at most 256) with its `placedAt`, the `order` of its first put.
+  `applyViewEntry` is the one rule from entries to views: it checks the result of a put or a patch
+  against the bounds and answers a refusal (a code, a path, whether to resync, never a value)
+  instead of throwing. [The wire model](wire-model.md#the-views-channel) has the rules.
+- **The conversation's own channels** (`CONVERSATION_CHANNEL_NAMES`: `tree`, `usage`, `views`): each is named
   by a fixed word that no node may have and no extension may take, numbers its entries, and has a
   snapshot. `isConversationChannel` says whether a name is one, and `conversationEntrySchema(name)`
   is the schema of its entries.
@@ -163,11 +181,11 @@ approvals? }`. `from` is `start`, `now`, `snapshot` (a channel of the conversati
   the last entry replayed, sent after the history of a subscription from `start`, a cursor or a
   tail),
   `ChannelEndFrame` (event `end`: that channel ended, as `completed`, `cut_off` or `failed`, with the
-  last cursor delivered), or a snapshot (`TreeSnapshot` or `UsageSnapshot`, event `snapshot`: the
+  last cursor delivered), or a snapshot (`TreeSnapshot`, `UsageSnapshot` or `ViewsSnapshot`, event `snapshot`: the
   view as it stands, sent first for `from: snapshot`), or `LiveFrame` (event `live`: what an item
   says as it happens, with no cursor; the host sends it for an agent channel it writes). A frame
   has no `id`. `applyTreeEntry`
-  (`tree/`) and `applyUsageEntry` (`usage/`) are the rules from entries to a view: a snapshot
+  (`tree/`), `applyUsageEntry` (`usage/`) and `applyViewEntry` (`views/`) are the rules from entries to a view: a snapshot
   followed by the entries after its cursor gives the view of every entry from the start, so a
   client folds both the same way.
 - **A command** (`node-command/`): `MessageNodeRequest` is the text sent to an agent node, whose

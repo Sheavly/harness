@@ -3,7 +3,7 @@
 How a front end follows a conversation's agents, commands and services. The decision is
 [#438](https://github.com/Sheavly/harness/issues/438); this page is its specification. **The
 schemas are built** and described in [the contract](contract.md#the-wire-models-schemas), and one
-route serves the node channels, the tree channel, the usage channel and a command's output
+route serves the node channels, the tree channel, the usage channel, the views channel and a command's output
 (`QUERY /conversations/{id}/subscribe`, see "What is built of subscriptions" below). The client
 has subscription helpers over it and the terminal's chat reads the channels; an agent's channel is
 in the item form ([the item lifecycle](contract.md#the-item-lifecycle)). What remains of the old
@@ -128,13 +128,18 @@ Each node has one channel. Every entry has the same envelope:
 ### The conversation's own channels
 
 Besides each node's, the conversation has channels of its own, named by a fixed word that no node
-may have and no extension may take (`CONVERSATION_CHANNEL_NAMES`; the tree is the first). Each
+may have and no extension may take (`CONVERSATION_CHANNEL_NAMES`: the tree, usage and views). Each
 numbers its entries (`s0`, `s1`, …), and has a **view** a subscriber can start from: `from:
 snapshot` gives the view as it stands with the cursor it covers, then the entries after it. A new
-one is one more name in that list, with its entry schema (`conversationEntrySchema`, which the type
-check requires a case of), its view (`ConversationSnapshot`) and a writer added to the harness's
-`ConversationChannels`. The host serves it from there by name, with no branch of its own in the
-subscription code; what only one channel has (the tree's approvals, `approvals` on a subscribe
+one is one more name in that list, with its parts in `conversationChannelTable()` (an `opened`
+and a `closed` entry of its own, the schema of its entries, which `conversationEntrySchema` reads,
+the schema of its snapshot and its fold; the table is typed `satisfies
+Record<ConversationChannelName, …>`, so a name without them does not compile, and
+`conversation-channel-parts.test.ts` holds each part to its channel and to the frames of a
+subscription), its view (`ConversationSnapshot`) and a writer added to the harness's
+`ConversationChannels`. That a client folds with the fold, and that a host writes both boundary
+entries, is not checked there. The host serves it from there by name, with no branch of its own in
+the subscription code; what only one channel has (the tree's approvals, `approvals` on a subscribe
 request) stays that channel's own.
 
 ### The tree channel
@@ -193,6 +198,77 @@ carry none, and the terminal's status line shows what they say.
   first snapshot on, a lower bound, rather than a zero that reads as complete. What a call made
   while a write was failing, or just before a crash, would have added is not on the channel
   either: it holds what was written, and a reopen goes on from that.
+
+### The views channel
+
+What a UI draws that is not a node's card or a message: keyed, owned trees of catalogue components
+(the `view/` module, [the view catalogue](view.md); the design is
+[the UI framework](../../../docs/ui-framework.md), §5). A view is **state, not a message**: a late
+or reconnecting UI needs the views as they stand, and a stored conversation must replay what was
+shown. Its entries are `view_put`, `view_patch`, `view_removed`, and the channel's `opened` (which
+carries the catalogue version the views after it are written with) and `closed`. The `views`
+channel is the third of the conversation's own, a name no extension may take.
+
+- A view is `{ owner, key, kind?, surface, anchor?, title?, ttl?, data?, rev, root }`. The owner is
+  an extension by name or the harness (`{ by: 'extension', extension }` or `{ by: 'harness' }`); a
+  view is the owner's and a key is the owner's own. `surface` is `transcript`, `status`, `panel` or
+  `notification` (a prompt is another issue's request, never a view); a panel and a notification
+  have a one-line `title`, and only a notification has a `ttl` (1,000 to 60,000 ms). `data` (at most
+  16,384 bytes and 32 levels deep) is for an override that draws the view its own way, and nothing
+  needs it; its size, then its depth by a walk without recursion, are checked before the recursive
+  JSON parse (`isDataWithinBounds`), and one past either is `too_big`. `root` is a catalogue
+  component within the view bounds (48 KiB, depth 8, 500 components, unique ids); it is parsed by
+  `validateView` (size, then an iterative walk) before the recursive component schema, so a hostile
+  `root` or `data` of plain JSON never reaches a recursive parse. A value that is not plain JSON
+  (an object whose getter or Proxy throws, say) can only come from code in the same process, which
+  the registry trusts, and its own error then propagates. An entry is at most `MAX_CHANNEL_ENTRY_CHARS`,
+  and a root of 48 KiB plus `data` of 16 KiB can pass that, so the **combined** size is what is
+  bounded, not each part alone: a writer admits a change only when the `view_put` of the view it
+  makes, measured at the widest stamp an entry can have (`viewPutEntryChars`), is at most the
+  entry cap less `VIEW_PUT_MARGIN_CHARS` (`fitsViewPutAdmission`), because any later put, a run of
+  patches merged into one included, must fit. A reader still refuses an entry over the cap.
+- **`view_put`** is the view as it is now, whole, with its `rev` and the `order` of its write (which
+  it must carry). It is written when a view first appears, when its owner puts it again, and
+  when a run of changes is better written whole than as a patch. **`view_patch`** is up to 50
+  operations by component id on the revision before it: `replace` swaps a component for another,
+  `append` adds components to a `stack`, `section` or `list`, rows to a `table` or lines to a
+  `log`, and `remove` takes a component out of a list or a row out of a table. A `replace` may
+  change a component's type and its `id` to one no other component has (the result is checked
+  whole). An `append` to a `tree` is not defined: `tree` is an extended component, not in the core
+  wire. An operation names a
+  component only where a component may sit, never any other JSON (an action's payload may hold an
+  `id` of its own). **`view_removed`** says why a view left: `removed`, `expired` (a notification
+  past its `ttl`), `owner-stopped` or `conversation-closed`.
+- `rev` rises by one for each entry written for a view, so a holder applies a patch only on `rev`
+  = held + 1, and a put of any higher `rev`. Anything else is a **refusal** that tells it to ask
+  again from the snapshot (`stale`, `out_of_order`, `unknown_view`); a refusal about the change
+  itself (an id that is not there or is ambiguous, an `append` to a component that takes no such
+  item, a `remove` of the root, a result that breaks a bound or reuses an id) is not one a snapshot
+  would cure.
+- A **snapshot** (`from: snapshot`) is every live view, in the order each was first placed:
+  `{ ...header, rev, root, placedAt }`, at most 256. `placedAt` is the `order` of the view's first
+  put and never changes, so a view keeps its place in the transcript however often it is updated.
+  Each view (owner and key) is in it once.
+- **`applyViewEntry({ views, entry })`** is the one rule from entries to views, as `applyUsageEntry`
+  is for usage: pure, with no clock, used by the runtime, a client, a replay and the tests. It
+  returns the new views or a refusal (a code, a path, `resync`, and for a broken bound the issues,
+  never a value) and leaves the views it was given as they were. It checks the **result**: ids unique,
+  depth, count and size, so what the writer refused before writing no reader accepts after. An
+  `opened` entry starts from no views and `closed` ends with none. A snapshot followed by the entries
+  after its cursor gives the same views as every entry from the start.
+- The runtime's `ViewsRegistry` is the writer: it checks each change with these same rules before
+  anything is written (a refused change writes nothing and the view keeps its last good state),
+  **coalesces** a view's writes to at most one entry per 100 ms (a view's first change in a quiet
+  period is written at once, what follows in the window is merged and written when it ends, so the
+  final state is always written and a caller never waits), counts **budgets** on the entries written
+  (20,000 entries and 32 MiB per owner per conversation; at most 32 live views per owner and 256 per
+  conversation; the harness owner is budgeted like any other), removes a notification as `expired`
+  at its `ttl`, and stores the channel like the others. A snapshot request writes what a view is
+  owed first and starts its window again, so the snapshot's `rev` matches the entries that follow:
+  that is at most one extra entry per view that has changes owed, none otherwise, so the extra
+  writes are the owner's changes, counted against its budget, and "one entry per 100 ms" holds
+  between snapshots. It writes no `closed` entry when a conversation closes, so a reopened
+  conversation shows the views it showed.
 
 ### Agent channels
 
@@ -426,7 +502,7 @@ start in each:
 ```
 
 `from` is `start`, `now`, `tail:<n>`, a cursor the client was given, or, for a channel of the
-conversation itself (the tree, usage) only, `snapshot` (see above). `tail:<n>` is the last `n` entries of a sequence channel and the
+conversation itself (the tree, usage, views) only, `snapshot` (see above). `tail:<n>` is the last `n` entries of a sequence channel and the
 last `n` bytes of a byte-offset channel. The response is a stream of server-sent events, and
 each frame is one envelope: it carries its **channel and its cursor**, except the `live` frame,
 which has no cursor. A closed channel delivers what remains and then completes. A slow consumer is
@@ -437,9 +513,9 @@ A stream has six kinds of frame, each a JSON `data` with no `id` (`SubscribeFram
 - **`entry`**: one entry of a channel, as it is stored (`opened`, an agent's `updated`, `closed`,
   as `ChannelEntry` says; on the tree channel, `TreeChannelEntry`). Its own `channel` and `cursor`
   are the frame's.
-- **`snapshot`** (`TreeSnapshot` or `UsageSnapshot`): for `from: snapshot` on a channel of the
+- **`snapshot`** (`TreeSnapshot`, `UsageSnapshot` or `ViewsSnapshot`): for `from: snapshot` on a channel of the
   conversation itself, its view as it stands, sent first, with the cursor of the entry it covers up
-  to; the entries after that cursor follow. `applyTreeEntry` and `applyUsageEntry` are the rules from
+  to; the entries after that cursor follow. `applyTreeEntry`, `applyUsageEntry` and `applyViewEntry` are the rules from
   entries to a view, so a client that starts from a snapshot and one that replays every entry from
   the start end with the same one.
 - **`head`** (`ChannelHeadFrame`): where a channel stood when a subscription at `now` opened,
@@ -741,8 +817,8 @@ transcript, and says so on its stream.
 What is built: `ConversationStore.channel({ id, channel })` is the log of one channel, kept by the
 file store as `channels/<channel>.jsonl` beside the stream, which is still written. An agent's,
 a command's and a service's channel are stored as the conversation runs, with `opened`, `updated`
-for an agent and `closed`; the tree channel and the usage channel are stored beside them
-(`channels/tree.jsonl` and `channels/usage.jsonl`, numbered from `s0`, never closed while their
+for an agent and `closed`; the tree, usage and views channels are stored beside them
+(`channels/tree.jsonl`, `channels/usage.jsonl` and `channels/views.jsonl`, numbered from `s0`, never closed while their
 conversation exists, so a reopen can go on from them), and so is the channel of a node of a kind an
 extension adds, with the entries the extension wrote. A stored line
 is one entry of at most 64 KiB, so a command longer than that is shortened in its `opened` entry;
@@ -755,22 +831,22 @@ in the [storage design](../../storage/docs/design.md).
 
 What is built of subscriptions: `QUERY /conversations/{id}/subscribe` (`streamChannels`) serves the
 channels the store keeps for a conversation's nodes (an agent's, a command's and a service's) and
-for its tree and its usage, stored history and then what the channel's writer stores next, joined by each entry's
+for its tree, its usage and its views, stored history and then what the channel's writer stores next, joined by each entry's
 place in its log so none is missed or sent twice. It reads only the entries it sends: the channel's
 `head` says where it stands, and a tail or a cursor on a numbered channel begins at its place, so a
 client that reconnects to a conversation of weeks reads its last entries and not the channel. The
-tree and usage channels are served like any other, and
+tree, usage and views channels are served like any other, and
 from `snapshot` each sends its view as one frame first (`GET /conversations/{id}/tree` and
 `GET /conversations/{id}/usage` answer the same snapshots with no stream), then the entries after its
 cursor. A command's or a service's channel
 carries its complete output between its `opened` and `closed` entries, made from the output store
 and followed as the capture stores it, joined by byte offset (see "Command and service channels").
-A channel that does not exist, belongs to another conversation, or is the tree or usage of a
+A channel that does not exist, belongs to another conversation, or is the tree, usage or views of a
 conversation that keeps none is `not_found`, with one message. A channel with more than 1,000 live frames waiting for its consumer, or whose frames would
 take the conversation's subscriptions past what they may hold, is cut off on that channel (`end`
 with `cut_off`), and a channel whose storage failed, or that no writer has, ends as `failed`. A
 conversation that closes ends its node channels with their `closed` entries, which a client reads
-like any other, and its tree and usage channels as `failed`: the writer stopped, and the channel is not closed,
+like any other, and its tree, usage and views channels as `failed`: the writer stopped, and the channel is not closed,
 so that a reopen goes on from it.
 
 The snapshot is held in memory by the server, so it counts against what a conversation's
@@ -837,7 +913,7 @@ letters, combining marks and a title like another's are accepted, and only text 
 nothing is blank.
 
 An extension's name is reserved by the manifest too: a node kind and a tree event cannot use
-`agent`, `command`, `service`, `tree` or `usage` as their extension, and a manifest named so is
+`agent`, `command`, `service`, `tree`, `usage` or `views` as their extension, and a manifest named so is
 refused, as is a work kind outside its extension's namespace.
 
 ## Who may read what

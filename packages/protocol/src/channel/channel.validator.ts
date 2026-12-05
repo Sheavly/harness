@@ -12,6 +12,7 @@ import {
   MAX_NODE_REASON_CHARS,
   TREE_CHANNEL_NAME,
   USAGE_CHANNEL_NAME,
+  VIEWS_CHANNEL_NAME,
 } from '../node/node.constants.js';
 import { isReservedExtensionName } from '../node/node.utils.js';
 import { nodeIdSchema, nodeInfoSchema } from '../node/node.validator.js';
@@ -20,6 +21,7 @@ import { runOutcomeSchema } from '../session/session.validator.js';
 import { MAX_QUEUED_LINE_CHARS } from '../server/server.constants.js';
 import { NODE_END_STATES, NODE_STATE_OF_OUTCOME } from '../status/status.constants.js';
 import { timestampSchema } from '../time/time.validator.js';
+import { catalogueVersionSchema } from '../views/views.validator.js';
 import {
   ITEM_CHANNEL_FORMAT,
   MAX_ENTRY_TYPE_CHARS,
@@ -367,6 +369,24 @@ export const usageOpenedSchema = entrySchema
     path: ['cursor'],
   });
 
+/** The last entry of the views channel. */
+export const { closed: viewsClosedSchema } = conversationBoundary(VIEWS_CHANNEL_NAME);
+
+/**
+ * The first entry of the views channel. It says which catalogue version the views after it were
+ * written with, so a reader knows the components it may meet.
+ */
+export const viewsOpenedSchema = entrySchema
+  .extend({
+    channel: z.literal(VIEWS_CHANNEL_NAME),
+    type: z.literal('opened'),
+    catalogue: catalogueVersionSchema,
+  })
+  .refine(startsFromZero, {
+    error: `the ${VIEWS_CHANNEL_NAME} channel is numbered, from 0`,
+    path: ['cursor'],
+  });
+
 /**
  * The two entries every channel starts and ends with, in their form for a node's channel and for
  * each channel of the conversation itself. Each says what it holds; the other entries of a channel
@@ -379,6 +399,8 @@ export const channelBoundarySchema = z.union([
   treeClosedSchema,
   usageOpenedSchema,
   usageClosedSchema,
+  viewsOpenedSchema,
+  viewsClosedSchema,
 ]);
 
 /**

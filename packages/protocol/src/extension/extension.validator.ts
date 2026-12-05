@@ -13,7 +13,7 @@ import { jsonBytes } from './extension.utils.js';
 export const jsonValueSchema = z.json();
 
 /** The kebab name of the extension that sent an event or notice. */
-const extensionNameSchema = z
+export const extensionNameSchema = z
   .string()
   .max(MAX_EXTENSION_NAME_CHARS)
   .regex(EXTENSION_NAME_PATTERN, 'must be lowercase words joined by hyphens');

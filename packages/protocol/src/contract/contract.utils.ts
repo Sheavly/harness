@@ -184,6 +184,11 @@ import {
   usageFiguresSchema,
 } from '../usage/usage.validator.js';
 import {
+  viewRecordSchema,
+  viewsChannelEntrySchema,
+  viewsSnapshotSchema,
+} from '../views/views-channel.validator.js';
+import {
   harnessNoticeSchema,
   persistentNoticeSchema,
   runningTaskSchema,
@@ -348,6 +353,9 @@ function contractSchemas(): Record<string, z.ZodType> {
     ViewActionRef: actionRefSchema,
     ViewActionInvocation: actionInvocationSchema,
     ViewSourceRef: sourceRefSchema,
+    ViewsRecord: viewRecordSchema,
+    ViewsChannelEntry: viewsChannelEntrySchema,
+    ViewsSnapshot: viewsSnapshotSchema,
   };
 }
 

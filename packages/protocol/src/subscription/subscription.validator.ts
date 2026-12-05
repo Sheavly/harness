@@ -7,6 +7,7 @@ import { itemDeltaEventSchema, itemStartedEventSchema } from '../item/item.valid
 import { TREE_CHANNEL_NAME } from '../node/node.constants.js';
 import { treeChannelEntrySchema, treeSnapshotSchema } from '../tree/tree.validator.js';
 import { usageChannelEntrySchema, usageSnapshotSchema } from '../usage/usage-channel.validator.js';
+import { viewsChannelEntrySchema, viewsSnapshotSchema } from '../views/views-channel.validator.js';
 import {
   CHANNEL_END_REASONS,
   END_EVENT,
@@ -159,7 +160,7 @@ export const liveFrameSchema = z.strictObject({
  * What one frame of a subscribe stream holds, as JSON: an entry of a channel (event `entry`; its
  * envelope carries its own channel and cursor), where a channel stood (`head`), where the replay
  * of a channel ended (`replayed`), the end of a channel (`end`), a conversation channel's view as
- * it stands (`snapshot`: the tree's or usage's), or what an item says as it happens (`live`, which
+ * it stands (`snapshot`: the tree's, usage's or views'), or what an item says as it happens (`live`, which
  * has no cursor). An entry is a node's channel's, or one of the conversation's own channels'. A
  * frame has no `id`: one id cannot carry several cursors, so a client keeps the last cursor of
  * each channel and sends them again on a reconnect.
@@ -168,12 +169,14 @@ export const subscribeFrameSchema = z.union([
   channelEntrySchema,
   treeChannelEntrySchema,
   usageChannelEntrySchema,
+  viewsChannelEntrySchema,
   channelHeadFrameSchema,
   channelReplayedFrameSchema,
   channelEndFrameSchema,
   liveFrameSchema,
   treeSnapshotSchema,
   usageSnapshotSchema,
+  viewsSnapshotSchema,
 ]);
 
 /** Every frame and entry type `subscribeFrameSchema` names as a literal, derived from it. */
