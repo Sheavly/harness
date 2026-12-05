@@ -87,6 +87,27 @@ export function describeConversationStore(params: { name: string; make: () => Co
       expect(await seqsOf({ store })).toEqual([0, 1]);
     });
 
+    it('gives the stream for the migration as the entries read, and names no skipped entry when it holds only valid ones', async () => {
+      const store = make();
+      const labels: string[] = [];
+      const seqs: number[] = [];
+
+      for (const seq of [0, 1, 2]) await store.entries(id).append(entry(seq));
+
+      for await (const each of store.streamForMigration({
+        id,
+        onSkipped: (label) => labels.push(label),
+      })) {
+        seqs.push(each.seq);
+      }
+
+      expect(seqs).toEqual([0, 1, 2]);
+      expect(labels).toEqual([]);
+
+      for await (const each of store.streamForMigration({ id: other })) seqs.push(each.seq);
+      expect(seqs).toEqual([0, 1, 2]);
+    });
+
     it('keeps each conversation’s entries apart', async () => {
       const store = make();
 

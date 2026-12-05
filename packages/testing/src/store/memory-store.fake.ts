@@ -118,6 +118,14 @@ export class MemoryConversationStore implements ConversationStore {
     }
   }
 
+  /** Every entry: a memory store holds only entries that are valid, so none is ever skipped. */
+  async *streamForMigration(params: {
+    id: ConversationId;
+    onSkipped?: ((label: string) => void) | undefined;
+  }): AsyncGenerator<StreamEntry> {
+    yield* this.#read({ id: params.id, from: 0 });
+  }
+
   async *#readLog(params: { key: string; from: number }): AsyncGenerator<HistoryRecord> {
     yield* (this.#logs.get(params.key) ?? [])
       .slice(params.from)

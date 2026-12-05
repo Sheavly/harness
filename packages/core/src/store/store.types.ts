@@ -236,6 +236,25 @@ export type ConversationStore = {
    */
   userMessagesForMigration(id: ConversationId): AsyncIterable<HistoryRecord>;
   /**
+   * The stream entries of conversation `id` that the one-time migration to channels reads, in
+   * `seq` order, for the migration and for nothing else; deleted with the migration. Every entry
+   * it yields is valid as `entries(id).read()` would yield it (the forms older releases wrote
+   * included). An entry that is an event the current schema no longer knows, or a
+   * `harness_notice` that does not fit it, leaves no state the migration needs and is skipped
+   * unjudged; any other entry that is invalid, and a line in the middle that is not JSON, rejects
+   * with a `StoreError` that names the line and never what it holds. A cut-off last line is
+   * skipped, as `entries(id).read()` does. `onSkipped` is told the label of each skipped entry as
+   * it is met: the entry's event type when that is a plain identifier (`[a-z0-9_-]`, 1 to 48
+   * characters), else `(other)`, and nothing else of it. Entries are in `seq` order and every line
+   * holds the next `seq`, a skipped one included (one with no readable `seq` is not compared): a
+   * gap or a repeat rejects with a `StoreError`, as the stream's own reader does. It never changes
+   * what `entries` reads or refuses.
+   */
+  streamForMigration(params: {
+    id: ConversationId;
+    onSkipped?: ((label: string) => void) | undefined;
+  }): AsyncIterable<StreamEntry>;
+  /**
    * The durable log of one channel of conversation `id`: a node's id, or `tree`. The same log for
    * every call with one `id` and `channel`. A store that names a file after `channel` must refuse
    * a name that is not safe to use as one rather than trust it, and the log goes when the

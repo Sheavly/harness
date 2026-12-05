@@ -8,6 +8,22 @@ export const INDEX_FILE = 'index.json';
 export const STREAM_FILE = 'stream.jsonl';
 
 /**
+ * The known event types whose invalid entries the migration of a stream skips: a `harness_notice`
+ * is telemetry for a UI and leaves no state, and notices of an older shape no longer fit the
+ * schema. An event of a type the schema does not know is skipped too, whatever the type.
+ */
+export const SKIPPED_WHEN_INVALID_EVENT_TYPES: readonly string[] = ['harness_notice'];
+
+/**
+ * What an event type must look like to name a skipped entry to the migration: a schema
+ * identifier. It bounds what a damaged or hostile stream can put into a report.
+ */
+export const SKIPPED_LABEL_PATTERN = /^[a-z0-9_-]{1,48}$/u;
+
+/** The label of a skipped entry whose event type is not a plain identifier. */
+export const OTHER_SKIPPED_LABEL = '(other)';
+
+/**
  * A conversation's log, one `LogEntry` per line: the failures the stream records (rebuilt from it
  * when a write is lost) and what the backend logs about the conversation (`jq` reads it).
  */
