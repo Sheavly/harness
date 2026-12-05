@@ -45,8 +45,7 @@ export function conversation(
   const writer = NodeChannelWriter.attach({
     nodes: sessions.nodes,
     tasks,
-    events: sessions,
-    items: sessions,
+    run: sessions,
     storage: {
       order,
       log: (channel) => {

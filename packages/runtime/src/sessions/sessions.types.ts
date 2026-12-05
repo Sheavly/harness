@@ -5,6 +5,7 @@ import type { PersistentNotice } from '@sheavly/protocol/notice/notice.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { TokenUsage } from '@sheavly/protocol/usage/usage.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
+import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 
 /**
@@ -16,19 +17,30 @@ export type QueuedNotice = Extract<PersistentNotice, { kind: 'extension-notice' 
 /** A session's originating user message, retained when its parent starts another prompt. */
 export type SessionMessage = { sessionId: SessionId; messageId: MessageId };
 
-/**
- * An item event of a session's loop, with the user message the session's activity is associated
- * with at that moment (`SessionRegistry.messageOf`), if any.
- */
-export type PublishedItem = {
+/** Who and when a run feed record is about: its session, that session's user message, and the time. */
+type RunStamp = {
   sessionId: SessionId;
-  /** Undefined when the session has no user message yet. */
+  /** The user message the session's activity is associated with then; undefined before a prompt. */
   messageId: MessageId | undefined;
-  event: ItemEvent;
+  /** Stamped once, when the registry was told. */
+  at: number;
 };
 
-/** What hears the items a registry publishes (`SessionRegistry.subscribeItems`). */
-export type ItemListener = (item: PublishedItem) => void;
+/** An event of a session's loop, as the stream keeps it: `done` without its `messages`. */
+export type EventRecord = RunStamp & { event: EntryEvent };
+
+/** An item event of a session's loop. */
+export type ItemRecord = RunStamp & { item: ItemEvent };
+
+/**
+ * One thing a session's loop told the registry (`SessionRegistry.publish`, `publishItem`), as the
+ * run feed delivers it (`RunFeed`): an event or an item event, with its stamp. Not the migration's
+ * `RunRecord`, which is a stored run.
+ */
+export type FeedRecord = EventRecord | ItemRecord;
+
+/** What hears the run feed (`SessionRegistry.subscribeRun`). */
+export type FeedListener = (record: FeedRecord) => void;
 
 /** The tokens a session's last model call reported. */
 export type SessionTokens = { sessionId: SessionId; tokens: TokenUsage };

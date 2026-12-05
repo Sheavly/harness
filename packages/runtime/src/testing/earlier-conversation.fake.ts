@@ -31,7 +31,7 @@ export async function earlierConversation() {
   const main = sessions.startMain({ title: 'Main', id: sessionIdSchema.parse('main') });
   const earlier = new EarlierFormWriter({ store, id: conversationId });
 
-  earlier.attach({ nodes: sessions.nodes, tasks, events: sessions });
+  earlier.attach({ nodes: sessions.nodes, tasks, run: sessions });
 
   const nodeOf = (session: typeof main.id) => {
     const node = sessions.nodeIdOf(session);

@@ -360,7 +360,9 @@ describe('a third party extends the program without editing our source', () => {
     expect(info).not.toBe(harness.sessions);
     expect(info?.get(harness.mainSession.id)?.id).toBe(harness.mainSession.id);
 
-    for (const name of ['publish', 'end', 'send', 'subscribeEntries', 'stream', 'queueNotice']) {
+    const denied = ['publish', 'end', 'send', 'subscribeEntries', 'subscribeRun', 'stream'];
+
+    for (const name of [...denied, 'queueNotice']) {
       expect(name in (info ?? {})).toBe(false);
     }
 

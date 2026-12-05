@@ -3,6 +3,7 @@ import { conversationIdSchema } from '@sheavly/protocol/server/server.validator'
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { SessionRegistry } from '../sessions.service.js';
+import type { FeedRecord } from '../sessions.types.js';
 
 const id = conversationIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
@@ -22,9 +23,11 @@ function keptRegistry() {
 }
 
 describe('a registry whose store fails', () => {
-  it('puts one storage_failed entry on the stream, under the main session, not one per write', async () => {
+  it('puts one storage_failed entry on the stream, and tells the run feed the same one, under the main session, not one per write', async () => {
     const { store, sessions, main, heard } = keptRegistry();
+    const fed: FeedRecord[] = [];
 
+    sessions.subscribeRun((record) => fed.push(record));
     await sessions.flushStore();
     store.failWith(new Error('ENOSPC'));
     sessions.report({ id: main.id, status: 'one' });
@@ -41,6 +44,9 @@ describe('a registry whose store fails', () => {
       event: { type: 'storage_failed' },
     });
     expect(sessions.storageFailure).toBeDefined();
+    // Outside any run: the writers hear it through the feed, with seq 0.
+    expect(fed).toHaveLength(1);
+    expect(fed[0]).toMatchObject({ sessionId: main.id, event: { seq: 0, type: 'storage_failed' } });
   });
 
   it('says nothing more after it recovers: one entry for the one failure', async () => {

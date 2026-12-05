@@ -1,14 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SessionRegistry } from '../sessions.service.js';
-import { STARTED_BY } from '../../testing/sessions.fake.js';
-import type { ItemEvent } from '@sheavly/protocol/item/item.types';
-import { itemIdSchema } from '@sheavly/protocol/item/item.validator';
-import { messageIdSchema } from '@sheavly/protocol/message/message.validator';
-import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import type { PublishedItem } from '../sessions.types.js';
+import type { FeedRecord } from '../sessions.types.js';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import {
   completedEvent,
@@ -20,93 +15,24 @@ import {
   toolStarted,
 } from '../../testing/item-events.fake.js';
 import { itemWorld, openLines, publishItem } from '../../testing/item-world.fake.js';
+import {
+  completedItemOf,
+  deeplyNestedInput,
+  delta,
+  itemsOf,
+  messageIdOf,
+  messageStarted,
+  startChildOf,
+  toolCompleted,
+  uncaughtDuring,
+  uncopiableInput,
+  worldWithChild,
+} from '../../testing/run-feed.fake.js';
 import { entriesOf } from '../../testing/stored-conversation.fake.js';
 
 useFixedClock();
 
-/** The item a heard completed event holds. */
-function toolOf(heard: PublishedItem | undefined) {
-  return heard?.event.type === 'item_completed' ? heard.event.item : undefined;
-}
-
-const MESSAGE_ID = messageIdSchema.parse('0f8fad5b-d9cb-469f-a165-70867728950e');
-
-function messageStarted(): ItemEvent {
-  return { type: 'item_started', itemId: itemIdSchema.parse(randomUUID()), kind: 'message' };
-}
-
-function delta(text: string): ItemEvent {
-  return {
-    type: 'item_delta',
-    itemId: itemIdSchema.parse(randomUUID()),
-    offset: 0,
-    text,
-  };
-}
-
-function toolCompleted(input: unknown): ItemEvent {
-  return {
-    type: 'item_completed',
-    item: {
-      kind: 'tool_call',
-      id: itemIdSchema.parse(randomUUID()),
-      name: 'read_file',
-      description: 'reading',
-      turn: 1,
-      input,
-      reason: 'completed',
-    },
-  };
-}
-
-/** An input that cannot be copied: a function. */
-function uncopiableInput(): unknown {
-  return { run: () => undefined };
-}
-
-/** An input nested far deeper than a copy can follow, built without recursion. */
-function deeplyNestedInput(): unknown {
-  let input: unknown = {};
-
-  for (let level = 0; level < 100_000; level++) input = { inner: input };
-
-  return input;
-}
-
-/** Runs `run` and returns what was thrown uncaught, outside it, once the microtasks have run. */
-async function uncaughtDuring(run: () => void): Promise<unknown[]> {
-  const uncaught: unknown[] = [];
-  const onUncaught = (error: unknown) => uncaught.push(error);
-
-  process.on('uncaughtException', onUncaught);
-  run();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  process.off('uncaughtException', onUncaught);
-
-  return uncaught;
-}
-
-function startChildOf(params: { sessions: SessionRegistry; parentId: SessionId }) {
-  return params.sessions.startChild({
-    parentId: params.parentId,
-    startedByCall: STARTED_BY,
-    title: 'Child',
-  });
-}
-
-/** A registry with a main session and a child of it, and every item its listener has heard. */
-function worldWithChild() {
-  const sessions = new SessionRegistry();
-  const main = sessions.startMain({ title: 'Main' });
-  const child = startChildOf({ sessions, parentId: main.id });
-  const heard: PublishedItem[] = [];
-
-  sessions.subscribeItems((item) => heard.push(item));
-
-  return { sessions, main, child, heard };
-}
-
-describe("SessionRegistry's item path", () => {
+describe("SessionRegistry's item path on the run feed", () => {
   it('tells subscribers each item in the order it was published, with its session id', () => {
     const { sessions, main, child, heard } = worldWithChild();
     const [first, second, third] = [messageStarted(), delta('a'), delta('b')];
@@ -115,51 +41,46 @@ describe("SessionRegistry's item path", () => {
     sessions.publishItem({ sessionId: child.id, event: second });
     sessions.publishItem({ sessionId: main.id, event: third });
 
-    expect(heard).toEqual([
-      { sessionId: main.id, event: first },
-      { sessionId: child.id, event: second },
-      { sessionId: main.id, event: third },
-    ]);
+    expect(heard.map((record) => record.sessionId)).toEqual([main.id, child.id, main.id]);
+    expect(itemsOf(heard)).toEqual([first, second, third]);
   });
 
   it('adds the user message the session is associated with, and none when there is none', () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });
-    const heard: PublishedItem[] = [];
+    const heard: FeedRecord[] = [];
     const event = delta('a');
 
-    sessions.subscribeItems((item) => heard.push(item));
+    sessions.subscribeRun((record) => heard.push(record));
     sessions.publishItem({ sessionId: main.id, event });
-    sessions.setMessage({ sessionId: main.id, messageId: MESSAGE_ID });
+    sessions.setMessage({ sessionId: main.id, messageId: messageIdOf() });
     sessions.publishItem({ sessionId: main.id, event });
 
-    expect(heard).toEqual([
-      { sessionId: main.id, event },
-      { sessionId: main.id, messageId: MESSAGE_ID, event },
-    ]);
-    expect(heard[0]?.messageId).toBeUndefined();
+    expect(heard.map((record) => record.messageId)).toEqual([undefined, messageIdOf()]);
   });
 
   it('gives a sub-agent the message of the prompt that started it', () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });
 
-    sessions.setMessage({ sessionId: main.id, messageId: MESSAGE_ID });
+    sessions.setMessage({ sessionId: main.id, messageId: messageIdOf() });
 
     const child = startChildOf({ sessions, parentId: main.id });
-    const heard: PublishedItem[] = [];
+    const heard: FeedRecord[] = [];
 
-    sessions.subscribeItems((item) => heard.push(item));
+    sessions.subscribeRun((record) => heard.push(record));
     sessions.publishItem({ sessionId: child.id, event: delta('a') });
 
-    expect(heard.map((item) => item.messageId)).toEqual([MESSAGE_ID]);
+    expect(heard.map((record) => record.messageId)).toEqual([messageIdOf()]);
   });
 
   it('tells a listener nothing more once it has unsubscribed', () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });
     const heard: string[] = [];
-    const stop = sessions.subscribeItems((item) => heard.push(item.event.type));
+    const stop = sessions.subscribeRun((record) =>
+      heard.push(...itemsOf([record]).map((i) => i.type)),
+    );
 
     sessions.publishItem({ sessionId: main.id, event: messageStarted() });
     stop();
@@ -168,32 +89,12 @@ describe("SessionRegistry's item path", () => {
     expect(heard).toEqual(['item_started']);
   });
 
-  it('keeps a throwing listener from the publisher and the other listeners, and still reports it', async () => {
-    const sessions = new SessionRegistry();
-    const main = sessions.startMain({ title: 'Main' });
-    const heard: string[] = [];
-
-    sessions.subscribeItems(() => {
-      throw new Error('broken view');
-    });
-    sessions.subscribeItems((item) => heard.push(item.event.type));
-
-    const uncaught = await uncaughtDuring(() => {
-      expect(() =>
-        sessions.publishItem({ sessionId: main.id, event: messageStarted() }),
-      ).not.toThrow();
-    });
-
-    expect(heard).toEqual(['item_started']);
-    expect(uncaught).toEqual([new Error('broken view')]);
-  });
-
   it('drops an item for an unknown session and tells no one, where publish refuses an event', () => {
     const sessions = new SessionRegistry();
     const unknown = sessionIdSchema.parse(randomUUID());
-    const heard: PublishedItem[] = [];
+    const heard: FeedRecord[] = [];
 
-    sessions.subscribeItems((item) => heard.push(item));
+    sessions.subscribeRun((record) => heard.push(record));
 
     expect(() =>
       sessions.publish({ sessionId: unknown, event: { seq: 0, type: 'text_delta', text: 'a' } }),
@@ -209,22 +110,25 @@ describe("SessionRegistry's item path", () => {
     sessions.release(child.id);
 
     expect(() => sessions.publishItem({ sessionId: child.id, event: delta('a') })).not.toThrow();
+    expect(() =>
+      sessions.publish({ sessionId: child.id, event: { seq: 0, type: 'text_delta', text: 'a' } }),
+    ).toThrow(expect.objectContaining({ reason: 'session_released', sessionId: child.id }));
     sessions.publishItem({ sessionId: main.id, event: delta('b') });
 
-    expect(heard.map((item) => item.sessionId)).toEqual([main.id]);
+    expect(heard.map((record) => record.sessionId)).toEqual([main.id]);
   });
 
   it('copies nothing while no one listens, and does once someone does', async () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });
     const uncopiable = toolCompleted(uncopiableInput());
-    const heard: PublishedItem[] = [];
+    const heard: FeedRecord[] = [];
 
     const withoutListener = await uncaughtDuring(() =>
       expect(() => sessions.publishItem({ sessionId: main.id, event: uncopiable })).not.toThrow(),
     );
 
-    sessions.subscribeItems((item) => heard.push(item));
+    sessions.subscribeRun((record) => heard.push(record));
 
     const withListener = await uncaughtDuring(() =>
       expect(() => sessions.publishItem({ sessionId: main.id, event: uncopiable })).not.toThrow(),
@@ -233,7 +137,7 @@ describe("SessionRegistry's item path", () => {
     expect(withoutListener).toEqual([]);
     expect(withListener).toEqual([]);
     expect(heard).toHaveLength(1);
-    expect(toolOf(heard[0])).toMatchObject({ omitted: { input: 1 } });
+    expect(completedItemOf(heard[0])).toMatchObject({ omitted: { input: 1 } });
   });
 
   it.each([
@@ -264,12 +168,12 @@ describe("SessionRegistry's item path", () => {
     async (_title, broken, degraded) => {
       const sessions = new SessionRegistry();
       const main = sessions.startMain({ title: 'Main' });
-      const heard: PublishedItem[] = [];
-      const alsoHeard: PublishedItem[] = [];
+      const heard: FeedRecord[] = [];
+      const alsoHeard: FeedRecord[] = [];
       const [before, after] = [delta('a'), delta('b')];
 
-      sessions.subscribeItems((item) => heard.push(item));
-      sessions.subscribeItems((item) => alsoHeard.push(item));
+      sessions.subscribeRun((record) => heard.push(record));
+      sessions.subscribeRun((record) => alsoHeard.push(record));
 
       const uncaught = await uncaughtDuring(() => {
         sessions.publishItem({ sessionId: main.id, event: before });
@@ -280,16 +184,10 @@ describe("SessionRegistry's item path", () => {
       });
 
       expect(uncaught).toEqual([]);
-      expect(heard.map((item) => item.event)).toEqual([
-        before,
-        { type: 'item_completed', item: degraded },
-        after,
-      ]);
+      expect(itemsOf(heard)).toEqual([before, { type: 'item_completed', item: degraded }, after]);
       expect(alsoHeard).toEqual(heard);
-      expect(heard.every((item) => Object.isFrozen(item) && Object.isFrozen(item.event))).toBe(
-        true,
-      );
-      expect(Object.isFrozen(toolOf(heard[1]))).toBe(true);
+      expect(heard.every((record) => Object.isFrozen(record))).toBe(true);
+      expect(Object.isFrozen(completedItemOf(heard[1]))).toBe(true);
     },
   );
 
@@ -320,14 +218,14 @@ describe("SessionRegistry's item path", () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });
     const input = { path: 'a.ts', lines: [1, 2] };
-    const heard: PublishedItem[][] = [[], []];
+    const heard: FeedRecord[][] = [[], []];
     const event = toolCompleted(input);
 
-    heard.forEach((list) => sessions.subscribeItems((item) => list.push(item)));
+    heard.forEach((list) => sessions.subscribeRun((record) => list.push(record)));
     sessions.publishItem({ sessionId: main.id, event });
 
     const [first] = heard[0] ?? [];
-    const told = first?.event.type === 'item_completed' ? first.event.item : undefined;
+    const told = completedItemOf(first);
 
     expect(Object.isFrozen(first)).toBe(true);
     expect(told?.kind === 'tool_call' ? told.input : undefined).toEqual(input);

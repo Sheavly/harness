@@ -1,11 +1,11 @@
 import type { Item } from '@sheavly/protocol/item/item.types';
-import type { PublishedItem } from './sessions.types.js';
+import type { ItemRecord } from './sessions.types.js';
 
 type ToolCallItem = Extract<Item, { kind: 'tool_call' }>;
 type Dropped = { input: boolean; result: boolean; task: boolean };
 
 /** Freezes `value` and everything inside it, one level after the other so no nesting can overflow the stack. */
-function freezeAll<T>(value: T): T {
+export function freezeAll<T>(value: T): T {
   const pending: unknown[] = [value];
 
   while (pending.length > 0) {
@@ -34,7 +34,7 @@ function freezeAll<T>(value: T): T {
  * that throws. The value is a model's or a tool's, so any error of the copy and freeze alone is the
  * value's; the listeners are called outside it, so none of theirs is hidden.
  */
-function copyOrUndefined(published: PublishedItem): PublishedItem | undefined {
+export function copyOrUndefined<T>(published: T): T | undefined {
   try {
     return freezeAll(structuredClone(published));
   } catch (caughtError) {
@@ -128,26 +128,29 @@ function degradedForms(item: Item): Item[] {
  * removed, the input and the result marked omitted). Reasoning: without its state, marked omitted.
  * Never throws: if every form failed, the header-only form is used.
  */
-export function copiedForListeners(published: PublishedItem): PublishedItem {
+export function copiedItemRecord(published: ItemRecord): ItemRecord {
   const whole = copyOrUndefined(published);
 
   if (whole) return whole;
 
-  const { event } = published;
+  const { item: event } = published;
 
   // Started headers and deltas hold only strings, so a shallow copy is a whole one.
   if (event.type !== 'item_completed') {
-    return freezeAll({ ...published, event: { ...event } });
+    return freezeAll({ ...published, item: { ...event } });
   }
 
   for (const item of degradedForms(event.item)) {
-    const degraded = copyOrUndefined({ ...published, event: { type: 'item_completed', item } });
+    const degraded = copyOrUndefined<ItemRecord>({
+      ...published,
+      item: { type: 'item_completed', item },
+    });
 
     if (degraded) return degraded;
   }
 
   return freezeAll({
     ...published,
-    event: { type: 'item_completed', item: headerOnly(event.item) },
+    item: { type: 'item_completed', item: headerOnly(event.item) },
   });
 }
