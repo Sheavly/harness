@@ -17,7 +17,7 @@ import {
   updatedEntry,
 } from '../nodes/node-channel-entries.utils.js';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
-import type { EventSource, NodeEntry, NodeRecord } from '../nodes/nodes.types.js';
+import type { NodeEntry, NodeRecord, RunSource } from '../nodes/nodes.types.js';
 import { isOpenState } from '../nodes/nodes.utils.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
 
@@ -78,10 +78,10 @@ export class EarlierFormWriter {
 
   /**
    * Stores what the registries do from now on, and the agents they hold already: `nodes` (agents),
-   * `tasks` (commands and services) and `events` (the loop's events, by the node of the session).
+   * `tasks` (commands and services) and `run` (the loop's events, by the node of the session).
    */
-  attach(params: { nodes: NodeRegistry; tasks: TaskRegistry; events: EventSource }): void {
-    const { nodes, tasks, events } = params;
+  attach(params: { nodes: NodeRegistry; tasks: TaskRegistry; run: RunSource }): void {
+    const { nodes, tasks, run } = params;
 
     for (const node of nodes.list()) this.#openAgent(node);
 
@@ -96,12 +96,12 @@ export class EarlierFormWriter {
       if (update.type === 'task_started') this.#openWork({ node, task: update.task });
       else this.#closeWork({ node, task: update.task });
     });
-    events.subscribeEntries((entry) => {
-      const channel = events.nodeIdOf(entry.sessionId);
+    run.subscribeRun((record) => {
+      const channel = run.nodeIdOf(record.sessionId);
 
-      if (channel === undefined || entry.kind !== 'event') return;
+      if (channel === undefined || !('event' in record)) return;
 
-      this.#hearEvent({ channel, event: entry.event, at: entry.at, messageId: entry.messageId });
+      this.#hearEvent({ channel, event: record.event, at: record.at, messageId: record.messageId });
     });
   }
 

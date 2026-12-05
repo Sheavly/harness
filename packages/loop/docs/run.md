@@ -166,8 +166,8 @@ at a time:
   event; the Messages mapping sends its reasoning when the reply ends, so that item is the last of
   the reply.
 - **Where they go.** Each item event is told to the run's session registry at the moment it
-  happens (`SessionRegistry.publishItem`, heard through `subscribeItems`), so a listener hears them
-  in the order the loop made them. They are not in the ordered event queue: the events, their
+  happens (`SessionRegistry.publishItem`, heard through `subscribeRun`, the one ordered feed the events
+  reach too), so a listener hears them in the order the loop made them. They are not in the ordered event queue: the events, their
   `seq`, `tool_batch`, the release of results and the combined stream are as they were, and no
   item is ever an entry of the stream. Every item of a run is told before its `done` reaches the
   consumer: the turn waits for the tools it started, a stopped or failed call's included, before

@@ -35,7 +35,7 @@ export function usageConversation(
     : {};
   const usage = UsageChannelWriter.attach({
     nodes: world.sessions.nodes,
-    events: world.sessions,
+    run: world.sessions,
     storage: {
       order: world.order,
       log: (channel) => world.store.channel({ id: conversationId, channel }),

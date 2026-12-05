@@ -3,17 +3,17 @@ import type { ChannelLog, ConversationStore } from '@sheavly/core/store/store.ty
 import { USAGE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type {
   UsageChannelEntry,
   UsageSnapshot,
   UsageView,
 } from '@sheavly/protocol/usage/usage.types';
 import { emptyUsageFigures } from '@sheavly/protocol/usage/usage.utils';
+import type { FeedRecord } from '../sessions/sessions.types.js';
 import { NodeUsageLedger } from '../usage/node-usage.service.js';
 import type { ConversationOrder } from './conversation-order.service.js';
 import type { NodeRegistry } from './node-registry.service.js';
-import type { ConversationChannel, EventSource, NodeChannelStorage } from './nodes.types.js';
+import type { ConversationChannel, NodeChannelStorage, RunSource } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
 import { readStoredChannel } from './stored-channel.helper.js';
 import { StoredChannel } from './stored-channel.service.js';
@@ -92,7 +92,7 @@ export class UsageChannelWriter
    */
   static attach(params: {
     nodes: NodeRegistry;
-    events: EventSource;
+    run: RunSource;
     storage: NodeChannelStorage;
     /**
      * The context window the main agent's next call runs against, read live (a model switch
@@ -101,7 +101,7 @@ export class UsageChannelWriter
      */
     windowOf?: () => number | undefined;
   }): UsageChannelWriter {
-    const { nodes, events, storage, windowOf } = params;
+    const { nodes, run, storage, windowOf } = params;
     const writer = new UsageChannelWriter({
       log: storage.log(USAGE_CHANNEL_NAME),
       order: storage.order,
@@ -121,8 +121,8 @@ export class UsageChannelWriter
       writer.tell((stamp) => usageOpenedEntry({ ...stamp, earlierUncounted }));
     }
 
-    events.subscribeEntries((entry) => {
-      writer.#count({ entry, node: events.nodeIdOf(entry.sessionId) });
+    run.subscribeRun((record) => {
+      writer.#count({ record, node: run.nodeIdOf(record.sessionId) });
     });
 
     // From the start of the tree, so a main agent that exists already (a reopened one) is seen too.
@@ -144,13 +144,13 @@ export class UsageChannelWriter
     if (change) this.tell((stamp) => nodeUsageEntry({ ...stamp, ...change }));
   }
 
-  /** Counts the usage an entry of the combined stream reports, for the node its session is. */
-  #count(params: { entry: StreamEntry; node: NodeId | undefined }): void {
-    const { entry, node } = params;
+  /** Counts the usage an event of the run feed reports, for the node its session is; items are not usage. */
+  #count(params: { record: FeedRecord; node: NodeId | undefined }): void {
+    const { record, node } = params;
 
-    if (entry.kind !== 'event' || node === undefined) return;
+    if (!('event' in record) || node === undefined) return;
 
-    const change = this.#ledger.observe({ node, event: entry.event });
+    const change = this.#ledger.observe({ node, event: record.event });
 
     if (change) this.tell((stamp) => nodeUsageEntry({ ...stamp, ...change }));
   }

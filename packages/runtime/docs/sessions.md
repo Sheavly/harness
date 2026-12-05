@@ -342,43 +342,65 @@ own as an uncaught error, so it still fails loudly.
 
 Not built yet: an HTTP server that serves the combined stream (the demo is a CLI).
 
-## Items, beside the stream
+## The run feed: events and items, in one order
 
 A session's loop also makes **items** (a reply's text, the model's reasoning, a tool call with its
-result; `ItemEvent` in `@sheavly/protocol/item/`). The registry publishes them on a path of their
-own, apart from the combined stream:
+result; `ItemEvent` in `@sheavly/protocol/item/`). The channel writers hear the loop through one
+ordered **run feed** (`RunFeed`, `run-feed.service.ts`), beside the combined stream and never in
+it: nothing in it is numbered, kept or replayed. Each thing the loop tells the registry reaches it
+as a `FeedRecord` (`sessionId`, `messageId`, `at`, and either `event`, an `EntryEvent` as the
+stream keeps it, `done` without its `messages`, or `item`, an `ItemEvent`):
 
-- `sessions.publishItem({ sessionId, event })` hands an item event to the listeners at once, with
-  the user message the session is associated with now (`messageId`, undefined when there is none).
-  An item of an unknown or released session is dropped, where `publish` refuses an event: an event
-  is what a run is made of and one that cannot be published fails it, but nothing waits for an
-  item, so one that cannot be told must not fail the run or leave its tools running.
-- `sessions.subscribeItems(listener)` hears each `PublishedItem` (`sessionId`, `messageId`,
-  `event`) from then on and returns a function that stops it. Listeners are called synchronously,
-  so what one hears is in the order the loop made the items in. There is no replay and nothing is
-  kept: an item that happened before the subscription is not told.
+- `sessions.publish` (events) feeds it after it has added the stream entry, and the record carries
+  the entry's `at` and `messageId`, so the time is read once. It still throws for an unknown or
+  released session.
+- `sessions.publishItem({ sessionId, event })` feeds it with the user message the session is
+  associated with now (`messageId`, undefined when there is none) and the time it was told. An item
+  of an unknown or released session is dropped, where `publish` refuses an event: an event is what
+  a run is made of and one that cannot be published fails it, but nothing waits for an item, so
+  one that cannot be told must not fail the run or leave its tools running. With no listener an
+  item is not even stamped.
+- `sessions.subscribeRun(listener)` hears each record from then on and returns a function that
+  stops it. There is no replay and nothing is kept: a record that happened before the subscription
+  is not told. It is for the channel writers (`NodeChannelWriter`, `UsageChannelWriter`) only: a
+  scoped view of the registry an extension is given has no `subscribeRun`, as it has no
+  `subscribeEntries`.
+- **One order.** Listeners are called synchronously at the publish, so what one hears is the order
+  the loop made things in, events and items together: the writer depends on it (an item completes
+  before the run's `done`, the live window is told before an event is stored, the `done` closes the
+  channel).
+- **A publish from inside a listener is queued.** The outermost publish delivers the records in the
+  order they were queued; a record published while another is being delivered is appended and
+  heard after that record has reached every listener, so all listeners see one order. (It is not
+  delivered depth first, ahead of the listeners the outer record has not reached yet.) A listener
+  that throws leaves the queue usable. No listener publishes from inside another today; the rule
+  is for the one that will. A listener that stops while a record is being delivered is not told
+  that record.
 - An item is never an entry of the combined stream: it takes no `seq`, is not in the entry log or
   the store, and does not count as the session's last tokens. A listener of `subscribeEntries`
   hears exactly what it heard before.
 - A listener that throws is isolated as the others are: it reaches neither the publisher nor the
   other listeners, and its error is rethrown on its own as an uncaught error. Every listener is
-  handed one frozen copy of the item, as entries are: a tool call's item holds the call's input,
+  handed one frozen copy of the record, as entries are: a tool call's item holds the call's input,
   the reasoning state and the artifacts, which are the run's own objects (the history's and the
   next model call's), and a listener must not be able to change them. The copy is made only when
   something listens: the loop publishes an item for each chunk and tool, so with no listener
   nothing is copied. A copy that cannot be made (a function or symbol in a tool's input or
-  artifacts, or nesting too deep) degrades the item: a tool call is tried without its input, then
-  also without its result, then as its header alone; reasoning without its state. What is left out
-  is marked `omitted` with an unknown size (at least 1), so the stored and served item shows it.
-  Nothing is dropped or rethrown: every listener, the channel writer among them, still hears the
-  item complete, and the failure is reported nowhere else.
+  artifacts, or nesting too deep) degrades the record: a tool call item is tried without its
+  input, then also without its result, then as its header alone; reasoning without its state. What
+  is left out is marked `omitted` with an unknown size (at least 1), so the stored and served item
+  shows it. An event that cannot be copied is not failed either: the properties that cannot be
+  copied are left out of it, and one whose required part cannot be copied is not told. Nothing is
+  rethrown: every listener, the channel writer among them, still hears the record, and the failure
+  is reported nowhere else. (While the stream is kept, the stream entry of such an event is still
+  refused first, as it was.)
 
 ### The channel writer stores them, and sends the rest live
 
-`NodeChannelWriter.attach` requires an `items` source (`ItemSource`: `subscribeItems` and
-`nodeIdOf`, which `SessionRegistry` has); the host gives it the sessions. The agent channels the
-writer begins are always in the item form, and the writer hears every item, maps its session to
-its agent channel as it does for events, stores each completed item and sends what is not stored
+`NodeChannelWriter.attach` requires a `run` source (`RunSource`: `subscribeRun` and `nodeIdOf`,
+which `SessionRegistry` has) and subscribes to it once; the host gives it the sessions. The agent
+channels the writer begins are always in the item form, and the writer (`hear`) hears every record,
+maps its session to its agent channel, stores each completed item and sends what is not stored
 to the channel's followers as `{ type: 'live', event }` channel events, told at the moment it
 decides to send them (they have no `ordinal`: a `live` event is outside the log). A channel is in
 one form only, never both, so a reply is not stored twice and a reader that draws the live text
@@ -405,8 +427,8 @@ only the migration (`migration.md`) reads it.
   entry's schema refuses is the only one that ends the channel, as an event JSON cannot write
   does.
 - **An item completing after its agent ended** (the loop settles a call its end interrupted, then
-  sends the run's `done`) is stored, before the `closed` entry, as the `done` is: `hearItem` reads
-  the same state `hearEvent` does, and tells nothing live of it.
+  sends the run's `done`) is stored, before the `closed` entry, as the `done` is: an item reads
+  the same state an event does, and tells nothing live of it.
 - **The events the items replace are not stored**: `text_delta`, `reasoning`,
   `tool_call_started`, `tool_batch`, `tool_result` and `task_running` (`ITEM_REPLACED_EVENT_TYPES`).
   The loop still publishes them to the combined stream, the hooks, the replay and the workbook,

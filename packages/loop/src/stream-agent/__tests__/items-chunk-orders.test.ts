@@ -154,6 +154,20 @@ describe('the items of a reply, for each order of chunks a provider sends', () =
     expect(result.log.at(-1)).toBe('event:done');
   });
 
+  it('tells the run feed the run’s events as the consumer gets them, with the items among them and none after the done', async () => {
+    const result = await run([
+      { chunks: [piece('a'), gatedCall('c1'), TOOL_USE] },
+      { chunks: [piece('b'), END_TURN] },
+    ]);
+    const fedEvents = result.feed.flatMap((record) => ('event' in record ? [record.event] : []));
+    const last = result.feed.at(-1);
+
+    expect(fedEvents.map((event) => event.type)).toEqual(result.events.map((event) => event.type));
+    expect(result.feed.some((record) => 'item' in record)).toBe(true);
+    expect(last && 'event' in last ? last.event.type : undefined).toBe('done');
+    expect(fedEvents.at(-1)).not.toHaveProperty('messages');
+  });
+
   it('(m) every completed item parses as an item and every event as an item event', async () => {
     const result = await run([
       {
