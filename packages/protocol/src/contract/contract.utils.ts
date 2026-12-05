@@ -158,6 +158,17 @@ import {
   instanceIdSchema,
   nonceSchema,
 } from '../handshake/handshake.validator.js';
+import { fieldSchema } from '../view/field.validator.js';
+import { componentSchema } from '../view/view-component.validator.js';
+import {
+  actionInvocationSchema,
+  actionRefSchema,
+  inlineSchema,
+  linkTargetSchema,
+  runSchema,
+  sourceRefSchema,
+  textRefSchema,
+} from '../view/view.validator.js';
 import { JSON_SCHEMA_DIALECT } from './contract.constants.js';
 import type { ContractJsonSchema } from './contract.types.js';
 import { terminalSettingsSchema } from '../terminal-settings/terminal-settings.validator.js';
@@ -328,6 +339,15 @@ function contractSchemas(): Record<string, z.ZodType> {
     HandshakeProof: handshakeProofSchema,
     HandshakeRequest: handshakeRequestSchema,
     HandshakeResponse: handshakeResponseSchema,
+    ViewComponent: componentSchema,
+    ViewField: fieldSchema,
+    ViewRun: runSchema,
+    ViewInline: inlineSchema,
+    ViewLinkTarget: linkTargetSchema,
+    ViewTextRef: textRefSchema,
+    ViewActionRef: actionRefSchema,
+    ViewActionInvocation: actionInvocationSchema,
+    ViewSourceRef: sourceRefSchema,
   };
 }
 

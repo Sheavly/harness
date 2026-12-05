@@ -50,6 +50,7 @@ belong to the backend app; this package defines and validates only their wire sh
 | `notice/`            | `HarnessNotice`: model and UI data carried by `harness_notice` events                                                                                                                                                                                                                       |
 | `connection/`        | `ModelConnection`: a model call waiting for the network, or retrying an unreachable provider                                                                                                                                                                                                |
 | `extension/`         | The envelope fields, name patterns and size caps of an extension's events and notices                                                                                                                                                                                                       |
+| `view/`              | The view catalogue: the 16 core components as wire schemas, links, runs, fields and their constraint language, the bounds walk (`validateView`), `viewText`, `resolveCore` (the fallback), `sgrToRuns` and `CATALOGUE`, with its version and changelog                                      |
 | `permission/`        | A folder's command permissions: its mode and the commands the user allowed                                                                                                                                                                                                                  |
 | `time/`              | `timestampSchema`: when something happened, in milliseconds since the epoch                                                                                                                                                                                                                 |
 | `api/`               | `API_ROUTES`: every HTTP route's method, path, schemas and `public` flag, a file's routes (`rawBody` in, `bytes` out) included, and the one open route for an extension's actions (`callExtensionAction`: any JSON in and out, validated by the extension's own schemas); `openApiDocument` |
@@ -105,6 +106,9 @@ never enter model history.
 
 - [The wire contract](docs/contract.md): what is in it, what stays out, how it is checked, and the
   item lifecycle: how a UI draws an agent's reply.
+- [The view catalogue](docs/view.md): what a UI shows, as a versioned set of core components, with
+  their bounds, links, constraint language, `viewText`, the fallback and the SGR rule (the design is
+  [the UI framework](../../docs/ui-framework.md)).
 - [The wire model](docs/wire-model.md): nodes, channels and subscriptions, the model that replaces
   the single combined stream (built; the stream is still served for replay of what was stored as
   an old stream).
