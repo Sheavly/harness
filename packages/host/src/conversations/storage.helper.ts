@@ -143,6 +143,7 @@ export function storageOf(params: {
         },
         resumedTree: resumed?.tree,
         resumedUsage: resumed?.usage,
+        resumedViews: resumed?.views,
         ...counter,
       },
       keepHistory: (messages) => keeper.keepHistory(messages),

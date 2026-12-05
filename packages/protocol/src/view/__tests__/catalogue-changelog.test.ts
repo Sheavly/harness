@@ -6,6 +6,7 @@ import {
   catalogueFingerprint,
   fingerprintOf,
   viewDefinitions,
+  viewsChannelDefinitionNames,
 } from '../testing/catalogue-fingerprint.fake.js';
 
 const entry = (minor: number, fingerprint: string) => ({
@@ -65,6 +66,22 @@ describe('the fingerprint', () => {
       expect.arrayContaining(['ViewComponent', 'ViewField', 'ViewLinkTarget']),
     );
     expect(fingerprintOf({ schema: changed })).not.toBe(fingerprintOf({ schema: definitions }));
+  });
+});
+
+describe('the fingerprint’s leaving out of the views channel', () => {
+  it('drops exactly the definitions of the channel’s own schemas and no other View… one', () => {
+    const names = Object.keys(viewDefinitions());
+
+    expect(viewsChannelDefinitionNames().sort()).toEqual([
+      'ViewsChannelEntry',
+      'ViewsRecord',
+      'ViewsSnapshot',
+    ]);
+
+    for (const dropped of viewsChannelDefinitionNames()) expect(names).not.toContain(dropped);
+
+    expect(names).toEqual(expect.arrayContaining(['ViewComponent', 'ViewTextRef']));
   });
 });
 

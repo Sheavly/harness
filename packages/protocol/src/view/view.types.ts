@@ -28,6 +28,7 @@ import type {
 } from './view-interaction.validator.js';
 import type { tableSchema } from './view-table.validator.js';
 import type {
+  componentIdSchema,
   inlineSchema,
   linkTargetSchema,
   runSchema,
@@ -35,6 +36,8 @@ import type {
   toneSchema,
 } from './view.validator.js';
 
+/** A component's id, unique within one view. */
+export type ComponentId = z.infer<typeof componentIdSchema>;
 export type ViewTone = z.infer<typeof toneSchema>;
 export type ViewRun = z.infer<typeof runSchema>;
 export type ViewInline = z.infer<typeof inlineSchema>;

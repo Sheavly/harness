@@ -14,6 +14,7 @@ import type { TaskId } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import type { PublishedItem } from '../sessions/sessions.types.js';
+import type { ViewsStored } from '../views/views.types.js';
 import type { ConversationOrder } from './conversation-order.service.js';
 import type { NodeIds } from './node-ids.service.js';
 import type { ChannelStamp, ResumedChannel } from './stored-channel.types.js';
@@ -206,6 +207,12 @@ export type NodeChannelStorage = {
    * conversation, and for one that has no usage channel stored yet.
    */
   resumedUsage?: ResumedChannel<UsageView> | undefined;
+  /**
+   * What the stored views channel left when the conversation was reopened
+   * (`ViewsRegistry.readStored`): the views registry goes on from it. Absent for a new
+   * conversation, and for one that has no views channel stored yet.
+   */
+  resumedViews?: ResumedChannel<ViewsStored> | undefined;
 } & NodeCounterStorage;
 
 /**

@@ -552,6 +552,8 @@ const patchOp = z.discriminatedUnion('op', [
                                                                // a log's lines, a tree node's children
   { op:'remove',  id: componentId },
 ]);
+// Built (#677): `append` to a tree node is not implemented, since `tree` is an extended component
+// that is not in the core wire; `replace` may change a component's type, and its id to a free one.
 
 views_snapshot = { channel:'views', type:'snapshot', cursor, at,
                    views: { ...viewHeader, rev, root, placedAt: order }[] ≤ 256 }
@@ -569,7 +571,8 @@ first put, which fixes its transcript position for good.
 
 ### 5.3 Fold rule
 
-`applyViewEntry(state, entry) → state` in `@sheavly/protocol/view/view.utils.ts`, like
+`applyViewEntry({ views, entry })` in `@sheavly/protocol/views/views.utils.ts`, which returns the
+new views or a refusal (`ok` / `refusal`) instead of throwing, like
 `applyUsageEntry`: one rule, used by the client, the runtime, replay and tests. It validates the
 _result_ (ids unique, limits held) so an entry that would break a limit is refused by the host
 before it is written, never by readers after.
@@ -606,8 +609,8 @@ rejected for v1, can be added as a component (`bind`) later.
   and held is already normalised (§4.6), so a merge compares and sizes wire trees. Latest wins; the
   emitting call never blocks on I/O (validation and normalisation run synchronously so the call
   can throw, §10.5; writing is deferred).
-- **Budgets** reuse the node-entry model: per extension per conversation 20,000 view entries and
-  32 MiB, counted on the **normalised** entries actually written (after coalescing): a short
+- **Budgets** reuse the node-entry model: per owner (each extension, and the harness like any
+  other) per conversation 20,000 view entries and 32 MiB, counted on the **normalised** entries actually written (after coalescing): a short
   markdown source that expands into a large tree costs its expanded size. Past it the change is
   refused with `budget_exceeded` and the view keeps its last good state.
 - **Replay**: the terminal draws a transcript view at its `placedAt` in its final state with
@@ -615,17 +618,17 @@ rejected for v1, can be added as a component (`bind`) later.
 
 ### 5.6 Bounds
 
-| Bound                      | Value                                                                                                                   | Why                                                                              |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| One view (serialized root) | ≤ 48 KiB                                                                                                                | a `view_put` entry must fit `MAX_CHANNEL_ENTRY_CHARS` (64 KiB) with its envelope |
-| Depth                      | ≤ 8                                                                                                                     | readable trees, bounded recursion                                                |
-| Components per view        | ≤ 500 (table rows and tree nodes count)                                                                                 | render cost                                                                      |
-| Live views per owner       | ≤ 32; per conversation ≤ 256                                                                                            | snapshot ≤ ~12 MiB                                                               |
-| Patch ops per entry        | ≤ 50                                                                                                                    |                                                                                  |
-| Entry rate per view        | ≤ 10/s after coalescing                                                                                                 | storage growth                                                                   |
-| Notification ttl           | 1–60 s                                                                                                                  | snapshot hygiene                                                                 |
-| Strings                    | as in §4                                                                                                                |                                                                                  |
-| Authoring inputs           | markdown ≤ 20,000 chars; diff inputs ≤ 48,000 chars inline or ≤ 1 MiB as attachments; raw log lines ≤ 500 × 4,000 chars | host CPU at write time (§4.6)                                                    |
+| Bound                      | Value                                                                                                                   | Why                                                                                                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One view (serialized root) | ≤ 48 KiB                                                                                                                | root + `data` (≤ 16 KiB) + envelope at the widest stamp, together, ≤ `MAX_CHANNEL_ENTRY_CHARS` (64 KiB) less a margin: a change is refused at admission when the view it makes would not fit as a put |
+| Depth                      | ≤ 8                                                                                                                     | readable trees, bounded recursion                                                                                                                                                                     |
+| Components per view        | ≤ 500 (table rows and tree nodes count)                                                                                 | render cost                                                                                                                                                                                           |
+| Live views per owner       | ≤ 32; per conversation ≤ 256                                                                                            | snapshot ≤ ~12 MiB                                                                                                                                                                                    |
+| Patch ops per entry        | ≤ 50                                                                                                                    |                                                                                                                                                                                                       |
+| Entry rate per view        | ≤ 10/s after coalescing                                                                                                 | storage growth                                                                                                                                                                                        |
+| Notification ttl           | 1–60 s                                                                                                                  | snapshot hygiene                                                                                                                                                                                      |
+| Strings                    | as in §4                                                                                                                |                                                                                                                                                                                                       |
+| Authoring inputs           | markdown ≤ 20,000 chars; diff inputs ≤ 48,000 chars inline or ≤ 1 MiB as attachments; raw log lines ≤ 500 × 4,000 chars | host CPU at write time (§4.6)                                                                                                                                                                         |
 
 The view bounds above apply to the **normalised** wire tree and are checked again after
 normalisation (§10.5). Large content is never inlined: logs bind to a source, big code uses a

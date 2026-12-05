@@ -8,6 +8,7 @@ import { treeNodeIdsOf } from '@sheavly/runtime/nodes/node-ids.utils';
 import { TreeChannelWriter } from '@sheavly/runtime/nodes/tree-channel-writer.service';
 import { UsageChannelWriter } from '@sheavly/runtime/nodes/usage-channel-writer.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
+import { ViewsRegistry } from '@sheavly/runtime/views/views-registry.service';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { StoredChannelsProblem, StoredConversationState } from './conversations.types.js';
@@ -84,6 +85,8 @@ export async function readStoredConversation(params: {
   const owed = await owedAgentReports({ store, id, resume, history: repaired, at });
   // The same for the usage channel: what each node used before, so the total still covers it.
   const resumedUsage = await UsageChannelWriter.readStored({ store, id });
+  // And the views, with what each owner has written, so a reopen is no way past a budget.
+  const resumedViews = await ViewsRegistry.readStored({ store, id });
   // One past the highest `order` any stored channel holds, the ones this reopen reads no more of included.
   const order = await ConversationOrder.readStored({ store, id });
   // Past the highest node number a channel or the tree names: a node of a kind an extension adds
@@ -100,6 +103,7 @@ export async function readStoredConversation(params: {
     resume,
     resumedTree,
     resumedUsage,
+    resumed: { tree: resumedTree, usage: resumedUsage, views: resumedViews, order, ids },
   };
 }
 

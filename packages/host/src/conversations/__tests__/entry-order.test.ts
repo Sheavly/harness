@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { compareEntryOrder } from '@sheavly/protocol/channel/channel.utils';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import { CONVERSATION_CHANNEL_NAMES } from '@sheavly/protocol/node/node.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
@@ -27,6 +28,7 @@ async function settle(harness: Harness) {
     harness.nodeChannels?.flush(),
     harness.treeChannel?.flush(),
     harness.usageChannel?.flush(),
+    harness.viewsChannel?.flush(),
   ]);
 }
 
@@ -90,8 +92,8 @@ describe('the write order of a kept conversation', () => {
     const main = harness.sessions.nodeIdOf(harness.mainSession.id);
     const sub = harness.sessions.nodeIdOf(child.id);
 
-    // The tree, the usage channel, the main agent's channel and a sub-agent's.
-    expect([...channels].toSorted()).toEqual(['tree', 'usage', main, sub].toSorted());
+    // The conversation's own channels, the main agent's channel and a sub-agent's.
+    expect([...channels].toSorted()).toEqual([...CONVERSATION_CHANNEL_NAMES, main, sub].toSorted());
     // One counter: every number once, with no gap, whatever channel the entry is on.
     expect(entries.toSorted(byOrder).map(({ order }) => order)).toEqual(
       entries.map((_, position) => position),

@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { channelEntrySchema, channelNameSchema } from '../channel/channel.validator.js';
 import type { TreeChannelEntry, TreeSnapshot } from '../tree/tree.types.js';
 import type { UsageChannelEntry, UsageSnapshot } from '../usage/usage.types.js';
+import type { ViewsChannelEntry, ViewsSnapshot } from '../views/views.types.js';
 import type {
   channelEndFrameSchema,
   channelHeadFrameSchema,
@@ -19,15 +20,16 @@ export type SubscribeRequest = z.infer<typeof subscribeRequestSchema>;
 
 /**
  * An entry as a subscription serves it: one of a node's channel (opened, an agent's updated,
- * closed) or of a channel of the conversation itself (the tree, usage).
+ * closed) or of a channel of the conversation itself (the tree, usage, views).
  */
-export type ServedEntry = z.infer<typeof channelEntrySchema> | TreeChannelEntry | UsageChannelEntry;
+export type ServedEntry =
+  z.infer<typeof channelEntrySchema> | TreeChannelEntry | UsageChannelEntry | ViewsChannelEntry;
 
 /**
  * The view a channel of the conversation itself starts a subscriber from (`from: snapshot`): the
- * channel's state as it stands, with the cursor it covers up to. The tree's, or usage's.
+ * channel's state as it stands, with the cursor it covers up to. The tree's, usage's or views'.
  */
-export type ConversationSnapshot = TreeSnapshot | UsageSnapshot;
+export type ConversationSnapshot = TreeSnapshot | UsageSnapshot | ViewsSnapshot;
 
 /** Where a channel stood when a subscription at `now` opened. */
 export type ChannelHeadFrame = z.infer<typeof channelHeadFrameSchema>;

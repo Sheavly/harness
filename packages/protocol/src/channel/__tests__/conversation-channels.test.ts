@@ -29,7 +29,14 @@ describe.each(CONVERSATION_CHANNEL_NAMES)('the conversation channel %s', (name) 
 
   it('has an entry schema that takes its own first entry and not another channel’s', () => {
     const schema = conversationEntrySchema(name);
-    const opened = (channel: string) => ({ channel, cursor: 's0', at: 1, type: 'opened' });
+    // `catalogue` is the views channel's own field; the others' schemas drop it.
+    const opened = (channel: string) => ({
+      channel,
+      cursor: 's0',
+      at: 1,
+      type: 'opened',
+      catalogue: { major: 1, minor: 0 },
+    });
 
     expect(schema.safeParse(opened(name)).success).toBe(true);
     expect(schema.safeParse(opened('agent-1')).success).toBe(false);

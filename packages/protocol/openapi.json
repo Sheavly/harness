@@ -3226,7 +3226,7 @@
       },
       "ChannelName": {
         "anyOf": [
-          { "type": "string", "enum": ["tree", "usage"] },
+          { "type": "string", "enum": ["tree", "usage", "views"] },
           { "$ref": "#/components/schemas/NodeId" }
         ]
       },
@@ -3322,6 +3322,37 @@
               "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "channel": { "type": "string", "const": "usage" },
+              "type": { "type": "string", "const": "closed" }
+            },
+            "required": ["cursor", "at", "channel", "type"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cursor": { "$ref": "#/components/schemas/Cursor" },
+              "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "channel": { "type": "string", "const": "views" },
+              "type": { "type": "string", "const": "opened" },
+              "catalogue": {
+                "type": "object",
+                "properties": {
+                  "major": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                },
+                "required": ["major", "minor"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["cursor", "at", "channel", "type", "catalogue"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cursor": { "$ref": "#/components/schemas/Cursor" },
+              "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "channel": { "type": "string", "const": "views" },
               "type": { "type": "string", "const": "closed" }
             },
             "required": ["cursor", "at", "channel", "type"]
@@ -4084,12 +4115,14 @@
           { "$ref": "#/components/schemas/ChannelEntry" },
           { "$ref": "#/components/schemas/TreeChannelEntry" },
           { "$ref": "#/components/schemas/UsageChannelEntry" },
+          { "$ref": "#/components/schemas/ViewsChannelEntry" },
           { "$ref": "#/components/schemas/ChannelHeadFrame" },
           { "$ref": "#/components/schemas/ChannelReplayedFrame" },
           { "$ref": "#/components/schemas/ChannelEndFrame" },
           { "$ref": "#/components/schemas/LiveFrame" },
           { "$ref": "#/components/schemas/TreeSnapshot" },
-          { "$ref": "#/components/schemas/UsageSnapshot" }
+          { "$ref": "#/components/schemas/UsageSnapshot" },
+          { "$ref": "#/components/schemas/ViewsSnapshot" }
         ]
       },
       "MessageNodeRequest": {
@@ -6243,6 +6276,301 @@
             "additionalProperties": false
           }
         ]
+      },
+      "ViewsRecord": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "by": { "type": "string", "const": "extension" },
+                  "extension": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  }
+                },
+                "required": ["by", "extension"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": { "by": { "type": "string", "const": "harness" } },
+                "required": ["by"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+          "kind": {
+            "type": "string",
+            "maxLength": 257,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "surface": {
+            "type": "string",
+            "enum": ["transcript", "status", "panel", "notification"]
+          },
+          "anchor": {
+            "type": "object",
+            "properties": { "node": { "$ref": "#/components/schemas/NodeId" } },
+            "required": ["node"],
+            "additionalProperties": false
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Cs}\\p{Co}]+$"
+          },
+          "ttl": { "type": "integer", "minimum": 1000, "maximum": 60000 },
+          "data": {},
+          "rev": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "root": {},
+          "placedAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["owner", "key", "surface", "rev", "root", "placedAt"],
+        "additionalProperties": false
+      },
+      "ViewsChannelEntry": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "cursor": { "$ref": "#/components/schemas/Cursor" },
+              "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "channel": { "type": "string", "const": "views" },
+              "type": { "type": "string", "const": "opened" },
+              "catalogue": {
+                "type": "object",
+                "properties": {
+                  "major": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                },
+                "required": ["major", "minor"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["cursor", "at", "channel", "type", "catalogue"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cursor": { "$ref": "#/components/schemas/Cursor" },
+              "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "channel": { "type": "string", "const": "views" },
+              "type": { "type": "string", "const": "closed" }
+            },
+            "required": ["cursor", "at", "channel", "type"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "channel": { "type": "string", "const": "views" },
+              "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
+              "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "type": { "type": "string", "const": "view_put" },
+              "owner": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "by": { "type": "string", "const": "extension" },
+                      "extension": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      }
+                    },
+                    "required": ["by", "extension"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "by": { "type": "string", "const": "harness" } },
+                    "required": ["by"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+              "kind": {
+                "type": "string",
+                "maxLength": 257,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "surface": {
+                "type": "string",
+                "enum": ["transcript", "status", "panel", "notification"]
+              },
+              "anchor": {
+                "type": "object",
+                "properties": { "node": { "$ref": "#/components/schemas/NodeId" } },
+                "required": ["node"],
+                "additionalProperties": false
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Cs}\\p{Co}]+$"
+              },
+              "ttl": { "type": "integer", "minimum": 1000, "maximum": 60000 },
+              "data": {},
+              "rev": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "root": {}
+            },
+            "required": [
+              "channel",
+              "cursor",
+              "at",
+              "order",
+              "type",
+              "owner",
+              "key",
+              "surface",
+              "rev",
+              "root"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "channel": { "type": "string", "const": "views" },
+              "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
+              "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "type": { "type": "string", "const": "view_patch" },
+              "owner": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "by": { "type": "string", "const": "extension" },
+                      "extension": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      }
+                    },
+                    "required": ["by", "extension"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "by": { "type": "string", "const": "harness" } },
+                    "required": ["by"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+              "rev": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+              "ops": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": { "type": "string", "const": "replace" },
+                        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                        "with": {}
+                      },
+                      "required": ["op", "id", "with"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": { "type": "string", "const": "append" },
+                        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                        "items": {}
+                      },
+                      "required": ["op", "id", "items"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": { "type": "string", "const": "remove" },
+                        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" }
+                      },
+                      "required": ["op", "id"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": ["channel", "cursor", "at", "type", "owner", "key", "rev", "ops"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "channel": { "type": "string", "const": "views" },
+              "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
+              "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "type": { "type": "string", "const": "view_removed" },
+              "owner": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "by": { "type": "string", "const": "extension" },
+                      "extension": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      }
+                    },
+                    "required": ["by", "extension"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": { "by": { "type": "string", "const": "harness" } },
+                    "required": ["by"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+              "reason": {
+                "type": "string",
+                "enum": ["removed", "expired", "owner-stopped", "conversation-closed"]
+              }
+            },
+            "required": ["channel", "cursor", "at", "type", "owner", "key", "reason"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ViewsSnapshot": {
+        "type": "object",
+        "properties": {
+          "channel": { "type": "string", "const": "views" },
+          "cursor": { "$ref": "#/components/schemas/SequenceCursor" },
+          "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "type": { "type": "string", "const": "snapshot" },
+          "views": {
+            "maxItems": 256,
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ViewsRecord" }
+          }
+        },
+        "required": ["channel", "cursor", "at", "type", "views"],
+        "additionalProperties": false
       }
     },
     "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } }

@@ -11,12 +11,24 @@ export const TREE_CHANNEL_NAME = 'tree';
 export const USAGE_CHANNEL_NAME = 'usage';
 
 /**
+ * The name of the conversation's views channel: the keyed, owned trees of components a UI draws,
+ * as state a late client can start from. A node's channel is named by its id, so no node may have
+ * this one.
+ */
+export const VIEWS_CHANNEL_NAME = 'views';
+
+/**
  * The channels of the conversation itself, as opposed to a node's (named by its id): each is named
  * by a fixed word that no node may have and no extension may take, numbers its entries, and has a
- * view a subscriber can start from (`snapshot`). The tree is the first and usage the second; a new
- * one is added here, and the schemas, the subscription and the host take it from this list.
+ * view a subscriber can start from (`snapshot`). The tree is the first, usage the second and views
+ * the third; a new one is added here, and the schemas, the subscription and the host take it from
+ * this list.
  */
-export const CONVERSATION_CHANNEL_NAMES = [TREE_CHANNEL_NAME, USAGE_CHANNEL_NAME] as const;
+export const CONVERSATION_CHANNEL_NAMES = [
+  TREE_CHANNEL_NAME,
+  USAGE_CHANNEL_NAME,
+  VIEWS_CHANNEL_NAME,
+] as const;
 
 /**
  * A node's id: lowercase letters, digits, hyphens and underscores, so it is safe in a message and
@@ -141,7 +153,14 @@ export const MAX_NODE_ENTRY_BYTES = 1_048_576;
  * an extension's kind or event can never read as one of ours. A test holds it to
  * `CONVERSATION_CHANNEL_NAMES`.
  */
-export const RESERVED_EXTENSION_NAMES = ['agent', 'command', 'service', 'tree', 'usage'] as const;
+export const RESERVED_EXTENSION_NAMES = [
+  'agent',
+  'command',
+  'service',
+  'tree',
+  'usage',
+  'views',
+] as const;
 
 /** What a node is refused with when its state, end time and last outcome disagree. */
 export const INCONSISTENT_NODE_MESSAGE =

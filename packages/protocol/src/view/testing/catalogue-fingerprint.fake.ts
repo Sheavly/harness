@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { contractDefinitions } from '../../contract/contract.utils.js';
+import { contractDefinitions, contractName } from '../../contract/contract.utils.js';
+import {
+  viewRecordSchema,
+  viewsChannelEntrySchema,
+  viewsSnapshotSchema,
+} from '../../views/views-channel.validator.js';
 import { sgrFixtures } from './sgr-fixtures.fake.js';
 import { sgrHostileFixtures } from './sgr-hostile-fixtures.fake.js';
 import { sgrInvisibleFixtures } from './sgr-invisible-fixtures.fake.js';
@@ -36,12 +41,29 @@ export function fingerprintOf(parts: unknown): string {
   return createHash('sha256').update(canonicalJson(parts)).digest('hex');
 }
 
-/** The part of the generated contract that is the view module: every definition named `View…`. */
+/**
+ * The contract names of the views channel's own schemas, taken from the schemas themselves: the
+ * channel that stores views is not the catalogue, and a change to it is not a change to what a UI
+ * draws.
+ */
+export function viewsChannelDefinitionNames(): string[] {
+  return [viewRecordSchema, viewsChannelEntrySchema, viewsSnapshotSchema].flatMap(
+    (schema) => contractName(schema) ?? [],
+  );
+}
+
+/**
+ * The part of the generated contract that is the view module: every definition named `View…`
+ * except the views channel's own (`viewsChannelDefinitionNames`).
+ */
 export function viewDefinitions(): Record<string, unknown> {
   const definitions = contractDefinitions('#/$defs/');
+  const channelNames = viewsChannelDefinitionNames();
 
   return Object.fromEntries(
-    Object.entries(definitions).filter(([name]) => name.startsWith('View')),
+    Object.entries(definitions).filter(
+      ([name]) => name.startsWith('View') && !channelNames.includes(name),
+    ),
   );
 }
 
