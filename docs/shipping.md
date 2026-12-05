@@ -21,7 +21,7 @@ wait with it.
   4310, which moves to a free port when it is taken, with a line on stdout before `→ listening on`
   saying so; a port asked for with `SERVER_PORT` never moves, so a front end finds the server through
   the discovery file and does not assume 4310), and every route needs a bearer token (see [the API](../apps/backend/docs/api.md)). A
-  second front end can follow a conversation that is running, through its stream route.
+  second front end can follow a conversation that is running, through its channels (the subscribe route).
 - **A terminal can connect to a running backend** with `BACKEND_URL` and `BACKEND_TOKEN`, and
   otherwise starts its own on a free port with a token it makes, which stops when the terminal
   does (`SERVER_EXIT_WITH_PARENT`). That is the development mode and it stays.
@@ -536,7 +536,7 @@ permissions it had: commands the user allowed always, or allowed everything in t
 running with nobody watching, on a server that lives for months, and only a request that is not
 already allowed waits. The terminal warns when it detaches from a conversation that allows
 everything, and the list of running conversations shows which wait on the user. And any holder of
-the token can read any conversation's stream, which carries command output and file contents the
+the token can read any conversation's channels, which carry command output and file contents the
 user saw, and attach to it. One token is one user, and sharing a token is not supported. A second
 terminal attached to the same conversation is allowed: the first answer to an approval counts, and
 a later one is refused.

@@ -7,7 +7,6 @@ import { ApprovalRequestError } from '@sheavly/runtime/errors/approvals.errors';
 import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
 import { API_ROUTES } from '@sheavly/protocol/api/api.constants';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { SetupError } from '../errors/setup.errors.js';
 import { INTERNAL_FAILURE } from './api.constants.js';
 import type { ApiFailure } from './api.types.js';
@@ -176,23 +175,6 @@ export function toApiFailure(error: unknown): ApiFailure {
   }
 
   return INTERNAL_FAILURE;
-}
-
-/**
- * Whether a stream sends `entry`: after `lastEventId` (a client resuming, `Last-Event-ID` is the
- * last `seq` it got), and anything at all without one.
- */
-export function isAfter(params: { entry: StreamEntry; lastEventId: number | undefined }): boolean {
-  const { entry, lastEventId } = params;
-
-  return lastEventId === undefined || entry.seq > lastEventId;
-}
-
-/** The `Last-Event-ID` header as an entry's `seq`, or undefined when absent or not a number. */
-export function parseLastEventId(header: string | undefined): number | undefined {
-  if (header === undefined || !/^\d+$/.test(header.trim())) return undefined;
-
-  return Number(header.trim());
 }
 
 /**

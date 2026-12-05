@@ -2,9 +2,8 @@ import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription
 import { subscribeFrameSchema } from '@sheavly/protocol/subscription/subscription.validator';
 
 /**
- * Test-only: the text of each server-sent frame of `body`, as it ends. The client's own reader keeps
- * only the frames of the conversation stream, which have an `id`; a subscribe stream's have none, so
- * a test reads them here.
+ * Test-only: the text of each server-sent frame of `body`, as it ends, so a test sees the frame's
+ * event name and data as the server wrote them.
  */
 async function* rawFrames(body: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder();

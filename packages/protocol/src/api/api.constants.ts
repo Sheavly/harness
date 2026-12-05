@@ -11,7 +11,6 @@ import {
   skillsResponseSchema,
   startConversationRequestSchema,
   startConversationResponseSchema,
-  streamQuerySchema,
   switchModelRequestSchema,
 } from '../server/server.validator.js';
 import {
@@ -19,7 +18,6 @@ import {
   messageNodeRequestSchema,
   promptSentSchema,
 } from '../node-command/node-command.validator.js';
-import { streamEntrySchema } from '../stream/stream.validator.js';
 import {
   subscribeFrameSchema,
   subscribeRequestSchema,
@@ -54,13 +52,9 @@ export const ROUTE_TABLE_MARKERS = {
 /** Which OpenAPI version the document is: 3.2, the first with QUERY and stream item schemas. */
 export const OPENAPI_VERSION = '3.2.0';
 
-/** The `Last-Event-ID` header a stream resumes after: the last entry's `seq` a client got. */
-export const LAST_EVENT_ID_HEADER = 'Last-Event-ID';
-
 /**
- * The SSE event name of a frame that carries an entry, as JSON: on the conversation's stream every
- * frame is one `StreamEntry`; on the channel stream it is an entry of a channel (a node's or the
- * tree's), beside the `head`, `end` and `snapshot` frames.
+ * The SSE event name of a frame that carries an entry, as JSON: an entry of a channel (a node's or
+ * the tree's), beside the `head`, `end` and `snapshot` frames.
  */
 export const ENTRY_EVENT = 'entry';
 
@@ -196,14 +190,6 @@ export const API_ROUTES = {
     summary: 'Answer a waiting approval',
     body: answerApprovalRequestSchema,
     response: { status: 204 },
-  },
-  streamConversation: {
-    effect: 'read',
-    method: 'query',
-    path: '/conversations/{id}/stream',
-    summary: 'Follow the whole conversation: every entry, filtered, while the client stays',
-    body: streamQuerySchema,
-    response: { status: 200, stream: streamEntrySchema, resumesWithLastEventId: true },
   },
   streamChannels: {
     effect: 'read',

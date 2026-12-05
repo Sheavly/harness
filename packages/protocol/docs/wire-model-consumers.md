@@ -11,8 +11,8 @@ updates its own docs.
 did. Built: the node registry, per-channel storage, the subscribe route with the tree, usage and
 command-output channels, commands by node, the client's subscriptions, the terminal's chat, status
 line, demo and workbook on channels (the workbook records every entry of a run's channels in
-`channels.jsonl`, which replay reads), and the item model on agent channels. Not done: the removal
-of the old stream, session and task types and the stream route (#436). What still reads the old
+`channels.jsonl`, which replay reads), and the item model on agent channels. The stream route is
+removed (#436). Not done: the removal of the old stream, session and task types. What still reads the old
 stream is replay of a conversation or a run saved as one, so the stream's other consumers listed
 here no longer read it.
 

@@ -60,7 +60,8 @@ and chooses its own presentation. Notices are not assistant messages or model-fa
 A prompt ends when the model finishes, even while background commands or sub-agents run; only
 `await_tasks` keeps it open. When finite work finishes while the conversation is idle, the
 conversation starts a run itself to deliver the notice, and its entries arrive on the
-conversation's stream (`QUERY /conversations/{id}/stream`), which a UI follows while idle.
+main agent's channel and the tree (`QUERY /conversations/{id}/subscribe`), which a UI follows
+while idle.
 Persistent services (started with `start_service`) never wake it; their notice reaches the next
 prompt. Closing the conversation stops its remaining background work.
 

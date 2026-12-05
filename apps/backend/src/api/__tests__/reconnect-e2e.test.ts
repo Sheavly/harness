@@ -9,16 +9,12 @@ import type { NodeChannelEntry } from '@sheavly/client/nodes/nodes.types';
 import { cursorNumber } from '@sheavly/protocol/channel/channel.utils';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { reply, testApi } from '../../testing/api.fake.js';
 import { ranPrompt } from '../../testing/channel-run.fake.js';
-import { streamEntries } from '../../testing/stream-route.fake.js';
 import { TEST_TOKEN } from '../../testing/testing.constants.js';
-import { SSE_QUEUE_LIMIT } from '../api.constants.js';
 
 // End to end, over real sockets: a real HTTP server, a proxy that cuts the connections, and the
-// client UIs use. The in-process tests cover each piece; these cover them together. The last two
-// tests are of the conversation stream route itself: how it cuts a consumer that does not read.
+// client UIs use. The in-process tests cover each piece; these cover them together.
 
 const asks = () => [
   toolCall({ id: 'c1', name: 'ask', input: {} }),
@@ -248,57 +244,6 @@ describe('a client over a connection that drops', () => {
     expect(heard).toEqual(askedThenGone(heard));
   });
 
-  it('cuts a stream consumer that does not read, and a client that resumes gets every entry once', async () => {
-    const api = await listen(testApi({}, new MemoryConversationStore()));
-    const client = createClient({ url: api.url, token: TEST_TOKEN });
-    const { id } = await client.call('startConversation', { body: {} });
-    const { sessions, mainSession } = api.conversations.get(conversationIdSchema.parse(id)).harness;
-    const made: number[] = [];
-
-    sessions.subscribeEntries((entry) => made.push(entry.seq));
-
-    // The stream is opened and left unread, so the socket's buffers fill and entries queue up.
-    const unread = await client.open('streamConversation', { id, body: {} });
-    const text = 'x'.repeat(32_000);
-
-    for (let i = 0; i < SSE_QUEUE_LIMIT + 300; i++) {
-      sessions.publish({
-        sessionId: mainSession.id,
-        event: { seq: i, type: 'text_delta', text },
-      });
-      // Lets the server write, so the socket's own buffer is what fills.
-      if (i % 50 === 0) await new Promise((resolve) => setImmediate(resolve));
-    }
-
-    // Now the client reads what the server kept for it. The stream has no end of its own, so one
-    // that ends before the last entry was cut: that is the slow-consumer policy at work.
-    const lastSeq = made.at(-1) ?? 0;
-    const first: number[] = [];
-
-    for await (const { entry } of streamEntries(unread)) {
-      first.push(entry.seq);
-      if (entry.seq === lastSeq) break;
-    }
-
-    expect(first.at(-1) ?? -1).toBeLessThan(lastSeq);
-
-    // It resumes after the last entry it got (or from the start, if it got none), and the two
-    // reads together are everything the conversation made, once each and in order.
-    const resumed = await client.open('streamConversation', {
-      id,
-      body: { replay: true },
-      ...(first.length > 0 && { lastEventId: first.at(-1) ?? 0 }),
-    });
-    const rest: number[] = [];
-
-    for await (const { entry } of streamEntries(resumed)) {
-      rest.push(entry.seq);
-      if (entry.seq === lastSeq) break;
-    }
-
-    expect([...first, ...rest].filter((seq) => seq >= (made[0] ?? 0))).toEqual(made);
-  }, 60_000);
-
   it('follows a node’s channel across a cut, each entry once and in order', async () => {
     const { proxy, direct, id, stop, following, got } = await followedMain({
       from: 'start',
@@ -350,57 +295,4 @@ describe('a client over a connection that drops', () => {
     // in between is delivered: once, and before what came after.
     expect(promptsStarted(got)).toEqual(['first', 'second']);
   }, 30_000);
-
-  it('cuts a stream whose reader falls behind before the run’s done, and the rest is there on resume', async () => {
-    const huge = Array.from({ length: SSE_QUEUE_LIMIT + 200 }, () => ({
-      type: 'text_delta' as const,
-      text: 'x'.repeat(32_000),
-    }));
-    const big = () => [...huge, { type: 'done' as const, stopReason: 'end_turn' as const }];
-    const api = await listen(testApi({ big: [big] }, new MemoryConversationStore()));
-    const client = createClient({ url: api.url, token: TEST_TOKEN });
-    const { id } = await client.call('startConversation', { body: {} });
-
-    // The stream is opened and left unread while the run makes about 40 MB of entries.
-    const response = await client.open('streamConversation', { id, body: {} });
-
-    await client.call('sendPrompt', { id, body: { text: 'big' } });
-
-    await vi.waitFor(
-      async () => {
-        const { messages } = await client.call('getMessages', { id });
-
-        expect(messages.length).toBeGreaterThanOrEqual(2);
-      },
-      { timeout: 30_000 },
-    );
-
-    const response_seqs: number[] = [];
-    let sawDone = false;
-
-    for await (const { entry } of streamEntries(response)) {
-      response_seqs.push(entry.seq);
-      sawDone ||= entry.kind === 'event' && entry.event.type === 'done';
-    }
-
-    // The prompt ran to its end, but this stream was cut before it: no done in it.
-    expect(sawDone).toBe(false);
-
-    // The rest of the conversation is on its stream, after the last entry the response gave.
-    const rest = await client.open('streamConversation', {
-      id,
-      body: { replay: true },
-      ...(response_seqs.length > 0 && { lastEventId: response_seqs.at(-1) ?? 0 }),
-    });
-    const restSeqs: number[] = [];
-
-    for await (const { entry } of streamEntries(rest)) {
-      restSeqs.push(entry.seq);
-      if (entry.kind === 'event' && entry.event.type === 'done') break;
-    }
-
-    const all = [...response_seqs, ...restSeqs];
-
-    expect(all.slice(1).every((seq, index) => seq === (all[index] ?? 0) + 1)).toBe(true);
-  }, 90_000);
 });

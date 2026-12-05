@@ -1,6 +1,5 @@
 import type { z } from 'zod';
 import { API_ROUTES, ENTRY_EVENT } from '@sheavly/protocol/api/api.constants';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { createClient } from '../client/client.helper.js';
@@ -47,10 +46,6 @@ function sse<T>(params: { items: AsyncIterable<T>; encode: (item: T) => string }
 
   return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
 }
-
-/** Test-only: a conversation stream's entry as the backend sends it, with its `seq` as the id. */
-const entryFrame = (entry: StreamEntry) =>
-  `event: ${ENTRY_EVENT}\nid: ${String(entry.seq)}\ndata: ${JSON.stringify(entry)}\n\n`;
 
 /**
  * Test-only: a subscribe stream's frame as the backend sends it: `head`, `replayed`, `end`,
@@ -145,9 +140,7 @@ async function answer(params: {
   if ('bytes' in route.response) return fileResponse(result as DownloadedFile);
 
   if ('stream' in route.response) {
-    return name === 'streamChannels'
-      ? sse({ items: result as AsyncIterable<SubscribeFrame>, encode: subscribeFrame })
-      : sse({ items: result as AsyncIterable<StreamEntry>, encode: entryFrame });
+    return sse({ items: result as AsyncIterable<SubscribeFrame>, encode: subscribeFrame });
   }
 
   if ('schema' in route.response) {

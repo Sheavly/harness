@@ -5,10 +5,11 @@ What is in the contract, what stays out, and how it is kept honest.
 The model of nodes, channels and one subscribe endpoint is written in
 [the wire model](wire-model.md), its schemas are described in
 [The wire model's schemas](#the-wire-models-schemas), and `QUERY /conversations/{id}/subscribe`
-serves it: the client's subscription helpers and the terminal's chat read channels. The combined
-stream (`StreamEntry`, the session and task updates, `QUERY /conversations/{id}/stream`) is still
-served, and the demo, the workbook and the replay still read it; the loop's events are what it
-carries, and an agent channel stores them or, for the ones the items replace, the items
+serves it: the client's subscription helpers, the terminal's chat, the demo and the workbook read
+channels. The route that served the combined stream is removed; its types (`StreamEntry`, the
+session and task updates) remain until the contract drops them, and the replay of what was stored
+as an old stream still reads them. The loop's events are what it carried, and an agent channel
+stores them or, for the ones the items replace, the items
 ([the item lifecycle](#the-item-lifecycle)).
 
 ## What is in it
@@ -268,9 +269,10 @@ read it and a stored conversation's stream does not parse under it. It lands ove
 requests (#422 to #437), so it is marked here once, not in each. The schemas came with #422,
 which took the version bump: `0.0.0` to `0.1.0`, a minor bump because the protocol is below
 1.0.0. A server and a client from before it are not compatible (the minor differs), so each
-refuses the other until the older side is updated and restarted. The old shapes (the combined
-stream and its route) are still served beside the new ones until the cleanup (#436): the bump marks
-the break the model makes, which the issues that follow complete. The item model on agent channels
+refuses the other until the older side is updated and restarted. The route that served the combined
+stream is removed by the cleanup (#436), with no second bump: the bump marks the break the model
+makes, which the issues that follow complete, and the route's removal is one of them. The
+combined stream's types stay until the contract drops them. The item model on agent channels
 ([the item lifecycle](#the-item-lifecycle)) is part of this break and has no second bump: its
 change to what a channel stores is a stored-data change, which a migration moves when a
 conversation is first opened. The protocol is not frozen until the model is built (decision 9 of
@@ -673,7 +675,6 @@ operation carries `security: []`:
 | `POST /conversations/{id}/nodes/{node}/cancel`             | bearer | none                         | `CancelNodeResponse`          |
 | `POST /conversations/{id}/nodes/{node}/messages`           | bearer | `MessageNodeRequest`         | nothing (`204`)               |
 | `POST /conversations/{id}/approvals/{approval}`            | bearer | `AnswerApprovalRequest`      | nothing (`204`)               |
-| `QUERY /conversations/{id}/stream`                         | bearer | `StreamQuery`                | `StreamEntry`s (SSE)          |
 | `QUERY /conversations/{id}/subscribe`                      | bearer | `SubscribeRequest`           | `SubscribeFrame`s (SSE)       |
 | `GET /conversations/{id}/tree`                             | bearer | none                         | `TreeSnapshot`                |
 | `GET /conversations/{id}/usage`                            | bearer | none                         | `UsageSnapshot`               |
@@ -737,7 +738,7 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   run it started itself for finished work) keeps the line in its queue and starts it when that
   run ends, following the flow rules: after the model has finished when the run waits on
   `await_tasks`, otherwise once the model finishes its turn. What the prompt does arrives on the
-  conversation's stream (`QUERY /conversations/:id/stream`), which a client follows. Only `text`
+  tree and the node's channel (`QUERY /conversations/:id/subscribe`), which a client follows. Only `text`
   can wait: a `parts` prompt to a busy conversation, a line longer than `MAX_QUEUED_LINE_CHARS`,
   or one that would take the queue past 100 lines or `MAX_QUEUED_CHARS` (100,000 characters
   together) is refused with `cannot_queue`; `PUT /queue` takes the same bounds.
@@ -809,8 +810,7 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
 An approval names the session that asked by id only: the stream entry's `sessionId` (also
 `ApprovalRequest.sessionId` when a loop ran the tool). A sub-agent's title, depth and parent are
 not repeated in the request; they are in its `session_started` update, the one place they are
-kept. A UI that wants to show who asked follows the stream from its start (`replay`) and looks
-the id up. Whether and how to show it is the UI's choice. On the tree channel an approval carries
+kept. Whether and how to show it is the UI's choice. On the tree channel an approval carries
 the node that asked, and `watchTreeApprovals` from `@sheavly/client` hands that node back with each
 approval, so nothing has to be looked up.
 

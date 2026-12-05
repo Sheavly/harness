@@ -4,14 +4,12 @@ import path from 'node:path';
 import { afterEach } from 'vitest';
 import type { Model } from '@sheavly/protocol/model/model.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { testBackend } from './backend.fake.js';
 import { ranPrompt } from './channel-run.fake.js';
 import { modelRequest } from './model-request.fake.js';
 import { seedModel } from './seed-model.fake.js';
 import { untilSettled } from './settled.fake.js';
-import { streamedRun } from './stream-route.fake.js';
 
 /** The first prompt of a run, and the task its main agent gives the sub-agent it starts. */
 const FIRST = 'Inspect the project';
@@ -173,26 +171,6 @@ export function useSubAgentRuns() {
     return begunRun(run);
   }
 
-  /**
-   * `started` for the one test that compares a run's channel with what the conversation stream
-   * takes for the same run: the first prompt is sent and read through that route, and `stream` is
-   * the main agent's entries of it.
-   */
-  async function startedOnStream(options: RunOptions = {}) {
-    const run = await begun(options);
-    const stream: StreamEntry[] = [];
-
-    for await (const { entry } of streamedRun({
-      request: async (path, init) => run.backend.call(path, init),
-      id: run.id,
-      text: FIRST,
-    })) {
-      stream.push(entry);
-    }
-
-    return { ...(await begunRun(run)), stream };
-  }
-
   /** Releases the sub-agent of `run` and waits until everything it started has settled and is stored. */
   async function settled<Run extends Awaited<ReturnType<typeof begunRun>>>(run: Run) {
     const live = run.backend.conversations.get(run.id);
@@ -208,6 +186,5 @@ export function useSubAgentRuns() {
   return {
     started,
     ranFirst: async (options: RunOptions = {}) => settled(await started(options)),
-    ranFirstOnStream: async (options: RunOptions = {}) => settled(await startedOnStream(options)),
   };
 }

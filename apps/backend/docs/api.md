@@ -28,7 +28,6 @@ without one (the contract marks them `public`; every other route needs the token
 | `POST /conversations/:id/yield`                                               | `200 { accepted }`: the running prompt ends at its completion point, background work left running; false when idle or stopping                                                                                                                                                                                                                                                                                                       |
 | `GET /conversations/:id/queue`                                                | `{ queued }`: the lines waiting to start; kept across a restart, outside history, and never started by reopening                                                                                                                                                                                                                                                                                                                     |
 | `PUT /conversations/:id/queue`, `{ queued }`                                  | `204`: replaces the waiting lines whole; they start in their new order. A line kept keeps its id; the ids of the lines left out arrive as `dropped` on the `queue_changed` it makes                                                                                                                                                                                                                                                  |
-| `QUERY /conversations/:id/stream`                                             | every entry, as SSE, while the client stays                                                                                                                                                                                                                                                                                                                                                                                          |
 | `QUERY /conversations/:id/subscribe`, `{ subscriptions, approvals? }`         | channels (a node's, or the tree's or usage's), as SSE: the stored history each position asks for, then what is stored next ([following channels](#following-channels))                                                                                                                                                                                                                                                               |
 | `GET /conversations/:id/tree`                                                 | the tree as it stands: every node, ended ones included, every approval waiting, and the cursor to follow the tree channel from ([the tree](#the-tree))                                                                                                                                                                                                                                                                               |
 | `GET /conversations/:id/usage`                                                | what the conversation has used: the total of every model call and each node's own, with the cursor to follow the usage channel from ([usage](#usage))                                                                                                                                                                                                                                                                                |
@@ -179,7 +178,7 @@ the skills picked), never both.
 
 Methods follow what each request is. A read with no input is `GET`; a read with input is `QUERY`
 (RFC 10008: safe, idempotent, with a body), never a query string: a filter, a search or a resume
-point is a typed body (the stream's filter, the skills' search). Setting a value is `PUT` (the
+point is a typed body (the subscription's channels, the skills' search). Setting a value is `PUT` (the
 model: sending it twice is the same as once); anything else that changes state is `POST` or
 `DELETE`, so no client or proxy retries it on its own. Each route of `API_ROUTES` declares whether
 it reads or changes, and its type allows only the methods that fit; adding one is "A route" in
@@ -416,24 +415,21 @@ each request that hits it, so a broken disk writes a line per request.
 
 ## Streams
 
-Both SSE answers send the same frames: `event: entry`, `id: <seq>`, `data: <StreamEntry JSON>`.
-`seq` counts the conversation's whole combined stream with no gaps, so a client knows when it
-missed one.
+The one SSE answer is the subscription's ([following channels](#following-channels)); what a
+prompt does is read from the channels.
 
 - **A prompt is answered at once.** `POST /prompts` never holds the request open for a run: the
   prompt `started`, or it waits in the conversation's queue while a prompt, or a run the
   conversation started itself for finished work, goes. The conversation starts each waiting line
   when what runs has ended, after the model has finished when the run waits on `await_tasks`
   (flow rules 3 and 4), and reads the run itself, so it runs whoever is connected. A client follows
-  `QUERY /stream`, opened before it sends, for what the prompt does: a `queue` entry
-  (`prompt_started`, with the `messageId` the answer gave, queued or not) comes before the run's
-  events, and the main session's `done` ends it. A line refused (`prompt_refused`) or left out of
-  the queue by a `PUT /queue` (its id in the `dropped` of a `queue_changed`) does not start, and
-  says so by that id. A line an edit leaves out in the moment it is already starting is not in that
-  `dropped`: it still starts, unless a stop reaches it first (then a `queue_changed` with its id in
-  `dropped` says it is gone) or it cannot start (then `prompt_refused`). A reader finds its prompt
-  by id and never by its text; the channels say the same (the tree's `prompt_started` and the main
-  agent's `run_started` carry the id). A `parts` prompt, a line over 20,000
+  the main agent's channel and the tree with `QUERY /subscribe`, opened before it sends, for what
+  the prompt does: the tree's `prompt_started` (with the `messageId` the answer gave, queued or
+  not) and the main agent's `run_started` come before the run's entries, and the run's `done`
+  ends it. A line refused or left out of the queue by a `PUT /queue` does not start. A line an
+  edit leaves out in the moment it is already starting still starts, unless a stop reaches it
+  first or it cannot start. A reader finds its prompt by id and never by its text (the tree's
+  `prompt_started` and the main agent's `run_started` carry the id). A `parts` prompt, a line over 20,000
   characters or a 101st line to a busy conversation is refused with `409 cannot_queue`.
 - **A client is told what the model cannot see.** `GET /conversations/:id` reports `model.native`:
   the media types the model in use takes as they are (`[]`: a model that sees no file, as DeepSeek
@@ -442,14 +438,14 @@ missed one.
   type reaches the model as text, or, for an image it cannot take, as a placeholder line. A prompt
   that carries an image the model cannot take is answered (`started`) with `attachmentNotices`
   (`{ attachment, name?, reason: "not_seen_by_model" }`, a fixed reason and never a path), and the
-  `prompt_started` update of the stream and of the tree channel carries the same list, judged when
+  tree channel's `prompt_started` carries the same list, judged when
   the line starts (so a queued line's answer has none, and a switch while it waits is taken into
   account). A file with a text form (PDF, spreadsheet, text) is never named. It warns and does not
   refuse: the prompt runs.
 - **A prompt may carry attachments** (`attachments` in the body, inline base64 or a reference of
   the conversation's own file). They are checked and stored first, for a prompt that starts and for
   one that waits (its queue holds references only, so a refusal reaches the sender, not the run
-  that starts later). A file the run cannot keep is refused before any history entry, stream entry
+  that starts later). A file the run cannot keep is refused before any history entry, channel entry
   or run exists, by its own code ([files](#files)): `415 unsupported_type` for a media type the run
   does not take, `422 invalid_attachment` for bytes that are not the file they claim or too many
   files or too much data, `404 not_found` for a reference that is not this conversation's,
@@ -464,38 +460,16 @@ payload_too_large` past it, counted while the body streams and refused before it
   as text and then decoded, so a larger file would be held three times over. A larger file is
   uploaded first and named by its reference ([files](#files)): its bytes never pass through a JSON
   body.
-- `QUERY /stream` follows the whole conversation: every prompt, sub-agents, approvals and
-  background tasks starting and ending (`kind: 'task'`, under the session whose tool started
-  one). Its body filters it (`session`, with `subtree` the session's sub-agents too) and `replay`
-  sends it from the start first. `Last-Event-ID: <seq>` resumes right after the last entry a
-  client got.
-- **A head frame.** A live stream that starts from now (no `replay`, no `Last-Event-ID`) opens with
-  one frame that has an `id` and nothing else: `id: <seq>\n\n`, the `seq` of the last entry made
-  before it opened. It announces no entry (SSE sets the last event id from it), and a reader that
-  skips frames without an `event` ignores it. A client that has received no entry when its
-  connection drops resumes after it, so what was made meanwhile is not missed, once the head has
-  reached it: a drop before the head arrives still reopens with no id. A conversation with no
-  entry yet sends none (a started one always has `session_started`).
-- **A slow consumer is cut off, not buffered for.** A stream holds at most 1000 entries a client
-  has not read yet (`SSE_QUEUE_LIMIT`). One that falls further behind ends, with what was queued
-  dropped, and the client resumes after the last entry it got (`Last-Event-ID`), so nothing is
-  lost and the server's memory per stream is bounded. The stream has no end of its own, so an end
-  can only be a cut: the prompt keeps running, and the client reads the rest with
-  `Last-Event-ID`. The bound counts live entries only; a replay of history is sent whole. Without
-  a store, a resume reaches back only as far as the entries kept in memory (`ENTRY_TAIL_SIZE`);
-  this backend always has one.
-- A `done` in the stream carries no history; `GET /messages` has it.
-- A quiet stream gets a `: heartbeat` comment every 15 seconds, and `X-Accel-Buffering: no`, so a
-  proxy in between neither closes nor buffers it.
+- A `done` on a channel carries no history; `GET /messages` has it.
 
-A client leaving ends its stream, never the prompt: a prompt runs to its end, and `POST /stop`
+A client leaving ends its subscription, never the prompt: a prompt runs to its end, and `POST /stop`
 stops one. Closing the conversation (`DELETE`), or `serve.ts` calling `conversations.closeAll()`
 when it stops, stops its prompts, tasks and processes.
 
 ## Following channels
 
-`QUERY /conversations/:id/subscribe` follows the channels the server keeps beside the
-conversation's stream, one log per node (the main agent's, each sub-agent's, a command's, a
+`QUERY /conversations/:id/subscribe` follows the channels the server keeps for a
+conversation, one log per node (the main agent's, each sub-agent's, a command's, a
 service's) and the conversation's own channels, its tree and its usage, as the
 [wire model](../../../packages/protocol/docs/wire-model.md) describes them. The body is
 `{ subscriptions: [{ channel, from }] }`: `channel` is a node's id, or `tree` or `usage`, and `from`
@@ -583,7 +557,7 @@ state, each saying how large it was (`omitted`). A conversation stored before, w
 no `format`, has its agent channels moved to the item form when it is reopened (once; the original
 is kept apart); one that could not be read stays in the earlier form, which older releases wrote,
 and is served as it is: each loop event its session sent is an `event` entry (the event as the
-conversation's stream carried it, with its own `seq` and the `messageId` of the prompt it
+conversation's log stored it, with its own `seq` and the `messageId` of the prompt it
 answered). A reopened conversation goes on in a new channel for its main agent, in the item form. A channel of a form this release does
 not know is served as `failed`, and a reopen leaves it as it is. Either way the entries are in the
 order they happened and numbered with the node's own `updated` entries, so one subscription to
@@ -623,18 +597,16 @@ curl -N -X QUERY "$URL/conversations/$ID/subscribe" \
   also keeps `call`, the call's `id` and tool `name` (each at most 200 characters; an id that is
   empty, longer or not well formed leaves `call` out, since an id is never cut), so a client that
   reads only that channel can still end that call's step. The item form stores no such event (an
-  item that is too large keeps its header, above), so its stubs name no call. The conversation's
-  stream still has the event whole.
+  item that is too large keeps its header, above), so its stubs name no call.
 - **The conversation's own notices are not here**: a storage failure and an extension's own event
   are on the tree channel, and an approval, a queue change and a node's lifecycle too.
-- **A run costs no more than it costs on the stream**: a reply is one item, not an entry for each
-  window of its text, and a tool call and its result are one entry (a test holds the channel to
-  less than a quarter above the stream). Reading it is bounded like any channel:
+- **A run costs few entries**: a reply is one item, not an entry for each window of its text, and
+  a tool call and its result are one entry. Reading it is bounded like any channel:
   a read that would send more than 8 MiB of stored history is refused as `400`, whether it asks
   from `start`, from a cursor or for a `tail` (a tail may be up to 1,000 entries of up to 64 KiB),
   so ask from a cursor near the end or for a smaller tail.
 - **A channel that could not be written** (its quota, a disk that failed, an event JSON cannot
-  carry) ends as `failed` at the last entry stored, and the run goes on; the stream has all of it.
+  carry) ends as `failed` at the last entry stored, and the run goes on.
 
 ## A command's output
 
@@ -683,7 +655,7 @@ curl -N -X QUERY "$URL/conversations/$ID/subscribe" \
 
 **Command output may contain secrets.** A command prints whatever it prints (an environment, a
 credentials file, a token in a URL), and this serves all of it, not the bounded preview the
-conversation's stream carries. The server does not look for secrets and does not redact. For now
+tree carries. The server does not look for secrets and does not redact. For now
 any holder of the token reads it for a command in any conversation the server keeps, whichever
 profile it runs on (profiles are not a boundary between token holders). Show it as untrusted
 terminal text: it holds whatever escape sequence the command wrote, so a front end escapes it (the
@@ -773,8 +745,8 @@ whole command when it fits, so a read-only subscriber sees what would run; one t
 its first concern says so, and the request then offers only to skip it (no run, no grant), so a
 client that follows the options the tree gives is never offered to approve a text it was not shown
 whole. (The approval itself is answered by its id, as ever, and the server accepts any answer the
-request it holds allows: the tree is a view, not a gate.) The full command is on the conversation's
-stream. An output keeps its end, a message ends in `…`. A snapshot at its bounds (1,000 nodes, and as
+request it holds allows: the tree is a view, not a gate.) The full command is in the approval's own
+request. An output keeps its end, a message ends in `…`. A snapshot at its bounds (1,000 nodes, and as
 many approvals waiting; the oldest ended node nothing hangs from is dropped past that) is about 32
 million characters of JSON: about 32 MiB of ASCII, up to three times that in bytes for text of
 wide characters, and a held `GET /tree` response costs the server several times its size in memory
@@ -802,8 +774,8 @@ read; what a paused read is told meanwhile is not counted, only bounded to 1,000
 History that does not fit is refused as `too_many_subscriptions`, and a channel with more
 than 1,000 live frames waiting, or whose next frame does not fit, is cut off on that channel only. A
 client leaving frees its place at once, also while its history is still being read, which stops. A
-quiet stream gets the same `: heartbeat` comment and `X-Accel-Buffering: no` as the conversation's
-stream.
+quiet stream gets a `: heartbeat` comment every 15 seconds and `X-Accel-Buffering: no`, so a proxy
+in between neither closes nor buffers it.
 
 ## Usage
 
@@ -840,7 +812,7 @@ curl "$URL/conversations/$ID/usage" -H "Authorization: Bearer $TOKEN"
   with `QUERY /subscribe` and `from: snapshot` on the channel `usage`. An entry (`node_usage`) carries
   a node's figures and the total as they now are, not what was added, so a client replaces what it
   holds, an entry told twice does no harm, and the usage a snapshot and the entries after it give is
-  the one the whole channel gives. A client never has to dedupe by a stream `seq`.
+  the one the whole channel gives. A client never has to dedupe.
 - **Across a restart.** The usage is stored (`channels/usage.jsonl` in the conversation's folder).
   A reopened conversation goes on from it: its first life's nodes keep their records, under the ids
   they were made under, and the total still covers them. A conversation kept before the channel
@@ -862,7 +834,7 @@ any other is (below).
 
 An editor and an agent window can be views of one conversation. One starts it; the other finds it
 with `GET /conversations` (each entry has its `id`, `title`, main `session`, whether it is
-`running`, and `startedAt`) and opens its own `QUERY /stream`, with `replay` to catch up. Each
+`running`, and `startedAt`) and opens its own `QUERY /subscribe` on the tree and the main agent's channel, from `start` to catch up. Each
 then sees every prompt either sends, live and in the same order. Either can send the next prompt:
 one sent while another runs waits in the queue, which both see. Either can answer an approval: the
 first answer counts, and a later one gets `unknown_approval`.
@@ -878,13 +850,12 @@ stopping. Unknown ids return `404 not_found`.
 
 ## Approvals
 
-An approval a tool asks for is an entry in the stream (`kind: 'approval'`), in order with the
-events of the call that asked. A client answers with `POST /approvals/:approval`. A client that
-will answer says so when it opens the stream (`QUERY /stream` with `approvals: true`), or the tree
-channel's subscription (`QUERY /subscribe` with `approvals: true`, which shows each waiting approval
-with the node that asked); while at least one such connection is open, a request waits for an
-answer. A conversation that has had such a connection accepted (a stream that started, a
-subscription that opened; a refused claim does not count), for as long as the server keeps it live,
+An approval a tool asks for is an entry on the tree channel, which shows each waiting approval
+with the node that asked. A client answers with `POST /approvals/:approval`. A client that will
+answer says so when it opens the tree channel's subscription (`QUERY /subscribe` with
+`approvals: true`); while at least one such connection is open, a request waits for an answer. A
+conversation that has had such a connection accepted (a subscription that opened; a refused claim
+does not count), for as long as the server keeps it live,
 keeps a request waiting with none open: the call that asked does not go on and nothing answers
 for the user, with no timeout, until a client answers, the call is interrupted or its session
 ends. The waiting approval is in the tree channel's `snapshot` (and its log), so a client that
@@ -976,7 +947,7 @@ A prompt that can't start is answered with an error before its stream opens.
 ## Security
 
 - `serve.ts` binds to `127.0.0.1` by default: the backend runs commands for whoever reaches it.
-- The token is compared in constant time, sent only in a header (the stream is `QUERY` read with
+- The token is compared in constant time, sent only in a header (the subscription is `QUERY` read with
   `fetch`, never `EventSource`, so it is never in a URL), and never logged.
 - **The `Host` and `Origin` of a request are checked first**, before the public routes and before
   the token, so a web page whose name was made to resolve to this machine (DNS rebinding) cannot
@@ -1039,13 +1010,12 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   redact, and the token is not scoped to a profile or a conversation. That is why the `Host` and
   `Origin` check comes first and the token is never in a URL. A client shows it as untrusted
   terminal text.
-- **A conversation's stream and an agent's channel serve everything the agent did, to any token
-  holder** (`QUERY /stream`, and `QUERY /subscribe` on a node's id, see
-  [an agent's run](#an-agents-run)): the model's text and its reasoning state, each tool call's input and
-  result (file contents, command lines, a command's bounded output preview) and its sub-agents'
-  runs. The server does not redact it beyond what the loop already redacts of an error, and the
-  token is not scoped to a profile or a conversation. The channel is the stream's equal for
-  confidentiality, and a client shows it as untrusted text.
+- **An agent's channel serves everything the agent did, to any token holder** (`QUERY /subscribe`
+  on a node's id, see [an agent's run](#an-agents-run)): the model's text and its reasoning
+  state, each tool call's input and result (file contents, command lines, a command's bounded
+  output preview) and its sub-agents' runs. The server does not redact it beyond what the loop
+  already redacts of an error, and the token is not scoped to a profile or a conversation. A
+  client shows it as untrusted text.
 - `internal` errors never carry their message: it can hold paths or a provider's reply. The
   backend logs each one once as `api.request_failed` (the route's pattern and status, and the
   error with its stack and cause chain, redacted by `@sheavly/logger`): to the conversation's
@@ -1075,6 +1045,6 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
 ## Hosting it elsewhere
 
 The API is built so it can move off localhost later: the bind address is a setting, the token is
-only ever a header, a dropped stream resumes with `Last-Event-ID`, and the routes are web-standard
+only ever a header, a dropped subscription resumes from the cursors its client kept, and the routes are web-standard
 `Request`/`Response`. What hosting it for others still needs (TLS, users, a sandbox per
 workspace) is still to come.
