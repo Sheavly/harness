@@ -21,6 +21,7 @@ import {
 import { isReservedExtensionName } from '../node/node.utils.js';
 import { nodeIdSchema, nodeInfoSchema, nodeKindSchema } from '../node/node.validator.js';
 import { MAX_QUEUED_LINE_CHARS } from '../server/server.constants.js';
+import { sessionIdSchema } from '../session/session.validator.js';
 import {
   promptRefusedSchema,
   promptStartedSchema,
@@ -88,6 +89,20 @@ const approvalCancelledEntrySchema = treeEntrySchema.extend({
   type: z.literal('approval_cancelled'),
   node: nodeIdSchema,
   id: approvalIdSchema,
+});
+
+/**
+ * A session was released: its history stays readable, but it is no longer a live session of the
+ * conversation. It is named by its session id, which is what an agent node carries (a reopen gives a
+ * restored session a new node, so a node id would not name it). `parentSessionId` is the session
+ * that started it, absent for a main session, and `startedAt` when it started. It changes no node:
+ * a reader that only draws the tree ignores it, and a reopen reads it to know what was released.
+ */
+const sessionReleasedEntrySchema = treeEntrySchema.extend({
+  type: z.literal('session_released'),
+  sessionId: sessionIdSchema,
+  parentSessionId: sessionIdSchema.exactOptional(),
+  startedAt: timestampSchema,
 });
 
 /**
@@ -176,6 +191,7 @@ export const treeChannelEntrySchema = z.discriminatedUnion('type', [
   nodeOpenedEntrySchema,
   nodeUpdatedEntrySchema,
   nodeClosedEntrySchema,
+  sessionReleasedEntrySchema,
   approvalRequestedEntrySchema,
   approvalResolvedEntrySchema,
   approvalCancelledEntrySchema,

@@ -102,6 +102,10 @@ While idle it accepts messages, kept for its next prompt, but no status reports 
   command or service started under one of them is, and releases nothing then. Entries already in the combined stream stay, and a filter on an ancestor's
   subtree still matches them; a later `publish` for a released session is refused with
   `session_released`. `isReleased(id)` tells it from an unknown id, and `releasedStarts()` lists them with when each started.
+  A conversation that keeps channels records each release on its tree channel too, as a
+  `session_released` entry named by the session's id (`TreeChannelWriter.attach` hears the registry
+  through its `sessions`), and each agent node, on the tree and on its own channel, carries the
+  `sessionId` it runs as: a reopen can read both from the channels.
 - `releaseAgent(id)` is what the loop calls once a sub-agent's task is released, its report
   delivered or the task cancelled in silence: the same
   release, but it returns false instead of throwing when a session, or work started under one, is
@@ -227,8 +231,71 @@ hears a `StoreError`, rather than show a conversation with a hole in it. If a wr
 registry stops writing, keeps everything in memory from then on, and reports it as
 `storageFailure`: whoever owns the conversation should stop it rather than let it go on unrecorded.
 
-A stored conversation can be carried on: `SessionRegistry.readStoredLog(store)` reads its entries once, in order, and
-`new SessionRegistry({ store, resume })` continues from there. Numbering carries on from the last
+A stored conversation can be carried on: `new SessionRegistry({ store, resume })` continues from a
+`StoredLog`. A reopen builds it from the conversation's channels, not its stream
+(`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
+
+- **The sessions** are the agent nodes of the tree channel, grouped by the session id each carries
+  (`sessionId`, written on `node_opened`, `node_updated` and `node_closed`). They are not read from
+  the tree the writer holds (`TreeView`), which keeps at most `MAX_TREE_NODES` nodes and drops the
+  oldest ended one for a new one, commands and services included: a conversation with a few
+  thousand commands would lose its old sub-agents from it. `TreeChannelWriter.readStored` folds
+  from the raw entries, beside the tree, every agent node as its newest entry left it, in the order
+  the nodes first appeared (`ResumedTree.agents`, `foldStoredTree`): one record per agent node,
+  never one per entry, and nothing is dropped; the fold adds to one map and one list in place, so
+  it is linear in the entries. A session is often several nodes: a reopen gives the
+  main session a new node and keeps its id, and restored sub-agents too, so the nodes are grouped by
+  session id, the session standing where its first node does and reading as its last. A node's
+  parent is resolved to the session that node was, whichever life it belongs to and wherever that
+  node stands (a channel that starts mid-way may show a child before its parent); a node whose
+  parent is not among the nodes, or whose parents lead back to itself, is counted as lost
+  (`sessionsOfTree`).
+- **Released sessions** are the ones the tree channel's `session_released` entries name (the tree
+  writer writes one when the registry releases a session, with its parent and start), each as its
+  node says, or, for one with no node at all (a tree channel that was cut), as the entry says: its
+  id, its parent and its start, read as interrupted so no report is owed for it. And every live
+  session whose parent is released, as far down as it goes: a crash between a parent's release and
+  its children's leaves children with no entry of their own, and the reopen releases them as the
+  registry would have.
+- **Last tokens and the last message** of each live session are read from the end of its agent
+  channels, the newest first, in windows of 64, 256 and then 1,000 entries until both are found, a
+  channel is read whole or the windows end (a store answers a tail of at most `MAX_TAIL`), so no
+  channel is read whole to find them. The newest non-summary `usage` event decides the tokens and a
+  call that reported none clears them; the last `messageId` on any entry of the channel is the
+  message. The window bound does not lose a message: the user message of a run is on its first
+  entry, but every item and event the session writes after it carries the same `messageId`, so the
+  newest 1,000 entries name it however long the run (a session whose last 1,000 entries are all
+  without one has none to name, and the stream would have found an older one). What the message is
+  used for after a reopen is the annotation of the entries a session writes next, and a restored
+  sub-agent is never run again, so at most the entry of its later release is annotated by it. A
+  channel the store cannot read leaves that session's facts unknown, which is counted; so is a
+  session none of whose channels holds an entry (a store reads a channel it has no file for as an
+  empty one).
+- **What could not be put back or read** is counted in `StoredLog.gaps` (`lostSessions`,
+  `factsUnknown`), and the host tells the app's log once per reopen (`restore_gaps`, counts only).
+- **Numbering** carries on from `EntryStore.next()`, the end of the stream file, and the log keeps
+  none of its entries in memory (a replay reads them from the store). `next()` trusts the newest
+  line and does not check the lines before it, so a stream with a gap reopens, and its first write
+  then fails (`skips from`): the registry reports it as `storageFailure`, the host announces it once
+  as `storage_failed` and the conversation refuses prompts, keeping what it restored in memory,
+  until it is recovered. Before, such a stream failed the reopen itself. This is transitional: the
+  stream is only read by the comparison and the fallback below, and is removed after them.
+- **A conversation stored before the session id** (its agent nodes carry none) puts back its main
+  agent under a new id, written from then on (the stream's older entries stay under the old id, which
+  the registry no longer knows), and its sub-agents as lost: they are not sessions of the reopened
+  registry, they are not owed a report, they are counted (`gaps.lostSessions`, told on every reopen
+  as long as their nodes are on the tree without an id), and they stay on the tree as it left them
+  (open ones are closed as `lost`). To bring such a conversation up to date, remove its `channels/` folder
+  and run `sheavly conversations migrate` again: the migration builds the channels, with ids, from
+  the stream and never changes the originals.
+- **A conversation with no tree to restore from** (never given channels, or a tree that cannot be
+  gone on from) is read from its stream, as before: `SessionRegistry.readStoredLog(store)` reads its
+  entries once, in order, and the rest below is how that log reads. That is a legacy path for a
+  conversation that already lost its channels: the sub-agents it restores get new nodes with new,
+  empty agent channels, so the next reopen (which restores from the channels it wrote) has no last
+  tokens or message for any session until they report again. A test pins this.
+
+Numbering carries on from the last
 stored entry, the newest entries are the ones in memory, and every session is back as its last
 update left it. The main session is idle for its next prompt (`restoredMain()` is its ref). A
 sub-agent that was still open when the process ended is closed as `lost` in its node (`lose`, the
@@ -257,7 +324,7 @@ The registry also keeps each session's last reported tokens: `lastTokens(id)` is
 newest `usage` event carried, not a total. A call that reported none clears it, since the old
 numbers no longer say how full the context is. It belongs to the session, not to a run, so a
 conversation's next prompt (a new run on the same session) and a reopened conversation (read back
-by `readStoredLog`) still have it. The loop uses it to tell the agent how full its context is.
+from the agent channels, or the stream) still have it. The loop uses it to tell the agent how full its context is.
 `forgetLastTokens(id)` clears it on request, for when the history it described was replaced (a
 summary): the next call reports its own. It is held in memory only, so a conversation reopened
 before that call reads the stored, older numbers.

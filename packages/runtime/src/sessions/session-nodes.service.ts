@@ -12,7 +12,7 @@ import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { SessionError } from '../errors/sessions.errors.js';
 import { NodeRegistry } from '../nodes/node-registry.service.js';
 import type { NodeRecord } from '../nodes/nodes.types.js';
-import { restoredFieldsOf, sessionOutcomeOf, sessionStateOf } from './session-nodes.utils.js';
+import { restoredFieldsOf, sessionDetailsOf } from './session-nodes.utils.js';
 
 /** What a session was given that its node keeps only a wire-safe copy of. */
 type Given = { title: string; status?: string; startedByCall?: CallId };
@@ -100,6 +100,7 @@ export class SessionNodes {
     const parent = 'parentId' in params ? this.#require(params.parentId) : undefined;
     const node = this.registry.open({
       kind: 'agent',
+      sessionId: params.id,
       title: params.title,
       ...(parent && {
         parent,
@@ -126,6 +127,7 @@ export class SessionNodes {
     const parent = 'parentId' in session ? this.#require(session.parentId) : undefined;
     const node = this.registry.restore({
       kind: 'agent',
+      sessionId: session.id,
       title: session.title,
       startedAt: session.startedAt,
       ...('parentId' in session && parent && { parent, spawnedBy: session.startedByCall }),
@@ -281,21 +283,16 @@ export class SessionNodes {
   #viewOf(node: NodeRecord): SessionInfo {
     const lineage = this.registry.lineage(node.id);
     const root = lineage.at(-1);
-    const outcome = sessionOutcomeOf(node);
     const id = this.#sessionIdOf(node.id);
     const given = this.#given.get(id);
-    const status = given?.status ?? node.status;
     const details = {
-      id,
+      ...sessionDetailsOf({
+        node,
+        id,
+        title: given?.title ?? node.title,
+        status: given?.status ?? node.status,
+      }),
       rootId: this.#sessionIdOf(root?.id ?? node.id),
-      title: given?.title ?? node.title,
-      state: sessionStateOf(node),
-      startedAt: node.startedAt,
-      ...(status !== undefined && { status }),
-      ...(outcome && { lastOutcome: outcome }),
-      ...(node.endedAt !== undefined && { endedAt: node.endedAt }),
-      ...(node.modelId && { modelId: node.modelId }),
-      ...(node.effort && { effort: node.effort }),
     };
 
     // A sub-agent is a node with a parent; the call that started it is any string, an empty one too.

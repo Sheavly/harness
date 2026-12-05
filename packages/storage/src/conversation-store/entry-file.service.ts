@@ -36,6 +36,10 @@ export class EntryFile implements EntryStore {
     await this.#log.append([entry]);
   }
 
+  async next(): Promise<number> {
+    return this.#log.next();
+  }
+
   read(from = 0): AsyncGenerator<StreamEntry> {
     return this.#log.read(from);
   }

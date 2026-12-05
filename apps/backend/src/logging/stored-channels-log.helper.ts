@@ -47,6 +47,14 @@ export function logStoredChannelsProblem(params: {
       code: problem.recorded ? 'migration_failed_recorded' : problem.kind,
       reason: problem.error,
     });
+  } else if (problem.kind === 'restore_gaps') {
+    logger.warn(LOG_EVENT.STORED_CHANNELS_PROBLEM, {
+      code: problem.kind,
+      reason: countsOf([
+        { kind: 'lost_sessions', count: problem.lostSessions },
+        { kind: 'facts_unknown', count: problem.factsUnknown },
+      ]),
+    });
   } else if (problem.kind === 'migration_skipped') {
     logger.warn(LOG_EVENT.STORED_CHANNELS_PROBLEM, { code: problem.kind });
   } else {

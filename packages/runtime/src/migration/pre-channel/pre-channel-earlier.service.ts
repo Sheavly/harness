@@ -176,6 +176,7 @@ export class EarlierChannel {
 
     const node = agentNode({
       id: this.#node.id,
+      session: this.#node.session,
       parent: this.#node.parent,
       info,
       startedAt: this.#node.opened.startedAt,

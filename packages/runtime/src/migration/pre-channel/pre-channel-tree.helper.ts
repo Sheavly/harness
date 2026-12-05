@@ -5,32 +5,48 @@ import {
   promptRefusedEntry,
   promptStartedEntry,
   queueChangedEntry,
+  sessionReleasedEntry,
   treeOpenedEntry,
   workNodeEntry,
 } from '../../nodes/tree-channel-entries.utils.js';
 import type { OrderStamper } from './pre-channel-order.service.js';
 import { readSource } from './pre-channel-sources.helper.js';
-import type { NodePlan, PreChannelPlan, PreChannelSources, WorkPlan } from './pre-channel.types.js';
+import type {
+  NodePlan,
+  PreChannelPlan,
+  PreChannelSources,
+  SessionRelease,
+  WorkPlan,
+} from './pre-channel.types.js';
 
-/** A node opening or closing on the tree, and where in the stream. */
-type NodeEvent = { seq: number; closes: boolean; node: NodePlan };
+/** What the tree records at a stream `seq`: a node opening or closing, or a session's release. */
+type NodeEvent = { seq: number; closes: boolean; lane: number; node: NodePlan };
+type ReleaseEvent = { seq: number; closes: false; lane: 0; release: SessionRelease };
+type TreeEvent = NodeEvent | ReleaseEvent;
 
 /** How far the tree has been written: the next node event, and the next position of the channel. */
 type Progress = { index: number; position: number };
 
 /**
- * The tree's node entries in the order they happened. At one `seq` a close comes before an open (an
- * entry that begins a session's next life ends its last), and nodes that end together (the end of
- * the stream) go parent first.
+ * The tree's node entries and session releases in the order they happened. At one `seq` a close
+ * comes before an open (an entry that begins a session's next life ends its last), and nodes that
+ * end together (the end of the stream) go parent first. A release has a `seq` of its own: it comes
+ * after the end of the session it releases.
  */
-function nodeEventsOf(plan: PreChannelPlan): NodeEvent[] {
-  const events = plan.nodes.flatMap((node) => [
-    { seq: node.firstSeq, closes: false, node },
-    { seq: node.closeSeq, closes: true, node },
+function nodeEventsOf(plan: PreChannelPlan): TreeEvent[] {
+  const nodes = plan.nodes.flatMap((node): NodeEvent[] => [
+    { seq: node.firstSeq, closes: false, lane: node.lane, node },
+    { seq: node.closeSeq, closes: true, lane: node.lane, node },
   ]);
+  const releases = plan.releases.map((release): ReleaseEvent => ({
+    seq: release.seq,
+    closes: false,
+    lane: 0,
+    release,
+  }));
 
-  return events.sort(
-    (a, b) => a.seq - b.seq || Number(b.closes) - Number(a.closes) || a.node.lane - b.node.lane,
+  return [...nodes, ...releases].sort(
+    (a, b) => a.seq - b.seq || Number(b.closes) - Number(a.closes) || a.lane - b.lane,
   );
 }
 
@@ -46,9 +62,16 @@ function closingTaskOf(node: WorkPlan) {
   return unfinished;
 }
 
-/** The node entry of an event: the node opening as it was then, or closing as it ended. */
-function nodeEntryOf(params: { event: NodeEvent; position: number }): ChannelEntry {
+/** The tree entry of an event: the node opening as it was then or closing as it ended, or a release. */
+function nodeEntryOf(params: { event: TreeEvent; position: number }): ChannelEntry {
   const { event, position } = params;
+
+  if ('release' in event) {
+    const { session, at } = event.release;
+
+    return sessionReleasedEntry({ session, position, at });
+  }
+
   const { node, closes } = event;
   const type = closes ? 'node_closed' : 'node_opened';
   const at = closes ? node.closeAt : node.firstAt;
@@ -98,7 +121,7 @@ function queueEntryOf(params: {
 
 /** The node entries before stream `seq` `until` that were not written yet, stamped. */
 function* nodeEntriesBefore(params: {
-  events: readonly NodeEvent[];
+  events: readonly TreeEvent[];
   progress: Progress;
   until: number;
   stamper: OrderStamper;

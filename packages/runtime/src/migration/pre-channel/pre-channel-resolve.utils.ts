@@ -80,6 +80,7 @@ export function resolvePlan(params: {
     endAt: draft.endAt,
     queueEntries: draft.queueEntries,
     approvals: draft.approvals,
+    releases: draft.releases,
     lost: draft.lost,
     fallback,
     windowJoined,

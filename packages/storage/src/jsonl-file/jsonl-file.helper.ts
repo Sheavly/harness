@@ -75,18 +75,26 @@ export async function* readJsonLinesAt<TSchema extends z.ZodType>(params: {
         end = pending.indexOf(NEWLINE)
       ) {
         lineNumber += 1;
-        assertShortLine({ length: end, maxLineChars, file, lineNumber });
+
+        const where = `line ${String(lineNumber)}`;
+
+        assertShortLine({ length: end, maxLineChars, file, where });
 
         const text = pending.toString('utf8', 0, end);
 
-        yield { value: parseLine({ text, schema, file, lineNumber }), offset };
+        yield { value: parseLine({ text, schema, file, where }), offset };
         offset += end + 1;
         pending = pending.subarray(end + 1);
         searchFrom = 0;
       }
 
       searchFrom = pending.length;
-      assertShortLine({ length: pending.length, maxLineChars, file, lineNumber: lineNumber + 1 });
+      assertShortLine({
+        length: pending.length,
+        maxLineChars,
+        file,
+        where: `line ${String(lineNumber + 1)}`,
+      });
     }
   } catch (caughtError) {
     if (isMissingPath(caughtError)) return;
@@ -132,27 +140,28 @@ function assertShortLine(params: {
   length: number;
   maxLineChars: number;
   file: string;
-  lineNumber: number;
+  /** How the error names the line: `line 3`, `the last line`. */
+  where: string;
 }): void {
-  const { length, maxLineChars, file, lineNumber } = params;
+  const { length, maxLineChars, file, where } = params;
 
   if (length <= maxLineChars) return;
 
   throw new StorageFileError({
     file,
     cause: undefined,
-    reason: `line ${String(lineNumber)} is longer than ${String(maxLineChars)} bytes (it is not shown: a conversation is private)`,
+    reason: `${where} is longer than ${String(maxLineChars)} bytes (it is not shown: a conversation is private)`,
   });
 }
 
-/** One line as a `schema` value; the error names the line and does not show it. */
+/** One line as a `schema` value; the error names the line (`where`) and does not show it. */
 function parseLine<TSchema extends z.ZodType>(params: {
   text: string;
   schema: TSchema;
   file: string;
-  lineNumber: number;
+  where: string;
 }): z.infer<TSchema> {
-  const { text, schema, file, lineNumber } = params;
+  const { text, schema, file, where } = params;
   let json: unknown;
 
   try {
@@ -165,7 +174,7 @@ function parseLine<TSchema extends z.ZodType>(params: {
     throw new StorageFileError({
       file,
       cause: undefined,
-      reason: `line ${String(lineNumber)} is not valid JSON (it is not shown: a conversation is private)`,
+      reason: `${where} is not valid JSON (it is not shown: a conversation is private)`,
     });
   }
 
@@ -175,28 +184,86 @@ function parseLine<TSchema extends z.ZodType>(params: {
     throw new StorageFileError({
       file,
       cause: undefined,
-      reason: `line ${String(lineNumber)} is not what it should be:\n${result.details}`,
+      reason: `${where} is not what it should be:\n${result.details}`,
     });
   }
 
   return result.data;
 }
 
-/** The byte length of `file` up to and including its last newline: 0 when it has none. */
-async function lengthThroughLastNewline(params: {
-  handle: Awaited<ReturnType<typeof open>>;
-  size: number;
-}): Promise<number> {
-  const { handle, size } = params;
-  const block = Buffer.alloc(Math.min(TAIL_BLOCK_BYTES, Math.max(size, 1)));
+type Handle = Awaited<ReturnType<typeof open>>;
 
-  for (let end = size; end > 0; end -= block.length) {
-    const start = Math.max(0, end - block.length);
+/**
+ * The byte index of the last newline of `handle`'s file before `end`, looking back no further than
+ * `floor`; -1 when there is none in between. Reads from the end in blocks, never the whole file.
+ */
+async function lastNewlineBefore(params: {
+  handle: Handle;
+  end: number;
+  floor?: number;
+}): Promise<number> {
+  const { handle, floor = 0 } = params;
+  const block = Buffer.alloc(Math.min(TAIL_BLOCK_BYTES, Math.max(params.end, 1)));
+
+  for (let end = params.end; end > floor; end -= block.length) {
+    const start = Math.max(floor, end - block.length);
     const { bytesRead } = await handle.read(block, 0, end - start, start);
     const at = block.subarray(0, bytesRead).lastIndexOf(NEWLINE);
 
-    if (at !== -1) return start + at + 1;
+    if (at !== -1) return start + at;
   }
 
-  return 0;
+  return -1;
+}
+
+/** The byte length of `file` up to and including its last newline: 0 when it has none. */
+async function lengthThroughLastNewline(params: { handle: Handle; size: number }): Promise<number> {
+  return (await lastNewlineBefore({ handle: params.handle, end: params.size })) + 1;
+}
+
+/**
+ * The last line of `file` as a `schema` value, or none for a file that is not there or holds no
+ * complete line. Reads from the end of the file, so it costs the line and not the file, and changes
+ * nothing. A last line with no newline after it is a write that was cut off, and is not read, as
+ * `readJsonLines` does not read it; the line before it is the last. A last line that is not JSON,
+ * not what `schema` says, or longer than `maxLineChars` throws a `StorageFileError` that names the
+ * file and never quotes the line.
+ */
+export async function readLastJsonLine<TSchema extends z.ZodType>(params: {
+  file: string;
+  schema: TSchema;
+  maxLineChars?: number;
+}): Promise<z.infer<TSchema> | undefined> {
+  const { file, schema, maxLineChars = MAX_LINE_CHARS } = params;
+  const where = 'the last line';
+
+  try {
+    const handle = await open(file, 'r');
+
+    try {
+      const { size } = await handle.stat();
+      const lineEnd = await lastNewlineBefore({ handle, end: size });
+
+      if (lineEnd === -1) return undefined;
+
+      // One byte past the longest line is enough to know the line is too long, without reading it.
+      const floor = Math.max(0, lineEnd - maxLineChars - 1);
+      const previous = await lastNewlineBefore({ handle, end: lineEnd, floor });
+      const start = previous === -1 ? floor : previous + 1;
+
+      assertShortLine({ length: lineEnd - start, maxLineChars, file, where });
+
+      const line = Buffer.alloc(lineEnd - start);
+
+      await handle.read(line, 0, line.length, start);
+
+      return parseLine({ text: line.toString('utf8'), schema, file, where });
+    } finally {
+      await handle.close();
+    }
+  } catch (caughtError) {
+    if (isMissingPath(caughtError)) return undefined;
+    if (caughtError instanceof StorageFileError) throw caughtError;
+    throw new StorageFileError({ file, cause: caughtError });
+  }
 }

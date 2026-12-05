@@ -37,6 +37,8 @@ export { storedFileReads } from './stored-file-reads.js';
 export { modelFetchConfinement } from './model-fetch-confinement.js';
 // The host package's rule that its subscription code knows no conversation channel by its own name.
 export { conversationChannelConfinement } from './conversation-channel-confinement.js';
+// The host package's rule that a reopen restores from channels and never reads the stream.
+export { storedLogConfinement } from './stored-log-confinement.js';
 
 const TYPED_FILES = ['**/*.ts', '**/*.tsx'];
 const PLAIN_JS_FILES = ['**/*.js', '**/*.mjs'];

@@ -1,6 +1,11 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { z } from 'zod';
-import { appendJsonLine, readJsonLines, trimPartialLine } from '../jsonl-file/jsonl-file.helper.js';
+import {
+  appendJsonLine,
+  readJsonLines,
+  readLastJsonLine,
+  trimPartialLine,
+} from '../jsonl-file/jsonl-file.helper.js';
 import { SerialQueue } from '../serial-queue/serial-queue.service.js';
 import { asStoreError } from './conversation-store.utils.js';
 
@@ -58,6 +63,30 @@ export class AppendLog<T extends Numbered> {
   async ready(): Promise<void> {
     try {
       await this.#queue.run(async () => this.#nextSeq());
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
+  }
+
+  /**
+   * The `seq` the next item will have, 0 for a log with none, without counting the log: the count
+   * once it is known, else one past the last complete line, read from the end of the file. It trusts
+   * that line and does not check the lines before it for a gap (a read does), and changes nothing in
+   * the file. A file with a gap is therefore answered as if it had none, and the first `append` then
+   * counts it and rejects with `skips from`: a reopen that goes on from `next` meets that at its
+   * first write, which the registry reports as a storage failure (the stream is a record that only
+   * a reader of the whole file can vouch for). Meant to be transitional, while the stream is read
+   * only by the differential comparison and the fallback restore.
+   */
+  async next(): Promise<number> {
+    try {
+      return await this.#queue.run(async () => {
+        if (this.#next !== undefined) return this.#next;
+
+        const last = await readLastJsonLine({ file: this.#file, schema: this.#schema });
+
+        return last === undefined ? 0 : last.seq + 1;
+      });
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }

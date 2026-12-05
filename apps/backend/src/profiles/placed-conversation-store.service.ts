@@ -78,6 +78,8 @@ export class PlacedConversationStore implements ConversationStore {
   entries(id: ConversationId): EntryStore {
     return {
       append: async (entry) => (await this.#placed(id)).store.entries(id).append(entry),
+      // A conversation nobody kept has no entry, as `read` of one yields none.
+      next: async () => (await this.#homeOf(id))?.store.entries(id).next() ?? 0,
       read: (from) => this.#readEntries({ id, from }),
     };
   }

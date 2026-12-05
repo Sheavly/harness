@@ -1629,6 +1629,7 @@
                 "endedAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "spawnedBy": { "type": "string", "maxLength": 200 },
                 "kind": { "type": "string", "const": "agent" },
+                "sessionId": { "$ref": "#/$defs/SessionId" },
                 "modelId": { "$ref": "#/$defs/ModelId" },
                 "effort": { "$ref": "#/$defs/ModelEffort" },
                 "lastOutcome": { "$ref": "#/$defs/RunOutcome" }
@@ -2234,6 +2235,20 @@
             "node": { "$ref": "#/$defs/NodeInfo" }
           },
           "required": ["channel", "cursor", "at", "type", "node"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "channel": { "type": "string", "const": "tree" },
+            "cursor": { "$ref": "#/$defs/SequenceCursor" },
+            "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "order": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "type": { "type": "string", "const": "session_released" },
+            "sessionId": { "$ref": "#/$defs/SessionId" },
+            "parentSessionId": { "$ref": "#/$defs/SessionId" },
+            "startedAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          },
+          "required": ["channel", "cursor", "at", "type", "sessionId", "startedAt"]
         },
         {
           "type": "object",

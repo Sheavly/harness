@@ -133,7 +133,7 @@ describe('the tree the entries of its channel make', () => {
     expect(replay([asked, gone]).approvals).toEqual([]);
   });
 
-  it('is changed by no entry that is only shown: the channel’s own, a notice, an extension’s event', () => {
+  it('is changed by no entry that is only shown: the channel’s own, a notice, an extension’s event, a session’s release', () => {
     const shown = [
       entry({ position: 0, type: 'opened' }),
       entry({ position: 1, type: 'queue_changed', more: { queued: ['one'] } }),
@@ -148,10 +148,27 @@ describe('the tree the entries of its channel make', () => {
         type: 'extension_event',
         more: { extension: 'notes', kind: 'notes.sync', version: 1, data: {}, text: 'Synced' },
       }),
-      entry({ position: 5, type: 'closed' }),
+      entry({
+        position: 5,
+        type: 'session_released',
+        more: { sessionId: 's-1', parentSessionId: 's-0', startedAt: 3 },
+      }),
+      entry({ position: 6, type: 'closed' }),
     ];
 
     expect(replay(shown)).toEqual(emptyTree());
+  });
+
+  it('keeps every node and approval when a session is released: the release is read from the entries', () => {
+    const before = replay(LOG);
+    const released = entry({
+      position: LOG.length,
+      type: 'session_released',
+      more: { sessionId: 's-child', parentSessionId: 's-main', startedAt: 3 },
+    });
+
+    expect(before.nodes.length).toBeGreaterThan(0);
+    expect(applyTreeEntry({ tree: before, entry: released })).toEqual(before);
   });
 
   it('folds an entry without changing the tree it was given', () => {

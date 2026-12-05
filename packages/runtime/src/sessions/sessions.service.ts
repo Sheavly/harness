@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { EntryStore } from '@sheavly/core/store/store.types';
+import { readRestoredLog } from './channel-restore.helper.js';
 import { checkedParent } from './child-check.helper.js';
 import { EntryLog } from './entry-log.service.js';
 import { restoreSessions } from './restore.helper.js';
@@ -107,6 +108,12 @@ export class SessionRegistry {
    * resume })` to carry on from. Throws a `StoreError` when the entries have a gap.
    */
   static readonly readStoredLog: (store: EntryStore) => Promise<StoredLog> = readStoredLog;
+
+  /**
+   * What a reopen carries on from, read from the conversation's channels and not its stream when it
+   * has a tree (`readRestoredLog`); one without is read from the stream, as `readStoredLog` does.
+   */
+  static readonly readRestoredLog: typeof readRestoredLog = readRestoredLog;
 
   /** The registry every node of this conversation is in: sessions, and the tasks that share it. */
   get nodes(): NodeRegistry {

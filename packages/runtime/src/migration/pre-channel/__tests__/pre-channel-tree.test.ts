@@ -4,10 +4,13 @@ import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { describe, expect, it } from 'vitest';
 import { loopBody } from '../../../testing/loop-events.fake.js';
 import {
+  childId,
   childInfo,
+  endedAs,
   mainId,
   mainInfo,
   OldStream,
+  releasedChildStream,
   taskInfo,
 } from '../../../testing/pre-channel-stream.fake.js';
 import { sourcesOf, story } from '../../../testing/pre-channel-story.fake.js';
@@ -53,6 +56,53 @@ describe('the tree channel of a conversation stored before the channel layout', 
       ['s6', 'prompt_started', false],
       ['s7', 'node_closed', { id: 'a1', state: 'completed' }],
     ]);
+  });
+
+  it('names the session of each agent node it opens and closes', async () => {
+    const tree = (await treeOf(storySources())).map((entry) => treeChannelEntrySchema.parse(entry));
+    const agents = tree.filter(
+      (entry) =>
+        (entry.type === 'node_opened' || entry.type === 'node_closed') &&
+        entry.node.kind === 'agent',
+    );
+
+    expect(agents).toMatchObject([
+      { node: { id: 'a1', sessionId: mainId() } },
+      { node: { id: 'a2', sessionId: childId() } },
+      { node: { id: 'a2', sessionId: childId() } },
+      { node: { id: 'a1', sessionId: mainId() } },
+    ]);
+  });
+
+  it('records each session the stream released, after the node closed and at the place it was told', async () => {
+    const stream = releasedChildStream().appendEvent({
+      session: mainId(),
+      body: loopBody.text('after'),
+    });
+    const tree = await treeOf(sourcesOf({ entries: stream.entries, history: [] }));
+    const types = tree.map((entry) => entry.type);
+
+    expect(tree.find((entry) => entry.type === 'session_released')).toMatchObject({
+      sessionId: childId(),
+      parentSessionId: mainId(),
+      startedAt: childInfo().startedAt,
+    });
+    expect(types.indexOf('session_released')).toBeGreaterThan(types.indexOf('node_closed'));
+    expect(types.filter((type) => type === 'session_released')).toHaveLength(1);
+  });
+
+  it('records the release of a main session with no parent, and none for a stream that released nothing', async () => {
+    const released = new OldStream()
+      .appendUpdate({ type: 'session_started', session: mainInfo() })
+      .appendEndAndRelease(mainInfo(endedAs('completed')));
+    const tree = await treeOf(sourcesOf({ entries: released.entries, history: [] }));
+    const entry = tree.find((each) => each.type === 'session_released');
+
+    expect(entry).toMatchObject({ sessionId: mainId() });
+    expect(entry).not.toHaveProperty('parentSessionId');
+    expect((await treeOf(storySources())).some((each) => each.type === 'session_released')).toBe(
+      false,
+    );
   });
 
   it('is never closed, and folds into the tree a reader draws the lineage from', async () => {

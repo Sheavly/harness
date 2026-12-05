@@ -69,6 +69,7 @@ export function createHarness(options: HarnessOptions): Harness {
         nodes: sessions.nodes,
         tasks,
         approvals,
+        sessions,
         nodeIdOf: (session) => sessions.nodeIdOf(session),
         storage: options.channels,
       })

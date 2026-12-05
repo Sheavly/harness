@@ -803,6 +803,19 @@ channels, in whichever form each agent's channel has, and one that was never reo
 `channels/` yet) from its old stream, with a line on stderr saying that form is deprecated and
 that reopening the conversation once migrates it.
 
+A reopen restores a conversation that has channels from its tree and agent channels, its histories
+and its index, and does not read `stream.jsonl` (the stream is still written, and numbering carries
+on from its end). The tree's agent nodes carry the session id of the session they run as (a
+sub-agent's history is `agents/<session>.history.jsonl`), and a `session_released` entry on the tree
+says which sessions were released. A conversation whose channels were written before the id (its
+agent nodes carry none) reopens with its main agent under a new id and its sub-agents as lost: not
+sessions of the reopened conversation, with no report owed. To bring one up to date, remove its
+`channels/` folder and run `sheavly conversations migrate` again; the migration builds the channels,
+with ids, from the stream, and never changes an original. To check a conversation before relying on
+this, compare the two restores on a copy of it: `apps/backend/src/compare-restores.ts` (its header
+has the command); it prints `equal` or `different`, the fields that differ and counts, never what a
+conversation says.
+
 A conversation stored before the channel layout at all (a `stream.jsonl`, a `history.jsonl` or the
 oldest form's `history.json`, `agents/` and `outputs/`, and no `channels/`) is given its channels
 when this release first reopens it, so `--resume` draws its transcript. The host builds the tree

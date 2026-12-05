@@ -211,6 +211,10 @@ export type SentPrompt = {
  * nothing changed since (`migration_skipped`). A conversation stored before the channel layout is
  * told as `pre_channel_started` (before the work), then `pre_channel_migrated` (counts and the
  * time taken) or `pre_channel_failed` (a closed reason, the problems counted and the time taken).
+ * A reopen restored from the channels that could not put back every session or read every
+ * session's channel is told as `restore_gaps`: the sub-agents left out (`lostSessions`, as for a
+ * conversation stored before the session id) and the sessions whose channel the store could not
+ * read (`factsUnknown`), counts only, once per reopen.
  * `channels` are node ids, at most
  * `MAX_PROBLEM_CHANNELS` of them, and `count` is how many there are.
  */
@@ -219,6 +223,7 @@ export type StoredChannelsProblem =
   | { id: ConversationId; kind: 'unreadable'; channels: string[]; count: number }
   | { id: ConversationId; kind: 'skipped_known_unreadable'; channels: string[]; count: number }
   | { id: ConversationId; kind: 'migration_skipped' }
+  | { id: ConversationId; kind: 'restore_gaps'; lostSessions: number; factsUnknown: number }
   | { id: ConversationId; kind: 'pre_channel_started' }
   | ({ id: ConversationId; kind: 'pre_channel_migrated' } & PreChannelCounts)
   | {

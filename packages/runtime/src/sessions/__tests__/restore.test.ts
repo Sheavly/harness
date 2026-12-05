@@ -160,6 +160,7 @@ describe('carrying on a stored conversation', () => {
     });
     const gappy: EntryStore = {
       append: async () => undefined,
+      next: async () => 6,
       read: async function* read() {
         await Promise.resolve();
         yield entry(0);

@@ -91,6 +91,7 @@ describe('session message correlation', () => {
 
     const resume = await readStoredLog({
       append: async () => undefined,
+      next: async () => entries.length,
       async *read() {
         yield* entries;
       },

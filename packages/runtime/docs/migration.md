@@ -283,6 +283,7 @@ end checks the whole before it ends, so a failure the report holds cannot be com
 | a task of kind `task` or `service`                                | a node `c<n>` or `s<n>`: `opened` (`b0`, the command, the description, the `outputLog` reference) and `closed` (the exit code, how the output ended, `b<bytes>`); no output is copied, `outputs/` keeps it |
 | an old-form task (read as kind `task`) whose call started a child | none: it is the node of that child (see below)                                                                                                                                                             |
 | a task of kind `agent`                                            | none: it is the node of its session                                                                                                                                                                        |
+| a session the stream released (`session_released`)                | a `session_released` entry on the tree, named by the session's id, with its parent's and its start time, at the place in the order the stream released it (after the node's close)                         |
 | the queue's `queue_changed`, `prompt_*`                           | the same entry on the tree                                                                                                                                                                                 |
 | a main agent's runs                                               | a `run_started` entry on its channel where each told run begins, with the prompt's text for a prompt                                                                                                       |
 | approvals                                                         | not carried (none can be waiting), counted as `approvalsOmitted`                                                                                                                                           |
@@ -296,7 +297,17 @@ sub-agent has no `run_started`: the task it was given is in its parent's `start_
 ## Ids
 
 Each node's id is minted from `NodeIds` in the order its session or task first appears in the
-stream (`a1`, `a2`, `c3`, …: one counter for every kind), never a stored session id or task id. The
+stream (`a1`, `a2`, `c3`, …: one counter for every kind), never a stored session id or task id: the
+session id is not the node's id but a field of it. Every agent node the migration writes (on the
+tree, and on its own channel's `opened` and `updated` entries) carries the `sessionId` of its
+session, so each life of a session names the same one, and that id is the link to the session's
+history. A command or a service has none. The
+reopen that follows the migration restores the conversation's sessions from these channels and not
+from the stream (`SessionRegistry.readRestoredLog`, see sessions.md): the sessions are the agent
+nodes grouped by this id, and what was released is what the tree's `session_released` entries name.
+Channels built before the id was written have none, and a reopen of such a conversation puts back
+the main agent under a new id and its sub-agents as lost; remove its `channels/` folder and run
+`sheavly conversations migrate` again to build them with ids (the originals are never changed). The
 builder keeps the old-to-new mapping to itself; the node's channel carries it as the live writers do
 (`opened`'s `spawnedAt` and `spawnedBy`, a launched task's `nodeId` on its tool item, which the
 builder rewrites from the old node id, or adds when the old event had none). A reopen starts its

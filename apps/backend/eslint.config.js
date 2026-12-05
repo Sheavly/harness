@@ -5,8 +5,8 @@ export default defineConfig([
   // An app: baseConfig lets its source read env, print and use the terminal (it is in apps/).
   ...baseConfig({
     tsconfigRootDir: import.meta.dirname,
-    // The backend's entry point: a file without a kind.
-    entryFiles: ['src/serve.ts'],
+    // The backend's entry points: files without a kind (the server, and the restore comparison tool).
+    entryFiles: ['src/serve.ts', 'src/compare-restores.ts'],
   }),
   // The model-call log (`MODEL_CALLS_FILE`) is a developer's debugging aid, appended to
   // synchronously so a run that dies keeps every call so far. It is not the user's data, and it

@@ -97,6 +97,20 @@ export function describeConversationStore(params: { name: string; make: () => Co
       expect(await seqsOf({ store })).toEqual([0]);
     });
 
+    it('says which seq comes next without reading the stream: 0 for none, then one past the newest', async () => {
+      const store = make();
+
+      expect(await store.entries(id).next()).toBe(0);
+
+      for (const seq of [0, 1, 2]) await store.entries(id).append(entry(seq));
+      await expect(store.entries(id).append(entry(2))).rejects.toMatchObject({
+        name: 'StoreError',
+      });
+
+      expect(await store.entries(id).next()).toBe(3);
+      expect(await store.entries(other).next()).toBe(0);
+    });
+
     it('lists the index oldest first, and replaces the entry of a conversation it writes again', async () => {
       const store = make();
 

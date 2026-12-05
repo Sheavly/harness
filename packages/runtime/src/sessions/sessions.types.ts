@@ -1,4 +1,5 @@
 import type { SessionRegistry } from './sessions.service.js';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId, SessionInfo, SessionRef } from '@sheavly/protocol/session/session.types';
 import type { PersistentNotice } from '@sheavly/protocol/notice/notice.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
@@ -52,6 +53,37 @@ export type StoredLog = {
   released?: SessionInfo[];
   lastTokens: SessionTokens[];
   messageContexts?: SessionMessage[];
+  /** What a restore from the channels could not put back or read; absent when it lost nothing. */
+  gaps?: RestoreGaps;
+};
+
+/**
+ * What a restore from the channels left out, as counts: `lostSessions` are the sub-agents it could
+ * not put back (a node with no session id, what hangs from one, a node whose parent was not seen
+ * before it), `factsUnknown` the sessions whose agent channel the store could not read, so their
+ * last tokens or message may be missing. Never what any of them held.
+ */
+export type RestoreGaps = { lostSessions: number; factsUnknown: number };
+
+/**
+ * The sessions a stored tree holds, as `restoreSessions` takes them: the live ones and the released
+ * ones, each in the order they started (a parent before its children). `nodesOf` names every node
+ * a live session was, newest first, since a session that was reopened is several. `lost` counts the
+ * sub-agents that cannot be put back: a node with no session id, what hangs from one, and a node
+ * whose parent was not seen before it.
+ */
+export type TreeSessions = {
+  sessions: SessionInfo[];
+  released: SessionInfo[];
+  nodesOf: Map<SessionId, NodeId[]>;
+  lost: number;
+};
+
+/** What a session's channels say of it: its last model call's tokens and its last user message. */
+export type ChannelFacts = {
+  /** Set when a call reported usage (`tokens` none when it reported none, which clears it). */
+  usage?: { tokens: TokenUsage | undefined } | undefined;
+  messageId?: MessageId | undefined;
 };
 
 /**

@@ -322,8 +322,10 @@ and does not read them again. The open waits for one migration. The constructor'
 `onStoredChannelsProblem(problem)` hears each of these (`StoredChannelsProblem`:
 `migration_failed` with a store's reason or an error's name and whether it was remembered
 (`recorded`), `unreadable` and `skipped_known_unreadable` with at most a few node ids and the
-count, `migration_skipped`, and the three of a conversation stored before the channel layout
-described below), for the app to log with the conversation; it carries no message,
+count, `migration_skipped`, `restore_gaps` with the sessions a restore from the channels could not
+put back and the sessions whose channel it could not read (counts, once per reopen), and the three
+of a conversation stored before the channel layout described below), for the app to log with the
+conversation; it carries no message,
 path or stored text, and one that throws, whatever it throws, does not stop the reopen. Then `reopen` closes every node channel the
 stopped process left without a `closed` entry as `lost`, in the item form, before the conversation
 has a node of its own, and only once: reopening again finds them closed. Listing the stored
@@ -356,6 +358,34 @@ unless its `channels/` folder is removed. The migration of the earlier-form chan
 transient failure, since its conversation already has channels it can leave in the earlier form;
 this one cannot. A throw after the set was created (counting what the builders found) is never told
 as a failure.
+
+A reopen of a conversation that has channels restores its sessions from the tree, the agent
+channels, the histories and the index, and does not read its stream (`readStoredConversation`
+calls `SessionRegistry.readRestoredLog` with the stored tree, after the migration above for a
+conversation stored before the channels, which is the one reopen that reads the stream). The stream
+is still written, numbering goes on from its end (`EntryStore.next`), and a replay reads it from the
+store. A conversation with no usable tree (a failed migration, a tree that cannot be gone on from)
+is restored from its stream, as before. Sub-agents whose nodes carry no session id (channels written
+before the id) are restored as lost: not live sessions, no report owed, counted in `restore_gaps`; the
+main agent gets a new id, written from then on (the stream's older entries stay under the old id).
+The sessions come from every agent node the tree channel ever held, not from the tree's bounded view,
+so a conversation with thousands of commands keeps its old sub-agents. A stream with a gap reopens
+(`next()` trusts its newest line) and fails on its first write: that is announced once as
+`storage_failed`, and the conversation refuses prompts with `storage_failed` until it is recovered,
+holding what it restored in memory; this is transitional, as the stream is removed after the
+comparison below. A conversation restored from its stream (the fallback) writes new, empty agent
+channels for its sub-agents, so the reopen after it has no last tokens for them. `restore-compare.helper.ts` restores a conversation both ways and compares
+what a registry shows of each (`observeBothRestores`, `compareRestores`): it is a development
+comparison, not a runtime feature, and it is importable (as every `*.helper`, `*.utils` and `*.types`
+of the package is, by the file-kind wildcard exports) so the backend's tool can use it;
+`restore-differential.test.ts` runs it over a conversation the runtime ran, a migrated one, a
+pre-channel one and one whose tree dropped nodes, and it prints
+only `equal` or `different`, the fields that differ and counts, never what a conversation says.
+
+The lint rule `storedLogConfinement` keeps `src/conversations` from calling
+`SessionRegistry.readStoredLog`, apart from `restore-compare.helper.ts`, so the reopen cannot go
+back to the stream. `apps/backend/src/compare-restores.ts` runs the comparison on a copy of a real
+conversation.
 
 The conversation's **tree channel** is kept beside them (`Harness.treeChannel`, a
 `TreeChannelWriter`): what exists (each agent, command and service opening, changing and ending),

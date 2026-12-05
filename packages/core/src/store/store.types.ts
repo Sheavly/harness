@@ -12,9 +12,17 @@ import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
  * and rejects with a `StoreError` for any other `seq`, so a lost write can never be hidden by a
  * later one. `read` yields the entries from `from` (default 0) on. Either rejects with a
  * `StoreError` when storage fails: a store never drops an entry silently.
+ *
+ * `next` is the `seq` the next entry will have: 0 for a stream with no entry, else one past the
+ * newest. It is cheap: a file store reads the end of the stream, not the whole of it. It trusts the
+ * newest entry and does not check the entries before it for a gap (`read` does). A newest entry that
+ * cannot be read rejects it with a `StoreError`, and an entry cut off by a crash, which `read`
+ * does not yield either, is not the newest. Transitional: it exists so a reopen need not read the
+ * whole stream, and goes with the stream.
  */
 export type EntryStore = {
   append(entry: StreamEntry): Promise<void>;
+  next(): Promise<number>;
   read(from?: number): AsyncIterable<StreamEntry>;
 };
 
