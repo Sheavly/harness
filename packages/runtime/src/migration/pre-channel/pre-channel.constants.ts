@@ -16,6 +16,12 @@ export const ORDER_CEILING = Number.MAX_SAFE_INTEGER / 2;
 /** The most characters of a prompt a plan keeps for one run: what an entry of a channel carries. */
 export const MAX_RUN_TEXT_CHARS = 20_000;
 
+/** The most labels the tally of skipped entries keeps, `(other)` included. */
+export const MAX_SKIPPED_LABELS = 20;
+
+/** The label of the skipped entries that have none of their own: the store's and the tally's. */
+export const OTHER_SKIPPED_LABEL = '(other)';
+
 /**
  * The events a run that no prompt started begins with: the loop tells a woken agent of the tasks
  * that ended, or of a message sent to it, before anything else. The stream has no entry that says
@@ -57,4 +63,6 @@ export const WARNING_PROBLEMS = [
   'task_node_unmapped',
   /** Entries the transform leaves out of a channel because they cannot be placed. */
   'dropped_entries',
+  /** Stream entries the store left out because they are events the schema no longer knows. */
+  'skipped_entries',
 ] as const;

@@ -32,6 +32,18 @@ export type PreChannelSources = {
   conversation: Pick<StoredConversation, 'title' | 'modelId' | 'effort'>;
   /** The combined stream, `seq` order, as the store's legacy-aware reader yields it. */
   stream: () => AsyncIterable<StreamEntry>;
+  /**
+   * How many entries the stream's reader left out as of no use to the migration, once a whole pass
+   * of `stream` has been read; the plan's pass is that. Counted, never judged: a source whose
+   * reader skips nothing gives none.
+   */
+  skippedEntries?: (() => number) | undefined;
+  /**
+   * The same entries by the label the reader named each by (an event type, `(other)`), at most
+   * 20 labels, for the report: which kinds were left out says whether one was needed. Read once,
+   * right after the plan's pass.
+   */
+  skippedByType?: (() => Readonly<Record<string, number>>) | undefined;
   /** The main session's history, `seq` order: where a prompt's text is kept. */
   history: () => AsyncIterable<HistoryRecord>;
   /** Mints the id of a new item: a random one by default, a counter in a test that wants the same output twice. */
@@ -143,7 +155,12 @@ export type PreChannelPlan = {
 };
 
 /** What the first pass found, and the problems it counted on the way. */
-export type Planned = { plan: PreChannelPlan; problems: BuildProblem[] };
+export type Planned = {
+  plan: PreChannelPlan;
+  problems: BuildProblem[];
+  /** The entries the stream's reader skipped, by label. */
+  skippedByType: Readonly<Record<string, number>>;
+};
 
 /** A run of a main agent with the node it belongs to, in the order the plan lists them. */
 export type FlatRun = { node: NodeId; run: RunRecord };

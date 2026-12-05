@@ -64,12 +64,12 @@ export class PreChannelBuilder {
    * plan cannot be built from; the entries of the channels are read later.
    */
   static async build(sources: PreChannelSources): Promise<PreChannelSet> {
-    const { plan, problems } = await planPreChannel(sources);
+    const { plan, problems, skippedByType } = await planPreChannel(sources);
     const broken = brokenPlanOf(plan);
 
     if (broken) throw new PreChannelError({ reason: broken });
 
-    const reporter = new PreChannelReporter({ plan, found: problems });
+    const reporter = new PreChannelReporter({ plan, found: problems, skippedByType });
     const builder = new PreChannelBuilder({ plan, sources, reporter });
 
     return { channels: builder.#channels(), report: () => reporter.view() };

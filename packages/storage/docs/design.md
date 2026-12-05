@@ -68,7 +68,28 @@ and a cut-off last line is skipped. The envelope of every line is checked as the
 checks it, skipped lines included: a line that is not `{ seq, entry }` with a numeric `seq`, or
 whose `seq` is not the count of lines before it (a missing line, a repeated `seq`), fails. A user
 message that is not valid, a line in the middle that is not JSON (it could have been a user
-message), or a `history.json` that is not JSON, is a `StoreError` that never shows what the file holds. `history()` still validates every entry. Every
+message), or a `history.json` that is not JSON, is a `StoreError` that never shows what the file holds. `history()` still validates every entry.
+
+**Also for the migration only**, `streamForMigration({ id, onSkipped })` yields the stream's entries
+the migration reads, line by line, and it reads them as `entries(id).read()` does (the forms older
+releases wrote included): every entry it yields passed the same schema. It differs in one case: a
+line that is an `event` entry whose event type the current schema does not know (a retired event,
+such as an output continuation), or whose type is `harness_notice` and does not fit the schema (a
+notice of an older shape), is skipped unjudged and counted, because such an event leaves no state
+the migration needs. `onSkipped` is told the label of each skipped entry as it is met: its event
+type when that is a plain identifier (`[a-z0-9_-]`, 1 to 48 characters), else `(other)`, and
+nothing else of it, so a hostile stream cannot put text into a report. The skip rule is by type, so
+it can also skip an event the migration would have used had it kept its name; the labels are how a
+caller tells. The `seq` of every line is checked as the strict reader checks it, a skipped line
+included (it used its `seq`): a gap or a repeated `seq` fails with a `StoreError` that names the
+line and the two numbers, and a skipped line with no readable `seq` is not compared (its place is
+still counted), so a damaged stream cannot lose an entry unseen. Every
+other entry is held strictly: a session update, a task update, a queue or approval entry, and an
+event of a known type with a wrong field, that is invalid fails the read, as does a line in the
+middle that is not JSON; a cut-off last line is skipped. The failure is a `StoreError` that names
+the line, never what it holds. `entries(id).read()` is unchanged and still refuses a retired event:
+the writer's recount, the reopen's fallback restore and replay keep that strictness. The method
+goes with the migration. Every
 message of that form has `at`, but only some have an `id`; a record keeps what the message had, so
 the migration joins by id where there is one and by the time of the message otherwise, and never
 invents an id (`packages/runtime/docs/migration.md`). That form was also rewritten whole when a
@@ -370,7 +391,8 @@ reason to trust one.
 The caller is the host's reopen of a conversation stored before the channel layout (an index, a
 `stream.jsonl`, a `history.jsonl` or the oldest form's `history.json`, and no `channels/`): when
 `channels(id)` is empty and the stream has an entry, it builds the set from the stream and the
-user messages (`userMessagesForMigration`) with `PreChannelBuilder` (`@sheavly/runtime`, see its
+user messages (`userMessagesForMigration`) with `PreChannelBuilder`, reading the stream through
+`streamForMigration` (`@sheavly/runtime`, see its
 [migration](../../runtime/docs/migration.md)) and creates it before anything reads the channels.
 The stream, the histories and `outputs/` stay where they are and are never modified, which
 `createChannels` guarantees by writing nothing but `channels/`. A set that could not be created

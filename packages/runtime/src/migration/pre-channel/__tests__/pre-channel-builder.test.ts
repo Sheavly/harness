@@ -328,6 +328,22 @@ describe('the set of channels built from a conversation stored before the channe
     expect(text).not.toMatch(/first prompt|second prompt|Main|Child|build|make|Old chat/u);
   });
 
+  it('counts the entries the stream’s reader skipped as a warning, and none when it skipped none', async () => {
+    const sources = storySources();
+    const skipped = await builtChannels({
+      ...sources,
+      skippedEntries: () => 3,
+      skippedByType: () => ({ usage_v1: 2, harness_notice: 1 }),
+    });
+    const none = await builtChannels({ ...sources, skippedEntries: () => 0 });
+
+    expect(skipped.set.report().ok).toBe(true);
+    expect(skipped.set.report().problems).toEqual([{ kind: 'skipped_entries', count: 3 }]);
+    expect(skipped.set.report().skippedByType).toEqual({ usage_v1: 2, harness_notice: 1 });
+    expect(none.set.report().problems).toEqual([]);
+    expect(none.set.report().skippedByType).toEqual({});
+  });
+
   it('finishes the tasks of a stream whose task entries come before any session of their own', async () => {
     const stream = new OldStream().appendTask({
       type: 'task_ended',
