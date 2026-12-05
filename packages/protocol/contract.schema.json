@@ -3772,6 +3772,944 @@
         "proof": { "$ref": "#/$defs/HandshakeProof" }
       },
       "required": ["protocolVersion", "proof"]
+    },
+    "ViewComponent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "stack" },
+            "gap": { "type": "string", "enum": ["none", "small", "normal"] },
+            "children": {
+              "maxItems": 100,
+              "type": "array",
+              "items": { "$ref": "#/$defs/ViewComponent" }
+            }
+          },
+          "required": ["type", "children"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "section" },
+            "title": { "$ref": "#/$defs/ViewInline" },
+            "level": { "type": "number", "enum": [1, 2, 3] },
+            "collapsible": { "type": "string", "enum": ["open", "closed"] },
+            "actions": {
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                  "alt": { "type": "string", "maxLength": 1000 },
+                  "type": { "type": "string", "const": "button" },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "action": { "$ref": "#/$defs/ViewActionRef" },
+                  "style": { "type": "string", "enum": ["default", "primary", "subtle", "danger"] }
+                },
+                "required": ["id", "type", "label", "action"],
+                "additionalProperties": false
+              }
+            },
+            "children": {
+              "maxItems": 100,
+              "type": "array",
+              "items": { "$ref": "#/$defs/ViewComponent" }
+            }
+          },
+          "required": ["type", "title", "children"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "divider" }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "text" },
+            "content": { "$ref": "#/$defs/ViewInline" },
+            "size": { "type": "string", "enum": ["small", "normal", "large"] },
+            "tone": {
+              "type": "string",
+              "enum": ["neutral", "muted", "accent", "info", "success", "warning", "danger"]
+            },
+            "wrap": { "type": "string", "enum": ["wrap", "truncate"] }
+          },
+          "required": ["type", "content"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "code" },
+            "text": { "$ref": "#/$defs/ViewTextRef" },
+            "language": { "type": "string", "pattern": "^[a-z0-9+#-]{1,32}$" },
+            "title": { "$ref": "#/$defs/ViewInline" },
+            "startLine": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+            "highlight": {
+              "maxItems": 32,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                  "to": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+                },
+                "required": ["from", "to"],
+                "additionalProperties": false
+              }
+            },
+            "wrap": { "type": "boolean" }
+          },
+          "required": ["type", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "list" },
+            "ordered": { "type": "boolean" },
+            "items": {
+              "maxItems": 200,
+              "type": "array",
+              "items": { "$ref": "#/$defs/ViewComponent" }
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "table" },
+            "caption": { "$ref": "#/$defs/ViewInline" },
+            "columns": {
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "align": { "type": "string", "enum": ["start", "end", "center"] },
+                  "format": {
+                    "type": "string",
+                    "enum": ["text", "number", "percent", "bytes", "duration", "time"]
+                  },
+                  "priority": { "type": "number", "enum": [1, 2, 3] },
+                  "sortable": { "type": "boolean" }
+                },
+                "required": ["key", "label"],
+                "additionalProperties": false
+              }
+            },
+            "rows": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                  "cells": {
+                    "type": "object",
+                    "propertyNames": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+                    "additionalProperties": {
+                      "anyOf": [
+                        { "type": "string", "maxLength": 4000 },
+                        { "type": "number" },
+                        { "type": "boolean" },
+                        { "type": "null" },
+                        { "maxItems": 64, "type": "array", "items": { "$ref": "#/$defs/ViewRun" } },
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                                "alt": { "type": "string", "maxLength": 1000 },
+                                "type": { "type": "string", "const": "text" },
+                                "content": { "$ref": "#/$defs/ViewInline" },
+                                "size": { "type": "string", "enum": ["small", "normal", "large"] },
+                                "tone": {
+                                  "type": "string",
+                                  "enum": [
+                                    "neutral",
+                                    "muted",
+                                    "accent",
+                                    "info",
+                                    "success",
+                                    "warning",
+                                    "danger"
+                                  ]
+                                },
+                                "wrap": { "type": "string", "enum": ["wrap", "truncate"] }
+                              },
+                              "required": ["type", "content"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                                "alt": { "type": "string", "maxLength": 1000 },
+                                "type": { "type": "string", "const": "progress" },
+                                "value": {
+                                  "anyOf": [
+                                    { "type": "number", "minimum": 0, "maximum": 1 },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "done": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "total": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": ["done", "total"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                "label": { "$ref": "#/$defs/ViewInline" },
+                                "state": {
+                                  "type": "string",
+                                  "enum": ["running", "paused", "done", "failed"]
+                                }
+                              },
+                              "required": ["type", "state"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                                "alt": { "type": "string", "maxLength": 1000 },
+                                "type": { "type": "string", "const": "link" },
+                                "to": { "$ref": "#/$defs/ViewLinkTarget" },
+                                "label": { "type": "string", "maxLength": 200 }
+                              },
+                              "required": ["type", "to"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "actions": {
+                    "maxItems": 3,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                        "alt": { "type": "string", "maxLength": 1000 },
+                        "type": { "type": "string", "const": "button" },
+                        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                        "action": { "$ref": "#/$defs/ViewActionRef" },
+                        "style": {
+                          "type": "string",
+                          "enum": ["default", "primary", "subtle", "danger"]
+                        }
+                      },
+                      "required": ["id", "type", "label", "action"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["id", "cells"],
+                "additionalProperties": false
+              }
+            },
+            "sort": {
+              "type": "object",
+              "properties": {
+                "by": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+                "dir": { "type": "string", "enum": ["asc", "desc"] }
+              },
+              "required": ["by", "dir"],
+              "additionalProperties": false
+            },
+            "paging": {
+              "type": "object",
+              "properties": {
+                "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "next": { "$ref": "#/$defs/ViewActionRef" },
+                "prev": { "$ref": "#/$defs/ViewActionRef" },
+                "sortAction": { "$ref": "#/$defs/ViewActionRef" }
+              },
+              "additionalProperties": false
+            },
+            "empty": { "$ref": "#/$defs/ViewInline" }
+          },
+          "required": ["type", "columns", "rows"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "kv" },
+            "items": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": { "$ref": "#/$defs/ViewInline" },
+                  "value": {
+                    "anyOf": [
+                      { "$ref": "#/$defs/ViewInline" },
+                      {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                              "alt": { "type": "string", "maxLength": 1000 },
+                              "type": { "type": "string", "const": "text" },
+                              "content": { "$ref": "#/$defs/ViewInline" },
+                              "size": { "type": "string", "enum": ["small", "normal", "large"] },
+                              "tone": {
+                                "type": "string",
+                                "enum": [
+                                  "neutral",
+                                  "muted",
+                                  "accent",
+                                  "info",
+                                  "success",
+                                  "warning",
+                                  "danger"
+                                ]
+                              },
+                              "wrap": { "type": "string", "enum": ["wrap", "truncate"] }
+                            },
+                            "required": ["type", "content"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                              "alt": { "type": "string", "maxLength": 1000 },
+                              "type": { "type": "string", "const": "progress" },
+                              "value": {
+                                "anyOf": [
+                                  { "type": "number", "minimum": 0, "maximum": 1 },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "done": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "total": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": ["done", "total"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
+                              "label": { "$ref": "#/$defs/ViewInline" },
+                              "state": {
+                                "type": "string",
+                                "enum": ["running", "paused", "done", "failed"]
+                              }
+                            },
+                            "required": ["type", "state"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                              "alt": { "type": "string", "maxLength": 1000 },
+                              "type": { "type": "string", "const": "link" },
+                              "to": { "$ref": "#/$defs/ViewLinkTarget" },
+                              "label": { "type": "string", "maxLength": 200 }
+                            },
+                            "required": ["type", "to"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": ["label", "value"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "progress" },
+            "value": {
+              "anyOf": [
+                { "type": "number", "minimum": 0, "maximum": 1 },
+                {
+                  "type": "object",
+                  "properties": {
+                    "done": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "total": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                  },
+                  "required": ["done", "total"],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "label": { "$ref": "#/$defs/ViewInline" },
+            "state": { "type": "string", "enum": ["running", "paused", "done", "failed"] }
+          },
+          "required": ["type", "state"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "link" },
+            "to": { "$ref": "#/$defs/ViewLinkTarget" },
+            "label": { "type": "string", "maxLength": 200 }
+          },
+          "required": ["type", "to"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "type": { "type": "string", "const": "image" },
+            "attachment": { "$ref": "#/$defs/ModelId" },
+            "size": { "type": "string", "enum": ["small", "medium", "full"] }
+          },
+          "required": ["alt", "type", "attachment"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "log" },
+            "title": { "$ref": "#/$defs/ViewInline" },
+            "lines": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/ViewRun" }
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": ["neutral", "muted", "accent", "info", "success", "warning", "danger"]
+                  },
+                  "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              }
+            },
+            "source": { "$ref": "#/$defs/ViewSourceRef" },
+            "ansi": { "type": "string", "enum": ["strip", "sgr"] },
+            "follow": { "type": "boolean" },
+            "tail": { "type": "integer", "minimum": 1, "maximum": 10000 }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "button" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "action": { "$ref": "#/$defs/ViewActionRef" },
+            "style": { "type": "string", "enum": ["default", "primary", "subtle", "danger"] }
+          },
+          "required": ["id", "type", "label", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "form" },
+            "title": { "$ref": "#/$defs/ViewInline" },
+            "description": { "$ref": "#/$defs/ViewInline" },
+            "fields": { "maxItems": 32, "type": "array", "items": { "$ref": "#/$defs/ViewField" } },
+            "submit": {
+              "type": "object",
+              "properties": {
+                "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "action": { "$ref": "#/$defs/ViewActionRef" }
+              },
+              "required": ["label", "action"],
+              "additionalProperties": false
+            },
+            "cancel": {
+              "type": "object",
+              "properties": {
+                "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "action": { "$ref": "#/$defs/ViewActionRef" }
+              },
+              "required": ["label"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["id", "type", "fields", "submit"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "choice" },
+            "prompt": { "$ref": "#/$defs/ViewInline" },
+            "options": {
+              "minItems": 1,
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "description": { "$ref": "#/$defs/ViewInline" },
+                  "tone": {
+                    "type": "string",
+                    "enum": ["neutral", "muted", "accent", "info", "success", "warning", "danger"]
+                  }
+                },
+                "required": ["value", "label"],
+                "additionalProperties": false
+              }
+            },
+            "multiple": {
+              "type": "object",
+              "properties": {
+                "min": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "max": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+              },
+              "additionalProperties": false
+            },
+            "action": { "$ref": "#/$defs/ViewActionRef" }
+          },
+          "required": ["id", "type", "options", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+            "alt": { "type": "string", "maxLength": 1000 },
+            "type": { "type": "string", "const": "confirm" },
+            "title": { "$ref": "#/$defs/ViewInline" },
+            "message": { "$ref": "#/$defs/ViewInline" },
+            "confirmLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "cancelLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "tone": { "type": "string", "enum": ["warning", "danger"] },
+            "child": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                    "alt": { "type": "string", "maxLength": 1000 },
+                    "type": { "type": "string", "const": "button" },
+                    "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "action": { "$ref": "#/$defs/ViewActionRef" },
+                    "style": {
+                      "type": "string",
+                      "enum": ["default", "primary", "subtle", "danger"]
+                    }
+                  },
+                  "required": ["id", "type", "label", "action"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                    "alt": { "type": "string", "maxLength": 1000 },
+                    "type": { "type": "string", "const": "form" },
+                    "title": { "$ref": "#/$defs/ViewInline" },
+                    "description": { "$ref": "#/$defs/ViewInline" },
+                    "fields": {
+                      "maxItems": 32,
+                      "type": "array",
+                      "items": { "$ref": "#/$defs/ViewField" }
+                    },
+                    "submit": {
+                      "type": "object",
+                      "properties": {
+                        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                        "action": { "$ref": "#/$defs/ViewActionRef" }
+                      },
+                      "required": ["label", "action"],
+                      "additionalProperties": false
+                    },
+                    "cancel": {
+                      "type": "object",
+                      "properties": {
+                        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                        "action": { "$ref": "#/$defs/ViewActionRef" }
+                      },
+                      "required": ["label"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["id", "type", "fields", "submit"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+                    "alt": { "type": "string", "maxLength": 1000 },
+                    "type": { "type": "string", "const": "choice" },
+                    "prompt": { "$ref": "#/$defs/ViewInline" },
+                    "options": {
+                      "minItems": 1,
+                      "maxItems": 12,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "value": { "type": "string", "minLength": 1, "maxLength": 128 },
+                          "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                          "description": { "$ref": "#/$defs/ViewInline" },
+                          "tone": {
+                            "type": "string",
+                            "enum": [
+                              "neutral",
+                              "muted",
+                              "accent",
+                              "info",
+                              "success",
+                              "warning",
+                              "danger"
+                            ]
+                          }
+                        },
+                        "required": ["value", "label"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "multiple": {
+                      "type": "object",
+                      "properties": {
+                        "min": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        "max": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "action": { "$ref": "#/$defs/ViewActionRef" }
+                  },
+                  "required": ["id", "type", "options", "action"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": ["id", "type", "title", "message", "confirmLabel", "tone", "child"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ViewField": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "help": { "type": "string", "maxLength": 500 },
+            "kind": { "type": "string", "const": "text" },
+            "required": { "type": "boolean" },
+            "default": { "type": "string", "maxLength": 20000 },
+            "minLength": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "maxLength": { "type": "integer", "minimum": 1, "maximum": 20000 },
+            "multiline": { "type": "boolean" },
+            "placeholder": { "type": "string", "maxLength": 200 },
+            "format": { "type": "string", "enum": ["email", "url", "identifier"] },
+            "pattern": {
+              "type": "object",
+              "properties": {
+                "source": { "type": "string", "maxLength": 200 },
+                "message": { "type": "string", "minLength": 1, "maxLength": 200 }
+              },
+              "required": ["source", "message"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "label", "kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "help": { "type": "string", "maxLength": 500 },
+            "kind": { "type": "string", "const": "number" },
+            "required": { "type": "boolean" },
+            "default": { "type": "number" },
+            "min": { "type": "number" },
+            "max": { "type": "number" },
+            "step": { "type": "number", "exclusiveMinimum": 0 },
+            "integer": { "type": "boolean" }
+          },
+          "required": ["name", "label", "kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "help": { "type": "string", "maxLength": 500 },
+            "kind": { "type": "string", "const": "toggle" },
+            "default": { "type": "boolean" }
+          },
+          "required": ["name", "label", "kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "help": { "type": "string", "maxLength": 500 },
+            "kind": { "type": "string", "const": "select" },
+            "required": { "type": "boolean" },
+            "default": { "type": "string", "maxLength": 128 },
+            "options": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "description": { "$ref": "#/$defs/ViewInline" },
+                  "tone": {
+                    "type": "string",
+                    "enum": ["neutral", "muted", "accent", "info", "success", "warning", "danger"]
+                  }
+                },
+                "required": ["value", "label"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["name", "label", "kind", "options"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "help": { "type": "string", "maxLength": 500 },
+            "kind": { "type": "string", "const": "multiselect" },
+            "default": {
+              "maxItems": 100,
+              "type": "array",
+              "items": { "type": "string", "maxLength": 128 }
+            },
+            "options": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+                  "description": { "$ref": "#/$defs/ViewInline" },
+                  "tone": {
+                    "type": "string",
+                    "enum": ["neutral", "muted", "accent", "info", "success", "warning", "danger"]
+                  }
+                },
+                "required": ["value", "label"],
+                "additionalProperties": false
+              }
+            },
+            "minItems": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "maxItems": { "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          "required": ["name", "label", "kind", "options"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ViewRun": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "maxLength": 2000 },
+        "tone": {
+          "type": "string",
+          "enum": ["neutral", "muted", "accent", "info", "success", "warning", "danger"]
+        },
+        "strong": { "type": "boolean" },
+        "em": { "type": "boolean" },
+        "code": { "type": "boolean" },
+        "href": { "$ref": "#/$defs/ViewLinkTarget" }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    },
+    "ViewInline": {
+      "anyOf": [
+        { "type": "string", "maxLength": 4000 },
+        { "maxItems": 64, "type": "array", "items": { "$ref": "#/$defs/ViewRun" } }
+      ]
+    },
+    "ViewLinkTarget": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "url": { "type": "string", "maxLength": 2048, "pattern": "^[^\\s\\p{Cc}\\p{Cf}]+$" }
+          },
+          "required": ["url"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "attachment": { "$ref": "#/$defs/ModelId" } },
+          "required": ["attachment"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "node": { "$ref": "#/$defs/NodeId" } },
+          "required": ["node"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "view": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" } },
+          "required": ["view"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ViewTextRef": {
+      "anyOf": [
+        { "type": "string", "maxLength": 48000 },
+        {
+          "type": "object",
+          "properties": { "attachment": { "$ref": "#/$defs/ModelId" } },
+          "required": ["attachment"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ViewActionRef": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "payload": { "$ref": "#/$defs/JsonValue" }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "ViewActionInvocation": {
+      "type": "object",
+      "properties": {
+        "view": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+        "component": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+        "payload": { "$ref": "#/$defs/JsonValue" },
+        "values": {
+          "type": "object",
+          "propertyNames": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/JsonValue" }
+        }
+      },
+      "required": ["view", "component"],
+      "additionalProperties": false
+    },
+    "ViewSourceRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "node-output" },
+            "node": { "$ref": "#/$defs/NodeId" }
+          },
+          "required": ["kind", "node"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "node-entries" },
+            "node": { "$ref": "#/$defs/NodeId" },
+            "types": {
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 257,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+              }
+            }
+          },
+          "required": ["kind", "node"],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }
