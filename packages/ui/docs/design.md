@@ -28,7 +28,7 @@ React, no I/O and no state: a view is a value.
   (`{ text, tone?, at? }`, with `ansi` on the log). `markdown` (#690) and `diff` (#697) join the
   `AuthoredComponent` union later, each with its rule in the list; nothing is stubbed for them now.
 - **One pipeline, shared.** The host, the author's helpers and the reference presenters call the
-  same `normaliseView`; it validates before it expands and re-checks after (see normalisation).
+  same `normaliseView`; it validates before it expands and re-checks after ([normalisation](normalisation.md)).
 - **A refusal is a value.** `normaliseView` and `validateView` return issues (`{ path, code }`,
   never a value) for untrusted input, as the views channel's fold does. The test helpers that exist
   to assert (`renderText`, `simulate`) throw typed errors that carry the issues or the code.
@@ -57,7 +57,7 @@ React, no I/O and no state: a view is a value.
 
 A new authoring shape: add it to `AuthoredComponent`, write its rule (`normalise/`) and add the
 rule to `normalisationRules()`, add its fixtures to `testing/normalise-fixtures.fake.ts`, update
-the changelog entry in the protocol when a schema changed, and re-record the golden file (see
-normalisation, which says what the golden test does and does not enforce).
+the changelog entry in the protocol when a schema changed, and re-record the golden file
+([normalisation](normalisation.md), which says what the golden test does and does not enforce).
 A new builder follows its schema in `builders/`, with a test that its output deep-equals the
 hand-written tree and passes the protocol's `validateView`.

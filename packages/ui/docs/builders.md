@@ -4,7 +4,7 @@
 literal `'rerun'` is a valid `id`). A builder is a pure function: no class, no hidden state, no
 I/O, and its output survives `JSON.parse(JSON.stringify(x))` unchanged. What it returns is the
 **authoring shape** of the component: the wire shape, except that a container's children and a
-`log`'s lines may be written the authoring way (see normalisation).
+`log`'s lines may be written the authoring way (see [normalisation](normalisation.md)).
 
 ```ts
 import { ui } from '@sheavly/ui/builders/builders.utils';
