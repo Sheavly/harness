@@ -13,16 +13,14 @@ import type {
 } from '@sheavly/core/store/store.types';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
 import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import { StorageFileError } from '../errors/storage.errors.js';
-import { readJsonFile, writeJsonFile } from '../json-file/json-file.helper.js';
+import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import { writeJsonFile } from '../json-file/json-file.helper.js';
 import { OrderedAppends } from '../jsonl-file/ordered-appends.service.js';
-import { storedConversationIndexSchema } from '../legacy-effort/legacy-effort.validator.js';
 import { listFolderNames } from '../listing/listing.helper.js';
-import type { FileProblem, ListedFile } from '../listing/listing.types.js';
+import type { FileProblem } from '../listing/listing.types.js';
 import { splitListed } from '../listing/listing.utils.js';
 import {
   assertSafeRoot,
@@ -46,10 +44,12 @@ import { asStoreError, conversationFolder, historyLogFile } from './conversation
 import { isRegularFile } from './channel-migration.helper.js';
 import { renameIndexFile } from './rename-index.helper.js';
 import { ConversationChannels } from './conversation-channels.service.js';
+import { readListedConversation } from './conversation-index.helper.js';
 import { documentStoreOf } from './document-store.helper.js';
 import { EntryFile } from './entry-file.service.js';
 import { HistoryFile } from './history-file.service.js';
 import { userMessageRecords } from './legacy-history.helper.js';
+import { migrationStreamEntries } from './migration-stream.helper.js';
 
 /**
  * A workspace's conversations on disk: `<workspace folder>/conversations/<conversation-id>/`, one
@@ -127,6 +127,20 @@ export class FileConversationStore implements ConversationStore {
   async *userMessagesForMigration(id: ConversationId): AsyncGenerator<HistoryRecord> {
     try {
       yield* userMessageRecords({ folder: this.#folderOf(id) });
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
+  }
+
+  async *streamForMigration(params: {
+    id: ConversationId;
+    onSkipped?: ((label: string) => void) | undefined;
+  }): AsyncGenerator<StreamEntry> {
+    try {
+      yield* migrationStreamEntries({
+        folder: this.#folderOf(params.id),
+        onSkipped: params.onSkipped,
+      });
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }
@@ -286,7 +300,9 @@ export class FileConversationStore implements ConversationStore {
     try {
       const names = await this.#conversationNames();
       const { items, problems } = splitListed(
-        await Promise.all(names.map((name) => this.#readListed(name))),
+        await Promise.all(
+          names.map((name) => readListedConversation({ conversations: this.#folder, name })),
+        ),
       );
 
       for (const problem of problems) this.#onProblem(problem);
@@ -306,7 +322,7 @@ export class FileConversationStore implements ConversationStore {
     if (this.#deleted.has(id)) return undefined;
 
     try {
-      const listed = await this.#readListed(id);
+      const listed = await readListedConversation({ conversations: this.#folder, name: id });
 
       if (listed && 'problem' in listed) this.#onProblem(listed.problem);
 
@@ -413,47 +429,5 @@ export class FileConversationStore implements ConversationStore {
   /** The folders that could be conversations: folders only, not hidden, in a fixed order. */
   async #conversationNames(): Promise<string[]> {
     return listFolderNames({ folder: this.#folder });
-  }
-
-  /** One folder of the listing: its index, nothing when it has none yet, or what is wrong with it. */
-  async #readListed(name: string): Promise<ListedFile<StoredConversation>> {
-    const folder = path.join(this.#folder, name);
-    const id = conversationIdSchema.safeParse(name);
-
-    if (!id.success) {
-      return {
-        problem: {
-          file: folder,
-          message:
-            'its name is not a conversation id, a lowercase UUID. Nothing here is named by hand',
-        },
-      };
-    }
-
-    try {
-      const stored = await readJsonFile({
-        file: path.join(folder, INDEX_FILE),
-        schema: storedConversationIndexSchema,
-        holdsSecrets: true,
-      });
-
-      if (!stored) return undefined;
-
-      return stored.id === id.data
-        ? { item: stored }
-        : {
-            problem: {
-              file: path.join(folder, INDEX_FILE),
-              message: `it holds the conversation ${stored.id}, but its folder is named for ${id.data}: a copy or a rename by hand`,
-            },
-          };
-    } catch (caughtError) {
-      // Only an index that cannot be used is a problem to list; any other failure is not ours to hide.
-      if (caughtError instanceof StorageFileError) {
-        return { problem: { file: caughtError.file, message: caughtError.message } };
-      }
-
-      throw caughtError;
-    }
   }
 }

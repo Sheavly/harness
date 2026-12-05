@@ -3,6 +3,7 @@ import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ConversationStore, NewChannel } from '@sheavly/core/store/store.types';
 import { PreChannelError } from '@sheavly/runtime/errors/pre-channel.errors';
 import { PreChannelBuilder } from '@sheavly/runtime/migration/pre-channel/pre-channel-builder.service';
+import { SkippedEntryTally } from '@sheavly/runtime/migration/pre-channel/pre-channel-skipped.service';
 import { WARNING_PROBLEMS } from '@sheavly/runtime/migration/pre-channel/pre-channel.constants';
 import type { PreChannelSet } from '@sheavly/runtime/migration/pre-channel/pre-channel-report.types';
 import type { BuildProblem } from '@sheavly/runtime/migration/pre-channel/pre-channel.types';
@@ -63,9 +64,15 @@ export async function migratePreChannelConversation(params: {
     if (!conversation) return { outcome: 'nothing_to_migrate' };
 
     tellProblem({ onProblem, problem: { id, kind: 'pre_channel_started' } });
+    const skipped = new SkippedEntryTally();
+
     set = await PreChannelBuilder.build({
       conversation,
-      stream: () => store.entries(id).read(),
+      // The plan reads the counts right after its own pass, the first: later passes add to a
+      // tally nobody reads again.
+      stream: () => store.streamForMigration({ id, onSkipped: (label) => skipped.note(label) }),
+      skippedEntries: () => skipped.total,
+      skippedByType: () => skipped.counts(),
       history: () => store.userMessagesForMigration(id),
     });
 
@@ -112,7 +119,7 @@ async function preChannelNeed(params: {
 
   if ((await store.channels(id)).length > 0) return 'has_channels';
 
-  const entries = store.entries(id).read()[Symbol.asyncIterator]();
+  const entries = store.streamForMigration({ id })[Symbol.asyncIterator]();
 
   try {
     return (await entries.next()).done ? 'nothing_to_migrate' : 'needed';

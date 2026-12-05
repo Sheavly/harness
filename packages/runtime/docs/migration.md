@@ -260,7 +260,9 @@ creates the set, and says on its own that it did.
 ```ts
 const { channels, report } = await PreChannelBuilder.build({
   conversation, // the index entry: its title and model stand in for a session with no snapshot
-  stream: () => store.entries(id).read(), // StreamEntry, `seq` order, the legacy-aware reader
+  stream: () => store.streamForMigration({ id, onSkipped }), // StreamEntry, `seq` order, the legacy-aware reader that skips events nothing needs
+  skippedEntries: () => tally.total, // how many it skipped, once a whole pass was read (optional)
+  skippedByType: () => tally.counts(), // the same by label, at most 20 (optional): `SkippedEntryTally`; both are read right after the plan's pass
   history: () => store.userMessagesForMigration(id), // HistoryRecord, the user messages of the main session
 });
 
@@ -449,19 +451,39 @@ after an untold one.
 `report()` is complete after every channel was read to its end: `ok` (complete and no failure
 problem), `channels` (each channel's expected and yielded count), `lostNodes`, `unjoinedPrompts`,
 `windowJoined` (prompts joined by time, informational), `unmapped`, `unreadable`,
-`approvalsOmitted`, `dropped` (what the transform left out, by reason)
-and `problems`, a kind and a count each, never a title, a prompt or a path. A failure problem makes
+`approvalsOmitted`, `dropped` (what the transform left out, by reason),
+`skippedByType` (the skipped stream entries by event-type label, `{ label: count }`) and `problems`, a kind and a count each, never a title, a prompt or a path. A failure problem makes
 the transcript wrong (`stream_unreadable`, `history_unreadable`, `spawn_unmapped`, `order_overflow`,
 `channel_mismatch`, `channel_unreadable`, `incomplete`); a warning only leaves optional text out
 (`unjoined_prompt`, `unmarked_run`, `session_without_info`, `task_node_unmapped`,
-`dropped_entries`). The verifier checks as the entries pass: each channel opens first, an agent's
+`dropped_entries`, `skipped_entries`). The verifier checks as the entries pass: each channel opens first, an agent's
 or a work node's ends `closed` and the tree's does not, every cursor is the next one and of the
 right kind, `order` rises, a command's count is two and the tree's is its nodes' two entries, the
 queue's entries and its opening, and each agent's yielded count is what its transform wrote.
 
-A stored stream or history that cannot be read is `stream_unreadable` or `history_unreadable`: the
-legacy readers reject on an entry they cannot read and never skip one, so nothing is dropped
-silently.
+A stored stream or history that cannot be read is `stream_unreadable` or `history_unreadable`. The
+history reader judges only the user messages and the stream reader (`streamForMigration`) judges
+every entry the builders use, and no other: a session update, a task update, a queue or approval
+entry, and an event of a known type are read strictly, and one that is invalid, or a line in the
+middle that is not JSON, fails the read. An event of a type the current schema no longer knows (a
+retired one, an output continuation) and a `harness_notice` of a shape it no longer holds leave no
+state to migrate, so they are skipped unjudged and counted: `skippedEntries` is that count and the
+warning `skipped_entries` carries it, a count and never what the entries held. A skipped entry is
+no entry of the earlier form either: the agent's channel has nothing for it, and it adds no step
+or run.
+
+The skip is by type, so it can drop an entry the migration needed, and the count alone cannot
+say: `skippedByType` in the report gives the count of each event-type label (a schema identifier,
+never conversation text; `(other)` for a type that is not one; at most 20 labels, the rest under
+`(other)`), and a label that is not a known retired type (`output_continuation`) or
+`harness_notice` is a finding to look at. A run starts at the first event after a `done`, so a
+skipped first event of a run moves that run's start `at` to the next event of the run, and a
+run that began with a wake delivery (`task_completed`, `message_received`) and no message id
+becomes a prompt run that may take a message of its window; a run whose events were all skipped
+is gone. The host's problem report keeps the count and never the labels. A stream with nothing
+but skipped entries has nothing to migrate: the host answers `nothing_to_migrate` and does not
+tell the skipped count. The strict reader the stream's writer, the reopen's fallback restore and replay use
+(`entries(id).read()`) still refuses such an entry; only the migration tolerates it.
 
 ## Small limits
 

@@ -34,11 +34,17 @@ export class PreChannelReporter {
     item_refused: 0,
   };
   readonly #plan: PreChannelPlan;
+  readonly #skippedByType: Readonly<Record<string, number>>;
   #finished = 0;
 
-  /** `found` are the problems the first pass counted. */
-  constructor(params: { plan: PreChannelPlan; found: readonly BuildProblem[] }) {
+  /** `found` are the problems the first pass counted, `skippedByType` the entries its reader skipped. */
+  constructor(params: {
+    plan: PreChannelPlan;
+    found: readonly BuildProblem[];
+    skippedByType: Readonly<Record<string, number>>;
+  }) {
     this.#plan = params.plan;
+    this.#skippedByType = params.skippedByType;
 
     for (const { kind, count } of params.found) this.noteProblem({ kind, count });
   }
@@ -122,6 +128,7 @@ export class PreChannelReporter {
       unreadable: count('stream_unreadable') + count('history_unreadable'),
       approvalsOmitted: this.#plan.approvals,
       dropped: { ...this.#dropped },
+      skippedByType: { ...this.#skippedByType },
       problems: [...problems, ...pending],
     };
   }

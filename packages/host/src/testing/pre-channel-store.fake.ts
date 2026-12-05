@@ -23,6 +23,8 @@ export class PreChannelStore extends MemoryConversationStore {
   historyReads = 0;
   /** How many times a conversation's stream was opened for reading. */
   streamReads = 0;
+  /** The labels the stream's migration read says it skipped, as a store holding old events would. */
+  skipped: readonly string[] = [];
   /** Told each time the stream is opened, before anything is read from it. */
   onStreamRead: (() => void) | undefined;
   /** Awaited when a channel of a created set has been read to its end, with how many have been. */
@@ -63,6 +65,17 @@ export class PreChannelStore extends MemoryConversationStore {
         return entries.read(from);
       },
     };
+  }
+
+  override streamForMigration(
+    params: Parameters<MemoryConversationStore['streamForMigration']>[0],
+  ) {
+    this.streamReads += 1;
+    this.onStreamRead?.();
+
+    for (const label of this.skipped) params.onSkipped?.(label);
+
+    return super.streamForMigration(params);
   }
 
   async *#heldAfter(params: {

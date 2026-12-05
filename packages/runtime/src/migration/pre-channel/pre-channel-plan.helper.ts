@@ -55,7 +55,8 @@ async function matchesOf(params: {
  * small as the number of nodes and runs, then the history once more when a prompt's text is not in
  * the stream, and joins the two. Rejects with a `PreChannelError` when a source cannot be read.
  * The problems it counted are the warnings the first pass can find (`unjoined_prompt`,
- * `unmarked_run`, `session_without_info`).
+ * `unmarked_run`, `session_without_info`, and `skipped_entries` when the stream's reader left
+ * entries out).
  */
 export async function planPreChannel(sources: PreChannelSources): Promise<Planned> {
   const { conversation, stream, history } = sources;
@@ -78,10 +79,12 @@ export async function planPreChannel(sources: PreChannelSources): Promise<Planne
   const found: BuildProblem[] = [
     { kind: 'unjoined_prompt', count: decided.unjoined },
     { kind: 'unmarked_run', count: decided.unmarked },
+    { kind: 'skipped_entries', count: sources.skippedEntries?.() ?? 0 },
   ];
 
   return {
     plan,
     problems: [...draft.problems, ...found.filter(({ count }) => count > 0)],
+    skippedByType: sources.skippedByType?.() ?? {},
   };
 }

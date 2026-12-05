@@ -344,7 +344,8 @@ past the migrated node ids, the tree never closed, the order past the migrated s
 channel that starts at the reopen. It acts only when `channels(id)` is empty and the stream has an
 entry (one with channels, a mixed one too, and one with no stream, are left alone), inside the
 reopen's serialised section, so two reopens of one conversation migrate once. It builds the set
-with `PreChannelBuilder` (`@sheavly/runtime`) from the stream and `userMessagesForMigration`, and
+with `PreChannelBuilder` (`@sheavly/runtime`) from the stream (`streamForMigration`, which skips the events the schema no longer knows and
+counts them as the warning `skipped_entries`, a count only: the labels are in the builders' report, never in what is told to the app; a stream of nothing but skipped entries is `nothing_to_migrate`) and `userMessagesForMigration`, and
 creates it with `createChannels`; the originals are never modified. A failure of any kind never
 stops the reopen: the conversation reopens as it was stored, and the app is told through
 `onStoredChannelsProblem` (`pre_channel_failed`: a closed reason, a builder's, a store's or

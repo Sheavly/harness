@@ -254,6 +254,16 @@ export class PlacedConversationStore implements ConversationStore {
     if (home) yield* home.store.userMessagesForMigration(id);
   }
 
+  /** A conversation's stream entries for the migration, wherever it is kept; none for one nobody kept. */
+  async *streamForMigration(params: {
+    id: ConversationId;
+    onSkipped?: ((label: string) => void) | undefined;
+  }) {
+    const home = await this.#homeOf(params.id);
+
+    if (home) yield* home.store.streamForMigration(params);
+  }
+
   /** Every kept conversation of every profile and folder, oldest first. */
   async list(): Promise<StoredConversation[]> {
     const every = await this.#profiles.everyStore({ onProblem: this.#onProblem });

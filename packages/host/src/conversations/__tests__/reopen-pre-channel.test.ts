@@ -56,6 +56,21 @@ describe('reopening a conversation stored before the channel layout', () => {
     expect(await announcedFailures({ conversations, id })).toEqual([]);
   });
 
+  it('tells how many stream entries the store skipped as a warning of the migration, and migrates', async () => {
+    const { store, id, conversations, problems } = await preChannelConversation();
+
+    store.skipped = ['output_continuation', 'harness_notice'];
+    await conversations.reopen(id);
+
+    expect(await store.channels(id)).toContain('tree');
+    expect(problems[1]).toMatchObject({
+      kind: 'pre_channel_migrated',
+      warnings: [{ kind: 'skipped_entries', count: 2 }],
+    });
+    // The problem report is counts only: a label is for the migration's own report.
+    expect(JSON.stringify(problems)).not.toContain('output_continuation');
+  });
+
   it('goes on from the migrated set: a new main agent past a1, the tree never closed, order past the stamps', async () => {
     const { store, id, conversations } = await preChannelConversation({ prompts: 2 });
 

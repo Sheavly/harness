@@ -49,6 +49,11 @@ export type PreChannelReport = {
   approvalsOmitted: number;
   /** Entries the transforms left out of the agent channels, by reason. */
   dropped: Readonly<Record<DropReason, number>>;
+  /**
+   * Stream entries the reader left out, by the event type it names each by (a schema identifier,
+   * or `(other)`), at most 20 labels. A kind the migration needs (a `usage`, a `done`) shows here.
+   */
+  skippedByType: Readonly<Record<string, number>>;
   /** Every problem, a kind and a count each. */
   problems: BuildProblem[];
 };
