@@ -48,6 +48,7 @@ flowchart BT
     storage["@sheavly/storage"]
     summary["@sheavly/summary"]
     tools["@sheavly/tools"]
+    ui["@sheavly/ui"]
     worker_pool["@sheavly/worker-pool"]
   end
   subgraph group_coding ["coding packages"]
@@ -105,6 +106,7 @@ flowchart BT
   terminal --> storage
   text_files --> extension
   tools --> runtime
+  ui --> protocol
   web --> agents
   workspace --> runtime
   sheavly --> backend
