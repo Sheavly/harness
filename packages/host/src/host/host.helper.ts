@@ -7,8 +7,21 @@ import { TreeChannelWriter } from '@sheavly/runtime/nodes/tree-channel-writer.se
 import { UsageChannelWriter } from '@sheavly/runtime/nodes/usage-channel-writer.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
+import { ViewsRegistry } from '@sheavly/runtime/views/views-registry.service';
+import type { ConversationChannel } from '@sheavly/runtime/nodes/nodes.types';
 import type { Harness, HarnessOptions } from './host.types.js';
 import { SystemPrompt } from '../instructions/system-prompt.service.js';
+
+/** The channels of the conversation itself that exist, held together by name. */
+function held(channels: readonly (ConversationChannel | undefined)[]): ConversationChannels {
+  const conversationChannels = new ConversationChannels();
+
+  for (const channel of channels) {
+    if (channel) conversationChannels.add(channel);
+  }
+
+  return conversationChannels;
+}
 
 /**
  * The services one run shares, for any LLM project: the provider the UI picked (seen by
@@ -85,12 +98,13 @@ export function createHarness(options: HarnessOptions): Harness {
         windowOf: () => options.provider.contextWindow,
       })
     : undefined;
+  // Views are put by whoever is given the registry, not counted from anything the sessions do, so
+  // it needs nothing from them: one per conversation, holding each view's state.
+  const viewsChannel = options.channels
+    ? ViewsRegistry.attach({ storage: options.channels })
+    : undefined;
   // The host serves, waits for and stops the conversation's own channels through this, by name.
-  const conversationChannels = new ConversationChannels();
-
-  for (const channel of [treeChannel, usageChannel]) {
-    if (channel) conversationChannels.add(channel);
-  }
+  const conversationChannels = held([treeChannel, usageChannel, viewsChannel]);
 
   // Approvals and background tasks join the combined stream, in order with the events of the
   // call that asked or started them.
@@ -116,6 +130,7 @@ export function createHarness(options: HarnessOptions): Harness {
     ...(nodeChannels && { nodeChannels }),
     ...(treeChannel && { treeChannel }),
     ...(usageChannel && { usageChannel }),
+    ...(viewsChannel && { viewsChannel }),
     ...(options.channels && { conversationChannels }),
     approvals,
   };

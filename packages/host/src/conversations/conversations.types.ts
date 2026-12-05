@@ -15,6 +15,7 @@ import type { NodeChannelStorage, ResumedTree } from '@sheavly/runtime/nodes/nod
 import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
+import type { ViewsStored } from '@sheavly/runtime/views/views.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
@@ -299,6 +300,7 @@ export type TitleSource = NonNullable<StoredConversation['titleSource']>;
 export type ResumedStorage = {
   tree?: ResumedTree | undefined;
   usage?: ResumedChannel<UsageView> | undefined;
+  views?: ResumedChannel<ViewsStored> | undefined;
   /** The write order it goes on with (`ConversationOrder.readStored`). */
   order?: ConversationOrder | undefined;
   /** The node counter it goes on with (`NodeIds.readStored`), so no new id is a stored one. */
@@ -328,6 +330,8 @@ export type StoredConversationState = {
   resumedTree: ResumedTree | undefined;
   /** Where its stored usage channel stands, for the usage writer to go on from; none stored yet. */
   resumedUsage: ResumedChannel<UsageView> | undefined;
+  /** What every stored channel left, the tree's, usage's and views' among them, for the writers to go on from. */
+  resumed: ResumedStorage;
   /** The write order, one past the highest any stored channel holds, for every writer to stamp with. */
   order: ConversationOrder;
   /** The node counter, past the highest number a stored channel or the tree names, for the registry to mint from. */

@@ -416,7 +416,21 @@ A reopen goes on from the stored channel (`readStoredConversation` reads it with
 total still covers the earlier nodes. The main agent's record carries the provider's context window
 before its first call (`createHarness` gives the writer the provider's live `contextWindow`, which is
 where a backend's `CONTEXT_WINDOW` override already is, and a model switch changes), so a UI can show
-how large the context will be before the first reply. The tree and usage are held together as the conversation's
+how large the context will be before the first reply.
+
+The conversation's **views channel** is kept beside them (`Harness.viewsChannel`, a
+`ViewsRegistry`, [runtime](../runtime/README.md)): the views a UI draws, as keyed trees of catalogue
+components, checked against the catalogue's bounds before they are written, coalesced to one entry
+per view per 100 ms and budgeted per owner. `createHarness` makes one for a conversation that keeps
+its channels; it is the object the extension API of a later issue will put views through, stamping
+the owner. It is served as a channel by name (`from: snapshot` gives every live view with its
+`placedAt`) and stored as `channels/views.jsonl`. Closing the conversation writes what each view is
+owed and stops the registry without removing the views: `readStoredConversation` reads the stored
+channel (`resumedViews`, with what each owner has written, so a reopen is no way past a budget), and
+the reopened conversation folds to the state it had when it was closed. `views` is reserved with
+the other channel names, so an extension cannot be named it.
+
+The tree, usage and views are held together as the conversation's
 own channels (`Harness.conversationChannels`, a `ConversationChannels`): the subscription, the hub
 (which flushes the ones a request names before it lists the channels) and the lifecycle (which stops
 them all and reads every failure) serve a channel of it by its name, and `harness/conversation-channel-confinement`

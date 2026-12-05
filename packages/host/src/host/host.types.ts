@@ -10,6 +10,7 @@ import type { NodeChannelStorage } from '@sheavly/runtime/nodes/nodes.types';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
+import type { ViewsRegistry } from '@sheavly/runtime/views/views-registry.service';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { SystemPrompt } from '../instructions/system-prompt.service.js';
 
@@ -108,7 +109,16 @@ export type Harness = {
    */
   usageChannel?: UsageChannelWriter;
   /**
-   * The channels of the conversation itself, by name, the tree and usage among them: what the host serves a
+   * What holds the conversation's views, from the same `HarnessOptions.channels`: each view an
+   * owner has put, checked against the catalogue's bounds before it is written, coalesced to one
+   * entry per view per window, budgeted per owner, and stored as the views channel (`snapshot`
+   * is what a client starts from). The host stops it when the conversation closes; the views stay
+   * for a reopen. Absent when the run's channels are not kept. An extension never holds it, as
+   * with `nodeChannels`: the extension API that puts a view stamps the owner.
+   */
+  viewsChannel?: ViewsRegistry;
+  /**
+   * The channels of the conversation itself, by name, the tree, usage and views among them: what the host serves a
    * subscription from, waits for and stops when the conversation closes, knowing none by its own
    * name. Absent when the run's channels are not kept. An extension never holds it, as with
    * `nodeChannels`.

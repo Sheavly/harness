@@ -229,13 +229,12 @@ export class Conversations {
       id,
       onProblem: this.#onStoredChannelsProblem,
     });
-    const { stored, logged, messages, resume, resumedTree, resumedUsage, order, ids } = read;
+    const { stored, logged, messages, resume, resumed } = read;
 
     // Parked by the queue: reopening never runs them. A broken file fails the reopen here, before
     // anything is live, rather than leave a conversation without its queue.
     const restored = await this.#inputs.stored(id);
     const keeper = this.#keeperFor(id);
-    const resumed = { tree: resumedTree, usage: resumedUsage, order, ids };
     const storage = keeper && this.#storageFor({ id, keeper, resumed }).storage;
     const live = await this.#create({
       id,
