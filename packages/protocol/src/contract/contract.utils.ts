@@ -56,7 +56,6 @@ import {
   skillsQuerySchema,
   startConversationRequestSchema,
   startConversationResponseSchema,
-  streamQuerySchema,
   switchModelRequestSchema,
 } from '../server/server.validator.js';
 import { skillInfoSchema, skillNameSchema, skillScopeSchema } from '../skill/skill.validator.js';
@@ -285,7 +284,6 @@ function contractSchemas(): Record<string, z.ZodType> {
     YieldPromptResponse: yieldPromptResponseSchema,
     QueuedPrompts: queuedPromptsSchema,
     QueueUpdate: queueUpdateSchema,
-    StreamQuery: streamQuerySchema,
     AnswerApprovalRequest: answerApprovalRequestSchema,
     MessagesResponse: messagesResponseSchema,
     SkillsResponse: skillsResponseSchema,

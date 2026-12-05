@@ -110,8 +110,8 @@ never enter model history.
   their bounds, links, constraint language, `viewText`, the fallback and the SGR rule (the design is
   [the UI framework](../../docs/ui-framework.md)).
 - [The wire model](docs/wire-model.md): nodes, channels and subscriptions, the model that replaces
-  the single combined stream (built; the stream is still served for replay of what was stored as
-  an old stream).
+  the single combined stream (built; the stream's route is removed, and its types stay for replay of what was
+  stored as an old stream).
 - [The item model](docs/item-model.md): the design for agent channels that carry items with a
   lifecycle and the record of how it was built: what there was before, what the logs cost, the
   three kinds of item, and the layers with their status.

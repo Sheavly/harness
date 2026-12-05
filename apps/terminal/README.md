@@ -118,7 +118,7 @@ the tree's and the main agent's channels, see [the chat](docs/chat.md)): the que
 a line when its run starts, its output and its end. The main agent's channel holds items (a
 reply, its reasoning, a tool call with its result) in place of the events they replace: the feed
 reads that form, and the earlier form too, for a stored channel that could not be migrated. The workbook and
-the demo read the conversation's stream instead; replay reads its channels ([replay](docs/replay.md)). Chat commands run at once. Plain input reads continuously too.
+the demo read the channels of every node (`captureChannels`); replay reads a stored conversation's channels ([replay](docs/replay.md)). Chat commands run at once. Plain input reads continuously too.
 
 Interactive chat uses React and Ink. `SHEAVLY_TUI=classic` selects the previous renderer;
 `SHEAVLY_PLAIN=1` keeps linear input and output. Both interactive renderers share the editor,

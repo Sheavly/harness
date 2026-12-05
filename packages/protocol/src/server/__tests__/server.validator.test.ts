@@ -10,7 +10,6 @@ import {
   serverErrorSchema,
   skillsResponseSchema,
   startConversationRequestSchema,
-  streamQuerySchema,
   switchModelRequestSchema,
   conversationIdSchema,
   queuedPromptsSchema,
@@ -122,16 +121,6 @@ describe('the other requests', () => {
 
     expect(startConversationRequestSchema.safeParse({ messages: [notice] }).success).toBe(false);
     expect(messagesResponseSchema.safeParse({ messages: [notice] }).success).toBe(true);
-  });
-
-  it('filters the stream by session, subtree and replay, each optional', () => {
-    expect(streamQuerySchema.parse({})).toEqual({});
-    expect(streamQuerySchema.parse({ session: 's1', subtree: true, replay: true })).toEqual({
-      session: 's1',
-      subtree: true,
-      replay: true,
-    });
-    expect(streamQuerySchema.safeParse({ replay: 'yes' }).success).toBe(false);
   });
 
   it('answers an approval with a decision the approval registry takes', () => {

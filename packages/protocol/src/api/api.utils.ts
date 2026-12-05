@@ -2,13 +2,7 @@ import { z } from 'zod';
 import { contractDefinitions, contractName } from '../contract/contract.utils.js';
 import { serverErrorSchema } from '../server/server.validator.js';
 import { PROTOCOL_VERSION } from '../version/protocol-version.constants.js';
-import {
-  API_ROUTES,
-  LAST_EVENT_ID_HEADER,
-  OPENAPI_VERSION,
-  ROUTE_TABLE_MARKERS,
-  SCHEMAS,
-} from './api.constants.js';
+import { API_ROUTES, OPENAPI_VERSION, ROUTE_TABLE_MARKERS, SCHEMAS } from './api.constants.js';
 import type { ApiResponse, ApiRoute, OpenApiDocument } from './api.types.js';
 
 /** A `$ref` to the contract's schema; a schema the contract doesn't name fails loudly. */
@@ -54,7 +48,7 @@ function successOf(response: ApiResponse): Record<string, unknown> {
   return { description: 'Done' };
 }
 
-/** The params of `route`: each `{param}` in its path, and `Last-Event-ID` for a stream that resumes with it. */
+/** The params of `route`: each `{param}` in its path, and the query parameters of a raw body. */
 function parametersOf(route: ApiRoute): Record<string, unknown>[] {
   const names = [...route.path.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
   const pathParams = names.map((name) => ({
@@ -66,12 +60,7 @@ function parametersOf(route: ApiRoute): Record<string, unknown>[] {
 
   if (route.rawBody) return [...pathParams, ...queryParametersOf(route.rawBody.query)];
 
-  if (!('resumesWithLastEventId' in route.response)) return pathParams;
-
-  return [
-    ...pathParams,
-    { name: LAST_EVENT_ID_HEADER, in: 'header', required: false, schema: { type: 'string' } },
-  ];
+  return pathParams;
 }
 
 /** The URL query parameters a raw body's `query` schema describes, each as an OpenAPI parameter. */

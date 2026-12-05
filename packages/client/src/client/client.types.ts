@@ -26,11 +26,7 @@ type FileOf<R> = R extends { rawBody: unknown } ? { file: UploadFile } : unknown
 /** What a call to route `N` takes: its path params and its body, each only when it has any. */
 export type CallParams<N extends RouteName> = PathParams<RouteOf<N>['path']> &
   BodyOf<RouteOf<N>> &
-  FileOf<RouteOf<N>> & {
-    signal?: AbortSignal;
-    /** The last entry's `seq` a client got: a stream resumes right after it. */
-    lastEventId?: number;
-  };
+  FileOf<RouteOf<N>> & { signal?: AbortSignal };
 
 /** The routes that take a file's bytes as their body, and answer JSON. */
 export type UploadRoute = {

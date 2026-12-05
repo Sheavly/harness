@@ -244,29 +244,14 @@ describe('following the main agent’s channel while a connection is cut', () =>
   });
 });
 
-describe('what a run costs on its channel', () => {
-  it('is no more than a quarter above the stream the same run takes, and has fewer entries for the streamed text', async () => {
-    const { backend, id, main, stream } = await runs.ranFirstOnStream();
+describe('what a run stores on its channel', () => {
+  it('holds the text of each turn as one message item, and no delta', async () => {
+    const { backend, id, main } = await runs.ranFirst();
     const seen = await followed({ client: backend.client, id, node: main, stopAfter: 2 });
-    // The first run only: from the channel's start to its first `done`, and the stream's entries
-    // of the main agent (the run's prompt is its first entry) up to its `done`.
+    // The first run only: from the channel's start to its first `done`.
     const upToDone = seen.slice(0, seen.findIndex((entry) => tag(entry).endsWith(' done')) + 1);
-    const mainSession = stream[0]?.sessionId;
-    const mainEntries = stream.filter((entry) => entry.sessionId === mainSession);
-    const channelBytes = JSON.stringify(upToDone).length;
-    const streamBytes = JSON.stringify(
-      mainEntries.filter((entry) => entry.kind === 'event' || entry.kind === 'update'),
-    ).length;
-    const streamedText = mainEntries.filter(
-      (entry) => entry.kind === 'event' && entry.event.type === 'text_delta',
-    );
 
-    expect(channelBytes).toBeGreaterThan(0);
-    expect(streamBytes).toBeGreaterThan(0);
-    expect(channelBytes).toBeLessThan(streamBytes * 1.25);
-    // The run has two turns: three deltas of words in the first and one in the second. The stream
-    // holds four, the channel holds the text as one message item for each turn and no delta.
-    expect(streamedText).toHaveLength(4);
+    // The run has two turns: three deltas of words in the first and one in the second.
     expect(upToDone.filter((entry) => lineOf(entry) === 'event:text_delta')).toHaveLength(0);
     expect(textOf(upToDone)).toEqual(['Reading the notes. ', 'Main turn 2.']);
   });
