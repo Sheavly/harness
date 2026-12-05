@@ -8,6 +8,7 @@
 // `harness/server-through-finder`, not here. A static import and a re-export are seen, and the
 // globals; `createRequire`, a dynamic `import('…')` and `globalThis.fetch` are not.
 // The launcher app spreads `connectionConfinement` into its config; its files are relative to that app.
+import { STREAM_ACCESSOR_RESTRICTIONS } from './stream-confinement.js';
 import { REAL_TOOLS_RESTRICTION } from './systemd-confinement.js';
 
 /** Built-ins that reach the network or start a process, with the `node:` prefix or without. */
@@ -84,6 +85,9 @@ export const connectionConfinement = {
       { object: 'process', property: 'stdout', message: OUTPUT_MESSAGE },
       { object: 'process', property: 'stderr', message: OUTPUT_MESSAGE },
       { object: 'process', property: 'getBuiltinModule', message: ESCAPE_MESSAGE },
+      // This replaces the stream confinement's property options for the folder, which has no
+      // reader of the old stream to exempt.
+      ...STREAM_ACCESSOR_RESTRICTIONS,
     ],
   },
 };

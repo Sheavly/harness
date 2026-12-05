@@ -252,9 +252,16 @@ describe('replay in the terminal app', () => {
       'src/render/render.service.ts',
       'src/demo.ts',
     ]) {
-      for (const rule of CONFINED_RULES) {
+      for (const rule of CONFINED_RULES.filter((each) => each !== PROPERTIES)) {
         expect(await isErrorFor({ rule, file }), `${rule} on ${file}`).toBe(false);
       }
+
+      // The property rule is on for the whole workspace, for the old stream's two store readers
+      // (`stream-confinement.js`) and nothing of replay's.
+      const config = await eslint.calculateConfigForFile(path.join(TERMINAL, file));
+      const properties = (config?.rules[PROPERTIES] ?? []).slice(1).map((each) => each.property);
+
+      expect(properties, file).not.toContain('fetch');
     }
   });
 });

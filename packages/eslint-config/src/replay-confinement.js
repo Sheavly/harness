@@ -1,6 +1,8 @@
 // Replay reads what a conversation stored and nothing else: no network, no process, no backend, no
-// model. It reads a stored stream line through the storage package's reader, which takes the forms
-// older versions wrote, never through the wire's `streamEntrySchema`, which refuses them, and a
+// model. It reads the old stream a conversation stored before the channels (a legacy file nothing
+// writes any more, replayed only for such a conversation) line by line through the storage
+// package's reader, which takes the forms older versions wrote, never through the wire's
+// `streamEntrySchema`, which refuses them, and a
 // channel's line through `storedChannelEntrySchema`, the one line parser of a channel file, never
 // through the schemas of a whole log, which an array of entries (a channel of hundreds of
 // megabytes) would have to be in memory for. A raw `JSON.parse` of a channel file cannot be told
@@ -57,7 +59,7 @@ export const replayConfinement = {
             name: '@sheavly/protocol/stream/stream.validator',
             importNames: ['streamEntrySchema'],
             message:
-              "Replay reads a stored stream, which older versions wrote in forms the wire's schema refuses: read each line or frame with `parseStoredStreamEntry` (`@sheavly/storage/conversation-store/stored-stream.utils`).",
+              "Replay reads the old stream of a conversation stored before the channels (a legacy file, written in forms the wire's schema refuses): read each line or frame with `parseStoredStreamEntry` (`@sheavly/storage/conversation-store/stored-stream.utils`).",
           },
           {
             name: '@sheavly/protocol/channel/channel.validator',
