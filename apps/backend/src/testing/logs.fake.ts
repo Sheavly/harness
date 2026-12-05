@@ -10,6 +10,7 @@ function logsTo(sink: (id?: ConversationId) => LogSink): BackendLogs {
     server: createLogger({ service: 'backend', sinks: [sink()] }),
     conversation: (id) =>
       createLogger({ service: 'backend', sinks: [sink(id)] }).child({ conversationId: id }),
+    conversationFile: (id) => sink(id),
   };
 }
 

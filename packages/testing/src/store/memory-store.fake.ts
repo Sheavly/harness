@@ -7,8 +7,8 @@ import type {
   ChannelMigrations,
   ConversationStore,
   DocumentStore,
-  EntryStore,
   HistoryLog,
+  LegacyStream,
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import { MemoryChannels } from './memory-channels.fake.js';
@@ -20,7 +20,7 @@ import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 
 /**
- * Test-only: a `ConversationStore` in memory, with the same rules as a real one (entries in
+ * Test-only: a `ConversationStore` in memory, with the same rules as a real one (history in
  * `seq` order with no gaps, an index per conversation, `StoreError` on failure). `failWith`
  * makes every following write reject, as a full disk does, so a test can see what the host does
  * when storage fails.
@@ -80,12 +80,18 @@ export class MemoryConversationStore implements ConversationStore {
     return this.#channels.createSet(params);
   }
 
-  entries(id: ConversationId): EntryStore {
-    return {
-      append: async (entry) => this.#append({ id, entry }),
-      next: async () => (this.#entries.get(id) ?? []).length,
-      read: (from = 0) => this.#read({ id, from }),
-    };
+  legacyStream(id: ConversationId): LegacyStream {
+    return { read: (from = 0) => this.#read({ id, from }) };
+  }
+
+  /**
+   * Gives conversation `id` a stream of the earlier form, for a test of what still reads one (the
+   * migration, the fallback reopen). Nothing but a test writes a stream any more, so there is no
+   * other way to have one. It takes the entries as they are, in `seq` order, and replaces what the
+   * conversation had.
+   */
+  seedStream(params: { id: ConversationId; entries: readonly StreamEntry[] }): void {
+    this.#entries.set(params.id, structuredClone([...params.entries]));
   }
 
   history(params: { id: ConversationId; session?: SessionId | undefined }): HistoryLog {
@@ -237,22 +243,6 @@ export class MemoryConversationStore implements ConversationStore {
     }
 
     this.#index.delete(id);
-  }
-
-  async #append(params: { id: ConversationId; entry: StreamEntry }): Promise<void> {
-    const { id, entry } = params;
-    const stored = this.#entries.get(id) ?? [];
-
-    this.#assertWritable();
-
-    if (entry.seq !== stored.length) {
-      throw new StoreError({
-        reason: 'out_of_order',
-        message: `Conversation ${id} expected entry ${String(stored.length)}, got ${String(entry.seq)}`,
-      });
-    }
-
-    this.#entries.set(id, [...stored, structuredClone(entry)]);
   }
 
   async *#read(params: { id: ConversationId; from: number }): AsyncGenerator<StreamEntry> {

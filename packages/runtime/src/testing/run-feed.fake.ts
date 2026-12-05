@@ -80,6 +80,17 @@ export function startChildOf(params: { sessions: SessionRegistry; parentId: Sess
   });
 }
 
+/** Test-only: a registry with a main session, and every record its listener of the run feed heard. */
+export function mainWorld() {
+  const sessions = new SessionRegistry();
+  const main = sessions.startMain({ title: 'Main' });
+  const heard: FeedRecord[] = [];
+
+  sessions.subscribeRun((record) => heard.push(record));
+
+  return { sessions, main, heard };
+}
+
 /** Test-only: a registry with a main session and a child of it, and every record its listener heard. */
 export function worldWithChild() {
   const sessions = new SessionRegistry();

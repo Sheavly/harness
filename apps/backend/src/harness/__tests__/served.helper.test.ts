@@ -323,9 +323,11 @@ describe('a conversation the backend keeps', () => {
     const kept = found.filter((name) => name.includes(`conversations${path.sep}${id}${path.sep}`));
     const history = kept.find((name) => name.endsWith('history.jsonl')) ?? '';
 
-    expect(kept.map((name) => path.basename(name))).toEqual(
-      expect.arrayContaining(['history.jsonl', 'index.json', 'stream.jsonl']),
-    );
+    const names = kept.map((name) => path.basename(name));
+
+    expect(names).toEqual(expect.arrayContaining(['history.jsonl', 'index.json']));
+    // The conversation's story is in its channels: no combined stream is written.
+    expect(names).not.toContain('stream.jsonl');
 
     const records = (await readFile(path.join(home, 'profiles', history), 'utf8'))
       .trim()

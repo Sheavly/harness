@@ -492,17 +492,19 @@ ends the state: a UI treats the run as over when it arrives.
 ## Storage failure
 
 `storage_failed` (`{ error: string }`) says live that the conversation could not be stored: a
-stream, history or index write failed. It is sent once when writes start failing (not per write, and
+channel, history or index write failed. It is sent once when writes start failing (not per write, and
 not for a retry that fails again), under the main session, and again only after storage was healthy
-in between. It never ends a run: the prompt carries on, and the conversation refuses its next
-prompt with `storage_failed` unless a retry (`recover`) has stored what was lost. `error` names the
-file or conversation and never what it holds. It is not history and not model input. A UI shows it
-and does not treat the run as over: `done` still ends the run.
+in between. It never ends a run: the prompt carries on. When the history or index write failed, the
+conversation refuses its next prompt with `storage_failed` unless a retry (`recover`) has stored
+what was lost. `error` names the file or conversation and never what it holds. It is not history and
+not model input. A UI shows it and does not treat the run as over: `done` still ends the run.
 
-One exception to the refusal: a failure to store a node's channel (or to close one when a
-conversation is reopened) is also announced as `storage_failed`, but the stream is still the
-record, so the conversation takes its next prompt and there is nothing to `recover`. That channel
-takes no more entries and reads as lost; the rest carry on.
+A failure to store a channel (a node's, the tree's or usage) is announced as `storage_failed` too,
+once for one cause however many channels it breaks. The run in progress ends as it would and the
+conversation takes its next prompt: there is nothing to `recover`, since a writer that failed takes
+no more entries (that channel reads as lost) until a reopen starts new writers. A channel that
+cannot be closed when a conversation is reopened is announced and left as it was; the conversation
+still reopens.
 
 ## Harness notices
 

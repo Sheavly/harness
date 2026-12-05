@@ -53,7 +53,6 @@ export function createHarness(options: HarnessOptions): Harness {
       }
     : options.provider;
   const sessions = new SessionRegistry({
-    ...(options.entries && { store: options.entries }),
     ...(options.resume && { resume: options.resume }),
     // A reopened conversation's counter starts past the ids its earlier life stored.
     nodes: new NodeRegistry({ ...(options.channels?.ids && { ids: options.channels.ids }) }),
@@ -105,12 +104,8 @@ export function createHarness(options: HarnessOptions): Harness {
   // The host serves, waits for and stops the conversation's own channels through this, by name.
   const conversationChannels = held([treeChannel, usageChannel, viewsChannel]);
 
-  // Approvals and background tasks join the combined stream, in order with the events of the
-  // call that asked or started them.
-  approvals.observe((update) => sessions.publishApproval(update));
-  tasks.observe((task) => sessions.publishTask(task));
   // An ended session can no longer be asked for anything: its open approvals end with it. Cancelled
-  // here, not at release, while they are still kept under it, so each cancel lands in its stream.
+  // here, not at release, while they are still kept under it, so each cancel reaches the tree channel.
   sessions.subscribe((update) => {
     if (update.type === 'session_ended') approvals.cancelSession(update.session.id);
   });

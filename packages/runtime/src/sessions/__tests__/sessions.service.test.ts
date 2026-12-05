@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SessionRegistry } from '../sessions.service.js';
-import { toServerSentEvent } from '../sessions.utils.js';
 import { STARTED_BY, startDeepestSession } from '../../testing/sessions.fake.js';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 
 /** What every sub-agent started in these tests is started by. */
 const BY = { startedByCall: STARTED_BY };
 
-const s1 = sessionIdSchema.parse('s1');
-const s2 = sessionIdSchema.parse('s2');
 const nope = sessionIdSchema.parse('nope');
 
 /** A registry with a main session, a child of it and a grandchild. */
@@ -117,76 +113,6 @@ describe('SessionRegistry', () => {
       status: 'editing core package',
     });
   });
-
-  it('streams updates as server-sent events: known sessions first, then live', async () => {
-    const sessions = new SessionRegistry();
-    const main = sessions.startMain({ title: 'Main' });
-    const stop = new AbortController();
-    const reader = sessions.stream({ signal: stop.signal }).getReader();
-    const decoder = new TextDecoder();
-
-    sessions.report({ id: main.id, status: 'reading files' });
-    stop.abort();
-
-    let text = '';
-
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      text += decoder.decode(chunk.value);
-    }
-
-    const events = text.split('\n\n').filter(Boolean);
-
-    expect(events).toHaveLength(2);
-    expect(events[0]).toMatch(new RegExp(`^event: session_started\nid: ${main.id}\ndata: \\{`));
-    expect(events[1]).toContain('event: session_status');
-    expect(JSON.parse(events[1]?.split('data: ')[1] ?? '{}')).toMatchObject({
-      session: { status: 'reading files' },
-    });
-  });
-});
-
-describe('toServerSentEvent', () => {
-  it('names the event, sets the id, and sends the rest of the update as JSON', () => {
-    const update: SessionUpdate = {
-      type: 'session_status',
-      session: {
-        id: s1,
-        rootId: s1,
-        depth: 1,
-        title: 'T',
-        status: 'x',
-        state: 'running',
-        startedAt: 0,
-      },
-    };
-
-    expect(toServerSentEvent(update)).toBe(
-      'event: session_status\nid: s1\ndata: {"session":{"id":"s1","rootId":"s1","depth":1,"title":"T","status":"x","state":"running","startedAt":0}}\n\n',
-    );
-  });
-
-  it('includes the message for session_message', () => {
-    const update: SessionUpdate = {
-      type: 'session_message',
-      session: {
-        id: s2,
-        parentId: s1,
-        startedByCall: STARTED_BY,
-        rootId: s1,
-        depth: 2,
-        title: 'T',
-        state: 'running',
-        startedAt: 0,
-      },
-      message: { from: s1, content: 'focus on puppies', sentAt: 5 },
-    };
-    const data = JSON.parse(toServerSentEvent(update).split('data: ')[1] ?? '{}') as unknown;
-
-    expect(data).toMatchObject({
-      session: { id: 's2' },
-      message: { from: 's1', content: 'focus on puppies' },
-    });
-  });
 });
 
 describe('SessionRegistry inbox', () => {
@@ -232,7 +158,7 @@ describe('SessionRegistry inbox', () => {
     );
   });
 
-  it('tells listeners (and so the SSE stream) about each message', () => {
+  it('tells listeners about each message', () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });
     const seen: string[] = [];

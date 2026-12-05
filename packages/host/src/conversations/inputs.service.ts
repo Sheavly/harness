@@ -58,6 +58,7 @@ export class ConversationInputs {
   readonly #titles: TitleSources;
   readonly #storage: StorageChecks;
   readonly #onPromptFailure: ((failure: PromptFailure) => void) | undefined;
+  readonly #onUnpublished: (id: ConversationId) => void;
 
   constructor(params: {
     store: ConversationStore | undefined;
@@ -65,7 +66,10 @@ export class ConversationInputs {
     /** Keeps the title a conversation took from its first prompt where the conversation is kept. */
     keepTitle: (params: { id: ConversationId; title: string }) => void;
     onPromptFailure?: ((failure: PromptFailure) => void) | undefined;
+    /** Told, with the conversation's id, when a `storage_failed` announcement could not be published. */
+    onUnpublished: (id: ConversationId) => void;
   }) {
+    this.#onUnpublished = params.onUnpublished;
     this.#queues = new ConversationQueues({ store: params.store });
     this.#files = new PromptFiles({
       storage: params.storage,
@@ -118,7 +122,8 @@ export class ConversationInputs {
       publish: (update) => publishQueueUpdate({ live, update }),
       keep: (lines) => this.#queues.replace({ id, lines }),
       discard: (refs) => this.#files.discard({ id, live, refs }),
-      onStoreFailure: (failure) => announceStorageFailure({ live, failure }),
+      onStoreFailure: (failure) =>
+        announceStorageFailure({ live, failure, onUnpublished: () => this.#onUnpublished(id) }),
       onStartFailure: (error) => this.#onPromptFailure?.({ id, error }),
       // Closed, or closed and reopened: either way this queue starts nothing more.
       closed: () => this.#lines.get(id) !== queue,

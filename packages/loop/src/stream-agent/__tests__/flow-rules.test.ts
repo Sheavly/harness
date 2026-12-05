@@ -11,6 +11,7 @@ import {
   cancelOpenFlows,
   noticeKinds,
   recordingProvider,
+  runRound,
   runUntilNotified,
   startFlow,
   startStoppable,
@@ -111,19 +112,22 @@ describe('flow rule 7 — a sub-agent reports its status and the parent steers i
   });
 
   it('rule 7: a sub-agent whose loop throws ends its session as failed and tells the parent', async () => {
-    const { tasks, sessions, ref, messages } = await runUntilNotified(subAgent, 'failing');
-    const notices = messages.filter((m) => m.role === 'notice');
-    // Delivered, so released: the stream still holds the session as it last was.
+    const flow = startFlow(subAgent);
+    const { tasks, sessions, ref } = flow;
+    // Delivered, so released: the update carries the session as it last was.
     const released: SessionInfo[] = [];
 
-    sessions.subscribeEntries(
-      (entry) => {
-        if (entry.kind === 'update' && entry.update.type === 'session_released') {
-          released.push(entry.update.session);
-        }
-      },
-      { replay: true },
-    );
+    sessions.subscribe((update) => {
+      if (update.type === 'session_released') released.push(update.session);
+    });
+    const { messages } = await runRound({
+      flow,
+      kind: subAgent,
+      speed: 'failing',
+      id: 'c1',
+      messages: userPrompt(),
+    });
+    const notices = messages.filter((m) => m.role === 'notice');
 
     expect(tasks.isReleased(taskIdSchema.parse('t1'))).toBe(true);
     expect(sessions.children(ref.id)).toEqual([]);

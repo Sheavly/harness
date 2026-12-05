@@ -87,12 +87,17 @@ describe('submitting a prompt', () => {
     await idle({ conversations, id });
 
     expect(prompts).toEqual(['hi']);
+    await until(() => queueOf(entries).length === 1);
     expect(queueOf(entries)).toEqual(['prompt_started hi []']);
 
-    const started = entries.findIndex((entry) => entry.kind === 'queue');
-    const answered = entries.findIndex((e) => e.kind === 'event' && e.event.type === 'text_delta');
+    // The start is told on the tree channel, the answer on the run feed: both are stamped when told.
+    const started = entries.flatMap((entry) => (entry.kind === 'queue' ? [entry.update.at] : []));
+    const answered = entries.flatMap((entry) =>
+      entry.kind === 'event' && entry.event.type === 'text_delta' ? [entry.at] : [],
+    );
 
-    expect(started).toBeLessThan(answered);
+    expect(started).toHaveLength(1);
+    expect(started[0]).toBeLessThanOrEqual(answered[0] ?? Number.NEGATIVE_INFINITY);
   });
 
   it('queues a line sent while a prompt runs, answers at once, and starts it once that prompt ended', async () => {
@@ -225,10 +230,14 @@ describe('submitting a prompt, at the edges', () => {
 
   it('tells, as a line starts, the lines sent while it prepared its skills', async () => {
     const prepared = Promise.withResolvers<undefined>();
+    const preparing = Promise.withResolvers<undefined>();
     const skills: ConversationSkills = {
       ...NO_SKILLS,
       prepare: async ({ prompt }) => {
-        if ('text' in prompt && prompt.text === 'slow') await prepared.promise;
+        if ('text' in prompt && prompt.text === 'slow') {
+          preparing.resolve(undefined);
+          await prepared.promise;
+        }
 
         return NO_SKILLS.prepare({ prompt });
       },
@@ -238,7 +247,7 @@ describe('submitting a prompt, at the edges', () => {
     const entries = follow({ conversations, id });
     const first = conversations.submit({ id, prompt: { text: 'slow' } });
 
-    await until(() => conversations.get(id).harness.sessions.nextSeq() > 0);
+    await preparing.promise;
     expect(await conversations.submit({ id, prompt: { text: 'meanwhile' } })).toMatchObject({
       status: 'queued',
       queued: ['meanwhile'],

@@ -19,7 +19,9 @@ import {
   loggedSeqs,
   ranOnePrompt,
   seedMainSession,
+  settledOf,
 } from '../../testing/stored-conversation.fake.js';
+import { mainChannelOf, outlineOf } from '../../testing/main-channel.fake.js';
 import { DEEP_ID, FAST_ID, TEST_PROFILE_ID, twoModelRun } from '../../testing/run.fake.js';
 import { Conversations } from '../conversations.service.js';
 
@@ -40,14 +42,8 @@ const unansweredCall = (callId: string): Message => ({
   at: 2,
 });
 
-/** Lets the host's queued writes finish, as an app waits for its disk. */
-const settled = async (
-  conversations: Conversations,
-  id: ReturnType<typeof conversationIdSchema.parse>,
-) => {
-  await conversations.get(id).harness.sessions.flushStore();
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-};
+const settled = (conversations: Conversations, id: ConversationId) =>
+  settledOf({ conversations, id });
 
 describe('Conversations with a store', () => {
   const clock = useFixedClock();
@@ -64,7 +60,7 @@ describe('Conversations with a store', () => {
     expect(await conversations.listStored()).toMatchObject([{ id, modelId: DEEP_ID }]);
   });
 
-  it('keeps a conversation as it runs: its index, history and stream', async () => {
+  it('keeps a conversation as it runs: its index, history and channels, and no stream', async () => {
     const store = new MemoryConversationStore();
     const { conversations } = setup({ store, replies: [say('hello')] });
     const id = await conversations.start();
@@ -85,16 +81,14 @@ describe('Conversations with a store', () => {
       ['assistant', 'hello'],
     ]);
 
-    const stored: string[] = [];
+    const { harness } = conversations.get(id);
+    const main = outlineOf(await mainChannelOf({ store, id, harness }));
 
-    for await (const entry of store.entries(id).read()) {
-      stored.push(entry.kind === 'event' ? entry.event.type : entry.update.type);
-    }
-
-    expect(stored).toContain('session_started');
-    expect(stored).toContain('text_delta');
-    // The session goes idle, then the run's `done` closes the prompt.
-    expect(stored.slice(-2)).toEqual(['session_idle', 'done']);
+    expect(await store.channels(id)).toContain('tree');
+    expect(main).toContain('item:message');
+    // The run's `done` closes the prompt, on the main agent's channel.
+    expect(main.filter((line) => line.startsWith('event:')).at(-1)).toBe('event:done');
+    expect(await collect(store.legacyStream(id).read())).toEqual([]);
   });
 
   it('marks a closed conversation closed, and keeps it', async () => {
@@ -142,7 +136,7 @@ describe('Conversations with a store', () => {
     expect(await second.conversations.listStored()).toMatchObject([{ id, status: 'open' }]);
   });
 
-  it('numbers a reopened conversation’s stream on from where it stopped', async () => {
+  it('numbers a reopened conversation’s main channel on from where it stopped, and writes no stream', async () => {
     const store = new MemoryConversationStore();
     const id = await pastConversation(store);
     const second = setup({ store, replies: [say('two')] });
@@ -151,12 +145,18 @@ describe('Conversations with a store', () => {
     await collect((await second.conversations.send({ id, prompt: { text: 'second' } })).events);
     await settled(second.conversations, id);
 
-    const seqs: number[] = [];
+    const entries = await mainChannelOf({
+      store,
+      id,
+      harness: second.conversations.get(id).harness,
+    });
 
-    for await (const entry of store.entries(id).read()) seqs.push(entry.seq);
-
-    expect(seqs).toEqual(seqs.map((_, index) => index));
-    expect(seqs.length).toBeGreaterThan(8);
+    expect(entries.map((entry) => entry.cursor)).toEqual(
+      entries.map((_, index) => `s${String(index)}`),
+    );
+    // Opened, a run that ends in its `done`, its message and usage: the whole prompt.
+    expect(entries.length).toBeGreaterThanOrEqual(8);
+    expect(await collect(store.legacyStream(id).read())).toEqual([]);
   });
 
   it('repairs a history cut off mid-tool-call, so a model can continue from it', async () => {

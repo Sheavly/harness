@@ -17,6 +17,10 @@ import {
 describeConversationStore({
   name: 'MemoryConversationStore',
   make: () => new MemoryConversationStore(),
+  seedStream: async ({ store, id: conversation, entries }) => {
+    if (!(store instanceof MemoryConversationStore)) throw new Error('not a memory store');
+    store.seedStream({ id: conversation, entries });
+  },
 });
 
 describeStoreGet({ name: 'MemoryConversationStore', make: () => new MemoryConversationStore() });
@@ -58,13 +62,13 @@ describe('MemoryConversationStore', () => {
   it('hands out copies of its entries, so a reader cannot change what is stored', async () => {
     const store = new MemoryConversationStore();
 
-    await store.entries(id).append(entry(0));
+    store.seedStream({ id, entries: [entry(0)] });
 
-    for await (const each of store.entries(id).read()) {
+    for await (const each of store.legacyStream(id).read()) {
       if (each.kind === 'event' && each.event.type === 'text_delta') each.event.text = 'changed';
     }
 
-    for await (const each of store.entries(id).read()) {
+    for await (const each of store.legacyStream(id).read()) {
       expect(each).toEqual(entry(0));
     }
   });
@@ -76,7 +80,6 @@ describe('MemoryConversationStore', () => {
     store.failWith(disk);
 
     for (const write of [
-      () => store.entries(id).append(entry(0)),
       () => store.writeIndex(indexOf(id, 1)),
       () =>
         store.history({ id, session }).append([{ seq: 0, entry: { role: 'user', content: 'hi' } }]),
@@ -95,11 +98,7 @@ describe('MemoryConversationStore', () => {
     }
 
     store.failWith(undefined);
-    await store.entries(id).append(entry(0));
-
-    const seqs: number[] = [];
-
-    for await (const each of store.entries(id).read()) seqs.push(each.seq);
-    expect(seqs).toHaveLength(1);
+    await store.writeIndex(indexOf(id, 1));
+    expect(await store.list()).toHaveLength(1);
   });
 });

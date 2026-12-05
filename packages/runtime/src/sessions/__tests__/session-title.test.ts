@@ -1,11 +1,10 @@
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { SessionId, SessionUpdate } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { describe, expect, it } from 'vitest';
 import { SessionError } from '../../errors/sessions.errors.js';
+import { reopenedFromChannels } from '../../testing/reopened-conversation.fake.js';
+import { treeConversation } from '../../testing/tree-conversation.fake.js';
 import { SessionRegistry } from '../sessions.service.js';
-import { readStoredLog } from '../stored-log.helper.js';
 
 function main() {
   const sessions = new SessionRegistry();
@@ -74,19 +73,13 @@ describe('a session’s title', () => {
     );
   });
 
-  it('is back after a restore: the last title the session was given', async () => {
-    const store = new MemoryConversationStore();
-    const conversation = conversationIdSchema.parse('00000000-0000-4000-8000-000000000002');
-    const first = new SessionRegistry({ store: store.entries(conversation) });
-    const { id } = first.startMain({ title: 'Conversation' });
+  it('is back after a restore from the channels: the last title the session was given', async () => {
+    const world = treeConversation();
+    const { id } = world.main;
 
-    first.setTitle({ id, title: 'Titled from the prompt' });
-    await first.flushStore();
+    world.sessions.setTitle({ id, title: 'Titled from the prompt' });
 
-    const second = new SessionRegistry({
-      store: store.entries(conversation),
-      resume: await readStoredLog(store.entries(conversation)),
-    });
+    const second = await reopenedFromChannels(world);
 
     expect(second.get(id)?.title).toBe('Titled from the prompt');
   });

@@ -4,7 +4,13 @@ import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.ser
 import type { NodeCounterStorage } from '@sheavly/runtime/nodes/nodes.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { LiveConversation, ResumedStorage, StorageOf } from './conversations.types.js';
+import type {
+  LiveConversation,
+  ResumedStorage,
+  StorageOf,
+  StoredChannelsProblem,
+} from './conversations.types.js';
+import { tellProblem, thrownName } from './conversations.utils.js';
 import { ConversationKeeper } from './keeper.service.js';
 
 /** Throws `storage_failed` for conversation `id` when `failure` is set; nothing otherwise. */
@@ -26,16 +32,22 @@ function refuseWhenStorageFailed(params: {
 /**
  * What the host asks of each live conversation's storage, by id: whether a write failed, a retry
  * of it (so a disk that has recovered does not refuse prompts for good), and a refusal with
- * `storage_failed` while one is failed. `live` throws `not_found` for a conversation that is not
- * live; the failure is its keeper's or its sessions', and none when the host keeps nothing.
+ * `storage_failed` while it is failed. `live` throws `not_found` for a conversation that is not
+ * live. Only the keeper's failure (history and index) counts: it is the one that can be retried.
+ * A channel writer that failed is announced once and takes no more entries until a reopen starts
+ * new writers, but the conversation goes on, since its history is kept and a channel is derived.
+ * None when the host keeps nothing.
  */
 export function storageHealthOf(params: {
   keepers: ReadonlyMap<ConversationId, ConversationKeeper>;
   live: (id: ConversationId) => LiveConversation;
 }) {
   const { keepers, live } = params;
-  const failureOf = (id: ConversationId) =>
-    keepers.get(id)?.failure ?? live(id).harness.sessions.storageFailure;
+  const failureOf = (id: ConversationId) => {
+    live(id);
+
+    return keepers.get(id)?.failure;
+  };
 
   return {
     // A new conversation's index is written after it starts; a file store keeps nothing for a
@@ -48,7 +60,6 @@ export function storageHealthOf(params: {
       if (!failureOf(id)) return;
 
       await keepers.get(id)?.recover();
-      await live(id).harness.sessions.recoverStore();
     },
     assertHealthy: (id: ConversationId) => {
       refuseWhenStorageFailed({ id, failure: failureOf(id) });
@@ -57,37 +68,62 @@ export function storageHealthOf(params: {
 }
 
 /**
- * Puts `storage_failed` on the conversation's stream, under its main session, and on its tree
- * channel, where a client that follows only that learns of it. A tree channel that cannot be
- * written takes no more, so its own failure is not repeated there.
+ * Publishes `storage_failed` under the conversation's main session, so the channel writers store
+ * it, and tells its tree channel, where a client that follows only that learns of it. A tree
+ * channel that cannot be written takes no more, so its own failure is not repeated there. It runs
+ * inside the writers' failure callbacks, where a throw would surface uncaught: a publish that
+ * throws (a session that is gone) is told to `onUnpublished`, which reports it without the message,
+ * and the tree is still told.
  */
 export function announceStorageFailure(params: {
   live: LiveConversation | undefined;
   failure: StoreError;
+  onUnpublished: () => void;
 }): void {
   if (!params.live) return;
 
   const { harness } = params.live;
 
-  harness.sessions.publish({
-    sessionId: harness.mainSession.id,
-    event: { seq: 0, type: 'storage_failed', error: params.failure.message },
-  });
+  try {
+    harness.sessions.publish({
+      sessionId: harness.mainSession.id,
+      event: { seq: 0, type: 'storage_failed', error: params.failure.message },
+    });
+  } catch (caughtError) {
+    // What it threw may name a session or a path: only that it failed is reported.
+    thrownName(caughtError);
+    params.onUnpublished();
+  }
+
   harness.treeChannel?.noteStorageFailed(params.failure.message);
 }
 
 /**
- * The keeper of conversation `id` among `keepers`, made and kept on first ask; none when the host
- * keeps nothing. A failure of its writes is announced on the conversation's stream, which is looked
- * up in `live` when it fires: the conversation may be gone by then.
+ * What `failure` is caused by, to tell one failure of a disk once though each writer wraps it in
+ * its own message: the code of the error beneath it (`ENOSPC`), else that error's message, else
+ * the failure's own message, which a store's own error carries unchanged to every writer.
  */
-export function keeperOf(params: {
+export function causeOf(failure: StoreError): string {
+  const { cause } = failure;
+
+  if (!(cause instanceof Error)) return failure.message;
+
+  return 'code' in cause && typeof cause.code === 'string' ? cause.code : cause.message;
+}
+
+/**
+ * The keeper of conversation `id` among `keepers`, made and kept on first ask; none when the host
+ * keeps nothing. A failure of its writes is announced on the conversation, which is looked up in
+ * `live` when it fires: the conversation may be gone by then.
+ */
+function keeperOf(params: {
   store: ConversationStore | undefined;
   keepers: Map<ConversationId, ConversationKeeper>;
   live: ReadonlyMap<ConversationId, LiveConversation>;
   id: ConversationId;
+  onUnpublished: () => void;
 }): ConversationKeeper | undefined {
-  const { store, keepers, live, id } = params;
+  const { store, keepers, live, id, onUnpublished } = params;
 
   if (!store) return undefined;
 
@@ -96,7 +132,8 @@ export function keeperOf(params: {
     new ConversationKeeper({
       store,
       id,
-      onFailure: (failure) => announceStorageFailure({ live: live.get(id), failure }),
+      onFailure: (failure) =>
+        announceStorageFailure({ live: live.get(id), failure, onUnpublished }),
     });
 
   keepers.set(id, keeper);
@@ -105,11 +142,11 @@ export function keeperOf(params: {
 }
 
 /**
- * What the app builds conversation `id` on so it is kept: its stream's store, its history and its
- * channels. The channels share a disk, so they fail together with one message: `onChannelFailure`
- * is told each distinct failure once, though every writer hits it.
+ * What the app builds conversation `id` on so it is kept: its history and its channels. The
+ * channels share a disk, so they fail together, each writer with a message of its own:
+ * `onChannelFailure` is told each distinct cause once (`causeOf`), though every writer hits it.
  */
-export function storageOf(params: {
+function storageOf(params: {
   store: ConversationStore | undefined;
   keeper: ConversationKeeper | undefined;
   id: ConversationId;
@@ -127,7 +164,6 @@ export function storageOf(params: {
 
   return {
     storage: {
-      entries: store.entries(id),
       shell: store.shell(id),
       outputs: store.outputs(id),
       attachments: store.attachments(id),
@@ -136,9 +172,9 @@ export function storageOf(params: {
         order: resumed?.order ?? new ConversationOrder(),
         log: (channel) => store.channel({ id, channel }),
         onFailure: (failure) => {
-          if (told.has(failure.message)) return;
+          if (told.has(causeOf(failure))) return;
 
-          told.add(failure.message);
+          told.add(causeOf(failure));
           onChannelFailure(failure);
         },
         resumedTree: resumed?.tree,
@@ -150,5 +186,45 @@ export function storageOf(params: {
       keepAgentHistory: (agent) => keeper.keepAgentHistory(agent),
       logOf: ({ session, main }) => store.history({ id, session: main ? undefined : session }),
     },
+  };
+}
+
+/**
+ * What a host builds each conversation's keeper and storage with: both announce a failure on the
+ * conversation, which is looked up in `live` when it fires (it may be gone by then), and one that
+ * cannot be published is told to `onProblem` as `announce_failed`. `unpublished` is that report
+ * for conversation `id`, for the announcements that already hold the conversation.
+ */
+export function storageBuilderOf(params: {
+  store: ConversationStore | undefined;
+  keepers: Map<ConversationId, ConversationKeeper>;
+  live: ReadonlyMap<ConversationId, LiveConversation>;
+  onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
+}) {
+  const { store, keepers, live, onProblem } = params;
+  const unpublished = (id: ConversationId) => () =>
+    tellProblem({ onProblem, problem: { id, kind: 'announce_failed' } });
+
+  return {
+    unpublished,
+    /** The keeper of conversation `id`, made on first ask; none when the host keeps nothing. */
+    keeperFor: (id: ConversationId) =>
+      keeperOf({ store, keepers, live, id, onUnpublished: unpublished(id) }),
+    /** What the app builds conversation `id` on, from its `keeper` and what a reopen `resumed`. */
+    storageFor: (build: {
+      id: ConversationId;
+      keeper: ConversationKeeper | undefined;
+      resumed?: ResumedStorage;
+    }) =>
+      storageOf({
+        store,
+        ...build,
+        onChannelFailure: (failure) =>
+          announceStorageFailure({
+            live: live.get(build.id),
+            failure,
+            onUnpublished: unpublished(build.id),
+          }),
+      }),
   };
 }

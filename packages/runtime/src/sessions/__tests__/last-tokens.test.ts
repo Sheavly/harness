@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { TokenUsage } from '@sheavly/protocol/usage/usage.types';
+import { reopenedFromChannels } from '../../testing/reopened-conversation.fake.js';
+import { treeConversation } from '../../testing/tree-conversation.fake.js';
 import { SessionRegistry } from '../sessions.service.js';
-import { readStoredLog } from '../stored-log.helper.js';
-
-const id = conversationIdSchema.parse('00000000-0000-4000-8000-000000000002');
 const tokens = (inputTokens: number): TokenUsage => ({
   inputTokens,
   outputTokens: 10,
@@ -97,17 +94,15 @@ describe('a session’s last reported tokens', () => {
     expect(() => sessions.forgetLastTokens(other.id)).toThrow();
   });
 
-  it('comes back with a reopened conversation', async () => {
-    const log = new MemoryConversationStore().entries(id);
-    const first = new SessionRegistry({ store: log });
-    const { id: mainId } = first.startMain({ title: 'Long chat' });
+  it('comes back with a reopened conversation, read from its channels', async () => {
+    const world = treeConversation();
+    const mainId = world.main.id;
 
-    first.publish({ sessionId: mainId, event: usage(tokens(100)) });
-    first.publish({ sessionId: mainId, event: usage(tokens(300)) });
-    first.idle({ id: mainId, outcome: 'completed' });
-    await first.flushStore();
+    world.sessions.publish({ sessionId: mainId, event: usage(tokens(100)) });
+    world.sessions.publish({ sessionId: mainId, event: usage(tokens(300)) });
+    world.sessions.idle({ id: mainId, outcome: 'completed' });
 
-    const reopened = new SessionRegistry({ store: log, resume: await readStoredLog(log) });
+    const reopened = await reopenedFromChannels(world);
 
     expect(reopened.lastTokens(mainId)).toEqual(tokens(300));
   });

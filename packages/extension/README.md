@@ -7,7 +7,7 @@ what an extension can and cannot do is its own to define, so others can build ex
 changing this source. It ships a data-only `sheavly.json` manifest that declares its unique
 kebab-case `name`, `dependsOn`, services, settings and the names it contributes, and an `activate`
 that returns its contributions: tools, hooks, work kinds, attachment types (the file formats a run understands, each checking its bytes), system-prompt `instructions` sections and a replacement `baseInstructions` (each behind a host-offered grant, `system-prompt:extend` and `system-prompt:replace`, and the text's content is review-only), and the event kinds and notice topics it
-may emit through `context.emit` (held to the manifest's `emits`; the app supplies the sink, and the host disarms `emit` when the extension stops; no scoped service hands out `publish`, `queueNotice` or `publishTask`, though Node code could reach a registry by importing the runtime). It may also serve `actions` to a UI (`defineAction`: zod request and response schemas and a
+may emit through `context.emit` (held to the manifest's `emits`; the app supplies the sink, and the host disarms `emit` when the extension stops; no scoped service hands out `publish`, `queueNotice` or `subscribeRun`, though Node code could reach a registry by importing the runtime). It may also serve `actions` to a UI (`defineAction`: zod request and response schemas and a
 handler, exactly the names its manifest lists in `serves.actions`), which `ExtensionActions` calls
 with both sides validated: the backend's one open route, per conversation. The host holds it to its manifest
 (a name ending in `*` declares names that are not known in advance, such as a workspace's own hooks).

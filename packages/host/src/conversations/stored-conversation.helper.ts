@@ -12,10 +12,14 @@ import { ViewsRegistry } from '@sheavly/runtime/views/views-registry.service';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { StoredChannelsProblem, StoredConversationState } from './conversations.types.js';
-import { tellProblem } from './lifecycle.helper.js';
 import { migratePreChannelConversation } from './pre-channel-migration.helper.js';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import { interruptedIfAbandoned, matchesStored, repairHistory } from './conversations.utils.js';
+import {
+  interruptedIfAbandoned,
+  matchesStored,
+  repairHistory,
+  tellProblem,
+} from './conversations.utils.js';
 import { owedAgentReports } from './restored-reports.helper.js';
 
 /**

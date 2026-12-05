@@ -1,7 +1,7 @@
 import type {
   ChannelEntry,
   ConversationStore,
-  EntryStore,
+  LegacyStream,
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -10,6 +10,7 @@ import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import type { StoredChannelsProblem } from '../conversations/conversations.types.js';
 import { say, scriptedConversations } from './conversations.fake.js';
+import { recordedLegacyStream } from './legacy-stream-recording.fake.js';
 
 /**
  * Test-only: a store that counts what only the migration of a conversation stored before the
@@ -52,12 +53,10 @@ export class PreChannelStore extends MemoryConversationStore {
     return super.createChannels({ ...params, channels });
   }
 
-  override entries(id: ConversationId): EntryStore {
-    const entries = super.entries(id);
+  override legacyStream(id: ConversationId): LegacyStream {
+    const entries = super.legacyStream(id);
 
     return {
-      append: async (entry) => entries.append(entry),
-      next: async () => entries.next(),
       read: (from) => {
         this.streamReads += 1;
         this.onStreamRead?.();
@@ -112,13 +111,15 @@ export async function preChannelCopyOf(params: {
 
   const subAgents = new Set<SessionId>();
 
-  for await (const entry of source.entries(id).read()) {
-    await store.entries(id).append(entry);
+  const stream = recordedLegacyStream({ store: source, id });
 
+  for (const entry of stream) {
     if (entry.kind === 'update' && 'parentId' in entry.update.session) {
       subAgents.add(entry.update.session.id);
     }
   }
+
+  store.seedStream({ id, entries: stream });
 
   for (const session of [undefined, ...subAgents]) {
     for await (const record of source.history({ id, session }).read()) {

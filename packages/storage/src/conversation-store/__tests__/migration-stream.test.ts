@@ -126,14 +126,23 @@ describe('the stream the migration reads', () => {
     expect(read).toEqual(lines);
   });
 
-  it('keeps refusing the retired event in the strict read of the stream', async () => {
-    const store = await storeWith(`${jsonl([sessionLine(0), retiredLine(1)])}\n`);
-    const strict = await collect(store.entries(CONVERSATION).read()).then(
+  it('keeps refusing a retired event in the middle in the strict read, naming its line and not what it holds', async () => {
+    const store = await storeWith(`${jsonl([sessionLine(0), retiredLine(1), deltaLine(2)])}\n`);
+    const strict = await collect(store.legacyStream(CONVERSATION).read()).then(
       () => undefined,
       (caughtError: unknown) => caughtError,
     );
 
-    expect(strict).toMatchObject({ name: 'StoreError' });
+    expectContentFree(strict, 2);
+  });
+
+  it('reads a conversation with no stream as empty in the strict read', async () => {
+    const store = new FileConversationStore({
+      folder: path.join(temp.path(), 'workspace'),
+      onProblem: () => undefined,
+    });
+
+    expect(await collect(store.legacyStream(CONVERSATION).read())).toEqual([]);
   });
 
   it('fails on a session update that is not valid, without showing it', async () => {

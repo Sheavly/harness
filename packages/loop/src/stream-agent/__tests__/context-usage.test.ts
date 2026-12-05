@@ -9,8 +9,8 @@ import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { runAgent, runSession, streamAgent } from '../stream-agent.helper.js';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';
+import type { EventRecord } from '@sheavly/runtime/sessions/sessions.types';
+import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 
 const probe = defineTool({
   name: 'probe',
@@ -125,44 +125,39 @@ describe('telling the agent how full its context is', () => {
     expect(events.some((event) => event.type === 'harness_notice')).toBe(false);
   });
 
-  it('delivers notices through the ordinary session stream, live and on replay', async () => {
+  it('delivers notices through the session’s run feed', async () => {
     const registry = new SessionRegistry();
     const session = { registry, ref: registry.startMain({ title: 'Notice stream' }) };
-    const live: StreamEntry[] = [];
+    const live: EventRecord[] = [];
     const { provider, requests } = recording({
       turns: [toolTurn(900), answer()],
       contextWindow: 5_000,
     });
-    const unsubscribe = registry.subscribeEntries((entry) => live.push(entry), { replay: true });
+
+    registry.subscribeRun((record) => {
+      if ('event' in record) live.push(record);
+    });
 
     await runSession({ provider, tools: [probe], messages: prompt, session });
-    unsubscribe();
 
-    const replay: StreamEntry[] = [];
-    const stopReplay = registry.subscribeEntries((entry) => replay.push(entry), { replay: true });
-
-    stopReplay();
-    expect(replay).toEqual(live);
-    expect(live.map((entry) => entry.seq)).toEqual(live.map((_, index) => index));
-
-    const notices = live.filter(
-      (entry) => entry.kind === 'event' && entry.event.type === 'harness_notice',
-    );
+    const notices = live.filter((record) => record.event.type === 'harness_notice');
 
     expect(notices).toHaveLength(2);
 
-    for (const entry of notices) {
-      expect(entry.sessionId).toBe(session.ref.id);
-      expect(streamEntrySchema.parse(JSON.parse(JSON.stringify(entry)))).toEqual(entry);
-      expect(entry).not.toHaveProperty('event.text');
+    for (const record of notices) {
+      expect(record.sessionId).toBe(session.ref.id);
+      expect(entryEventSchema.parse(JSON.parse(JSON.stringify(record.event)))).toEqual(
+        record.event,
+      );
+      expect(record).not.toHaveProperty('event.text');
     }
 
     expect(
-      notices.flatMap((entry) =>
-        entry.kind === 'event' && entry.event.type === 'harness_notice' ? [entry.event.notice] : [],
+      notices.flatMap((record) =>
+        record.event.type === 'harness_notice' ? [record.event.notice] : [],
       ),
     ).toEqual(requests.map(sentNotice));
-    const steps = live.flatMap((entry) => (entry.kind === 'event' ? [entry.event.type] : []));
+    const steps = live.map((record) => record.event.type);
 
     expect(steps.indexOf('harness_notice')).toBeLessThan(steps.indexOf('tool_call_started'));
     expect(steps.lastIndexOf('harness_notice')).toBeLessThan(steps.lastIndexOf('text_delta'));

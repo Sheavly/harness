@@ -41,5 +41,6 @@ export function createBackendLogs(params: {
         ...options,
         sinks: [places.logSink({ id, otherwise: server }), stderr],
       }).child({ conversationId: id }),
+    conversationFile: (id) => places.logSink({ id, otherwise: server }),
   };
 }

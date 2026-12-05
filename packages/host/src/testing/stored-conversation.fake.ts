@@ -7,6 +7,7 @@ import type { RunOutcome, SessionUpdate } from '@sheavly/protocol/session/sessio
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
+import type { Conversations } from '../conversations/conversations.service.js';
 import { say, scriptedConversations } from './conversations.fake.js';
 
 const MAIN = sessionIdSchema.parse('main');
@@ -66,16 +67,36 @@ export async function seedMainSession(params: {
 }): Promise<void> {
   const { store, id, state, title = 'Chat' } = params;
 
-  await store.entries(id).append({
-    seq: 0,
-    at: 1,
-    sessionId: MAIN,
-    kind: 'update',
-    update: {
-      type: 'session_started',
-      session: { id: MAIN, rootId: MAIN, depth: 1, title, state, startedAt: 1 },
-    },
+  await keepSeeding({
+    store,
+    id,
+    entries: [
+      {
+        seq: 0,
+        at: 1,
+        sessionId: MAIN,
+        kind: 'update',
+        update: {
+          type: 'session_started',
+          session: { id: MAIN, rootId: MAIN, depth: 1, title, state, startedAt: 1 },
+        },
+      },
+    ],
   });
+}
+
+/** Test-only: adds `entries` to the stream of the earlier form (`seedStream` replaces it). */
+export async function keepSeeding(params: {
+  store: MemoryConversationStore;
+  id: ConversationId;
+  entries: readonly StreamEntry[];
+}): Promise<void> {
+  const { store, id, entries } = params;
+  const seeded: StreamEntry[] = [];
+
+  for await (const entry of store.legacyStream(id).read()) seeded.push(entry);
+
+  store.seedStream({ id, entries: [...seeded, ...entries] });
 }
 
 /**
@@ -111,24 +132,44 @@ export async function seedAgentSession(params: {
     update,
   });
 
-  await store
-    .entries(id)
-    .append(entry(firstSeq, { type: 'session_started', session: { ...info, state: 'running' } }));
+  const started = entry(firstSeq, {
+    type: 'session_started',
+    session: { ...info, state: 'running' },
+  });
 
   await store
     .history({ id, session })
     .append(messages.map((message, index) => ({ seq: index, entry: message })));
 
-  if (outcome === 'running') return firstSeq + 1;
+  if (outcome === 'running') {
+    await keepSeeding({ store, id, entries: [started] });
 
-  await store.entries(id).append(
-    entry(firstSeq + 1, {
-      type: 'session_ended',
-      session: { ...info, state: outcome, lastOutcome: outcome, endedAt: 3 },
-    }),
-  );
+    return firstSeq + 1;
+  }
+
+  const ended = entry(firstSeq + 1, {
+    type: 'session_ended',
+    session: { ...info, state: outcome, lastOutcome: outcome, endedAt: 3 },
+  });
+
+  await keepSeeding({ store, id, entries: [started, ended] });
 
   return firstSeq + 2;
+}
+
+/**
+ * Test-only: lets what conversation `id` was told be written, as an app waits for its disk: its
+ * channels are flushed as a close does, then the host's own queued writes get their turn.
+ */
+export async function settledOf(params: {
+  conversations: Conversations;
+  id: ConversationId;
+}): Promise<void> {
+  const { harness } = params.conversations.get(params.id);
+
+  await harness.nodeChannels?.flush();
+  await harness.treeChannel?.flush();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
 /** Test-only: the `seq` of every record in conversation `id`'s main history log, in order. */

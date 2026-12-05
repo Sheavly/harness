@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { SessionRef, SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { SessionError } from '../../errors/sessions.errors.js';
+import { reopenedFromChannels } from '../../testing/reopened-conversation.fake.js';
 import { STARTED_BY } from '../../testing/sessions.fake.js';
+import { treeConversation } from '../../testing/tree-conversation.fake.js';
 import { SessionRegistry } from '../sessions.service.js';
-import { readStoredLog } from '../stored-log.helper.js';
 
 const ASTRA = modelIdSchema.parse('4b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a31');
 const BORA = modelIdSchema.parse('9d2c7e10-6a4b-4f38-b1e5-5c0a8d3f2b72');
-
-/** What a test works with: the registry, its main session and the sub-agent under it. */
-type Run = { sessions: SessionRegistry; main: SessionRef; child: SessionRef };
 
 /** A main session with a sub-agent, and every `session_model` update from now on. */
 function agents() {
@@ -110,37 +106,22 @@ describe('a session’s model', () => {
 });
 
 describe('a session’s model in a stored conversation', () => {
-  /** A conversation that ran `switches` (each a session and its model), then reopened. */
-  async function reopenedAfter(switches: (run: Run) => void) {
-    const store = new MemoryConversationStore();
-    const id = conversationIdSchema.parse('00000000-0000-4000-8000-000000000001');
-    const first = new SessionRegistry({ store: store.entries(id) });
-    const main = first.startMain({ title: 'Chat' });
-    const child = first.startChild({
+  it('is back after a restore from the channels: each session’s own model, the last one it was switched to', async () => {
+    const world = treeConversation();
+    const { sessions, main } = world;
+    const child = sessions.startChild({
       parentId: main.id,
       startedByCall: STARTED_BY,
       title: 'Agent',
     });
 
-    switches({ sessions: first, main, child });
-    await first.flushStore();
+    sessions.setModel({ id: main.id, modelId: ASTRA });
+    sessions.setModel({ id: child.id, modelId: BORA });
+    // The main session switches later: its last model comes back, the child's is not touched.
+    sessions.setModel({ id: main.id, modelId: BORA });
+    sessions.setModel({ id: main.id, modelId: ASTRA });
 
-    const second = new SessionRegistry({
-      store: store.entries(id),
-      resume: await readStoredLog(store.entries(id)),
-    });
-
-    return { second, main, child };
-  }
-
-  it('is back after a restore: each session’s own model, the last one it was switched to', async () => {
-    const { second, main, child } = await reopenedAfter(({ sessions, main, child }) => {
-      sessions.setModel({ id: main.id, modelId: ASTRA });
-      sessions.setModel({ id: child.id, modelId: BORA });
-      // The main session switches later: its last model comes back, the child's is not touched.
-      sessions.setModel({ id: main.id, modelId: BORA });
-      sessions.setModel({ id: main.id, modelId: ASTRA });
-    });
+    const second = await reopenedFromChannels(world);
 
     expect(second.get(main.id)?.modelId).toBe(ASTRA);
     expect(second.get(child.id)?.modelId).toBe(BORA);

@@ -6,11 +6,14 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
 import { PreChannelStore, preChannelCopyOf } from '../../testing/pre-channel-store.fake.js';
 import { nativeConversation } from '../../testing/restore-world.fake.js';
 import { idlessCopyOf, ReadCountingStore } from '../../testing/restore-stores.fake.js';
-import { ranOnePrompt } from '../../testing/stored-conversation.fake.js';
+import { announcedFailures } from '../../testing/announced-failures.fake.js';
+import { mainChannelOf } from '../../testing/main-channel.fake.js';
+import { ranOnePrompt, settledOf } from '../../testing/stored-conversation.fake.js';
 
 /** A new host on `store`: it has run nothing, as one after a restart has not. */
 const hostOn = (store: ConversationStore) =>
@@ -66,29 +69,32 @@ describe('reopening a conversation that has channels', () => {
     expect(store.streamReads).toBe(migrated);
   });
 
-  it('goes on numbering the stream from its end: no gap, no repeat, and nothing fails to store', async () => {
-    const { store, id, conversations } = await nativeConversation({ crashed: true });
+  it('goes on writing the main channel from its end: no gap, no repeat, nothing fails to store, and no stream is made', async () => {
+    const store = new MemoryConversationStore();
+    const { id, conversations } = await nativeConversation({ crashed: true, store });
+
+    const { harness: first } = conversations.get(id);
 
     await conversations.close(id);
 
-    const stored = await store.entries(id).next();
+    const stored = (await mainChannelOf({ store, id, harness: first })).length;
     const host = hostOn(store);
 
     await host.reopen(id);
     await collect((await host.send({ id, prompt: { text: 'carry on' } })).events);
+    await settledOf({ conversations: host, id });
 
-    const { sessions } = host.get(id).harness;
+    const { harness } = host.get(id);
+    const entries = await mainChannelOf({ store, id, harness });
 
-    await sessions.flushStore();
-
-    const seqs: number[] = [];
-
-    for await (const entry of store.entries(id).read()) seqs.push(entry.seq);
-
-    expect(sessions.storageFailure).toBeUndefined();
-    expect(sessions.nextSeq()).toBe(seqs.length);
-    expect(seqs).toEqual(seqs.map((_, index) => index));
-    expect(seqs.length).toBeGreaterThan(stored);
+    expect(await announcedFailures({ conversations: host, id })).toEqual([]);
+    expect(await collect(store.legacyStream(id).read())).toEqual([]);
+    // The reopened main agent is a node of its own: its channel starts anew, and has no gap.
+    expect(entries.map(({ cursor }) => cursor)).toEqual(
+      entries.map((_, index) => `s${String(index)}`),
+    );
+    expect(entries.length).toBeGreaterThan(0);
+    expect(stored).toBeGreaterThan(0);
   });
 
   it('puts the sessions back the same after it was reopened twice', async () => {

@@ -165,10 +165,11 @@ describe('the API’s guards', () => {
       });
     });
     // Logged as the run that nobody awaits throws, just after its `done` reached the stream.
+    // The collector stands for both of the conversation's sinks, so the run's failure line for the
+    // conversation's file (`run.failed`, made from the feed) is heard here too, once.
     await vi.waitFor(() => {
-      expect(logged).toHaveLength(1);
-      expect(logged[0]).toMatchObject({
-        event: 'prompt.failed',
+      expect(logged.map(({ event }) => event).sort()).toEqual(['prompt.failed', 'run.failed']);
+      expect(logged.find(({ event }) => event === 'prompt.failed')).toMatchObject({
         conversationId: id,
         error: { message: 'model down' },
       });

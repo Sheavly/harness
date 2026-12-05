@@ -1,11 +1,6 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { z } from 'zod';
-import {
-  appendJsonLine,
-  readJsonLines,
-  readLastJsonLine,
-  trimPartialLine,
-} from '../jsonl-file/jsonl-file.helper.js';
+import { appendJsonLine, readJsonLines, trimPartialLine } from '../jsonl-file/jsonl-file.helper.js';
 import { SerialQueue } from '../serial-queue/serial-queue.service.js';
 import { asStoreError } from './conversation-store.utils.js';
 
@@ -13,41 +8,27 @@ type Numbered = { seq: number };
 
 /**
  * An append-only JSON-lines file of items in `seq` order with no gaps, never rewritten: the one
- * rule behind a conversation's stream and its history logs. The next `seq` is counted from the
- * file once (after a line cut off by a crash is trimmed), then kept; appends go one at a time
- * through a queue, so the count is the file's. `append` takes only the next `seq`, so a lost write
- * can never be hidden by a later one. One process owns a log's file: two writing it would each
- * count on their own and both think they were next.
- *
- * `prepare` runs before the first count (a repair file); `observe` sees each item
- * as it is counted and again as it is appended, so a projection of the log stays in step.
+ * rule behind a session's history logs. The next `seq` is counted from the file once (after a line
+ * cut off by a crash is trimmed), then kept; appends go one at a time through a queue, so the count
+ * is the file's. `append` takes only the next `seq`, so a lost write can never be hidden by a later
+ * one. One process owns a log's file: two writing it would each count on their own and both think
+ * they were next.
  */
 export class AppendLog<T extends Numbered> {
   readonly #file: string;
   readonly #schema: z.ZodType<T>;
   readonly #noun: string;
   readonly #unit: string;
-  readonly #prepare: () => Promise<void>;
-  readonly #observe: (item: T) => Promise<void>;
   readonly #queue = new SerialQueue();
   #next: number | undefined;
   #afterFailure = false;
 
-  /** `noun` names the log in errors (`Stream`, `History`); `unit` what one item is (`entry`). */
-  constructor(params: {
-    file: string;
-    schema: z.ZodType<T>;
-    noun: string;
-    unit: string;
-    prepare?: () => Promise<void>;
-    observe?: (item: T) => Promise<void>;
-  }) {
+  /** `noun` names the log in errors (`History`); `unit` what one item is (`record`). */
+  constructor(params: { file: string; schema: z.ZodType<T>; noun: string; unit: string }) {
     this.#file = params.file;
     this.#schema = params.schema;
     this.#noun = `${params.noun} ${params.file}`;
     this.#unit = params.unit;
-    this.#prepare = params.prepare ?? (async () => undefined);
-    this.#observe = params.observe ?? (async () => undefined);
   }
 
   /** Appends `items`, which must carry the next `seq`s in order; rejects with a `StoreError`. */
@@ -63,30 +44,6 @@ export class AppendLog<T extends Numbered> {
   async ready(): Promise<void> {
     try {
       await this.#queue.run(async () => this.#nextSeq());
-    } catch (caughtError) {
-      throw asStoreError(caughtError);
-    }
-  }
-
-  /**
-   * The `seq` the next item will have, 0 for a log with none, without counting the log: the count
-   * once it is known, else one past the last complete line, read from the end of the file. It trusts
-   * that line and does not check the lines before it for a gap (a read does), and changes nothing in
-   * the file. A file with a gap is therefore answered as if it had none, and the first `append` then
-   * counts it and rejects with `skips from`: a reopen that goes on from `next` meets that at its
-   * first write, which the registry reports as a storage failure (the stream is a record that only
-   * a reader of the whole file can vouch for). Meant to be transitional, while the stream is read
-   * only by the differential comparison and the fallback restore.
-   */
-  async next(): Promise<number> {
-    try {
-      return await this.#queue.run(async () => {
-        if (this.#next !== undefined) return this.#next;
-
-        const last = await readLastJsonLine({ file: this.#file, schema: this.#schema });
-
-        return last === undefined ? 0 : last.seq + 1;
-      });
     } catch (caughtError) {
       throw asStoreError(caughtError);
     }
@@ -130,7 +87,6 @@ export class AppendLog<T extends Numbered> {
     try {
       for (const item of items) {
         await appendJsonLine({ file: this.#file, value: item });
-        await this.#observe(item);
       }
     } catch (caughtError) {
       // Some lines may have reached the file even though the call failed: count again next time.
@@ -149,7 +105,6 @@ export class AppendLog<T extends Numbered> {
 
     // A line cut off by a crash would have the next item joined onto it, so it goes first.
     await trimPartialLine({ file: this.#file });
-    await this.#prepare();
 
     let count = 0;
 
@@ -162,7 +117,6 @@ export class AppendLog<T extends Numbered> {
       }
 
       count += 1;
-      await this.#observe(item);
     }
 
     this.#next = count;

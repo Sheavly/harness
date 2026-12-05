@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
+import { seedRecordedStream } from '../../testing/legacy-stream-recording.fake.js';
 import { MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { TreeChannelWriter } from '@sheavly/runtime/nodes/tree-channel-writer.service';
@@ -17,6 +18,10 @@ import { compareRestores } from '../restore-compare.utils.js';
  * failure never prints what a conversation says.
  */
 async function restoredBothWays(params: { store: ConversationStore; id: ConversationId }) {
+  // The runtime no longer writes a stream: the recording of what it told stands in for the one
+  // an earlier release left, which is what the comparison restores from.
+  await seedRecordedStream(params);
+
   const seen = await observeBothRestores({ ...params, at: now() });
   const comparison = compareRestores({ from: seen.stream, to: seen.channels });
 

@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { now } from '@sheavly/core/clock/clock.helper';
-import type { StoreError } from '@sheavly/core/errors/store.errors';
-import type { EntryStore } from '@sheavly/core/store/store.types';
+import type { LegacyStream } from '@sheavly/core/store/store.types';
 import { readRestoredLog } from './channel-restore.helper.js';
 import { checkedParent } from './child-check.helper.js';
-import { EntryLog } from './entry-log.service.js';
 import { restoreSessions } from './restore.helper.js';
 import { releaseSubtree } from './release.helper.js';
 import { ReleasedSessions } from './released-sessions.service.js';
@@ -12,18 +10,15 @@ import { SessionNodes } from './session-nodes.service.js';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { NodeOwners } from '../tasks/tasks.types.js';
-import { lineageIds, lineageOf } from './lineage-ids.helper.js';
+import { lineageOf } from './lineage-ids.helper.js';
 import { missingSession } from './missing-session.helper.js';
 import { readStoredLog } from './stored-log.helper.js';
 import { Inboxes } from './inboxes.service.js';
 import { RunFeed } from './run-feed.service.js';
 import { LastTokens } from './last-tokens.service.js';
 import { MessageContexts } from './message-contexts.service.js';
-import { ApprovalSessions } from './approval-sessions.service.js';
 import { assertCanSend, assertIdle, assertOpen } from './send-check.helper.js';
 import { notifyAll } from './listeners.helper.js';
-import { updateStream } from './update-stream.helper.js';
-import { announceStorageFailure } from './storage-failure.helper.js';
 import { isOpen, refOf, toEntryEvent } from './sessions.utils.js';
 import type {
   InboxMessage,
@@ -38,33 +33,27 @@ import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
-import type { ApprovalUpdate } from '@sheavly/protocol/approval/approval.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import type { TaskUpdate } from '@sheavly/protocol/task/task.types';
-import type { QueueUpdate } from '@sheavly/protocol/queue/queue.types';
 import type { TokenUsage } from '@sheavly/protocol/usage/usage.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
-import type { EntryFilter, QueuedNotice, SessionMessage, StoredLog } from './sessions.types.js';
+import type { QueuedNotice, SessionMessage, StoredLog } from './sessions.types.js';
 
 type Listener = (update: SessionUpdate) => void;
 
 /**
  * Every session of one main run, as a tree: the main session, its sub-agents and theirs. A
  * sub-agent can only start under a running session that is in this registry, so none floats free,
- * and never deeper than `MAX_SESSION_DEPTH`. Status reports and endings are pushed to listeners,
- * and streamed as server-sent events for a UI (`stream()`).
+ * and never deeper than `MAX_SESSION_DEPTH`. Status reports and endings are pushed to listeners
+ * (`subscribe`).
  *
- * It also orders the whole tree's activity: every session update and every event a session's
- * loop publishes (`publish`) becomes one `StreamEntry`, numbered 0, 1, 2, ... across all sessions
- * in the order it happened, for a UI following every session at once (`subscribeEntries`).
+ * It also hears the whole tree's loops: every event a session's loop publishes (`publish`) and
+ * every item (`publishItem`) goes to the run feed, in the order it was made (`subscribeRun`).
+ * Nothing is numbered or kept here: what is stored of a run is what the channel writers make of
+ * the feed.
  */
 export class SessionRegistry {
   /** Each session is an agent node: its state and links live in the node registry. */
   readonly #sessions: SessionNodes;
   #listeners = new Set<Listener>();
-  readonly #entries: EntryLog;
-  /** The session each waiting approval belongs to, so its answer lands in the same place. */
-  readonly #approvalSessions = new ApprovalSessions();
   #inboxes = new Inboxes();
   #lastTokens: LastTokens;
   readonly #messageContexts: MessageContexts;
@@ -74,24 +63,16 @@ export class SessionRegistry {
   readonly #run = new RunFeed();
 
   /**
-   * Only the newest entries of the combined stream stay in memory (`EntryLog`); with a `store`
-   * they are also written to it, and a replay reads the older ones from there. With `resume` (read from the same
-   * store by `readStoredLog`), it carries on a stored conversation: numbering continues, its
-   * sessions are back, and `restoredMain()` is the main session, idle for the next prompt. A
-   * sub-agent that was still open when the process died is `interrupted`: it is not run again.
+   * With `resume` (read by `readRestoredLog`), it carries on a stored conversation: its sessions
+   * are back, and `restoredMain()` is the main session, idle for the next prompt. A sub-agent that
+   * was still open when the process died is `interrupted`: it is not run again.
    */
-  constructor(options: { store?: EntryStore; resume?: StoredLog; nodes?: NodeRegistry } = {}) {
-    const { store, resume, nodes } = options;
+  constructor(options: { resume?: StoredLog; nodes?: NodeRegistry } = {}) {
+    const { resume, nodes } = options;
 
     this.#sessions = new SessionNodes(nodes);
     this.#lastTokens = new LastTokens(resume?.lastTokens);
     this.#messageContexts = new MessageContexts(resume?.messageContexts);
-    this.#entries = new EntryLog({
-      lineage: (id) => lineageIds({ id, sessions: this.#sessions, released: this.#released }),
-      ...(store && { store }),
-      ...(resume && { resume }),
-      onFailure: (failure) => announceStorageFailure({ sessions: this, failure }),
-    });
 
     if (resume) {
       restoreSessions({
@@ -104,14 +85,15 @@ export class SessionRegistry {
   }
 
   /**
-   * Reads a stored conversation's entries once, in order, for `new SessionRegistry({ store,
+   * Reads a conversation's stream of the earlier form once, in order, for `new SessionRegistry({
    * resume })` to carry on from. Throws a `StoreError` when the entries have a gap.
    */
-  static readonly readStoredLog: (store: EntryStore) => Promise<StoredLog> = readStoredLog;
+  static readonly readStoredLog: (stream: LegacyStream) => Promise<StoredLog> = readStoredLog;
 
   /**
    * What a reopen carries on from, read from the conversation's channels and not its stream when it
-   * has a tree (`readRestoredLog`); one without is read from the stream, as `readStoredLog` does.
+   * has a tree (`readRestoredLog`); one without is read from the stream of the earlier form, as
+   * `readStoredLog` does.
    */
   static readonly readRestoredLog: typeof readRestoredLog = readRestoredLog;
 
@@ -128,28 +110,6 @@ export class SessionRegistry {
   /** What a `TaskRegistry` needs to share these nodes: `new TaskRegistry(sessions.nodeOwners)`. */
   get nodeOwners(): NodeOwners {
     return { nodes: this.nodes, nodeIdOf: (id) => this.nodeIdOf(id) };
-  }
-
-  /** The first failed write to the store, if any: the conversation should stop, not go on unrecorded. */
-  get storageFailure(): StoreError | undefined {
-    return this.#entries.failure;
-  }
-
-  /** Tries a failed store write again, with the entries behind it; see `storageFailure`. */
-  readonly recoverStore = (): Promise<void> => this.#entries.recover();
-
-  /** Resolves once every entry so far is in the store (or a write has failed). */
-  readonly flushStore = (): Promise<void> => this.#entries.flush();
-
-  /**
-   * The `seq` the next entry of the combined stream will get. A subscriber that reads it before it
-   * subscribes knows which entries are history (below it) and which are live (at or above).
-   */
-  readonly nextSeq = (): number => this.#entries.next;
-
-  /** How many entries of the combined stream are in memory (the newest few, with a store). */
-  get retainedEntries(): number {
-    return this.#entries.retained;
   }
 
   /** Associates activity with this user message; existing children keep their own origin. */
@@ -306,9 +266,8 @@ export class SessionRegistry {
   /**
    * Forgets an ended session and every sub-agent under it, with their queued messages, last
    * tokens and message ids, and returns how many sessions went. Throws `session_running` if any
-   * of them is still open. Entries already in the combined stream stay, and a filter on an
-   * ancestor's subtree still matches them. Each session that went is announced
-   * (`session_released`), and a later `publish` for it throws `session_released`.
+   * of them is still open. Each session that went is announced (`session_released`), and a later
+   * `publish` for it throws `session_released`.
    */
   release(id: SessionId): number {
     this.#require(id);
@@ -316,7 +275,7 @@ export class SessionRegistry {
     const released = releaseSubtree({
       id,
       sessions: this.#sessions,
-      holders: [this.#inboxes, this.#lastTokens, this.#messageContexts, this.#approvalSessions],
+      holders: [this.#inboxes, this.#lastTokens, this.#messageContexts],
     });
 
     for (const session of released) {
@@ -402,11 +361,14 @@ export class SessionRegistry {
   }
 
   /**
-   * Adds an event of session `sessionId`'s loop to the combined stream, in the order published.
-   * The loop publishes each event as it releases it, so a session's events keep their own order.
-   * `done` goes in without its `messages` (`toEntryEvent`): the stream is kept for replay. The
-   * stream takes it first, then the run feed (`subscribeRun`), with the time and message the stream
-   * entry carries. Throws for an unknown or released session.
+   * Tells the run feed (`subscribeRun`) about an event of session `sessionId`'s loop, at once, in
+   * the order published, stamped once with the time and the user message the session is
+   * associated with now. The loop publishes each event as it releases it, so a session's events
+   * keep their own order. `done` goes without its `messages` (`toEntryEvent`): they hold the whole
+   * history so far. Throws for an unknown or released session, and `unpublishable_event` for an
+   * event the feed cannot copy while something listens (a part it cannot do without is not
+   * copyable), which fails the run rather than leave the writers without an event they would
+   * have stored.
    */
   publish(params: { sessionId: SessionId; event: AgentEvent }): void {
     const { sessionId } = params;
@@ -414,16 +376,17 @@ export class SessionRegistry {
 
     this.#require(sessionId);
     this.#lastTokens.observe({ sessionId, event });
-
-    const { at, messageId } = this.#addEntry((seq) => ({ seq, sessionId, kind: 'event', event }));
-
-    this.#run.publish({ sessionId, messageId, at, event });
+    this.#run.publish({
+      sessionId,
+      messageId: this.#messageContexts.get(sessionId),
+      at: now(),
+      event,
+    });
   }
 
   /**
    * Tells the run feed (`subscribeRun`) about an item event of session `sessionId`'s loop, at
-   * once, with the user message the session is associated with now. Items are beside the combined
-   * stream: nothing is added to its entries. An item of a session the registry does not know
+   * once, with the user message the session is associated with now. An item of a session the registry does not know
    * (unknown or released) is dropped, where `publish` refuses an event: an event is what a run is
    * made of, so one that cannot be published fails the run, but an item is told as it happens and
    * nothing waits for it, so one that cannot be told must not fail the run or leave its tools
@@ -467,66 +430,6 @@ export class SessionRegistry {
     this.#lastTokens.forget(id);
   }
 
-  /**
-   * Adds an approval update to the combined stream, under the session whose tool asked: its
-   * `sessionId`, or the first main session for a call outside the loop. The answer (or the cancel)
-   * goes under the same session as its request, so a session's filter sees both.
-   */
-  publishApproval(update: ApprovalUpdate): void {
-    const main = () => this.#sessions.firstMainId();
-    const sessionId = this.#approvalSessions.keepSession({ update, main });
-
-    this.#require(sessionId);
-    this.#addEntry((seq) => ({ seq, sessionId, kind: 'approval', update }));
-  }
-
-  /**
-   * Adds a background task's start or end to the combined stream, under the session whose tool
-   * started it, or the first main session for one started outside the loop.
-   */
-  publishTask(params: { update: TaskUpdate; sessionId?: SessionId | undefined }): void {
-    const { update } = params;
-    const sessionId = params.sessionId ?? this.#sessions.firstMainId();
-
-    this.#require(sessionId);
-    this.#addEntry((seq) => ({ seq, sessionId, kind: 'task', update }));
-  }
-
-  /**
-   * Adds a change to a conversation's queued lines to the combined stream, under its main session
-   * `sessionId`: in order with the runs, so a line that starts comes before its run's entries.
-   */
-  publishQueue(params: { sessionId: SessionId; update: QueueUpdate }): void {
-    const { sessionId, update } = params;
-
-    this.#require(sessionId);
-    this.#addEntry((seq) => ({ seq, sessionId, kind: 'queue', update }));
-  }
-
-  /**
-   * Calls `listener` for the entries of the combined stream `filter` picks (every session's, one
-   * session's, or a session's and its sub-agents'), sub-agents included, in one `seq` order;
-   * with `replay`, from the run's start. Each entry is frozen. Returns a function that stops it.
-   * With a store, a replay reaching past the entries in memory is delivered a moment later; if
-   * the store can't give them all, `onError` hears of it and no more is delivered.
-   */
-  subscribeEntries(
-    listener: (entry: StreamEntry) => void,
-    filter?: EntryFilter,
-    onError?: (error: StoreError) => void,
-  ): () => void {
-    return this.#entries.subscribe({ listener, filter, onError });
-  }
-
-  /**
-   * Updates as server-sent events (`text/event-stream`), for an HTTP response body:
-   * `new Response(sessions.stream({ signal }), { headers: { 'content-type': 'text/event-stream' } })`.
-   * Starts with every known session (so a late UI catches up), then streams live until `signal`.
-   */
-  stream(params: { signal?: AbortSignal } = {}): ReadableStream<Uint8Array> {
-    return updateStream({ sessions: this, ...params });
-  }
-
   #add(params: SessionRef & { title: string }): SessionRef {
     const session = this.#sessions.add(params);
 
@@ -561,10 +464,5 @@ export class SessionRegistry {
     const snapshot = { ...update, session: { ...update.session } };
 
     notifyAll({ listeners: this.#listeners, value: snapshot });
-    this.#addEntry((seq) => ({ seq, sessionId: snapshot.session.id, kind: 'update', update }));
-  }
-
-  #addEntry(build: (seq: number) => Omit<StreamEntry, 'at'>): StreamEntry {
-    return this.#entries.add((seq) => this.#messageContexts.annotate(build(seq)));
   }
 }

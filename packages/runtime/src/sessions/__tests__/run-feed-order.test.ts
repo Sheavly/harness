@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { RunFeed } from '../run-feed.service.js';
 import { SessionRegistry } from '../sessions.service.js';
 import type { FeedRecord } from '../sessions.types.js';
 import { loopBody, loopEventsOf } from '../../testing/loop-events.fake.js';
 import {
   delta,
+  mainWorld,
   messageIdOf,
   messageStarted,
   textEvent,
@@ -19,17 +19,6 @@ import {
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 
 const clock = useFixedClock();
-
-/** A registry with a main session; `heard` is what a listener of the run feed was told. */
-function mainWorld() {
-  const sessions = new SessionRegistry();
-  const main = sessions.startMain({ title: 'Main' });
-  const heard: FeedRecord[] = [];
-
-  sessions.subscribeRun((record) => heard.push(record));
-
-  return { sessions, main, heard };
-}
 
 describe('the order of the run feed', () => {
   it('tells events and items in one order, the order they were published in', () => {
@@ -48,16 +37,14 @@ describe('the order of the run feed', () => {
     ]);
   });
 
-  it('stamps an event with the time and message of its stream entry, once', () => {
+  it('stamps an event with the time and message of its publish, once for every listener', () => {
     const { sessions, main, heard } = mainWorld();
-    const entries: StreamEntry[] = [];
+    const alsoHeard: FeedRecord[] = [];
 
-    // The stream listener moves the clock as it hears the entry, before the feed is told: a second
-    // reading of the time for the record would show.
-    sessions.subscribeEntries((entry) => {
-      entries.push(entry);
-      clock.advance(10);
-    });
+    // The first listener moves the clock as it hears the record: a second reading of the time for
+    // the next listener would show.
+    sessions.subscribeRun(() => clock.advance(10));
+    sessions.subscribeRun((record) => alsoHeard.push(record));
     sessions.setMessage({ sessionId: main.id, messageId: messageIdOf() });
     clock.advance(500);
 
@@ -65,11 +52,13 @@ describe('the order of the run feed', () => {
 
     sessions.publish({ sessionId: main.id, event: textEvent('a') });
 
-    const [entry] = entries.filter((candidate) => candidate.kind === 'event');
-
     expect(heard).toHaveLength(1);
-    expect(entry?.at).toBe(published);
+    expect(alsoHeard).toEqual(heard);
     expect(heard[0]).toMatchObject({ at: published, messageId: messageIdOf() });
+
+    sessions.publish({ sessionId: main.id, event: textEvent('b') });
+
+    expect(alsoHeard[1]).toMatchObject({ at: published + 10 });
   });
 
   it('stamps an item with the moment it was published, and none with no listener', () => {
@@ -120,17 +109,11 @@ describe('the order of the run feed', () => {
     expect(second).toEqual(order);
   });
 
-  it('keeps the stream and the feed in the same order for a nested publish', () => {
+  it('tells an event published from inside the hearing of an event after it', () => {
     const { sessions, main } = mainWorld();
-    const entries: string[] = [];
     const fed: string[] = [];
     let nested = false;
 
-    sessions.subscribeEntries((entry) => {
-      if (entry.kind === 'event' && entry.event.type === 'text_delta') {
-        entries.push(entry.event.text);
-      }
-    });
     sessions.subscribeRun((record) => {
       if (!('event' in record) || record.event.type !== 'text_delta') return;
 
@@ -144,7 +127,6 @@ describe('the order of the run feed', () => {
     sessions.publish({ sessionId: main.id, event: textEvent('outer') });
 
     expect(fed).toEqual(['outer', 'inner']);
-    expect(entries).toEqual(['outer', 'inner']);
   });
 
   it('keeps a throwing listener from the publisher and the other listeners, and still reports it', async () => {
@@ -266,7 +248,7 @@ describe('what the run feed copies', () => {
     expect(Object.isFrozen(heard[0])).toBe(true);
   });
 
-  it('leaves out a whole part an event cannot do without, and tells no one, when it cannot be copied', () => {
+  it('refuses an event whose required part cannot be copied, and tells no one', () => {
     const feed = new RunFeed();
     const heard: FeedRecord[] = [];
     const event: EntryEvent = {
@@ -280,8 +262,9 @@ describe('what the run feed copies', () => {
 
     feed.subscribe((told) => heard.push(told));
 
-    expect(() => feed.publish({ ...stamp, event })).not.toThrow();
-
+    expect(() => feed.publish({ ...stamp, event })).toThrow(
+      expect.objectContaining({ reason: 'unpublishable_event', sessionId: stamp.sessionId }),
+    );
     expect(heard).toEqual([]);
   });
 });

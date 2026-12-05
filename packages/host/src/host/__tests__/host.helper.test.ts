@@ -171,9 +171,10 @@ describe('createHarness', () => {
     });
     const kinds: string[] = [];
 
-    harness.sessions.subscribeEntries((entry) =>
-      kinds.push(entry.kind === 'event' ? entry.event.type : `${entry.kind}:${entry.update.type}`),
-    );
+    harness.sessions.subscribeRun((record) => {
+      if ('event' in record) kinds.push(record.event.type);
+    });
+    harness.approvals.observe((update) => kinds.push(`approval:${update.type}`));
     approveEverything(harness.approvals);
     await runAgent({
       provider: harness.provider,

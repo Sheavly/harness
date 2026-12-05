@@ -7,7 +7,7 @@ import { summarySectionIdSchema } from '@sheavly/protocol/message/message.valida
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { say, scriptedConversations as setup } from '../../testing/conversations.fake.js';
 import { FAST_ID } from '../../testing/run.fake.js';
-import { loggedSeqs, seedMainSession } from '../../testing/stored-conversation.fake.js';
+import { loggedSeqs, seedMainSession, settledOf } from '../../testing/stored-conversation.fake.js';
 
 const id = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000dd');
 const user = (content: string, at: number): HistoryMessage => ({ role: 'user', content, at });
@@ -63,8 +63,7 @@ describe('reopening a conversation that holds a checkpoint', () => {
     const { conversations } = setup({ store, replies: [] });
 
     await Promise.all([conversations.reopen(id), conversations.reopen(id)]);
-    await conversations.get(id).harness.sessions.flushStore();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await settledOf({ conversations, id });
 
     expect(conversations.list()).toHaveLength(1);
     expect(await loggedSeqs({ store, id })).toEqual(stored.map((_, index) => index));
@@ -78,8 +77,7 @@ describe('reopening a conversation that holds a checkpoint', () => {
 
     await conversations.reopen(id);
     await collect((await conversations.send({ id, prompt: { text: 'fourth' } })).events);
-    await conversations.get(id).harness.sessions.flushStore();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await settledOf({ conversations, id });
 
     const first = sent[0]?.map((message) => message.content) ?? [];
 

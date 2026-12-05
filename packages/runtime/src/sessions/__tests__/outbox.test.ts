@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { STARTED_BY } from '../../testing/sessions.fake.js';
 import { MAX_QUEUED_NOTICES } from '../sessions.constants.js';
 import { SessionRegistry } from '../sessions.service.js';
@@ -148,12 +147,10 @@ describe('SessionRegistry outbox', () => {
 });
 
 describe('SessionRegistry publish of an extension event', () => {
-  it('puts it on the stream under the session with seq 0, in order, like any event', () => {
+  it('tells the run feed under the session with seq 0, in order, like any event', () => {
     const { sessions, main } = mainWithChild();
-    const heard: StreamEntry[] = [];
     const fed: FeedRecord[] = [];
 
-    sessions.subscribeEntries((entry) => heard.push(entry), { replay: true });
     sessions.subscribeRun((record) => fed.push(record));
     sessions.publish({
       sessionId: main.id,
@@ -168,19 +165,10 @@ describe('SessionRegistry publish of an extension event', () => {
       },
     });
 
-    const last = heard.at(-1);
-
-    expect(last).toMatchObject({
-      sessionId: main.id,
-      kind: 'event',
-      event: { type: 'extension_event', kind: 'notes.progress' },
-    });
-    expect(last?.seq).toBe(heard.length - 1);
-    // The run feed tells the writers the same event, outside any run.
     expect(fed).toHaveLength(1);
     expect(fed[0]).toMatchObject({
       sessionId: main.id,
-      event: { type: 'extension_event', kind: 'notes.progress' },
+      event: { seq: 0, type: 'extension_event', kind: 'notes.progress' },
     });
   });
 });

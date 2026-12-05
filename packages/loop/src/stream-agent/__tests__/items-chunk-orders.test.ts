@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { END_TURN, REASONING_CHUNK, TOOL_USE } from '../../testing/item-chunks.constants.js';
 import type { ScriptedCall } from '../../testing/item-run.types.js';
 import {
@@ -24,15 +23,6 @@ async function run(calls: ScriptedCall[], options: { listen?: boolean } = {}) {
   for (const id of ['c1', 'c2', 'c3']) gated.open(id);
 
   return runItems({ provider: scriptedCalls(calls), tools: [gated.tool], ...options });
-}
-
-/** `seq kind:type` for an entry of the combined stream, as far as the type is the entry's. */
-function describeEntry(entry: StreamEntry): string {
-  if (entry.kind === 'event') return `${String(entry.seq)} event:${entry.event.type}`;
-
-  if (entry.kind === 'update') return `${String(entry.seq)} update:${entry.update.type}`;
-
-  return `${String(entry.seq)} ${entry.kind}`;
 }
 
 describe('the items of a reply, for each order of chunks a provider sends', () => {
@@ -189,7 +179,7 @@ describe('the items of a reply, for each order of chunks a provider sends', () =
     expectValidItems(eventsOf(result.items));
   });
 
-  it('(l) puts no item in the combined stream or the run’s events: a run with a listener and one without have the same of both', async () => {
+  it('(l) puts no item in the run’s events or the feed’s event records: a run with a listener and one without have the same events', async () => {
     const calls = (): ScriptedCall[] => [
       { chunks: [piece('Let me look.'), REASONING_CHUNK, gatedCall('c1'), TOOL_USE] },
       { chunks: [piece('Done.'), END_TURN] },
@@ -198,13 +188,14 @@ describe('the items of a reply, for each order of chunks a provider sends', () =
     const unheard = await run(calls(), { listen: false });
     const eventsSeen = (events: typeof heard.events) =>
       events.map((event) => `${String(event.seq)} ${event.type}`);
-    const entriesSeen = (entries: typeof heard.entries) => entries.map(describeEntry);
+    const feedEventTypes = (feed: typeof heard.feed) =>
+      feed.flatMap((record) => ('event' in record ? [record.event.type] : []));
 
     expect(heard.items.length).toBeGreaterThan(0);
     expect(unheard.items).toEqual([]);
     expect(eventsSeen(heard.events)).toEqual(eventsSeen(unheard.events));
-    expect(entriesSeen(heard.entries)).toEqual(entriesSeen(unheard.entries));
-    expect(entriesSeen(heard.entries).filter((line) => line.includes('item_'))).toEqual([]);
+    expect(feedEventTypes(heard.feed)).toEqual(heard.events.map((event) => event.type));
+    expect(feedEventTypes(heard.feed).filter((type) => type.includes('item_'))).toEqual([]);
     expect(eventsSeen(heard.events).filter((line) => line.includes('item_'))).toEqual([]);
   });
 });

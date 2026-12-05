@@ -1,14 +1,12 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
-import type { EntryStore } from '@sheavly/core/store/store.types';
+import type { LegacyStream } from '@sheavly/core/store/store.types';
 import type {
   SessionId,
   SessionInfo,
   SessionUpdate,
 } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { LastTokens } from './last-tokens.service.js';
 import { MessageContexts } from './message-contexts.service.js';
-import { ENTRY_TAIL_SIZE } from './sessions.constants.js';
 import type { StoredLog } from './sessions.types.js';
 
 /**
@@ -54,20 +52,19 @@ function releaseOrphans(params: {
 }
 
 /**
- * What a registry needs to carry on a conversation that was stored: where the numbering resumes,
- * the newest entries (kept in memory as a live log keeps them), and each session as its last
- * update left it, sub-agents included. Reads every entry once, in order; a gap means a write was
- * lost, so it throws a `StoreError` instead of resuming a conversation with a hole in it.
+ * What a registry needs to carry on a conversation that was stored in the earlier form, read from
+ * its stream: each session as its last update left it, sub-agents included, what each last
+ * reported and answered. Reads every entry once, in order; a gap means a write was lost, so it
+ * throws a `StoreError` instead of resuming a conversation with a hole in it.
  */
-export async function readStoredLog(store: EntryStore): Promise<StoredLog> {
-  const tail: StreamEntry[] = [];
+export async function readStoredLog(stream: LegacyStream): Promise<StoredLog> {
   const sessions = new Map<SessionId, SessionInfo>();
   const released = new Map<SessionId, SessionInfo>();
   const lastTokens = new LastTokens();
   const messageContexts = new MessageContexts();
   let next = 0;
 
-  for await (const entry of store.read()) {
+  for await (const entry of stream.read()) {
     if (entry.seq !== next) {
       throw new StoreError({
         reason: 'failed',
@@ -76,8 +73,6 @@ export async function readStoredLog(store: EntryStore): Promise<StoredLog> {
     }
 
     next++;
-    tail.push(entry);
-    if (tail.length > ENTRY_TAIL_SIZE) tail.shift();
     if (entry.kind === 'update') keepSession({ update: entry.update, sessions, released });
     if (entry.kind === 'event') lastTokens.observe(entry);
     messageContexts.observe(entry);
@@ -86,8 +81,6 @@ export async function readStoredLog(store: EntryStore): Promise<StoredLog> {
   releaseOrphans({ sessions, released });
 
   return {
-    next,
-    tail,
     sessions: [...sessions.values()],
     ...(released.size > 0 && { released: [...released.values()] }),
     lastTokens: lastTokens.entries(),

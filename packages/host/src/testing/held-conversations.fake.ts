@@ -1,12 +1,14 @@
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { createConversation } from '../conversation/conversation.helper.js';
 import { Conversations } from '../conversations/conversations.service.js';
 import type { ConversationSkills, PromptFailure } from '../conversations/conversations.types.js';
 import { createHarness } from '../host/host.helper.js';
+import type { Followed } from './followed.types.js';
 import { twoModelRun } from './run.fake.js';
 import { harnessStorageOptions } from './storage-options.fake.js';
 
@@ -62,7 +64,8 @@ export function heldConversations(params: HeldParams = {}) {
   const gates = new Map((params.held ?? []).map((n) => [n, Promise.withResolvers<undefined>()]));
   const prompts: string[] = [];
   const conversations = new Conversations({
-    ...(params.store && { store: params.store }),
+    // Kept by default: the queue's notices are told on the conversation's tree channel.
+    store: params.store ?? new MemoryConversationStore(),
     ...(params.onPromptFailure && { onPromptFailure: params.onPromptFailure }),
     create: async ({ storage }) => {
       const harness = createHarness({
@@ -104,17 +107,44 @@ export function heldConversations(params: HeldParams = {}) {
   };
 }
 
-/** Test-only: every entry of conversation `id`'s stream from now on. */
+/**
+ * Test-only: every event of conversation `id`'s run feed and every queue notice its tree channel
+ * stores, from now on. Notices arrive once stored, so a test that reads right after a prompt waits
+ * for what it expects (`until`). The conversation must be kept: only a kept one has a tree.
+ */
 export function follow(params: { conversations: Conversations; id: ConversationId }) {
-  const entries: StreamEntry[] = [];
+  const heard: Followed[] = [];
+  const { harness } = params.conversations.get(params.id);
 
-  params.conversations.get(params.id).harness.sessions.subscribeEntries((e) => entries.push(e));
+  harness.sessions.subscribeRun((record) => {
+    if ('event' in record) {
+      heard.push({
+        kind: 'event',
+        messageId: record.messageId,
+        at: record.at,
+        event: record.event,
+      });
+    }
+  });
+  harness.treeChannel?.follow((event) => {
+    if (event.type !== 'stored') return;
 
-  return entries;
+    const entry = treeChannelEntrySchema.parse(event.entry);
+
+    if (
+      entry.type === 'queue_changed' ||
+      entry.type === 'prompt_started' ||
+      entry.type === 'prompt_refused'
+    ) {
+      heard.push({ kind: 'queue', messageId: undefined, update: entry });
+    }
+  });
+
+  return heard;
 }
 
-/** Test-only: the queue entries of a stream, as `type text? [queued]`. */
-export const queueOf = (entries: readonly StreamEntry[]) =>
+/** Test-only: the queue notices of what `follow` heard, as `type text? [queued]`. */
+export const queueOf = (entries: readonly Followed[]) =>
   entries.flatMap((entry) =>
     entry.kind === 'queue'
       ? [

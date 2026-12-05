@@ -15,9 +15,11 @@ import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { historyMessageSchema } from '@sheavly/protocol/history/history.validator';
 import { say, scriptedConversations as setup } from '../../testing/conversations.fake.js';
 import {
+  keepSeeding,
   loggedSeqs,
   seedAgentSession,
   seedMainSession,
+  settledOf,
 } from '../../testing/stored-conversation.fake.js';
 import { FAST_ID } from '../../testing/run.fake.js';
 
@@ -171,8 +173,7 @@ describe('reopening a conversation whose sub-agent report was never delivered', 
     const first = setup({ store, replies: [] });
 
     await first.conversations.reopen(ID);
-    await first.conversations.get(ID).harness.sessions.flushStore();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await settledOf({ conversations: first.conversations, id: ID });
     await first.conversations.close(ID);
 
     expect(await loggedSeqs({ store, id: ID })).toEqual([0, 1]);
@@ -202,26 +203,32 @@ describe('reopening a conversation whose sub-agent report was never delivered', 
       const store = await storedWithAgents([{ agent: 'a', outcome: state }]);
 
       // The loop releases a sub-agent as its notice enters the history; a crash can keep the release.
-      await store.entries(ID).append({
-        seq: 3,
-        at: 4,
-        sessionId: sessionIdSchema.parse('a'),
-        kind: 'update',
-        update: {
-          type: 'session_released',
-          session: {
-            id: sessionIdSchema.parse('a'),
-            parentId: sessionIdSchema.parse('main'),
-            startedByCall: callIdSchema.parse('call-a'),
-            rootId: sessionIdSchema.parse('main'),
-            depth: 2,
-            title: 'Agent a',
-            state,
-            startedAt: 2,
-            endedAt: 3,
-            lastOutcome: state,
+      await keepSeeding({
+        store,
+        id: ID,
+        entries: [
+          {
+            seq: 3,
+            at: 4,
+            sessionId: sessionIdSchema.parse('a'),
+            kind: 'update',
+            update: {
+              type: 'session_released',
+              session: {
+                id: sessionIdSchema.parse('a'),
+                parentId: sessionIdSchema.parse('main'),
+                startedByCall: callIdSchema.parse('call-a'),
+                rootId: sessionIdSchema.parse('main'),
+                depth: 2,
+                title: 'Agent a',
+                state,
+                startedAt: 2,
+                endedAt: 3,
+                lastOutcome: state,
+              },
+            },
           },
-        },
+        ],
       });
 
       const { conversations } = setup({ store, replies: [] });

@@ -198,6 +198,7 @@ describe('the notices of a conversation on its tree channel', () => {
     announceStorageFailure({
       live: world.conversations.get(world.id),
       failure: new StoreError({ reason: 'failed', message: 'disk gone' }),
+      onUnpublished: () => undefined,
     });
 
     const entries = await storedTree(world);

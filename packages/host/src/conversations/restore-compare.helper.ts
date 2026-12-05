@@ -11,8 +11,7 @@ import { normalisedSession } from './restore-compare.utils.js';
 import { owedAgentReports } from './restored-reports.helper.js';
 
 /**
- * What a registry carrying on from `resume` shows: it is built with no store, so observing writes
- * nothing, and `ids` are the sessions asked about (the live ones and the released ones of both
+ * What a registry carrying on from `resume` shows: it writes nothing, and `ids` are the sessions asked about (the live ones and the released ones of both
  * restores, so a session one restore lost and the other kept shows). `at` is the time a sub-agent
  * cut off by a restart is closed at.
  */
@@ -60,7 +59,7 @@ export async function observeBothRestores(params: {
     });
   }
 
-  const stream = await SessionRegistry.readStoredLog(store.entries(id));
+  const stream = await SessionRegistry.readStoredLog(store.legacyStream(id));
   const channels = await SessionRegistry.readRestoredLog({ store, id, resumedTree });
 
   // A restore reads what a failing channel holds as unknown and goes on; here that would show as two

@@ -3,12 +3,11 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
-import { ENTRY_TAIL_SIZE } from '@sheavly/runtime/sessions/sessions.constants';
 import { runSession } from '../stream-agent.helper.js';
 
 const DELTAS_PER_PROMPT = 20;
-/** Enough prompts to fill the entry log's tail several times over before measuring. */
-const WARMUP_PROMPTS = Math.ceil((ENTRY_TAIL_SIZE * 3) / DELTAS_PER_PROMPT);
+/** Enough prompts for the registry's own bounded state to settle before measuring. */
+const WARMUP_PROMPTS = 200;
 const MEASURED_PROMPTS = 300;
 /** Retained heap may wobble by this much between the two measurements; growth is far above it. */
 const MARGIN_BYTES = 4 * 1024 * 1024;
@@ -38,8 +37,11 @@ const reply = () => [
 ];
 
 describe('a long-lived conversation', () => {
-  it('stops growing in memory once its entry log is full', async () => {
+  it('stops growing in memory once its first prompts are done, with a run feed listener attached', async () => {
     const registry = new SessionRegistry();
+
+    // A listener that keeps nothing: the feed itself must not retain what it delivered.
+    registry.subscribeRun(() => undefined);
     const ref = registry.startMain({ title: 'Chat' });
     const prompt = async () => {
       registry.resume(ref.id);
@@ -62,7 +64,6 @@ describe('a long-lived conversation', () => {
     for (let i = 0; i < MEASURED_PROMPTS; i++) await prompt();
     const afterMore = retainedHeap();
 
-    expect(registry.retainedEntries).toBeLessThanOrEqual(ENTRY_TAIL_SIZE);
     expect(afterMore - afterWarmup).toBeLessThan(MARGIN_BYTES);
   });
 });

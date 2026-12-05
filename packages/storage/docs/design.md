@@ -5,24 +5,24 @@ How this workspace works inside, why it is built this way, and how to extend it.
 ## The conversation log
 
 A conversation's `log.jsonl` is the one place its failures are written: a private file of
-`LogEntry` lines (`@sheavly/logger`), beside `stream.jsonl` and `history.jsonl`. Two things write
-it, and both make their entries with `createLogEntry`, so there is one shape and one redaction:
+`LogEntry` lines (`@sheavly/logger`), beside `index.json` and `history.jsonl`. It is written only
+through `logSink(id)`, and every entry is made with `createLogEntry`, so there is one shape and one
+redaction:
 
-- **The stream's failures** (`run.failed`, `hook.failed`, `tool.failed`, `ConversationLog` and
-  `failureEntry`) are a projection of the authoritative stream. Each has the stream entry's `time`
-  and `seq`, its `conversationId`, `sessionId` and `messageId`, plus the model, tool-call or hook
-  identity and a failed run's captured `details`. Join `messageId` to a user message's `id` in
-  history and `seq` to the exact stream event. Background sessions retain their originating
-  message even when the parent starts another prompt. Old streams without message ids are replayed
-  without invented ones.
-- **What the backend logs about the conversation** reaches the file through `logSink(id)`: an
-  error that ended a request or a background run, with its stack and cause chain.
+- **Failures of a run** (`run.failed`, `hook.failed`, `tool.failed`) are made by `failureEntry`
+  from a record of the run feed (`sessionId`, `messageId`, `at`, `event`). Each has the event's
+  time as `time`, its `conversationId`, `sessionId` and `messageId`, plus the model, tool-call or
+  hook identity and a failed run's captured `details`. There is no `seq`: join `messageId` to a
+  user message's `id` in history. Background sessions retain their originating message even when
+  the parent starts another prompt.
+- **What the backend logs about the conversation** is an error that ended a request or a
+  background run, with its stack and cause chain.
 
-The stream is authoritative. The first append after reopening trims partial lines and replays
-missing failures into the log, using the highest `seq` of a line that is one of the stream's own
-failure events (`isStreamFailureEvent`) to avoid duplicates; whatever else the backend logged is
-not part of the replay, whatever fields it has. A failed projection write becomes a storage
-failure, so the host refuses further prompts instead of silently continuing unrecorded.
+The log is not replayed from anything: a line that was not written is not repaired on reopening,
+and a store opened on the same folder keeps appending to the same file. It is a diagnostic
+projection of the run feed, not a record: a last line torn by a crash is not trimmed, so the next
+line is appended right after it and `jq` may error on that one (`jq -R 'fromjson?'` skips what does
+not parse), and a failure whose line was lost in a crash is not written again.
 
 The backend's lines are not awaited by its logger, so they go through one `OrderedAppends` per
 file (`jsonl-file/`): each waits for the one before it, and the file holds them in the order they
@@ -415,21 +415,21 @@ the cut-short writes are the file store's own tests, which fail a step with a ho
   same `~/.sheavly`. The lock is taken over when its process is gone or it is older than
   `LOCK_STALE_MS`, and a wait longer than `LOCK_WAIT_MS` fails naming the lock file. Permissions
   share one lock for their folder.
-- **Append-only logs have one writer.** `stream.jsonl` and the history logs are not locked: a
+- **Append-only logs have one writer.** The history logs are not locked: a
   conversation belongs to the one process serving it, and a second writer would count its own
   `seq`. A refused or out-of-order append is how that would show.
 - **Crash consistency is a write order, not a journal.** Decided for #272: no journal. Per
-  conversation the stream is written first and is the source of truth; history, `log.jsonl`
-  and the index follow, and each can be rebuilt or repaired from what precedes it on reopening
-  (`interrupted` is computed on read, `log.jsonl`'s failures are replayed from the stream, a cut-off last
-  line is trimmed). A crash can lose the newest derived write, never leave the files disagreeing
-  in a way a reopen cannot repair.
-- **A failed write is retried, never silently sticky.** `EntryLog` (runtime) and
-  `ConversationKeeper` (host) keep what could not be stored at the front of their queue and write
-  it first, in order, on `recover`. `Conversations.send` recovers before it refuses a prompt with
-  `storage_failed`, so a disk that has mended is not held against the conversation. The first
-  failed write also puts a `storage_failed` event on the stream (once per failure, never ending
-  the run), so a UI can say the chat is not being saved before the next prompt is refused.
+  conversation the channels and the histories are the record; the index follows
+  (`interrupted` is computed on read, a cut-off last line is trimmed). A crash can lose the newest
+  derived write, never leave the files disagreeing in a way a reopen cannot repair.
+- **A failed write is retried, never silently sticky.** `ConversationKeeper` (host) keeps what
+  could not be stored at the front of its queue and writes it first, in order, on `recover`.
+  `Conversations.send` recovers before it refuses a prompt with `storage_failed`, so a disk that
+  has mended is not held against the conversation. The first failed write also publishes a
+  `storage_failed` event (once per failure, never ending the run), so a UI can say the chat is not
+  being saved before the next prompt is refused. Only the keeper's failure refuses a prompt: a
+  channel writer that failed is announced once and takes no more entries until a reopen starts new
+  writers, and the conversation goes on.
 - **A damaged `config.json` names its path.** A start that must read it fails as `not_set_up`
   with the file in the message; a start on a named profile never reads it.
 
@@ -474,9 +474,9 @@ replaced is decided once.
     workspaces/<workspace-key>/
       conversations/<conversation-id>/        # one folder per conversation
         index.json                            # the index entry
-        stream.jsonl                          # the stream, one entry per line
+        stream.jsonl                          # read-only legacy: only a conversation from before the channels has one
         history.jsonl                         # the main session's history log
-        log.jsonl                             # the conversation log: stream failures and the backend's
+        log.jsonl                             # the conversation log: run failures and the backend's
         shell.json                            # working root shared by the agents
         queue.json                            # lines queued behind a running prompt
         outputs/                              # complete command output logs
@@ -628,7 +628,7 @@ identity inference or migration. The choice does not certify which weights a clo
 
 A model may include `pricing` alongside its identity, with `input`, `output`, `cacheRead` and
 `cacheWrite` in USD per million tokens. It is envelope metadata, not an adapter definition or a
-secret. Usage and cost estimates are stored as stream entries, so reopening a conversation uses
+secret. Usage and cost estimates are stored in the usage channel, so reopening a conversation uses
 its recorded costs rather than recalculating them with newer rates.
 
 A model may also include `contextWindow`, its context size in tokens, in the same envelope. It is

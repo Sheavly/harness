@@ -42,8 +42,8 @@ for await (const event of streamAgent({
 ```
 
 Pass `tasks` or `approvals` in when a tool needs the registry before the harness exists. Either
-way, `createHarness` puts their updates in the sessions' combined stream (`kind: 'approval'` and
-`kind: 'task'`), so a UI following the stream sees them without asking.
+way, a UI sees their updates through the tree channel (the writers follow `approvals.observe` and
+`tasks.observe`), and an in-process observer hears them from those two registries.
 
 ## Run services for extensions
 

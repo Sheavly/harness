@@ -128,7 +128,7 @@ describe('the session-info service', () => {
       'takeNotices',
       'takeMessages',
       'subscribe',
-      'subscribeEntries',
+      'subscribeRun',
       'stream',
       'startChild',
     ]) {

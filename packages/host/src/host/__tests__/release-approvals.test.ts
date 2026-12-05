@@ -5,7 +5,7 @@ import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.f
 import { createHarness } from '../host.helper.js';
 
 describe('createHarness approvals', () => {
-  it('cancels the approvals an ended session still has open, in that session’s own stream', async () => {
+  it('cancels the approvals an ended session still has open, under that session', async () => {
     const harness = createHarness({ provider: routedProvider({ hi: [say('ok')] }), title: 'hi' });
     const child = harness.sessions.startChild({
       parentId: harness.mainSession.id,
@@ -14,6 +14,14 @@ describe('createHarness approvals', () => {
     });
 
     harness.approvals.subscribe(() => undefined);
+
+    const underChild: string[] = [];
+
+    harness.approvals.observe((update) => {
+      if (update.type !== 'approval_requested' || update.request.sessionId === child.id) {
+        underChild.push(update.type);
+      }
+    });
 
     const waiting = harness.approvals.request({
       callId: callIdSchema.parse('c9'),
@@ -30,15 +38,6 @@ describe('createHarness approvals', () => {
 
     // Released afterwards, as the loop does once the report is delivered: nothing is left to ask.
     harness.sessions.release(child.id);
-
-    const underChild: string[] = [];
-
-    harness.sessions.subscribeEntries(
-      (entry) => {
-        if (entry.kind === 'approval') underChild.push(entry.update.type);
-      },
-      { sessionId: child.id, replay: true },
-    );
 
     expect(harness.approvals.pending()).toEqual([]);
     expect(underChild).toEqual(['approval_requested', 'approval_cancelled']);

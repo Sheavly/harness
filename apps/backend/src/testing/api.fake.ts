@@ -24,6 +24,7 @@ import type { UploadTimeouts } from '../api/api.types.js';
 import { parseRequestEnv } from '../harness/settings.validator.js';
 import { LOG_EVENT } from '../logging/logging.constants.js';
 import type { BackendLogs } from '../logging/logging.types.js';
+import { logRunFailures } from '../logging/failure-log.helper.js';
 import { logStoredChannelsProblem } from '../logging/stored-channels-log.helper.js';
 import { runOnChannels } from './channel-run.fake.js';
 import { silentLogs } from './logs.fake.js';
@@ -160,12 +161,23 @@ export function testApiWith(params: {
       onPromptFailure: ({ id, error }) =>
         logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
       onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),
-      create: async ({ messages, storage }) => {
+      create: async ({ id, messages, storage }) => {
         const harness = createHarness({
           provider: routedProvider(scripts),
           title: 'Chat',
           ...harnessStorageOptions(storage),
         });
+
+        // As the served conversation does: a kept conversation's run failures go to its log.
+        if (storage) {
+          logRunFailures({
+            sessions: harness.sessions,
+            conversationId: id,
+            sink: logs.conversationFile(id),
+            onWriteFailed: () =>
+              logs.conversation(id).error(LOG_EVENT.FAILURE_LOG_FAILED, { code: 'write_failed' }),
+          });
+        }
 
         return {
           harness,

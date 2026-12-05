@@ -1,6 +1,7 @@
 /**
- * Compares the two ways a stored conversation is reopened: from its stream (how it was) and from its
- * channels (how it is), on a COPY of a workspace's folder that holds the conversation:
+ * Compares the two ways a stored conversation is reopened: from its stream (how an earlier release
+ * kept it, read only) and from its channels (how it is kept now), on a COPY of a workspace's folder
+ * that holds the conversation. A conversation made by this release has no stream to compare:
  *
  *   mkdir -p /tmp/copy/conversations && cp -r <workspace folder>/conversations/<id> /tmp/copy/conversations/
  *   npx tsx --conditions=@sheavly/source apps/backend/src/compare-restores.ts /tmp/copy <id>

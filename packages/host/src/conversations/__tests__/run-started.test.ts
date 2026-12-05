@@ -33,8 +33,8 @@ async function keptConversation(replies: string[]) {
   const { harness } = conversations.get(id);
   const ended = { runs: 0 };
 
-  harness.sessions.subscribeEntries((entry) => {
-    if (entry.kind === 'event' && entry.event.type === 'done') ended.runs += 1;
+  harness.sessions.subscribeRun((record) => {
+    if ('event' in record && record.event.type === 'done') ended.runs += 1;
   });
 
   return { store, conversations, id, harness, ended };

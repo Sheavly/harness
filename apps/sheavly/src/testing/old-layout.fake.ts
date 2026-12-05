@@ -32,15 +32,48 @@ export async function restartWithoutChannels(params: {
   await server.stop('SIGTERM');
 
   for (const id of ids) {
-    await rm(path.join(await folderOf({ scenarios, id }), 'channels'), {
-      recursive: true,
-      force: true,
-    });
+    const folder = await folderOf({ scenarios, id });
+
+    await rm(path.join(folder, 'channels'), { recursive: true, force: true });
+    await writeOldStream({ folder, id });
   }
 
   for (const id of damaged) await corruptStream({ scenarios, id });
 
   return scenarios.cli.start({}, ['serve']);
+}
+
+/**
+ * Gives the conversation in `folder` the stream a release before the channel layout left for a
+ * chat that answered one prompt: its main session starting, going idle, running again and going
+ * idle (the session is named by the conversation's id). Nothing writes a stream now.
+ */
+async function writeOldStream(params: { folder: string; id: string }): Promise<void> {
+  const { folder, id } = params;
+  const session = { id, rootId: id, depth: 1, title: 'Chat', startedAt: 1 };
+  const update = (seq: number, type: string, state: string) => ({
+    seq,
+    at: seq + 1,
+    sessionId: id,
+    kind: 'update',
+    update: {
+      type,
+      session:
+        state === 'idle' ? { ...session, state, lastOutcome: 'completed' } : { ...session, state },
+    },
+  });
+  const lines = [
+    update(0, 'session_started', 'running'),
+    update(1, 'session_idle', 'idle'),
+    update(2, 'session_resumed', 'running'),
+    update(3, 'session_idle', 'idle'),
+  ];
+
+  await writeFile(
+    path.join(folder, 'stream.jsonl'),
+    `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`,
+    { mode: 0o600 },
+  );
 }
 
 /** Replaces the middle line of conversation `id`'s stream with text that is no JSON. */

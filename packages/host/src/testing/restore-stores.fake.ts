@@ -3,7 +3,6 @@ import type {
   ChannelEntry,
   ChannelLog,
   ConversationStore,
-  EntryStore,
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -45,37 +44,6 @@ export async function idlessCopyOf(params: {
   await store.createChannels({ id, channels });
 
   return store;
-}
-
-/**
- * Test-only: a store whose stream, once `damage` is called, is as a file with a gap in it leaves
- * it: `next` trusts the newest line (it counts nothing before it), and an append counts the file
- * and refuses it, as `AppendLog` does, so the stream can be read from its end and not written to.
- */
-export class GappedStreamStore extends MemoryConversationStore {
-  #damaged = false;
-
-  /** From now on the stream has a gap in it. */
-  damage(): void {
-    this.#damaged = true;
-  }
-
-  override entries(id: ConversationId): EntryStore {
-    const entries = super.entries(id);
-
-    return {
-      append: async (entry) => {
-        if (!this.#damaged) return entries.append(entry);
-
-        throw new StoreError({
-          reason: 'failed',
-          message: `Stream of ${id} skips from 1 to ${String(entry.seq)}`,
-        });
-      },
-      next: async () => entries.next(),
-      read: (from) => entries.read(from),
-    };
-  }
 }
 
 /**

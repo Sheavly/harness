@@ -92,16 +92,12 @@ export async function runItems(params: {
   const ref = sessions.startMain({ title: 'Main' });
   const run: ItemRun = {
     events: [],
-    entries: [],
     feed: [],
     items: [],
     log: [],
     failure: undefined,
     sessions,
   };
-
-  // The stream is still live: its own entries are what a test of its numbering and kinds reads.
-  sessions.subscribeEntries((entry) => run.entries.push(entry));
 
   if (listen) {
     sessions.subscribeRun((record) => {

@@ -123,6 +123,23 @@ export function thrownName(thrown: unknown): string {
 }
 
 /**
+ * Tells the app a problem. A callback that throws must not stop what it only reports on: whatever
+ * it throws is dropped, there being no one above to tell.
+ */
+export function tellProblem(params: {
+  onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
+  problem: StoredChannelsProblem;
+}): void {
+  try {
+    params.onProblem?.(params.problem);
+  } catch (caughtError) {
+    // The app's own callback failed (it is its logger, or a test's): nothing of ours depends on it,
+    // and what it threw may be anything, a string included.
+    thrownName(caughtError);
+  }
+}
+
+/**
  * What a migration that threw is to tell: for the stream, the store's own error or `unexpected`
  * (never quoted); for the app's log and the record, only a store's reason or the error's name.
  * Nothing the error says is kept, since a message may hold a path or a stored value.

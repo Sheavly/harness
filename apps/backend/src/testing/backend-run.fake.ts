@@ -9,7 +9,6 @@ import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types'
 import type { Environment } from '@sheavly/core/environment/environment.types';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
-import type { EntryStore } from '@sheavly/core/store/store.types';
 import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
 import type { Script } from '@sheavly/testing/provider/provider.types';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
@@ -66,8 +65,7 @@ export function openBackendRun(params: {
   instructions?: string | undefined;
   baseInstructions?: string | undefined;
   omitInstructionSections?: readonly string[] | undefined;
-  /** Keeps the run's combined stream in this store, and `resume` carries on a stored one. */
-  entries?: EntryStore;
+  /** `resume` carries on a stored conversation. */
   resume?: StoredLog;
   /** Where the run's node, tree and usage channels are stored: the wire a client reads. */
   channels?: Parameters<typeof createBackendHarness>[0]['channels'];
@@ -96,7 +94,6 @@ export function openBackendRun(params: {
     instructions: params.instructions,
     baseInstructions: params.baseInstructions,
     omitInstructionSections: params.omitInstructionSections,
-    entries: params.entries,
     resume: params.resume,
     channels: params.channels,
   });

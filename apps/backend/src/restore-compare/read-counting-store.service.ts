@@ -1,4 +1,4 @@
-import type { ChannelEntry, ChannelLog, EntryStore } from '@sheavly/core/store/store.types';
+import type { ChannelEntry, ChannelLog, LegacyStream } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
@@ -12,14 +12,10 @@ export class ReadCountingStore extends FileConversationStore {
   streamBytes = 0;
   channelBytes = 0;
 
-  override entries(id: ConversationId): EntryStore {
-    const stream = super.entries(id);
+  override legacyStream(id: ConversationId): LegacyStream {
+    const stream = super.legacyStream(id);
 
-    return {
-      append: async (entry) => stream.append(entry),
-      next: async () => stream.next(),
-      read: (from) => this.#counted({ entries: stream.read(from), into: 'streamBytes' }),
-    };
+    return { read: (from) => this.#counted({ entries: stream.read(from), into: 'streamBytes' }) };
   }
 
   override channel(params: { id: ConversationId; channel: string }): ChannelLog {

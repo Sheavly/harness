@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { entry, indexOf, CONVERSATION } from '@sheavly/testing/store/store-contract.fake';
+import { indexOf, CONVERSATION } from '@sheavly/testing/store/store-contract.fake';
 import { workspaceKey } from '../../config-store/config-store.utils.js';
 import { RegistryError } from '../../errors/registry.errors.js';
 import type { FileProblem } from '../../listing/listing.types.js';
@@ -64,7 +64,6 @@ describe('OpenProfile.conversations', () => {
     const app = await conversationsOf({ realPath: APP, profile });
     const site = await conversationsOf({ realPath: SITE, profile });
 
-    await app.entries(CONVERSATION).append(entry(0));
     await app.writeIndex(indexOf(CONVERSATION, 1));
 
     expect(await app.list()).toHaveLength(1);

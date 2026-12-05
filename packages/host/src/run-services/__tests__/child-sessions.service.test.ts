@@ -253,10 +253,10 @@ describe('the child-sessions service: what it leaves out', () => {
   it('has no member that publishes, ends, releases, reads inboxes or reaches the registries', async () => {
     const { a } = await twoOwners();
 
-    expect(PUBLISHERS).toContain('publishQueue');
+    expect(PUBLISHERS).toContain('publishItem');
 
     for (const name of [
-      // Every way the registry adds to the stream, read from it so a new one is covered too.
+      // Every way the registry adds to the run feed, read from it so a new one is covered too.
       ...PUBLISHERS,
       'end',
       'idle',
@@ -268,8 +268,7 @@ describe('the child-sessions service: what it leaves out', () => {
       'takeMessages',
       'hasMessages',
       'subscribe',
-      'subscribeEntries',
-      'stream',
+      'subscribeRun',
       'cancelAll',
       'cancelSession',
       'sessions',

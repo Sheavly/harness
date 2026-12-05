@@ -5,15 +5,14 @@ import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
-import { agentEventSchema } from '@sheavly/protocol/event/event.validator';
+import { agentEventSchema, entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionUpdateSchema } from '@sheavly/protocol/session/session.validator';
 import { runSession } from '../stream-agent.helper.js';
 import { MAX_FRUITLESS_CONTINUATIONS } from '../stream-agent.constants.js';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';
+import type { EventRecord } from '@sheavly/runtime/sessions/sessions.types';
 
 const capped: StreamEvent[] = [{ type: 'done', stopReason: 'max_tokens' }];
 const partial: StreamEvent[] = [{ type: 'text_delta', text: 'Part. ' }, ...capped];
@@ -314,16 +313,19 @@ describe('output-limit recovery', () => {
     expect(notices(events)).toEqual([]);
   });
 
-  it('shares continuation and context notices live and on replay without storing their instructions', async () => {
+  it('shares continuation and context notices through the run feed without storing their instructions', async () => {
     const registry = new SessionRegistry();
     const session = { registry, ref: registry.startMain({ title: 'Seamless recovery' }) };
-    const live: StreamEntry[] = [];
+    const live: EventRecord[] = [];
     const events: AgentEvent[] = [];
     const { provider, requests } = keepRequests([
       [{ type: 'text_delta', text: 'First ' }, ...capped],
       complete,
     ]);
-    const unsubscribe = registry.subscribeEntries((entry) => live.push(entry), { replay: true });
+
+    registry.subscribeRun((record) => {
+      if ('event' in record) live.push(record);
+    });
     const result = await runSession({
       provider: { ...provider, contextWindow: 10_000 },
       tools: [],
@@ -333,11 +335,6 @@ describe('output-limit recovery', () => {
       onEvent: (event) => events.push(event),
     });
 
-    unsubscribe();
-    const replay: StreamEntry[] = [];
-    const stopReplay = registry.subscribeEntries((entry) => replay.push(entry), { replay: true });
-
-    stopReplay();
     const continuation: HarnessNotice = { kind: 'output-continuation', attempt: 1 };
 
     expect(requests[1]?.notices).toEqual([
@@ -351,9 +348,12 @@ describe('output-limit recovery', () => {
       'Keep the system prefix.',
       'Keep the system prefix.',
     ]);
-    expect(replay).toEqual(live);
-    expect(live.map((entry) => entry.seq)).toEqual(live.map((_, index) => index));
-    for (const entry of live) expect(streamEntrySchema.safeParse(entry).success).toBe(true);
+    expect(live.map((record) => record.event.type)).toEqual(events.map((event) => event.type));
+
+    for (const record of live) {
+      expect(entryEventSchema.safeParse(record.event).success).toBe(true);
+    }
+
     const steps = events.map((event) => event.type);
 
     expect(steps.lastIndexOf('harness_notice')).toBeLessThan(steps.lastIndexOf('text_delta'));

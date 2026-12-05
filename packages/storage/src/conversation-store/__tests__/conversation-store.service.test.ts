@@ -1,18 +1,10 @@
-import {
-  appendFile,
-  chmod,
-  mkdir,
-  readdir,
-  readFile,
-  stat,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
+import { appendFile, chmod, mkdir, readdir, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CONVERSATION, READER, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
+import { seedLegacyStream } from '../../testing/legacy-stream.fake.js';
 import { openStore } from '../../testing/open-store.fake.js';
 import { expectPrivate, useTempFolder } from '../../testing/temp-folder.fake.js';
 
@@ -40,16 +32,10 @@ describe('FileConversationStore on disk', () => {
     const folder = path.join(conversations, CONVERSATION);
 
     await store.writeIndex(indexOf(CONVERSATION, 1));
-    await store.entries(CONVERSATION).append(entry(0));
     await store.history({ id: CONVERSATION }).append([RECORD]);
     await store.history({ id: CONVERSATION, session: READER }).append([RECORD]);
 
-    expect((await readdir(folder)).sort()).toEqual([
-      'agents',
-      'history.jsonl',
-      'index.json',
-      'stream.jsonl',
-    ]);
+    expect((await readdir(folder)).sort()).toEqual(['agents', 'history.jsonl', 'index.json']);
     expect(await readdir(path.join(folder, 'agents'))).toEqual([`${READER}.history.jsonl`]);
   });
 
@@ -57,108 +43,24 @@ describe('FileConversationStore on disk', () => {
     const { store, conversations } = open();
 
     await store.writeIndex(indexOf(CONVERSATION, 1));
-    await store.entries(CONVERSATION).append(entry(0));
     await store.history({ id: CONVERSATION }).append([RECORD]);
 
-    for (const name of ['index.json', 'stream.jsonl', 'history.jsonl']) {
+    for (const name of ['index.json', 'history.jsonl']) {
       await expectPrivate(path.join(conversations, CONVERSATION, name));
     }
   });
 
-  it('writes the stream a line an entry, so it can be followed with a pager', async () => {
-    const { store, conversations } = open();
-
-    await store.entries(CONVERSATION).append(entry(0));
-    await store.entries(CONVERSATION).append(entry(1));
-
-    const lines = (await readFile(path.join(conversations, CONVERSATION, 'stream.jsonl'), 'utf8'))
-      .trim()
-      .split('\n');
-
-    expect(lines).toHaveLength(2);
-    expect(JSON.parse(lines[1] ?? '')).toMatchObject({ seq: 1 });
-  });
-
-  it('carries on after a restart: a new store counts the stream from the file', async () => {
-    const first = open().store;
-
-    await first.entries(CONVERSATION).append(entry(0));
-    await first.entries(CONVERSATION).append(entry(1));
-
-    const second = open().store;
-
-    await expect(second.entries(CONVERSATION).append(entry(1))).rejects.toMatchObject({
-      reason: 'out_of_order',
-    });
-    await second.entries(CONVERSATION).append(entry(2));
-    expect(await drain(open().store.entries(CONVERSATION).read())).toEqual([0, 1, 2]);
-  });
-
-  it('cuts a line a crash left half-written, so the next entry does not join onto it', async () => {
-    const { store, conversations } = open();
-    const stream = path.join(conversations, CONVERSATION, 'stream.jsonl');
-
-    await store.entries(CONVERSATION).append(entry(0));
-    await appendFile(stream, '{"seq":1,"sessionId":"ma');
-
-    const restarted = open().store;
-
-    expect(await drain(restarted.entries(CONVERSATION).read())).toEqual([0]);
-    await restarted.entries(CONVERSATION).append(entry(1));
-    expect(await drain(open().store.entries(CONVERSATION).read())).toEqual([0, 1]);
-  });
-
-  it.skipIf(!canChmod)(
-    'counts the stream again after a write that failed, since the line may have reached the file',
-    async () => {
-      const { store, conversations } = open();
-      const stream = path.join(conversations, CONVERSATION, 'stream.jsonl');
-
-      await store.entries(CONVERSATION).append(entry(0));
-      // A file that cannot be appended to: the write fails, and the count must not move on.
-      await chmod(stream, 0o400);
-
-      await expect(store.entries(CONVERSATION).append(entry(1))).rejects.toMatchObject({
-        name: 'StoreError',
-        reason: 'failed',
-      });
-
-      await chmod(stream, 0o600);
-      // Entry 1 never landed, so it is still the next one; had the failed write moved the count on,
-      // 2 would be accepted here and the stream would skip an entry.
-      await expect(store.entries(CONVERSATION).append(entry(2))).rejects.toMatchObject({
-        reason: 'out_of_order',
-      });
-      await store.entries(CONVERSATION).append(entry(1));
-      expect(await drain(store.entries(CONVERSATION).read())).toEqual([0, 1]);
-    },
-  );
-
-  it('serialises appends sent together, so each lands in order and none is lost', async () => {
-    const { store } = open();
-    const stream = store.entries(CONVERSATION);
-    const sent = Array.from({ length: 25 }, (_, seq) => stream.append(entry(seq)));
-
-    await Promise.all(sent);
-
-    expect(await drain(stream.read())).toEqual(Array.from({ length: 25 }, (_, seq) => seq));
-  });
-
-  it('refuses a stream with a gap in it, naming the file and not what it holds', async () => {
+  it('reads an old stream a line an entry, and leaves out a last line a crash cut off', async () => {
     const { conversations } = open();
-    const folder = path.join(conversations, CONVERSATION);
 
-    await mkdir(folder, { recursive: true });
-    await writeFile(
-      path.join(folder, 'stream.jsonl'),
-      `${JSON.stringify(entry(0))}\n${JSON.stringify(entry(2))}\n`,
+    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [entry(0), entry(1)] });
+    await appendFile(
+      path.join(conversations, CONVERSATION, 'stream.jsonl'),
+      '{"seq":2,"sessionId":"ma',
     );
 
-    const append = open().store.entries(CONVERSATION).append(entry(3));
-
-    await expect(append).rejects.toMatchObject({ name: 'StoreError', reason: 'failed' });
-    await expect(append).rejects.toThrow(/stream\.jsonl/);
-    await expect(append).rejects.not.toThrow(/t0/);
+    expect(await drain(open().store.legacyStream(CONVERSATION).read())).toEqual([0, 1]);
+    expect(await drain(open().store.legacyStream(CONVERSATION).read(1))).toEqual([1]);
   });
 
   it('refuses a session id that is not safe to name a file after, and makes nothing', async () => {
@@ -175,17 +77,17 @@ describe('FileConversationStore on disk', () => {
     await expect(readdir(conversations)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('removes a conversation’s folder and starts a new one under that id from its first entry', async () => {
+  it('removes a conversation’s folder with its old stream, and leaves the stream of another', async () => {
     const { store, conversations } = open();
 
     await store.writeIndex(indexOf(CONVERSATION, 1));
-    await store.entries(CONVERSATION).append(entry(0));
-    await store.entries(OTHER).append(entry(0));
+    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [entry(0)] });
+    await seedLegacyStream({ conversations, id: OTHER, lines: [entry(0)] });
     await store.delete(CONVERSATION);
 
     expect(await readdir(conversations)).toEqual([OTHER]);
-    await store.entries(CONVERSATION).append(entry(0));
-    expect(await drain(store.entries(CONVERSATION).read())).toEqual([0]);
+    expect(await drain(store.legacyStream(CONVERSATION).read())).toEqual([]);
+    expect(await drain(store.legacyStream(OTHER).read())).toEqual([0]);
   });
 
   it.skipIf(process.platform === 'win32')(
@@ -253,7 +155,7 @@ describe('FileConversationStore listing', () => {
   it('skips litter and a folder whose stream has started but whose index is not written yet', async () => {
     const { store, problems, conversations } = open();
 
-    await store.entries(CONVERSATION).append(entry(0));
+    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [entry(0)] });
     await writeFile(path.join(conversations, '.DS_Store'), 'x');
     await mkdir(path.join(conversations, '.hidden'));
     await writeFile(path.join(conversations, 'Thumbs.db'), 'x');
@@ -261,28 +163,6 @@ describe('FileConversationStore listing', () => {
     expect(await store.list()).toEqual([]);
     // Litter and a conversation still being written are neither listed nor a problem.
     expect(problems).toEqual([]);
-  });
-
-  it('says which entry comes next from the end of a stream another life of the store wrote', async () => {
-    const first = open().store;
-
-    expect(await first.entries(CONVERSATION).next()).toBe(0);
-
-    for (const seq of [0, 1, 2]) await first.entries(CONVERSATION).append(entry(seq));
-
-    // A store that has counted nothing yet reads the end of the file; a cut-off last line is not an entry.
-    const reopened = open().store;
-
-    expect(await reopened.entries(CONVERSATION).next()).toBe(3);
-    expect(await reopened.entries(OTHER).next()).toBe(0);
-
-    await appendFile(
-      path.join(temp.path(), 'conversations', CONVERSATION, 'stream.jsonl'),
-      '{"seq":3,"at":',
-    );
-    expect(await open().store.entries(CONVERSATION).next()).toBe(3);
-    await reopened.entries(CONVERSATION).append(entry(3));
-    expect(await reopened.entries(CONVERSATION).next()).toBe(4);
   });
 
   it('lists nothing before anything is stored', async () => {

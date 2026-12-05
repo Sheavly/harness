@@ -139,8 +139,8 @@ family? }` alongside `name`, `adapter`, `definition` and `pricing`. It is kept o
   models price a prompt over 272k input tokens higher, which 300k does not avoid. Only a
   deployment that really has the 1M window should use it. The window is captured when the
   conversation's providers are built, follows the model switch, and goes on each `usage` event as
-  `usage.contextWindow`, for a UI to show against the tokens. The agent's own line is never in the
-  stream or the history: see the loop's [context usage](../../../packages/loop/docs/run.md#context-usage).
+  `usage.contextWindow`, for a UI to show against the tokens. The agent's own line is never in a
+  channel or the history: see the loop's [context usage](../../../packages/loop/docs/run.md#context-usage).
   Each node's record in the usage has a `context` (`used`, `cached`, `window`): its latest
   call's input plus output, how much of it the cache served, and that call's window. Unknown counts
   or windows are omitted, not zero. Switching models changes the window without summing earlier
@@ -184,8 +184,8 @@ model: sending it twice is the same as once); anything else that changes state i
 it reads or changes, and its type allows only the methods that fit; adding one is "A route" in
 `.agents/skills/sheavly/extending.md`.
 
-`DELETE /stored-conversations/:id` deletes a kept conversation for good: its index entry, stream,
-histories (the main agent's and every sub-agent's), channels, queue and kept command output all go
+`DELETE /stored-conversations/:id` deletes a kept conversation for good: its index entry, the stream an
+earlier release left, if any, histories (the main agent's and every sub-agent's), channels, queue and kept command output all go
 with its folder, and nothing is kept to restore it. The backend finds it under whichever profile
 and folder it was kept, so a conversation of any profile is deleted from there. A conversation that
 is live, or is being reopened, is refused with `409 conversation_live`, because it can still write:
@@ -313,7 +313,7 @@ once, then fixed for the conversation's life and kept with it:
   where a new one would go now. A folder deleted since is refused (`422`) and the conversation is
   kept.
 - **What several share.** The file locks (edits to one file by any of them take turns, whichever
-  profile each runs on). Everything else is its own: models, keys, sessions, history, stream and
+  profile each runs on). Everything else is its own: models, keys, sessions, history, channels and
   what the agent has read (an edit needs a read by the same conversation).
 - **What they don't share yet.** Two conversations editing one file can still work from different
   views of it: the locks keep each write whole, not the two agents agreed.
@@ -1022,7 +1022,12 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   `log.jsonl` when the route has a conversation id, else to `~/.sheavly/logs/backend.jsonl`, and
   as a JSON line to stderr. A prompt the conversation runs itself, one a send started
   or one from its queue, that fails with nobody awaiting it (`prompt.failed`), and a run it starts
-  itself for finished work (`conversation.wake_run_failed`), are logged the same way. What a
+  itself for finished work (`conversation.wake_run_failed`), are logged the same way. The failures
+  a kept conversation's runs record (a failed run, a failed hook, a tool that ended in an error:
+  `run.failed`, `hook.failed`, `tool.failed`, one line each, with the session, the message, the
+  model and the time of the event) are written to that `log.jsonl` only, as the run feed hears
+  them; a write that fails never fails the run and is told once per conversation as
+  `conversation.failure_log_failed` (code `write_failed`). What a
   reopen found wrong with a stored conversation's agent channels (a migration that failed or was
   not tried again, channels that could not be read or were not read again) is a warning in that
   conversation's log, `conversation.stored_channels_problem`, with the kind (`code`; a failed

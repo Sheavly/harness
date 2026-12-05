@@ -4,7 +4,7 @@ import type { Conversation } from '../conversation/conversation.types.js';
 import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
-import type { DocumentStore, EntryStore, HistoryLog } from '@sheavly/core/store/store.types';
+import type { DocumentStore, HistoryLog } from '@sheavly/core/store/store.types';
 import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import type { NodeIds } from '@sheavly/runtime/nodes/node-ids.service';
 import type {
@@ -138,14 +138,13 @@ export type CreateConversation = (
 ) => Promise<LiveConversation>;
 
 /**
- * What an app builds a kept conversation on: its stream goes to `entries` (`createHarness`'s
- * `entries`), and `keepHistory` receives prompt/follow-up previews and finished history
+ * What an app builds a kept conversation on: its run goes to `channels` (`createHarness`'s
+ * `channels`), and `keepHistory` receives prompt/follow-up previews and finished history
  * (`createConversation`'s `keepHistory`). `resume`, set when a stored conversation is reopened, is
  * the stored log to carry on from (`createHarness`'s `resume`), and the conversation is then
  * `resumed`: its session already ran its `sessionStart` hooks.
  */
 export type ConversationStorage = {
-  entries: EntryStore;
   /** The conversation's `shell.json`, shared by its main session and sub-agents. */
   shell: DocumentStore;
   /** The conversation's complete command output, kept with it and readable after a reopen. */
@@ -153,8 +152,10 @@ export type ConversationStorage = {
   /** The conversation's attachments: the files its messages refer to, kept with it. */
   attachments: AttachmentStore;
   /**
-   * Where each node's channel is kept, beside the stream (`createHarness`'s `channels`). A failed
-   * write is announced once as `storage_failed` and ends no run: the stream is still the record.
+   * Where each node's channel is kept (`createHarness`'s `channels`). A failed write is announced
+   * once as `storage_failed` and ends no run: the conversation goes on without that channel, which
+   * takes no more entries until a reopen starts new writers. Only a failed history or index write
+   * (the keeper's, retried by `recover`) keeps the conversation from taking more prompts.
    */
   channels: NodeChannelStorage;
   keepHistory: (messages: readonly HistoryMessage[]) => void;
@@ -215,7 +216,8 @@ export type SentPrompt = {
  * A reopen restored from the channels that could not put back every session or read every
  * session's channel is told as `restore_gaps`: the sub-agents left out (`lostSessions`, as for a
  * conversation stored before the session id) and the sessions whose channel the store could not
- * read (`factsUnknown`), counts only, once per reopen.
+ * read (`factsUnknown`), counts only, once per reopen. A `storage_failed` event that could not be
+ * published is told as `announce_failed`, with the id alone and never its message.
  * `channels` are node ids, at most
  * `MAX_PROBLEM_CHANNELS` of them, and `count` is how many there are.
  */
@@ -225,6 +227,7 @@ export type StoredChannelsProblem =
   | { id: ConversationId; kind: 'skipped_known_unreadable'; channels: string[]; count: number }
   | { id: ConversationId; kind: 'migration_skipped' }
   | { id: ConversationId; kind: 'restore_gaps'; lostSessions: number; factsUnknown: number }
+  | { id: ConversationId; kind: 'announce_failed' }
   | { id: ConversationId; kind: 'pre_channel_started' }
   | ({ id: ConversationId; kind: 'pre_channel_migrated' } & PreChannelCounts)
   | {

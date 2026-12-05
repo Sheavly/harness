@@ -804,8 +804,9 @@ channels, in whichever form each agent's channel has, and one that was never reo
 that reopening the conversation once migrates it.
 
 A reopen restores a conversation that has channels from its tree and agent channels, its histories
-and its index, and does not read `stream.jsonl` (the stream is still written, and numbering carries
-on from its end). The tree's agent nodes carry the session id of the session they run as (a
+and its index, and does not read `stream.jsonl`: a conversation this release makes has no `stream.jsonl`, and
+one an earlier release left keeps its own, which nothing writes to (so a stream with a gap or a
+retired line no longer fails a prompt). The tree's agent nodes carry the session id of the session they run as (a
 sub-agent's history is `agents/<session>.history.jsonl`), and a `session_released` entry on the tree
 says which sessions were released. A conversation whose channels were written before the id (its
 agent nodes carry none) reopens with its main agent under a new id and its sub-agents as lost: not
@@ -832,13 +833,13 @@ the stream is read once for each agent: seconds for everything under about 40 MB
 minutes may give up (Node's `fetch` waits that long for the response's headers); the backend
 goes on, and reopening again joins the work or finds the conversation open. A conversation that
 could not be migrated (the builders refused it, the disk was full, anything else) reopens as it was
-stored, with its history and no transcript, and says so once on its stream with a fixed sentence
+stored, with its history and no transcript, and says so once on its feed with a fixed sentence
 and a reason from a closed list; the backend logs it as a warning
 (`conversation.stored_channels_problem`, code `pre_channel_failed`) with the reason and counts,
 never a message, a path or stored text. It is not tried again: the reopen that failed writes
 channels of its own, so a later open finds channels and leaves the conversation alone, and its
 transcript stays empty unless its `channels/` folder is removed, which makes the next open migrate
-it again (the stream's sentence says so). This differs from the migration of the earlier-form
+it again (the sentence says so). This differs from the migration of the earlier-form
 agent channels below, which retries a transient failure because its conversation already has
 channels that it can leave in the earlier form; this one cannot, because the failed reopen itself
 writes channels.

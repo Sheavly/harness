@@ -225,8 +225,8 @@ work; a tool passes `context.session`, the default is the main session).
   `ExtensionEmission`) and the sink type, from `@sheavly/extension/emit/emit.types`. The app
   supplies only a sink (`ExtensionHostOptions.emit`, wired in `createBackendHarness`); it is an
   option of the host, not a run service, so an extension that only holds the emit capability
-  cannot emit under another's name (no scoped service hands out `publish`, `queueNotice` or
-  `publishTask`; only code that imports the runtime itself can bypass it: see below).
+  cannot emit under another's name (no scoped service hands out `publish` or `queueNotice`;
+  only code that imports the runtime itself can bypass it: see below).
 - **The host checks at each emit**: the kind or topic is one this extension contributed and
   declared (`ExtensionUndeclaredError` for one the manifest does not declare, naming the
   extension), `version` is the contribution's, `data` parses against its schema (an
@@ -243,7 +243,7 @@ work; a tool passes `context.session`, the default is the main session).
   cross conversations, because one registry serves one conversation. A session's outbox holds at
   most 100 notices; past that `emit.notice` throws, as it does for an ended session.
 - **What it does not check**: it is a host-checked gate, not a sandbox. The extension is Node code
-  and no scoped service hands out `publish`, `queueNotice` or `publishTask` (they are not silent:
+  and no scoped service hands out `publish` or `queueNotice` (they are not silent:
   `send` and `report` produce session updates, and a child's loop publishes), but code that
   imports `@sheavly/runtime` and gets hold of a registry by another route could still `publish` or
   `queueNotice`, naming any extension in the envelope (impersonation to the model; the registry
@@ -361,7 +361,7 @@ configuration is a setting.
   service still needs its own `requires` and enforces its own methods), so name a grant after the
   provider's capability (`<noun>:<verb>`).
 - **Nothing exposes a registry.** No scoped service hands out `publish`, `queueNotice`,
-  `publishTask`, `end`, `release`, `cancelAll`, `cancelSession`, an inbox or a stream of message
+  `end`, `release`, `cancelAll`, `cancelSession`, an inbox or a stream of message
   content (`send` and `report` do produce session updates, and a child's loop publishes).
   Ownership sets are private to each extension's scope, so two extensions with the same grants own
   different sub-agents and tasks. Scope objects are frozen, and what they return or share is

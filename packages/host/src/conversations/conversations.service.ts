@@ -19,7 +19,6 @@ import type {
   CreateConversation,
   LiveConversation,
   PromptFailure,
-  ResumedStorage,
   SentPrompt,
   StartConversationParams,
   StoredChannelsProblem,
@@ -31,7 +30,7 @@ import {
   closeLiveConversation,
   requireLive,
 } from './lifecycle.helper.js';
-import { announceStorageFailure, keeperOf, storageHealthOf, storageOf } from './storage.helper.js';
+import { storageBuilderOf, storageHealthOf } from './storage.helper.js';
 
 import { summaryOf } from './conversations.utils.js';
 import { renameConversation, validTitleOf } from './rename.helper.js';
@@ -63,9 +62,10 @@ import type { TreeSnapshot } from '@sheavly/protocol/tree/tree.types';
  * operations a UI calls on them. No transport: an in-process UI calls these directly, and the
  * HTTP server only turns requests into these calls, so both behave the same.
  *
- * Given a `store`, every conversation is kept as it runs (its stream, its history and an index
- * entry), a past one can be listed (`listStored`) and reopened (`reopen`), and one whose storage
- * fails is refused its next prompt rather than carried on unrecorded.
+ * Given a `store`, every conversation is kept as it runs (its channels, its history and an index
+ * entry), a past one can be listed (`listStored`) and reopened (`reopen`), and one whose history
+ * or index cannot be written is refused its next prompt rather than carried on unrecorded. A
+ * channel that cannot be written is announced once and goes on without it until a reopen.
  */
 export class Conversations {
   readonly #create: CreateConversation;
@@ -75,6 +75,8 @@ export class Conversations {
   readonly #live = new Map<ConversationId, LiveConversation>();
   /** Each live conversation's keeper, when the host has a store. */
   readonly #keepers = new Map<ConversationId, ConversationKeeper>();
+  /** Makes each conversation's keeper and storage, which announce what they fail to write. */
+  readonly #storages: ReturnType<typeof storageBuilderOf>;
   readonly #modelChanges = new ModelChanges();
   /** Whether a live conversation's storage failed, and the retry of it. */
   readonly #health = storageHealthOf({ keepers: this.#keepers, live: (id) => this.get(id) });
@@ -109,6 +111,12 @@ export class Conversations {
     this.#create = params.create;
     this.#store = params.store;
     this.#onStoredChannelsProblem = params.onStoredChannelsProblem;
+    this.#storages = storageBuilderOf({
+      store: params.store,
+      keepers: this.#keepers,
+      live: this.#live,
+      onProblem: params.onStoredChannelsProblem,
+    });
     this.#storedOps = new StoredOperations({
       access: this.#stored,
       store: params.store,
@@ -122,6 +130,7 @@ export class Conversations {
       keepTitle: ({ id, title }) =>
         this.#keepers.get(id)?.keepIndex({ title, titleSource: 'prompt' }),
       onPromptFailure: params.onPromptFailure,
+      onUnpublished: (id) => this.#storages.unpublished(id)(),
     });
   }
 
@@ -135,7 +144,7 @@ export class Conversations {
     refuseSeededAttachments(params.messages);
 
     const id = conversationIdSchema.parse(randomUUID());
-    const keeper = this.#keeperFor(id);
+    const keeper = this.#storages.keeperFor(id);
     const live = await this.#create({
       id,
       messages: params.messages,
@@ -143,7 +152,7 @@ export class Conversations {
       profile: params.profile,
       model: params.model,
       effort: params.effort,
-      ...(keeper && this.#storageFor({ id, keeper })),
+      ...(keeper && this.#storages.storageFor({ id, keeper })),
     });
 
     this.#live.set(id, live);
@@ -151,7 +160,7 @@ export class Conversations {
     const begun = beginConversation({ id, live, keeper, messages: params.messages });
 
     this.#inputs.open({ id, live, restored: [], ...begun });
-    announceChannelFailures({ live, repairs: [] });
+    announceChannelFailures({ live, repairs: [], onUnpublished: this.#storages.unpublished(id) });
 
     return id;
   }
@@ -234,8 +243,8 @@ export class Conversations {
     // Parked by the queue: reopening never runs them. A broken file fails the reopen here, before
     // anything is live, rather than leave a conversation without its queue.
     const restored = await this.#inputs.stored(id);
-    const keeper = this.#keeperFor(id);
-    const storage = keeper && this.#storageFor({ id, keeper, resumed }).storage;
+    const keeper = this.#storages.keeperFor(id);
+    const storage = keeper && this.#storages.storageFor({ id, keeper, resumed }).storage;
     const live = await this.#create({
       id,
       messages,
@@ -255,7 +264,12 @@ export class Conversations {
     this.#inputs.open({ id, live, restored, titleSource: reopened.titleSource });
     keeper?.begin({ ...reopened, status: 'open' });
     keeper?.resumeWith({ logged, messages });
-    announceChannelFailures({ live, ...repaired, preChannelFailure: read.preChannelFailure });
+    announceChannelFailures({
+      live,
+      ...repaired,
+      preChannelFailure: read.preChannelFailure,
+      onUnpublished: this.#storages.unpublished(id),
+    });
 
     return id;
   }
@@ -327,34 +341,6 @@ export class Conversations {
 
     renameConversation({ id: params.id, live: this.get(params.id), keepers: this.#keepers, title });
     this.#inputs.setTitleSource({ id: params.id, source: 'user' });
-  }
-
-  /**
-   * What the app builds conversation `id` on so it is kept. A failed write of a channel is
-   * announced on the conversation's stream, which is looked up when it fires: the conversation may
-   * be gone by then. The same failure is told once, and a different one later is told too.
-   */
-  #storageFor(params: {
-    id: ConversationId;
-    keeper: ConversationKeeper | undefined;
-    resumed?: ResumedStorage;
-  }) {
-    const { id, keeper, resumed } = params;
-
-    return storageOf({
-      store: this.#store,
-      keeper,
-      id,
-      ...(resumed && { resumed }),
-      onChannelFailure: (failure) => {
-        announceStorageFailure({ live: this.#live.get(id), failure });
-      },
-    });
-  }
-
-  /** The keeper of conversation `id`, made on first ask; none when the host keeps nothing. */
-  #keeperFor(id: ConversationId): ConversationKeeper | undefined {
-    return keeperOf({ store: this.#store, keepers: this.#keepers, live: this.#live, id });
   }
 
   /**

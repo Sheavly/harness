@@ -199,28 +199,4 @@ describe('releasing a delivered sub-agent', () => {
     expect(sessions.releaseAgent(sessionIdSchema.parse('never'))).toBe(false);
     expect(sessions.get(main.id)).toBeDefined();
   });
-
-  it('keeps a released sub-agent in its ancestors subtree stream, live and replayed', () => {
-    const { sessions, main, child } = mainWithChild();
-    const live: number[] = [];
-
-    sessions.subscribeEntries((entry) => live.push(entry.seq), {
-      sessionId: main.id,
-      subtree: true,
-    });
-    sessions.end({ id: child.id, state: 'completed' });
-    sessions.releaseAgent(child.id);
-
-    const afterRelease = live.length;
-    const replayed: string[] = [];
-
-    sessions.subscribeEntries(
-      (entry) => replayed.push(`${entry.kind}:${entry.sessionId === child.id ? 'child' : 'main'}`),
-      { sessionId: main.id, subtree: true, replay: true },
-    );
-
-    expect(afterRelease).toBeGreaterThan(0);
-    expect(replayed).toContain('update:child');
-    expect(replayed.filter((entry) => entry.endsWith('child')).length).toBeGreaterThanOrEqual(3);
-  });
 });

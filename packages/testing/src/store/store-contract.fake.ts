@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
+import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
@@ -42,49 +43,46 @@ export const indexOf = (conversationId: typeof id, startedAt: number, title = 'C
 async function seqsOf(params: { store: ConversationStore; from?: number }) {
   const seqs: number[] = [];
 
-  for await (const each of params.store.entries(id).read(params.from)) seqs.push(each.seq);
+  for await (const each of params.store.legacyStream(id).read(params.from)) seqs.push(each.seq);
 
   return seqs;
 }
+
+/** Test-only: how an implementation gives a conversation a stream of the earlier form. */
+type SeedStream = (params: {
+  store: ConversationStore;
+  id: ConversationId;
+  entries: readonly StreamEntry[];
+}) => Promise<void>;
 
 /**
  * Test-only: what every `ConversationStore` must do, whatever it keeps conversations in. Call it
  * in a test file with a `make` that returns a store with nothing in it (a new one for each test),
  * so the in-memory fake and a real store are held to the same rules and cannot drift apart.
+ * `seedStream` gives a conversation of that store an old stream, since the store cannot write one.
  */
-export function describeConversationStore(params: { name: string; make: () => ConversationStore }) {
-  const { name, make } = params;
+export function describeConversationStore(params: {
+  name: string;
+  make: () => ConversationStore;
+  seedStream: SeedStream;
+}) {
+  const { name, make, seedStream } = params;
+  const seed = (store: ConversationStore, conversation: ConversationId, seqs: number[]) =>
+    seedStream({ store, id: conversation, entries: seqs.map(entry) });
 
   describe(`${name} as a ConversationStore`, () => {
-    it('reads back the entries it was given, from any seq, and none for a conversation it has not', async () => {
+    it('reads back the stream it was given, from any seq, and none for a conversation it has not', async () => {
       const store = make();
 
-      for (const seq of [0, 1, 2]) await store.entries(id).append(entry(seq));
+      await seed(store, id, [0, 1, 2]);
 
       expect(await seqsOf({ store })).toEqual([0, 1, 2]);
       expect(await seqsOf({ store, from: 2 })).toEqual([2]);
 
       const none: number[] = [];
 
-      for await (const each of store.entries(other).read()) none.push(each.seq);
+      for await (const each of store.legacyStream(other).read()) none.push(each.seq);
       expect(none).toEqual([]);
-    });
-
-    it('refuses an entry that is not the next one, so a lost write cannot hide', async () => {
-      const store = make();
-
-      await store.entries(id).append(entry(0));
-
-      for (const seq of [0, 2]) {
-        await expect(store.entries(id).append(entry(seq))).rejects.toMatchObject({
-          name: 'StoreError',
-          reason: 'out_of_order',
-        });
-      }
-
-      expect(await seqsOf({ store })).toEqual([0]);
-      await store.entries(id).append(entry(1));
-      expect(await seqsOf({ store })).toEqual([0, 1]);
     });
 
     it('gives the stream for the migration as the entries read, and names no skipped entry when it holds only valid ones', async () => {
@@ -92,7 +90,7 @@ export function describeConversationStore(params: { name: string; make: () => Co
       const labels: string[] = [];
       const seqs: number[] = [];
 
-      for (const seq of [0, 1, 2]) await store.entries(id).append(entry(seq));
+      await seed(store, id, [0, 1, 2]);
 
       for await (const each of store.streamForMigration({
         id,
@@ -111,25 +109,10 @@ export function describeConversationStore(params: { name: string; make: () => Co
     it('keeps each conversation’s entries apart', async () => {
       const store = make();
 
-      await store.entries(id).append(entry(0));
-      await store.entries(other).append(entry(0));
-      await store.entries(other).append(entry(1));
+      await seed(store, id, [0]);
+      await seed(store, other, [0, 1]);
 
       expect(await seqsOf({ store })).toEqual([0]);
-    });
-
-    it('says which seq comes next without reading the stream: 0 for none, then one past the newest', async () => {
-      const store = make();
-
-      expect(await store.entries(id).next()).toBe(0);
-
-      for (const seq of [0, 1, 2]) await store.entries(id).append(entry(seq));
-      await expect(store.entries(id).append(entry(2))).rejects.toMatchObject({
-        name: 'StoreError',
-      });
-
-      expect(await store.entries(id).next()).toBe(3);
-      expect(await store.entries(other).next()).toBe(0);
     });
 
     it('lists the index oldest first, and replaces the entry of a conversation it writes again', async () => {
@@ -150,7 +133,7 @@ export function describeConversationStore(params: { name: string; make: () => Co
 
       await store.writeIndex({ ...indexOf(id, 10), updatedAt: 99, titleSource: 'prompt' });
       await store.writeIndex(indexOf(other, 20));
-      await store.entries(id).append(entry(0));
+      await seed(store, id, [0]);
 
       await store.rename({ id, title: 'Mine' });
 
@@ -294,7 +277,7 @@ export function describeConversationStore(params: { name: string; make: () => Co
 
       for (const conversation of [id, other]) {
         await store.writeIndex(indexOf(conversation, 10));
-        await store.entries(conversation).append(entry(0));
+        await seed(store, conversation, [0]);
         await store.history({ id: conversation }).append([first]);
         await store.history({ id: conversation, session: reader }).append([first]);
       }
@@ -308,20 +291,6 @@ export function describeConversationStore(params: { name: string; make: () => Co
       expect(await seqsOfLog(id, reader)).toEqual([]);
       expect(await seqsOfLog(other)).toEqual([0]);
       expect(await seqsOfLog(other, reader)).toEqual([0]);
-    });
-
-    it('starts a deleted conversation again from its first entry', async () => {
-      const store = make();
-
-      await store.entries(id).append(entry(0));
-      await store.entries(id).append(entry(1));
-      await store.delete(id);
-
-      await expect(store.entries(id).append(entry(2))).rejects.toMatchObject({
-        reason: 'out_of_order',
-      });
-      await store.entries(id).append(entry(0));
-      expect(await seqsOf({ store })).toEqual([0]);
     });
   });
 }

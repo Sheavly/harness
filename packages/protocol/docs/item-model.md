@@ -46,8 +46,9 @@ is what the design answers to.
   the writer stores, so a chat opened in the middle of a reply shows nothing of it until it ends. A
   command's output has the pattern to follow: history from the store, then a live tail joined by
   byte offset (`OutputTail`).
-- **The combined stream is separate.** Only the replay of what was stored as an old stream and the
-  client's own whole-stream readers read the combined stream of `StreamEntry` events. The terminal
+- **The combined stream is gone.** It is no longer made or written: only the replay of what an
+  earlier release stored as a stream and the client's own whole-stream readers read `StreamEntry`
+  events. The terminal
   chat reads the main agent's channel through `watchTranscript`, and the demo and the workbook read
   every node's channel (`captureChannels`). #436 removes the stream's route and types.
 
@@ -228,12 +229,12 @@ messageId? }`, under the channel's own cursor. The `opened` entry of a channel i
 ### The loop and the combined stream
 
 The loop gives items **beside its events**: an `ItemEvent` union (a separate union, not a member of
-`EntryEvent`, so the stream, the hooks, the extensions and the exhaustive switches over events do
+`EntryEvent`, so the hooks, the extensions and the exhaustive switches over events do
 not see it), made at the sites that make the events. Items are **not** put through the events'
-ordered queue, whose `seq` has no gaps (the stream and the replay depend on it) and whose consumed
+ordered queue, whose `seq` has no gaps and whose consumed
 count the loop waits for, and they need no queue of their own: each is published at the moment it
-happens, straight into **a feed of the sessions registry that does not go through the entry log**,
-so an item is never in the combined stream or the replay. The registry's listeners are
+happens, straight into **the run feed of the sessions registry**, so an item was never in the
+combined stream (which the registry no longer makes) or its replay. The registry's listeners are
 synchronous, so what one hears arrives in the order the loop made the items in, with no position to
 merge by, and an item is published before its run's `done`. The feed gives each listener one
 frozen copy (an item holds the call's input, the reasoning state and the artifacts, which are the

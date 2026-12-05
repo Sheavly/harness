@@ -12,28 +12,28 @@ await writeJsonFile({ file: path.join(root, 'config.json'), value: { profile: 'w
 const config = await readJsonFile({ file: path.join(root, 'config.json'), schema }); // or undefined
 ```
 
-| Module                | What it holds                                                                                                                                                                                            |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `json-file/`          | `readJsonFile`, `writeJsonFile`, `writeTextFile`, `removeTextFile`: a typed read, atomic private writes, on Windows too                                                                                  |
-| `model-store/`        | `ModelStore`: a profile's models, one `<model-id>.json` each; a bad file is reported, the rest load                                                                                                      |
-| `credential-store/`   | `CredentialStore`: a profile's keys in one private file; never in an error, never read if open to others                                                                                                 |
-| `config-store/`       | `ConfigStore`: profile bindings and global terminal preferences; `workspaceKey` hashes a real path                                                                                                       |
-| `permission-store/`   | `PermissionStore`: what `run_command` may do in each workspace, a file each under `permissions/`                                                                                                         |
-| `conversation-store/` | `FileConversationStore`: a workspace's conversations, a folder each with its stream, history, index and channel logs; `parseStoredStreamEntry`: the entry a stored stream line holds, old forms included |
-| `output-store/`       | `FileOutputStore`: a conversation's complete command output, one private log file per command                                                                                                            |
-| `attachment-store/`   | `FileAttachmentStore`: a conversation's attachments, bytes named by a UUID reference with a record beside them; a quota, atomic writes, never follows a link                                             |
-| `server-log/`         | `serverLogSink`: where failures with no conversation go, `<home>/logs/backend.jsonl`                                                                                                                     |
-| `document-file/`      | `DocumentFile`: one JSON document in one file for an owner with its own schema; changes go one at a time                                                                                                 |
-| `profile-store/`      | `ProfileStore`: the profiles, one `<profile-id>/` folder each; deleting one deletes everything in it                                                                                                     |
-| `profile-registry/`   | `ProfileRegistry`: profiles, config and each profile's models and keys, kept in step (the backend's door)                                                                                                |
-| `settings-file/`      | `SettingsFiles`: the text of the user's `settings.json`, global and per profile, edited by hand                                                                                                          |
-| `home/`               | `sheavlyHome`: the user's folder, `SHEAVLY_HOME` or `~/.sheavly`, from an environment                                                                                                                    |
-| `server-runtime/`     | `serverRuntimeDirectory`: the one private folder for the server's socket and file; `serverRuntimeCandidates`: where to look                                                                              |
-| `server-lock/`        | `acquireServerLock`: one server per home, a held socket; `probeServerLock`: look at it without changing it                                                                                               |
-| `discovery-file/`     | `server.json` (publish, safe read, remove) and `ServerPresence`: the lock and the file, warnings only                                                                                                    |
-| `server-finder/`      | `findRunningServer`: read, probe and verify (an injected handshake) before the token is handed out                                                                                                       |
-| `listing/`            | `FileProblem`: a stored file that was skipped and why, which a listing reports and does not hide                                                                                                         |
-| `errors/`             | `StorageFileError`: a stored file that can't be read, parsed, validated or written                                                                                                                       |
+| Module                | What it holds                                                                                                                                                                                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `json-file/`          | `readJsonFile`, `writeJsonFile`, `writeTextFile`, `removeTextFile`: a typed read, atomic private writes, on Windows too                                                                                                                                                                                                                         |
+| `model-store/`        | `ModelStore`: a profile's models, one `<model-id>.json` each; a bad file is reported, the rest load                                                                                                                                                                                                                                             |
+| `credential-store/`   | `CredentialStore`: a profile's keys in one private file; never in an error, never read if open to others                                                                                                                                                                                                                                        |
+| `config-store/`       | `ConfigStore`: profile bindings and global terminal preferences; `workspaceKey` hashes a real path                                                                                                                                                                                                                                              |
+| `permission-store/`   | `PermissionStore`: what `run_command` may do in each workspace, a file each under `permissions/`                                                                                                                                                                                                                                                |
+| `conversation-store/` | `FileConversationStore`: a workspace's conversations, a folder each with its `index.json`, histories, `channels/*`, `log.jsonl`, `shell.json`, `queue.json`, `outputs/` and `attachments/`, and a read-only view of the old `stream.jsonl` (`legacyStream`); `parseStoredStreamEntry`: the entry a stored stream line holds, old forms included |
+| `output-store/`       | `FileOutputStore`: a conversation's complete command output, one private log file per command                                                                                                                                                                                                                                                   |
+| `attachment-store/`   | `FileAttachmentStore`: a conversation's attachments, bytes named by a UUID reference with a record beside them; a quota, atomic writes, never follows a link                                                                                                                                                                                    |
+| `server-log/`         | `serverLogSink`: where failures with no conversation go, `<home>/logs/backend.jsonl`                                                                                                                                                                                                                                                            |
+| `document-file/`      | `DocumentFile`: one JSON document in one file for an owner with its own schema; changes go one at a time                                                                                                                                                                                                                                        |
+| `profile-store/`      | `ProfileStore`: the profiles, one `<profile-id>/` folder each; deleting one deletes everything in it                                                                                                                                                                                                                                            |
+| `profile-registry/`   | `ProfileRegistry`: profiles, config and each profile's models and keys, kept in step (the backend's door)                                                                                                                                                                                                                                       |
+| `settings-file/`      | `SettingsFiles`: the text of the user's `settings.json`, global and per profile, edited by hand                                                                                                                                                                                                                                                 |
+| `home/`               | `sheavlyHome`: the user's folder, `SHEAVLY_HOME` or `~/.sheavly`, from an environment                                                                                                                                                                                                                                                           |
+| `server-runtime/`     | `serverRuntimeDirectory`: the one private folder for the server's socket and file; `serverRuntimeCandidates`: where to look                                                                                                                                                                                                                     |
+| `server-lock/`        | `acquireServerLock`: one server per home, a held socket; `probeServerLock`: look at it without changing it                                                                                                                                                                                                                                      |
+| `discovery-file/`     | `server.json` (publish, safe read, remove) and `ServerPresence`: the lock and the file, warnings only                                                                                                                                                                                                                                           |
+| `server-finder/`      | `findRunningServer`: read, probe and verify (an injected handshake) before the token is handed out                                                                                                                                                                                                                                              |
+| `listing/`            | `FileProblem`: a stored file that was skipped and why, which a listing reports and does not hide                                                                                                                                                                                                                                                |
+| `errors/`             | `StorageFileError`: a stored file that can't be read, parsed, validated or written                                                                                                                                                                                                                                                              |
 
 Internal (closed in `exports`): `safe-path/` (`namedPath`, `assertSafeRoot`, `removeFile` and
 `removeFolder`: every path a store makes, reads, writes or deletes is checked there), `serial-queue/`
@@ -50,14 +50,18 @@ asks of every module here.
 
 ## Docs
 
-Each kept chat gets a private `log.jsonl` beside its history and stream: one `LogEntry`
-(`@sheavly/logger`) a line. When a run, hook or tool fails the store writes `run.failed`,
-`hook.failed` or `tool.failed` with the conversation, session and originating user-message IDs, the
-timestamp, the stream sequence and the tool-call ID; a run error carries a bounded stack and cause
-chain. What the backend logs about the conversation (`FileConversationStore.logSink(id)`) goes to
-the same file. Prompts, tool inputs and successful outputs are not copied. Credential forms and
-identity-shaped text in exception text are redacted. The first write after reopening repairs
-missing failures from the authoritative stream. Failures with no conversation go to
+A conversation holds `index.json`, `history.jsonl`, `agents/<session>.history.jsonl`, `channels/*`,
+`log.jsonl`, `shell.json`, `queue.json`, `outputs/` and `attachments/`. `stream.jsonl` is read-only
+legacy: only a conversation from before the channels has one, `legacyStream(id)` reads it, and
+nothing writes it.
+
+Each kept chat gets a private `log.jsonl`: one `LogEntry` (`@sheavly/logger`) a line, written through
+`FileConversationStore.logSink(id)`. The backend writes `run.failed`, `hook.failed` and `tool.failed`
+there (`failureEntry` makes the entry from a run-feed record) with the conversation, session and
+originating user-message IDs, the time of the event and the tool-call ID; a run error carries a
+bounded stack and cause chain, and the backend's own errors about the conversation go to the same
+file. Prompts, tool inputs and successful outputs are not copied. Credential forms and
+identity-shaped text in exception text are redacted. Failures with no conversation go to
 `<home>/logs/backend.jsonl` (`serverLogSink`).
 
 Complete command output (`ConversationStore.outputs(id)`, `FileOutputStore`) is kept under
