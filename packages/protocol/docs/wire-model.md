@@ -6,10 +6,9 @@ schemas are built** and described in [the contract](contract.md#the-wire-models-
 route serves the node channels, the tree channel, the usage channel and a command's output
 (`QUERY /conversations/{id}/subscribe`, see "What is built of subscriptions" below). The client
 has subscription helpers over it and the terminal's chat reads the channels; an agent's channel is
-in the item form ([the item lifecycle](contract.md#the-item-lifecycle)). What remains of the old
-wire is the single combined stream (`QUERY /conversations/{id}/stream`), which only the replay of
-what was stored as an old stream still reads, and its types, whose removal is in "What this
-changes" below.
+in the item form ([the item lifecycle](contract.md#the-item-lifecycle)). The old
+route that served the single combined stream is gone; what remains of that wire is its types
+and what was stored as an old stream, whose removal is in "What this changes" below.
 Where this page and a schema differ, implement against the schema and treat the difference as a
 defect in one of the two, to fix.
 
@@ -19,20 +18,19 @@ defect in one of the two, to fix.
   (`seq` 0, 1, 2, … with no gaps). An entry's `kind` is one of `event` (a loop event), `update` (a
   session update), `approval`, `task` (a task starting or ending) or `queue`. `sessionId` names
   the session the entry is about.
-- `QUERY /conversations/{id}/stream` filters it: `session`, `subtree`, `replay` and `approvals`.
-  A client resumes with the `Last-Event-ID` header, which is an entry's `seq`.
+- No route serves it: a client reads the channels through the subscription route.
 - A sub-agent is both a **session** (the loop's view) and a **task** (the registry of background
   work), joined only by the tool call id: the task's `callId` equals the session's
   `startedByCall`. A command or service is a task alone. A task is one `TaskInfo` with optional
   fields for the different kinds, and its statuses are `running`, `completed`, `failed` and
   `cancelled`. Nothing records work lost when a server stops.
 - No route lists tasks. A task's complete output is kept (`outputLog`, and the output store's
-  byte-ranged `read`), but only a bounded preview travels on the stream; the subscribe route serves
+  byte-ranged `read`), but only a bounded preview travelled on the stream; the subscribe route serves
   the complete output as its node's channel (see "Command and service channels"). A node is
   cancelled, and the main agent messaged, by node (see "Commands").
 - `POST /conversations/{id}/prompts` answers at once and never with a stream: with `PromptSent`,
   the agent node that carries the run and the message a started prompt became; what the prompt does
-  arrives on the conversation's stream and the node's channel. (The issue that started this design
+  arrives on the tree and the node's channel. (The issue that started this design
   described an older shape, so #429 was narrower than its title.)
 
 What that costs: a front end that wants one sub-agent filters the whole tree's firehose; it cannot
@@ -486,7 +484,7 @@ frame of a type it does not know reads a stream that holds it, and one built bef
 at it, as at `server_restarted`.
 
 The server keeps no resumable state: what a connection holds (a place in a queue, the flag below)
-goes with it. A frame's id cannot carry several cursors, so `Last-Event-ID` is no longer used for
+goes with it. A frame's id cannot carry several cursors, so `Last-Event-ID` is not used for
 streams: on reconnect a client re-sends its last cursor for each channel in the body, and the
 server starts each channel after it.
 

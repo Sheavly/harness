@@ -392,41 +392,6 @@
         }
       }
     },
-    "/conversations/{id}/stream": {
-      "query": {
-        "operationId": "streamConversation",
-        "summary": "Follow the whole conversation: every entry, filtered, while the client stays",
-        "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
-          {
-            "name": "Last-Event-ID",
-            "in": "header",
-            "required": false,
-            "schema": { "type": "string" }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": { "schema": { "$ref": "#/components/schemas/StreamQuery" } }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Server-sent events: each frame’s data is one item",
-            "content": {
-              "text/event-stream": { "itemSchema": { "$ref": "#/components/schemas/StreamEntry" } }
-            }
-          },
-          "default": {
-            "description": "Refused: its `code` says why",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
-            }
-          }
-        }
-      }
-    },
     "/conversations/{id}/subscribe": {
       "query": {
         "operationId": "streamChannels",
@@ -4764,15 +4729,6 @@
             "required": ["type", "messageId", "text", "error", "queued"]
           }
         ]
-      },
-      "StreamQuery": {
-        "type": "object",
-        "properties": {
-          "session": { "$ref": "#/components/schemas/SessionId" },
-          "subtree": { "type": "boolean" },
-          "replay": { "type": "boolean" },
-          "approvals": { "type": "boolean" }
-        }
       },
       "AnswerApprovalRequest": {
         "type": "object",

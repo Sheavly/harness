@@ -1,4 +1,4 @@
-import { API_ROUTES, LAST_EVENT_ID_HEADER } from '@sheavly/protocol/api/api.constants';
+import { API_ROUTES } from '@sheavly/protocol/api/api.constants';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -227,9 +227,8 @@ async function request(params: {
   const path = route.path.replace(/\{(\w+)\}/g, (_match, param: string) =>
     encodeURIComponent(String(call[param])),
   );
-  const { signal, lastEventId, body, file } = call as {
+  const { signal, body, file } = call as {
     signal?: AbortSignal;
-    lastEventId?: number;
     body?: unknown;
     file?: UploadFile;
   };
@@ -247,7 +246,6 @@ async function request(params: {
         ...(!isPublic(name) && { authorization: `Bearer ${tokenFor(options)}` }),
         ...('body' in route && { 'content-type': 'application/json' }),
         ...('rawBody' in route && file && { 'content-type': file.mediaType }),
-        ...(lastEventId !== undefined && { [LAST_EVENT_ID_HEADER]: String(lastEventId) }),
       },
       // Only a missing body is `{}`: `null` is a JSON value an open route (an action) may take.
       ...('body' in route && { body: JSON.stringify(body === undefined ? {} : body) }),

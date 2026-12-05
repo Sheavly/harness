@@ -1,7 +1,7 @@
 # Where each current entry goes
 
-The wire model ([wire-model.md](wire-model.md)) replaces the combined stream, which is still served
-beside it (the loop's events are what it carries). This page maps every entry the stream carries,
+The wire model ([wire-model.md](wire-model.md)) replaces the combined stream, whose route is removed
+(the loop's events are what it carried). This page maps every entry the stream carries,
 from the schemas in `packages/protocol/src`, to a channel and an entry type, so that none is left
 without a place. It was part of the decision, and the schemas of #422 followed it.
 

@@ -10,12 +10,6 @@ export const INTERNAL_FAILURE: ApiFailure = {
 /** A comment line sent while a stream is quiet, so a proxy in between never closes it as idle. */
 export const HEARTBEAT_MS = 15_000;
 
-/**
- * How many entries a stream may have waiting for a slow consumer. Past it the stream is cut and
- * the client resumes with `Last-Event-ID`, so the server's memory per stream stays bounded.
- */
-export const SSE_QUEUE_LIMIT = 1000;
-
 /** The host names a request may always use: this machine, however a client spells it. */
 export const LOOPBACK_HOST_NAMES: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 

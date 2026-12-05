@@ -83,12 +83,11 @@ describe('runDemo', () => {
     expect(chat.printed()).toContain('completed');
     expect(closeSession).toHaveBeenCalledOnce();
 
-    // It followed channels and sent the prompt: no stream of the conversation was opened.
+    // It followed channels and sent the prompt.
     const asked = chat.server.calls.map(({ name }) => name);
 
     expect(asked).toContain('streamChannels');
     expect(asked).toContain('sendPrompt');
-    expect(asked).not.toContain('streamConversation');
   });
 
   it('exits 1, saying why, when the run fails', async () => {

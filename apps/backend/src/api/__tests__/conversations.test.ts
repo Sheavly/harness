@@ -3,13 +3,11 @@ import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { promptSentSchema } from '@sheavly/protocol/node-command/node-command.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { DEEP_ID, FAST_ID } from '@sheavly/host/testing/run.fake';
 import { answerApprovals } from '../../testing/approval-answerer.fake.js';
 import { reply, testApi, testApiWith } from '../../testing/api.fake.js';
 import { readChannels } from '../../testing/channel-reader.fake.js';
 import { heardUntil, itemOf, startsToolCall } from '../../testing/channel-run.fake.js';
-import { streamedRun, streamEntries } from '../../testing/stream-route.fake.js';
 import type { Heard } from '../../testing/testing.types.js';
 
 /** A well-formed id that no conversation's models have. */
@@ -19,10 +17,6 @@ const calls = (name: string) => () => [
   toolCall({ id: 'c1', name, input: {} }),
   { type: 'done' as const, stopReason: 'tool_use' as const },
 ];
-
-/** One line per entry, for comparing streams: `kind:type`. */
-const kindOf = (entry: StreamEntry) =>
-  `${entry.kind}:${entry.kind === 'event' ? entry.event.type : entry.update.type}`;
 
 describe('a conversation over HTTP', () => {
   it('answers a prompt at once with JSON: started when idle, queued behind a run that goes', async () => {
@@ -48,89 +42,18 @@ describe('a conversation over HTTP', () => {
     await request(`/conversations/${id}/stop`, { method: 'POST' });
   });
 
-  it('streams each prompt’s run in order with no gaps, the second on the first one’s history', async () => {
-    const { request, start } = testApi({ hi: [reply('hello'), reply('again')] });
+  it('runs the second prompt on the first one’s history', async () => {
+    const { request, start, runOf } = testApi({ hi: [reply('hello'), reply('again')] });
     const id = await start();
-    const prompt = async (text: string) => {
-      const frames = [];
 
-      for await (const frame of streamedRun({ request, id, text })) frames.push(frame);
-
-      return frames;
-    };
-
-    const first = await prompt('hi');
-    const second = await prompt('and now?');
-
-    for (const frames of [first, second]) {
-      const seqs = frames.map(({ entry }) => entry.seq);
-
-      expect(frames.map(({ cursor }) => cursor)).toEqual(seqs.map(String));
-      expect(seqs).toEqual(seqs.map((_, index) => (seqs[0] ?? 0) + index));
-      expect(kindOf(frames[0]!.entry)).toBe('queue:prompt_started');
-      expect(frames.at(-1)?.entry).toMatchObject({ kind: 'event', event: { type: 'done' } });
-    }
-
-    expect(second[0]!.entry.seq).toBeGreaterThan(first.at(-1)!.entry.seq);
+    for await (const _heard of runOf({ id, text: 'hi' }));
+    for await (const _heard of runOf({ id, text: 'and now?' }));
 
     const messages = (await (await request(`/conversations/${id}/messages`)).json()) as {
       messages: { role: string; content: string }[];
     };
 
     expect(messages.messages.map((m) => m.content)).toEqual(['hi', 'hello', 'and now?', 'again']);
-  });
-
-  it('streams the whole conversation to a client that joins late, from the start with replay', async () => {
-    const { request, start } = testApi({ hi: [reply('hello')] });
-    const id = await start();
-
-    for await (const _frame of streamedRun({ request, id, text: 'hi' }));
-
-    const stream = await request(`/conversations/${id}/stream`, {
-      method: 'QUERY',
-      body: { replay: true },
-    });
-    const kinds: string[] = [];
-
-    // The stream stays open for later prompts: read until the replayed prompt's done.
-    for await (const { entry } of streamEntries(stream.body)) {
-      kinds.push(kindOf(entry));
-      if (kinds.includes('event:done')) break;
-    }
-
-    expect(kinds).toEqual([
-      'update:session_started',
-      // The model the conversation began on is part of its history.
-      'update:session_model',
-      // The first prompt titles the conversation: the session says so, as a status update.
-      'update:session_status',
-      // The prompt says it started, before the model's events.
-      'queue:prompt_started',
-      'event:text_delta',
-      'event:usage',
-      'event:turn_end',
-      'update:session_idle',
-      'event:done',
-    ]);
-  });
-
-  it('resumes right after the last entry a client got (Last-Event-ID)', async () => {
-    const { request, start } = testApi({ hi: [reply('hello')] });
-    const id = await start();
-    const seqs: number[] = [];
-
-    for await (const { entry } of streamedRun({ request, id, text: 'hi' })) seqs.push(entry.seq);
-
-    const resumed = await request(`/conversations/${id}/stream`, {
-      method: 'QUERY',
-      body: {},
-      headers: { 'last-event-id': String(seqs[1]) },
-    });
-
-    for await (const { entry } of streamEntries(resumed.body)) {
-      expect(entry.seq).toBe((seqs[1] ?? 0) + 1);
-      break;
-    }
   });
 
   it('stops a running prompt, keeping history valid, and queues another sent while it runs', async () => {
