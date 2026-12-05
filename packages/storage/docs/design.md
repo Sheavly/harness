@@ -47,7 +47,8 @@ record a line, `{ seq, entry }`. `seq` starts at 0, has no gaps and names an ent
 checkpoint can say what it covers and a lost write shows as a gap. Entries are never rewritten or
 removed, so original messages stay retrievable after a summary.
 
-`HistoryFile` and `EntryFile` are both an `AppendLog` (`conversation-store/append-log.service.ts`):
+`HistoryFile` is an `AppendLog` (`conversation-store/append-log.service.ts`; the stream's file was one
+too, until nothing wrote a stream):
 the next `seq` is counted from the file once, after a line cut off by a crash is trimmed, and
 appends go one at a time through a queue. An append at any other `seq` is refused
 (`out_of_order`) and a file with a gap is refused when read, rather than hidden. A new
@@ -71,7 +72,7 @@ message that is not valid, a line in the middle that is not JSON (it could have 
 message), or a `history.json` that is not JSON, is a `StoreError` that never shows what the file holds. `history()` still validates every entry.
 
 **Also for the migration only**, `streamForMigration({ id, onSkipped })` yields the stream's entries
-the migration reads, line by line, and it reads them as `entries(id).read()` does (the forms older
+the migration reads, line by line, and it reads them as `legacyStream(id).read()` does (the forms older
 releases wrote included): every entry it yields passed the same schema. It differs in one case: a
 line that is an `event` entry whose event type the current schema does not know (a retired event,
 such as an output continuation), or whose type is `harness_notice` and does not fit the schema (a
@@ -87,8 +88,8 @@ still counted), so a damaged stream cannot lose an entry unseen. Every
 other entry is held strictly: a session update, a task update, a queue or approval entry, and an
 event of a known type with a wrong field, that is invalid fails the read, as does a line in the
 middle that is not JSON; a cut-off last line is skipped. The failure is a `StoreError` that names
-the line, never what it holds. `entries(id).read()` is unchanged and still refuses a retired event:
-the writer's recount, the reopen's fallback restore and replay keep that strictness. The method
+the line, never what it holds. `legacyStream(id).read()` is unchanged and still refuses a retired
+event: the reopen's fallback restore and replay of an old stream keep that strictness. The method
 goes with the migration. Every
 message of that form has `at`, but only some have an `id`; a record keeps what the message had, so
 the migration joins by id where there is one and by the time of the message otherwise, and never

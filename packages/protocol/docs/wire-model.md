@@ -26,7 +26,7 @@ defect in one of the two, to fix.
   fields for the different kinds, and its statuses are `running`, `completed`, `failed` and
   `cancelled`. Nothing records work lost when a server stops.
 - No route lists tasks. A task's complete output is kept (`outputLog`, and the output store's
-  byte-ranged `read`), but only a bounded preview travelled on the stream; the subscribe route serves
+  byte-ranged `read`), but only a bounded preview travelled on the old stream; the subscribe route serves
   the complete output as its node's channel (see "Command and service channels"). A node is
   cancelled, and the main agent messaged, by node (see "Commands").
 - `POST /conversations/{id}/prompts` answers at once and never with a stream: with `PromptSent`,
@@ -34,7 +34,7 @@ defect in one of the two, to fix.
   arrives on the tree and the node's channel. (The issue that started this design
   described an older shape, so #429 was narrower than its title.)
 
-What that costs: a front end that wants one sub-agent filters the whole tree's firehose; it cannot
+What the combined stream cost (the reason for the change): a front end that wants one sub-agent filters the whole tree's firehose; it cannot
 follow a command without reading the disk; two registries describe one thing; and the stored
 stream and its replay grow with everything. The protocol is not frozen yet (see "Version" in
 [the contract](contract.md#version)), so this is the cheapest moment to change the shape, and
@@ -286,9 +286,9 @@ stay stored entries in both forms.
 
 **The earlier form's entries** (what releases before the item form wrote and the writer no longer
 writes: a stored channel of it is migrated, or read as it is). An agent's channel holds its lifecycle (`opened`, `updated`,
-`closed`), where each run starts (`run_started`) and one entry that wraps a loop event, `event`: the event as the stream carries it (its
+`closed`), where each run starts (`run_started`) and one entry that wraps a loop event, `event`: the event as the old stream carried it (its
 own `seq`, which counts the session's events and is not the channel's cursor, and `done` without its
-`messages`), with the originating `messageId` where the stream's entry had one, under the channel's
+`messages`), with the originating `messageId` where the old stream's entry had one, under the channel's
 own cursor and `at`. It is one entry type, not one for each of the 24 loop events: the event keeps
 its own `type`. Every loop event but `storage_failed` and `extension_event` is one
 (`TREE_ONLY_EVENT_TYPES`, which stay on the tree channel); a test over the event union fails when a
@@ -332,8 +332,8 @@ loop event is added without deciding which it is.
   at most `MAX_OMITTED_CALL_CHARS` (200) characters, so a reader that follows only the channel can
   still end the call's step. A name over the bound is cut; an id is never cut (a cut id would match
   another call), so an id that is empty, over the bound or not well formed leaves the entry with no
-  `call`, and an event of several calls (`tool_batch`) or of none has none either. The combined
-  stream still holds the whole event.
+  `call`, and an event of several calls (`tool_batch`) or of none has none either. The whole
+  event is stored nowhere: the old stream that held it is no longer written.
 - **Streamed text is merged.** Stored one delta at a time, text costs about 16 times its size in
   entries (a line's envelope outweighs a few words), so adjacent `text_delta` events of one session
   are stored as one `event` entry: the first delta's, with the text of all of them in order and
@@ -360,7 +360,7 @@ completed, with the originating `messageId`. It does not store the events the it
 store them). Every other event of the earlier form is stored as it was (`usage`, `turn_end`, `done`, `reasoning_activity`, `model_connection`, `run_state`,
 `message_received`, `task_completed`, the notices, `run_failed` and the rest), as is `run_started`.
 Entries are told in the order the writer heard them: an item is told at the moment it completes,
-and an event as the stream releases it, so a message comes before the `usage` of its model call, a
+and an event as the run feed releases it, so a message comes before the `usage` of its model call, a
 tool before the `turn_end` of its turn when it settles first, and every item before the run's
 `done`. A tool item holds its call and its result, or the task and node it launched, in one entry;
 a reasoning item arrives whole. What is only live (a message's text as it streams, a tool's start)
@@ -406,7 +406,7 @@ completes.
 - **`ItemEvent`** is what an item says as it happens: `item_started` (the item's id and kind, and
   for a tool call its header, never its `input`), `item_delta` (a message's text added, with the
   `offset` in UTF-16 code units of the item's text before it) and `item_completed` (the item). It
-  is a union of its own: it is not a loop event, an entry of the combined stream or a member of
+  is a union of its own: it is not a loop event, an entry of the old stream or a member of
   `ChannelEntry`.
 - **`format`** on a node's `opened` entry names the form the channel's entries are in:
   `ITEM_CHANNEL_FORMAT` (1), the item form, which stores one `item` entry for each completed item in
@@ -632,7 +632,7 @@ A command returns at once; what it did arrives on a subscription, never in its o
 (#429, built). `POST .../prompts` answers `PromptSent`: the agent node whose channel carries the
 run (the main agent's) and the id of the user message the prompt is. The conversation gives a
 prompt that message id when it accepts it: a prompt that waits in the queue has it from then on,
-and the tree channel's `prompt_started` (or `prompt_refused`), the stream's queue update and the
+and the tree channel's `prompt_started` (or `prompt_refused`), the tree channel's queue update and the
 run's entries all carry it. A client that replaced the queue's lines learns which lines it
 dropped by their ids (`dropped` on `queue_changed`). A command is addressed **by node**, and the
 effects arrive on the channels.
@@ -859,10 +859,10 @@ three times that in bytes for wide characters. What does not fit is cut: an appr
 concerns and tool name, with its first concern saying so and the request then offering only to skip
 it, and its call id, which is cut to what a node keeps of one (200 characters) whatever its size; a
 command's command, output (its start is dropped and its end kept), description, reason and error, the
-costliest first; an answer's message, with a trailing `…`. The whole command is on the
-conversation's stream. A cut never lands inside a surrogate pair, and a lone surrogate in a text that
-is cut is replaced; an approval request that fits is stored as asked, as the stream carries it, so
-a strict JSON reader reads its text with the same care it reads the stream's. The tree channel has
+costliest first; an answer's message, with a trailing `…`. What is cut is not stored whole on the
+channel. A cut never lands inside a surrogate pair, and a lone surrogate in a text that
+is cut is replaced; an approval request that fits is stored as asked, so
+a strict JSON reader reads its text with the same care as any text of a channel. The tree channel has
 a channel's usual 4 GiB quota, counted in bytes, and shares the conversation's 32 GiB with the node
 channels; a client that changes the queue some hundred thousand times can fill it, and the tree then stops
 being written and its snapshot is refused (`507`) for the life of the conversation.
@@ -921,13 +921,13 @@ refused, as is a work kind outside its extension's namespace.
 Any token holder reads a task's complete output, for now: the subscribe route serves it as the
 channel of its node (#428). **Command output may contain secrets**: a command prints whatever it
 prints (an environment, a credentials file, a token in a URL), and the output store holds every
-command's output, all of it, not the bounded preview the stream carries. The server does not look
+command's output, all of it, not the bounded preview the old stream carried. The server does not look
 for secrets and does not redact: whoever may subscribe to a conversation reads everything its
 commands printed. A front end shows it as untrusted terminal text, escaping it as the terminal's
 `plainTerminalText` does and never passing it to the screen as it is, since it holds whatever
 escape sequence the command wrote. Scopes and redaction wait until a remote server exists. Two
 facts about what is already reachable: what the model read with the output tool, and a command's
-result, is in the history that `GET …/messages` and the stream carry, so some of the output was
+result, is in the history that `GET …/messages` carries, so some of the output was
 reachable through history before this; and an extension holding the `output:read` grant reads it
 through its own service. The `Origin` and `Host` check (#435) is in front of the route, as of
 every route.
@@ -943,14 +943,15 @@ for the owner.
 
 ## Where each current entry goes
 
-Every entry the stream carries today, 40 in all, has a place in the model: see
-[the mapping](wire-model-mapping.md). It also lists the three decisions the mapping leaves for the
+Every entry the old stream carried, 40 in all, has a place in the model: see
+[the mapping](wire-model-mapping.md). It also lists the three decisions the mapping left for the
 schema and registry work.
 
 ## Who changes
 
-Every workspace that reads or writes today's stream, found by what imports it, with what changes
-in each and in which issue: see [the consumers](wire-model-consumers.md).
+Every workspace that read or wrote the old stream, found by what imported it, with what changed
+in each and in which issue (history; the stream is removed): see
+[the consumers](wire-model-consumers.md).
 
 ## What this changes
 

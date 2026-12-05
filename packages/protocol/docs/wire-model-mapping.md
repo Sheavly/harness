@@ -1,8 +1,8 @@
 # Where each current entry goes
 
 The wire model ([wire-model.md](wire-model.md)) replaces the combined stream, whose route is removed
-(the loop's events are what it carried). This page maps every entry the stream carries,
-from the schemas in `packages/protocol/src`, to a channel and an entry type, so that none is left
+(the loop's events are what it carried). This page maps every entry the old stream carried,
+from the schemas in `packages/protocol/src` (the stream's types remain there), to a channel and an entry type, so that none is left
 without a place. It was part of the decision, and the schemas of #422 followed it.
 
 Channels: **agent** is an agent node's own channel (the main agent's or a sub-agent's), **tree**
@@ -34,7 +34,7 @@ changes how some are shaped: the six events that items replace are not entries o
 ## Loop events (`AgentEvent`, 24)
 
 All stay on the agent channel of the session that produced them, as `event` entries, unless the
-row says otherwise. The loop still publishes every one of them to the combined stream. In the item
+row says otherwise. The loop publishes every one of them to the run feed, which the channel writers hear (the combined stream they once went to is no longer written). In the item
 model (#434), `text_delta` is live only, as the deltas of a message item, and `reasoning`,
 `tool_call_started`, `tool_batch`, `tool_result` and `task_running` are not stored on an agent
 channel either: the `item` entry holds what they said. The other rows marked live stay stored
