@@ -66,6 +66,18 @@ export const MAX_ALT_CHARS = 1000;
 /** Maximum serialized bytes of an action's `payload`. */
 export const MAX_ACTION_PAYLOAD_BYTES = 4096;
 
+/**
+ * The deepest any JSON a view carries may nest (an action's `payload`, an invocation's `values`, a
+ * view's `data`), checked before any recursive parse reads it.
+ */
+export const MAX_VIEW_JSON_DEPTH = 32;
+
+/**
+ * The key a `choice` submits its selection under: `values: { selected: [value, ...] }`, an array
+ * of the chosen option values (one element for a single choice).
+ */
+export const CHOICE_VALUES_KEY = 'selected';
+
 /** Maximum entries of an invocation's `values`: a form holds at most this many fields. */
 export const MAX_INVOCATION_VALUES = 32;
 

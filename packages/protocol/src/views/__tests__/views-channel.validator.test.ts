@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOGUE_VERSION } from '../../view/catalogue.constants.js';
+import { MAX_VIEW_JSON_DEPTH } from '../../view/view.constants.js';
 import { validateView } from '../../view/view-validate.utils.js';
 import { viewsChannelEntrySchema, viewsSnapshotSchema } from '../views-channel.validator.js';
-import {
-  MAX_PATCH_OPS,
-  MAX_VIEW_DATA_DEPTH,
-  MAX_VIEWS_PER_CONVERSATION,
-} from '../views.constants.js';
+import { MAX_PATCH_OPS, MAX_VIEWS_PER_CONVERSATION } from '../views.constants.js';
 import {
   nestedStack,
   rawPatch,
@@ -136,10 +133,10 @@ describe('view_put', () => {
     expect(accepts(rawPut({ data: 'x'.repeat(16_383) }))).toBe(false);
   });
 
-  it(`takes data ${String(MAX_VIEW_DATA_DEPTH)} levels deep and refuses one more`, () => {
+  it(`takes data ${String(MAX_VIEW_JSON_DEPTH)} levels deep and refuses one more`, () => {
     // The innermost value is a level too.
-    expect(accepts(rawPut({ data: nestedArray(MAX_VIEW_DATA_DEPTH - 1) }))).toBe(true);
-    expect(accepts(rawPut({ data: nestedArray(MAX_VIEW_DATA_DEPTH) }))).toBe(false);
+    expect(accepts(rawPut({ data: nestedArray(MAX_VIEW_JSON_DEPTH - 1) }))).toBe(true);
+    expect(accepts(rawPut({ data: nestedArray(MAX_VIEW_JSON_DEPTH) }))).toBe(false);
   });
 
   it.each([2_000, 100_000])(

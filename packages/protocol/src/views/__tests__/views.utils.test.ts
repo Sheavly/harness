@@ -1,29 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { viewsChannelEntrySchema, viewsSnapshotSchema } from '../views-channel.validator.js';
 import { MAX_CHANNEL_ENTRY_CHARS } from '../../channel/channel.constants.js';
-import {
-  MAX_VIEW_DATA_BYTES,
-  MAX_VIEWS_PER_CONVERSATION,
-  VIEW_PUT_MARGIN_CHARS,
-} from '../views.constants.js';
+import { MAX_VIEWS_PER_CONVERSATION, VIEW_PUT_MARGIN_CHARS } from '../views.constants.js';
 import type { ViewFold, ViewsChannelEntry, ViewsState } from '../views.types.js';
 import {
   applyViewEntry,
   emptyViews,
   fitsViewPutAdmission,
-  isDataWithinBounds,
   viewPutEntryChars,
   viewsSnapshotOf,
 } from '../views.utils.js';
-import {
-  nestedStack,
-  patch,
-  put,
-  rawPatch,
-  removed,
-  stamp,
-  texts,
-} from '../testing/views-fixtures.fake.js';
+import { patch, put, rawPatch, removed, stamp, texts } from '../testing/views-fixtures.fake.js';
 
 /** The state a fold must give: fails the test, with the refusal, when it was refused. */
 function folded(views: ViewsState, entry: ViewsChannelEntry): ViewsState {
@@ -326,14 +313,6 @@ describe('the size a put is admitted by', () => {
     expect(viewPutEntryChars({ header: withData, root: codeRoot(0) })).toBeGreaterThan(
       base + 1_000,
     );
-  });
-});
-
-describe('a view’s data', () => {
-  it('is within bounds up to its size and depth, and not beyond either', () => {
-    expect(isDataWithinBounds({ a: [1, { b: null }] })).toBe(true);
-    expect(isDataWithinBounds('x'.repeat(MAX_VIEW_DATA_BYTES))).toBe(false);
-    expect(isDataWithinBounds(nestedStack(100_000))).toBe(false);
   });
 });
 

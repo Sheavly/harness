@@ -15,16 +15,16 @@ import { logSchema } from '../view/view-content.validator.js';
 import { tableSchema } from '../view/view-table.validator.js';
 import { validateView } from '../view/view-validate.utils.js';
 import type { ViewIssue } from '../view/view.types.js';
-import { componentIdSchema, viewKeySchema } from '../view/view.validator.js';
+import { boundedJson, componentIdSchema, viewKeySchema } from '../view/view.validator.js';
 import {
   MAX_APPEND_ITEMS,
   MAX_NOTIFICATION_TTL_MS,
+  MAX_VIEW_DATA_BYTES,
   MAX_VIEW_TITLE_CHARS,
   MIN_NOTIFICATION_TTL_MS,
   TITLED_VIEW_SURFACES,
   VIEW_SURFACES,
 } from './views.constants.js';
-import { isDataWithinBounds } from './views.utils.js';
 
 /** A table row and a log line, as the components they are appended to hold them. */
 const rowSchema = tableSchema.shape.rows.element;
@@ -127,13 +127,7 @@ export const viewHeaderShape = {
   /** How long a notification stays, in milliseconds. */
   ttl: z.int().min(MIN_NOTIFICATION_TTL_MS).max(MAX_NOTIFICATION_TTL_MS).exactOptional(),
   /** For an override only; never needed to draw the view. */
-  data: z
-    .unknown()
-    .superRefine((data, context) => {
-      if (!isDataWithinBounds(data)) context.addIssue({ code: 'custom', message: 'too_big' });
-    })
-    .pipe(jsonValueSchema)
-    .exactOptional(),
+  data: boundedJson({ maxBytes: MAX_VIEW_DATA_BYTES, schema: jsonValueSchema }).exactOptional(),
 };
 
 /** What ties a header's fields together: a panel and a notification are titled, and only a notification has a ttl. */

@@ -24,9 +24,6 @@ export const MAX_NOTIFICATION_TTL_MS = 60_000;
 /** The most serialized bytes of a view's `data`, which only an override reads. */
 export const MAX_VIEW_DATA_BYTES = 16_384;
 
-/** The deepest a view's `data` may nest, checked before any recursive parse reads it. */
-export const MAX_VIEW_DATA_DEPTH = 32;
-
 /**
  * The widest the place, time, order and revision an entry is written with can be: the cursor and
  * the numbers at their longest, so the size of a put measured with them is never less than what

@@ -745,7 +745,11 @@ frame.
     `cancel-node`, `message-node`, `stop`, `answer-prompt`), each mapped to its typed client call.
     Extensions can never produce owner `harness` (the host stamps owners).
 - The extension's `defineAction.request` schema validates the invocation. `@sheavly/ui` provides
-  `invocationOf(payloadSchema, valuesSchema)` so authors don't hand-write it.
+  `invocationOf({ payload, values })` (one params object, the repo's rule, not positional
+  schemas) so authors don't hand-write it.
+- **A `choice` submits its selection as `values: { selected: [value, ...] }`**: the key is the
+  protocol's `CHOICE_VALUES_KEY`, the value an array of the chosen option values (one element for a
+  single choice). Every JSON an action carries (`payload`, `values`) is at most 32 levels deep.
 - **Result**: opaque JSON; the UI shows nothing from it. **The extension updates the UI by changing
   the view** (one update path, replayable), typically before it returns.
 - **Pending and errors** (runtime-owned, UI-drawn via a `pending`/`error` prop every interactive
@@ -1091,6 +1095,9 @@ type ViewHandle = {
 "serves": { "actions": ["rerun-failed", "page-input"] }
 ```
 
+The functions `@sheavly/ui` ships (`normaliseView`, `invocationOf`, `simulate`, `formFromZod`) take
+one params object where they have more than one input; `context.ui` above is the host's (#679).
+
 The manifest change touches the schema, `packages/extension/sheavly.schema.json` and
 `packages/extension/docs/manifest.md` together (the repo's rule; the manifest rejects unknown keys).
 
@@ -1159,6 +1166,8 @@ const invocation = simulate(run(state), { view: 'run' }).click('rerun'); // → 
 await rerunFailed.handler({ input: invocation, signal }); // drive the action directly
 ```
 
+The shipped signatures are `validateView(view)` (it takes no manifest) and
+`simulate({ root, key })`, which takes one params object; the snippet is the spec's shape.
 `renderText` is `normaliseView` then `viewText` (the canonical text of what a UI will receive, with
 every extended component in its degraded form); `simulate` builds exactly what the runtime would
 send (`fill`, `select`, `submit`, `choose`, `confirm`). An outside-consumer test (pattern of

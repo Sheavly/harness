@@ -71,8 +71,8 @@ export const CATALOGUE = {
 export const CATALOGUE_CHANGELOG = [
   {
     version: { major: 1, minor: 0 },
-    fingerprint: 'ad3498d573bd7d25ca7c44c3504b256a57b03a30e8b7d50ec546c2b1c397e1a5',
+    fingerprint: 'a5e86a957a7d4c4ecc2840c4b7982d91057a06159523faf99543cca23130f863',
     summary:
-      'First catalogue: the 16 core components, the field and constraint language, links, actions and sources, viewText, the fallback and the SGR rule.',
+      'First catalogue: the 16 core components, the field and constraint language, links, actions (their JSON bounded to 32 levels) and sources, viewText, the fallback and the SGR rule.',
   },
 ] satisfies CatalogueChangelogEntry[];
