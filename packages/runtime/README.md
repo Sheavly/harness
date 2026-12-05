@@ -97,6 +97,7 @@ import { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 | `approvals/` | `ApprovalRegistry`: requests a UI answers with `respond`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `migration/` | `transformAgentChannel`: the pure, streaming transform of a stored agent channel of the earlier form (events) to the item form, with the old-to-new cursor map of the cursors a caller names and `rewriteSpawnedAt` for a child's `opened` entry. `AgentChannelMigration`: moves every agent channel of the earlier form of one conversation to the item form, once and as a unit (two streamed passes, the children's `spawnedAt` moved with their parents, a channel that cannot be read, and every channel below it in the `spawnedAt` chain, left as it was), which the host runs when it reopens the conversation. `PreChannelBuilder` (`pre-channel/`): builds, from a conversation stored before the channel layout (its stream and history, read lazily through factories), the channels the layout has (the tree, a channel for each session, command and service, stamped with the stream's write order) for `createChannels`, with a report of what it found |
 | `locks/`     | `KeyedLocks`: serializes changes per string key, so two changes to one key never overlap; it knows nothing about what a key names                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `views/`     | `ViewsRegistry`: a conversation's views channel: each view's authoritative state (its snapshot), changes checked with the protocol's fold before anything is written, writes coalesced to one entry per view per 100 ms, per-owner budgets on the entries written, notifications expired at their ttl. `LiveView` holds one view and its write window, `ViewBudgets` what each owner has written                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `usage/`     | `NodeUsageLedger`: what each node's model calls used, and the total, as the usage channel stores it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `output/`    | `OutputBuffer`: bounded first/last lines and shortened long lines for process and task previews                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `errors/`    | `SessionError`, `TaskError`, the approval errors, and `errorMessage` / `isMissingPath`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -141,7 +142,8 @@ entry it is told with no gap, writes them in the order they were told, keeps the
 entries build beside the cursor of the last (so `snapshot()` is the view of exactly what is stored),
 tells followers each entry with its place in the log, and ends on a failed write or a stop;
 `readStoredChannel` reads a stored one back for a reopen. `TreeChannelWriter` and
-`UsageChannelWriter` are each a `StoredChannel` plus what tells it entries, and both are a
+`UsageChannelWriter` are each a `StoredChannel` plus what tells it entries, `ViewsRegistry` is one
+too, and each is a
 `ConversationChannel`, which `ConversationChannels` holds by name for the host.
 
 `ConversationOrder` (`nodes/`) is the conversation's write order: one counter, given to every
@@ -176,6 +178,61 @@ refused entry ends the channel). A reopened conversation goes on from
 `UsageChannelWriter.readStored`; one stored before the channel existed (`NodeChannelStorage.reopened`
 with nothing stored) opens a new channel that says it did not count what came before
 (`earlierUncounted`), so its total is a lower bound.
+
+`ViewsRegistry` (`views/`) is the conversation's views channel (the protocol's `views/`,
+[the wire model](../protocol/docs/wire-model.md#the-views-channel)): a `StoredChannel` that is also
+the owner of each view's state. `ViewsRegistry.attach({ storage, schedule?, limits? })` opens the
+channel (`createHarness` makes one per conversation that keeps its channels, as `Harness.viewsChannel`);
+a reopened conversation hands it `storage.resumedViews` (`ViewsRegistry.readStored`), which holds the
+views and what each owner has written. `put`, `patch` and `remove` answer at once, never wait for
+a write, and take the `owner` they are given (the extension API stamps it; the harness is an owner
+too). Every put and patch is checked first with the protocol's schemas and `applyViewEntry`, on the
+view as it now is, pending changes included: a refusal (`{ ok: false, refusal: { code, path,
+issues? } }`: `invalid_view` with the bound each issue broke, `unknown_id`, `ambiguous_id`,
+`cannot_append`, `unknown_view`, `too_many_views`, `too_many_owner_views`, `budget_exceeded`,
+`channel_closed`) writes nothing, keeps the view's last good state and never holds a value. A view
+writes at most one entry per `VIEW_COALESCE_MS` (100 ms): its first change in a quiet period is
+written at once and opens a window, what follows is merged (patches join in order; a merge of more
+than 50 operations or no smaller than the view becomes a put; a put stands in for what came before
+it) and written when the window ends, so its final state is always written; a snapshot (and `stop`,
+and a removal) writes what is owed first. `rev` is assigned by the registry and rises by one per
+entry written. Budgets are per owner: `MAX_OWNER_VIEW_ENTRIES` (20,000) entries and
+`MAX_OWNER_VIEW_BYTES` (32 MiB) counted on the entries written, admitted before a change adds one
+(a change that joins what a view is owed is free) and counted again from the stored entries on a
+reopen; a removal is never refused; at most `MAX_OWNER_LIVE_VIEWS` (32) live views per owner and
+256 per conversation. A notification view is removed as `expired` when its `ttl` runs out
+(`removeOwner` removes an owner's views as `owner-stopped`, `removeAll` every view as
+`conversation-closed`). The windows and ttls run on an injected `Schedule` (`({ callback, delayMs }) =>
+cancel`; the default is a timer that never keeps the process alive), so a test drives them with
+`manualSchedule` (`testing/`). `stop` writes what is owed and cancels the timers but writes no
+`closed` entry: the views stay, so a reopened conversation shows what it showed.
+
+What the registry bounds, and where it stops:
+
+- **Entry size.** A change is admitted only when the `view_put` of the view it makes, measured at
+  the widest stamp an entry can have, is at most the entry cap less a margin
+  (`fitsViewPutAdmission`, in the protocol), so a put written later, a merge of patches that
+  became a put included, always fits what a store keeps; one that would not is refused as
+  `invalid_view` with `too_big` at `root`, and nothing is written. A `data` is checked by size and
+  depth before any recursive parse, and a snapshot is a copy the caller may change.
+- **Snapshots and the window.** A snapshot writes what each view is owed first and starts its
+  window again, so its `rev` matches the entries that follow. That is at most one extra entry per
+  view that has changes owed, none for one that has nothing owed, and the extra writes are the
+  owner's own changes, counted against its budget: "one entry per 100 ms" holds between snapshots,
+  and a client that asks for snapshots cannot write more than the owner changed.
+- **Budget overshoot.** A change that joins what a view is owed is admitted for 0 bytes and settled
+  at the entry's real size when it is written, so the bytes can pass the limit by at most one
+  entry cap per window per view (about 2 MiB across 32 views); the next change is then refused.
+- **CPU.** Each `put` and `patch` parses, folds and size-checks the whole view synchronously
+  before it is coalesced (measured at about 0.7 to 1.4 ms for a 26 KB view and 1.0 to 1.6 ms for a
+  47 KB one, of which the admission size check is 0.1 to 0.3 ms), so a flood of changes costs the
+  loop that much each. A snapshot copies every view (about 70 ms for 256 views of 43 KB), so it
+  should not be requested per frame. A reopen replays every stored entry (about 0.66 ms per patch
+  entry), so a channel of 20,000 entries is seconds of synchronous work.
+- **Callers.** Nothing calls `put`, `patch`, `removeOwner` or `removeAll` yet: the extension API is
+  #679. The `owner-stopped` and `conversation-closed` removals are written only once it wires
+  them, and the registry trusts the owner it is given. The harness owner is budgeted like any
+  other owner.
 
 Given `windowOf`, the context window the main agent's next call runs against (read live), `attach`
 also puts that window on the main agent's record before it has made a call (`seedWindow`): the
@@ -248,3 +305,8 @@ cannot be released, including cancelled members; after delivery, each member can
 - [Migration](docs/migration.md): the transform of a stored agent channel to the item form, and the builders of the channels of a conversation stored before the channel layout.
 - [Approvals](docs/approvals.md): how a tool asks the user, and how a UI answers.
 - [Scoped services](docs/scopes.md): the narrow session and task services an extension gets, and the grants each checks.
+
+## Known gaps
+
+- The terminal's replay (`apps/terminal`, `replay --summary` and `--json`) does not yet understand
+  `views` entries, so it counts each as an invalid line until the terminal issues add them.
