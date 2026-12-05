@@ -2,7 +2,7 @@ import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
-import type { PublishedItem } from '@sheavly/runtime/sessions/sessions.types';
+import type { FeedRecord, ItemRecord } from '@sheavly/runtime/sessions/sessions.types';
 
 /** One scripted model call: what it streams, then how it ends (by its own `done` chunk if not). */
 export type ScriptedCall = {
@@ -13,11 +13,15 @@ export type ScriptedCall = {
   ends?: 'hangs' | { throws: Error };
 };
 
-/** Everything one run left: its events, the entries of the combined stream, and the items. */
+/**
+ * Everything one run left: its events, the entries of the combined stream, what the run feed told
+ * (events and items in one order: `feed`) and the items among that.
+ */
 export type ItemRun = {
   events: AgentEvent[];
   entries: StreamEntry[];
-  items: PublishedItem[];
+  feed: FeedRecord[];
+  items: ItemRecord[];
   /** `item:<type>` for each item told and `event:<type>` for each event, in the order heard. */
   log: string[];
   failure: unknown;

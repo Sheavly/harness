@@ -9,7 +9,7 @@ import type { Item, ItemEvent } from '@sheavly/protocol/item/item.types';
 import { itemEventSchema, itemSchema } from '@sheavly/protocol/item/item.validator';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
-import type { PublishedItem } from '@sheavly/runtime/sessions/sessions.types';
+import type { ItemRecord } from '@sheavly/runtime/sessions/sessions.types';
 import { streamAgent } from '../stream-agent/stream-agent.helper.js';
 import type { ItemRun, ScriptedCall } from './item-run.types.js';
 import { WORK_KINDS } from './work-kinds.fake.js';
@@ -85,7 +85,7 @@ export async function runItems(params: {
   signal?: AbortSignal;
   listen?: boolean;
   onEvent?: (event: AgentEvent) => void;
-  onItem?: (item: PublishedItem) => void;
+  onItem?: (item: ItemRecord) => void;
 }): Promise<ItemRun> {
   const { provider, tools = [], signal, listen = true, onEvent, onItem } = params;
   const sessions = new SessionRegistry();
@@ -93,19 +93,25 @@ export async function runItems(params: {
   const run: ItemRun = {
     events: [],
     entries: [],
+    feed: [],
     items: [],
     log: [],
     failure: undefined,
     sessions,
   };
 
+  // The stream is still live: its own entries are what a test of its numbering and kinds reads.
   sessions.subscribeEntries((entry) => run.entries.push(entry));
 
   if (listen) {
-    sessions.subscribeItems((item) => {
-      run.items.push(item);
-      run.log.push(`item:${item.event.type}`);
-      onItem?.(item);
+    sessions.subscribeRun((record) => {
+      run.feed.push(record);
+
+      if (!('item' in record)) return;
+
+      run.items.push(record);
+      run.log.push(`item:${record.item.type}`);
+      onItem?.(record);
     });
   }
 
@@ -138,8 +144,19 @@ export function workKind(name: string): WorkKind {
 }
 
 /** The events of published items, without who they were told for. */
-export function eventsOf(items: readonly PublishedItem[]): ItemEvent[] {
-  return items.map(({ event }) => event);
+export function eventsOf(items: readonly ItemRecord[]): ItemEvent[] {
+  return items.map(({ item }) => item);
+}
+
+/** The item records `sessions` tells its run feed from now on, in the order they are told. */
+export function hearItems(sessions: SessionRegistry): ItemRecord[] {
+  const heard: ItemRecord[] = [];
+
+  sessions.subscribeRun((record) => {
+    if ('item' in record) heard.push(record);
+  });
+
+  return heard;
 }
 
 /** The completed items among `events`, in the order they completed. */

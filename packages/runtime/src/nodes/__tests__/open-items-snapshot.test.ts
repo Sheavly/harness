@@ -19,6 +19,7 @@ import {
   publishItem,
   publishItems,
 } from '../../testing/item-world.fake.js';
+import { itemRecordOf } from '../../testing/run-feed.fake.js';
 import { conversation, oneChannelConversation } from '../../testing/stored-conversation.fake.js';
 import { MAX_OPEN_TOOL_ITEMS, TEXT_DELTA_WINDOW_MS } from '../nodes.constants.js';
 
@@ -236,7 +237,10 @@ describe('an item that the writer has no channel to send on', () => {
     const world = itemWorld();
 
     expect(() => {
-      world.writer.hearItem({ channel: 'no-such-node', event: toolStarted(1) });
+      world.writer.hear({
+        channel: 'no-such-node',
+        record: itemRecordOf({ sessionId: world.main.id, item: toolStarted(1) }),
+      });
     }).not.toThrow();
     expect(world.writer.openItems('no-such-node')).toEqual([]);
     expect(world.heard).toEqual([]);
@@ -247,7 +251,10 @@ describe('an item that the writer has no channel to send on', () => {
 
     world.sessions.end({ id: world.main.id, state: 'completed' });
     await world.writer.flush();
-    world.writer.hearItem({ channel: world.channel, event: toolStarted(1) });
+    world.writer.hear({
+      channel: world.channel,
+      record: itemRecordOf({ sessionId: world.main.id, item: toolStarted(1) }),
+    });
 
     expect(liveLines(world)).toEqual([]);
     expect(openLines(world)).toEqual([]);

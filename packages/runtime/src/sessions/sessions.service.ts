@@ -16,7 +16,7 @@ import { lineageIds, lineageOf } from './lineage-ids.helper.js';
 import { missingSession } from './missing-session.helper.js';
 import { readStoredLog } from './stored-log.helper.js';
 import { Inboxes } from './inboxes.service.js';
-import { ItemFeed } from './item-feed.service.js';
+import { RunFeed } from './run-feed.service.js';
 import { LastTokens } from './last-tokens.service.js';
 import { MessageContexts } from './message-contexts.service.js';
 import { ApprovalSessions } from './approval-sessions.service.js';
@@ -70,8 +70,8 @@ export class SessionRegistry {
   readonly #messageContexts: MessageContexts;
   /** What was released, in process or before a reopen: a released session is not a live one. */
   readonly #released = new ReleasedSessions();
-  /** The items sessions publish: heard in order as they happen, and not part of the entry log. */
-  readonly #items = new ItemFeed();
+  /** What the loops publish, events and items, heard in one order as it happens (`subscribeRun`). */
+  readonly #run = new RunFeed();
 
   /**
    * Only the newest entries of the combined stream stay in memory (`EntryLog`); with a `store`
@@ -404,7 +404,9 @@ export class SessionRegistry {
   /**
    * Adds an event of session `sessionId`'s loop to the combined stream, in the order published.
    * The loop publishes each event as it releases it, so a session's events keep their own order.
-   * `done` goes in without its `messages` (`toEntryEvent`): the stream is kept for replay.
+   * `done` goes in without its `messages` (`toEntryEvent`): the stream is kept for replay. The
+   * stream takes it first, then the run feed (`subscribeRun`), with the time and message the stream
+   * entry carries. Throws for an unknown or released session.
    */
   publish(params: { sessionId: SessionId; event: AgentEvent }): void {
     const { sessionId } = params;
@@ -412,32 +414,39 @@ export class SessionRegistry {
 
     this.#require(sessionId);
     this.#lastTokens.observe({ sessionId, event });
-    this.#addEntry((seq) => ({ seq, sessionId, kind: 'event', event }));
+
+    const { at, messageId } = this.#addEntry((seq) => ({ seq, sessionId, kind: 'event', event }));
+
+    this.#run.publish({ sessionId, messageId, at, event });
   }
 
   /**
-   * Tells the item listeners (`subscribeItems`) about an item event of session `sessionId`'s loop,
-   * at once, with the user message the session is associated with now. Items are beside the
-   * combined stream: nothing is added to its entries. An item of a session the registry does not
-   * know (unknown or released) is dropped, where `publish` refuses an event: an event is what a run
-   * is made of, so one that cannot be published fails the run, but an item is told as it happens and
+   * Tells the run feed (`subscribeRun`) about an item event of session `sessionId`'s loop, at
+   * once, with the user message the session is associated with now. Items are beside the combined
+   * stream: nothing is added to its entries. An item of a session the registry does not know
+   * (unknown or released) is dropped, where `publish` refuses an event: an event is what a run is
+   * made of, so one that cannot be published fails the run, but an item is told as it happens and
    * nothing waits for it, so one that cannot be told must not fail the run or leave its tools
-   * running.
+   * running. With no listener it is not even stamped.
    */
   publishItem(params: { sessionId: SessionId; event: ItemEvent }): void {
-    const { sessionId, event } = params;
+    const { sessionId, event: item } = params;
 
-    if (!this.#sessions.get(sessionId)) return;
+    if (!this.#sessions.get(sessionId) || !this.#run.listening) return;
 
-    this.#items.publish({ sessionId, event, messageId: this.#messageContexts.get(sessionId) });
+    const messageId = this.#messageContexts.get(sessionId);
+
+    this.#run.publish({ sessionId, messageId, at: now(), item });
   }
 
   /**
-   * Calls `listener` for every item published (`publishItem`) from now on, synchronously and in
-   * the order published. An item is never in the entries `subscribeEntries` hears. A listener
-   * that throws is isolated as the others are. Returns a function that stops it.
+   * Calls `listener` for every event (`publish`) and item event (`publishItem`) from now on, in
+   * the order published, synchronously. A publish from inside a listener is delivered after the
+   * record being delivered has reached every listener. A listener that throws is isolated as the
+   * others are. Each record is a frozen copy, made only while something listens. Returns a
+   * function that stops it.
    */
-  readonly subscribeItems: ItemFeed['subscribe'] = (listener) => this.#items.subscribe(listener);
+  readonly subscribeRun: RunFeed['subscribe'] = (listener) => this.#run.subscribe(listener);
 
   /**
    * What the session's last model call reported, for its loop to tell the agent how full its
@@ -506,11 +515,7 @@ export class SessionRegistry {
     filter?: EntryFilter,
     onError?: (error: StoreError) => void,
   ): () => void {
-    return this.#entries.subscribe({
-      listener,
-      ...(filter && { filter }),
-      ...(onError && { onError }),
-    });
+    return this.#entries.subscribe({ listener, filter, onError });
   }
 
   /**
@@ -559,7 +564,7 @@ export class SessionRegistry {
     this.#addEntry((seq) => ({ seq, sessionId: snapshot.session.id, kind: 'update', update }));
   }
 
-  #addEntry(build: (seq: number) => Omit<StreamEntry, 'at'>): void {
-    this.#entries.add((seq) => this.#messageContexts.annotate(build(seq)));
+  #addEntry(build: (seq: number) => Omit<StreamEntry, 'at'>): StreamEntry {
+    return this.#entries.add((seq) => this.#messageContexts.annotate(build(seq)));
   }
 }

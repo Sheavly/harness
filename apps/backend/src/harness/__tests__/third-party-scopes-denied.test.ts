@@ -26,6 +26,7 @@ const DENIED_SURFACE = [
         name.startsWith('publish'),
       ),
       'subscribeEntries',
+      'subscribeRun',
       'stream',
     ],
   },
@@ -43,7 +44,7 @@ const DENIED_SURFACE = [
   },
   {
     action: 'subscribe to every update of the run',
-    names: ['subscribe', 'subscribeEntries'],
+    names: ['subscribe', 'subscribeEntries', 'subscribeRun'],
   },
 ];
 

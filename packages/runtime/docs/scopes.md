@@ -12,10 +12,10 @@ not what Node code can do: this is least privilege, not a sandbox.
 
 ## Sessions
 
-| Type                | Service          | Grants checked                                                                                                                                           | What it omits                                                                                              |
-| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                           | message content, inboxes, every write, `RunSession`                                                        |
-| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeEntries`, `stream`, notices, `'user'` as sender |
+| Type                | Service          | Grants checked                                                                                                                                           | What it omits                                                                                                              |
+| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                           | message content, inboxes, every write, `RunSession`                                                                        |
+| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeEntries`, `subscribeRun`, `stream`, notices, `'user'` as sender |
 
 - `SessionInfoView.onLifecycle` delivers `{ type, session }` for `session_started`, `session_idle`,
   `session_resumed`, `session_ended` and `session_released` only.

@@ -8,32 +8,22 @@ import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome, SessionId } from '@sheavly/protocol/session/session.types';
 import type { StateOf } from '@sheavly/protocol/status/status.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { ConversationSnapshot } from '@sheavly/protocol/subscription/subscription.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
-import type { PublishedItem } from '../sessions/sessions.types.js';
+import type { FeedRecord } from '../sessions/sessions.types.js';
 import type { ConversationOrder } from './conversation-order.service.js';
 import type { NodeIds } from './node-ids.service.js';
 import type { ChannelStamp, ResumedChannel } from './stored-channel.types.js';
 
 /**
- * What the node channel writer needs of the sessions to store the loop's events: the combined
- * stream's entries from now on, and the node a session is (a session's id is not its node's).
- * `SessionRegistry` is one.
+ * What the channel writers need of the sessions to store and send what the loops make: the run
+ * feed from now on (events and items, in the order they were published), and the node a session
+ * is (a session's id is not its node's). `SessionRegistry` is one.
  */
-export type EventSource = {
-  subscribeEntries: (listener: (entry: StreamEntry) => void) => () => void;
-  nodeIdOf: (id: SessionId) => NodeId | undefined;
-};
-
-/**
- * What the node channel writer needs of the sessions to send an agent's items live: the items the
- * loop makes, from now on, and the node a session is. `SessionRegistry` is one.
- */
-export type ItemSource = {
-  subscribeItems: (listener: (item: PublishedItem) => void) => () => void;
+export type RunSource = {
+  subscribeRun: (listener: (record: FeedRecord) => void) => () => void;
   nodeIdOf: (id: SessionId) => NodeId | undefined;
 };
 

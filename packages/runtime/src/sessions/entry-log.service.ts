@@ -86,9 +86,10 @@ export class EntryLog {
 
   /**
    * Numbers the next entry, stamps it with the time, keeps a frozen copy of it, and tells every
-   * listener it matches. The builder gives the entry's content; `seq` and `at` are the log's.
+   * listener it matches, and returns it. The builder gives the entry's content; `seq` and `at` are
+   * the log's.
    */
-  add(build: (seq: number) => Omit<StreamEntry, 'at'>): void {
+  add(build: (seq: number) => Omit<StreamEntry, 'at'>): StreamEntry {
     const entry = deepFreeze(
       structuredClone({ ...build(this.#tailStart + this.#tail.length), at: now() }),
     ) as StreamEntry;
@@ -100,6 +101,8 @@ export class EntryLog {
       listeners: [...this.#listeners].filter(([, matches]) => matches(entry)).map(([l]) => l),
       value: entry,
     });
+
+    return entry;
   }
 
   /**
@@ -110,8 +113,8 @@ export class EntryLog {
    */
   subscribe(params: {
     listener: EntryListener;
-    filter?: EntryFilter;
-    onError?: (error: StoreError) => void;
+    filter?: EntryFilter | undefined;
+    onError?: ((error: StoreError) => void) | undefined;
   }): () => void {
     const { listener, filter = {}, onError } = params;
     const matches = this.#matcher(filter);

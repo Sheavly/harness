@@ -49,16 +49,15 @@ export function createHarness(options: HarnessOptions): Harness {
   const approvals = options.approvals ?? new ApprovalRegistry();
   const tasks = options.tasks ?? new TaskRegistry(sessions.nodeOwners);
   // Now that the main session exists, and a reopened conversation's nodes are back, so the writer
-  // sees every node that is open. The sessions are its event source: the loop's events of each
-  // agent go to that agent's channel as the stream carries them. They are its item source too, so
-  // a channel it begins is in the item form: one entry for each completed item, in place of the
-  // events the items replace.
+  // sees every node that is open. The sessions are its run source: the loop's events and items of
+  // each agent go to that agent's channel in the order the loop made them, so a channel it begins
+  // is in the item form: one entry for each completed item, in place of the events the items
+  // replace.
   const nodeChannels = options.channels
     ? NodeChannelWriter.attach({
         nodes: sessions.nodes,
         tasks,
-        events: sessions,
-        items: sessions,
+        run: sessions,
         storage: options.channels,
       })
     : undefined;
@@ -79,7 +78,7 @@ export function createHarness(options: HarnessOptions): Harness {
   const usageChannel = options.channels
     ? UsageChannelWriter.attach({
         nodes: sessions.nodes,
-        events: sessions,
+        run: sessions,
         storage: options.channels,
         // The provider's own window, read live: it is the one the backend's override is on.
         windowOf: () => options.provider.contextWindow,
