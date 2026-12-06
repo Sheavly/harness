@@ -1,6 +1,6 @@
 import type { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelLog, ConversationStore } from '@sheavly/core/store/store.types';
-import type { ApprovalId, ApprovalUpdate } from '@sheavly/protocol/approval/approval.types';
+import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
 import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type {
@@ -9,12 +9,14 @@ import type {
   QueueChanged,
 } from '@sheavly/protocol/queue/queue.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { SessionId, SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TreeChannelEntry, TreeSnapshot, TreeView } from '@sheavly/protocol/tree/tree.types';
 import { applyTreeEntry, emptyTree, treeSnapshotOf } from '@sheavly/protocol/tree/tree.utils';
 import { emptyStoredTree, foldStoredTree } from './stored-tree.utils.js';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import type { ApprovalRegistry } from '../approvals/approvals.service.js';
+import type { ApprovalUpdate } from '../approvals/approvals.types.js';
+import type { SessionUpdate } from '../sessions/sessions.types.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
 import type { ConversationOrder } from './conversation-order.service.js';
 import type { NodeRegistry } from './node-registry.service.js';

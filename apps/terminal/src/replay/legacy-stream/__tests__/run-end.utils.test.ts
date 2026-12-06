@@ -1,8 +1,8 @@
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import type { SessionRef } from '@sheavly/protocol/session/session.types';
+import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { describe, expect, it } from 'vitest';
-import { callIdSchema } from '../../message/message.validator.js';
-import { sessionIdSchema } from '../../session/session.validator.js';
-import type { SessionRef } from '../../session/session.types.js';
-import type { StreamEntry } from '../../stream/stream.types.js';
 import { runEnd } from '../run-end.utils.js';
 
 const MAIN = sessionIdSchema.parse('main');
@@ -16,7 +16,7 @@ const CHILD_REF: SessionRef = {
   depth: 2,
 };
 
-const done = (params: { ref: SessionRef; reason: 'completed' | 'failed' }): StreamEntry => ({
+const done = (params: { ref: SessionRef; reason: 'completed' | 'failed' }): LegacyStreamEntry => ({
   seq: 1,
   at: 0,
   sessionId: params.ref.id,
@@ -37,14 +37,14 @@ describe('runEnd', () => {
   });
 
   it('ignores every entry that is not a done', () => {
-    const text: StreamEntry = {
+    const text: LegacyStreamEntry = {
       seq: 0,
       at: 0,
       sessionId: MAIN,
       kind: 'event',
       event: { seq: 0, type: 'text_delta', text: 'hi' },
     };
-    const idle: StreamEntry = {
+    const idle: LegacyStreamEntry = {
       seq: 2,
       at: 0,
       sessionId: MAIN,

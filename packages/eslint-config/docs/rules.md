@@ -420,9 +420,8 @@ throw e; logger.warn(…)` is fine). A function inside the catch is its own scop
   (a loop, a reversed copy) is left to review.
 - **The main session** (`harness/no-adhoc-main-session`, source files): no `session.depth === 1`
   (or `!==`, `==`, either side). The main session is the one without a parent, defined once by
-  `isMainSession` (`@sheavly/protocol/session/session.utils`); how the main run ended is asked of
-  `runEnd` (`@sheavly/protocol/status/run-end.utils`). It sees only a comparison of a `.depth`
-  member with the literal 1, so a depth copied into a variable first is left to review.
+  `isMainSession` (`@sheavly/protocol/session/session.utils`). It sees only a comparison of a
+  `.depth` member with the literal 1, so a depth copied into a variable first is left to review.
 - **A node's id** (`harness/no-adhoc-node-id`, source files): no `nodeIdSchema.parse`,
   `.safeParse` or their async forms of a literal, a template, a concatenation, or a call that makes
   text (`randomUUID()`, `String(n)`, `.toString()`, `.concat()`, `.join()`, `.padStart()`), with or
@@ -552,13 +551,16 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   TypeScript one and the dynamic import check a `harness/*` rule so that the confinements, which
   set `no-restricted-imports` or `no-restricted-syntax` for their own folders, cannot replace
   them there. The property rule can be replaced, see below). The old stream
-  (`stream.jsonl`, its `StreamEntry` wire type and `streamEntrySchema`) is off the live path:
-  nothing makes, writes, serves or reads one while a conversation runs. One list of module names
+  (`stream.jsonl`, its `LegacyStreamEntry` type and `legacyStreamEntrySchema`, which live in
+  `@sheavly/core/store/legacy-stream.types` and `.../legacy-stream.validator` and are no part of
+  the wire contract) is off the live path:
+  nothing makes, writes, serves or reads one while a conversation runs; the run feed and the
+  channels carry a conversation. One list of module names
   in `stream-confinement.js` makes both the import globs and the dynamic import patterns, so they
   cannot drift.
   - **What it rejects**, in the source of every workspace (`src/**`): an import or re-export
-    (a type import included) of `@sheavly/protocol/stream/stream.types` or
-    `.../stream/stream.validator`, or of what storage keeps to read an old file
+    (a type import included) of `@sheavly/core/store/legacy-stream.types` or
+    `.../store/legacy-stream.validator`, or of what storage keeps to read an old file
     (`legacy-effort/*`, `stored-stream.utils`, `migration-stream.*`, `legacy-stream.helper`),
     by package path or by a relative path; the same modules as `import('…')` with a string literal
     or a template without expressions, and as an `import('…').T` type; and a member access to
@@ -568,9 +570,9 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     non-fake file in a `testing/` folder is exempt too, since the file-kind policy requires fakes
     there); and each file listed in `stream-confinement.js` for its own workspace (the same
     relative path in another workspace is not exempt), which reads an old form and says in a
-    comment what removes it: the protocol's own wire files (`stream/`, the contract's schema list,
-    `run-end.utils.ts`), the store port's two readers
-    (`packages/core/src/store/store.types.ts`), storage's
+    comment what removes it: the store port's two readers and the entry type they yield
+    (`packages/core/src/store/store.types.ts`, the only core entry; the protocol has none, since it
+    holds no old stream file), storage's
     legacy readers and the profile and index files that take the earlier "mode" names, the
     runtime's pre-channel migration, the restore's fallback (`readStoredLog`,
     `channel-restore.helper.ts`, and `message-contexts.service.ts`, which only it calls), the
@@ -580,7 +582,7 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     exempt as a whole file, because the live store must import the legacy readers to serve the
     two accessors: a live import added there passes silently, so review reads it.
   - **What it can't see:** a type reached by inference (`ReturnType<…>`, a value whose type is a
-    `StreamEntry`), a specifier built at run time (`import(name)`, a template with an expression),
+    `LegacyStreamEntry`), a specifier built at run time (`import(name)`, a template with an expression),
     `createRequire`, a barrel re-export (the repo has none: `harness/no-barrel`), and a stream read
     by a name other than the two accessors. The accessor half is `no-restricted-properties`, which a
     later block for the same files replaces, so it holds only where that block repeats
@@ -770,8 +772,8 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   own `client/` folder, call `fetch` or another network global (also through `globalThis`), use
   `require` or `import()`, or read a stored line the wrong way. A line of the old stream (the
   legacy file of a conversation stored before the channels) is read with
-  `parseStoredStreamEntry` (`@sheavly/storage`), never the protocol's `streamEntrySchema`
-  (`@sheavly/protocol/stream/stream.validator`): that is the wire's schema, and refuses the forms
+  `parseStoredStreamEntry` (`@sheavly/storage`), never `legacyStreamEntrySchema`
+  (`@sheavly/core/store/legacy-stream.validator`): that is the strict schema, and refuses the forms
   older versions wrote (`mode` before `effort`, a queue line with no message id). A channel's line
   is read with `storedChannelEntrySchema` (`@sheavly/storage`), the one parser of a line of a
   channel file, never with `channelLogSchema` or `channelBoundarySchema`
@@ -806,12 +808,12 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   terminal app spreads into its config, not a `harness/*` rule: a `no-restricted-imports` with a
   message, as `replayConfinement` is): every file of `apps/terminal/src/chat/` and
   `apps/terminal/src/tui/`, tests and fakes included, may not import
-  `@sheavly/protocol/stream/stream.types` or `@sheavly/protocol/status/run-end.utils`, a type
-  import and a re-export included. The client no longer has a reader of the stream, so the rule
-  guards what is left: the old stream's entry type and the helper that reads a run's end from it.
+  `@sheavly/core/store/legacy-stream.types` or `@sheavly/core/store/legacy-stream.validator`, a
+  type import and a re-export included. The client has no reader of the stream, so the rule
+  guards what is left: the old stream's entry type and schema.
   The chat reads the transcript feed (`RemoteConversation.watchTranscript`); the old stream is a
-  legacy file, and its types are for the replay of a conversation stored as one, which keeps
-  importing them, as do `render/` and `client/` (the workbook and the demo read channels). `transcript-feed-confinement.test.js`
+  legacy file, and its type and schema are for the replay of a conversation stored as one, which
+  keeps importing them, as do `render/` and `client/` (the workbook and the demo read channels). `transcript-feed-confinement.test.js`
   lints the real terminal config, warming its typed program once, and pins that each import is
   refused in a chat and a TUI file (a test and a fake too) and allowed in `render/`, `workbook/`,
   `replay/` and `client/`. It does not see `import('…')`, `createRequire`, a path in a variable or

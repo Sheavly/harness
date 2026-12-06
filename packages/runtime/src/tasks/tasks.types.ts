@@ -4,7 +4,15 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
 import type { ExtensionNodeShape } from '../nodes/nodes.types.js';
-import type { TaskId, TaskInfo, TaskKind, TaskUpdate } from '@sheavly/protocol/task/task.types';
+import type { TaskId, TaskInfo, TaskKind } from '@sheavly/protocol/task/task.types';
+
+/**
+ * A background task starting or ending, as the registry's observers hear it (`TaskRegistry.observe`):
+ * its snapshot then (`task_ended` carries its status, exit code and the end of its output).
+ * In-process only: a task is a node on the wire.
+ */
+export type TaskUpdate =
+  { type: 'task_started'; task: TaskInfo } | { type: 'task_ended'; task: TaskInfo };
 
 /** What to run in the background. */
 export type StartTask = {

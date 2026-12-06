@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';
 import { profileSchema } from '@sheavly/protocol/profile/profile.validator';
 import { storedConversationSchema } from '@sheavly/protocol/store/store.validator';
-import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';
 import {
   readLegacyConversationIndex,
   readLegacyProfile,
@@ -25,5 +25,5 @@ export const storedConversationIndexSchema = z.preprocess(
  */
 export const storedStreamEntrySchema = z.preprocess(
   (input) => readLegacyTaskShapes(readLegacyStreamEntry(input)),
-  streamEntrySchema,
+  legacyStreamEntrySchema,
 );

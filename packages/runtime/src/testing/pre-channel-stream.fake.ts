@@ -5,8 +5,8 @@ import { messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema, sessionInfoSchema } from '@sheavly/protocol/session/session.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { taskInfoSchema } from '@sheavly/protocol/task/task.validator';
 
@@ -162,7 +162,7 @@ export const assistantRecord = (params: { seq: number; content: string }): Histo
 
 /** A combined stream as it is written: each entry added takes the next `seq` and a later time. */
 export class OldStream {
-  readonly entries: StreamEntry[] = [];
+  readonly entries: LegacyStreamEntry[] = [];
   readonly #eventSeqs = new Map<SessionId, number>();
 
   /** Adds an update about `session`'s snapshot: `session_started`, `session_idle`, `session_ended`, … */
@@ -233,7 +233,7 @@ export class OldStream {
     const { sessionId, messageId, body } = params;
 
     this.entries.push(
-      streamEntrySchema.parse({
+      legacyStreamEntrySchema.parse({
         seq: this.entries.length,
         sessionId,
         at: 1_000 + this.entries.length * 10,

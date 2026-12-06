@@ -5,9 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
 import { TaskError } from '@sheavly/runtime/errors/tasks.errors';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
 import { useBackendRuns } from '../../testing/backend-run.fake.js';
 import { scopeProbe } from '../../testing/scope-probe.fake.js';
 import { PROBE_KINDS } from '../../testing/testing.constants.js';

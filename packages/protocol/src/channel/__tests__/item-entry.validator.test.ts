@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { streamEntrySchema } from '../../stream/stream.validator.js';
 import { ITEM_CHANNEL_FORMAT } from '../channel.constants.js';
 import { isWellFormedChannelLog } from '../channel.utils.js';
 import { channelEntrySchema, channelLogSchema } from '../channel.validator.js';
@@ -53,18 +52,6 @@ describe('an item on an agent’s channel', () => {
 
     expect(isWellFormedChannelLog(log)).toBe(true);
     expect(channelLogSchema.safeParse(log).success).toBe(true);
-  });
-
-  it('is not an entry of the combined stream', () => {
-    expect(
-      streamEntrySchema.safeParse({
-        seq: 0,
-        sessionId: 'session-1',
-        at: 1,
-        kind: 'event',
-        event: { seq: 0, type: 'item_completed', item: itemEntry().item },
-      }).success,
-    ).toBe(false);
   });
 });
 

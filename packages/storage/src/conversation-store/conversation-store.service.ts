@@ -16,7 +16,7 @@ import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { writeJsonFile } from '../json-file/json-file.helper.js';
 import { OrderedAppends } from '../jsonl-file/ordered-appends.service.js';
 import { listFolderNames } from '../listing/listing.helper.js';
@@ -127,7 +127,7 @@ export class FileConversationStore implements ConversationStore {
   async *streamForMigration(params: {
     id: ConversationId;
     onSkipped?: ((label: string) => void) | undefined;
-  }): AsyncGenerator<StreamEntry> {
+  }): AsyncGenerator<LegacyStreamEntry> {
     try {
       yield* migrationStreamEntries({
         folder: this.#folderOf(params.id),

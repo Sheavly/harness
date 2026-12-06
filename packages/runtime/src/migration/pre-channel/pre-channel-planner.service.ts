@@ -1,7 +1,7 @@
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { head } from '../../nodes/node-channel-entries.utils.js';
 import { NodeIds } from '../../nodes/node-ids.service.js';
@@ -27,7 +27,7 @@ type Slot = { form: SessionForm; segments: SegmentState[] };
 
 /** A task start held back as a sub-agent's own, until the stream shows nothing else shares its call. */
 type HeldTask = {
-  entry: StreamEntry;
+  entry: LegacyStreamEntry;
   first: TaskInfo;
   last: TaskInfo;
   ended: { seq: number; at: number } | undefined;
@@ -71,7 +71,7 @@ export class StreamPlanner {
   }
 
   /** Hears the next entry of the stream. */
-  hearAndPlan(entry: StreamEntry): void {
+  hearAndPlan(entry: LegacyStreamEntry): void {
     this.#lastSeq = entry.seq;
     this.#lastAt = entry.at;
 
@@ -117,7 +117,7 @@ export class StreamPlanner {
     this.#problems.set(kind, (this.#problems.get(kind) ?? 0) + 1);
   }
 
-  #hearQueue(entry: StreamEntry): void {
+  #hearQueue(entry: LegacyStreamEntry): void {
     this.#queueEntries += 1;
 
     if (entry.kind !== 'queue' || entry.update.type !== 'prompt_started') return;
@@ -134,7 +134,7 @@ export class StreamPlanner {
     this.#queueTexts.set(messageId, this.#started.text);
   }
 
-  #hearSession(entry: StreamEntry): void {
+  #hearSession(entry: LegacyStreamEntry): void {
     const slot = this.#slotOf(entry.sessionId);
     const ruling = slot.form.hearAndAdvance(entry);
 
@@ -193,7 +193,7 @@ export class StreamPlanner {
     session: SessionId;
     seq: number;
     at: number;
-    entry: StreamEntry | undefined;
+    entry: LegacyStreamEntry | undefined;
   }): SegmentState {
     const { slot, session, seq, at, entry } = params;
     const info = entry && snapshotOf(entry);
@@ -224,7 +224,7 @@ export class StreamPlanner {
   }
 
   /** Takes what the entry says of the session: its snapshots, and who started it. */
-  #absorb(params: { segment: SegmentState; entry: StreamEntry }): void {
+  #absorb(params: { segment: SegmentState; entry: LegacyStreamEntry }): void {
     const { segment, entry } = params;
     const info = snapshotOf(entry);
 
@@ -253,7 +253,7 @@ export class StreamPlanner {
     if (children > 1) this.#shareCall(key);
   }
 
-  #hearTask(entry: StreamEntry): void {
+  #hearTask(entry: LegacyStreamEntry): void {
     if (entry.kind !== 'task') return;
 
     const { update } = entry;
@@ -287,7 +287,7 @@ export class StreamPlanner {
    * the moment a second child or a second task start shares its call. A snapshot that names its
    * session (`agentSessionId`) is never held: it is found by that name.
    */
-  #holdAsSubAgent(params: { entry: StreamEntry; task: TaskInfo; started: boolean }): boolean {
+  #holdAsSubAgent(params: { entry: LegacyStreamEntry; task: TaskInfo; started: boolean }): boolean {
     const { entry, task, started } = params;
     const launcher = this.#slots.get(entry.sessionId)?.segments.at(-1);
 
@@ -342,7 +342,7 @@ export class StreamPlanner {
     work.ended = held.ended;
   }
 
-  #openWork(params: { entry: StreamEntry; task: TaskInfo }): WorkState {
+  #openWork(params: { entry: LegacyStreamEntry; task: TaskInfo }): WorkState {
     const { entry, task } = params;
     const parent = this.#currentOf({ session: entry.sessionId, seq: entry.seq, at: entry.at });
     const work: WorkState = {

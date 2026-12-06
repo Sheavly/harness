@@ -1,5 +1,5 @@
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import {
   agentNodeOf,
   closedEntry,
@@ -84,7 +84,7 @@ export class EarlierChannel {
    * What a stream entry adds to the channel, and whether the channel ends with it. Nothing for an
    * entry of another session, of another life of this one or that changes nothing.
    */
-  hearAndMake(entry: StreamEntry): { entries: ChannelEntry[]; finished: boolean } {
+  hearAndMake(entry: LegacyStreamEntry): { entries: ChannelEntry[]; finished: boolean } {
     const none = { entries: [], finished: false };
 
     if (entry.sessionId !== this.#node.session) return none;
@@ -145,7 +145,7 @@ export class EarlierChannel {
     return closedEntry({ node: this.#node.closed, at: this.#node.closeAt, cursor: this.#cursor() });
   }
 
-  #runStart(params: { entry: StreamEntry; run: number | undefined }): ChannelEntry[] {
+  #runStart(params: { entry: LegacyStreamEntry; run: number | undefined }): ChannelEntry[] {
     const { entry, run } = params;
     const decision = run === undefined ? undefined : this.#node.runs[run];
 
@@ -163,7 +163,7 @@ export class EarlierChannel {
     ];
   }
 
-  #make(params: { entry: StreamEntry; step: FormStep }): ChannelEntry[] {
+  #make(params: { entry: LegacyStreamEntry; step: FormStep }): ChannelEntry[] {
     const { entry, step } = params;
 
     if (step === 'close') return [this.#closed()];
@@ -187,7 +187,7 @@ export class EarlierChannel {
     return [updatedEntry({ node, at: entry.at, position: this.#position++ })];
   }
 
-  #event(entry: StreamEntry & { kind: 'event' }): ChannelEntry {
+  #event(entry: LegacyStreamEntry & { kind: 'event' }): ChannelEntry {
     const { event, unmapped } = eventWithNodeId({
       event: entry.event,
       nodeOf: this.#nodeOf,

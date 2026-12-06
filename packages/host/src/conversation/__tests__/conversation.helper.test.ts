@@ -11,7 +11,7 @@ import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fa
 import { toolCall } from '@sheavly/testing/provider/routed-provider.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import type { Message } from '@sheavly/protocol/message/message.types';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
 import { createHarness } from '../../host/host.helper.js';
 import { createConversation } from '../conversation.helper.js';
 

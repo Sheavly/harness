@@ -11,7 +11,7 @@ const PROFILE_SCHEMA =
 const INDEX_SCHEMA =
   "import { storedConversationSchema } from '@sheavly/protocol/store/store.validator';";
 const STREAM_SCHEMA =
-  "import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';";
+  "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';";
 const CHANNEL_LOG_SCHEMA =
   "import { channelLogSchema } from '@sheavly/protocol/channel/channel.validator';";
 const CHANNEL_BOUNDARY_SCHEMA =
@@ -40,8 +40,8 @@ async function broken(params) {
   return messages.map((message) => message.ruleId);
 }
 
-// A store that parses profile.json, index.json or stream.jsonl with the plain protocol schema would
-// reject every file written before "mode" became "effort". What a reader does with the parsed value, and a
+// A store that parses profile.json, index.json or stream.jsonl with the plain schema (the protocol's,
+// or core's for the stream) would reject every file written before "mode" became "effort". What a reader does with the parsed value, and a
 // schema copied under another name, stay with review.
 describe('reading a stored profile, conversation index or stream in the storage package', () => {
   it('is an error for source files, and not for the migration or the tests', () => {

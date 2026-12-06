@@ -5,7 +5,7 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from './legacy-stream.types.js';
 
 /**
  * The stream a conversation stored before the channels (`ConversationStore.legacyStream`), read only: nothing writes one any more, and
@@ -15,7 +15,7 @@ import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
  * a `StoreError` when storage fails; a conversation with no stream reads as empty.
  */
 export type LegacyStream = {
-  read(from?: number): AsyncIterable<StreamEntry>;
+  read(from?: number): AsyncIterable<LegacyStreamEntry>;
 };
 
 /**
@@ -248,7 +248,7 @@ export type ConversationStore = {
   streamForMigration(params: {
     id: ConversationId;
     onSkipped?: ((label: string) => void) | undefined;
-  }): AsyncIterable<StreamEntry>;
+  }): AsyncIterable<LegacyStreamEntry>;
   /**
    * The durable log of one channel of conversation `id`: a node's id, or `tree`. The same log for
    * every call with one `id` and `channel`. A store that names a file after `channel` must refuse

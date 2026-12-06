@@ -1,7 +1,20 @@
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
+import type {
+  PromptRefused,
+  PromptStarted,
+  QueueChanged,
+} from '@sheavly/protocol/queue/queue.types';
 import type { ConversationId, SendPromptRequest } from '@sheavly/protocol/server/server.types';
 import type { LiveConversation } from './conversations.types.js';
+
+/**
+ * A change to a conversation's queued lines: one joined, one started, one refused, or all
+ * replaced. Each carries the whole queue after the change, and the id a line was accepted with, so
+ * a follower finds what became of it. In-process: the conversation puts it on the tree channel
+ * (`publishQueueUpdate`), which is where a client reads it.
+ */
+export type QueueUpdate = QueueChanged | PromptStarted | PromptRefused;
 
 /** How a conversation's storage is checked before a prompt: `Conversations` owns the keepers. */
 export type StorageChecks = {

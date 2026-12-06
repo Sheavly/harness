@@ -3,7 +3,6 @@ import { harnessNoticeSchema, persistentNoticeSchema } from '../../notice/notice
 import { messageSchema } from '../../message/message.validator.js';
 import { entryEventSchema } from '../../event/event.validator.js';
 import { historyMessageSchema, noticeMessageSchema } from '../history.validator.js';
-import { streamEntrySchema } from '../../stream/stream.validator.js';
 
 const agent = {
   id: 'sub-1',
@@ -131,12 +130,11 @@ describe('a completion group', () => {
     expect(noticeMessageSchema.parse({ ...entry, id: 'prompt' })).toEqual(entry);
   });
 
-  it('roundtrips the identical ordered payload on the session stream', () => {
+  it('roundtrips the identical ordered payload as an event', () => {
     const event = { type: 'harness_notice', seq: 3, notice: group };
-    const entry = { seq: 8, at: 5, sessionId: 'main-1', kind: 'event', event };
 
     expect(entryEventSchema.parse(event)).toEqual(event);
-    expect(streamEntrySchema.parse(JSON.parse(JSON.stringify(entry)))).toEqual(entry);
+    expect(entryEventSchema.parse(JSON.parse(JSON.stringify(event)))).toEqual(event);
   });
 });
 

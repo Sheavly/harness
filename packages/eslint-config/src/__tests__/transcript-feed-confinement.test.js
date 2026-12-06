@@ -28,8 +28,8 @@ const FREE_FILES = [
   'src/client/__tests__/conversation.service.test.ts',
 ];
 const FORBIDDEN_IMPORTS = [
-  "import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';\nexport type Entry = StreamEntry;\n",
-  "import { runEnd } from '@sheavly/protocol/status/run-end.utils';\nvoid runEnd;\n",
+  "import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';\nexport type Entry = LegacyStreamEntry;\n",
+  "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';\nvoid legacyStreamEntrySchema;\n",
 ];
 
 // The chat reads the transcript feed, so the stream's own types and helpers stay out of it. A
@@ -69,8 +69,9 @@ describe('the terminal chat and TUI', () => {
     }
   });
 
-  it('refuse a re-export of a stream reader', async () => {
-    const code = "export { runEnd } from '@sheavly/protocol/status/run-end.utils';\n";
+  it('refuse a re-export of the old stream schema', async () => {
+    const code =
+      "export { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';\n";
     const messages = await terminal.reports({ code, file: CONFINED_FILES[0] });
 
     expect(messages).toHaveLength(1);
@@ -78,9 +79,9 @@ describe('the terminal chat and TUI', () => {
 
   it('let the chat import the rest of the client and of the protocol', async () => {
     const code = [
-      "import type { QueueUpdate } from '@sheavly/protocol/queue/queue.types';",
+      "import type { QueueChanged } from '@sheavly/protocol/queue/queue.types';",
       "import type { EntryEvent } from '@sheavly/protocol/event/event.types';",
-      'export type Both = [QueueUpdate, EntryEvent];',
+      'export type Both = [QueueChanged, EntryEvent];',
       '',
     ].join('\n');
 

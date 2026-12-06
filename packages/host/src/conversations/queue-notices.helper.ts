@@ -1,5 +1,5 @@
-import type { QueueUpdate } from '@sheavly/protocol/queue/queue.types';
 import type { LiveConversation } from './conversations.types.js';
+import type { QueueUpdate } from './inputs.types.js';
 
 /**
  * Puts a change of the conversation's queue on its tree channel, where a client that follows it

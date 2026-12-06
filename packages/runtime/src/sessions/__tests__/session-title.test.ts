@@ -1,10 +1,11 @@
-import type { SessionId, SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { describe, expect, it } from 'vitest';
 import { SessionError } from '../../errors/sessions.errors.js';
 import { reopenedFromChannels } from '../../testing/reopened-conversation.fake.js';
 import { treeConversation } from '../../testing/tree-conversation.fake.js';
 import { SessionRegistry } from '../sessions.service.js';
+import type { SessionUpdate } from '../sessions.types.js';
 
 function main() {
   const sessions = new SessionRegistry();

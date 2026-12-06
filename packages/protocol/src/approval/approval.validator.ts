@@ -78,15 +78,3 @@ export const approvalRequestSchema = z.object({
    */
   keeps: z.array(allowEntrySchema).readonly().exactOptional(),
 });
-
-/** Everything a subscriber (a UI) hears from an `ApprovalRegistry`. */
-export const approvalUpdateSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('approval_requested'), request: approvalRequestSchema }),
-  z.object({
-    type: z.literal('approval_resolved'),
-    id: approvalIdSchema,
-    response: approvalResponseSchema,
-  }),
-  /** The waiting call was interrupted before anyone answered. */
-  z.object({ type: z.literal('approval_cancelled'), id: approvalIdSchema }),
-]);

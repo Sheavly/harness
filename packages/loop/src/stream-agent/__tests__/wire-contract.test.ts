@@ -4,11 +4,10 @@ import { defineHook } from '@sheavly/core/hook/hook.utils';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { agentEventSchema } from '@sheavly/protocol/event/event.validator';
-import { sessionUpdateSchema } from '@sheavly/protocol/session/session.validator';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { startTaskTool } from '@sheavly/runtime/testing/start-task.fake';
@@ -119,12 +118,11 @@ describe('the wire contract', () => {
     for (const event of events) expect(agentEventSchema.parse(event)).toEqual(event);
   });
 
-  it('describes the session updates the run causes', async () => {
+  it('tells the session registry’s listeners the run’s session started and ended', async () => {
     const { updates } = await run();
 
     expect(updates.map((update) => update.type)).toEqual(
       expect.arrayContaining(['session_started', 'session_ended']),
     );
-    for (const update of updates) expect(sessionUpdateSchema.parse(update)).toEqual(update);
   });
 });

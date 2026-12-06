@@ -5,7 +5,6 @@ import type {
   StoredAttachment,
 } from '@sheavly/protocol/attachment/attachment.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
-import type { QueueUpdate } from '@sheavly/protocol/queue/queue.types';
 import {
   MAX_QUEUED_CHARS,
   MAX_QUEUED_LINE_CHARS,
@@ -17,6 +16,7 @@ import type { Conversation } from '../conversation/conversation.types.js';
 import { mintMessageId } from '../conversation/message-id.helper.js';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type { QueuedEntry, QueuedLine, QueueView } from './conversations.types.js';
+import type { QueueUpdate } from './inputs.types.js';
 import { QueueOwnership } from './queue-ownership.service.js';
 import { replaceLines, viewOf, withoutLine } from './queued-lines.utils.js';
 

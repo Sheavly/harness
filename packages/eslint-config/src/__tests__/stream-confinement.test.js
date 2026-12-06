@@ -74,15 +74,15 @@ function staleEntries() {
 }
 
 const FORBIDDEN = [
-  // The wire type, as a type import, a value import, an import of the schema and a re-export.
-  "import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';",
-  "import { type StreamEntry } from '@sheavly/protocol/stream/stream.types';",
-  "import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';",
-  "import * as wire from '@sheavly/protocol/stream/stream.types';",
-  "export type { StreamEntry } from '@sheavly/protocol/stream/stream.types';",
-  "export * from '@sheavly/protocol/stream/stream.validator';",
+  // The old stream's type, as a type import, a value import, an import of the schema and a re-export.
+  "import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';",
+  "import { type LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';",
+  "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';",
+  "import * as wire from '@sheavly/core/store/legacy-stream.types';",
+  "export type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';",
+  "export * from '@sheavly/core/store/legacy-stream.validator';",
   // The same module by a relative path.
-  "import type { StreamEntry } from '../stream/stream.types.js';",
+  "import type { LegacyStreamEntry } from '../store/legacy-stream.types.js';",
   // What storage keeps to read an old file.
   "import { storedStreamEntrySchema } from '../legacy-effort/legacy-effort.validator.js';",
   "import { parseStoredStreamEntry } from '@sheavly/storage/conversation-store/stored-stream.utils';",
@@ -91,15 +91,15 @@ const FORBIDDEN = [
 ];
 // `no-restricted-imports` does not see these: a dynamic import and an `import('…')` type.
 const FORBIDDEN_DYNAMIC = [
-  "const wire = await import('@sheavly/protocol/stream/stream.types');",
-  "const wire = await import('@sheavly/protocol/stream/stream.validator');",
-  'const wire = await import(`@sheavly/protocol/stream/stream.types`);',
-  "const wire = import('../stream/stream.types.js');",
+  "const wire = await import('@sheavly/core/store/legacy-stream.types');",
+  "const wire = await import('@sheavly/core/store/legacy-stream.validator');",
+  'const wire = await import(`@sheavly/core/store/legacy-stream.types`);',
+  "const wire = import('../store/legacy-stream.types.js');",
   "const read = import('@sheavly/storage/conversation-store/legacy-stream.helper');",
   "const read = import('@sheavly/storage/conversation-store/stored-stream.utils');",
   "const read = import('./migration-stream.helper.js');",
   "const schemas = import('../legacy-effort/legacy-effort.validator.js');",
-  "type Entry = import('@sheavly/protocol/stream/stream.types').StreamEntry;",
+  "type Entry = import('@sheavly/core/store/legacy-stream.types').LegacyStreamEntry;",
   "type Reader = typeof import('@sheavly/storage/conversation-store/legacy-stream.helper');",
 ];
 const ALLOWED_DYNAMIC = [
@@ -115,7 +115,8 @@ const FORBIDDEN_READS = [
 ];
 const ALLOWED = [
   "import type { ChannelEntry } from '@sheavly/protocol/channel/channel.types';",
-  "import { runEnd } from '@sheavly/protocol/status/run-end.utils';",
+  "import { isMainSession } from '@sheavly/protocol/session/session.utils';",
+  "import type { StoreError } from '@sheavly/core/errors/store.errors';",
   "import { storedChannelEntrySchema } from '@sheavly/storage/conversation-store/channel-entry.validator';",
   "import type { LegacyStream } from '@sheavly/core/store/store.types';",
   'const entries = store.channel(id).read();',
@@ -170,7 +171,8 @@ describe('streamConfinement', () => {
   });
 
   it('holds in the folders whose own confinement sets `no-restricted-imports`', async () => {
-    const code = "import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';";
+    const code =
+      "import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';";
 
     expect(
       await broken({
@@ -219,7 +221,7 @@ describe('streamConfinement', () => {
   );
 
   it('refuses a dynamic import where another confinement sets `no-restricted-syntax` too', async () => {
-    const code = "const wire = await import('@sheavly/protocol/stream/stream.types');";
+    const code = "const wire = await import('@sheavly/core/store/legacy-stream.types');";
 
     for (const [workspace, file] of [
       ['apps/terminal', 'src/replay/other.helper.ts'],
@@ -277,26 +279,29 @@ describe('streamConfinement', () => {
     expect(await broken({ code, workspace, file })).toEqual([]);
   });
 
-  it('lets the protocol files that define and use the wire import it, and no other file of it', async () => {
-    const code = "import type { StreamEntry } from '../stream/stream.types.js';";
-    const workspace = 'packages/protocol';
+  it('lets the store port of core import the old stream type, and no other file of core or of the protocol', async () => {
+    const code = "import type { LegacyStreamEntry } from '../store/legacy-stream.types.js';";
 
-    for (const file of [
-      'src/status/run-end.utils.ts',
-      'src/stream/stream.validator.ts',
-      'src/contract/contract.utils.ts',
-    ]) {
-      expect(await broken({ code, workspace, file }), file).toEqual([]);
+    expect(
+      await broken({ code, workspace: 'packages/core', file: 'src/store/store.types.ts' }),
+    ).toEqual([]);
+
+    for (const file of ['src/store/store.utils.ts', 'src/store/history-log.helper.ts']) {
+      expect(await broken({ code, workspace: 'packages/core', file }), file).toEqual([IMPORTS]);
     }
 
-    // The event validator only mentions the type in comments, so it is not a reader.
-    for (const file of ['src/session/session.utils.ts', 'src/event/event.validator.ts']) {
-      expect(await broken({ code, workspace, file }), file).toEqual([IMPORTS]);
-    }
+    // The protocol no longer holds the old stream: none of its files is a reader.
+    expect(
+      await broken({
+        code,
+        workspace: 'packages/protocol',
+        file: 'src/contract/contract.utils.ts',
+      }),
+    ).toEqual([IMPORTS]);
   });
 
   it('exempts a path only in the workspace it is listed for', async () => {
-    const code = "import type { StreamEntry } from '../stream/stream.types.js';";
+    const code = "import type { LegacyStreamEntry } from '../store/legacy-stream.types.js';";
 
     expect(
       await broken({ code, workspace: 'packages/runtime', file: 'src/stream/stream.helper.ts' }),

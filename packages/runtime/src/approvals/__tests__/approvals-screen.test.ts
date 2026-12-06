@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApprovalRegistry } from '../approvals.service.js';
-import type { ApprovalUpdate } from '@sheavly/protocol/approval/approval.types';
+import type { ApprovalUpdate } from '../approvals.types.js';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 
 const ask = (approvals: ApprovalRegistry, signal = new AbortController().signal) =>

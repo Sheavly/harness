@@ -26,7 +26,7 @@ import { isInNamespace } from '../extension/extension.utils.js';
  * not know a kind still parses it, and shows `text` or skips it. `data` is the sender's
  * versioned JSON payload, and `text` its plain-text fallback. Live data for a UI; never model
  * input, and published outside any run (`seq` 0, like `storage_failed`). Exported so the
- * extension host can check an envelope with the schema the stream will read it with.
+ * extension host can check an envelope with the schema a channel will read it with.
  */
 export const extensionEventSchema = z
   .object({
@@ -93,7 +93,7 @@ export const doneReasonSchema = z.enum(RUN_OUTCOMES);
  *   → tool_batch → tool_result | task_running × N (after the turn, in finish order; match by call id)
  *   → next turn ... → done
  */
-/** Every step but `done`: the events a run and the combined stream (`StreamEntry`) share. */
+/** Every step but `done`: the events a run and an agent channel's entries share. */
 const stepEventSchemas = [
   /** Sent after cleanup, before the failed session update; never added to model history. */
   z.object({
@@ -259,7 +259,7 @@ const stepEventSchemas = [
   extensionEventSchema,
 ] as const;
 
-/** The run's end, as the combined stream carries it: how it ended, without the history. */
+/** The run's end, as a channel carries it: how it ended, without the history. */
 const doneEntrySchema = z.object({
   type: z.literal('done'),
   reason: doneReasonSchema,
@@ -268,7 +268,7 @@ const doneEntrySchema = z.object({
 
 /**
  * Always last. The full conversation (valid to continue from, even after an interrupt), for
- * whoever runs the loop. The combined stream drops `messages` (`entryEventSchema`).
+ * whoever runs the loop. A channel drops `messages` (`entryEventSchema`).
  */
 const doneEventSchema = doneEntrySchema.extend({ messages: z.array(historyMessageSchema) });
 
@@ -287,9 +287,9 @@ const eventSeqSchema = z.object({ seq: z.number().int().nonnegative() });
 export const agentEventSchema = z.intersection(eventSeqSchema, agentEventBodySchema);
 
 /**
- * An event as the combined stream (`StreamEntry`) carries it: the same, except that `done` has
- * no `messages`. The stream keeps every entry for replay, and a prompt's history in each one
- * would grow it with the square of the conversation; a UI reads the history on its own.
+ * An event as an agent channel carries it: the same, except that `done` has no `messages`. A
+ * channel keeps every entry for replay, and a prompt's history in each one would grow it with the
+ * square of the conversation; a UI reads the history on its own.
  */
 const entryEventBodySchema = z.discriminatedUnion('type', [...stepEventSchemas, doneEntrySchema]);
 

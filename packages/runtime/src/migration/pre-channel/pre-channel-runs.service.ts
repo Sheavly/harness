@@ -1,5 +1,5 @@
 import type { MessageId } from '@sheavly/protocol/message/message.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { isTreeOnlyEvent } from '../../nodes/node-channel-entries.utils.js';
 import { WAKE_DELIVERY_EVENTS } from './pre-channel.constants.js';
 import type { RunRecord } from './pre-channel.types.js';
@@ -45,7 +45,7 @@ export class RunTracker {
   }
 
   /** Hears an entry of the agent, in order; the number of the run it starts, or none. */
-  hearAndCount(entry: StreamEntry): number | undefined {
+  hearAndCount(entry: LegacyStreamEntry): number | undefined {
     if (entry.kind !== 'event' || isTreeOnlyEvent(entry.event.type)) return undefined;
 
     if (entry.event.type === 'done') {
@@ -63,7 +63,7 @@ export class RunTracker {
     return this.#start(entry);
   }
 
-  #start(entry: StreamEntry): number {
+  #start(entry: LegacyStreamEntry): number {
     const { messageId } = entry;
     const index = this.#records.length;
     const goesOn = messageId !== undefined && messageId === this.#previous;

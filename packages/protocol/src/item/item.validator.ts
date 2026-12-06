@@ -192,7 +192,7 @@ const itemCompletedEventSchema = z.object({ type: z.literal('item_completed'), i
 
 /**
  * What an agent's items say as they happen. A union of its own, not a member of the loop's events
- * (`entryEventSchema`) or of the combined stream's entries: no reader of those sees an item.
+ * (`entryEventSchema`): no reader of those sees an item.
  */
 export const itemEventSchema = z.union([
   itemStartedEventSchema,

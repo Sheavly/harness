@@ -11,12 +11,13 @@ import type {
   TaskDelivery,
   TaskObserver,
   TaskResult,
+  TaskUpdate,
 } from './tasks.types.js';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunningTask } from '@sheavly/protocol/notice/notice.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
-import type { TaskId, TaskInfo, TaskStatus, TaskUpdate } from '@sheavly/protocol/task/task.types';
+import type { TaskId, TaskInfo, TaskStatus } from '@sheavly/protocol/task/task.types';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { TaskError } from '../errors/tasks.errors.js';
 import { assertGroupMember, unknownTaskError } from './group-member.helper.js';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_QUEUED_ATTACHMENTS } from '../../attachment/attachment.constants.js';
-import { queueUpdateSchema } from '../../queue/queue.validator.js';
+import { promptStartedSchema, queueChangedSchema } from '../../queue/queue.validator.js';
 import { queuedPromptsSchema, sendPromptRequestSchema } from '../server.validator.js';
 
 const REF = '3f2b8c1e-5a47-4d90-8e16-7b9a2c4d6e01';
@@ -110,7 +110,7 @@ describe('queuedPromptsSchema with attachments', () => {
   });
 });
 
-describe('queueUpdateSchema with attachments', () => {
+describe('the queue entries with attachments', () => {
   it('carries the references a line started with, and those of the lines left', () => {
     const update = {
       type: 'prompt_started',
@@ -121,9 +121,9 @@ describe('queueUpdateSchema with attachments', () => {
       queuedAttachments: [[stored()]],
     };
 
-    expect(queueUpdateSchema.safeParse(update).success).toBe(true);
+    expect(promptStartedSchema.safeParse(update).success).toBe(true);
     expect(
-      queueUpdateSchema.safeParse({ ...update, queued: [''], queuedAttachments: [[]] }).success,
+      promptStartedSchema.safeParse({ ...update, queued: [''], queuedAttachments: [[]] }).success,
     ).toBe(false);
   });
 
@@ -133,7 +133,7 @@ describe('queueUpdateSchema with attachments', () => {
       queued: ['a'],
       queuedAttachments: [[{ ...stored(), data: 'AAAA' }]],
     };
-    const parsed = queueUpdateSchema.parse(update);
+    const parsed = queueChangedSchema.parse(update);
 
     expect(JSON.stringify(parsed)).not.toContain('AAAA');
   });

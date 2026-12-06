@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { storedStreamEntrySchema } from '../legacy-effort/legacy-effort.validator.js';
 import { readJsonLines } from '../jsonl-file/jsonl-file.helper.js';
 import { STREAM_FILE } from './conversation-store.constants.js';
@@ -16,7 +16,7 @@ import { asStoreError } from './conversation-store.utils.js';
 export async function* readLegacyStream(params: {
   folder: string;
   from?: number;
-}): AsyncGenerator<StreamEntry> {
+}): AsyncGenerator<LegacyStreamEntry> {
   const { folder, from = 0 } = params;
 
   try {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SessionRegistry } from '../sessions.service.js';
 import { STARTED_BY } from '../../testing/sessions.fake.js';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from '../sessions.types.js';
 
 /** A main session, and every update it makes from now on as `type:state:lastOutcome`. */
 function conversation() {

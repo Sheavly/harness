@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from '../sessions.types.js';
 import type {
   ChildSessionScope,
   SessionInfoView,

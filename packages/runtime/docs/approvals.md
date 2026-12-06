@@ -35,7 +35,7 @@ as one is answered or given up.
 
 The harness renders no prompt. A command that needs approval waits in an `ApprovalRegistry`
 (`@sheavly/runtime/approvals/`; `createHarness` makes one, as `harness.approvals`, unless one is passed in), which emits typed
-`ApprovalUpdate` events to its subscribers. The UI subscribes, shows each request its own way,
+`ApprovalUpdate` events (`@sheavly/runtime/approvals/approvals.types`, in-process only, not a wire type) to its subscribers. The UI subscribes, shows each request its own way,
 and answers with `respond`:
 
 ```ts

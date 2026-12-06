@@ -5,7 +5,6 @@ import {
   approvalOptionSchema,
   approvalRequestSchema,
   approvalResponseSchema,
-  approvalUpdateSchema,
 } from '../approval/approval.validator.js';
 import {
   agentEventBodySchema,
@@ -36,7 +35,6 @@ import {
   sessionInfoSchema,
   sessionRefSchema,
   sessionStateSchema,
-  sessionUpdateSchema,
 } from '../session/session.validator.js';
 import {
   answerApprovalRequestSchema,
@@ -107,8 +105,6 @@ import {
   setPermissionModeRequestSchema,
   workspacePermissionsSchema,
 } from '../permission/permission.validator.js';
-import { streamEntrySchema } from '../stream/stream.validator.js';
-import { queueUpdateSchema } from '../queue/queue.validator.js';
 import { nodeIdSchema, nodeInfoSchema, nodeStateSchema } from '../node/node.validator.js';
 import {
   channelBoundarySchema,
@@ -138,12 +134,7 @@ import {
   subscribeRequestSchema,
 } from '../subscription/subscription.validator.js';
 import { jsonValueSchema } from '../extension/extension.validator.js';
-import {
-  taskIdSchema,
-  taskInfoSchema,
-  taskStatusSchema,
-  taskUpdateSchema,
-} from '../task/task.validator.js';
+import { taskIdSchema, taskInfoSchema, taskStatusSchema } from '../task/task.validator.js';
 import { PROTOCOL_VERSION } from '../version/protocol-version.constants.js';
 import {
   healthResponseSchema,
@@ -237,11 +228,8 @@ function contractSchemas(): Record<string, z.ZodType> {
     RunOutcome: runOutcomeSchema,
     SessionInfo: sessionInfoSchema,
     InboxMessage: inboxMessageSchema,
-    SessionUpdate: sessionUpdateSchema,
-    StreamEntry: streamEntrySchema,
     TaskStatus: taskStatusSchema,
     TaskInfo: taskInfoSchema,
-    TaskUpdate: taskUpdateSchema,
     NodeId: nodeIdSchema,
     NodeState: nodeStateSchema,
     NodeInfo: nodeInfoSchema,
@@ -271,7 +259,6 @@ function contractSchemas(): Record<string, z.ZodType> {
     ApprovalOption: approvalOptionSchema,
     ApprovalRequest: approvalRequestSchema,
     ApprovalResponse: approvalResponseSchema,
-    ApprovalUpdate: approvalUpdateSchema,
     SkillName: skillNameSchema,
     SkillScope: skillScopeSchema,
     SkillInfo: skillInfoSchema,
@@ -288,7 +275,6 @@ function contractSchemas(): Record<string, z.ZodType> {
     SendPromptRequest: sendPromptRequestSchema,
     YieldPromptResponse: yieldPromptResponseSchema,
     QueuedPrompts: queuedPromptsSchema,
-    QueueUpdate: queueUpdateSchema,
     AnswerApprovalRequest: answerApprovalRequestSchema,
     MessagesResponse: messagesResponseSchema,
     SkillsResponse: skillsResponseSchema,

@@ -10,8 +10,8 @@ import type {
   SessionId,
   SessionInfo,
   SessionRef,
-  SessionUpdate,
 } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from './sessions.types.js';
 
 /** The updates `SessionInfoView.onLifecycle` delivers: a session's state changes, never a message. */
 export type SessionLifecycleUpdate = Extract<

@@ -1,9 +1,16 @@
-# Where each current entry goes
+# Where each old entry went
 
-The wire model ([wire-model.md](wire-model.md)) replaces the combined stream, whose route is removed
-(the loop's events are what it carried). This page maps every entry the old stream carried,
-from the schemas in `packages/protocol/src` (the stream's types remain there), to a channel and an entry type, so that none is left
-without a place. It was part of the decision, and the schemas of #422 followed it.
+**Historical.** This page is the record of a decision. The wire model ([wire-model.md](wire-model.md))
+replaced the combined stream, whose route and types are removed from the contract (the loop's events
+are what it carried). The page maps every entry the old stream carried to a channel and an entry
+type, so that none was left without a place. It was part of the decision, and the schemas
+followed it. The names of the old stream's types below (`StreamEntry`, `SessionUpdate`,
+`TaskUpdate`, `ApprovalUpdate`, `QueueUpdate`) no longer exist in `@sheavly/protocol`: the stream
+file's schema is `legacyStreamEntrySchema` in `@sheavly/core`
+(`store/legacy-stream.validator`), read only by the migration and the legacy readers; the observer
+update types are in-process types of the runtime packages (`SessionUpdate`, `TaskUpdate`,
+`ApprovalUpdate`) and of the host (`QueueUpdate`), never on the wire. Only the loop events section
+is checked against the current `AgentEvent` union (by a test).
 
 Channels: **agent** is an agent node's own channel (the main agent's or a sub-agent's), **tree**
 is the conversation's tree channel, **command** is a command or service node's channel. A
@@ -12,7 +19,9 @@ phase 2 (#434, built: [the item model](item-model.md), [the item lifecycle](cont
 changes how some are shaped: the six events that items replace are not entries of an agent channel
 (the rows below say so).
 
-## What a `StreamEntry` field becomes
+## What a stream entry field became
+
+_Historical._ The "Today" column is the old stream as it was.
 
 | Today                  | In the model                                                                                                                                                                                                                                   |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,7 +43,7 @@ changes how some are shaped: the six events that items replace are not entries o
 ## Loop events (`AgentEvent`, 24)
 
 All stay on the agent channel of the session that produced them, as `event` entries, unless the
-row says otherwise. The loop publishes every one of them to the run feed, which the channel writers hear (the combined stream they once went to is no longer written). In the item
+row says otherwise. The loop publishes every one of them to the run feed, which the channel writers hear (the combined stream they once went to is gone). In the item
 model (#434), `text_delta` is live only, as the deltas of a message item, and `reasoning`,
 `tool_call_started`, `tool_batch`, `tool_result` and `task_running` are not stored on an agent
 channel either: the `item` entry holds what they said. The other rows marked live stay stored
@@ -67,7 +76,10 @@ entries, and may become live frames later ([the item model](item-model.md)).
 | `extension_event`     | Tree channel, as a conversation notice, as today (outside any run, with the event's own `seq` 0). What an extension writes with `emit.entry` for a node of its own kind is an entry on that node's channel, not an event                                                                                                                                                                                                        |
 | `done`                | Agent channel: the run's end and how it ended. On the tree channel the node goes `idle` (main agent) or closes with that outcome (sub-agent)                                                                                                                                                                                                                                                                                    |
 
-## Session updates (`SessionUpdate`, 8)
+## Session updates (old stream, 8)
+
+_Historical: these were the old stream's `SessionUpdate`s; the type is now the runtime's in-process
+observer type (`@sheavly/runtime/sessions/sessions.types`), not on the wire._
 
 A session is a node. These become the node's lifecycle, which the tree channel carries and the
 node's own channel opens and closes with.
@@ -83,7 +95,10 @@ node's own channel opens and closes with.
 | `session_ended`    | Tree channel: a terminal state, with how the last run ended. The channel's `closed`                            |
 | `session_released` | No wire entry, and extensions are told of it through the host's scope: see "Decisions this leaves" below       |
 
-## Task updates (`TaskUpdate`, 2)
+## Task updates (old stream, 2)
+
+_Historical: these were the old stream's `TaskUpdate`s; the type is now the runtime's in-process
+observer type (`@sheavly/runtime/tasks/tasks.types`), not on the wire._
 
 A task is a node, and a sub-agent is the same node as its session, so the join through the tool
 call id goes away.
@@ -93,9 +108,13 @@ call id goes away.
 | `task_started` | Tree channel: a node opened (kind `command` or `service`; a task of kind `agent` is the `session_started` node). The channel's `opened` |
 | `task_ended`   | Tree channel: a terminal state, with the exit code and the bounded output preview. The channel's `closed`                               |
 
-## Approval updates (`ApprovalUpdate`, 3)
+## Approval updates (old stream, 3)
 
-All on the tree channel, each with the id of the node that asked (`sessionId` today), so one
+_Historical: these were the old stream's `ApprovalUpdate`s; the type is now the runtime's
+in-process observer type (`@sheavly/runtime/approvals/approvals.types`), not on the wire. The tree
+channel's approval entries are what the wire carries._
+
+All on the tree channel, each with the id of the node that asked (`sessionId` then), so one
 subscription tells a front end that anything waits for the user.
 
 | Update               | Where and how                  |
@@ -104,7 +123,11 @@ subscription tells a front end that anything waits for the user.
 | `approval_resolved`  | Tree channel                   |
 | `approval_cancelled` | Tree channel                   |
 
-## Queue updates (`QueueUpdate`, 3)
+## Queue updates (old stream, 3)
+
+_Historical: these were the old stream's `QueueUpdate`s; the type is now the host's in-process
+type (`@sheavly/host`, `conversations/inputs.types`). On the wire the three are the tree channel's
+entries, built from `QueueChanged`, `PromptStarted` and `PromptRefused`, which `queue/` keeps._
 
 The queue belongs to the conversation, not to a node, so all three are conversation notices on the
 tree channel.
@@ -121,7 +144,9 @@ entry. `run_started` holds the prompt's `attachments` the same way.
 
 ## Decisions this leaves
 
-Mapping every entry shows three places where today's behaviour does not carry over by itself. The
+_Historical: "today" in this section is the old stream's behaviour at the time of the decision._
+
+Mapping every entry showed three places where that behaviour did not carry over by itself. The
 first is for #423, the second for #422, the third for the release of the protocol.
 
 1. **`session_released`.** The registry forgets a sub-agent's ended session once its report was

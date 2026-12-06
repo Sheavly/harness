@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApprovalListenerError } from '../../errors/approvals.errors.js';
 import { numberedApprovals } from '../../testing/approvals.fake.js';
 import type { ApprovalRegistry } from '../approvals.service.js';
-import type { ApprovalUpdate } from '@sheavly/protocol/approval/approval.types';
+import type { ApprovalUpdate } from '../approvals.types.js';
 import { approvalIdSchema } from '@sheavly/protocol/approval/approval.validator';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';

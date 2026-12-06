@@ -106,8 +106,9 @@ const sessionReleasedEntrySchema = treeEntrySchema.extend({
 });
 
 /**
- * The queue's updates are the combined stream's (`queueUpdateSchema`), here as entries of this
- * channel: one definition of what each says, with the text and the error cut to what an entry holds.
+ * The queue's changes (`queueChangedSchema`, `promptStartedSchema`, `promptRefusedSchema`) as
+ * entries of this channel: one definition of what each says, with the text and the error cut to
+ * what an entry holds.
  * A line started or refused names the message id it was accepted with, so a follower knows which
  * run it starts without one order across channels.
  */

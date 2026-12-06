@@ -95,7 +95,10 @@ describe('replay in the terminal app', () => {
     ["import { createProvider } from '@sheavly/providers/registry/registry.service';", IMPORTS],
     ["import { runLoop } from '@sheavly/loop/stream-agent/stream-agent.helper';", IMPORTS],
     ["import { serve } from '@sheavly/host/host/host.helper';", IMPORTS],
-    ["import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';", IMPORTS],
+    [
+      "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';",
+      IMPORTS,
+    ],
     ["import { channelLogSchema } from '@sheavly/protocol/channel/channel.validator';", IMPORTS],
     [
       "import { channelBoundarySchema } from '@sheavly/protocol/channel/channel.validator';",
@@ -112,13 +115,16 @@ describe('replay in the terminal app', () => {
       IMPORTS,
     ],
     [
-      "import { streamEntrySchema as wire } from '@sheavly/protocol/stream/stream.validator';",
+      "import { legacyStreamEntrySchema as wire } from '@sheavly/core/store/legacy-stream.validator';",
       IMPORTS,
     ],
-    ["export { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';", IMPORTS],
-    ["import * as wire from '@sheavly/protocol/stream/stream.validator';", IMPORTS],
-    ["export * from '@sheavly/protocol/stream/stream.validator';", IMPORTS],
-    ["const wire = await import('@sheavly/protocol/stream/stream.validator');", SYNTAX],
+    [
+      "export { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';",
+      IMPORTS,
+    ],
+    ["import * as wire from '@sheavly/core/store/legacy-stream.validator';", IMPORTS],
+    ["export * from '@sheavly/core/store/legacy-stream.validator';", IMPORTS],
+    ["const wire = await import('@sheavly/core/store/legacy-stream.validator');", SYNTAX],
     ["const net = await import('node:net');", SYNTAX],
     ["const http = require('http');", SYNTAX],
     ["const load = require; load('net');", SYNTAX],
@@ -143,7 +149,7 @@ describe('replay in the terminal app', () => {
     "import { Writable } from 'node:stream';",
     "import { Renderer } from '../render/render.service.js';",
     "import { WorkbookStore } from '../workbook/store.service.js';",
-    "import { streamEntryTypes } from '@sheavly/protocol/stream/stream.types';",
+    "import { legacyStreamEntryTypes } from '@sheavly/core/store/legacy-stream.types';",
     "import { parseStoredStreamEntry } from '@sheavly/storage/conversation-store/stored-stream.utils';",
     "import { storedChannelEntrySchema } from '@sheavly/storage/conversation-store/channel-entry.validator';",
     "import { channelEntrySchema } from '@sheavly/protocol/channel/channel.validator';",
@@ -157,9 +163,10 @@ describe('replay in the terminal app', () => {
     expect(broken(code)).toEqual([]);
   });
 
-  it('names the stored reader when it refuses the wire’s stream schema, and not for its other exports', () => {
-    const wire = "import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';";
-    const other = "import { streamEntrySchema } from '@sheavly/protocol/stream/other.validator';";
+  it('names the stored reader when it refuses core’s old stream schema, and not for its other exports', () => {
+    const wire =
+      "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';";
+    const other = "import { legacyStreamEntrySchema } from '@sheavly/core/store/other.validator';";
     const [refused] = reports(wire);
 
     expect(refused.message).toContain('parseStoredStreamEntry');
@@ -194,13 +201,13 @@ describe('replay in the terminal app', () => {
     expect(groups).toEqual(expect.arrayContaining(['**/client/**', 'node:net', 'undici']));
   });
 
-  it('keeps the refusal of the wire’s stream schema in what the terminal app resolves for replay, and not for other files', async () => {
+  it('keeps the refusal of core’s old stream schema in what the terminal app resolves for replay, and not for other files', async () => {
     const refused = async (file) => {
       const config = await eslint.calculateConfigForFile(path.join(TERMINAL, file));
 
       return (config.rules[IMPORTS]?.[1]?.paths ?? []).map(({ name }) => name);
     };
-    const wire = '@sheavly/protocol/stream/stream.validator';
+    const wire = '@sheavly/core/store/legacy-stream.validator';
 
     for (const file of [
       'src/replay/legacy-stream/stream-text.utils.ts',

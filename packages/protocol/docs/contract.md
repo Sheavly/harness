@@ -6,16 +6,15 @@ The model of nodes, channels and one subscribe endpoint is written in
 [the wire model](wire-model.md), its schemas are described in
 [The wire model's schemas](#the-wire-models-schemas), and `QUERY /conversations/{id}/subscribe`
 serves it: the client's subscription helpers, the terminal's chat, the demo and the workbook read
-channels. The route that served the combined stream is removed; its types (`StreamEntry`, the
-session and task updates) remain until the contract drops them, and the replay of what was stored
-as an old stream still reads them. The loop's events are what it carried, and an agent channel
-stores them or, for the ones the items replace, the items
+channels. The combined stream is gone from the contract: its route and its types (the stream
+entry and the session, task, approval and queue updates) are removed. The loop's events are what it
+carried, and an agent channel stores them or, for the ones the items replace, the items
 ([the item lifecycle](#the-item-lifecycle)).
 
 ## What is in it
 
 `@sheavly/protocol` is the bottom layer: everything the harness sends a UI or accepts from one
-(`AgentEvent`, `SessionUpdate`, `StreamEntry`, `ApprovalUpdate`, `ApprovalResponse` and the types inside them),
+(`AgentEvent`, the channel and tree entries, `ApprovalRequest`, `ApprovalResponse` and the types inside them),
 defined once as zod schemas. Every type is `z.infer` of its schema, so the TypeScript types and
 what goes over the wire can't drift. It depends on zod only: its `package.json` lists no
 workspace package, and the layout check holds it to that.
@@ -25,20 +24,32 @@ workspace package, and the layout check holds it to that.
 - Any other client reads `packages/protocol/contract.schema.json`, the whole contract as one JSON
   Schema (draft 2020-12, every type under `$defs`). `npm run schema -w @sheavly/protocol` writes it
   from the schemas, and a test fails when the committed file is out of date.
-- A loop test (`wire-contract.test.ts`) parses every event and session update of a scripted run
+- A loop test (`wire-contract.test.ts`) parses every event of a scripted run
   against its schema.
 - Ids are branded: `SessionId`, `CallId`, `TaskId` and `ApprovalId` (each `<x>IdSchema`, a
   `z.string().brand<…>()`), so one kind can't be passed where another goes. The brand is
   type-only, so on the wire and in `contract.schema.json` each is a plain string, named under
   `$defs`. A value gets its brand by being parsed (a TypeScript UI parses what it receives, or
   `sessionIdSchema.parse(id)`), never by `as` (`harness/branded-ids`, `harness/no-brand-cast`).
-- An event inside a `StreamEntry` is an `EntryEvent`: the same as an `AgentEvent`, except that
-  its `done` has no `messages`. Only the old stream has such entries now: nothing makes one, and
-  the migration and the replay of a conversation stored as one read them, so the history isn't in
-  them; a UI reads the history on its own.
+- An event inside an agent channel's `event` entry is an `EntryEvent`: the same as an
+  `AgentEvent`, except that its `done` has no `messages`, so the history isn't in it; a UI reads
+  the history on its own. `ENTRY_EVENT` (`'entry'`) is the SSE event name of the subscription
+  route's entry frames.
 - Only the wire contract lives there. What a provider streams (`StreamEvent`, `StopReason`) and
   the code contracts (`Tool`, `Hook`, `Adapter`) stay in `@sheavly/core`, and the queue's generic
   `Sequenced<T>` in the loop.
+
+**In-process, not on the wire.** The observer update types are hand-written types of the runtime
+packages and are not in the contract: `SessionUpdate` (`@sheavly/runtime/sessions/sessions.types`),
+`TaskUpdate` (`@sheavly/runtime/tasks/tasks.types`) and `ApprovalUpdate`
+(`@sheavly/runtime/approvals/approvals.types`); the host's `QueueUpdate` is in
+`@sheavly/host` (`conversations/inputs.types`). On the wire the queue's changes are the tree
+channel's entries, built from `QueueChanged`, `PromptStarted` and `PromptRefused`, which `queue/`
+keeps. The old stream file of a conversation stored before the channels (`stream.jsonl`) is read
+only by the migration and the legacy readers, with `legacyStreamEntrySchema`
+(`@sheavly/core/store/legacy-stream.validator`, type `LegacyStreamEntry` in
+`store/legacy-stream.types`); it is read-only, goes with the migration and is not part of the
+wire contract.
 
 ## Attachments in messages
 
@@ -63,7 +74,7 @@ that cannot take the file, a summary or a UI says in its place.
 
 ## The wire model's schemas
 
-The schemas of [the wire model](wire-model.md) are in the contract beside the stream's.
+The schemas of [the wire model](wire-model.md) are in the contract.
 `SubscribeRequest`, `SubscribeFrame` and the channel entries (a node's and the tree's) are what
 `QUERY /conversations/{id}/subscribe` reads and answers, and `TreeSnapshot` is what
 `GET /conversations/{id}/tree` answers; `MessageNodeRequest` and `PromptSent` are the body and the
@@ -139,7 +150,8 @@ and `approvals` rules and its caps by channel; and the reserved extension names.
   that skips an entry type it does not know skips the release, and a release that predates the
   entry cannot go on from a stored tree that holds one. `prompt_started` and `prompt_refused` carry the message id the line was
   accepted with, and `queue_changed` the ids of the lines a client's edit dropped, the same
-  definitions as the stream's `queue` entries (`QueueUpdate`). A snapshot is
+  definitions as `QueueChanged`, `PromptStarted` and `PromptRefused` of `queue/`, which build
+  them. A snapshot is
   every node (an ended one included) and every waiting approval, with the cursor to continue
   from, and refuses a node twice, a parent that is not in it, parents in a circle, an approval
   twice or from a node that is not in it, and more than `MAX_TREE_NODES` nodes or as many
@@ -263,17 +275,19 @@ message a caller wrote without `at`), never so that older data still parses. A f
 being optional drops the data that lacks it, with no compatibility reader;
 `required-fields.test.ts` pins the fields that were once optional.
 
-**The wire model is a wire-breaking change** ([wire-model.md](wire-model.md), decided in #438).
-It replaces the combined stream, the session and task updates, `QUERY .../stream` with
+**Historical: the wire model is a wire-breaking change** ([wire-model.md](wire-model.md), decided
+with the rework). The removal of the stream's types (`StreamEntry` and the session, task, approval and
+queue updates) from the contract is no version bump either: the line is unpublished and not frozen.
+The paragraph below records how the model was versioned. It replaces the combined stream, the session and task updates, `QUERY .../stream` with
 `Last-Event-ID`, and how a task is addressed, so a client or server of the previous version cannot
 read it and a stored conversation's stream does not parse under it. It lands over many pull
 requests (#422 to #437), so it is marked here once, not in each. The schemas came with #422,
 which took the version bump: `0.0.0` to `0.1.0`, a minor bump because the protocol is below
 1.0.0. A server and a client from before it are not compatible (the minor differs), so each
 refuses the other until the older side is updated and restarted. The route that served the combined
-stream is removed by the cleanup (#436), with no second bump: the bump marks the break the model
+stream is removed by the cleanup, with no second bump: the bump marks the break the model
 makes, which the issues that follow complete, and the route's removal is one of them. The
-combined stream's types stay until the contract drops them. The item model on agent channels
+combined stream's types were dropped from the contract afterwards, with no bump either. The item model on agent channels
 ([the item lifecycle](#the-item-lifecycle)) is part of this break and has no second bump: its
 change to what a channel stores is a stored-data change, which a migration moves when a
 conversation is first opened. The protocol is not frozen until the model is built (decision 9 of
@@ -359,7 +373,7 @@ item's id and kind, and for a tool call its header: `callId`, `name`, `descripti
 never its `input`), `item_delta` (a message's text added, with `offset`, the UTF-16 code units of
 the item's text before it) and `item_completed` (the whole item). A reasoning item is born whole:
 it starts and completes at once. `ItemEvent` is a union of its own, not a member of `AgentEvent`:
-no loop event, hook or entry of the old stream is an item.
+no loop event or hook is an item.
 
 **The loop makes the items, from the order of the chunks it sees.** No adapter marks where an item
 starts or ends. A message starts with the first text of a model call and completes when a
@@ -378,7 +392,7 @@ The loop completes every item of a run before the run's `done`, one stopped by t
 included, so the loop tells no item after its run's `done`. A channel whose write failed ends
 without its last items, so a client still ignores an item frame for an item it has drawn as
 complete. Items are told beside the loop's
-events, never in an old stream (no `seq`, not in the replay of one), and each is told at the moment
+events (no `seq`), and each is told at the moment
 it happens, in the order the loop made them.
 
 **What the live frame and the snapshot say.** The host sends an agent channel's items as `live`
@@ -439,9 +453,8 @@ a large one. Only an item the schema refuses is not stored, and ends its channel
   hyperlink) is shown as text and never run.
 
 **The events the items replace are still sent.** The loop still publishes `text_delta`,
-`reasoning`, `tool_call_started`, `tool_batch`, `tool_result` and `task_running` to the combined
-stream, the hooks, the replay and the workbook, and a UI that reads them (the stream's readers)
-works as it did: `tool_call_started` comes when the model asks for a call, `tool_batch` lists the
+`reasoning`, `tool_call_started`, `tool_batch`, `tool_result` and `task_running` to the run feed,
+the hooks, the replay and the workbook, and a reader of them works as it did: `tool_call_started` comes when the model asks for a call, `tool_batch` lists the
 turn's calls in the order the model made them, and each call's `tool_result` (or `task_running`) is
 released only after the turn ended, in the order the tools finished, which is **not** call order, so
 such a reader matches a result to its call by `call.id`. The history (`done.messages`,
@@ -511,8 +524,8 @@ still reopens.
 
 `HarnessNotice` (`@sheavly/protocol/notice/notice.types`) is defined by `harnessNoticeSchema` in
 the same module's validator. A `harness_notice` event carries it before the model call; the loop
-and combined session stream expose the same payload, including session attribution and sequence
-order. It is also named in the generated JSON Schema and OpenAPI documents for non-TypeScript UIs.
+and the agent channel's event entry expose the same payload, including session attribution and
+sequence order. It is also named in the generated JSON Schema and OpenAPI documents for non-TypeScript UIs.
 
 The first kind, `context-usage`, carries `context.window` and/or `context.used`. At least one
 count must be known. Used tokens are nonnegative whole numbers; the window is a positive whole
@@ -523,7 +536,7 @@ number within the model contract's bound. Zero usage and usage exceeding capacit
 optional `reason` says why the reply stopped: `output_limit` (also when absent) or `connection`,
 a lost connection to the provider, which has its own count (`attempt` is the loss's number) and
 spends none of the output limit's allowance. Context and recovery notices each have their own ordered `harness_notice` event before the call.
-There is no separate continuation event: a stream holding the old `output_continuation` entry no longer parses.
+There is no separate continuation event: a log holding the old `output_continuation` entry no longer parses.
 
 `running-tasks` carries a bounded live snapshot: `{ kind: 'running-tasks', tasks, total, omitted }`.
 Each task is `{ id: TaskId, title, reason, startedAt, group?: TaskId }`; `startedAt` is epoch
@@ -542,10 +555,10 @@ equality is enforced by zod parsing; standard generated JSON Schema describes th
 but cannot express this cross-field arithmetic invariant.
 
 Every kind has a lifetime, declared once in `NOTICE_LIFETIMES` (`notice/notice.constants.ts`); the
-formatter, history, the loop and the stream read it through `isPersistentNotice` and
+formatter, history, the loop and the channel writers read it through `isPersistentNotice` and
 `noticeLifetime`, never by listing kinds. Adding a kind is its schema plus one registry entry
 (typecheck fails without it, and `NOTICE_SAMPLES` in `@sheavly/testing` needs a sample, which runs
-the new kind through the formatter, history and stream tests). The three above are **transient**: sent beside the history on one model
+the new kind through the formatter, history and channel tests). The three above are **transient**: sent beside the history on one model
 call and never stored, because context and running-task snapshots become stale on the next call
 and a continuation's partial reply is already in history. **Persistent** kinds are facts the model has to remember, so
 they are also stored in history as a `notice` entry (`NoticeMessage`, in `history/`: `{ role:
@@ -581,8 +594,8 @@ before grouping. It is absent for ungrouped tasks; when there is no explicit wai
 uses the task's description for completion context rather than changing the task's launch
 semantics.
 
-A persistent notice is a snapshot at the moment it was written. Live state comes from the session
-stream, and a UI joins the two by session or task id. `history/` sits above `message/`,
+A persistent notice is a snapshot at the moment it was written. Live state comes from the channels,
+and a UI joins the two by session or task id. `history/` sits above `message/`,
 `session/` and `task/` because an entry that carries their data would otherwise make `message/`
 import them back.
 
@@ -616,7 +629,7 @@ and shows `text` (or skips it).
   model, through the core formatter as third-party data; `data` never does.
 - The extension name and qualified-name patterns are defined here, and `@sheavly/extension`'s
   manifest validator imports them. `extensionEventSchema` and `extensionNoticeSchema` are
-  exported so the extension host checks a finished envelope with the schemas the stream and
+  exported so the extension host checks a finished envelope with the schemas the channels and
   history read it with.
 
 ## Extension actions
@@ -745,8 +758,8 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   can wait: a `parts` prompt to a busy conversation, a line longer than `MAX_QUEUED_LINE_CHARS`,
   or one that would take the queue past 100 lines or `MAX_QUEUED_CHARS` (100,000 characters
   together) is refused with `cannot_queue`; `PUT /queue` takes the same bounds.
-- A `queue` entry on the stream (`QueueUpdate`) carries the whole queue after each change, under
-  the main session: `queue_changed` (a line joined, or a client replaced the lines; `dropped`
+- The queue's changes are entries of the tree channel, built from `QueueChanged`, `PromptStarted`
+  and `PromptRefused` (`queue/`), each carrying the whole queue after the change: `queue_changed` (a line joined, or a client replaced the lines; `dropped`
   holds the message ids of the lines the edit left out, and is absent when none),
   `prompt_started` (the line about to run, with its `messageId`, before its run's entries) and
   `prompt_refused` (a line that left the queue without starting, with its `messageId`: its skill
@@ -758,7 +771,7 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   answers `model.native` (`ModelInUse`): the media types the model in use takes as they are, `[]`
   for a model that sees no file, and absent from a server that does not say (unknown, not none);
   a client reads it again after `PUT /model`. A `started` `PromptSent`, and the `prompt_started`
-  update on the stream and the tree channel, carry `attachmentNotices` (`AttachmentNotice`:
+  entry on the tree channel, carry `attachmentNotices` (`AttachmentNotice`:
   `{ attachment, name?, reason: 'not_seen_by_model' }`, a fixed reason, at least one) for each image
   the model it starts on cannot take, which reaches it as a placeholder line. A `queued` answer has
   none: the line's `prompt_started` says it when it starts, and the tree channel's entry holds it
@@ -766,7 +779,7 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   never named.
 - A queued line may carry attachments. They are stored when the line is queued, so the queue holds
   references only: `queuedAttachments` (one list of `StoredAttachment`s per line, in the order of
-  `queued`, left out when no line has any) on `GET`/`PUT /queue`, on every queue update and on
+  `queued`, left out when no line has any) on `GET`/`PUT /queue`, on every queue entry and on
   `PromptSent`, and `attachments` on `prompt_started` and `prompt_refused` for the line itself. A
   line with no text has an empty string in `queued` and at least one attachment (the schema
   refuses an empty line otherwise); a UI shows it by the files (`describeAttachments`). At most
@@ -774,7 +787,7 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
   reference only: the host looks each one up in the conversation's store and keeps what the store
   knows, so a size, type or fact a client sends is never kept, and another conversation's
   reference is `not_found`. The tree channel's entries hold the references while they fit
-  `MAX_TREE_ENTRY_CHARS` and else say `attachmentsOmitted` (the stream and the queue have them); a
+  `MAX_TREE_ENTRY_CHARS` and else say `attachmentsOmitted` (the queue has them); a
   run's `run_started` entry holds the prompt's `attachments` the same way. Files a line stored
   itself are deleted when the line is removed, edited away or refused, unless another line or a
   message names them; a line that only named a stored file deletes nothing, and the lines a
@@ -810,10 +823,9 @@ next prompt. Unknown conversation ids use the ordinary `not_found` error.
 
 ## Who asked
 
-An approval names the session that asked by id only: the stream entry's `sessionId` (also
-`ApprovalRequest.sessionId` when a loop ran the tool). A sub-agent's title, depth and parent are
-not repeated in the request; they are in its `session_started` update, the one place they are
-kept. Whether and how to show it is the UI's choice. On the tree channel an approval carries
+An approval names the session that asked by id only: `ApprovalRequest.sessionId` when a loop ran
+the tool. A sub-agent's title, depth and parent are not repeated in the request; they are on its
+node, the one place they are kept. Whether and how to show it is the UI's choice. On the tree channel an approval carries
 the node that asked, and `watchTreeApprovals` from `@sheavly/client` hands that node back with each
 approval, so nothing has to be looked up.
 
@@ -850,7 +862,7 @@ continuation allowance is exhausted, the run ends with `max_tokens`; context exh
 A profile keeps `lastModelSelection` and `modelEfforts`, keyed by model UUID; absent per-model
 preferences start on medium. `PUT /conversations/:id/model` accepts optional `effort`: supplying it
 sets and remembers effort for that model; omitting it restores that model's last-used effort.
-The active model choice, session updates and stored conversation index carry the effort too.
+The active model choice, the node's model on the tree channel and the stored conversation index carry the effort too.
 Efforts do not change context size, tool permissions or the output-token limit.
 
 This field was called `mode` before. The API is a clean break: a request that still sends `mode`
