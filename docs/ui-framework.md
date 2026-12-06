@@ -1237,6 +1237,23 @@ const runtime = createUiRuntime({
 });
 ```
 
+**As built (#681).** The runtime folds the feed itself, so `ViewFeed` is the raw feed, not a
+folded `ViewsState`: `subscribe(listener)` delivers `{ type: 'snapshot' | 'entry', … }` events as
+untrusted values (the runtime validates them) and `requestSnapshot()` asks for the snapshot again
+on a refusal that says so. The action, source and attachment ports are not built yet (#685, #687).
+`runtime.views(surface)`, `view(ref)`, `resolve(node)`, `subscribeView`, `subscribeSurface`,
+`state()`, `subscribeState`, `resync()`, `diagnostics()` and `close()` are the surface; see
+[the runtime's docs](../packages/ui-runtime/docs/views-store.md). The runtime is `resyncing` from
+a refusal that asks for the snapshot until one arrives; it has no timers, so the app owns any
+timeout and calls `resync()`. A view holding a component this version does not know is **kept**:
+the protocol's schemas keep it as an opaque node (`type`, `id`, `alt`, `fallback`, `children`;
+every other prop dropped) wherever a container holds components, the fold holds the view and
+`resolve` degrades the node as §9.3 says, so **an unknown component never reaches a UI's code and
+the user sees what it falls back to**; the runtime counts the nodes it degraded as
+`unknownComponents`. Where only a core component fits (a table cell, a `kv` value, an action, a
+`confirm`'s child) an unknown one still refuses the view, counted as `unknownComponentViews`. Spec
+§9.3 rule 1 (an extended component a UI registered is kept by `resolve`) is not implemented.
+
 ### 11.2 What the runtime does (so a UI only draws)
 
 - Folds the feed (`applyViewEntry`), groups by surface, orders transcript views by `placedAt`,
