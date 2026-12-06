@@ -4,7 +4,7 @@ import { componentSchema } from '@sheavly/protocol/view/view-component.validator
 import { validateView } from '@sheavly/protocol/view/view-validate.utils';
 import type { ViewIssue } from '@sheavly/protocol/view/view.types';
 import { CONTAINER_CHILD_KEYS, MAX_AUTHORED_BYTES } from './normalise.constants.js';
-import type { NormaliseResult, NormaliseRule } from './normalise.types.js';
+import type { AuthoredCopyResult, NormaliseResult, NormaliseRule } from './normalise.types.js';
 import { logLinesRule } from './normalise-log.utils.js';
 import { issuesAtAuthoredPaths } from './normalise-paths.utils.js';
 
@@ -17,15 +17,18 @@ export function normalisationRules(): readonly NormaliseRule[] {
 }
 
 /**
- * The serialized size of what the author wrote, or the issue that says why it has none. A value
- * that cannot be serialized (a cycle, a BigInt, nesting too deep for the stack) is too big. Code
- * of the author's own that throws while the value is read (a getter, a Proxy trap, a `toJSON`)
- * is not JSON data: it is refused as a wrong shape, so that an extension's broken data cannot
- * throw out of the host. The error is not kept: an issue holds no value.
+ * The JSON text of what the author wrote, or the issue that says why it has none. A value that
+ * cannot be serialized (a cycle, a BigInt, nesting too deep for the stack) is too big. Code of
+ * the author's own that throws while the value is read (a getter, a Proxy trap, a `toJSON`) is
+ * not JSON data: it is refused as a wrong shape, so that an extension's broken data cannot throw
+ * out of the host. The error is not kept: an issue holds no value. This is the only read of the
+ * author's object.
  */
-function authoredSize(authored: unknown): number | ViewIssue {
+function authoredText(authored: unknown): string | ViewIssue {
   try {
-    return new TextEncoder().encode(JSON.stringify(authored)).length;
+    const text: string | undefined = JSON.stringify(authored);
+
+    return text ?? { path: 'root', code: 'invalid_type' };
   } catch (caughtError) {
     const unserializable = caughtError instanceof TypeError || caughtError instanceof RangeError;
 
@@ -33,18 +36,49 @@ function authoredSize(authored: unknown): number | ViewIssue {
   }
 }
 
-/** What is wrong with an authored view before any rule runs, or nothing. */
-function refuseAuthored(authored: unknown): ViewIssue[] {
-  const size = authoredSize(authored);
+/**
+ * Takes the one plain copy of an authored value, measuring it in the same read: the value is
+ * serialized once, the size of that text is bounded, and the copy is the text parsed back. A
+ * caller then reads the copy only, so a getter, a Proxy or a `toJSON` that answers differently
+ * each time cannot show one thing to a check and another to the write. The copy is JSON: a field
+ * that is `undefined` is gone and a `toJSON` is applied, as on the wire. It refuses a value over
+ * the authored size, one that cannot be serialized (a cycle, a BigInt, nesting too deep for the
+ * stack), code of the author's that throws, and `__proto__` keys. It never throws.
+ */
+export function copyAuthoredInput(authored: unknown): AuthoredCopyResult {
+  const text = authoredText(authored);
 
-  if (typeof size !== 'number') return [size];
+  if (typeof text !== 'string') return { ok: false, issues: [text] };
 
-  if (size > MAX_AUTHORED_BYTES) return [{ path: 'root', code: 'too_big' }];
+  if (new TextEncoder().encode(text).length > MAX_AUTHORED_BYTES) {
+    return { ok: false, issues: [{ path: 'root', code: 'too_big' }] };
+  }
 
-  const forbidden = findForbiddenKeys(authored);
+  const copy = parsedCopy(text);
 
-  // The walk bounds depth and count, so the recursion of `normaliseNode` is bounded by it.
-  return forbidden.length > 0 ? forbidden : walkView(authored);
+  if (copy === undefined) return { ok: false, issues: [{ path: 'root', code: 'too_deep' }] };
+
+  const forbidden = findForbiddenKeys(copy.value);
+
+  return forbidden.length > 0 ? { ok: false, issues: forbidden } : { ok: true, copy: copy.value };
+}
+
+/**
+ * The text parsed back, or nothing when the parser overflows the stack on it: how deep a text
+ * `JSON.parse` takes differs between Node builds, so the refusal does not depend on this one.
+ * The text is what `JSON.stringify` just made, so it is valid JSON and any other error is a bug
+ * that is not ours to hide.
+ */
+function parsedCopy(text: string): { value: unknown } | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+
+    return { value };
+  } catch (caughtError) {
+    if (caughtError instanceof RangeError) return undefined;
+
+    throw caughtError;
+  }
 }
 
 type Run = {
@@ -109,14 +143,13 @@ function normaliseNode(params: { node: unknown; path: string; run: Run }): unkno
 
 /**
  * Turns an authored view into the wire view, or refuses with issues (a path and a code, never a
- * value). Never throws on JSON data, however hostile (deep, huge, `__proto__` keys), and does not
- * throw on code of the author's that throws while the input is first read (a getter, a Proxy
- * trap, a `toJSON`): that is refused at `root`. A getter that throws only on a later read, or
- * that answers differently each time, is not JSON data and is not covered: its own error
- * propagates.
+ * value). Never throws, however hostile the input (deep, huge, `__proto__` keys, a getter, a Proxy
+ * trap or a `toJSON` that throws or answers differently each time): the author's object is read
+ * once, by the serialization that takes the copy (`copyAuthoredInput`), and only the copy is read
+ * after that.
  *
- * 1. Validate the authored input before anything recurses: its size, `__proto__` keys, then
- *    the bounds walk (depth, components, unique ids, known types).
+ * 1. Copy the authored input and validate it before anything recurses: its size, `__proto__`
+ *    keys, then the bounds walk (depth, components, unique ids, known types).
  * 2. Run the rules (`normalisationRules`), in order, on every component.
  * 3. Re-check the result against the wire (`validateView`: size, depth, count, ids, schema). An
  *    issue found here is reported at the authored component that produced the part it is in.
@@ -136,13 +169,19 @@ export function normaliseWithRules(params: {
   authored: unknown;
   rules: readonly NormaliseRule[];
 }): NormaliseResult {
-  const { authored, rules } = params;
-  const refused = refuseAuthored(authored);
+  const { rules } = params;
+  const taken = copyAuthoredInput(params.authored);
+
+  if (!taken.ok) return { ok: false, issues: taken.issues };
+
+  // The walk bounds depth and count, so the recursion of `normaliseNode` is bounded by it. From
+  // here on only the copy is read: the author's object is not touched again.
+  const refused = walkView(taken.copy);
 
   if (refused.length > 0) return { ok: false, issues: refused };
 
   const run: Run = { rules, rewritten: [], issues: [] };
-  const tree = normaliseNode({ node: authored, path: 'root', run });
+  const tree = normaliseNode({ node: taken.copy, path: 'root', run });
 
   if (run.issues.length > 0) return { ok: false, issues: run.issues.slice(0, MAX_VIEW_ISSUES) };
 
@@ -150,7 +189,7 @@ export function normaliseWithRules(params: {
     return checkWire({ tree, rewritten: run.rewritten });
   } catch (caughtError) {
     // The protocol bounds every JSON it parses, so this is a backstop: a stack overflow on JSON
-    // data is a refusal, anything else (a throwing getter is not JSON) is not ours to hide.
+    // data is a refusal, anything else is not ours to hide.
     if (caughtError instanceof RangeError) {
       return { ok: false, issues: [{ path: 'root', code: 'too_deep' }] };
     }

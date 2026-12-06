@@ -18,7 +18,7 @@ await rerunFailed.handler({ input: invocation, signal }); // drive the action di
 
 The issues the host would find: the view is normalised and checked against the wire, and an
 empty list means it is accepted. It never throws on JSON data (a view is plain JSON), and code of
-the author's that throws when the view is first read (a getter, a Proxy trap, a `toJSON`) is
+the author's that throws when the view is read (a getter, a Proxy trap, a `toJSON`) is
 refused at `root` ([normalisation](normalisation.md)). The
 host's checks that need the extension's
 manifest (declared actions, view kinds, surfaces, `danger` only inside a `confirm`) are the host
