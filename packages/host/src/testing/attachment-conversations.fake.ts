@@ -9,6 +9,7 @@ import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.s
 import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import type {
@@ -169,7 +170,8 @@ export function attachmentConversations(params: AttachmentParams = {}) {
   const prompts: string[] = [];
   const runs = new Map<ConversationId, RunAttachments>();
   const conversations = new Conversations({
-    ...(params.store && { store: params.store }),
+    // Kept by default: the queue's notices are told on the conversation's tree channel.
+    store: params.store ?? new MemoryConversationStore(),
     ...(params.onPromptFailure && { onPromptFailure: params.onPromptFailure }),
     create: async ({ id, storage, messages }) => {
       const harness = createHarness({

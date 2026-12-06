@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChannelEntry, EntryStore } from '@sheavly/core/store/store.types';
+import type { ChannelEntry, LegacyStream } from '@sheavly/core/store/store.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -15,17 +15,17 @@ const MAIN_NODE = nodeIdSchema.parse('a1');
 class StreamWatchingStore extends MemoryConversationStore {
   streamReads = 0;
 
-  override entries(conversation: Parameters<MemoryConversationStore['entries']>[0]): EntryStore {
-    const entries = super.entries(conversation);
-
-    return {
-      ...entries,
+  override legacyStream(conversation: Parameters<MemoryConversationStore['legacyStream']>[0]) {
+    const stream = super.legacyStream(conversation);
+    const watched: LegacyStream = {
       read: (from) => {
         this.streamReads += 1;
 
-        return entries.read(from);
+        return stream.read(from);
       },
     };
+
+    return watched;
   }
 }
 
@@ -63,7 +63,6 @@ describe('restoring a conversation from its channels', () => {
     const log = await readRestoredLog({ store, id, resumedTree: evictedRootTree() });
 
     expect(log.sessions.map((session) => session.id)).toEqual(['main']);
-    expect(log.tail).toEqual([]);
     expect(store.streamReads).toBe(0);
   });
 
@@ -82,5 +81,13 @@ describe('restoring a conversation from its channels', () => {
     const log = await readRestoredLog({ store, id, resumedTree: evictedRootTree() });
 
     expect(log.gaps).toBeUndefined();
+  });
+
+  it('reads the stream of the earlier form only when there is no tree to read', async () => {
+    const store = new StreamWatchingStore();
+    const log = await readRestoredLog({ store, id, resumedTree: undefined });
+
+    expect(log.sessions).toEqual([]);
+    expect(store.streamReads).toBe(1);
   });
 });

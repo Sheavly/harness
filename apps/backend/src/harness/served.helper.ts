@@ -16,6 +16,7 @@ import { createBackendHarness } from './harness.helper.js';
 import type { SearchChains } from './search-chains.service.js';
 import type { ServedSettings } from './harness.types.js';
 import { LOG_EVENT } from '../logging/logging.constants.js';
+import { logRunFailures } from '../logging/failure-log.helper.js';
 import type { BackendLogs } from '../logging/logging.types.js';
 import { startOnRequestedModel } from './starting-model.helper.js';
 import { reportedWorkingRoot } from './working-root-report.helper.js';
@@ -153,7 +154,6 @@ export async function servedConversation(params: {
     onExtensionProblem: (caughtError) =>
       logger.error(LOG_EVENT.EXTENSION_PROBLEM, { error: caughtError }),
     ...(storage && {
-      entries: storage.entries,
       resume: storage.resume,
       channels: storage.channels,
       shell: storage.shell,
@@ -163,6 +163,18 @@ export async function servedConversation(params: {
       logOf: storage.logOf,
     }),
   });
+
+  // The failures of a kept conversation's runs, written to its log as the run feed hears them. The
+  // backend holds its own harness, so no extension is given the feed.
+  if (storage) {
+    logRunFailures({
+      sessions: harness.sessions,
+      conversationId: id,
+      sink: logs.conversationFile(id),
+      onWriteFailed: () => logger.error(LOG_EVENT.FAILURE_LOG_FAILED, { code: 'write_failed' }),
+    });
+  }
+
   const skills = skillsNotice(await findSkills(harness.skills));
 
   if (skills) log(`${skills}\n`);

@@ -410,7 +410,7 @@ they do not cover.
   host's checks cover those.
 - **`emits` is a host-checked gate, not a sandbox.** The host checks what passes through
   `context.emit`; an extension is Node code, so nothing stops it from reaching a session's stream
-  by another route: no scoped service hands out `publish`, `queueNotice` or `publishTask`, but code that imports
+  by another route: no scoped service hands out `publish`, `queueNotice` or `subscribeRun`, but code that imports
   the runtime and obtains a registry could call them, skipping the declaration and naming any
   extension in the envelope, which is impersonation to the model (the registry refuses a malformed
   notice and caps the outbox, but does not check who it names). The sink is an option of the host,

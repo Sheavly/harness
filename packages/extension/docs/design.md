@@ -72,7 +72,7 @@ replacement `baseInstructions`, each behind its own host-offered grant, checked 
 `instruction-check.utils.ts`), and declares the event kinds and notice topics it
 may emit (`events`, `notices`; it sends them through `context.emit`, built per extension, to a sink
 the app supplies, and the host disarms it when the extension stops; the sink is not a service, but
-no scoped service hands out `publish`, `queueNotice` or `publishTask`, though Node code could reach a registry by importing the runtime); it never replaces a core
+no scoped service hands out `publish`, `queueNotice` or `subscribeRun`, though Node code could reach a registry by importing the runtime); it never replaces a core
 module. The host
 adds nothing of its own to the loop: it returns the merged lists and the app passes them on.
 Two contributions of one kind with one name throw a `ContributionCollisionError` naming both

@@ -85,10 +85,9 @@ accepted. A refused or skipped command fails the tool call with a `CommandRefuse
 (`reason: 'needs_approval' | 'skipped'`), whose message is what the model reads.
 
 `observe` hears every update too, first, but doesn't count as someone who can answer: with only
-observers and no subscriber ever, a request is still refused. `createHarness` observes its registry to put each update
-in the sessions' combined stream (`kind: 'approval'`, under the session whose tool asked, the
-main session for a call outside the loop), so a UI following the stream sees approvals in order
-with the events of the call that asked, and a replay shows which still wait.
+observers and no subscriber ever, a request is still refused. `TreeChannelWriter` observes the
+registry to store each approval on the conversation's tree channel, so a client following the tree
+sees which still wait; the session registry's run feed carries no approval.
 
 A subscriber that throws doesn't stop the others: every listener still hears the update, then an
 `ApprovalListenerError` reaches whoever caused it. On `approval_requested` the request fails
@@ -96,5 +95,5 @@ closed (the command doesn't run), unless a listener already answered it while he
 update, which stands; on `approval_resolved` the call still gets its answer and `respond`
 throws; on `approval_cancelled` the call fails with that error.
 
-These updates come from the registry, not the loop's event stream: a tool result waiting in that
-ordered stream would hold back the request it waits for.
+These updates come from the registry, not the loop's events: a tool result waiting in that
+ordered feed would hold back the request it waits for.

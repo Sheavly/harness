@@ -27,7 +27,7 @@ keeps the user's message and completed tool work, rather than rolling back histo
 the tool effects on disk. A prompt ends when the model finishes, even while background tasks or
 sub-agents run; only `await_tasks` keeps it open. When finite work finishes while the conversation
 is idle, it starts a run itself (no new user message) so the model sees the notice; that run's
-events reach every UI through the combined stream, and `conversation.stop()` stops it. `send`
+events reach every UI through the channels, and `conversation.stop()` stops it. `send`
 through `Conversations` first asks such a run to end (`settleWake`), so a user's line is the next
 prompt. Services never wake it: their notice reaches the next prompt. It wakes as often as work
 finishes: an app that wants a limit sets `maxConsecutiveWakes`, and `onWakeCapped` tells it when
@@ -57,7 +57,7 @@ starts when nothing runs, or waits in the conversation's queue (`PromptQueue`), 
 runs and starts the next line once it has ended. While a line waits, or a prompt prepares its
 skills, finished work starts no run of its own (`deferWakes`): that prompt delivers it. A line
 leaves the queue only once it has started. The conversation reads the runs it starts, so their
-entries reach every UI on the combined stream, with a `queue` entry for each change to the lines.
+events reach every UI on the channels, with an entry on the tree channel for each change to the lines.
 Lines kept with a stored conversation are parked when it is reopened, until the user sends the
 next one; so is a queued line a stop reached while it prepared its skills.
 
@@ -74,7 +74,7 @@ stored, and what a later failure or an abort finds already stored is deleted aga
 fails (an `AttachmentError`: `unsupported_type`, `invalid_attachment`, `quota_exceeded`,
 `not_found` for a reference that is not this conversation's; `ConversationsError` `bad_request`
 when the conversation keeps none, or when the prompt was stopped, or its request went away, while
-its files were stored) has made no history entry, no stream entry and no run, and has left nothing
+its files were stored) has made no history entry, no channel entry and no run, and has left nothing
 in the store: a prompt whose run could not start after its files were stored (the conversation
 closed meanwhile) deletes what it stored too, never a file a message holds. Storing goes through
 the `IngestGate` (`ingest-gate.service.ts`, used by `PromptFiles`): a conversation stores one
@@ -84,7 +84,7 @@ waiting when their signal aborts. A prompt with no files never waits. The user m
 holds the `StoredAttachment` references and the `run_started` entry of the agent's channel
 (`attachments`) and the title say what the files were: a prompt of only attachments has an empty
 `text`, and its title and display text are the files' names, types and sizes (`describeAttachments`,
-`@sheavly/protocol/attachment/attachment.utils`), never blank. History and the stream carry
+`@sheavly/protocol/attachment/attachment.utils`), never blank. History and the channels carry
 references, never bytes. A new conversation cannot be started from history that holds attachments
 (`bad_request`): a reference belongs to the conversation that stored the file.
 
@@ -120,7 +120,7 @@ text form is never named); a line that starts carries them as `attachmentNotices
 model switch.
 
 A queued line with attachments is stored at enqueue time, so the queue, `queue.json`, the queue
-updates and the stream hold only references (`queuedAttachments`, one list per line; `attachments`
+updates and the channels hold only references (`queuedAttachments`, one list per line; `attachments`
 on `prompt_started` and `prompt_refused`) and a quota or validation error reaches the sender when
 the line is queued. When the line starts, its references go to the run as they are, with no second
 ingest, but each is looked up in the conversation's store once more as the line starts, so a queue
@@ -192,7 +192,7 @@ import { Conversations } from '@sheavly/host/conversations/conversations.service
 
 const conversations = new Conversations({ create: (options) => buildConversation(options) });
 const id = await conversations.start();
-// Starts at once, or waits behind what runs; the runs' entries come on the combined stream.
+// Starts at once, or waits behind what runs; the runs' events come on the channels.
 await conversations.submit({ id, prompt: { text: 'hi' } });
 // An in-process UI that reads one prompt's events itself, when nothing else runs:
 const { events } = await conversations.send({ id, prompt: { text: 'and then?' } });
@@ -232,12 +232,12 @@ and stored index retain the selected effort. Reopening passes the saved model/ef
 not the profile's more recent preference.
 
 **Keeping conversations.** Give `Conversations` a `store` (`ConversationStore`,
-`@sheavly/core/store/`) and every conversation is kept as it runs: its stream goes to the store
-through the `storage` the host hands `create` (`entries` for `createHarness`, `keepHistory` for
+`@sheavly/core/store/`) and every conversation is kept as it runs: its channels go to the store
+through the `storage` the host hands `create` (`channels` for `createHarness`, `keepHistory` for
 `createConversation`), its history is written when a prompt starts and when it ends, and an index
 entry says its title, model and whether it is open or closed. `listStored()` lists past
 conversations (`listStored({ search })` those whose title has it, ignoring case), and `reopen(id)` brings one back under its own id, continuing from its history: its
-stream is numbered on from the last stored entry, a tool call that never returned gets a
+channels are numbered on from their last stored entries, a tool call that never returned gets a
 placeholder result, and a sub-agent that was running is `interrupted`. A sub-agent whose report
 never reached the history gets an `agent-report` notice appended (its report read back from its
 stored history, empty for one that did not complete), which the model sees at the next prompt;
@@ -292,14 +292,20 @@ live conversation a title of its own: the title must be what `conversationTitleS
 `MAX_CONVERSATION_TITLE_CHARS` code points), else `bad_request` with a message that never repeats
 it; the session and the index follow (`titleSource: 'user'`, even for the title it had), a title
 a user chose is never replaced by an automatic one, even when it is exactly `Conversation`, and
-`not_found` is for a conversation that is not live. The title is never logged or reported to the app's callbacks. If storage fails, the
-conversation takes no more prompts (`storage_failed`) instead of carrying on unrecorded. With no
-store, nothing is kept and everything behaves as before.
+`not_found` is for a conversation that is not live. The title is never logged or reported to the app's callbacks. If the
+history or index cannot be written (the keeper's failure, which `recover` retries before a prompt
+is refused), the conversation takes no more prompts (`storage_failed`) instead of carrying on
+unrecorded. With no store, nothing is kept and everything behaves as before.
 
-Each node's channel is kept too, beside the stream, through `storage.channels` (`createHarness`'s
-`channels`): the agents', commands' and services' own logs, written as the conversation runs. A
-write that fails is announced once as `storage_failed` and ends no run, since the stream is still
-the record; that channel takes no more entries. `reopen` first moves the agent channels
+Each node's channel is kept through `storage.channels` (`createHarness`'s `channels`): the agents',
+commands' and services' own logs, written as the conversation runs, from the run feed. They are the
+conversation's record: a conversation has no `stream.jsonl`. A write that fails is announced once
+as `storage_failed` and ends no run; that channel takes no more entries until a reopen starts new
+writers (a writer that failed does not recover), and the conversation goes on and takes its next
+prompt: a channel is derived from what the keeper stores, so only the keeper's failure refuses one.
+One disk that fails several channels is announced once, by its cause. A `storage_failed` that
+cannot be published is told to `onStoredChannelsProblem` as `announce_failed`, with the
+conversation's id alone. `reopen` first moves the agent channels
 stored before items (no `format` on their `opened` entry) to the item form, once and as a unit
 (`AgentChannelMigration`, `@sheavly/runtime`; the originals are kept by the store, and reopening
 again finds nothing to move). A storage failure of that does not stop the reopen: it is announced
@@ -317,7 +323,7 @@ channel is read reads again what an earlier one found unreadable. A record that 
 reading it, so an outside repair that keeps both leaves the channel unmigrated until it changes;
 the record can only make the migration read less. The announcement is made when the record is
 first made or changes: a reopen that only skips channels an earlier one found unreadable, or a
-migration that failed with every channel as it was and was remembered, says nothing on the stream
+migration that failed with every channel as it was and was remembered, says nothing on the feed
 and does not read them again. The open waits for one migration. The constructor's
 `onStoredChannelsProblem(problem)` hears each of these (`StoredChannelsProblem`:
 `migration_failed` with a store's reason or an error's name and whether it was remembered
@@ -331,7 +337,7 @@ stopped process left without a `closed` entry as `lost`, in the item form, befor
 has a node of its own, and only once: reopening again finds them closed. Listing the stored
 conversations migrates nothing. That repair is best effort: a channel the store
 cannot read or close (a damaged file, a failed disk) is left as it was, and the conversation still
-reopens. They are announced together as one `storage_failed` on the reopened conversation's stream,
+reopens. They are announced together as one `storage_failed` on the reopened conversation's feed and tree,
 naming how many and the first reason, so thousands of damaged files do not flood it; a channel that
 stays damaged is announced again on each reopen. A `reopen`
 of a conversation that is still being closed waits for the close to finish its writes.
@@ -350,7 +356,7 @@ creates it with `createChannels`; the originals are never modified. A failure of
 stops the reopen: the conversation reopens as it was stored, and the app is told through
 `onStoredChannelsProblem` (`pre_channel_failed`: a closed reason, a builder's, a store's or
 `unexpected`, the problems the builders had counted and the time taken, never a message, a cause or
-anything stored), and the stream says so once with a fixed sentence. `pre_channel_started` is told
+anything stored), and the feed says so once with a fixed sentence. `pre_channel_started` is told
 before the work, which can take minutes for a long conversation, and `pre_channel_migrated` after
 it with the number of channels, the counts of what the builders found and the time taken: the host
 has no live conversation to announce on yet, so these are for the app's log. A failed migration is
@@ -363,18 +369,16 @@ as a failure.
 A reopen of a conversation that has channels restores its sessions from the tree, the agent
 channels, the histories and the index, and does not read its stream (`readStoredConversation`
 calls `SessionRegistry.readRestoredLog` with the stored tree, after the migration above for a
-conversation stored before the channels, which is the one reopen that reads the stream). The stream
-is still written, numbering goes on from its end (`EntryStore.next`), and a replay reads it from the
-store. A conversation with no usable tree (a failed migration, a tree that cannot be gone on from)
+conversation stored before the channels, which is the one reopen that reads the stream). A conversation
+the runtime made has no stream; one stored by an earlier release keeps the one it has, read only, and
+nothing appends to it. A conversation with no usable tree (a failed migration, a tree that cannot be gone on from)
 is restored from its stream, as before. Sub-agents whose nodes carry no session id (channels written
 before the id) are restored as lost: not live sessions, no report owed, counted in `restore_gaps`; the
 main agent gets a new id, written from then on (the stream's older entries stay under the old id).
 The sessions come from every agent node the tree channel ever held, not from the tree's bounded view,
-so a conversation with thousands of commands keeps its old sub-agents. A stream with a gap reopens
-(`next()` trusts its newest line) and fails on its first write: that is announced once as
-`storage_failed`, and the conversation refuses prompts with `storage_failed` until it is recovered,
-holding what it restored in memory; this is transitional, as the stream is removed after the
-comparison below. A conversation restored from its stream (the fallback) writes new, empty agent
+so a conversation with thousands of commands keeps its old sub-agents. A stream with a gap, or with
+lines of a retired form, reopens and takes a prompt as any other: nothing writes to it, so nothing
+recounts it. A conversation restored from its stream (the fallback) writes new, empty agent
 channels for its sub-agents, so the reopen after it has no last tokens for them. `restore-compare.helper.ts` restores a conversation both ways and compares
 what a registry shows of each (`observeBothRestores`, `compareRestores`): it is a development
 comparison, not a runtime feature, and it is importable (as every `*.helper`, `*.utils` and `*.types`
@@ -393,8 +397,7 @@ The conversation's **tree channel** is kept beside them (`Harness.treeChannel`, 
 what waits for the user (an approval, with the node that asked), and the conversation's notices
 (its queue, a line starting or refused with the message id it was accepted with, a storage
 failure). The
-host tells it the notices through `publishQueueUpdate`, which puts each queue change on the stream
-and on the tree. `await conversations.tree(id)` is the tree as it stands (`TreeSnapshot`), with the
+host tells it the notices through `publishQueueUpdate`, which puts each queue change on the tree. `await conversations.tree(id)` is the tree as it stands (`TreeSnapshot`), with the
 cursor to follow from, for a client that connects late; it is the same tree a replay of the whole
 channel gives. Closing the conversation stops the writer and does not close the channel, which a
 reopen goes on from: the nodes the stopped process left open are closed as `lost` and its waiting
@@ -405,7 +408,8 @@ and a release without the entry cannot go on from a stored tree that holds one (
 `storage_failed` once and does not extend the tree); a client skips an entry type it does not know.
 A stored tree channel the reopen cannot go on from is not written and is told
 once as `storage_failed`; `tree` then answers `storage_failed`. A write failure of a node channel or
-a channel of the conversation itself is announced once per conversation, since they share a disk.
+a channel of the conversation itself is announced once per cause, since they share a disk; it
+refuses no prompt, and a reopen starts new writers.
 
 The conversation's **usage channel** is kept beside the tree's (`Harness.usageChannel`, a
 `UsageChannelWriter`): what each node's model calls have used, and the total, counted once from the
@@ -502,8 +506,8 @@ secrets: whoever reads the channel reads all of it.
 
 ## Docs
 
-Normal prompts sent with `send` have stable UUID `id`s, persisted in history and attached to stream
-entries as `messageId`. The ID is assigned before the resume update, so even early failures can be
+Normal prompts sent with `send` have stable UUID `id`s, persisted in history and attached to the
+channels' entries as `messageId`. The ID is assigned before the resume update, so even early failures can be
 linked to the right prompt. Providers never send these IDs to the model.
 
 - [The services a run shares](docs/harness.md): what `createHarness` makes, and how a UI composes

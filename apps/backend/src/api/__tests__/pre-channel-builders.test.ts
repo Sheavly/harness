@@ -37,7 +37,7 @@ async function stored() {
 
   const sources: PreChannelSources = {
     conversation,
-    stream: () => store.entries(world.id).read(),
+    stream: () => store.legacyStream(world.id).read(),
     history: () => store.history({ id: world.id }).read(),
   };
 

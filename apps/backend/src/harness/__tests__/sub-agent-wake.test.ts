@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import { testBackend } from '../../testing/backend.fake.js';
 import { endsMainRun, ranPrompt } from '../../testing/channel-run.fake.js';
 import type { Heard } from '../../testing/testing.types.js';
@@ -66,7 +66,7 @@ describe('sub-agent completion over the prompt’s channels', () => {
     try {
       await seedFakeModel(backend);
       const { id } = await backend.client.call('startConversation', { body: {} });
-      const entries: StreamEntry[] = [];
+      const events: EntryEvent[] = [];
       let ended = false;
       let ran: Heard[] = [];
 
@@ -84,7 +84,9 @@ describe('sub-agent completion over the prompt’s channels', () => {
       // follows carries what that run does.
       const live = backend.conversations.get(id);
 
-      live.harness.sessions.subscribeEntries((entry) => entries.push(entry));
+      live.harness.sessions.subscribeRun((record) => {
+        if ('event' in record) events.push(record.event);
+      });
       first.resolve(undefined);
       await until(() => parentCalls === 3);
       expect(requests[2]).toContain('First review findings');
@@ -92,9 +94,7 @@ describe('sub-agent completion over the prompt’s channels', () => {
       await until(() => parentCalls === 4);
       await untilSettled(live);
       expect(requests[3]).toContain('Second review findings');
-      expect(
-        entries.filter((entry) => entry.kind === 'event' && entry.event.type === 'task_completed'),
-      ).toHaveLength(2);
+      expect(events.filter((event) => event.type === 'task_completed')).toHaveLength(2);
       const history = await backend.client.call('getMessages', { id });
 
       expect(
@@ -120,23 +120,15 @@ describe('sub-agent completion over the prompt’s channels', () => {
         'FIRST_REVIEW_TASK',
         'SECOND_REVIEW_TASK',
       ]);
-      // The same payload went out on the stream.
+      // The same payload went out on the run feed.
       expect(
-        entries.filter(
-          (entry) =>
-            entry.kind === 'event' &&
-            entry.event.type === 'harness_notice' &&
-            entry.event.notice.kind === 'agent-report',
+        events.filter(
+          (event) => event.type === 'harness_notice' && event.notice.kind === 'agent-report',
         ),
       ).toHaveLength(2);
-      expect(
-        entries.some(
-          (entry) =>
-            entry.kind === 'event' &&
-            entry.event.type === 'done' &&
-            entry.event.reason === 'completed',
-        ),
-      ).toBe(true);
+      expect(events.some((event) => event.type === 'done' && event.reason === 'completed')).toBe(
+        true,
+      );
     } finally {
       first.resolve(undefined);
       second.resolve(undefined);

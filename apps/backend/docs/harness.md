@@ -170,7 +170,7 @@ approvals and main session through the run services.
 manifest (event kinds, and `modelFacingNotices` for notices) and returns the kinds and topics with
 the schema of their `data` from `activate`. The backend gives the `ExtensionHost` the sink that
 carries what the host already checked (`harness/extension-emit.helper.ts`): an event is published
-on the target session's stream as an `extension_event` with `seq: 0` (like `storage_failed`), a
+on the run feed, for the target session, as an `extension_event` with `seq: 0` (like `storage_failed`), a
 notice is queued in the session's outbox and published by the loop at its next turn as a
 `harness_notice` and a history entry. The target is the session the extension names (a tool passes
 `context.session`), by default the main session, and it can be any session of the run, sub-agents
@@ -180,7 +180,7 @@ the protocol's own schemas before the sink sees it, and disarms an extension's `
 stops, drops or fails the extension (it throws `deactivated` afterwards). The sink is a host
 option, not a run service, so an extension that only holds the emit capability cannot emit under
 another's name. That is as far as it goes: no scoped service hands out `publish`, `queueNotice`
-or `publishTask` (`send` and `report` do produce session updates), but extension code is Node and could import the runtime to reach a registry by another route (lint
+or `subscribeRun` (`send` and `report` do produce session updates), but extension code is Node and could import the runtime to reach a registry by another route (lint
 rejects the import in an extension's source, review covers the rest), so it could impersonate
 another extension to the model. A session's outbox holds at most 100
 notices; past that, and for a notice for an ended session, `emit.notice` throws to the extension.

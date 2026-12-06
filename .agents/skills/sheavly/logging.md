@@ -15,6 +15,10 @@ adding `cause` if it adds a message.
 - A `catch` that logs **and** rethrows reports one fault twice (`harness/no-log-and-throw`).
 - A failure the caller is told about (a typed error the client gets as `not_found`) is not logged:
   the client has it. Log what the client is NOT told (`internal`) or what has no caller.
+- A failure a run records as an event (a failed run, a failed hook, a tool that ended in an error)
+  is not caught anywhere: the backend writes it to the conversation's `log.jsonl` as the registry's
+  run feed hears it (`logRunFailures`), through the conversation's file sink alone, so it is not
+  also on stderr. A write that fails is told once as `conversation.failure_log_failed`.
 - A package never logs to the terminal: it takes a sink or returns the error. The app wires sinks.
 - No new `console.*` or `process.stderr.write` for a failure in an app that has the logger
   (`harness/no-failure-output-in-catch`): stderr is already one of its sinks.

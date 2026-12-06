@@ -30,12 +30,7 @@ export class MessageContexts {
     if (messageId) this.#messages.set(params.sessionId, messageId);
   }
 
-  annotate(entry: Omit<StreamEntry, 'at'>): Omit<StreamEntry, 'at'> {
-    const messageId = this.#messages.get(entry.sessionId);
-
-    return messageId ? { ...entry, messageId } : entry;
-  }
-
+  /** Notes the message a stored entry was made under, for a reopen read from the earlier stream. */
   observe(entry: StreamEntry): void {
     if (entry.messageId) this.set({ sessionId: entry.sessionId, messageId: entry.messageId });
   }

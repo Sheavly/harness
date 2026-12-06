@@ -10,7 +10,8 @@ export async function titlesOf(params: { conversations: Conversations; id: Conve
   const { conversations, id } = params;
   const live = conversations.get(id);
 
-  await live.harness.sessions.flushStore();
+  await live.harness.nodeChannels?.flush();
+  await live.harness.treeChannel?.flush();
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
   return {

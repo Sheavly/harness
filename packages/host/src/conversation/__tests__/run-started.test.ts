@@ -35,8 +35,8 @@ function conversationWithWake(
   });
   const ended = { runs: 0 };
 
-  harness.sessions.subscribeEntries((entry) => {
-    if (entry.kind === 'event' && entry.event.type === 'done') ended.runs += 1;
+  harness.sessions.subscribeRun((record) => {
+    if ('event' in record && record.event.type === 'done') ended.runs += 1;
   });
   const finish = startGatedWork(harness);
   const conversation = createConversation({ harness, run: streamAgent, tools: [], ...caps });

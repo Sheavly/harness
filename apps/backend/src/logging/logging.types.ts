@@ -1,4 +1,4 @@
-import type { Logger } from '@sheavly/logger/logger/logger.types';
+import type { Logger, LogSink } from '@sheavly/logger/logger/logger.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 
 /**
@@ -11,4 +11,9 @@ export type BackendLogs = {
   server: Logger;
   /** For one conversation: every entry carries its `conversationId`. */
   conversation: (id: ConversationId) => Logger;
+  /**
+   * Where one conversation's own `log.jsonl` is written, and nowhere else (no stderr): for entries
+   * that are already made, like the failures a run recorded, which a person reads in the file.
+   */
+  conversationFile: (id: ConversationId) => LogSink;
 };

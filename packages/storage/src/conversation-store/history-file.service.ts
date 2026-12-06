@@ -5,8 +5,8 @@ import { AppendLog } from './append-log.service.js';
 
 /**
  * One session's history log, `history.jsonl`: a record a line, in `seq` order with no gaps, never
- * rewritten. Like `EntryFile`, the next `seq` is counted from the file once (after a line cut off
- * by a crash is trimmed) and then kept, and appends go one at a time through a queue.
+ * rewritten. The next `seq` is counted from the file once (after a line cut off by a crash is
+ * trimmed) and then kept, and appends go one at a time through a queue.
  */
 export class HistoryFile implements HistoryLog {
   readonly #log: AppendLog<HistoryRecord>;

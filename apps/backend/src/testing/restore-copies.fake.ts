@@ -1,7 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach } from 'vitest';
+import { recordedLegacyStream } from '@sheavly/host/testing/legacy-stream-recording.fake';
 import { nativeConversation } from '@sheavly/host/testing/restore-world.fake';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
@@ -33,6 +34,17 @@ export function useCopyFolders() {
     const world = await nativeConversation({ ...params, store });
 
     if (!params.crashed) await world.conversations.close(world.id);
+
+    // Nothing writes a stream now: the one an earlier release would have left is what the run told.
+    const lines = recordedLegacyStream({ store, id: world.id }).map((entry) =>
+      JSON.stringify(entry),
+    );
+
+    await writeFile(
+      path.join(workspace, 'conversations', world.id, 'stream.jsonl'),
+      `${lines.join('\n')}\n`,
+      { mode: 0o600 },
+    );
 
     return { workspace, id: world.id };
   };

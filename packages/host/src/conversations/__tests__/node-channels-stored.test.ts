@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
+import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { readChannel, shapeOf } from '@sheavly/runtime/testing/stored-channels.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
@@ -52,17 +53,33 @@ const appendingAs = (log: Log, append: Log['append']): Log => ({
   append,
 });
 
-/** A store whose channel writes all fail, as a full disk's would. */
+/** A store whose channel writes all fail once `fill` is called, as a full disk's would. */
 const failingChannels = () => {
   const store = new WrappedChannels();
+  let full = false;
 
   store.wrap = ({ log }) =>
-    appendingAs(log, async () => {
-      throw new StoreError({ reason: 'failed', message: 'disk gone' });
+    appendingAs(log, async (entry) => {
+      if (full) throw new StoreError({ reason: 'failed', message: 'disk gone' });
+
+      await log.append(entry);
     });
 
-  return store;
+  return { store, fill: () => (full = true) };
 };
+
+/** A conversation that ran a prompt, then another whose channel writes all failed. */
+async function ranWhenDiskFilled() {
+  const { store, fill } = failingChannels();
+  const { conversations } = setup({ store, replies: [say('one'), say('two'), say('three')] });
+  const id = await conversations.start();
+
+  await collect((await conversations.send({ id, prompt: { text: 'first' } })).events);
+  fill();
+  await collect((await conversations.send({ id, prompt: { text: 'second' } })).events);
+
+  return { id, conversations };
+}
 
 /**
  * A store whose channel writes take a while, as a disk does, so a conversation being closed is
@@ -256,8 +273,9 @@ describe('a conversation’s node channels in its store', () => {
   });
 
   it('announces a channel write that fails while the conversation runs, once, and ends no run', async () => {
-    // The run still completes: the stream is the record.
-    const { id, conversations } = await ranOnePrompt(failingChannels());
+    // The run still completes, and so does the next: a channel is derived from the history the
+    // keeper stores, so only the keeper's failure refuses a prompt.
+    const { id, conversations } = await ranWhenDiskFilled();
 
     await written(conversations, id);
 
@@ -266,20 +284,21 @@ describe('a conversation’s node channels in its store', () => {
     expect(heard).toHaveLength(1);
     expect(heard[0]).toContain('disk gone');
     expect(conversations.get(id).harness.nodeChannels?.failure).toBeDefined();
+    await expect(conversations.send({ id, prompt: { text: 'third' } })).resolves.toBeDefined();
   });
 
   it('announces, when a conversation becomes live, a channel write that failed while it was being built', async () => {
-    const { id, conversations } = await ranOnePrompt(failingChannels());
+    const { id, conversations } = await ranWhenDiskFilled();
     const live = conversations.get(id);
 
     await live.harness.nodeChannels?.flush();
 
     // `start` and `reopen` call this once the conversation is live, for a failure that came before
-    // there was a stream to say it on: it names the failure the writer holds. The writer already
-    // announced this one live, so a spy counts only what this call asks the stream to publish.
+    // there was a feed to say it on: it names the failure the writer holds. The writer already
+    // announced this one live, so a spy counts only what this call asks the registry to publish.
     const publish = vi.spyOn(live.harness.sessions, 'publish');
 
-    announceChannelFailures({ live, repairs: [] });
+    announceChannelFailures({ live, repairs: [], onUnpublished: () => undefined });
 
     expect(publish).toHaveBeenCalledTimes(1);
     expect(publish).toHaveBeenCalledWith(

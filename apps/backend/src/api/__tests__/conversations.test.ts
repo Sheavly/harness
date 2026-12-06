@@ -173,10 +173,10 @@ describe('a conversation over HTTP', () => {
       request(`/conversations/${id}/prompts`, { method: 'POST', body: { text: 'hi' } });
 
     await (await prompt()).text();
-    await conversations.get(id).harness.sessions.flushStore();
+    await conversations.get(id).harness.nodeChannels?.flush();
     store.failWith(new Error('ENOSPC'));
     await (await prompt()).text();
-    await conversations.get(id).harness.sessions.flushStore();
+    await conversations.get(id).harness.nodeChannels?.flush();
 
     const refused = await prompt();
 

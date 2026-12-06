@@ -18,10 +18,11 @@ import {
   migrationFailure,
   migrationOutcome,
   summaryOf,
+  tellProblem,
   thrownName,
 } from './conversations.utils.js';
 import type { ConversationKeeper } from './keeper.service.js';
-import { announceStorageFailure } from './storage.helper.js';
+import { announceStorageFailure, causeOf } from './storage.helper.js';
 import { titleSessionFromHistory } from './titling.helper.js';
 
 /** The `store` a reopen of conversation `id` reads; `not_found` when the host keeps none. */
@@ -96,8 +97,8 @@ export function beginConversation(params: {
 
 /**
  * Ends a conversation that is no longer live: closes it, releases what the app opened for it,
- * marks it closed in the index, and waits for every store it writes (the index and history, the
- * stream, each node's channel, the tree channel), so nothing is half written when it returns. A conversation reopened
+ * marks it closed in the index, and waits for every store it writes (the index and history, each
+ * node's channel, the tree channel), so nothing is half written when it returns. A conversation reopened
  * after this finds all of it. Releasing can throw, and the conversation is closed and gone from the
  * live ones all the same, so the index and the stores are still marked and awaited then: a reopen
  * waits for this call (`Conversations.reopen`), and must find what the stopped conversation wrote.
@@ -115,7 +116,6 @@ export async function closeLiveConversation(params: {
     try {
       keeper?.keepIndex({ status: 'closed' });
       await keeper?.flush();
-      await live.harness.sessions.flushStore();
       await live.harness.nodeChannels?.flush();
     } finally {
       // After the close, so the nodes it ended are on the tree, and whatever a flush above did: a
@@ -127,13 +127,13 @@ export async function closeLiveConversation(params: {
 }
 
 /**
- * Announces, on the stream of a conversation that just became live, what went wrong with its
- * channels before there was a stream to say it on: a write that failed while it was being built,
+ * Announces, as `storage_failed` events of a conversation that just became live, what went wrong
+ * with its channels before there was a run to say it on: a write that failed while it was being built,
  * and the channels a reopen could not close (`repairs`) or did not touch because a newer release
  * wrote them (`unsupported`). The channels of each kind are one announcement however many they
  * are, naming how many and, for the ones that could not be closed, the first one's reason, so a
- * conversation with thousands of damaged files does not flood its own stream on every reopen.
- * None ends a run: the stream is the record.
+ * conversation with thousands of damaged files does not flood itself on every reopen. None ends a
+ * run.
  */
 export function announceChannelFailures(params: {
   live: LiveConversation;
@@ -144,38 +144,40 @@ export function announceChannelFailures(params: {
   migration?: StoredChannelMigration;
   /** Why the channels of a conversation stored before the channel layout could not be built, told first. */
   preChannelFailure?: PreChannelFailureReason | undefined;
+  /** Told when an announcement could not be published, so the app can log that it happened. */
+  onUnpublished: () => void;
 }): void {
-  const { live, repairs, unsupported = [], migration, preChannelFailure } = params;
-  // A disk that fails fails every writer with one message, told once; a different failure of
-  // another writer (a tree channel that cannot be gone on from) is told too.
+  const { live, repairs, unsupported = [], migration, preChannelFailure, onUnpublished } = params;
+  const announce = (failure: StoreError) =>
+    announceStorageFailure({ live, failure, onUnpublished });
+  // A disk that fails fails every writer, each with a message of its own, told once; a different
+  // failure of another writer (a tree channel that cannot be gone on from) is told too.
   const early = [
     live.harness.nodeChannels?.failure,
     ...(live.harness.conversationChannels?.failures ?? []),
   ].filter(
     (failure, index, all): failure is StoreError =>
       failure !== undefined &&
-      all.findIndex((other) => other?.message === failure.message) === index,
+      all.findIndex((other) => other && causeOf(other) === causeOf(failure)) === index,
   );
   const [first] = repairs;
 
-  for (const failure of early) announceStorageFailure({ live, failure });
+  for (const failure of early) announce(failure);
 
   if (preChannelFailure) {
-    announceStorageFailure({
-      live,
-      failure: new StoreError({
+    announce(
+      new StoreError({
         reason: 'failed',
         message: `The conversation was stored before the channel layout and could not be migrated (${preChannelFailure}), so it is served as it was, without its transcript, and it is not tried again unless its channels folder is removed`,
       }),
-    });
+    );
   }
 
-  if (migration) announceMigration({ live, migration });
+  if (migration) announceMigration({ announce, migration });
 
   if (unsupported.length > 0) {
-    announceStorageFailure({
-      live,
-      failure: new StoreError({
+    announce(
+      new StoreError({
         reason: 'failed',
         message: `${
           unsupported.length === 1
@@ -183,7 +185,7 @@ export function announceChannelFailures(params: {
             : `${String(unsupported.length)} stored node channels`
         } of a form this release does not know was left as it is: a newer release wrote it`,
       }),
-    });
+    );
   }
 
   if (!first) return;
@@ -193,13 +195,12 @@ export function announceChannelFailures(params: {
       ? 'A stored node channel'
       : `${String(repairs.length)} stored node channels`;
 
-  announceStorageFailure({
-    live,
-    failure: new StoreError({
+  announce(
+    new StoreError({
       reason: 'failed',
       message: `${many} could not be closed as lost, and reads as it was left (first: ${first.failure.message})`,
     }),
-  });
+  );
 }
 
 /**
@@ -289,61 +290,44 @@ async function keepFailure(params: {
 }
 
 /**
- * Tells the app a problem. A callback that throws must not stop the reopen, which it only
- * reports on: whatever it throws is dropped, there being no one above to tell.
- */
-export function tellProblem(params: {
-  onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
-  problem: StoredChannelsProblem;
-}): void {
-  try {
-    params.onProblem?.(params.problem);
-  } catch (caughtError) {
-    // The app's own callback failed (it is its logger, or a test's): nothing of ours depends on it,
-    // and what it threw may be anything, a string included.
-    thrownName(caughtError);
-  }
-}
-
-/**
  * Says what the migration of the stored channels came to, once: the storage failure that stopped
  * it, naming only its reason (a store's message may hold a path), and the channels left in the
  * earlier form because they could not be read, as a count. Nothing stored is quoted. A migration
  * that fails again with every channel as it was is not told again.
  */
-function announceMigration(params: { live: LiveConversation; migration: StoredChannelMigration }) {
-  const { live, migration } = params;
+function announceMigration(params: {
+  announce: (failure: StoreError) => void;
+  migration: StoredChannelMigration;
+}) {
+  const { announce, migration } = params;
   const { failure, recorded, unreadable } = migration;
   // A failure that was kept is not tried again until a channel changes; one that was not is.
   const retry = recorded ? 'it is tried again when a channel changes' : 'the next open tries again';
 
   if (failure === 'unexpected') {
-    announceStorageFailure({
-      live,
-      failure: new StoreError({
+    announce(
+      new StoreError({
         reason: 'failed',
         message: `The stored channels could not be migrated, so the conversation is served in the earlier form; ${retry}`,
       }),
-    });
+    );
   } else if (failure) {
-    announceStorageFailure({
-      live,
-      failure: new StoreError({
+    announce(
+      new StoreError({
         reason: failure.reason,
         message: `The stored node channels could not be moved to the item form (${failure.reason}), so they are read as they were; ${retry}`,
       }),
-    });
+    );
   }
 
   if (unreadable > 0) {
-    announceStorageFailure({
-      live,
-      failure: new StoreError({
+    announce(
+      new StoreError({
         reason: 'failed',
         message: `${
           unreadable === 1 ? 'A stored node channel' : `${String(unreadable)} stored node channels`
         } could not be read, so ${unreadable === 1 ? 'it was' : 'they were'} left in the earlier form`,
       }),
-    });
+    );
   }
 }

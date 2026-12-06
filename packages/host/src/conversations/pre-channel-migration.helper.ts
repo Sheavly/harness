@@ -15,8 +15,7 @@ import type {
   RunningMigration,
   StoredChannelsProblem,
 } from './conversations.types.js';
-import { thrownName } from './conversations.utils.js';
-import { tellProblem } from './lifecycle.helper.js';
+import { tellProblem, thrownName } from './conversations.utils.js';
 
 /**
  * Gives a conversation stored before the channel layout its channels, as the first step of

@@ -18,7 +18,7 @@ async function originalsOf(params: { store: ConversationStore; id: ConversationI
   const stream: unknown[] = [];
   const history: unknown[] = [];
 
-  for await (const entry of store.entries(id).read()) stream.push(entry);
+  for await (const entry of store.legacyStream(id).read()) stream.push(entry);
 
   for await (const record of store.history({ id }).read()) history.push(record);
 

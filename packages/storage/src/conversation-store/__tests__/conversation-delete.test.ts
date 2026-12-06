@@ -2,8 +2,10 @@ import { chmod, mkdir, readdir, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
-import { CONVERSATION, READER, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
-import { OTHER, firstRecord, openStore } from '../../testing/open-store.fake.js';
+import { CONVERSATION, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
+import { everythingUnder, keepEverything } from '../../testing/keep-everything.fake.js';
+import { OTHER, openStore } from '../../testing/open-store.fake.js';
+import { seedLegacyStream } from '../../testing/legacy-stream.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FileAttachmentStore } from '../../attachment-store/attachment-store.service.js';
 import { FileOutputStore } from '../../output-store/output-store.service.js';
@@ -14,38 +16,16 @@ const temp = useTempFolder('file-conversation-delete-');
 const canChmod = process.platform !== 'win32' && process.getuid?.() !== 0;
 const open = () => openStore(temp.path());
 
-/** Every file and folder under `root`, as paths relative to it, sorted. */
-async function everythingUnder(root: string): Promise<string[]> {
-  return (await readdir(root, { recursive: true })).sort();
-}
-
-/** Keeps every part a conversation has: index, stream, histories, a channel, a queue, an output. */
-async function keepEverything(params: {
+/** Keeps every part a conversation has, and an old stream of the earlier form besides. */
+async function keepEverythingAndOldStream(params: {
   store: FileConversationStore;
+  conversations: string;
   id: typeof CONVERSATION;
 }): Promise<void> {
-  const { store, id } = params;
+  const { store, conversations, id } = params;
 
-  await store.writeIndex(indexOf(id, 1));
-  await store.entries(id).append(entry(0));
-  await store.history({ id }).append([firstRecord()]);
-  await store.history({ id, session: READER }).append([firstRecord()]);
-  await store.channel({ id, channel: 'main' }).append({
-    channel: 'main',
-    type: 'opened',
-    cursor: 's0',
-    at: 1,
-    node: { id: 'main', title: 'Chat' },
-  });
-  await store.shell(id).update(() => ({ cwd: '/work' }));
-  await store.queue(id).update(() => ({ queued: ['later'] }));
-
-  const output = await store.outputs(id).create();
-
-  output.append('kept output');
-  await output.close();
-
-  await store.attachments(id).put({ bytes: Uint8Array.of(1, 2, 3), mediaType: 'text/plain' });
+  await keepEverything({ store, id });
+  await seedLegacyStream({ conversations, id, lines: [entry(0)] });
 }
 
 /**
@@ -74,7 +54,7 @@ describe('FileConversationStore.delete of a whole conversation', () => {
   it('leaves nothing of it on disk, and the listing no longer has it', async () => {
     const { store, conversations } = open();
 
-    await keepEverything({ store, id: CONVERSATION });
+    await keepEverythingAndOldStream({ store, conversations, id: CONVERSATION });
 
     const before = await everythingUnder(conversations);
 
@@ -102,7 +82,7 @@ describe('FileConversationStore.delete of a whole conversation', () => {
     async () => {
       const { store, conversations } = open();
 
-      await keepEverything({ store, id: CONVERSATION });
+      await keepEverythingAndOldStream({ store, conversations, id: CONVERSATION });
 
       await whileLocked({
         conversations,
@@ -158,7 +138,7 @@ describe('FileConversationStore.delete of a whole conversation', () => {
       const resume = vi.spyOn(FileAttachmentStore.prototype, 'resume');
 
       onTestFinished(() => resume.mockRestore());
-      await keepEverything({ store, id: CONVERSATION });
+      await keepEverythingAndOldStream({ store, conversations, id: CONVERSATION });
       await whileLocked({
         conversations,
         id: CONVERSATION,
@@ -196,7 +176,7 @@ describe('FileConversationStore.delete of a whole conversation', () => {
       const { store, conversations } = open();
       const outside = path.join(temp.path(), 'outside');
 
-      await keepEverything({ store, id: CONVERSATION });
+      await keepEverythingAndOldStream({ store, conversations, id: CONVERSATION });
       await mkdir(outside);
       await writeFile(path.join(outside, 'precious.txt'), 'keep me');
       await symlink(outside, path.join(conversations, CONVERSATION, 'link'), 'dir');
@@ -254,8 +234,8 @@ describe('FileConversationStore.delete of a whole conversation', () => {
   it('leaves another conversation as it was', async () => {
     const { store, conversations } = open();
 
-    await keepEverything({ store, id: CONVERSATION });
-    await keepEverything({ store, id: OTHER });
+    await keepEverythingAndOldStream({ store, conversations, id: CONVERSATION });
+    await keepEverythingAndOldStream({ store, conversations, id: OTHER });
 
     const other = (await everythingUnder(conversations)).filter((each) => each.startsWith(OTHER));
 

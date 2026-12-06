@@ -81,13 +81,11 @@ export function useReopenedPreChannel() {
 
       await run.backend.conversations.close(run.id);
 
+      const home = path.join(run.base, 'home');
+
       return {
-        world: { id: run.id },
-        ...(await reopenedOn({
-          home: path.join(run.base, 'home'),
-          project: path.join(run.base, 'project'),
-          id: run.id,
-        })),
+        world: { id: run.id, home },
+        ...(await reopenedOn({ home, project: path.join(run.base, 'project'), id: run.id })),
       };
     },
   };

@@ -27,7 +27,7 @@ describe('Conversations.deleteStored', () => {
     expect(await conversations.listStored()).toEqual([]);
     expect(await readHistoryEntries(store.history({ id }))).toEqual([]);
     expect(await store.channels(id)).toEqual([]);
-    expect(await collect(store.entries(id).read())).toEqual([]);
+    expect(await collect(store.legacyStream(id).read())).toEqual([]);
     await expect(conversations.reopen(id)).rejects.toMatchObject({ reason: 'not_found' });
   });
 

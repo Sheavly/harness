@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
+import type { FeedRecord } from '../../sessions/sessions.types.js';
 import { completedEvent, toolItemOf, toolStarted } from '../../testing/item-events.fake.js';
 import { publishItem } from '../../testing/item-world.fake.js';
 import { entryLines, loopBody, loopEventsOf } from '../../testing/loop-events.fake.js';
@@ -23,6 +24,20 @@ describe('the channel writers hear the run feed', () => {
 
     expect(await channelLines(world)).toEqual(['opened', 'event usage']);
     expect(shapeOf(await usageEntriesOf(world))).toEqual(['opened s0', 'node_usage s1']);
+  });
+
+  it('tells the feed a storage_failed published under the main session, outside any run, and the writers leave it to the tree', async () => {
+    const world = usageConversation();
+    const heard: FeedRecord[] = [];
+
+    world.sessions.subscribeRun((record) => heard.push(record));
+    loopEventsOf({ world })({ type: 'storage_failed', error: 'disk full' });
+
+    expect(heard).toMatchObject([
+      { sessionId: world.main.id, event: { seq: 0, type: 'storage_failed', error: 'disk full' } },
+    ]);
+    expect(await channelLines(world)).toEqual(['opened']);
+    expect(shapeOf(await usageEntriesOf(world))).toEqual(['opened s0']);
   });
 
   it('stores an event a listener published from inside the hearing of an item after that item', async () => {

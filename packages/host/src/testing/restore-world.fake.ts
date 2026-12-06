@@ -119,10 +119,6 @@ export async function nativeConversation(
 
   await finishedCommands({ harness, count: params.commands ?? 0 });
   startRunningService(harness);
-  sessions.publishQueue({
-    sessionId: mainSession.id,
-    update: { type: 'queue_changed', queued: ['later'] },
-  });
   harness.treeChannel?.noteQueueChanged({ queued: ['later'] });
   sessions.publish({
     sessionId: mainSession.id,
@@ -133,7 +129,6 @@ export async function nativeConversation(
 
   await harness.nodeChannels?.flush();
   await harness.treeChannel?.flush();
-  await sessions.flushStore();
 
   return { store, id, conversations, harness };
 }

@@ -5,7 +5,6 @@ import type {
   SessionInfo,
   SessionRef,
   SessionState,
-  SessionUpdate,
 } from '@sheavly/protocol/session/session.types';
 
 /**
@@ -18,17 +17,6 @@ export function refOf(session: SessionInfo): SessionRef {
   const { id, parentId, startedByCall, rootId, depth } = session;
 
   return { id, parentId, startedByCall, rootId, depth };
-}
-
-/**
- * One server-sent event for a session update: the update type as the SSE event name, the
- * session id as the event id, and the rest of the update (`{ session }`, plus `message` for a
- * `session_message`) as JSON data.
- */
-export function toServerSentEvent(update: SessionUpdate): string {
-  const { type, ...data } = update;
-
-  return `event: ${type}\nid: ${update.session.id}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
 /** How a queued message reads to the session receiving it. */
@@ -44,8 +32,8 @@ export function isOpen(state: SessionState): boolean {
 }
 
 /**
- * An event as the combined stream keeps it: `done` without its `messages`, which hold the whole
- * history so far and would make the stream grow with the square of a long conversation.
+ * An event as the run feed carries it: `done` without its `messages`, which hold the whole history
+ * so far and would make every copy of it grow with the square of a long conversation.
  */
 export function toEntryEvent(event: AgentEvent): EntryEvent {
   if (event.type !== 'done') return event;

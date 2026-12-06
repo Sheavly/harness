@@ -10,9 +10,9 @@ import {
 import { harnessNoticeSchema } from '@sheavly/protocol/notice/notice.validator';
 import { callIdSchema, summarySectionIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import { streamEntrySchema } from '@sheavly/protocol/stream/stream.validator';
+import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
+import type { EventRecord } from '@sheavly/runtime/sessions/sessions.types';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
@@ -199,9 +199,12 @@ it('sends each live snapshot to both model and UI, never history, and stops when
   const run = session();
   const { provider, requests } = recording([toolTurn(100), toolTurn(100), answer]);
   const events: AgentEvent[] = [];
-  const live: StreamEntry[] = [];
+  const live: EventRecord[] = [];
   const hookInputs: unknown[] = [];
-  const unsubscribe = run.registry.subscribeEntries((entry) => live.push(entry), { replay: true });
+
+  run.registry.subscribeRun((record) => {
+    if ('event' in record) live.push(record);
+  });
 
   try {
     const result = await runSession({
@@ -268,19 +271,14 @@ it('sends each live snapshot to both model and UI, never history, and stops when
       ),
     ).toBeLessThan(events.findIndex((event) => event.type === 'tool_call_started'));
 
-    for (const entry of live) {
-      expect(streamEntrySchema.parse(JSON.parse(JSON.stringify(entry)))).toEqual(entry);
+    expect(live.map((record) => record.event.type)).toEqual(events.map((event) => event.type));
+
+    for (const record of live) {
+      expect(entryEventSchema.parse(JSON.parse(JSON.stringify(record.event)))).toEqual(
+        record.event,
+      );
     }
-
-    const replay: StreamEntry[] = [];
-    const stopReplay = run.registry.subscribeEntries((entry) => replay.push(entry), {
-      replay: true,
-    });
-
-    stopReplay();
-    expect(replay).toEqual(live);
   } finally {
-    unsubscribe();
     await tasks.cancelAll();
   }
 });

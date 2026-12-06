@@ -14,11 +14,12 @@ defect in one of the two, to fix.
 
 ## What exists today
 
-- A conversation has **one combined stream** of `StreamEntry`s with one `seq` for the whole tree
-  (`seq` 0, 1, 2, … with no gaps). An entry's `kind` is one of `event` (a loop event), `update` (a
-  session update), `approval`, `task` (a task starting or ending) or `queue`. `sessionId` names
-  the session the entry is about.
-- No route serves it: a client reads the channels through the subscription route.
+- A conversation **has no combined stream** now: the run goes to the run feed, which the channel
+  writers and in-process observers hear, and each node's channel and the tree and usage channels
+  are the record. Until the stream was removed it was one sequence of `StreamEntry`s with one `seq`
+  for the whole tree (`seq` 0, 1, 2, … with no gaps), whose `kind` was `event`, `update`,
+  `approval`, `task` or `queue`; the types stay for reading an old one.
+- A client reads the channels through the subscription route.
 - A sub-agent is both a **session** (the loop's view) and a **task** (the registry of background
   work), joined only by the tool call id: the task's `callId` equals the session's
   `startedByCall`. A command or service is a task alone. A task is one `TaskInfo` with optional
@@ -339,7 +340,8 @@ loop event is added without deciding which it is.
   `lastSeq`, the `seq` of the last delta in it. A reader that follows a session by `seq` knows
   what it has from `lastSeq`. Only a text delta is merged, and a merged entry holds at most 8,192
   characters of text (a longer stream is several entries). A single delta too large for an entry is
-  an omitted event like any other, so its text is then only in the combined stream.
+  an omitted event like any other, so its text is then not stored (it was in the combined stream
+  until that was removed).
 - **A run's end comes before the channel's.** The loop ends a sub-agent's session just before it
   sends the run's `done`, so the node's `closed` entry is held for that `done` (for the rest of the
   step at most) and the channel ends with `done`, then `closed`. An event that comes after the
@@ -348,13 +350,13 @@ loop event is added without deciding which it is.
   event JSON cannot write, a channel stops where it is and its subscribers are told it failed; the
   writer reports its first failure once, and the run goes on: a record that is missing an entry is
   never read as whole. A reopened conversation closes it as
-  `lost`. The combined stream still has everything.
+  `lost`. (The combined stream used to have everything; nothing writes it now.)
 
 **The item form.** An agent's channel that the harness begins now says so on its `opened` entry
 (`format`, below) and stores one `item` entry for each completed item, in the order the items
 completed, with the originating `messageId`. It does not store the events the items replace:
 `text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result` and `task_running`
-(the loop still publishes them to the combined stream; the channel writer hears them and does not
+(the loop still publishes them, and the channel writer hears them on the run feed and does not
 store them). Every other event of the earlier form is stored as it was (`usage`, `turn_end`, `done`, `reasoning_activity`, `model_connection`, `run_state`,
 `message_received`, `task_completed`, the notices, `run_failed` and the rest), as is `run_started`.
 Entries are told in the order the writer heard them: an item is told at the moment it completes,
@@ -813,7 +815,7 @@ and never migrate. A conversation that could not be migrated reopens as it was, 
 transcript, and says so on its stream.
 
 What is built: `ConversationStore.channel({ id, channel })` is the log of one channel, kept by the
-file store as `channels/<channel>.jsonl` beside the stream, which is still written. An agent's,
+file store as `channels/<channel>.jsonl`; a conversation has no `stream.jsonl` of its own, only an old one an earlier release left, which is read and never written. An agent's,
 a command's and a service's channel are stored as the conversation runs, with `opened`, `updated`
 for an agent and `closed`; the tree, usage and views channels are stored beside them
 (`channels/tree.jsonl`, `channels/usage.jsonl` and `channels/views.jsonl`, numbered from `s0`, never closed while their

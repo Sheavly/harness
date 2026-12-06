@@ -5,10 +5,11 @@ Every run is a **session** with an id. The main session is the one the UI starts
 ## Message correlation
 
 Before a new user prompt, the host calls `sessions.setMessage({ sessionId, messageId })`.
-Subsequent stream entries carry that ID. A child inherits its parent's current ID when it starts;
-later parent prompts do not reassign existing children. Restoring the stream rebuilds associations
-from every entry, not only its retained tail. An entry may carry no ID, because only a typed prompt has one. The identity
-is diagnostic metadata, never model input.
+Every record of the run feed made after that carries that ID (`messageId`), and `messageOf(id)`
+reads it. A child inherits its parent's current ID when it starts; later parent prompts do not
+reassign existing children. A reopen reads each session's last message back from the end of its
+agent channels, whose entries carry it. A record may carry no ID, because only a typed prompt has
+one. The identity is diagnostic metadata, never model input.
 
 ## The node registry under the sessions
 
@@ -39,8 +40,8 @@ served on an agent's channel is more: the node channel writer also stores each l
 agent's session, so a client follows one node's run by subscribing to its channel; the conversation's
 own channels, the tree, usage (what each node's calls have used, counted once from the same
 events) and views (what a UI draws, put by whoever holds the registry), are stored beside the nodes'
-by `TreeChannelWriter`, `UsageChannelWriter` and `ViewsRegistry`; the combined
-stream below holds every session's entries, and is what the terminal reads the transcript from.
+by `TreeChannelWriter`, `UsageChannelWriter` and `ViewsRegistry`. These channels are all a
+conversation stores: nothing writes a combined stream of every session's entries any more.
 
 Background tasks are nodes of the same registry ([scopes](scopes.md) and the README), so a
 command's node sits under the node of the session that started it. A sub-agent's task is told the
@@ -70,13 +71,13 @@ The registry also keeps each session's `title`, last reported `status`, `state` 
 
 A session's model is its own: `setModel({ id, modelId })` records it at the session's start and at
 each switch, and announces it as `session_model`. A sub-agent's never changes the main session's,
-and the other way round. It is announced once per change, so the stream holds the history of
-switches, and a restored conversation has each session's last model back. A session that has
+and the other way round. It is announced once per change, to the listeners of `subscribe`, and a
+restored conversation has each session's last model back (the node holds it). A session that has
 ended refuses it (`session_ended`): its model is the one it ran on.
 
 `setModel` also accepts `effort` (low, medium, high or extreme), mirrored on the session and in
 `session_model`. An effort-only change is announced too; identical model-and-effort pairs are not.
-Each session retains its own effort through the stored stream, independently of other sessions.
+Each session retains its own effort through the stored node, independently of other sessions.
 
 `setTitle({ id, title })` retitles a session, which keeps the title as given, as the title it
 started with; its node keeps a copy made one line and capped, announced as an update on the tree
@@ -95,14 +96,13 @@ While idle it accepts messages, kept for its next prompt, but no status reports 
   sub-agent, recording the tool call in the parent's history that started it. It
   throws if the parent is unknown, has ended, or is at the depth cap.
 - Every refusal is a `SessionError` (`@sheavly/runtime/errors/`) with a `reason` (`unknown_session`,
-  `duplicate_session` for an id a live session already has, `session_released`, `parent_ended`, `too_deep`, `session_ended`, `session_running`, `not_an_ancestor`, `inbox_full` for a message sent to a full inbox, `outbox_full` and `invalid_notice` for an extension's notices) and the `sessionId` it was
+  `duplicate_session` for an id a live session already has, `session_released`, `parent_ended`, `too_deep`, `session_ended`, `session_running`, `not_an_ancestor`, `inbox_full` for a message sent to a full inbox, `outbox_full` and `invalid_notice` for an extension's notices, `unpublishable_event` for an event the run feed cannot copy) and the `sessionId` it was
   about, so a caller tells the cases apart without reading the message.
 - `release(id)` forgets an ended session and every sub-agent under it, with their queued messages,
   last tokens and message ids, announces each as `session_released`, and returns how many sessions
   went. It throws `session_running` if the session or a sub-agent under it is still open, or a
-  command or service started under one of them is, and releases nothing then. Entries already in the combined stream stay, and a filter on an ancestor's
-  subtree still matches them; a later `publish` for a released session is refused with
-  `session_released`. `isReleased(id)` tells it from an unknown id, and `releasedStarts()` lists them with when each started.
+  command or service started under one of them is, and releases nothing then. A later `publish`
+  for a released session is refused with `session_released`. `isReleased(id)` tells it from an unknown id, and `releasedStarts()` lists them with when each started.
   A conversation that keeps channels records each release on its tree channel too, as a
   `session_released` entry named by the session's id (`TreeChannelWriter.attach` hears the registry
   through its `sessions`), and each agent node, on the tree and on its own channel, carries the
@@ -149,7 +149,7 @@ parent steers a running sub-agent ("research dogs", then "focus specifically on 
 - **Delivery:** at the start of each turn, after finished tasks are reported, the loop takes the
   inbox and adds each message to history as a user message. A message from a parent says so, so
   the sub-agent knows it's an update to its task. Each one is a `message_received` event in that
-  session's own ordered event stream. The public `inboxText` wrapper keeps user-origin content
+  session's own ordered events. The public `inboxText` wrapper keeps user-origin content
   unchanged; its parent-message guidance is rendered by the internal `sessions.prompt.ts` module.
 - **Waiting runs wake up:** a run waiting for non-service background tasks also wakes on a
   new message, without cancelling tasks or releasing held groups. A run about to finish takes
@@ -167,7 +167,7 @@ session's model something, or show a UI something.
 - **A notice** goes into the session's **outbox**, which lives beside its inbox:
   `sessions.queueNotice({ id, notice })` takes an `extension-notice` the extension host already
   checked, and the loop drains it with `sessions.takeNotices(id)` at the next turn, through its
-  `extension-notices` delivery contribution, so the stream event and the history entry carry the
+  `extension-notices` delivery contribution, so the published event and the history entry carry the
   same payload in order. Unlike the inbox it wakes no waiting run: a notice is not a reason to
   run. An idle session keeps it for its next prompt. `queueNotice` **throws** `session_ended` for
   an ended session (and for an unknown or released one) rather than dropping it silently, so the
@@ -180,61 +180,35 @@ session's model something, or show a UI something.
   `invalid_notice` (issue paths and codes only) for a malformed one, whoever calls it.
 - **An event** is not queued: it is published at once with `sessions.publish`, as an
   `extension_event` with `seq: 0`, the way `storage_failed` is: it belongs to no run, so it has no
-  place in a run's order, and the registry numbers its entry in the combined stream. It is not
-  stored in history; a stored conversation replays it from the entry log.
+  place in a run's order. It reaches the run feed like any event, so the channel writers store it;
+  it is not stored in history.
 
-## Streaming to a UI: server-sent events
+## Listening to the sessions
 
-Status lines are small and live, so they're pushed, not polled. `sessions.stream({ signal })`
-is a `text/event-stream` body:
+Nothing in the registry is numbered, kept or replayed: a listener hears what happens from the
+moment it subscribes, and what a conversation stores is what the channel writers make of the run
+feed (below). There are four places to listen, each with its own order:
 
-```ts
-new Response(sessions.stream({ signal }), { headers: { 'content-type': 'text/event-stream' } });
-```
+- **Session updates:** `sessions.subscribe(listener)` hears each update (`session_started`,
+  `session_status`, `session_message`, `session_idle`, `session_resumed`, `session_model`,
+  `session_ended`, `session_released`) as it happens, in the order the registry made them, with a
+  copy of the session as it was then (`{ type, session }`, plus `message` for `session_message` and
+  `modelId` for `session_model`). Returns a function that stops it. A listener that throws reaches
+  neither the registry nor the other listeners; its error is rethrown on its own as an uncaught
+  error, so it still fails loudly.
+- **The run feed:** `sessions.subscribeRun(listener)`, below: every event and item a loop makes, in
+  one order.
+- **Tasks:** `tasks.observe(listener)` hears each background task starting and ending, in order.
+- **Approvals:** `approvals.observe(listener)` hears each approval requested, answered or given
+  up on, in order.
 
-It starts with every known session (a UI that connects late catches up), then sends updates
-until `signal` aborts. Each event is named `session_started`, `session_status`,
-`session_message`, `session_idle`, `session_resumed`, `session_model`, `session_ended` or `session_released`, and has the session id as its event id. Its JSON data is
-`{ session }` (the `SessionInfo`), plus `message` for `session_message` and `modelId` for
-`session_model`. The demo prints the same
-updates, indented by depth.
+None of the four is ordered relative to another: a UI that needs two orders reads the channels,
+which carry them (the tree channel holds the nodes, the agent channels the events and items, each
+stamped with its place in the conversation's write order).
 
-**Ordering.** Each session's own events (text, tool calls, results, `message_received`) go
-through that session's `OrderedQueue`, with that session's `seq`. The registry also orders the
-whole tree: `sessions.subscribeEntries(listener)` gets a `StreamEntry`
-(`@sheavly/protocol/stream/`) for every session update, for every event any session's loop
-releases (the loop calls `sessions.publish`), sub-agents included, for every approval
-update (`kind: 'approval'`), for every background task starting and ending (`kind: 'task'`,
-`sessions.publishTask`, under the session whose tool started it) and for every change to a
-conversation's queued lines (`kind: 'queue'`, `sessions.publishQueue`, under its main session),
-in the order they happened.
-`createHarness` wires the approval and task registries in; a sub-agent's own tasks join the same
-stream. Each entry has one `seq` across the tree (0, 1, 2, ... with no gaps), the `sessionId` it is
-about, and the event or update. An event keeps its own session's `seq` too, so a UI can still
-follow one session alone.
-
-A UI picks what it follows with the second argument:
-
-- nothing: every session's entries, the whole tree;
-- `{ sessionId }`: one session alone, e.g. a sub-agent's panel, in that session's order;
-- `{ sessionId, subtree: true }`: a session and every sub-agent under it;
-- `replay: true` (with any of these): first every matching entry since the run started, then
-  live, so a panel opened late still starts at the beginning.
-
-The registry keeps only the newest `ENTRY_TAIL_SIZE` entries in memory, so a long conversation's
-memory stays bounded. Without a store, `replay` starts at the oldest entry still held, not at the
-run's start; entries keep their `seq`, so a replay's first `seq` says how many were dropped. Given a
-`store` (`new SessionRegistry({ store })`, an `EntryStore` from `@sheavly/core/store/`), it also
-writes each entry to it in order, and a replay that reaches further back than memory is read from
-the store and delivered a moment later, in order and before any live entry; if the store can't
-give every entry it should (a lost write), the replay stops and `subscribeEntries`' `onError`
-hears a `StoreError`, rather than show a conversation with a hole in it. If a write fails, the
-registry stops writing, keeps everything in memory from then on, and reports it as
-`storageFailure`: whoever owns the conversation should stop it rather than let it go on unrecorded.
-
-A stored conversation can be carried on: `new SessionRegistry({ store, resume })` continues from a
-`StoredLog`. A reopen builds it from the conversation's channels, not its stream
-(`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
+A stored conversation can be carried on: `new SessionRegistry({ resume })` continues from a
+`StoredLog`. A reopen builds it from the conversation's channels, which are what a conversation
+stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
 
 - **The sessions** are the agent nodes of the tree channel, grouped by the session id each carries
   (`sessionId`, written on `node_opened`, `node_updated` and `node_closed`). They are not read from
@@ -266,7 +240,7 @@ A stored conversation can be carried on: `new SessionRegistry({ store, resume })
   message. The window bound does not lose a message: the user message of a run is on its first
   entry, but every item and event the session writes after it carries the same `messageId`, so the
   newest 1,000 entries name it however long the run (a session whose last 1,000 entries are all
-  without one has none to name, and the stream would have found an older one). What the message is
+  without one has none to name). What the message is
   used for after a reopen is the annotation of the entries a session writes next, and a restored
   sub-agent is never run again, so at most the entry of its later release is annotated by it. A
   channel the store cannot read leaves that session's facts unknown, which is counted; so is a
@@ -274,15 +248,11 @@ A stored conversation can be carried on: `new SessionRegistry({ store, resume })
   empty one).
 - **What could not be put back or read** is counted in `StoredLog.gaps` (`lostSessions`,
   `factsUnknown`), and the host tells the app's log once per reopen (`restore_gaps`, counts only).
-- **Numbering** carries on from `EntryStore.next()`, the end of the stream file, and the log keeps
-  none of its entries in memory (a replay reads them from the store). `next()` trusts the newest
-  line and does not check the lines before it, so a stream with a gap reopens, and its first write
-  then fails (`skips from`): the registry reports it as `storageFailure`, the host announces it once
-  as `storage_failed` and the conversation refuses prompts, keeping what it restored in memory,
-  until it is recovered. Before, such a stream failed the reopen itself. This is transitional: the
-  stream is only read by the comparison and the fallback below, and is removed after them.
+- **Nothing is numbered by the registry.** What a conversation stores is written by the channel
+  writers, each channel numbering its own entries; the registry keeps no log of its own and a new
+  conversation has no `stream.jsonl`.
 - **A conversation stored before the session id** (its agent nodes carry none) puts back its main
-  agent under a new id, written from then on (the stream's older entries stay under the old id, which
+  agent under a new id, written from then on (the channels' older entries stay under the old id, which
   the registry no longer knows), and its sub-agents as lost: they are not sessions of the reopened
   registry, they are not owed a report, they are counted (`gaps.lostSessions`, told on every reopen
   as long as their nodes are on the tree without an id), and they stay on the tree as it left them
@@ -290,24 +260,24 @@ A stored conversation can be carried on: `new SessionRegistry({ store, resume })
   and run `sheavly conversations migrate` again: the migration builds the channels, with ids, from
   the stream and never changes the originals.
 - **A conversation with no tree to restore from** (never given channels, or a tree that cannot be
-  gone on from) is read from its stream, as before: `SessionRegistry.readStoredLog(store)` reads its
-  entries once, in order, and the rest below is how that log reads. That is a legacy path for a
-  conversation that already lost its channels: the sub-agents it restores get new nodes with new,
-  empty agent channels, so the next reopen (which restores from the channels it wrote) has no last
-  tokens or message for any session until they report again. A test pins this.
+  gone on from) is read from the stream of the earlier form, the only reopen that reads it:
+  `SessionRegistry.readStoredLog(legacyStream)` reads its entries once, in order, and the rest
+  below is how that log reads. That is a fallback for a conversation that already lost its
+  channels: the sub-agents it restores get new nodes with new, empty agent channels, so the next
+  reopen (which restores from the channels it wrote) has no last tokens or message for any session
+  until they report again. A test pins this. The stream is otherwise read only by the migration.
 
-Numbering carries on from the last
-stored entry, the newest entries are the ones in memory, and every session is back as its last
-update left it. The main session is idle for its next prompt (`restoredMain()` is its ref). A
+Every session is back as its last update left it. The main session is idle for its next prompt
+(`restoredMain()` is its ref). A
 sub-agent that was still open when the process ended is closed as `lost` in its node (`lose`, the
-only way a node becomes `lost`), reads as `interrupted` as a session (the nearest state a session
-has), and is announced in the stream: it is not run again, since what it was doing is gone. If its report never reached the
+only way a node becomes `lost`) and reads as `interrupted` as a session (the nearest state a
+session has): it is not run again, since what it was doing is gone. If its report never reached the
 parent's history, `Conversations.reopen` (host) appends an `agent-report` notice for it, read from
 the sub-agent's stored history and with no task id, so the next prompt tells the model once. A
 report counts as delivered when a notice in the history names the sub-agent's session (an
 `agent-report`, or a `task-finished` whose task carries `agentSessionId`), never by the tool call
 that started it, which a provider repeats; a conversation stored before the task carried its
-session tells a failed sub-agent's end once more. Stored entries with a gap throw
+session tells a failed sub-agent's end once more. A stream of the earlier form with a gap throws
 a `StoreError` instead of resuming a conversation with a hole in it.
 
 Sessions that were released come back as released (`StoredLog.released`), not live, so a long
@@ -325,37 +295,33 @@ The registry also keeps each session's last reported tokens: `lastTokens(id)` is
 newest `usage` event carried, not a total. A call that reported none clears it, since the old
 numbers no longer say how full the context is. It belongs to the session, not to a run, so a
 conversation's next prompt (a new run on the same session) and a reopened conversation (read back
-from the agent channels, or the stream) still have it. The loop uses it to tell the agent how full its context is.
+from the agent channels, or from the stream of the earlier form) still have it. The loop uses it to tell the agent how full its context is.
 `forgetLastTokens(id)` clears it on request, for when the history it described was replaced (a
 summary): the next call reports its own. It is held in memory only, so a conversation reopened
 before that call reads the stored, older numbers.
 
-A `done` in the combined stream has no `messages`, for live listeners and replay alike
-(`EntryEvent` in `@sheavly/protocol`). Each prompt's `done` would otherwise hold the whole history
-so far, and a kept log would grow with the square of a long conversation. The history comes from
-whoever ran the loop: the run's own `done`, or `conversation.messages`.
+A `done` on the run feed has no `messages` (`EntryEvent` in `@sheavly/protocol`). Each prompt's
+`done` would otherwise hold the whole history so far, and a stored channel would grow with the
+square of a long conversation. The history comes from whoever ran the loop: the run's own `done`,
+or `conversation.messages`.
 
 Following only the main session needs none of this: the main run's own `streamAgent` stream
 has only its events, and its sub-agents work in the background (shown by their session updates).
-Each entry a listener gets is a frozen copy, so a listener can't change what the run holds. A
-listener that throws doesn't reach the run or the other listeners; its error is rethrown on its
-own as an uncaught error, so it still fails loudly.
-
-The combined stream is not served over HTTP: a client reads a conversation's channels through the
-subscription route.
+A client reads a conversation's channels through the subscription route.
 
 ## The run feed: events and items, in one order
 
 A session's loop also makes **items** (a reply's text, the model's reasoning, a tool call with its
 result; `ItemEvent` in `@sheavly/protocol/item/`). The channel writers hear the loop through one
-ordered **run feed** (`RunFeed`, `run-feed.service.ts`), beside the combined stream and never in
-it: nothing in it is numbered, kept or replayed. Each thing the loop tells the registry reaches it
-as a `FeedRecord` (`sessionId`, `messageId`, `at`, and either `event`, an `EntryEvent` as the
-stream keeps it, `done` without its `messages`, or `item`, an `ItemEvent`):
+ordered **run feed** (`RunFeed`, `run-feed.service.ts`): nothing in it is numbered, kept or
+replayed. Each thing the loop tells the registry reaches it as a `FeedRecord` `{ sessionId,
+messageId, at, event | item }`: `event` is an `EntryEvent` (`done` without its `messages`), `item`
+an `ItemEvent`:
 
-- `sessions.publish` (events) feeds it after it has added the stream entry, and the record carries
-  the entry's `at` and `messageId`, so the time is read once. It still throws for an unknown or
-  released session.
+- `sessions.publish` (events) feeds it, stamping the record once with the time (`at`, read once
+  for every listener) and the user message the session is associated with now (`messageId`). It
+  throws for an unknown or released session, and `unpublishable_event` when something listens and
+  the event cannot be copied (below).
 - `sessions.publishItem({ sessionId, event })` feeds it with the user message the session is
   associated with now (`messageId`, undefined when there is none) and the time it was told. An item
   of an unknown or released session is dropped, where `publish` refuses an event: an event is what
@@ -364,9 +330,9 @@ stream keeps it, `done` without its `messages`, or `item`, an `ItemEvent`):
   item is not even stamped.
 - `sessions.subscribeRun(listener)` hears each record from then on and returns a function that
   stops it. There is no replay and nothing is kept: a record that happened before the subscription
-  is not told. It is for the channel writers (`NodeChannelWriter`, `UsageChannelWriter`) only: a
-  scoped view of the registry an extension is given has no `subscribeRun`, as it has no
-  `subscribeEntries`.
+  is not told. It is for the channel writers (`NodeChannelWriter`, `UsageChannelWriter`) and the
+  host's own listeners only: a scoped view of the registry an extension is given has no
+  `subscribeRun` and no `publish*`.
 - **One order.** Listeners are called synchronously at the publish, so what one hears is the order
   the loop made things in, events and items together: the writer depends on it (an item completes
   before the run's `done`, the live window is told before an event is stored, the `done` closes the
@@ -378,12 +344,11 @@ stream keeps it, `done` without its `messages`, or `item`, an `ItemEvent`):
   that throws leaves the queue usable. No listener publishes from inside another today; the rule
   is for the one that will. A listener that stops while a record is being delivered is not told
   that record.
-- An item is never an entry of the combined stream: it takes no `seq`, is not in the entry log or
-  the store, and does not count as the session's last tokens. A listener of `subscribeEntries`
-  hears exactly what it heard before.
+- An item is told to the feed alone: it is no session update, and does not count as the session's
+  last tokens.
 - A listener that throws is isolated as the others are: it reaches neither the publisher nor the
   other listeners, and its error is rethrown on its own as an uncaught error. Every listener is
-  handed one frozen copy of the record, as entries are: a tool call's item holds the call's input,
+  handed one frozen copy of the record: a tool call's item holds the call's input,
   the reasoning state and the artifacts, which are the run's own objects (the history's and the
   next model call's), and a listener must not be able to change them. The copy is made only when
   something listens: the loop publishes an item for each chunk and tool, so with no listener
@@ -391,11 +356,13 @@ stream keeps it, `done` without its `messages`, or `item`, an `ItemEvent`):
   artifacts, or nesting too deep) degrades the record: a tool call item is tried without its
   input, then also without its result, then as its header alone; reasoning without its state. What
   is left out is marked `omitted` with an unknown size (at least 1), so the stored and served item
-  shows it. An event that cannot be copied is not failed either: the properties that cannot be
-  copied are left out of it, and one whose required part cannot be copied is not told. Nothing is
-  rethrown: every listener, the channel writer among them, still hears the record, and the failure
-  is reported nowhere else. (While the stream is kept, the stream entry of such an event is still
-  refused first, as it was.)
+  shows it. An event that cannot be copied is degraded too: the properties that cannot be copied
+  are left out of it, and every listener, the channel writer among them, still hears the record.
+  An event whose **required** part cannot be copied (what remains is not an event the protocol's
+  schema accepts) is refused instead: `publish` throws a `SessionError` with reason
+  `unpublishable_event` and the session's id, before anything is queued, so no listener hears
+  it and a later publish is delivered normally. The run fails loudly rather than go on with an
+  event no one stored. With no listener nothing is copied, so nothing throws.
 
 ### The channel writer stores them, and sends the rest live
 
@@ -417,7 +384,7 @@ only the migration (`migration.md`) reads it.
   numbered as every entry of the channel is and written through the same chain, so a failed write
   ends the channel as for any entry. The live window is told first, then the entry is made: the
   order stored is the order told (items are published at the moment they happen, and events as the
-  stream releases them). The entry is made by `itemEntry` (`item-entry.utils.ts`): an item that
+  loop releases them). The entry is made by `itemEntry` (`item-entry.utils.ts`): an item that
   does not fit an entry keeps its header and drops what is large, marked omitted with its size (a
   tool's result, then its input; a reasoning item's replay state), and the header's fields are cut
   to their bounds. A launched task has no result to drop: its `info.output` (the last
@@ -433,8 +400,8 @@ only the migration (`migration.md`) reads it.
   the same state an event does, and tells nothing live of it.
 - **The events the items replace are not stored**: `text_delta`, `reasoning`,
   `tool_call_started`, `tool_batch`, `tool_result` and `task_running` (`ITEM_REPLACED_EVENT_TYPES`).
-  The loop still publishes them to the combined stream, the hooks, the replay and the workbook,
-  and the writer still hears them and skips them (`isReplacedByItem`); a stored channel of the
+  The loop still publishes them (the hooks, the replay and the workbook use them), and the writer
+  still hears them and skips them (`isReplacedByItem`); a stored channel of the
   earlier form holds them, which the migration reads. Every other event is stored as an `event`
   entry, and one too large for an entry as an `event_omitted` marker that holds its type, its
   `seq` and its size.

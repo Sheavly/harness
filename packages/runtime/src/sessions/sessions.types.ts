@@ -2,7 +2,6 @@ import type { SessionRegistry } from './sessions.service.js';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId, SessionInfo, SessionRef } from '@sheavly/protocol/session/session.types';
 import type { PersistentNotice } from '@sheavly/protocol/notice/notice.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { TokenUsage } from '@sheavly/protocol/usage/usage.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
@@ -26,7 +25,7 @@ type RunStamp = {
   at: number;
 };
 
-/** An event of a session's loop, as the stream keeps it: `done` without its `messages`. */
+/** An event of a session's loop, as the feed carries it: `done` without its `messages`. */
 export type EventRecord = RunStamp & { event: EntryEvent };
 
 /** An item event of a session's loop. */
@@ -52,15 +51,12 @@ export type RunSession = {
 };
 
 /**
- * What a stored conversation leaves for a registry to carry on from (`readStoredLog`): the `seq`
- * the next entry gets, the newest entries as a live log keeps them, every live session as its last
- * update left it, the sessions that had been released (as they last were: they come back as
- * released, not live, so a long conversation does not carry every sub-agent it ever had), and what
- * each one's last model call reported.
+ * What a stored conversation leaves for a registry to carry on from (`readRestoredLog`): every
+ * live session as it last was, the sessions that had been released (as they last were: they come
+ * back as released, not live, so a long conversation does not carry every sub-agent it ever had),
+ * and what each one's last model call reported.
  */
 export type StoredLog = {
-  next: number;
-  tail: StreamEntry[];
   sessions: SessionInfo[];
   released?: SessionInfo[];
   lastTokens: SessionTokens[];
@@ -96,15 +92,4 @@ export type ChannelFacts = {
   /** Set when a call reported usage (`tokens` none when it reported none, which clears it). */
   usage?: { tokens: TokenUsage | undefined } | undefined;
   messageId?: MessageId | undefined;
-};
-
-/**
- * Which entries of the combined stream a listener gets. No `sessionId`: every session's. With
- * one: that session's, and with `subtree` also its sub-agents' (and theirs). `replay` first sends
- * every matching entry so far, so a UI that opens a sub-agent's panel late sees it from its start.
- */
-export type EntryFilter = {
-  sessionId?: SessionId;
-  subtree?: boolean;
-  replay?: boolean;
 };

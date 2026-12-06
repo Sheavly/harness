@@ -18,6 +18,8 @@ import type {
 } from '../conversations/conversations.types.js';
 import { createHarness } from '../host/host.helper.js';
 import type { Harness } from '../host/host.types.js';
+import { keepAnnouncedFailures } from './announced-failures.fake.js';
+import { recordLegacyStreamOf } from './legacy-stream-recording.fake.js';
 import { twoModelRun } from './run.fake.js';
 import { reviewSkill } from './skills.fake.js';
 import { harnessStorageOptions } from './storage-options.fake.js';
@@ -63,7 +65,7 @@ export async function stopWhenBlocked(params: {
 /**
  * Test-only: `Conversations` on a scripted model, each conversation built as a backend builds
  * one. With a `store`, it wires the `storage` the host hands `create` the way an app must: the
- * stream to `entries`, the log to `resume`, the nodes' channels to `channels`, and `keepHistory`
+ * stored log to `resume`, the nodes' channels to `channels`, and `keepHistory`
  * into the conversation, which is
  * `resumed` when reopened. `sent` is the history each model call was sent.
  */
@@ -108,6 +110,17 @@ export function scriptedConversations(params: {
         title: params.title ?? 'Chat',
         ...harnessStorageOptions(storage),
       });
+
+      keepAnnouncedFailures({ conversations, id: asked.id, harness });
+
+      if (params.store) {
+        recordLegacyStreamOf({
+          store: params.store,
+          id: asked.id,
+          harness,
+          reopened: storage?.resume !== undefined,
+        });
+      }
 
       return {
         harness,

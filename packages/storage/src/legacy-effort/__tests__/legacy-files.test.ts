@@ -111,7 +111,7 @@ describe('files written before "mode" became "effort"', () => {
 
     const read = [];
 
-    for await (const entry of store.entries(CONVERSATION).read()) read.push(entry);
+    for await (const entry of store.legacyStream(CONVERSATION).read()) read.push(entry);
 
     expect(read).toEqual([line({ effort: 'high' })]);
   });
@@ -144,7 +144,7 @@ describe('files written before "mode" became "effort"', () => {
         .join('\n') + '\n',
     );
 
-    const read = await collect(store.entries(CONVERSATION).read());
+    const read = await collect(store.legacyStream(CONVERSATION).read());
 
     expect(read).toEqual([
       line(0, { ...task, kind: 'task' }),
@@ -153,7 +153,7 @@ describe('files written before "mode" became "effort"', () => {
 
     await writeFile(file, `${JSON.stringify(line(0, { ...task, kind: 'PRIVATE-KIND' }))}\n`);
 
-    const failure = await collect(store.entries(CONVERSATION).read()).then(
+    const failure = await collect(store.legacyStream(CONVERSATION).read()).then(
       () => undefined,
       (caughtError: unknown) => caughtError,
     );

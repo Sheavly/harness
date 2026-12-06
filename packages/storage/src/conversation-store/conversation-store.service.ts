@@ -7,8 +7,8 @@ import type {
   ChannelMigrations,
   ConversationStore,
   DocumentStore,
-  EntryStore,
   HistoryLog,
+  LegacyStream,
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
@@ -46,26 +46,25 @@ import { renameIndexFile } from './rename-index.helper.js';
 import { ConversationChannels } from './conversation-channels.service.js';
 import { readListedConversation } from './conversation-index.helper.js';
 import { documentStoreOf } from './document-store.helper.js';
-import { EntryFile } from './entry-file.service.js';
 import { HistoryFile } from './history-file.service.js';
 import { userMessageRecords } from './legacy-history.helper.js';
+import { readLegacyStream } from './legacy-stream.helper.js';
 import { migrationStreamEntries } from './migration-stream.helper.js';
 
 /**
  * A workspace's conversations on disk: `<workspace folder>/conversations/<conversation-id>/`, one
- * folder each, holding `index.json`, `stream.jsonl`, `history.jsonl`, `agents/<session-id>.history.jsonl`
- * and `channels/<channel>.jsonl`.
- * Everything is named by an id, so no title or path from a person reaches a file name, and
- * deleting a conversation deletes its folder and nothing else.
+ * folder each, holding `index.json`, `history.jsonl`, `agents/<session-id>.history.jsonl` and
+ * `channels/<channel>.jsonl`; a conversation from before the channels also holds a `stream.jsonl`,
+ * which is read and never written. Everything is named by an id, so no title or path from a person
+ * reaches a file name, and deleting a conversation deletes its folder and nothing else.
  *
  * It rejects with a `StoreError`, as the `ConversationStore` contract says, and its messages name
  * the file and never what it holds: a conversation is private. One process owns a workspace's
- * conversations at a time; the stream's order rests on that (see `EntryFile`).
+ * conversations at a time.
  */
 export class FileConversationStore implements ConversationStore {
   readonly #folder: string;
   readonly #onProblem: (problem: FileProblem) => void;
-  readonly #streams = new Map<ConversationId, EntryFile>();
   readonly #shells = new Map<ConversationId, DocumentStore>();
   readonly #outputs = new Map<ConversationId, FileOutputStore>();
   readonly #attachments = new Map<ConversationId, FileAttachmentStore>();
@@ -96,17 +95,10 @@ export class FileConversationStore implements ConversationStore {
     this.#channelLimits = { ...DEFAULT_CHANNEL_LIMITS, ...params.limits };
   }
 
-  entries(id: ConversationId): EntryStore {
+  legacyStream(id: ConversationId): LegacyStream {
     const folder = this.#folderOf(id);
-    const existing = this.#streams.get(id);
 
-    if (existing) return existing;
-
-    const stream = new EntryFile({ folder, conversationId: id });
-
-    this.#streams.set(id, stream);
-
-    return stream;
+    return { read: (from = 0) => readLegacyStream({ folder, from }) };
   }
 
   history(params: { id: ConversationId; session?: SessionId | undefined }): HistoryLog {
@@ -208,8 +200,8 @@ export class FileConversationStore implements ConversationStore {
   }
 
   /**
-   * Where conversation `id`'s log entries go: its `log.jsonl`, beside the failures its stream
-   * records. Entries are written in the order they are given, even when the caller does not wait
+   * Where conversation `id`'s log entries go: its `log.jsonl`, the failures of its runs and what the
+   * backend logs about it. Entries are written in the order they are given, even when the caller does not wait
    * for each (one writer per conversation, however often this is called), and the folder is made
    * if the conversation has not stored anything yet. Once the conversation is deleted a late
    * entry is dropped, so a failure while it is closing cannot bring its folder back.
@@ -381,14 +373,12 @@ export class FileConversationStore implements ConversationStore {
       await outputs.retire();
       attachmentsRetired = true;
       await attachments.retire();
-      await this.#streams.get(id)?.forget();
       await this.#channels.get(id)?.forget();
       // The index goes last: a removal that stops partway leaves the conversation listed, so it
       // can be deleted again, instead of unlisted with its history still on disk.
       await removeFolderContentsExcept({ root: this.#folder, folder, keep: INDEX_FILE });
       await removeFolder({ root: this.#folder, folder });
       await this.#forgetLogs(id);
-      this.#streams.delete(id);
       this.#channels.delete(id);
       this.#shells.delete(id);
       this.#queues.delete(id);
@@ -397,7 +387,7 @@ export class FileConversationStore implements ConversationStore {
       // out a retired one. A conversation id is a fresh UUID each time, so it is never reused.
       this.#attachments.delete(id);
     } catch (caughtError) {
-      // Part of the removal may have run: captures were ended, the stream and channel counts were
+      // Part of the removal may have run: captures were ended, the channel counts were
       // forgotten (counted again from disk on the next append) and some files may be gone. The index
       // is removed last, so the conversation is still listed and can be deleted again. It accepts
       // output and log lines again, which may recreate a file in its folder; the folder itself is

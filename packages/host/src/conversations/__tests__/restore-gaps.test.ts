@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
+import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { announcedFailures } from '../../testing/announced-failures.fake.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
 import { preChannelCopyOf } from '../../testing/pre-channel-store.fake.js';
-import {
-  GappedStreamStore,
-  idlessCopyOf,
-  ReadCountingStore,
-} from '../../testing/restore-stores.fake.js';
+import { idlessCopyOf, ReadCountingStore } from '../../testing/restore-stores.fake.js';
 import { nativeConversation } from '../../testing/restore-world.fake.js';
 import type { StoredChannelsProblem } from '../conversations.types.js';
 
@@ -23,6 +23,22 @@ function hostOn(store: ConversationStore) {
   });
 
   return { conversations, problems };
+}
+
+/** An entry of an old stream that starts the main session, with the `seq` it is given. */
+function streamEntryAt(seq: number): StreamEntry {
+  const main = sessionIdSchema.parse('main');
+
+  return {
+    seq,
+    at: 1,
+    sessionId: main,
+    kind: 'update',
+    update: {
+      type: 'session_started',
+      session: { id: main, rootId: main, depth: 1, title: 'Chat', state: 'idle', startedAt: 1 },
+    },
+  };
 }
 
 const gapsOf = (problems: readonly StoredChannelsProblem[]) =>
@@ -90,16 +106,16 @@ describe('what a reopen from the channels could not put back', () => {
   });
 });
 
-describe('a reopen of a conversation whose stream has a gap', () => {
+describe('a reopen of a conversation that has channels and an old stream with a gap', () => {
   useFixedClock();
 
-  /** The conversation, closed, then its stream damaged, and a host that reopens it. */
+  /** The conversation, closed, then an old stream with a gap seeded, and a host that reopens it. */
   async function reopenedGapped() {
-    const store = new GappedStreamStore();
+    const store = new MemoryConversationStore();
     const { id, conversations } = await nativeConversation({ store });
 
     await conversations.close(id);
-    store.damage();
+    store.seedStream({ id, entries: [streamEntryAt(0), streamEntryAt(5)] });
 
     const host = hostOn(store);
 
@@ -108,25 +124,18 @@ describe('a reopen of a conversation whose stream has a gap', () => {
     return { id, ...host };
   }
 
-  it('opens from the channels, then fails on its first write: announced once, with no stored text, and refusing prompts', async () => {
+  it('opens from the channels, never reads the stream, and takes the next prompt with nothing announced', async () => {
     const { id, conversations } = await reopenedGapped();
     const { sessions } = conversations.get(id).harness;
 
-    await sessions.flushStore();
+    await collect((await conversations.send({ id, prompt: { text: 'carry on' } })).events);
 
-    expect(sessions.storageFailure?.message).toMatch(/skips from/u);
-    expect(await announcedFailures({ conversations, id })).toEqual([
-      expect.stringContaining('skips from'),
-    ]);
-    await expect(conversations.send({ id, prompt: { text: 'carry on' } })).rejects.toMatchObject({
-      reason: 'storage_failed',
-    });
-    // What it restored is all there, in memory.
+    expect(await announcedFailures({ conversations, id })).toEqual([]);
     expect(sessions.list().map(({ title }) => title)).toEqual(['first', 'settled', 'failed']);
     expect(sessions.releasedStarts()).toHaveLength(2);
   });
 
-  it('closes all the same: the failure ends nothing the host holds', async () => {
+  it('closes all the same', async () => {
     const { id, conversations } = await reopenedGapped();
 
     await expect(conversations.close(id)).resolves.toBeUndefined();

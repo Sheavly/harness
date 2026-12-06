@@ -10,7 +10,7 @@ import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { Environment } from '@sheavly/core/environment/environment.types';
-import type { DocumentStore, EntryStore } from '@sheavly/core/store/store.types';
+import type { DocumentStore } from '@sheavly/core/store/store.types';
 import type { CommandPermissions } from '@sheavly/coding/run-command/run-command.types';
 import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
 import type { ProviderSwitch } from '@sheavly/providers/switch/switch.service';
@@ -91,8 +91,6 @@ export type BackendHarnessOptions = Pick<
   /** The user's home, for their `~/.sheavly/skills/` and `~/.agents/skills/`; omit for none. */
   home?: string | undefined;
   onModelCall?: ((request: ProviderRequest) => void) | undefined;
-  /** Where the run's combined stream is kept (see `HarnessOptions.entries`); none keeps it in memory. */
-  entries?: EntryStore | undefined;
   /**
    * The conversation's `shell.json`, where its agents' working root is kept so the main session
    * and its sub-agents share it. None keeps it in memory for the run.

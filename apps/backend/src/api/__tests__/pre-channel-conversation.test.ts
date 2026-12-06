@@ -52,7 +52,7 @@ describe('a conversation stored before the channel layout', () => {
     const seqs: number[] = [];
     const agent: number[] = [];
 
-    for await (const entry of store.entries(world.id).read()) seqs.push(entry.seq);
+    for await (const entry of store.legacyStream(world.id).read()) seqs.push(entry.seq);
 
     for await (const record of store.history({ id: world.id }).read()) seqs.push(record.seq);
 

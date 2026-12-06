@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import {
@@ -11,22 +10,23 @@ import {
   runningFirst,
   stoppableSkills,
 } from '../../testing/held-conversations.fake.js';
+import type { Followed } from '../../testing/followed.types.js';
 import { mainChannelOf } from '../../testing/main-channel.fake.js';
 import { storedTreeOf } from '../../testing/stored-tree.fake.js';
 import type { Conversations } from '../conversations.service.js';
 
 type World = { conversations: Conversations; id: ConversationId; store: MemoryConversationStore };
 
-/** The lines of a stream that started, in order, each with the message id it started with. */
-const startedOf = (entries: readonly StreamEntry[]) =>
+/** The lines that started, in order, each with the message id it started with. */
+const startedOf = (entries: readonly Followed[]) =>
   entries.flatMap((entry) =>
     entry.kind === 'queue' && entry.update.type === 'prompt_started'
       ? [[entry.update.text, entry.update.messageId] as const]
       : [],
   );
 
-/** The `queue_changed` updates of a stream: the lines after, and the ids dropped. */
-const changesOf = (entries: readonly StreamEntry[]) =>
+/** The `queue_changed` updates heard: the lines after, and the ids dropped. */
+const changesOf = (entries: readonly Followed[]) =>
   entries.flatMap((entry) =>
     entry.kind === 'queue' && entry.update.type === 'queue_changed'
       ? [{ queued: entry.update.queued, dropped: entry.update.dropped }]

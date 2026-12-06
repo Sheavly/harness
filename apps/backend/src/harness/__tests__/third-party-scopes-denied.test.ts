@@ -25,7 +25,6 @@ const DENIED_SURFACE = [
       ...Object.getOwnPropertyNames(SessionRegistry.prototype).filter((name) =>
         name.startsWith('publish'),
       ),
-      'subscribeEntries',
       'subscribeRun',
       'stream',
     ],
@@ -44,7 +43,7 @@ const DENIED_SURFACE = [
   },
   {
     action: 'subscribe to every update of the run',
-    names: ['subscribe', 'subscribeEntries', 'subscribeRun'],
+    names: ['subscribe', 'subscribeRun'],
   },
 ];
 
@@ -190,11 +189,11 @@ describe.each(PROBE_KINDS)('$label extension with every grant', ({ origin }) => 
   });
 
   describe('cannot queue a notice or publish an event except through the declared emit capability', () => {
-    it('emits what it declared and contributed: the event on the stream, the notice queued', async () => {
+    it('emits what it declared and contributed: the event on the run feed, the notice queued', async () => {
       const { probe, harness } = await openProbe({ emits: true });
       const heard: unknown[] = [];
 
-      harness.sessions.subscribeEntries((entry) => heard.push(entry), { replay: true });
+      harness.sessions.subscribeRun((record) => heard.push(record));
       probe.emit().event({ kind: probe.eventKind, data: { done: 1 }, text: 'one done' });
       probe.emit().notice({ topic: probe.topic, data: { done: 1 }, text: 'one done' });
 
@@ -209,7 +208,7 @@ describe.each(PROBE_KINDS)('$label extension with every grant', ({ origin }) => 
       const { probe, harness } = await openProbe();
       const heard: unknown[] = [];
 
-      harness.sessions.subscribeEntries((entry) => heard.push(entry), { replay: true });
+      harness.sessions.subscribeRun((record) => heard.push(record));
 
       expect(() =>
         probe.emit().event({ kind: probe.eventKind, data: { done: 1 }, text: 'x' }),

@@ -2,15 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { applyTreeEntry, emptyTree } from '@sheavly/protocol/tree/tree.utils';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
-import { SessionRegistry } from '../../sessions/sessions.service.js';
+import { reopenedFromChannels } from '../../testing/reopened-conversation.fake.js';
 import { entriesOf } from '../../testing/stored-conversation.fake.js';
 import { treeConversation, treeEntriesOf } from '../../testing/tree-conversation.fake.js';
 
 const CALL = callIdSchema.parse('call_1');
-const stream = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000a1');
 
 useFixedClock();
 
@@ -54,21 +51,15 @@ describe('the session an agent node names', () => {
   });
 
   it('is on a node a reopen restores, which has a node id of its own', async () => {
-    const store = new MemoryConversationStore();
-    const sessions = new SessionRegistry({ store: store.entries(stream) });
-    const main = sessions.startMain({ title: 'Chat' });
+    const world = treeConversation();
 
-    sessions.idle({ id: main.id, outcome: 'completed' });
-    await sessions.flushStore();
+    world.sessions.idle({ id: world.main.id, outcome: 'completed' });
 
-    const again = new SessionRegistry({
-      store: store.entries(stream),
-      resume: await SessionRegistry.readStoredLog(store.entries(stream)),
-    });
+    const again = await reopenedFromChannels(world);
     const [node] = again.nodes.list();
 
-    expect(node).toMatchObject({ kind: 'agent', sessionId: main.id });
-    expect(again.restoredMain()?.id).toBe(main.id);
+    expect(node).toMatchObject({ kind: 'agent', sessionId: world.main.id });
+    expect(again.restoredMain()?.id).toBe(world.main.id);
   });
 });
 

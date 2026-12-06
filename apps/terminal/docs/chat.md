@@ -5,7 +5,7 @@ it, by [`follow`](follow.md).
 
 ## Chat diagnostics
 
-Kept chats have a private `log.jsonl` beside `history.jsonl` and `stream.jsonl` under
+Kept chats have a private `log.jsonl` beside `history.jsonl` and the `channels/` folder under
 `~/.sheavly/profiles/<profile-id>/workspaces/<workspace-key>/conversations/<chat-id>/`.
 The startup line prints the chat ID. Find its log with:
 
@@ -14,8 +14,9 @@ find ~/.sheavly -path '*/conversations/<chat-id>/log.jsonl'
 ```
 
 Each line is a log entry: `level`, `event`, `time`, and the fields of that event. Entries include
-chat/session IDs, stream sequence and originating user-message IDs. Look up `messageId` as a user
-message's `id` in history, or find the event by `seq` in the stream. The modern UI reports run
+chat/session IDs, the model and originating user-message IDs. Look up `messageId` as a user
+message's `id` in history, and find the run's events in the main agent's channel under
+`channels/`. The modern UI reports run
 errors with that message ID too. Run failures (`run.failed`) include selected error details, a
 bounded stack and cause chain. Tool and hook failures (`tool.failed`, `hook.failed`) name their
 tool call or hook. A failure the backend itself hit while serving the chat (a request that

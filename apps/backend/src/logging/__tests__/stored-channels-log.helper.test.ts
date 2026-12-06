@@ -34,3 +34,27 @@ describe('what is logged of a restore that left sessions out', () => {
     ]);
   });
 });
+
+describe('what is logged of a storage failure that could not be published', () => {
+  it('is one warning with the code and the conversation, never the failure', () => {
+    const { logs, entries } = collectingLogs();
+
+    logStoredChannelsProblem({ logs, problem: { id, kind: 'announce_failed' } });
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      level: 'warn',
+      event: LOG_EVENT.STORED_CHANNELS_PROBLEM,
+      conversationId: id,
+      code: 'announce_failed',
+    });
+    expect(Object.keys(entries[0] ?? {}).sort()).toEqual([
+      'code',
+      'conversationId',
+      'event',
+      'level',
+      'service',
+      'time',
+    ]);
+  });
+});

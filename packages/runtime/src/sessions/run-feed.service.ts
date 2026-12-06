@@ -1,11 +1,11 @@
+import { SessionError } from '../errors/sessions.errors.js';
 import { notifyAll } from './listeners.helper.js';
 import { copiedForListeners } from './run-copy.utils.js';
 import type { FeedListener, FeedRecord } from './sessions.types.js';
 
 /**
  * Where what the loops of a session tree make is heard, in one order: each event and each item
- * event, as a `FeedRecord`. Beside the combined stream and never in it: nothing is numbered, kept
- * or replayed here. A listener hears a record at the moment it is published, in the order it was
+ * event, as a `FeedRecord`. Nothing is numbered, kept or replayed here. A listener hears a record at the moment it is published, in the order it was
  * published (which is the order the loop made it in, events and items alike), and is handed a
  * frozen copy.
  *
@@ -37,12 +37,23 @@ export class RunFeed {
    * Tells every listener, now, about `record`, or, inside a listener, once the record being
    * delivered has reached all of them. The copy is made only when something listens, since the
    * loop publishes an item for each chunk and tool: with no listener nothing is copied. A record
-   * is degraded when it cannot be copied (`copiedForListeners`), never failed. Never throws.
+   * is degraded when it cannot be copied (`copiedForListeners`). Throws `unpublishable_event` for
+   * an event whose required part cannot be copied, before anything is queued: an event is what a
+   * run is made of, and the run must fail rather than go on with a record no one stored. An item
+   * that cannot be copied at all is dropped, as nothing waits for it.
    */
   publish(record: FeedRecord): void {
     if (this.#listeners.size === 0) return;
 
     const copy = copiedForListeners(record);
+
+    if (!copy && 'event' in record) {
+      throw new SessionError({
+        reason: 'unpublishable_event',
+        sessionId: record.sessionId,
+        message: `An event of session ${record.sessionId} could not be copied for the run feed: a part it cannot do without is not copyable`,
+      });
+    }
 
     if (copy) this.#queue.push(copy);
 

@@ -12,10 +12,10 @@ not what Node code can do: this is least privilege, not a sandbox.
 
 ## Sessions
 
-| Type                | Service          | Grants checked                                                                                                                                           | What it omits                                                                                                              |
-| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                           | message content, inboxes, every write, `RunSession`                                                                        |
-| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeEntries`, `subscribeRun`, `stream`, notices, `'user'` as sender |
+| Type                | Service          | Grants checked                                                                                                                                           | What it omits                                                                                |
+| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                           | message content, inboxes, every write, `RunSession`                                          |
+| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeRun`, notices, `'user'` as sender |
 
 - `SessionInfoView.onLifecycle` delivers `{ type, session }` for `session_started`, `session_idle`,
   `session_resumed`, `session_ended` and `session_released` only.
@@ -30,7 +30,7 @@ not what Node code can do: this is least privilege, not a sandbox.
 - A scope holds at most `MAX_SCOPE_CHILDREN` (250) sub-agents that are not yet released
   (`@sheavly/host`, `ScopeLimitError`): a quarter of the nodes a conversation holds, so one
   extension, or the sub-agent tool, cannot take them all. A child released elsewhere stops counting.
-- No scoped service hands out `publish`, `queueNotice` or `publishTask`. `send` and `report` do
+- No scoped service hands out `publish`, `queueNotice` or `subscribeRun`. `send` and `report` do
   produce session updates, and a child's loop publishes its events.
 
 ## Background tasks

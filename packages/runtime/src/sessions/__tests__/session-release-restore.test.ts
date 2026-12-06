@@ -1,31 +1,19 @@
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { MAX_NODE_CALL_ID_CHARS } from '@sheavly/protocol/node/node.constants';
 import { nodeInfoSchema } from '@sheavly/protocol/node/node.validator';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { describe, expect, it } from 'vitest';
 import { startHeldTask } from '../../testing/held-task.fake.js';
+import { reopenedFromChannels } from '../../testing/reopened-conversation.fake.js';
 import { STARTED_BY } from '../../testing/sessions.fake.js';
+import { treeConversation } from '../../testing/tree-conversation.fake.js';
 import { TaskRegistry } from '../../tasks/tasks.service.js';
 import { SessionRegistry } from '../sessions.service.js';
-import { readStoredLog } from '../stored-log.helper.js';
-
-const id = conversationIdSchema.parse('00000000-0000-4000-8000-000000000002');
-
-/** A registry that carries on from what `store` holds, as a reopened conversation does. */
-async function reopened(store: MemoryConversationStore) {
-  const resume = await readStoredLog(store.entries(id));
-
-  return new SessionRegistry({ store: store.entries(id), resume });
-}
 
 describe('a reopened conversation with sessions that were released', () => {
   it('has them back as released, not live: a long conversation does not carry every sub-agent', async () => {
-    const store = new MemoryConversationStore();
-    const sessions = new SessionRegistry({ store: store.entries(id) });
-    const main = sessions.startMain({ title: 'Chat' });
+    const world = treeConversation();
+    const { sessions, main } = world;
     const kept = sessions.startChild({
       parentId: main.id,
       startedByCall: STARTED_BY,
@@ -41,20 +29,18 @@ describe('a reopened conversation with sessions that were released', () => {
     sessions.end({ id: gone.id, state: 'completed' });
     sessions.release(gone.id);
     sessions.idle({ id: main.id, outcome: 'completed' });
-    await sessions.flushStore();
 
-    const again = await reopened(store);
+    const again = await reopenedFromChannels(world);
 
-    expect(again.list().map((session) => session.title)).toEqual(['Chat', 'Kept']);
+    expect(again.list().map((session) => session.title)).toEqual(['Main', 'Kept']);
     expect(again.isReleased(gone.id)).toBe(true);
     expect(again.get(gone.id)).toBeUndefined();
     expect(again.releasedStarts().map((released) => released.id)).toEqual([gone.id]);
   });
 
   it('reopens however many sub-agents it released, since they are not live nodes', async () => {
-    const store = new MemoryConversationStore();
-    const sessions = new SessionRegistry({ store: store.entries(id) });
-    const main = sessions.startMain({ title: 'Chat' });
+    const world = treeConversation();
+    const { sessions, main } = world;
 
     for (let spawned = 0; spawned < 1100; spawned++) {
       const child = sessions.startChild({
@@ -68,9 +54,8 @@ describe('a reopened conversation with sessions that were released', () => {
     }
 
     sessions.idle({ id: main.id, outcome: 'completed' });
-    await sessions.flushStore();
 
-    const again = await reopened(store);
+    const again = await reopenedFromChannels(world);
 
     expect(again.list()).toHaveLength(1);
     expect(again.releasedStarts()).toHaveLength(1100);
@@ -78,67 +63,18 @@ describe('a reopened conversation with sessions that were released', () => {
   });
 
   it('keeps the order sessions started in, whatever their depth', async () => {
-    const store = new MemoryConversationStore();
-    const sessions = new SessionRegistry({ store: store.entries(id) });
-    const main = sessions.startMain({ title: 'main' });
+    const world = treeConversation();
+    const { sessions, main } = world;
     const first = sessions.startChild({ parentId: main.id, startedByCall: STARTED_BY, title: 'A' });
 
     sessions.startChild({ parentId: first.id, startedByCall: STARTED_BY, title: 'AA' });
     sessions.startChild({ parentId: main.id, startedByCall: STARTED_BY, title: 'B' });
     sessions.end({ id: first.id, state: 'completed' });
-    await sessions.flushStore();
 
-    const again = await reopened(store);
+    const again = await reopenedFromChannels(world);
 
     // A parent comes before its children, and the rest keep the order they were started in.
-    expect(again.list().map((session) => session.title)).toEqual(['main', 'A', 'AA', 'B']);
-  });
-});
-
-/** What `store` holds of the conversation, as a list of entries. */
-async function entriesOf(store: MemoryConversationStore) {
-  const entries: StreamEntry[] = [];
-
-  for await (const entry of store.entries(id).read()) entries.push(entry);
-
-  return entries;
-}
-
-describe('a reopened conversation cut between a parent’s release and its child’s', () => {
-  it('has the child back as released, not as a live session under a parent that is gone', async () => {
-    const store = new MemoryConversationStore();
-    const sessions = new SessionRegistry({ store: store.entries(id) });
-    const main = sessions.startMain({ title: 'Chat' });
-    const parent = sessions.startChild({
-      parentId: main.id,
-      startedByCall: STARTED_BY,
-      title: 'Parent',
-    });
-    const child = sessions.startChild({
-      parentId: parent.id,
-      startedByCall: STARTED_BY,
-      title: 'Child',
-    });
-
-    sessions.end({ id: child.id, state: 'completed' });
-    sessions.end({ id: parent.id, state: 'completed' });
-    sessions.release(parent.id);
-    await sessions.flushStore();
-
-    // A crash after the parent's release was written and before its child's: drop the last one.
-    const written = await entriesOf(store);
-    const last = written.findLastIndex(
-      (entry) => entry.kind === 'update' && entry.update.type === 'session_released',
-    );
-    const cut = new MemoryConversationStore();
-
-    for (const entry of written.slice(0, last)) await cut.entries(id).append(entry);
-
-    const again = await reopened(cut);
-
-    expect(again.list().map((session) => session.title)).toEqual(['Chat']);
-    expect(again.isReleased(parent.id)).toBe(true);
-    expect(again.isReleased(child.id)).toBe(true);
+    expect(again.list().map((session) => session.title)).toEqual(['Main', 'A', 'AA', 'B']);
   });
 });
 
@@ -152,8 +88,6 @@ describe('a stored session id that appears twice', () => {
     expect(() => {
       new SessionRegistry({
         resume: {
-          next: 0,
-          tail: [],
           sessions: session ? [session, session] : [],
           lastTokens: [],
         },
@@ -218,15 +152,13 @@ describe('what a session reads back', () => {
     expect(nodes.every((node) => nodeInfoSchema.safeParse(node).success)).toBe(true);
   });
 
-  it('is the same after a reopen: what was given is what the stored session holds', async () => {
-    const store = new MemoryConversationStore();
-    const sessions = new SessionRegistry({ store: store.entries(id) });
-    const main = sessions.startMain({ title: 'a\nb' });
+  it('is, after a reopen from the channels, what the stored node held: the title fit for the wire', async () => {
+    const world = treeConversation();
 
-    sessions.idle({ id: main.id, outcome: 'completed' });
-    await sessions.flushStore();
+    world.sessions.setTitle({ id: world.main.id, title: 'a\nb' });
+    world.sessions.idle({ id: world.main.id, outcome: 'completed' });
 
-    expect((await reopened(store)).get(main.id)?.title).toBe('a\nb');
+    expect((await reopenedFromChannels(world)).get(world.main.id)?.title).toBe('a b');
   });
 });
 

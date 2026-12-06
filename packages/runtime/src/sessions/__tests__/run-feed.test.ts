@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SessionRegistry } from '../sessions.service.js';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { FeedRecord } from '../sessions.types.js';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import {
@@ -236,25 +235,16 @@ describe("SessionRegistry's item path on the run feed", () => {
     expect(heard[0]?.[0]).toBe(heard[1]?.[0]);
   });
 
-  it('never puts an item in the combined stream, its log or its numbering', () => {
+  it('tells an item to the feed alone: no session update, no last tokens', () => {
     const sessions = new SessionRegistry();
     const main = sessions.startMain({ title: 'Main' });
-    const live: StreamEntry[] = [];
+    const updates: string[] = [];
 
-    sessions.subscribeEntries((entry) => live.push(entry));
-
-    const before = { next: sessions.nextSeq(), retained: sessions.retainedEntries };
-
+    sessions.subscribe((update) => updates.push(update.type));
     sessions.publishItem({ sessionId: main.id, event: messageStarted() });
     sessions.publishItem({ sessionId: main.id, event: delta('a') });
 
-    const replayed: StreamEntry[] = [];
-
-    sessions.subscribeEntries((entry) => replayed.push(entry), { replay: true });
-
-    expect(live).toEqual([]);
-    expect({ next: sessions.nextSeq(), retained: sessions.retainedEntries }).toEqual(before);
-    expect(replayed.map((entry) => entry.seq)).toEqual([0]);
+    expect(updates).toEqual([]);
     expect(sessions.lastTokens(main.id)).toBeUndefined();
   });
 });

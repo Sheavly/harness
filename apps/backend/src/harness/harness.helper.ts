@@ -71,7 +71,7 @@ import { promptContribution } from './system-prompt.utils.js';
  * An extension is held to its `sheavly.json`: a service it reads, or a tool, hook or work kind
  * it contributes, that the manifest does not declare fails that extension and not the others.
  * What an extension emits (`context.emit`) reaches its session through the host's sink wired
- * here: an event is published to the stream, a notice queued for the model's next turn.
+ * here: an event is published to the run feed, a notice queued for the model's next turn.
  */
 export async function createBackendHarness(
   options: BackendHarnessOptions,
@@ -162,7 +162,7 @@ export async function createBackendHarness(
     settings: layered.values,
     settingSources: layered.sources,
     // The sink is the host's option, not a run service, and no scoped service hands out `publish`,
-    // `queueNotice` or `publishTask`, so an extension emits only through its own declared capability,
+    // `queueNotice` or `subscribeRun`, so an extension emits only through its own declared capability,
     // never under another's name.
     emit: (emission) => routeEmission({ sessions, main: harness.mainSession.id, emission }),
   });

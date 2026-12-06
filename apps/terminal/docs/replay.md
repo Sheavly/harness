@@ -145,8 +145,8 @@ always did (`--session <id>` for one session's entries with that session as the 
 on stderr, once, before anything else: that it is reading the **old stream form** of the
 conversation, which is deprecated and will be removed, and that reopening it once (`sheavly chat
 --resume=<id>`) migrates it. A workbook run gets no such line: it has nothing to migrate. A folder
-that has channels is always read as channels, whatever else it holds: the stream is still written
-beside them.
+that has channels is always read as channels, whatever else it holds: an old stream can sit beside
+them, and nothing writes to it.
 
 The fallback is `src/replay/legacy-stream/` and its tests, and is deleted together with the old
 stream types; nothing else in replay reads a stream.

@@ -223,34 +223,30 @@ describe('a conversation', () => {
   });
 });
 
-describe("a long conversation's combined stream", () => {
-  /** The replayable stream's size (JSON characters) after `prompts` prompts of 1,000 characters. */
-  async function streamSize(prompts: number): Promise<number> {
+describe("a long conversation's run feed", () => {
+  /** What the run feed carried (JSON characters) over `prompts` prompts of 1,000 characters. */
+  async function feedSize(prompts: number): Promise<number> {
     const text = 'x'.repeat(1000);
     const harness = createHarness({
       provider: scriptedProvider(Array.from({ length: prompts }, () => say(text))),
       title: 'Chat',
     });
     const conversation = createConversation({ harness, run: streamAgent, tools: [] });
+    let size = 0;
+
+    harness.sessions.subscribeRun((record) => (size += JSON.stringify(record).length));
 
     for (let index = 0; index < prompts; index++) await collect(conversation.send(text));
 
-    let size = 0;
-    const stop = harness.sessions.subscribeEntries(
-      (entry) => (size += JSON.stringify(entry).length),
-      { replay: true },
-    );
-
-    stop();
     await conversation.close();
 
     return size;
   }
 
   it('grows with the conversation, not with its square: no done keeps the history', async () => {
-    const [ten, twenty] = [await streamSize(10), await streamSize(20)];
+    const [ten, twenty] = [await feedSize(10), await feedSize(20)];
 
-    // Twice the prompts, about twice the stream. With each done holding the history so far,
+    // Twice the prompts, about twice the feed. With each done holding the history so far,
     // it would be about four times.
     expect(twenty / ten).toBeLessThan(2.5);
   });

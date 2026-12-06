@@ -55,6 +55,8 @@ export function logStoredChannelsProblem(params: {
         { kind: 'facts_unknown', count: problem.factsUnknown },
       ]),
     });
+  } else if (problem.kind === 'announce_failed') {
+    logger.warn(LOG_EVENT.STORED_CHANNELS_PROBLEM, { code: problem.kind });
   } else if (problem.kind === 'migration_skipped') {
     logger.warn(LOG_EVENT.STORED_CHANNELS_PROBLEM, { code: problem.kind });
   } else {

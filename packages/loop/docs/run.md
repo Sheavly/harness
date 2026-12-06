@@ -109,9 +109,9 @@ assistant call but keeps the notice leaves the pointer naming a call that is no 
 input, which is harmless data. No notice envelope is parsed from user or hook-authored text, and
 stored snapshots remain unchanged.
 
-Each event also joins its session tree's combined stream the moment it is released
-(`sessions.publish`), so a UI following every session at once (`sessions.subscribeEntries`) sees
-a sub-agent's activity in the same order as its parent's: a sub-agent's start comes after the
+Each event also joins the run feed the moment it is released (`sessions.publish`, heard through
+`sessions.subscribeRun`), so what follows every session at once (the channel writers) sees a
+sub-agent's activity in the same order as its parent's: a sub-agent's start comes after the
 `tool_call_started` that launched it. An event with nothing waiting ahead of it is released as it
 happens; one queued behind a pending tool result waits for it, as in the run's own stream.
 
@@ -168,8 +168,8 @@ at a time:
 - **Where they go.** Each item event is told to the run's session registry at the moment it
   happens (`SessionRegistry.publishItem`, heard through `subscribeRun`, the one ordered feed the events
   reach too), so a listener hears them in the order the loop made them. They are not in the ordered event queue: the events, their
-  `seq`, `tool_batch`, the release of results and the combined stream are as they were, and no
-  item is ever an entry of the stream. Every item of a run is told before its `done` reaches the
+  `seq`, `tool_batch`, the release of results and the run feed's events are as they were, and no
+  item is ever an event. Every item of a run is told before its `done` reaches the
   consumer: the turn waits for the tools it started, a stopped or failed call's included, before
   it ends or rethrows. An item of a session the registry no longer knows is dropped, and costs the
   run nothing: the run fails at its next event, as before. Each listener is handed a frozen copy,
@@ -177,7 +177,7 @@ at a time:
   completed item on the agent's channel and sends the rest live (see the runtime's `sessions.md`),
   so an agent channel holds items in place of the events they replace. The loop still publishes
   those events (`text_delta`, `reasoning`, `tool_call_started`, `tool_batch`, `tool_result`,
-  `task_running`) for the combined stream, the hooks, the replay and the workbook, with the order
+  `task_running`) for the feed, the hooks, the replay and the workbook, with the order
   described above: results released after the turn, in the order the tools finished.
 
 ## Running tasks

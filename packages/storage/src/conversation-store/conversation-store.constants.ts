@@ -4,7 +4,7 @@ export const CONVERSATIONS_FOLDER = 'conversations';
 /** A conversation's index entry, inside its folder. */
 export const INDEX_FILE = 'index.json';
 
-/** A conversation's stream, one entry per line, in `seq` order. */
+/** The stream a conversation stored before the channels, one entry per line, in `seq` order: read only. */
 export const STREAM_FILE = 'stream.jsonl';
 
 /**
@@ -24,12 +24,12 @@ export const SKIPPED_LABEL_PATTERN = /^[a-z0-9_-]{1,48}$/u;
 export const OTHER_SKIPPED_LABEL = '(other)';
 
 /**
- * A conversation's log, one `LogEntry` per line: the failures the stream records (rebuilt from it
- * when a write is lost) and what the backend logs about the conversation (`jq` reads it).
+ * A conversation's log, one `LogEntry` per line: the failures of its runs (`failureEntry`) and what
+ * the backend logs about the conversation (`jq` reads it).
  */
 export const LOG_FILE = 'log.jsonl';
 
-/** The events the conversation log records from the stream; the backend's own are its constants'. */
+/** The events the conversation log records from a run's events; the backend's own are its constants'. */
 export const LOG_EVENT = {
   RUN_FAILED: 'run.failed',
   HOOK_FAILED: 'hook.failed',
@@ -39,11 +39,11 @@ export const LOG_EVENT = {
 /** @public Read as text by the log-event catalogue suite, never imported. */
 export const LOG_EVENT_MEANING = {
   RUN_FAILED:
-    'A model run failed: the stream recorded run_failed (fields: seq, sessionId, messageId, modelId, the error text and its captured details).',
+    'A model run failed: the run published run_failed (fields: sessionId, messageId, modelId, the error text and its captured details).',
   HOOK_FAILED:
-    'A hook handler threw during a run, which went on: the stream recorded hook_failed (fields: seq, sessionId, hook, handler, the error text).',
+    'A hook handler threw during a run, which went on: the run published hook_failed (fields: sessionId, messageId, modelId, hook, handler, the error text).',
   TOOL_FAILED:
-    'A tool call ended with an error result: the stream recorded it (fields: seq, sessionId, toolCallId, toolName, the error text, never the input).',
+    'A tool call ended with an error result: the run published it (fields: sessionId, messageId, modelId, toolCallId, toolName, the error text, never the input).',
 } satisfies Record<keyof typeof LOG_EVENT, string>;
 
 /** The main session's durable history log, one record per line, in `seq` order. */

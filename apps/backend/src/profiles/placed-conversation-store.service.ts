@@ -8,8 +8,8 @@ import type {
   ChannelSummary,
   ConversationStore,
   DocumentStore,
-  EntryStore,
   HistoryLog,
+  LegacyStream,
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import { assertChannelName } from '@sheavly/core/store/store.utils';
@@ -75,13 +75,8 @@ export class PlacedConversationStore implements ConversationStore {
     return placement;
   }
 
-  entries(id: ConversationId): EntryStore {
-    return {
-      append: async (entry) => (await this.#placed(id)).store.entries(id).append(entry),
-      // A conversation nobody kept has no entry, as `read` of one yields none.
-      next: async () => (await this.#homeOf(id))?.store.entries(id).next() ?? 0,
-      read: (from) => this.#readEntries({ id, from }),
-    };
+  legacyStream(id: ConversationId): LegacyStream {
+    return { read: (from) => this.#readEntries({ id, from }) };
   }
 
   /** A channel's log, wherever its conversation is kept: written once it is placed, read when kept. */
@@ -305,7 +300,8 @@ export class PlacedConversationStore implements ConversationStore {
     const { id, from } = params;
     const home = await this.#homeOf(id);
 
-    if (home) yield* home.store.entries(id).read(from);
+    // A conversation nobody kept has no entry, as `read` of one yields none.
+    if (home) yield* home.store.legacyStream(id).read(from);
   }
 
   /** The home of `id`, or a `StoreError`: a conversation nobody placed is not written anywhere. */

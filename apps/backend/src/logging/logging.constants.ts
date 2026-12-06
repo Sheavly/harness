@@ -14,6 +14,7 @@ export const LOG_EVENT = {
   STORED_CHANNELS_PROBLEM: 'conversation.stored_channels_problem',
   MIGRATING_PRE_CHANNEL: 'conversation.migrating_pre_channel',
   PRE_CHANNEL_MIGRATED: 'conversation.pre_channel_migrated',
+  FAILURE_LOG_FAILED: 'conversation.failure_log_failed',
 } as const;
 
 /** @public Read as text by the log-event catalogue suite, never imported. */
@@ -35,9 +36,11 @@ export const LOG_EVENT_MEANING = {
   WORKER_TERMINATE_FAILED:
     'Stopping a worker thread of the shared pool (a PDF or workbook read) failed; the read it belonged to ended as it would have and the pool went on (fields: error).',
   STORED_CHANNELS_PROBLEM:
-    'Reopening a stored conversation found its agent channels not migrated to the item form: the migration failed or was not tried again because nothing changed, or channels could not be read or were not read again (fields: conversationId, code the kind of problem, reason a store reason or an error name for a failure, channels at most a few node ids, count how many); never a message, a path or stored text. A conversation stored before the channel layout that could not be given its channels is the same event with code `pre_channel_failed` (fields: reason the closed reason, then the problems the builders had counted as kind:count pairs, durationMs). A reopen restored from the channels that could not put back every sub-agent or read the channel of every session is the same event with code `restore_gaps` (fields: reason lost_sessions:N,facts_unknown:M); counts only.',
+    'Reopening a stored conversation found its agent channels not migrated to the item form: the migration failed or was not tried again because nothing changed, or channels could not be read or were not read again (fields: conversationId, code the kind of problem, reason a store reason or an error name for a failure, channels at most a few node ids, count how many); never a message, a path or stored text. A conversation stored before the channel layout that could not be given its channels is the same event with code `pre_channel_failed` (fields: reason the closed reason, then the problems the builders had counted as kind:count pairs, durationMs). A reopen restored from the channels that could not put back every sub-agent or read the channel of every session is the same event with code `restore_gaps` (fields: reason lost_sessions:N,facts_unknown:M); counts only. A storage failure the conversation could not publish as a `storage_failed` event is the same event with code `announce_failed` (fields: conversationId); the failure itself is not logged.',
   MIGRATING_PRE_CHANNEL:
     'A reopen began giving a conversation stored before the channel layout its channels; a long one can take minutes, and this line is written before the work starts (fields: conversationId).',
   PRE_CHANNEL_MIGRATED:
     'A reopen gave a conversation stored before the channel layout its channels (fields: conversationId, count how many channels were created, durationMs, code the counts the builders found as kind:count pairs: window_joined, unjoined_prompts, lost_nodes and each warning); counts only, never stored text.',
+  FAILURE_LOG_FAILED:
+    'The failure of a run (run_failed, hook_failed or a tool error) could not be written to the log.jsonl of the conversation; the run went on, and this is told once for the conversation, with a closed code (fields: conversationId, code write_failed), never the entry or the error text.',
 } satisfies Record<keyof typeof LOG_EVENT, string>;

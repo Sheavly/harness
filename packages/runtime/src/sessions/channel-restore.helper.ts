@@ -20,22 +20,21 @@ function usableTree(
 
 /**
  * What a reopened conversation's registry carries on from, read from its channels: the sessions
- * from the tree (`sessionsOfTree`), what each live session last reported and answered from the end
- * of its agent channels, and the `seq` the stream goes on from (`next`, from the end of the stream
- * file). What it could not put back or read is counted in `gaps`. The stream is not read, so `tail`
- * is empty and a replay reads what it needs from the store.
+ * from the tree (`sessionsOfTree`) and what each live session last reported and answered from the
+ * end of its agent channels. What it could not put back or read is counted in `gaps`. The stream is
+ * not read.
  * A conversation with no readable tree (never given channels, or one that cannot be gone on from)
- * is read from its stream as before (`readStoredLog`), the only reopen that reads it.
+ * is read from its stream of the earlier form (`readStoredLog`), the only reopen that reads it.
  */
 export async function readRestoredLog(params: {
-  store: Pick<ConversationStore, 'entries' | 'channel'>;
+  store: Pick<ConversationStore, 'legacyStream' | 'channel'>;
   id: ConversationId;
   resumedTree: ResumedTree | undefined;
 }): Promise<StoredLog> {
   const { store, id } = params;
   const resumed = usableTree(params.resumedTree);
 
-  if (!resumed) return readStoredLog(store.entries(id));
+  if (!resumed) return readStoredLog(store.legacyStream(id));
 
   const restored = sessionsOfTree({
     agents: resumed.agents,
@@ -52,8 +51,6 @@ export async function readRestoredLog(params: {
   }
 
   return {
-    next: await store.entries(id).next(),
-    tail: [],
     sessions: restored.sessions,
     ...(restored.released.length > 0 && { released: restored.released }),
     lastTokens,

@@ -20,9 +20,7 @@ import { createConversation } from '@sheavly/host/conversation/conversation.help
 import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
-import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import type { FeedRecord } from '@sheavly/runtime/sessions/sessions.types';
 import { useBackendRuns } from '../../testing/backend-run.fake.js';
 import { manifestOf } from '../../testing/manifest.fake.js';
 
@@ -81,17 +79,16 @@ async function sendPrompt(harness: OpenedRun): Promise<AgentEvent[]> {
 }
 
 describe('a third party emits an event and a model-facing notice', () => {
-  it('shows a stream subscriber the event, under the main session, in the extension’s name', async () => {
+  it('shows a run feed subscriber the event, under the main session, in the extension’s name', async () => {
     const third = notes({ emits: declaresAll });
     const harness = await open({ extensions: [third.extension] });
-    const heard: StreamEntry[] = [];
+    const heard: FeedRecord[] = [];
 
-    harness.sessions.subscribeEntries((entry) => heard.push(entry), { replay: true });
+    harness.sessions.subscribeRun((record) => heard.push(record));
     third.emit().event(progress);
 
     expect(heard.at(-1)).toMatchObject({
       sessionId: harness.mainSession.id,
-      kind: 'event',
       event: {
         seq: 0,
         type: 'extension_event',
@@ -267,34 +264,5 @@ describe('a third party emits an event and a model-facing notice', () => {
     } finally {
       await rm(base, { recursive: true, force: true });
     }
-  });
-
-  it('replays the event from the stored stream when the conversation is reopened', async () => {
-    const store = new MemoryConversationStore();
-    const id = conversationIdSchema.parse('00000000-0000-4000-8000-000000000340');
-    const third = notes({ emits: declaresAll });
-    const first = await open({ extensions: [third.extension], entries: store.entries(id) });
-
-    third.emit().event(progress);
-    await first.sessions.flushStore();
-
-    const resume = await SessionRegistry.readStoredLog(store.entries(id));
-    const reopened = await open({
-      extensions: [third.extension],
-      entries: store.entries(id),
-      resume,
-    });
-    const replayed: StreamEntry[] = [];
-
-    reopened.sessions.subscribeEntries((entry) => replayed.push(entry), { replay: true });
-
-    const extensionEvents = replayed.filter(
-      (entry) => entry.kind === 'event' && entry.event.type === 'extension_event',
-    );
-
-    expect(extensionEvents).toHaveLength(1);
-    expect(extensionEvents[0]).toMatchObject({
-      event: { kind: 'notes.progress', data: { done: 1 } },
-    });
   });
 });

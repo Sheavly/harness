@@ -1,5 +1,4 @@
 import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
-import type { EntryStore } from '@sheavly/core/store/store.types';
 import type { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 import type { ConversationChannels } from '@sheavly/runtime/nodes/conversation-channels.service';
 import type { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
@@ -47,17 +46,15 @@ export type HarnessOptions = {
    */
   tasks?: TaskRegistry;
   approvals?: ApprovalRegistry;
-  /** Where the run's combined stream is kept; without it, only in memory (`SessionRegistry`). */
-  entries?: EntryStore | undefined;
   /**
-   * The stored log of a conversation being reopened (`readStoredLog`): the run carries on from it,
-   * and its main session is the one that was stored, idle for the next prompt.
+   * What a conversation being reopened leaves (`readRestoredLog`): the run carries on from it, and
+   * its main session is the one that was stored, idle for the next prompt.
    */
   resume?: StoredLog | undefined;
   /**
-   * Where each node's channel is kept, beside the combined stream: the run's agents, commands and
-   * services each get a log of their own, with a failed write told once and the run going on
-   * (`NodeChannelStorage`). Without it nothing is stored of them but what the stream holds.
+   * Where each node's channel is kept: the run's agents, commands and services each get a log of
+   * their own, with a failed write told once and the run going on (`NodeChannelStorage`). Without
+   * it nothing of the run is stored.
    */
   channels?: NodeChannelStorage | undefined;
 };

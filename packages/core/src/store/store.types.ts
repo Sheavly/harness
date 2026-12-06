@@ -8,21 +8,13 @@ import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 
 /**
- * One conversation's stored entries, in `seq` order with no gaps. `append` takes the next entry
- * and rejects with a `StoreError` for any other `seq`, so a lost write can never be hidden by a
- * later one. `read` yields the entries from `from` (default 0) on. Either rejects with a
- * `StoreError` when storage fails: a store never drops an entry silently.
- *
- * `next` is the `seq` the next entry will have: 0 for a stream with no entry, else one past the
- * newest. It is cheap: a file store reads the end of the stream, not the whole of it. It trusts the
- * newest entry and does not check the entries before it for a gap (`read` does). A newest entry that
- * cannot be read rejects it with a `StoreError`, and an entry cut off by a crash, which `read`
- * does not yield either, is not the newest. Transitional: it exists so a reopen need not read the
- * whole stream, and goes with the stream.
+ * The stream a conversation stored before the channels (`ConversationStore.legacyStream`), read only: nothing writes one any more, and
+ * a conversation made now has none. It is read by the migration to channels, by the reopen of a
+ * conversation that has no channels yet and by the tool that compares the two restores, and goes
+ * with them. `read` yields the entries from `from` (default 0) on, in `seq` order, and rejects with
+ * a `StoreError` when storage fails; a conversation with no stream reads as empty.
  */
-export type EntryStore = {
-  append(entry: StreamEntry): Promise<void>;
-  next(): Promise<number>;
+export type LegacyStream = {
   read(from?: number): AsyncIterable<StreamEntry>;
 };
 
@@ -214,8 +206,11 @@ export type DocumentStore = {
  * harness project can keep its chats. Every method rejects with a `StoreError` when storage fails.
  */
 export type ConversationStore = {
-  /** Conversation `id`'s entries; the conversation exists in the store from its first `append`. */
-  entries(id: ConversationId): EntryStore;
+  /**
+   * Conversation `id`'s stream of the earlier form (`LegacyStream`), read only: empty for a
+   * conversation made since the channels, and for one not stored. Deleted with the migration.
+   */
+  legacyStream(id: ConversationId): LegacyStream;
   /**
    * The durable history log of conversation `id`'s main session, or of sub-agent `session`'s when
    * given. `session` is an id the registry made; a store that names a file after it must refuse

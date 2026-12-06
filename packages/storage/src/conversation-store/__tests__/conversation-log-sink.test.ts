@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createLogger } from '@sheavly/logger/logger/logger.helper';
-import { CONVERSATION, entry } from '@sheavly/testing/store/store-contract.fake';
+import { CONVERSATION, indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { useTempFolder, expectPrivate } from '../../testing/temp-folder.fake.js';
 import { FileConversationStore } from '../conversation-store.service.js';
 
@@ -15,6 +15,14 @@ function open() {
   return { store, file };
 }
 
+/** The `event` of each line of the log file, in the order the file holds them. */
+async function eventsIn(file: string): Promise<string[]> {
+  return (await readFile(file, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => (JSON.parse(line) as { event: string }).event);
+}
+
 describe('a conversation log sink', () => {
   it('appends each entry to the conversation’s log.jsonl, privately, in order', async () => {
     const { store, file } = open();
@@ -23,12 +31,7 @@ describe('a conversation log sink', () => {
     await sink({ level: 'info', event: 'a.one', time: 1, service: 'backend' });
     await sink({ level: 'error', event: 'a.two', time: 2, service: 'backend' });
 
-    const written = (await readFile(file, 'utf8')).trim().split('\n');
-
-    expect(written.map((line) => (JSON.parse(line) as { event: string }).event)).toEqual([
-      'a.one',
-      'a.two',
-    ]);
+    expect(await eventsIn(file)).toEqual(['a.one', 'a.two']);
     await expectPrivate(file);
   });
 
@@ -52,12 +55,22 @@ describe('a conversation log sink', () => {
     });
   });
 
-  it('writes beside the failures the stream records: one file', async () => {
+  it('keeps appending to the same log.jsonl when the conversation is reopened by a new store', async () => {
     const { store, file } = open();
 
-    await store.entries(CONVERSATION).append(entry(0));
-    await store.logSink(CONVERSATION)({ level: 'warn', event: 'a.one', time: 1, service: 'x' });
-    expect((await stat(file)).isFile()).toBe(true);
+    await store.logSink(CONVERSATION)({ level: 'info', event: 'a.before', time: 1, service: 'x' });
+
+    const reopened = open().store;
+
+    await reopened.logSink(CONVERSATION)({
+      level: 'info',
+      event: 'a.after',
+      time: 2,
+      service: 'x',
+    });
+    await reopened.logSink(CONVERSATION)({ level: 'info', event: 'a.last', time: 3, service: 'x' });
+
+    expect(await eventsIn(file)).toEqual(['a.before', 'a.after', 'a.last']);
   });
 
   it('writes in the order given, though the caller waits for none, even from two sinks of one conversation', async () => {
@@ -81,7 +94,7 @@ describe('a conversation log sink', () => {
   it('waits for entries already asked for when the conversation is deleted, and leaves no folder', async () => {
     const { store, file } = open();
 
-    await store.entries(CONVERSATION).append(entry(0));
+    await store.writeIndex(indexOf(CONVERSATION, 1));
 
     const sink = store.logSink(CONVERSATION);
     const pending = Array.from({ length: 20 }, (_unused, n) =>
@@ -96,7 +109,7 @@ describe('a conversation log sink', () => {
   it('drops an entry once the conversation is deleted, so its folder does not come back', async () => {
     const { store, file } = open();
 
-    await store.entries(CONVERSATION).append(entry(0));
+    await store.writeIndex(indexOf(CONVERSATION, 1));
     await store.delete(CONVERSATION);
     await store.logSink(CONVERSATION)({ level: 'error', event: 'a.late', time: 1, service: 'x' });
     await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
