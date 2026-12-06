@@ -137,7 +137,7 @@ describe('input that is not JSON data', () => {
     expect(JSON.stringify(normaliseView(authored))).not.toContain('secret');
   });
 
-  it('is outside the contract once a getter throws only on a later read: its own error is not hidden', () => {
+  it('is inside the contract when a getter throws only on a later read: it is read once', () => {
     let reads = 0;
     const authored = {
       type: 'text',
@@ -150,6 +150,7 @@ describe('input that is not JSON data', () => {
       },
     };
 
-    expect(() => normaliseView(authored)).toThrow('second read failed');
+    expect(normaliseView(authored)).toEqual({ ok: true, view: { type: 'text', content: 'a' } });
+    expect(reads).toBe(1);
   });
 });

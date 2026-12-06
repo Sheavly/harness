@@ -18,6 +18,40 @@ export function echoable(name: string): string {
     : points.join('');
 }
 
+/** The names that appear more than once in `list`, reported at each repeat. */
+export function repeats(params: { path: string[]; list: readonly string[] }): Problem[] {
+  const { path, list } = params;
+
+  return list.flatMap((name, index) =>
+    list.indexOf(name) === index
+      ? []
+      : [{ path: [...path, index], message: `"${echoable(name)}" is listed twice` }],
+  );
+}
+
+/**
+ * The names outside `<extension>.`, reported at each one. A trailing `*` is a wildcard, so it is
+ * the part before the `*` that must be inside the namespace.
+ */
+export function outsideNamespace(params: {
+  path: string[];
+  list: readonly string[];
+  extension: string;
+}): Problem[] {
+  const { path, list, extension } = params;
+
+  return list.flatMap((name, index) =>
+    (name.endsWith('*') ? name.slice(0, -1) : name).startsWith(`${extension}.`)
+      ? []
+      : [
+          {
+            path: [...path, index],
+            message: `"${echoable(name)}" must start with "${extension}."`,
+          },
+        ],
+  );
+}
+
 /**
  * What may stand before the `*` of a work kind wildcard: `<extension>.` and then any number of
  * words each followed by a dot (`lint.`, `lint.deep.`), built from the protocol's name rule.

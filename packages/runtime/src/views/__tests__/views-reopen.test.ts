@@ -194,6 +194,38 @@ describe('a stored conversation’s views channel', () => {
     },
   );
 
+  it('removes the views of every extension on request, as owner-stopped, and keeps the harness’s', async () => {
+    const lint = { by: 'extension', extension: 'lint' } as const;
+    const before = viewsWorld();
+
+    before.registry.put(putRequest({ key: 'one' }));
+    before.registry.put(putRequest({ owner: lint, key: 'two' }));
+    before.registry.put(putRequest({ owner: { by: 'harness' }, key: 'own', surface: 'status' }));
+    await before.registry.stop();
+
+    const after = await reopenedViewsWorld(before.store, { ownerViews: 1 });
+
+    expect((await after.registry.snapshot()).views).toHaveLength(3);
+    expect(after.registry.put(putRequest({ key: 'three' }))).toMatchObject({ ok: false });
+
+    after.registry.removeExtensionOwned();
+
+    const entries = await viewEntriesOf(after);
+    const removed = entries.filter(({ type }) => type === 'view_removed');
+    const { views } = await after.registry.snapshot();
+
+    expect(removed.map(({ owner, reason }) => ({ owner, reason }))).toEqual([
+      { owner: build, reason: 'owner-stopped' },
+      { owner: lint, reason: 'owner-stopped' },
+    ]);
+    expect(views.map(({ owner, key }) => ({ owner, key }))).toEqual([
+      { owner: { by: 'harness' }, key: 'own' },
+    ]);
+    // The views are gone, so the owner's live-view cap is free again (its entry and byte budgets
+    // are not: each removal was a written entry).
+    expect(after.registry.put(putRequest({ key: 'three' }))).toEqual({ ok: true });
+  });
+
   it('keeps a notification’s ttl running after a reopen, from the reopening', async () => {
     const before = viewsWorld();
 

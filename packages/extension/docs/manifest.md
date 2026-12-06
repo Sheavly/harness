@@ -49,6 +49,7 @@ every other field defaults to empty.
 | `attachmentTypes`             | The attachment types it may contribute (`Contributions.attachmentTypes[].name`), by exact name `<extension>.<name>`: inside the extension's own namespace, no `*`, no duplicates. A declared name may go unused. See [Attachment types](contributions.md#attachment-types).                                                                                                                               |
 | `grants`                      | Optional. `<noun>:<verb>` capabilities (lowercase kebab parts, one colon, no duplicates) it asks of the host's per-extension services; see [`grants`](#grants).                                                                                                                                                                                                                                           |
 | `emits`, `serves`             | Both are enforced (see below): `emits` for events, notices and entry types, `serves.actions` for the actions it serves to a UI.                                                                                                                                                                                                                                                                           |
+| `ui`                          | What it may show: `{ views, surfaces, streams, proposed }`, all lists defaulting to empty. See [`ui`](#ui).                                                                                                                                                                                                                                                                                               |
 
 Every list rejects a repeated name, and the schema reports where: `tools[2]`, `settings[0].default`.
 
@@ -212,6 +213,45 @@ does not list, or a listed one `activate` does not return, fails the activation 
 each call; the manifest holds only the names, so an installer reads what an extension serves
 without running it. (Earlier versions reserved the field with `<extension>.<kind>` names and did
 not enforce it; nothing used it.)
+
+## `ui`
+
+`ui: { views, surfaces, streams, proposed }` declares what the extension may show, as data an
+installer reads before any code runs. Every list defaults to empty and unknown keys are refused,
+so an extension that declares nothing can show nothing.
+
+```json
+"ui": {
+  "views": ["tests.run", "tests.summary"],
+  "surfaces": ["transcript", "status", "panel", "notification"],
+  "streams": ["tests.page"],
+  "proposed": ["media"]
+}
+```
+
+- `views`: the view kinds it may put, exact names `<extension>.<name>` in its own namespace
+  (lowercase words joined by hyphens, as an event kind), once each, at most 1000. A kind names
+  only a view: it cannot also be one of its `emits.events`, `emits.entries`, `attachmentTypes` or
+  `workKinds`.
+- `surfaces`: where it may put a view, from `transcript`, `status`, `panel` and `notification`
+  (`prompt` is another issue's own request), once each. Declaring `views` with no `surfaces` is
+  refused: no view could be put.
+- `streams`: the frame streams (live media, spec §6.3) it may bind, `<extension>.<name>` in its
+  own namespace. The wire does not carry a `frames` source yet, so a view that binds one is
+  refused at the wire even when it is declared; the declaration is what the host will check.
+- `proposed`: the extended components (`media`, `chart`, `tree`, …: the catalogue's reserved
+  names) it opts into. They are not on the wire yet either: opting in is the declaration, and the
+  host degrades them when they land.
+
+The names are checked like the other names a manifest holds (length, charset, no control
+characters echoed in a message), and each problem is reported at its own path (`ui.views.1`).
+
+**The host enforces it at each `context.ui` call** (not at activation: a view is shown from tools,
+hooks and background work, like an emit): a `kind` that is not in `views` is refused as
+`undeclared_view_kind`, a surface that is not in `surfaces` as `undeclared_surface`, a component
+of an extended type that is not in `proposed` as `proposed_not_opted_in`, a `frames` source whose
+stream is not in `streams` as `undeclared_stream`, and a button or form that names an action not
+in `serves.actions` as `undeclared_action`. See [Views](ui.md).
 
 ## Reading it
 

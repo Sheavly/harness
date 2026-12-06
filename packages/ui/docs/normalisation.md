@@ -22,10 +22,20 @@ check is also turned into a refusal (`root`, `too_deep`) as a backstop.
 object with a throwing getter, a Proxy whose trap throws, or a `toJSON` that throws makes the
 first step (serializing the input to measure it) fail, and the answer is `{ ok: false, issues:
 [{ path: 'root', code: 'invalid_type' }] }`, so an extension's broken data cannot throw out of
-the host. The author's error is not kept: an issue holds no value. **What is still outside this
-promise**: a getter that throws only on a later read, or that answers differently each time, is
-not JSON data, and its own error propagates (the normaliser does not try to make getters safe).
-The input a host receives is parsed JSON.
+the host. The author's error is not kept: an issue holds no value.
+
+**The author's object is read once.** That first serialization is the only read: its text is
+size-checked and parsed back into the one plain copy, and every later step (the walk, the rules,
+the wire check) reads the copy. A getter, Proxy or `toJSON` that answers differently on each read
+(small for six reads and 100,000 levels deep on the seventh, say) cannot show one thing to a check
+and another to the write: it is invoked once and its first answer is what counts. The copy is
+JSON, as the wire is: a field that is `undefined` is gone and a `toJSON` is applied.
+
+`copyAuthoredInput(authored)` is that first step on its own: `{ ok: true, copy }` (size,
+serializability and `__proto__` keys checked, never throws) or `{ ok: false, issues }`. A caller
+that must look inside the value before `normaliseView` runs, as the host does for the manifest's
+declared uses (`@sheavly/extension`'s `context.ui`), takes the copy first and walks the copy
+only.
 
 ## The pipeline
 

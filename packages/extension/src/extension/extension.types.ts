@@ -11,6 +11,7 @@ import type {
   RecordedNodeKind,
 } from '../emit/emit.types.js';
 import type { ExtensionManifest } from '../manifest/manifest.types.js';
+import type { ExtensionUi } from '../ui/ui.types.js';
 
 /** What an extension can contribute or provide, as named in collision messages. */
 export type ContributionKind =
@@ -295,6 +296,14 @@ export type ExtensionContext = {
    * background work, not while activating.
    */
   emit: ExtensionEmit;
+  /**
+   * Puts and changes views on the surfaces its manifest's `ui` declares, as the authoring shapes
+   * of `@sheavly/ui`, under this extension's name. Usable like `emit`: from tools, hooks and
+   * background work once `activate` has returned and passed the host's check, refused with an
+   * `ExtensionUiError` before that, after the host stopped the extension, and without a views
+   * sink; the host removes the extension's views when it stops.
+   */
+  ui: ExtensionUi;
   /** Aborted when the session ends while the extension is still activating. */
   signal: AbortSignal;
 };

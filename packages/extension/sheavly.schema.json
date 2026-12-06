@@ -195,6 +195,60 @@
         }
       },
       "additionalProperties": false
+    },
+    "ui": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "views": {
+          "default": [],
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        },
+        "surfaces": {
+          "default": [],
+          "maxItems": 4,
+          "type": "array",
+          "items": { "type": "string", "enum": ["transcript", "status", "panel", "notification"] }
+        },
+        "streams": {
+          "default": [],
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        },
+        "proposed": {
+          "default": [],
+          "maxItems": 11,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "row",
+              "columns",
+              "group",
+              "badge",
+              "metric",
+              "tree",
+              "tabs",
+              "diff",
+              "chart",
+              "media",
+              "embed"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": ["name"],

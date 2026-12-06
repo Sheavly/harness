@@ -25,6 +25,7 @@ import { lateAttachmentAccess } from './attachment-access.helper.js';
 import { runAttachmentTypes } from './attachment-types.helper.js';
 import { routeEmission } from './extension-emit.helper.js';
 import { safeProblemReporter } from './extension-problems.helper.js';
+import { removeStoredExtensionViews, viewsSinkOf } from './extension-views.helper.js';
 import type { BackendHarness, BackendHarnessOptions } from './harness.types.js';
 import { resolveSettings } from './setting-layers.helper.js';
 import { promptContribution } from './system-prompt.utils.js';
@@ -149,6 +150,10 @@ export async function createBackendHarness(
   });
   const harness = createHarness(harnessOptions);
   const { sessions } = harness;
+
+  // Before any extension activates: what a reopened conversation stored of them is no one's now.
+  removeStoredExtensionViews({ harness, channels: harnessOptions.channels });
+
   const attachmentAccess = lateAttachmentAccess(attachmentStore);
   // Annotated: `attachments`' importer reads the host, which is made from the extensions.
   const host: ExtensionHost = new ExtensionHost({
@@ -165,6 +170,10 @@ export async function createBackendHarness(
     // `queueNotice` or `subscribeRun`, so an extension emits only through its own declared capability,
     // never under another's name.
     emit: (emission) => routeEmission({ sessions, main: harness.mainSession.id, emission }),
+    // Like `emit`, the host's option and no service: an extension shows views only through its own
+    // `context.ui`, which stamps its name as the owner. A harness that keeps no channels has no
+    // registry, and `context.ui` then refuses with `no-sink`.
+    views: viewsSinkOf(harness),
   });
   const lifetime = new AbortController();
   // The run goes on without what a problem concerns, so a UI hears of it, never the run.

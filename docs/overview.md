@@ -87,6 +87,7 @@ flowchart BT
   coding --> workspace
   core --> protocol
   extension --> runtime
+  extension --> ui
   host --> extension
   host --> loop
   host --> tools

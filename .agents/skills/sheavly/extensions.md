@@ -37,7 +37,8 @@ errors and the JSON Schema are in `packages/extension/docs/manifest.md`; the sha
   "hooks": ["notes-instructions"],
   "workKinds": ["notes.sync"],
   "emits": { "events": ["notes.progress"], "entries": ["notes.row"], "modelFacingNotices": true },
-  "serves": { "actions": ["clear-notes"] }
+  "serves": { "actions": ["clear-notes"] },
+  "ui": { "views": ["notes.board"], "surfaces": ["panel"] }
 }
 ```
 
@@ -66,7 +67,9 @@ errors and the JSON Schema are in `packages/extension/docs/manifest.md`; the sha
   be inside `<extension>.`, and the manifest `name` cannot be one the harness owns (`agent`,
   `command`, `service`, `tree`, `usage`).
 - `emits` is enforced (see "Emitting events and notices" below), and so is `serves.actions` (see
-  "Serving actions to a UI" below): kebab names, exactly the actions `activate` returns.
+  "Serving actions to a UI" below): kebab names, exactly the actions `activate` returns. `ui`
+  (`views`, `surfaces`, `streams`, `proposed`) is enforced at each `context.ui` call (see "Showing
+  views to a UI" below).
 
 ### What the host does with it
 
@@ -300,6 +303,51 @@ Three things a handler's author must know. A custom message in a `request` schem
 no secret. Two calls to one action can run at once and nothing serialises them, so guard shared
 state yourself. The deadline starts after the body is parsed, and a handler that never yields
 can block the event loop whatever the deadline says.
+
+### Showing views to a UI
+
+An extension shows something to the user, and changes it as its work goes on, with `context.ui`,
+never by importing the runtime or emitting a view as an event. A view is a tree of the UI
+catalogue's components (`@sheavly/ui`'s builders write one as plain JSON) on a surface
+(`transcript`, `status`, `panel`, `notification`); the host normalises it, checks it and writes it
+on the conversation's views channel under the extension's own name. The full description, with the
+pipeline and every error, is `packages/extension/docs/ui.md`; this is what to know to write one.
+
+1. In `sheavly.json`: `"ui": { "views": ["tests.run"], "surfaces": ["panel"] }` (view kinds are
+   `<extension>.<name>`, once each and not also an event, entry, attachment or work kind;
+   `streams` and `proposed` are for the live media path and extended components, which are not on
+   the wire yet), and, for a button or form, the action in `serves.actions`.
+2. Use `context.ui` from a tool, hook or background work, once `activate` has returned:
+   `const run = context.ui.put({ key, kind, surface, title?, view })`, then `run.replace(id,
+component)`, `run.append(id, items)`, `run.remove(id)`, `run.put(view)` and `run.close()`;
+   `context.ui.notify({ title, body? })` is a notification that expires. `title` is required on a
+   `panel` and a `notification`, `ttl` is for a notification only. A change addresses a component
+   by the `id` the author gave it, so give an id to what you will change.
+3. Every call runs one pipeline before anything is written and throws an `ExtensionUiError`
+   (`failure`, and `issues: { path, code }[]`) when refused: the authored input is size- and
+   shape-checked first (a hostile value is refused, never thrown), the kind, surface, streams and
+   proposed components are held to the manifest, the view is normalised (a bound broken by the
+   expansion is reported at the **authored** component), each action must be one the extension
+   serves, a `danger` button must be a `confirm`'s child, a `node-entries` source must be on a node
+   of the extension's own kinds, and then the views registry checks it with the protocol's fold
+   and the owner's budgets. The error holds paths and codes, **never a value the author wrote**:
+   do not put one in a message of your own that you pass on.
+4. The owner is the extension's own name, stamped by the host: a call carries none, so an
+   extension can not write as the harness or another extension, touch another's view, or bind
+   another's node entries. When the host stops the extension, calls throw `deactivated` and its
+   views are removed as `owner-stopped`. A harness that keeps no channels refuses with `no-sink`.
+5. Test it without a UI with `@sheavly/ui`'s helpers (`validateView`, `renderText`, `simulate`), and
+   the calls with `uiWorld` (`@sheavly/extension/testing/ui-world.fake`), which runs your
+   extension in a real host over a real registry and reads back the entries; see
+   `packages/extension/src/host/__tests__/outside-consumer-views.test.ts` and
+   `apps/backend/src/harness/__tests__/third-party-views.test.ts` for an extension built from
+   public exports only.
+
+What is enforced: the manifest's `ui` shape and cross-field rules (`readManifest`, the committed
+JSON Schema), every call's pipeline, the owner, deactivation and the registry's bounds, all at run
+time by the host, each with failing tests. What is not: nothing lints a `context.ui.put` against
+the manifest (a kind you never declared is found when it runs, not by `npm run lint`), a view's
+content is the author's, and this is least privilege, not a sandbox.
 
 Services are not contributions: an extension shares a typed service (`defineService<T>(name)`)
 with `context.services.provide(KEY, value)`, and the ones that depend on it read it with

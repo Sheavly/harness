@@ -7,6 +7,12 @@ import type { ViewComponent, ViewIssue, ViewIssueCode } from '@sheavly/protocol/
 export type NormaliseResult =
   { ok: true; view: ViewComponent } | { ok: false; issues: ViewIssue[] };
 
+/**
+ * What `copyAuthoredInput` answers: the one plain JSON copy of the authored value, or the issues
+ * that say why it has none. Everything after the copy reads the copy only.
+ */
+export type AuthoredCopyResult = { ok: true; copy: unknown } | { ok: false; issues: ViewIssue[] };
+
 /** One authored input of the golden set (`testing/normalise-fixtures.fake.ts`), named for what it shows. */
 export type NormaliseFixture = { name: string; authored: unknown };
 

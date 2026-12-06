@@ -6,14 +6,16 @@ import type { ExtensionManifest } from '@sheavly/extension/manifest/manifest.typ
  * extension declares: the host holds it to exactly that.
  */
 export function manifestOf(
-  fields: Partial<Omit<ExtensionManifest, 'services' | 'emits'>> & {
+  fields: Partial<Omit<ExtensionManifest, 'services' | 'emits' | 'ui'>> & {
     name: string;
     services?: Partial<ExtensionManifest['services']>;
     /** What it may emit: `{ events: ['notes.progress'], modelFacingNotices: true }`. */
     emits?: Partial<ExtensionManifest['emits']>;
+    /** What it may show: `{ views: ['notes.board'], surfaces: ['panel'] }`. */
+    ui?: Partial<ExtensionManifest['ui']>;
   },
 ): ExtensionManifest {
-  const { services = {}, emits = {}, ...rest } = fields;
+  const { services = {}, emits = {}, ui = {}, ...rest } = fields;
 
   return {
     dependsOn: [],
@@ -27,5 +29,6 @@ export function manifestOf(
     ...rest,
     emits: { events: [], entries: [], modelFacingNotices: false, ...emits },
     services: { requires: [], optional: [], provides: [], ...services },
+    ui: { views: [], surfaces: [], streams: [], proposed: [], ...ui },
   };
 }

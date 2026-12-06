@@ -1,5 +1,3 @@
-import type { Emitter } from '../emit/emit.types.js';
-import { createEmitter } from '../emit/emit.utils.js';
 import { ExtensionActivationError, ExtensionHostStateError } from '../errors/extension.errors.js';
 import type {
   Contributions,
@@ -9,6 +7,7 @@ import type {
   SettingValue,
 } from '../extension/extension.types.js';
 import { sealExtension } from '../extension/extension.utils.js';
+import { ExtensionCapabilities } from './extension-capabilities.service.js';
 import {
   changedExtensions,
   snapshotContributions,
@@ -59,8 +58,8 @@ export class ExtensionHost {
   readonly #grants: GrantCatalogue;
   readonly #settings: Readonly<Record<string, SettingValue>>;
   readonly #settingSources: Readonly<Record<string, SettingSource>>;
-  /** Each extension's emit capability: disarmed wherever the host stops, drops or fails it. */
-  readonly #emitters = new Map<string, Emitter>();
+  /** Each extension's `emit` and `ui`: disarmed (its views removed) wherever the host stops, drops or fails it. */
+  readonly #capabilities: ExtensionCapabilities;
   /** Each extension's one state (see `EXTENSION_TRANSITIONS`); the tool names it contributed count once it is merged. */
   readonly #states: ExtensionStates;
   readonly #consumers = new Map<string, ServiceConsumer>();
@@ -81,6 +80,7 @@ export class ExtensionHost {
     this.#services = new ServiceRegistry(options.services);
     this.#grants = grantCatalogueOf({ services: options.services ?? [], extensions: sealed });
     this.#options = options;
+    this.#capabilities = new ExtensionCapabilities(options);
   }
 
   /**
@@ -155,9 +155,8 @@ export class ExtensionHost {
   }): Promise<ActivationStep> {
     const { extension, progress, readable, signal } = params;
     const readableNames = readable.get(extension.name) ?? new Set<string>();
-    const emitter = createEmitter({ manifest: extension.manifest, sink: this.#options.emit });
+    const { emit, ui } = this.#capabilities.create(extension.manifest);
 
-    this.#emitters.set(extension.name, emitter);
     this.#enter({ extension: extension.name, to: 'activating' });
 
     try {
@@ -193,7 +192,8 @@ export class ExtensionHost {
           readable: readableNames,
         }),
         settings: settingsFor({ extension, values: this.#settings }),
-        emit: emitter.emit,
+        emit,
+        ui,
         signal,
       });
 
@@ -205,7 +205,7 @@ export class ExtensionHost {
 
       // Armed only from the recorded names and versions of the checked snapshot, never from the
       // live objects the extension still holds.
-      emitter.arm({ ...snapshot.emittable, entries: snapshot.recorded.entries });
+      this.#capabilities.arm({ extension: extension.name, snapshot });
       // Verified is not merged: the names are attributable only once the merge passed.
       this.#states.verify({
         extension: extension.name,
@@ -372,9 +372,12 @@ export class ExtensionHost {
     }
   }
 
-  /** Ends an extension's emit capability and its per-extension services, for good; one that never started has none. */
+  /**
+   * Ends an extension's emit and ui capabilities (removing its views) and its per-extension
+   * services, for good; one that never started has none.
+   */
   #disarm(extension: string): void {
-    this.#emitters.get(extension)?.disarm();
+    this.#capabilities.disarm(extension);
     this.#services.disarm(extension);
   }
 
@@ -449,7 +452,7 @@ export class ExtensionHost {
 
     this.#state = 'closed';
     // Before any `deactivate` runs: a stopping extension cannot emit, and neither can one still activating.
-    this.#emitters.forEach((emitter) => emitter.disarm());
+    this.#capabilities.disarmAll();
     this.#services.disarmAll();
     // One that is still activating moves when its step ends; it is neither verified nor merged yet.
     this.#activated.forEach(({ name }) => this.#enter({ extension: name, to: 'stopped' }));
