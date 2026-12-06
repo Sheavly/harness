@@ -201,8 +201,8 @@ entry written. Budgets are per owner: `MAX_OWNER_VIEW_ENTRIES` (20,000) entries 
 (a change that joins what a view is owed is free) and counted again from the stored entries on a
 reopen; a removal is never refused; at most `MAX_OWNER_LIVE_VIEWS` (32) live views per owner and
 256 per conversation. A notification view is removed as `expired` when its `ttl` runs out
-(`removeOwner` removes an owner's views as `owner-stopped`, `removeAll` every view as
-`conversation-closed`). The windows and ttls run on an injected `Schedule` (`({ callback, delayMs }) =>
+(`removeOwner` removes an owner's views as `owner-stopped`, `removeExtensionOwned` those of every
+extension, `removeAll` every view as `conversation-closed`). The windows and ttls run on an injected `Schedule` (`({ callback, delayMs }) =>
 cancel`; the default is a timer that never keeps the process alive), so a test drives them with
 `manualSchedule` (`testing/`). `stop` writes what is owed and cancels the timers but writes no
 `closed` entry: the views stay, so a reopened conversation shows what it showed.
@@ -229,10 +229,22 @@ What the registry bounds, and where it stops:
   loop that much each. A snapshot copies every view (about 70 ms for 256 views of 43 KB), so it
   should not be requested per frame. A reopen replays every stored entry (about 0.66 ms per patch
   entry), so a channel of 20,000 entries is seconds of synchronous work.
-- **Callers.** Nothing calls `put`, `patch`, `removeOwner` or `removeAll` yet: the extension API is
-  #679. The `owner-stopped` and `conversation-closed` removals are written only once it wires
-  them, and the registry trusts the owner it is given. The harness owner is budgeted like any
-  other owner.
+- **Callers.** The extension host calls `put`, `patch`, `remove` and `removeOwner` for an extension's
+  `context.ui` (`@sheavly/extension`, wired by `createBackendHarness`), passing the extension's own
+  name as the owner: the registry trusts the owner it is given, so the host stamps it and no
+  extension can choose one. `removeOwner` runs as the host stops, drops or fails the extension (the
+  end of the conversation's main session included), before the channel stops, so those views are
+  written as `owner-stopped`. `removeExtensionOwned` removes every view an extension owns, as
+  `owner-stopped`, and keeps the harness's: `createBackendHarness` calls it for a conversation
+  reopened from storage, before the extensions activate, because an extension's state went with
+  the process that held it (a crash, or an extension no longer installed), so its stored views
+  would otherwise stay for ever and hold the owner's live-view cap. That cap is freed; the entry
+  and byte budgets are not, since each removal is a written entry that counts against them, as
+  the extension's puts after it do. Nothing calls `removeAll` (`conversation-closed`) yet: every view an
+  extension owns is already removed as `owner-stopped` when the conversation closes, and the
+  harness owner has no views until the built-in presenters (spec §15) put them. The harness owner is
+  budgeted like any other owner. `NodeRegistry.ownsNode` answers which nodes an extension owns
+  (the rule `emitEntry` holds it to), which is what a view's `node-entries` source is held to.
 
 Given `windowOf`, the context window the main agent's next call runs against (read live), `attach`
 also puts that window on the main agent's record before it has made a call (`seedWindow`): the
