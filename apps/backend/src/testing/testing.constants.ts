@@ -1,6 +1,10 @@
 /** Test-only: what the model of a reopened conversation answers to its next prompt. */
 export const FRESH_ANSWER = 'Fresh answer.';
 
+/** Test-only: the command and the output of the invented task an old-shape notice holds. */
+export const OLD_COMMAND = 'make old-build';
+export const OLD_OUTPUT = 'built the old way';
+
 /** Test-only: the token a test API is started with, and its requests carry. */
 export const TEST_TOKEN = 'test-token';
 
