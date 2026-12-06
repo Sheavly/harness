@@ -409,9 +409,9 @@ reported tokens (`sessions.lastTokens`) once, and uses that one reading three wa
   line is for the model, and a UI shows usage however it likes from the event.
 
 Before calling the provider, the loop also emits `harness_notice` with the exact notice payload
-sent on that request. It uses the ordinary ordered event queue and combined session stream, so
-downstream UIs receive structured data with session attribution and replay support, not formatter
-text. When neither context count is known, no context notice is sent; recovery notices are independent. Model history and
+sent on that request. It uses the ordinary ordered event queue and the run feed, whose records the agent's channel stores,
+so downstream UIs receive structured data with session attribution and replay support, not
+formatter text. When neither context count is known, no context notice is sent; recovery notices are independent. Model history and
 system instructions still contain neither the notice nor its UI event.
 
 The numbers belong to the session, so a sub-agent has its own against its own provider's window,
