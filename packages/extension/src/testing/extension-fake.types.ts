@@ -6,7 +6,7 @@ import type {
   HostService,
   ServiceKey,
 } from '../extension/extension.types.js';
-import type { SettingManifest } from '../manifest/manifest.types.js';
+import type { ExtensionManifest, SettingManifest } from '../manifest/manifest.types.js';
 
 /** What a consumer reads from the fake provider's service: who it was built for, and a call that needs the grant. */
 export type GrantedScope = { owner: string; token: number; use: () => string };
@@ -25,6 +25,22 @@ export type ServiceGrantsParams<TService> = {
   services?: readonly HostService[];
   /** Extensions the provider depends on, activated with it. */
   alongside?: readonly Extension[];
+};
+
+/** One extension of a `uiWorld`: what its manifest declares it may show, and the nodes it owns. */
+export type UiWorldExtension = {
+  name: string;
+  ui?: {
+    views?: readonly string[];
+    surfaces?: readonly string[];
+    streams?: readonly string[];
+    proposed?: readonly string[];
+  };
+  /** The action names it serves (and so lists in `serves.actions`). */
+  actions?: readonly string[];
+  /** The ids of the nodes of its own kinds: what `ownsNode` answers for it. */
+  nodes?: readonly string[];
+  deactivate?: () => void;
 };
 
 /** What a test says about a fake extension: what its manifest declares, and its code. */
@@ -52,6 +68,8 @@ export type FakeExtensionFields = {
   /** Action names it lists in `serves.actions`; declared for `contributes.actions` too. */
   actions?: readonly string[];
   settings?: readonly SettingManifest[];
+  /** What its manifest's `ui` declares: the view kinds, surfaces, streams and proposed components it may use. */
+  ui?: Partial<ExtensionManifest['ui']>;
   /**
    * What its manifest's `emits` declares. Event kinds and `modelFacingNotices` are declared for
    * what `contributes` holds too; a test that omits one here and contributes it elsewhere

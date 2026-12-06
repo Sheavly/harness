@@ -29,6 +29,7 @@ describe('the extension manifest schema', () => {
       attachmentTypes: [],
       emits: { events: [], entries: [], modelFacingNotices: false },
       serves: { actions: [] },
+      ui: { views: [], surfaces: [], streams: [], proposed: [] },
     });
   });
 
@@ -72,6 +73,12 @@ describe('the extension manifest schema', () => {
       attachmentTypes: ['notes.outline'],
       emits: { events: ['notes.added'], entries: ['notes.row'], modelFacingNotices: true },
       serves: { actions: ['clear', 'export-all'] },
+      ui: {
+        views: ['notes.board'],
+        surfaces: ['panel', 'notification'],
+        streams: ['notes.page'],
+        proposed: ['media'],
+      },
     };
 
     expect(extensionManifestSchema.parse(full)).toEqual(full);

@@ -150,7 +150,12 @@ Every path that stops, drops or fails an extension also disarms its `context.emi
 (before any extension's own `deactivate` runs), a roll-back for a changed contribution (with its
 dependents), a late stop, a collision or abort, and a failed `activate` or contribution check.
 After that an emit throws an `ExtensionEmitError` with failure `deactivated`, so a tool or task
-that kept the capability cannot publish events or queue notices. The same paths call the `disarm`
+that kept the capability cannot publish events or queue notices. The same paths disarm its
+`context.ui` too: every call and `ViewHandle` method then throws `ExtensionUiError` with failure
+`deactivated`, and the host removes the extension's views as `owner-stopped`
+([views](ui.md#lifecycle)). A crash runs none of these paths, so the views an extension left are
+removed as `owner-stopped` when the conversation is reopened, by the backend, before the
+extensions activate; one that is installed again puts them again once active. The same paths call the `disarm`
 of every per-extension service instance (`hostServiceFor`, or an extension's `provideFor`), so a
 scope an extension kept stops working too ([services](services.md#per-extension-services-factories)).
 An extension entering a final state also disarms every scope its own `provideFor` services handed

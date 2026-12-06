@@ -23,6 +23,7 @@ import type {
   SettingValue,
   WorkKindContribution,
 } from '../extension/extension.types.js';
+import type { ExtensionViewsSink } from '../ui/ui.types.js';
 import type { SettingSource } from './setting-layers.types.js';
 
 /** Builds the instance of one per-extension service for a consuming extension, if it has one to give. */
@@ -68,6 +69,14 @@ export type ExtensionHostOptions = {
    * The session an emit names can be any session of the run. Without a sink, an emit throws.
    */
   emit?: ExtensionEmitSink | undefined;
+  /**
+   * Where the host writes the views an extension puts with `context.ui`, once checked: the
+   * conversation's views registry, and a way to tell which nodes an extension owns. Not a service,
+   * so an extension cannot reach the registry and name another owner: the host stamps the owner.
+   * The host removes an extension's views when it stops it. Without it, a `context.ui` call throws
+   * `no-sink`.
+   */
+  views?: ExtensionViewsSink | undefined;
 };
 
 /**

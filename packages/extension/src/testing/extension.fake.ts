@@ -138,6 +138,12 @@ function fakeManifest(fields: FakeExtensionFields): ExtensionManifest {
       modelFacingNotices: fields.emits?.modelFacingNotices ?? contributed.notices.length > 0,
     },
     serves: { actions: [...new Set([...(fields.actions ?? []), ...contributed.actions])] },
+    ui: {
+      views: [...(fields.ui?.views ?? [])],
+      surfaces: [...(fields.ui?.surfaces ?? [])],
+      streams: [...(fields.ui?.streams ?? [])],
+      proposed: [...(fields.ui?.proposed ?? [])],
+    },
     ...(fields.grants === undefined ? {} : { grants: [...fields.grants] }),
   };
 }

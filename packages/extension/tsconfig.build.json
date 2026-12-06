@@ -19,6 +19,9 @@
     },
     {
       "path": "../runtime/tsconfig.build.json"
+    },
+    {
+      "path": "../ui/tsconfig.build.json"
     }
   ],
   "exclude": ["src/**/__tests__", "src/testing"]

@@ -7,10 +7,13 @@ import { RESERVED_EXTENSION_NAMES } from '@sheavly/protocol/node/node.constants'
 import { isReservedExtensionName } from '@sheavly/protocol/node/node.utils';
 import { z } from 'zod';
 import { HOST_OFFERED_GRANTS } from '../instructions/instructions.constants.js';
+import { manifestUiSchema } from './manifest-ui.validator.js';
+import { uiProblems } from './manifest-ui.utils.js';
 import {
   coreNamespaceProblems,
-  echoable,
   exactNameProblems,
+  outsideNamespace,
+  repeats,
   reservedNameProblems,
   wildcardProblems,
   workKindShapeProblems,
@@ -41,6 +44,7 @@ type Fields = {
   attachmentTypes: string[];
   emits: { events: string[]; entries: string[] };
   serves: { actions: string[] };
+  ui: { views: string[]; surfaces: string[]; streams: string[]; proposed: string[] };
   grants?: string[] | undefined;
 };
 
@@ -98,40 +102,6 @@ const settingSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...settingBase, type: z.literal('number'), default: z.number() }),
   z.strictObject({ ...settingBase, type: z.literal('boolean'), default: z.boolean() }),
 ]);
-
-/** The names that appear more than once in `list`, reported at each repeat. */
-function repeats(params: { path: string[]; list: readonly string[] }): Problem[] {
-  const { path, list } = params;
-
-  return list.flatMap((name, index) =>
-    list.indexOf(name) === index
-      ? []
-      : [{ path: [...path, index], message: `"${echoable(name)}" is listed twice` }],
-  );
-}
-
-/**
- * The names outside `<extension>.`, reported at each one. A trailing `*` is a wildcard, so it is
- * the part before the `*` that must be inside the namespace.
- */
-function outsideNamespace(params: {
-  path: string[];
-  list: readonly string[];
-  extension: string;
-}): Problem[] {
-  const { path, list, extension } = params;
-
-  return list.flatMap((name, index) =>
-    (name.endsWith('*') ? name.slice(0, -1) : name).startsWith(`${extension}.`)
-      ? []
-      : [
-          {
-            path: [...path, index],
-            message: `"${echoable(name)}" must start with "${extension}."`,
-          },
-        ],
-  );
-}
 
 /**
  * Names listed twice, or wildcards written wrongly, in tools, hooks, instructions, work kinds and
@@ -293,6 +263,7 @@ function crossFieldProblems(fields: Fields): Problem[] {
     ...settingProblems(fields),
     ...contributionProblems(fields),
     ...reservedProblems(fields),
+    ...uiProblems(fields),
     ...repeats({ path: ['grants'], list: fields.grants ?? [] }),
   ];
 }
@@ -364,6 +335,11 @@ export const extensionManifestSchema = z
     serves: z
       .strictObject({ actions: z.array(kebabName).max(MAX_LIST_SIZE).default([]) })
       .prefault({}),
+    /**
+     * Enforced by the host: what the extension may show with `context.ui`. A view whose kind,
+     * surface or stream is not listed, or that uses a component it did not propose, is refused.
+     */
+    ui: manifestUiSchema,
   })
   .check((context) => {
     for (const { path, message } of crossFieldProblems(context.value)) {
