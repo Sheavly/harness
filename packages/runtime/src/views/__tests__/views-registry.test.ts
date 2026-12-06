@@ -148,6 +148,23 @@ describe('a change that breaks a rule', () => {
     expect(JSON.stringify(snapshot)).toContain('starting');
   });
 
+  it('is refused when a patch brings a component of a type this version does not know', () => {
+    const { registry } = viewsWorld();
+
+    registry.put(putRequest());
+
+    const replaced = registry.patch({
+      owner: build,
+      key: 'main',
+      ops: [{ op: 'append', id: 'root', items: [{ type: 'markdown', id: 'md', content: 'x' }] }],
+    });
+
+    expect(replaced).toMatchObject({
+      ok: false,
+      refusal: { code: 'invalid_view', issues: [{ code: 'unknown_component' }] },
+    });
+  });
+
   it('is refused when it names a view the owner does not have, or one that is another owner’s', async () => {
     const { registry } = viewsWorld();
 
