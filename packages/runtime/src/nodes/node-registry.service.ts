@@ -242,6 +242,20 @@ export class NodeRegistry {
   }
 
   /**
+   * Whether node `id` is a live node of an extension kind in `extension`'s namespace: the rule
+   * `emitEntry` holds an extension to, and the one a view's `node-entries` source is held to
+   * (`source_not_owned`). Another extension's node, a built-in node, an unknown one and a released
+   * one all answer false, so the answer says nothing about which exist.
+   */
+  ownsNode(params: { extension: string; id: NodeId }): boolean {
+    const node = this.#nodes.get(params.id);
+
+    return (
+      node?.body !== undefined && isInNamespace({ extension: params.extension, name: node.kind })
+    );
+  }
+
+  /**
    * Writes `entry` on the channel of node `id`, which must be a node of a kind in `extension`'s
    * namespace: another extension's node, a built-in node, an unknown one and a released one are all
    * refused as `unknown_node`, so the answer says nothing about which exist. The entry goes on the
@@ -254,7 +268,7 @@ export class NodeRegistry {
     const { extension, id, entry } = params;
     const node = this.#nodes.get(id);
 
-    if (!node?.body || !isInNamespace({ extension, name: node.kind })) {
+    if (!node?.body || !this.ownsNode({ extension, id })) {
       throw new NodeError({ reason: 'unknown_node', nodeId: id, message: `No node ${id}` });
     }
 

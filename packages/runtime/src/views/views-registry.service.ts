@@ -243,6 +243,20 @@ export class ViewsRegistry
     }
   }
 
+  /**
+   * Removes every view an extension owns, as `owner-stopped`, and keeps the harness's own. For a
+   * conversation just reopened, before its extensions activate: an extension's state went with
+   * the process that held it, so its stored views are no one's to change, and one that is still
+   * installed puts them again.
+   */
+  removeExtensionOwned(): void {
+    for (const view of [...this.#live.values()]) {
+      if (view.header.owner.by === 'extension') {
+        this.#removeView({ view, reason: 'owner-stopped' });
+      }
+    }
+  }
+
   /** Removes every view, for a conversation whose views should not outlive it. */
   removeAll(): void {
     for (const view of [...this.#live.values()]) {
