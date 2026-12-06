@@ -75,6 +75,11 @@ the catalogue's fingerprint reads the `View…` ones). A view's `root`
 is described there by its input, which is unconstrained: `validateView` runs first and the schema
 of a `ViewComponent` after it, and a reader in another language checks a root against
 `ViewComponent` and the bounds of [the view catalogue](view.md#the-bounds).
+The same holds for the JSON a view carries: an action's `payload`, an invocation's `payload` and
+`values` and a view's `data` are described by their input, which is unconstrained, because the size
+and the 32 levels of depth are checked before the recursive parse (`isJsonWithinBounds`); a reader
+in another language takes them from [the view catalogue](view.md#the-bounds). An invocation's
+`values` are keyed by field names and a `choice` submits `{ selected: [...] }` (`CHOICE_VALUES_KEY`).
 JSON Schema cannot say what a refinement says, so a client that is not TypeScript reads the
 shapes, patterns and caps from it and takes the rest from the zod schemas and this page: the
 state, end and outcome of a node agreeing; a snapshot's links; a request's duplicates, `snapshot`

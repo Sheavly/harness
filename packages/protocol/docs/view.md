@@ -101,6 +101,22 @@ therefore never decides a bound. A table's rows are not a level: its cells are t
 table. Components in a cell, a `kv` value, a section action, a row action and a confirm's child all
 count and have a depth.
 
+**The JSON a view carries is bounded too.** Every JSON-valued field of the catalogue (an action's
+`payload`, an invocation's `payload` and `values`, a view's `data`) is at most 32 levels deep
+(`MAX_VIEW_JSON_DEPTH`) and at most its own size cap in bytes (4,096, 1 MiB and 16,384): the size
+first, then the depth by one walk without recursion (`isJsonWithinBounds`), both before the
+recursive JSON parse reads the value. A value past either is `too_big` at its path (or at `root`
+when the whole view is over its size), and neither `validateView` nor `safeParse` throws on any
+JSON-shaped input, however deep: zod's recursive JSON schema overflows the stack at about 2,500
+levels on every Node build. Values that are not plain JSON (a throwing getter, a Proxy, a `toJSON`
+that throws) are not covered: they can only come from code in the same process, and their own error
+propagates.
+
+**A `choice` submits its selection as `values: { selected: [value, ...] }`**: the key is
+`CHOICE_VALUES_KEY`, and the value is an array of the chosen option values (one element for a
+single choice, none for an empty multiple choice). A UI and `simulate` of any front end use this
+one key; the field constraint language has no notion of it, so `validateValues` does not read it.
+
 An issue is `{ path, code }`, at most 20, in document order, and **never holds a value**: a path
 uses `children.<index>`, `items.<index>`, a table row's id (`rows.r17`), and a cell key only if it
 has the shape of a field name (else `_`). Example: `root.children.2.rows.r17.cells.status`.

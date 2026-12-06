@@ -4696,7 +4696,7 @@
       "type": "object",
       "properties": {
         "name": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
-        "payload": { "$ref": "#/$defs/JsonValue" }
+        "payload": {}
       },
       "required": ["name"],
       "additionalProperties": false
@@ -4706,12 +4706,8 @@
       "properties": {
         "view": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
         "component": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
-        "payload": { "$ref": "#/$defs/JsonValue" },
-        "values": {
-          "type": "object",
-          "propertyNames": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
-          "additionalProperties": { "$ref": "#/$defs/JsonValue" }
-        }
+        "payload": {},
+        "values": {}
       },
       "required": ["view", "component"],
       "additionalProperties": false

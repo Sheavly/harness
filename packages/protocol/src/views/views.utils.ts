@@ -1,11 +1,8 @@
 import { MAX_CHANNEL_ENTRY_CHARS } from '../channel/channel.constants.js';
-import { jsonBytes } from '../extension/extension.utils.js';
 import { VIEWS_CHANNEL_NAME } from '../node/node.constants.js';
 import type { ViewComponent } from '../view/view.types.js';
 import { validateView } from '../view/view-validate.utils.js';
 import {
-  MAX_VIEW_DATA_BYTES,
-  MAX_VIEW_DATA_DEPTH,
   MAX_VIEWS_PER_CONVERSATION,
   RESYNC_REFUSAL_CODES,
   VIEW_PUT_MARGIN_CHARS,
@@ -26,29 +23,6 @@ import type {
   ViewsState,
 } from './views.types.js';
 import { applyPatchOps } from './views-ops.utils.js';
-
-/**
- * Whether a view's `data` is within its bounds: at most `MAX_VIEW_DATA_BYTES` serialized (checked
- * first, a cyclic or unserializable value has no size), then at most `MAX_VIEW_DATA_DEPTH` deep,
- * found by a walk without recursion, so a hostile value never reaches a recursive parse.
- */
-export function isDataWithinBounds(data: unknown): boolean {
-  if (jsonBytes(data) > MAX_VIEW_DATA_BYTES) return false;
-
-  const pending = [{ value: data, depth: 1 }];
-
-  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-    if (next.depth > MAX_VIEW_DATA_DEPTH) return false;
-
-    if (typeof next.value === 'object' && next.value !== null) {
-      for (const child of Object.values(next.value)) {
-        pending.push({ value: child, depth: next.depth + 1 });
-      }
-    }
-  }
-
-  return true;
-}
 
 /**
  * The characters of the `view_put` entry a view would be written as, with the widest place, time,

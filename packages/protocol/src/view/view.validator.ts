@@ -4,7 +4,6 @@ import {
   EXTENSION_NAME_PATTERN,
   MAX_EXTENSION_NAME_CHARS,
 } from '../extension/extension.constants.js';
-import { jsonBytes } from '../extension/extension.utils.js';
 import { extensionQualifiedNameSchema, jsonValueSchema } from '../extension/extension.validator.js';
 import { nodeIdSchema } from '../node/node.validator.js';
 import {
@@ -26,6 +25,7 @@ import {
   VIEW_KEY_PATTERN,
   WIDTH_CLASSES,
 } from './view.constants.js';
+import { isJsonWithinBounds } from './view-json-bounds.utils.js';
 import { isLinkUrl } from './view-link.utils.js';
 
 /** A component's id, unique within one view. */
@@ -89,11 +89,40 @@ export const baseShape = {
   alt: z.string().max(MAX_ALT_CHARS).exactOptional(),
 };
 
-/** A JSON value of at most `MAX_ACTION_PAYLOAD_BYTES` serialized bytes. */
-const payloadSchema = jsonValueSchema.refine(
-  (payload) => jsonBytes(payload) <= MAX_ACTION_PAYLOAD_BYTES,
-  { message: `must serialize to at most ${MAX_ACTION_PAYLOAD_BYTES} bytes` },
-);
+/**
+ * `schema` behind the bounds of the JSON a view carries (`isJsonWithinBounds`): a value over
+ * `maxBytes` or `MAX_VIEW_JSON_DEPTH` is refused as `too_big` BEFORE `schema` reads it, so a
+ * hostile value never reaches a recursive parse and `safeParse` never throws on it.
+ */
+export function boundedJson<T extends z.ZodType>(params: { maxBytes: number; schema: T }) {
+  const { maxBytes, schema } = params;
+
+  return z
+    .unknown()
+    .superRefine((value, context) => {
+      if (!isJsonWithinBounds({ value, maxBytes })) {
+        context.addIssue({
+          code: 'too_big',
+          origin: 'json',
+          maximum: maxBytes,
+          message: 'too_big',
+        });
+      }
+    })
+    .pipe(schema);
+}
+
+/** A JSON value of at most `MAX_ACTION_PAYLOAD_BYTES` serialized bytes and `MAX_VIEW_JSON_DEPTH` levels. */
+const payloadSchema = boundedJson({ maxBytes: MAX_ACTION_PAYLOAD_BYTES, schema: jsonValueSchema });
+
+const valuesSchema = boundedJson({
+  maxBytes: MAX_INVOCATION_VALUES_BYTES,
+  schema: z
+    .record(fieldNameSchema, jsonValueSchema)
+    .refine((values) => Object.keys(values).length <= MAX_INVOCATION_VALUES, {
+      message: `must hold at most ${MAX_INVOCATION_VALUES} values`,
+    }),
+});
 
 /**
  * What a component triggers. The owner is never in it: it is the view's stamped owner, so a view
@@ -113,15 +142,7 @@ export const actionInvocationSchema = z.strictObject({
   view: viewKeySchema,
   component: componentIdSchema,
   payload: payloadSchema.exactOptional(),
-  values: z
-    .record(fieldNameSchema, jsonValueSchema)
-    .refine((values) => Object.keys(values).length <= MAX_INVOCATION_VALUES, {
-      message: `must hold at most ${MAX_INVOCATION_VALUES} values`,
-    })
-    .refine((values) => jsonBytes(values) <= MAX_INVOCATION_VALUES_BYTES, {
-      message: `must serialize to at most ${MAX_INVOCATION_VALUES_BYTES} bytes`,
-    })
-    .exactOptional(),
+  values: valuesSchema.exactOptional(),
 });
 
 /**
