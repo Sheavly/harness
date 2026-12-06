@@ -7,14 +7,15 @@ per-extension code, and "works in any UI" is a test from the first runtime on.
 
 ## Layers
 
-| Folder       | Responsibility                                                                               | Depends on                                    |
-| ------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `catalogue/` | `Catalogue<Out>`, the renderer types, capabilities derived from the registered keys          | protocol                                      |
-| `resolve/`   | the fallback algorithm and the width class's structural rule                                 | `catalogue/`, protocol                        |
-| `render/`    | drawing a resolved tree with a catalogue                                                     | `catalogue/`                                  |
-| `runtime/`   | the `ViewFeed` port, the views store (the protocol's fold), placement, per-view notification | `catalogue/`, `resolve/`, protocol            |
-| `text/`      | the text UI: a `Catalogue<string>` (every renderer is `viewText`) and every surface as text  | `catalogue/`, `render/`, `runtime/`, protocol |
-| `testing/`   | the fakes for a UI's own tests                                                               | all of the above                              |
+| Folder         | Responsibility                                                                                              | Depends on                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `catalogue/`   | `Catalogue<Out>`, the renderer types, capabilities derived from the registered keys                         | protocol                                      |
+| `resolve/`     | the fallback algorithm and the width class's structural rule                                                | `catalogue/`, protocol                        |
+| `render/`      | drawing a resolved tree with a catalogue                                                                    | `catalogue/`                                  |
+| `runtime/`     | the `ViewFeed` port, the views store (the protocol's fold), placement, per-view notification                | `catalogue/`, `resolve/`, protocol            |
+| `text/`        | the text UI: a `Catalogue<string>` (every renderer is `viewText`) and every surface as text                 | `catalogue/`, `render/`, `runtime/`, protocol |
+| `conformance/` | the types of the conformance kit: `Fixture`, `Mounted`                                                      | `catalogue/`, `runtime/`                      |
+| `testing/`     | the fixtures (data), the runner (`runConformance`), the text UI's mount, and the fakes for a UI's own tests | all of the above                              |
 
 Dependencies are `@sheavly/protocol` and `@sheavly/ui` only. The runtime never depends on
 `@sheavly/client` (a transport: only an app may), so what it consumes is a port an app wires, and
@@ -31,13 +32,29 @@ it imports no `react`, `react-dom`, `ink` or `node:` module in its source.
 - **The fold is the protocol's.** The store calls `applyViewEntry`; what it adds is the feed port,
   resync, ordering, per-view notification and the counted refusal of a hostile event
   ([the runtime](views-store.md)).
+- **The conformance suite is data plus a runner.** A fixture is JSON (events or one tree, what must
+  and must not be visible); `runConformance({ name, mount })` registers one test for each, so any
+  UI runs the same fixtures with no overrides, and a UI that is not TypeScript reads
+  `conformance-fixtures.json` ([the author's guide](ui-authors-guide.md)). The text UI is the
+  reference adapter, and a meta-test breaks it on purpose to show the suite can fail.
 - **No clock, no timers, no I/O.** Anything that needs time or scheduling is injected.
+
+## What is enforced
+
+- **Every catalogue component has a fixture.** `conformance-coverage.utils.test.ts` reads the keys
+  of the protocol's `CATALOGUE` (no list here) and fails when one is in no fixture's `covers`, or
+  when a `covers` names something that is not an entry or a rule. Its failing cases feed it a
+  suite missing each entry in turn, a new entry and a typo, and assert the report names them. It
+  does not check that a fixture's expectations really test what it says it covers: `covers` is
+  self-declared, so the check proves each entry is claimed by a fixture, not that the fixture
+  exercises it.
+- **The conformance JSON is the generator's exact output.** A test compares the file's text with
+  what `write-fixtures.mjs` writes (one shared serialization), key order and formatting included.
 
 ## Deliberately not here
 
-- The conformance kit, which comes next, and overrides (per-extension renderers), actions and
-  local state, live sources and presenters: later issues (#685, #687, #691). The runtime has no
-  `dispatch`, `local` or `live`.
+- Overrides (per-extension renderers), actions and local state, live sources and presenters: later
+  issues (#685, #687, #691). The runtime has no `dispatch`, `local` or `live`.
 - The native path for an extended component: the protocol reserves the names and has no schemas
   or degradation rules for them yet. So spec §9.3 rule 1 (an extended component a UI registered is
   kept by `resolve`) is not implemented.

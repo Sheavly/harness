@@ -11,6 +11,9 @@ package-lock.json
 # Written by jscpd --update-baseline
 .jscpd-baseline.json
 
+# Written by `npm run fixtures -w @sheavly/ui-runtime` (JSON.stringify, two-space indent)
+packages/ui-runtime/conformance-fixtures.json
+
 # The workbook: what the agent reads and writes, and saved runs
 workbook/workspaces/
 workbook/runs/

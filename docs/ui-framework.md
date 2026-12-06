@@ -1399,6 +1399,25 @@ the runtime's own text renderer (in `ui-runtime`), the Ink catalogue (`apps/term
 `ink-testing-library`, MIT), the DOM catalogue (`apps/web-ui`, jsdom + Testing Library, MIT; dev
 dependencies only). All three must pass the same fixtures with **no overrides**.
 
+**As built (#681), where it differs from §12.1–§12.2.** The kit is in
+`@sheavly/ui-runtime/testing/`: `conformance-fixtures.fake` (`conformanceFixtures()`, a function
+as fakes export functions, not constants) and `conformance-run.fake` (`runConformance({ name,
+mount })`). A `Fixture` has an `input` (`{ kind: 'feed', events }`, the raw feed events including
+snapshots, or `{ kind: 'tree', root }`, one wire tree through `resolve` alone, for what the fold
+would refuse, a hostile value or an unknown type where only a core component fits; a component of
+an unknown type in a container is kept by the fold, so the `fallback/feed-*` fixtures send it
+through a feed, snapshot, put and patch) instead of `entries`; `capabilities` is
+`{ surfaces }` (components are derived from the catalogue); `expect` adds `order`; the width
+classes are `narrow | medium | wide`; `covers` holds the `CATALOGUE` entries and rules
+(`patch/replace`). `Mounted` is `{ visibleText(), unmount() }`: `interact`, `sent` and the
+`interactions` of a fixture arrive with actions (#685). The extended components are reserved
+without schemas, so there are no native extended fixtures: every extended name is one fixture's
+degraded case. The fixtures are also written to `conformance-fixtures.json` in the package root
+(not an `exports` entry: the layout check allows only whole file kinds; a test holds the file's
+text equal to the generator's output). `covers` is self-declared: the coverage check proves each
+entry is claimed by a fixture, not that the fixture exercises it. See
+[the author's guide](../packages/ui-runtime/docs/ui-authors-guide.md).
+
 ### 12.3 ACP editors (#57) without our catalogue
 
 An ACP host maps: transcript views → `agent_message_chunk` text (`viewText`, Markdown); a view

@@ -2,6 +2,22 @@ import { createUiRuntime } from '../runtime/runtime.helper.js';
 import type { ViewFeed, ViewFeedEvent } from '../runtime/runtime.types.js';
 
 /**
+ * A feed that delivers `events`, in order, to whoever subscribes, the moment it subscribes: what a
+ * conformance fixture is fed to a runtime with. A request for the snapshot answers nothing, since
+ * a fixture holds the snapshot it wants delivered among its events.
+ */
+export function replayFeed(events: readonly ViewFeedEvent[]): ViewFeed {
+  return {
+    subscribe(listener) {
+      for (const event of events) listener(event);
+
+      return () => undefined;
+    },
+    requestSnapshot: () => undefined,
+  };
+}
+
+/**
  * A feed a test drives by hand: `emit` delivers an event to whoever is subscribed, `listening`
  * says how many are (a leaked subscription shows as one that stays), and `snapshotRequests` counts
  * how often the runtime asked for the snapshot again. `deliverOnSubscribe` is what a source sends

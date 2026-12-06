@@ -7,7 +7,8 @@
     "build": "tsc -b tsconfig.build.json",
     "lint": "eslint .",
     "test": "vitest run --config ../../vitest.config.ts",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "fixtures": "tsx --conditions=@sheavly/source write-fixtures.mjs"
   },
   "type": "module",
   "license": "Apache-2.0",
@@ -38,7 +39,8 @@
   },
   "files": [
     "dist",
-    "docs"
+    "docs",
+    "conformance-fixtures.json"
   ],
   "dependencies": {
     "@sheavly/protocol": "^0.1.0",

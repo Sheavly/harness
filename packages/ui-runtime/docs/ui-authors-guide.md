@@ -1,0 +1,170 @@
+# A UI author's guide
+
+How to build a UI on `@sheavly/ui-runtime` and prove it works: write components for the 16 core
+types, wire the feed, run the conformance suite. Nothing here is per extension: whatever an
+extension emits reaches your UI as something you draw (spec
+[§0](../../../docs/ui-framework.md#0-the-one-requirement-everything-else-serves)).
+
+## 1. Fill a catalogue
+
+A catalogue is a record with a renderer for every core component. One that omits a core component
+does not compile:
+
+```ts
+import { defineCatalogue } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
+
+const catalogue = defineCatalogue<ReactNode>({
+  stack: ({ children }) => <div>{children()}</div>,
+  text: ({ component }) => <p>{runsOf(component.content)}</p>,
+  button: ({ component, context }) => <Button label={component.label} />,
+  // ...all 16: stack, section, divider, text, code, list, table, kv, progress, link, image,
+  // log, button, form, choice, confirm
+});
+```
+
+A renderer is called with the resolved component (typed for its type), `children()` (its children
+already rendered, asked for only if you want them) and `context` (`widthClass`, and `render(c)` for
+a component you draw yourself, such as a table cell or a `kv` value). You never see an unknown
+component, a component you did not register, or an extended component whose renderer you do not
+have: `resolve` replaced it first with its `fallback`, else its `alt`, else a muted marker, and
+never shows what an unknown container held. What your UI announces is derived, never written:
+
+```ts
+capabilitiesOf({ catalogue, surfaces: ['status', 'panel'] }); // { components: [...], surfaces }
+```
+
+**Strings reach your renderers raw.** `resolve` replaces components, never text: an `alt`, a
+fallback's content or a text run is the wire's string, an ESC or OSC sequence and a bidi override
+included. A renderer MUST draw strings as text and never interpret escapes: a terminal UI strips or
+escapes control characters (use the protocol's text helpers, as the text UI's `viewText` does), a
+DOM UI sets text, never markup. The injection fixtures (`injection/escape-sequences-in-alt-text`
+among them) fail a catalogue that prints them raw.
+
+`components` lists the extended components your catalogue registers; `surfaces` is what your layout
+draws besides the transcript. A view on a surface you lack is placed on one you have (a panel in
+the transcript, a notification on the status line when it fits one, else in the transcript).
+
+## 2. Wire the feed
+
+The runtime never imports `@sheavly/client`. You give it a `ViewFeed` and it folds the views
+channel itself:
+
+```ts
+import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
+
+const runtime = createUiRuntime({
+  feed: {
+    subscribe: (listener) => watchViews(client, id, (event) => listener(event)), // returns the stop
+    requestSnapshot: () => watchViews.resync(),
+  },
+  capabilities: capabilitiesOf({ catalogue, surfaces: ['status'] }),
+  widthClass: 'medium', // narrow | medium | wide: map your own measure
+});
+```
+
+**What your feed must do.** `subscribe` delivers a snapshot first and then every entry after its
+cursor, in order. `requestSnapshot()` is answered by a snapshot followed by every entry after
+**that** snapshot's cursor: the runtime drops the entries that arrive while it is `resyncing` and
+are newer than the answering snapshot, so a feed that does not replay them loses them. A channel
+that restarts its numbering must send an `opened` entry: an entry whose cursor is at or before the
+held snapshot's is stale, counted (`staleEntries`) and never applied, so a feed that restarts its
+cursors without `opened` freezes the views, and the only sign is `staleEntries` growing while
+`state()` is `live`.
+
+`listener` takes `{ type: 'snapshot', snapshot }` and `{ type: 'entry', entry }` as the client
+received them: do not parse them, the runtime validates and counts what it refuses
+(`runtime.diagnostics()`). Draw `runtime.views(surface)` (resolved, ordered by `placedAt`) and
+re-read a view when `runtime.subscribeView({ ref, listener })` calls you: it is called for that
+view's changes only; a listener that throws is counted and does not stop the others. When the
+runtime asks for the snapshot again it is `resyncing` (`runtime.state()`, `subscribeState`) until
+one arrives: the package has no timers, so if your feed can go silent, your own timer calls
+`runtime.resync()`. After a few requests in a row that bring no applied entry, the runtime stops
+asking (counted `resyncsWithheld`) until an entry applies, a snapshot arrives or you call
+`resync()`. A `view_put` after `closed` is applied (the store holds a view again), an unsolicited
+snapshot while `live` replaces every view, and an event whose handling throws is dropped and
+counted (`errors`). The same function subscribed twice is two subscriptions.
+`runtime.close()` stops the feed and drops every listener.
+[The runtime and its views store](views-store.md) has the rest.
+
+Draw each view inside a frame that names its owner (spec §8.3) and that the view cannot style: the
+text UI writes `⬡ build`. `renderTree({ catalogue, root, widthClass })` draws a resolved root with
+your catalogue.
+
+## 3. Run the conformance suite
+
+In your UI's own test file:
+
+```ts
+import { runConformance } from '@sheavly/ui-runtime/testing/conformance-run.fake';
+import {
+  fixtureRuntime,
+  renderFixture,
+} from '@sheavly/ui-runtime/testing/conformance-adapter.fake';
+
+runConformance({
+  name: 'my-ui',
+  mount: (fixture) => {
+    const runtime = fixtureRuntime({ fixture, catalogue });
+    const outputs = renderFixture({ fixture, catalogue, runtime }); // one output per thing on screen
+
+    return {
+      visibleText: () => textOf(outputs), // what a user sees or hears, as text
+      unmount: () => runtime.close(),
+    };
+  },
+});
+```
+
+It registers one test for each fixture, named by the fixture (`core/table`, `patch/replace`,
+`injection/javascript-link`, ...), that mounts it with your adapter and fails with what is wrong:
+`missing: "Size"`, `must not be visible: "\u001b"`, `out of order: ...`. The suite runs with **no
+overrides**: a per-extension renderer is never registered, so what passes is what every extension
+gets. The text UI (`text/`) is the reference adapter and passes every fixture; a test holds it to
+that, and a deliberately broken adapter (one that drops link URLs, one that ignores the width
+class, one that draws a tree without resolving it) fails fixtures by name, so the suite can fail.
+
+A fixture is data: a `name`, `covers` (the catalogue components and rules it exercises), the
+capabilities the UI announces (core only and the transcript when absent), a width class, an
+`input` (the events of a views channel fed to a runtime, or one wire tree through `resolve`) and
+what is expected: `text` (must be visible), `absent` (must not be) and `order`. Whitespace is
+collapsed on both sides; `order` finds each string after the one before it.
+
+`covers` is self-declared: the coverage check proves that each catalogue entry is claimed by a
+fixture, not that the fixture exercises it.
+
+What the fixtures cover: every core component; every link target kind (the destination is
+visible); every surface and what a UI without it draws; patches (replace, append to children, a
+table's rows and a log's lines, remove), a stale revision, a skipped one that waits for the
+snapshot, a removed view, placement by `placedAt` and snapshots; an unknown component with its
+`fallback`, its `alt` or neither, a future must-honour container whose children stay hidden, the
+reserved extended names, a known component with an unknown prop, and a feed whose snapshot, put
+and patch hold a future component or a future must-honour container (`fallback/feed-*`); injection strings (escape and OSC
+sequences, bidi and zero-width characters, `javascript:`, `data:` and `file:` links, a huge text, a
+`__proto__` key); and the width classes.
+
+## 4. The fixtures as JSON
+
+A UI that is not TypeScript runs the same fixtures from `conformance-fixtures.json`, in the
+package root and in its published files. It is the array of fixtures above, written by `npm run
+fixtures -w @sheavly/ui-runtime` from the same code, and a test holds the file's text equal to the
+generator's output, key order and formatting included. Read each
+fixture, feed `input.events` to your implementation of the fold (or resolve `input.root`), draw it,
+and check `expect` against what a user sees. The package's `exports` map has no entry for it: the
+layout check allows only whole file kinds, so read it by path.
+
+## What is deliberately not here
+
+- Actions, local state and `dispatch` (#685), live sources (#687) and the built-in presenters
+  (#691): the runtime has none of them, and the fixtures hold no interaction.
+- Overrides: a per-extension renderer for a view kind. They are optional, never required and never
+  registered in a conformance run.
+- The native path for an extended component: the protocol reserves the names without schemas or a
+  degradation rule, so every extended component is unknown to `resolve` today.
+- A way to draw a component of a type this version does not know: the protocol keeps such a
+  component in a view from a newer writer (as an opaque node: `type`, `id`, `alt`, `fallback`,
+  `children`), the runtime holds the view, and `resolve` degrades the node (its `fallback`, else its
+  `alt`, else a muted marker, never its children), so your catalogue is only ever called with core
+  components. The runtime counts the nodes it degraded as `unknownComponents`; where only a core
+  component fits (a table cell, a `kv` value, an action, a `confirm`'s child) the view is still
+  refused, counted as `unknownComponentViews`.
+- A clock: a notification's expiry is the host's `view_removed`; the runtime has no timer.
