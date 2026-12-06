@@ -68,6 +68,13 @@ snapshots with `Object.is`, so an unstable one would re-render on every read.
   microtask (a report to the app's global handler, not a crash of the surface). React still logs the
   caught render error to the app's console: that output is the app's. A closed runtime leaves the surface as it was: nothing
   changes and nothing throws.
+- **A catalogue entry is a component that receives `{ component, children, context }`**, not
+  spread props: it keeps the runtime's own renderer parameters (so docs and the text UI's
+  catalogue read the same) and a wire prop can never collide with `children`. `defineReactCatalogue`
+  wraps each entry in a runtime renderer that creates it with `createElement`, so React calls it as
+  a component and it may use hooks; the children are passed as the element's children. It is a thin
+  adapter over `defineCatalogue`: the rule that every core component is required, the own-property
+  checks, the freeze and the derived capabilities stay in `@sheavly/ui-runtime`.
 - **A hook outside a provider throws** a `MissingUiRuntimeProviderError` naming the hook, the first
   time it renders, never a blank screen.
 - **Not here yet:** `useLocal`, `useAction`, `useLive` and `useAttachment` wait for the runtime's

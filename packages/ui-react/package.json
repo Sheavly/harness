@@ -28,6 +28,10 @@
       "@sheavly/source": "./src/*.errors.ts",
       "default": "./dist/*.errors.js"
     },
+    "./*.utils": {
+      "@sheavly/source": "./src/*.utils.ts",
+      "default": "./dist/*.utils.js"
+    },
     "./testing/*": {
       "@sheavly/source": "./src/testing/*.ts"
     }
@@ -37,6 +41,7 @@
     "docs"
   ],
   "dependencies": {
+    "@sheavly/protocol": "^0.1.0",
     "@sheavly/ui-runtime": "^0.0.0"
   },
   "devDependencies": {

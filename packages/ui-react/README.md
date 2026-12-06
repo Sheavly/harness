@@ -44,12 +44,29 @@ provider's optional `failed` node and `onViewError({ attribution })` is called o
 React still logs the caught error to the app's console, and an `onViewError` that throws is rethrown
 afterwards, not into the surface). A `frame` that throws fails the surface: it is the app's own code.
 
-| Module      | What it holds                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `provider/` | `UiRuntimeProvider` (holds the runtime, the catalogue and the required `frame` for everything below it; optional `failed` and `onViewError`), `useUiRuntimeContext`, `UiRuntimeContextValue`, `UiRuntimeProviderProps`, `ViewFrameRender` and `ViewErrorReport`, `MissingUiRuntimeProviderError` (a hook or component used outside a provider, by name) and `MissingViewFrameError` (a provider with no frame)    |
-| `surface/`  | `Surface`: the views the runtime places on a surface, drawn through the catalogue, each in its own subscription and inside the frame; `ViewFrame` (one view of `useViews`, drawn in the frame, with a per-view error boundary); `SurfaceProps` and `ViewFrameProps`                                                                                                                                               |
-| `views/`    | The hooks: `useViews(surface)` (the surface's views in order), `useView({ owner, key })` (one view, re-rendering for its own changes only) and `useWidthClass()` (fixed when the runtime is created, so it never re-renders)                                                                                                                                                                                      |
-| `testing/`  | Fakes for a UI's own tests, source only: `plain-frame.fake` (`plainFrame`: a frame that draws the label as text), `react-render.fake` (`mountElement`, `inAct` and `rendererTextOf`; any message React logs other than the renderer's deprecation notice fails the test), `session.fake` (`startSession`), `spy-runtime.fake` and `counting-catalogue.fake` (a catalogue that counts what each component renders) |
+The catalogue is built from React components with `defineReactCatalogue`. Each receives
+`{ component, children, context }`: the typed wire component, its children already rendered, and
+the runtime's render context. A map that omits a core component does not compile.
+
+```tsx
+import { defineReactCatalogue } from '@sheavly/ui-react/react-catalogue/react-catalogue.utils';
+
+const catalogue = defineReactCatalogue({
+  stack: ({ children }) => <div>{children}</div>,
+  text: ({ component }) => (
+    <span>{typeof component.content === 'string' ? component.content : '…'}</span>
+  ),
+  // ...the other 14 core components: leaving one out is a compile error
+});
+```
+
+| Module             | What it holds                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider/`        | `UiRuntimeProvider` (holds the runtime, the catalogue and the required `frame` for everything below it; optional `failed` and `onViewError`), `useUiRuntimeContext`, `UiRuntimeContextValue`, `UiRuntimeProviderProps`, `ViewFrameRender` and `ViewErrorReport`, `MissingUiRuntimeProviderError` (a hook or component used outside a provider, by name) and `MissingViewFrameError` (a provider with no frame) |
+| `surface/`         | `Surface`: the views the runtime places on a surface, drawn through the catalogue, each in its own subscription and inside the frame; `ViewFrame` (one view of `useViews`, drawn in the frame, with a per-view error boundary); `SurfaceProps` and `ViewFrameProps`                                                                                                                                            |
+| `react-catalogue/` | `defineReactCatalogue`: a `Catalogue<ReactNode>` from one React component for each core component (an adapter over `defineCatalogue`, so every core component is required and the capabilities are derived from the keys), and its types `ReactCatalogueComponents`, `ReactCatalogueComponent` and `ReactCatalogueProps`                                                                                       |
+| `testing/`         | Fakes for a UI's own tests, source only: `plain-frame.fake` (`plainFrame`: a frame that draws the label as text), `react-render.fake` (`mountElement`, `inAct` and `rendererTextOf`; any message React logs other than the renderer's deprecation notice fails the test), `session.fake` (`startSession`), `spy-runtime.fake` and `counting-catalogue.fake`                                                    |
+| `views/`           | The hooks: `useViews(surface)` (the surface's views in order), `useView({ owner, key })` (one view, re-rendering for its own changes only) and `useWidthClass()` (fixed when the runtime is created, so it never re-renders)                                                                                                                                                                                   |
 
 The `testing/` fakes import `react-test-renderer` and `vitest`: both are optional peer
 dependencies, so an app that reuses the fakes installs them as dev dependencies; `react` is the
