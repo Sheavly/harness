@@ -721,7 +721,7 @@ entry type is declared with one, §10.3). Bound into `log` or `list`. Ownership 
 view may reference only its own nodes (the host checks, `source_not_owned`); `node-output` may
 reference any node of the conversation whose card the UI could show anyway (the data is already
 served to every token holder; the view adds no access), but the runtime draws it inside the
-extension's attributed frame (§13.3).
+extension's attributed frame (§8.3).
 
 ### 6.3 `frames` [new, proposed]: the live media path (#575)
 
@@ -864,7 +864,18 @@ and width classes.
 ### 8.3 Attribution frame
 
 Every extension view is drawn inside a frame the view cannot remove or style, showing the owning
-extension (`⬡ notes` in the terminal; a labelled container on the web). See §13.3.
+extension (`⬡ notes` in the terminal; a labelled container on the web). The host stamps the
+owner (§18, the forged-owner row) and the conformance fixtures check the frame (§12.1).
+
+**As built (#682).** `attributionOf(view)` in `@sheavly/ui-runtime` is the one definition of what
+the frame says (`{ ownerKind, owner, title?, label }`, `label` being `⬡ owner — title`, the title
+made safe as the text UI makes every untrusted string: no control, bidi-control or zero-width
+character, and a title with nothing left is absent), the text UI draws it, and the conformance
+kit's `attribution/owner-shown` fixtures fail a UI that does not show the owner of every view. An
+extension named `harness` is labelled `⬡ extension harness`, so it never reads as the harness's own
+`⬡ harness`; reserving the name (#720) is the complete fix and this stays as defence in depth.
+Right-to-left letters in a title can still reorder a label visually in a browser, so a web frame
+isolates it (`dir="auto"` with `unicode-bidi: isolate`, or `<bdi>`).
 
 ### 8.4 Theming
 

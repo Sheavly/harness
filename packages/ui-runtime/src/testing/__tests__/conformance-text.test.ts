@@ -39,6 +39,20 @@ describe('the suite can fail: a deliberately broken adapter fails the fixtures t
     expect(link?.problems).toEqual(['missing: "https://example.com/docs"']);
   });
 
+  it('an adapter that draws no frame fails the fixtures that expect each owner to be shown', () => {
+    const frameless = textMountWith({ afterwards: (text) => text.replace(/^⬡ .*\n?/gm, '') });
+
+    expect(failing(frameless)).toEqual(
+      expect.arrayContaining([
+        'attribution/transcript-names-each-owner',
+        'attribution/panel-names-its-owner',
+        'attribution/degraded-panel-names-its-owner',
+        'attribution/awkward-title-follows-the-owner',
+        'attribution/extension-named-harness-is-not-the-harness',
+      ]),
+    );
+  });
+
   it('an adapter that ignores the width class fails the narrow table fixture and no other', () => {
     expect(failing(textMountWith({ widthClass: 'wide' }))).toEqual([
       'width/narrow-hides-priority-3-columns',

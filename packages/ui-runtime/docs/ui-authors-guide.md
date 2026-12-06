@@ -87,8 +87,19 @@ counted (`errors`). The same function subscribed twice is two subscriptions.
 [The runtime and its views store](views-store.md) has the rest.
 
 Draw each view inside a frame that names its owner (spec §8.3) and that the view cannot style: the
-text UI writes `⬡ build`. `renderTree({ catalogue, root, widthClass })` draws a resolved root with
-your catalogue.
+text UI writes `⬡ build`. `attributionOf(view)` (`attribution/attribution.utils`) gives what the
+frame says, `{ ownerKind, owner, title?, label }`, where `label` is the one-line `⬡ owner — title`
+and the title is already made free of control, escape, bidi-control and zero-width characters (one
+line, bounded, absent when nothing is left) the way the text UI makes every untrusted string:
+right-to-left letters can still reorder a label visually in a browser, so a web frame isolates it
+(`dir="auto"` with `unicode-bidi: isolate`, or `<bdi>`). An extension named `harness` is labelled
+`⬡ extension harness` so it never reads as the harness (reserving the name, #720, is the complete
+fix). A UI never draws `view.title` itself, and never draws a view without its owner. `renderTree({ catalogue, root, widthClass })` draws a resolved root with
+your catalogue; the frame around it is yours to draw (a `renderFixture` output is a view's tree
+alone, so a `mount` frames each view of `runtime.views(surface)` itself, as `conformance-text.fake`
+does through `renderTextUi`). The `attribution/*` fixtures fail a UI that does not show the owner of
+every view of the transcript and of a panel, one that draws an extension named `harness` as the
+harness, and one that puts a title that imitates a frame before the real owner.
 
 ## 3. Run the conformance suite
 
