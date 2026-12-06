@@ -338,7 +338,10 @@ component)`, `run.append(id, items)`, `run.remove(id)`, `run.put(view)` and `run
    views are removed as `owner-stopped`. A harness that keeps no channels refuses with `no-sink`.
 5. Test it without a UI with `@sheavly/ui`'s helpers (`validateView`, `renderText`, `simulate`), and
    the calls with `uiWorld` (`@sheavly/extension/testing/ui-world.fake`), which runs your
-   extension in a real host over a real registry and reads back the entries.
+   extension in a real host over a real registry and reads back the entries; see
+   `packages/extension/src/host/__tests__/outside-consumer-views.test.ts` and
+   `apps/backend/src/harness/__tests__/third-party-views.test.ts` for an extension built from
+   public exports only.
 
 What is enforced: the manifest's `ui` shape and cross-field rules (`readManifest`, the committed
 JSON Schema), every call's pipeline, the owner, deactivation and the registry's bounds, all at run

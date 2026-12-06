@@ -71,7 +71,8 @@ its manifest declares for a service, the call listed for it must refuse a consum
 `uiWorld` and `refusalOf` (`@sheavly/extension/testing/ui-world.fake`) run extensions in a real
 host over a real views registry and read back what they wrote (see [Views](docs/ui.md#testing)).
 `outside-consumer.test.ts` builds, type-checks and runs an extension from public exports only (see
-[Services](docs/services.md#an-extension-built-from-public-exports-only)).
+[Services](docs/services.md#an-extension-built-from-public-exports-only)); so does
+`outside-consumer-views.test.ts`, for one that shows a view.
 
 ## Docs
 

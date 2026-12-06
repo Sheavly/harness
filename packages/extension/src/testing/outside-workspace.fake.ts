@@ -9,7 +9,13 @@ import type { Extension } from '../extension/extension.types.js';
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /** The packages an extension author may depend on, and the only ones the workspace links. */
-const PUBLIC_PACKAGES = ['@sheavly/extension', '@sheavly/core', '@sheavly/protocol', 'zod'];
+const PUBLIC_PACKAGES = [
+  '@sheavly/extension',
+  '@sheavly/core',
+  '@sheavly/protocol',
+  '@sheavly/ui',
+  'zod',
+];
 
 /** The fixture extension's file inside a workspace, and the export it holds its extension in. */
 const ENTRY = 'src/outside-notes.helper.ts';
@@ -73,15 +79,22 @@ export const outsideExtension = defineExtension({
 });
 `;
 
-/** The `sheavly.json` of the fixture, asking for `grants`. */
-function manifestText(grants: readonly string[]): string {
+/** The `sheavly.json` of the fixture: asking for `grants`, or the fields of `manifest` instead of the defaults. */
+function manifestText(params: {
+  grants: readonly string[];
+  manifest: Record<string, unknown> | undefined;
+}): string {
+  const { grants, manifest } = params;
+
   return JSON.stringify({
     name: 'outside-notes',
-    services: { requires: ['session-info'] },
-    grants,
-    tools: ['count_sessions'],
-    hooks: ['outside-session-note'],
-    serves: { actions: ['count'] },
+    ...(manifest ?? {
+      services: { requires: ['session-info'] },
+      grants,
+      tools: ['count_sessions'],
+      hooks: ['outside-session-note'],
+      serves: { actions: ['count'] },
+    }),
   });
 }
 
@@ -108,14 +121,19 @@ export function useOutsideWorkspaces() {
     await Promise.all(made.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
-  return async (params: { grants: readonly string[]; source?: string }) => {
-    const { grants, source = FIXTURE_SOURCE } = params;
+  return async (params: {
+    grants: readonly string[];
+    source?: string;
+    /** The fields of the `sheavly.json` after the name, in place of the sessions fixture's own. */
+    manifest?: Record<string, unknown>;
+  }) => {
+    const { grants, source = FIXTURE_SOURCE, manifest } = params;
     const dir = await mkdtemp(path.join(tmpdir(), 'sheavly-outside-'));
 
     made.push(dir);
     await mkdir(path.join(dir, 'src'));
     await writeFile(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
-    await writeFile(path.join(dir, 'sheavly.json'), manifestText(grants));
+    await writeFile(path.join(dir, 'sheavly.json'), manifestText({ grants, manifest }));
     await writeFile(path.join(dir, ENTRY), source);
 
     for (const name of PUBLIC_PACKAGES) await linkPackage({ dir, name });
