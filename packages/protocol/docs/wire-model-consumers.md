@@ -1,8 +1,15 @@
-# Who changes with the wire model
+# Who changed with the wire model
 
-Every workspace that reads or writes the stream, a session update, a task or an approval today,
-found by what imports the protocol's `stream/`, `session/`, `task/`, `approval/` and `queue/`
-modules (not by memory), and what changes in each. The model is
+**Historical.** This page is the plan the work followed and a record of it: "today" and "uses
+today" mean the code before the wire model was built. The old stream's types (`StreamEntry`,
+`SessionUpdate`, `TaskUpdate`, `ApprovalUpdate`, `QueueUpdate`) and the protocol's `stream/` folder
+no longer exist: the stream file's schema is `legacyStreamEntrySchema` in `@sheavly/core`
+(`store/legacy-stream.validator`), and the observer update types are in-process types of the
+runtime and host packages, not on the wire.
+
+Every workspace that read or wrote the stream, a session update, a task or an approval,
+found by what imported the protocol's `stream/`, `session/`, `task/`, `approval/` and `queue/`
+modules (not by memory), and what changed in each. The model is
 [wire-model.md](wire-model.md), and each entry's place in it is in
 [the mapping](wire-model-mapping.md). The issues are the ones #438 split the work into, and each
 updates its own docs.
@@ -12,13 +19,12 @@ did; its "uses today" column is what each workspace used before the work (histor
 registry, per-channel storage, the subscribe route with the tree, usage and command-output
 channels, commands by node, the client's subscriptions, the terminal's chat, status line, demo and
 workbook on channels (the workbook records every entry of a run's channels in `channels.jsonl`,
-which replay reads), and the item model on agent channels. The stream route is removed (#436), and
-nothing makes, writes or serves the old stream any more. What still reads one is the migration of a
-conversation stored before the channels, the restore's fallback for one with no tree, the
-comparison of the two restores, and replay of a conversation or a run saved as one; the lint rule
-`stream-confinement` keeps the stream's wire type and legacy readers to those places. Not done: the
-removal of the old stream, session and task wire types, so the stream's other consumers listed here
-no longer read it.
+which replay reads), and the item model on agent channels. The stream route and the stream's wire
+types are removed, and nothing makes, writes or serves the old stream any more. What still
+reads one is the migration of a conversation stored before the channels, the restore's fallback for
+one with no tree, the comparison of the two restores, and replay of a conversation or a run saved
+as one, all through the legacy schema in `@sheavly/core`; the lint rule `stream-confinement` keeps
+the legacy readers to those places.
 
 The issue that started this design listed loop, runtime, host, storage, backend routes, client,
 terminal, replay and the workbook. The search found more that depend on the shapes: `core`,
@@ -27,7 +33,7 @@ in the table, and they are mostly keyed by a session id that becomes a node id.
 
 | Consumer                                           | What it uses today                                                                                                                                                                                                           | What changes                                                                                                                                                                                                                                                                                                                                                                                                                                                | Issue                        |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `packages/protocol`                                | `StreamEntry`, `SessionUpdate`, `TaskUpdate`, `ApprovalUpdate`, `QueueUpdate`, the stream query, the route list, `STATUS_TABLE`                                                                                              | Node, channel and envelope schemas; the subscribe route; the status table gains the node states and `lost`; the old shapes are removed last                                                                                                                                                                                                                                                                                                                 | #422, #426, #436             |
+| `packages/protocol`                                | The old stream's entry type and its session, task, approval and queue updates, the stream query, the route list, `STATUS_TABLE`                                                                                              | Node, channel and envelope schemas; the subscribe route; the status table gains the node states and `lost`; the old shapes are removed last                                                                                                                                                                                                                                                                                                                 | #422, #426, #436             |
 | `packages/runtime`                                 | `SessionRegistry`, `TaskRegistry`, `ApprovalRegistry` and its states, the work kinds, the entry log and replay, release of sessions                                                                                          | One node registry replaces the session and task registries; approvals are tied to a node; the entry log, which writes the stream, writes per-channel logs; `session_released` has no wire entry, and the registry's release is what the host's scope reports to extensions                                                                                                                                                                                  | #423                         |
 | `packages/loop`                                    | The events a run emits, the task delivery to the model, the running-tasks notice, restored reports, hooks' new points                                                                                                        | Task delivery reads the node registry; events are wrapped in the per-channel envelope unchanged in content (phase 1, #511); the item model comes later                                                                                                                                                                                                                                                                                                      | #424, #511, #434             |
 | `packages/host`                                    | `Conversations`, the keeper that writes history and the index, the storage wiring (once also the runtime's entry log's store, which no longer exists), the prompt queue, the run services over sessions, tasks and approvals | The host's scopes and run services sit on the node registry, and `session-info`'s `onLifecycle`, an extension-facing API, keeps delivering a release to extensions with the registry's release as its source; the queue's updates go to the tree channel; a reopen writes `lost` for unfinished nodes                                                                                                                                                       | #424, #427                   |

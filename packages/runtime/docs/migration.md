@@ -260,7 +260,7 @@ creates the set, and says on its own that it did.
 ```ts
 const { channels, report } = await PreChannelBuilder.build({
   conversation, // the index entry: its title and model stand in for a session with no snapshot
-  stream: () => store.streamForMigration({ id, onSkipped }), // StreamEntry, `seq` order, the legacy-aware reader that skips events nothing needs
+  stream: () => store.streamForMigration({ id, onSkipped }), // LegacyStreamEntry, `seq` order, the legacy-aware reader that skips events nothing needs
   skippedEntries: () => tally.total, // how many it skipped, once a whole pass was read (optional)
   skippedByType: () => tally.counts(), // the same by label, at most 20 (optional): `SkippedEntryTally`; both are read right after the plan's pass
   history: () => store.userMessagesForMigration(id), // HistoryRecord, the user messages of the main session

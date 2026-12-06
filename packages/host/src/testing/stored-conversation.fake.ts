@@ -3,8 +3,9 @@ import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
-import type { RunOutcome, SessionUpdate } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { RunOutcome } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { Conversations } from '../conversations/conversations.service.js';
@@ -89,10 +90,10 @@ export async function seedMainSession(params: {
 export async function keepSeeding(params: {
   store: MemoryConversationStore;
   id: ConversationId;
-  entries: readonly StreamEntry[];
+  entries: readonly LegacyStreamEntry[];
 }): Promise<void> {
   const { store, id, entries } = params;
-  const seeded: StreamEntry[] = [];
+  const seeded: LegacyStreamEntry[] = [];
 
   for await (const entry of store.legacyStream(id).read()) seeded.push(entry);
 
@@ -124,7 +125,7 @@ export async function seedAgentSession(params: {
     title: `Agent ${agent}`,
     startedAt: 2,
   };
-  const entry = (seq: number, update: SessionUpdate): StreamEntry => ({
+  const entry = (seq: number, update: SessionUpdate): LegacyStreamEntry => ({
     seq,
     at: 2,
     sessionId: session,

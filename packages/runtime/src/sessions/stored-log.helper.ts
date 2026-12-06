@@ -1,13 +1,9 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { LegacyStream } from '@sheavly/core/store/store.types';
-import type {
-  SessionId,
-  SessionInfo,
-  SessionUpdate,
-} from '@sheavly/protocol/session/session.types';
+import type { SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import { LastTokens } from './last-tokens.service.js';
 import { MessageContexts } from './message-contexts.service.js';
-import type { StoredLog } from './sessions.types.js';
+import type { SessionUpdate, StoredLog } from './sessions.types.js';
 
 /**
  * Keeps the session a stored update is about as its last update left it. A released session is no

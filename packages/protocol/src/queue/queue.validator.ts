@@ -78,16 +78,3 @@ export const promptRefusedSchema = z
     queuedAttachments: queuedAttachmentsSchema.exactOptional(),
   })
   .refine(everyLineHasContent, EMPTY_LINE);
-
-/**
- * A change to the lines waiting in a conversation's queue, in order with its runs on the combined
- * stream. Each carries the whole queue after the change, so the newest one says what waits. A line
- * has its message id from the moment the conversation accepts it, so a follower finds what became
- * of it by id: it started (`prompt_started`), was refused (`prompt_refused`) or was replaced away
- * (`dropped`).
- */
-export const queueUpdateSchema = z.discriminatedUnion('type', [
-  queueChangedSchema,
-  promptStartedSchema,
-  promptRefusedSchema,
-]);

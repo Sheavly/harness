@@ -24,8 +24,8 @@ import { MAX_EXTENSION_TEXT_CHARS } from '@sheavly/protocol/extension/extension.
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 
 type EventOf<T extends EntryEvent['type']> = Extract<EntryEvent, { type: T }>;
 
@@ -117,7 +117,7 @@ export class Renderer {
    * (`replay/legacy-stream`); everything live draws `item`, from the channels. It goes with the old
    * stream types.
    */
-  entry(entry: StreamEntry, mainSession: string): void {
+  entry(entry: LegacyStreamEntry, mainSession: string): void {
     if (entry.kind === 'event' && entry.sessionId === mainSession) this.event(entry.event);
     if (entry.kind === 'update') this.session(entry.update);
   }

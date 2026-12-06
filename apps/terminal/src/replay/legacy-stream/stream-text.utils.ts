@@ -1,6 +1,6 @@
 /** @deprecated The old stream form exists only for conversations stored before channels; it is removed together with the old stream types. */
 
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { parseStoredStreamEntry } from '@sheavly/storage/conversation-store/stored-stream.utils';
 import type { StoredStream, StreamSource } from './legacy-stream.types.js';
 
@@ -25,7 +25,7 @@ export function parseStreamText(params: { text: string; source: StreamSource }):
  * wrote is read as today's entry (the storage package's reader), so replaying an old conversation
  * does not drop what it holds as "not an entry".
  */
-function entryOf(text: string): StreamEntry | undefined {
+function entryOf(text: string): LegacyStreamEntry | undefined {
   let json: unknown;
 
   try {
@@ -44,9 +44,9 @@ function entryOf(text: string): StreamEntry | undefined {
 function collect(params: {
   pieces: string[];
   truncated: boolean;
-  read: (piece: string) => StreamEntry | undefined | 'skip';
+  read: (piece: string) => LegacyStreamEntry | undefined | 'skip';
 }): Parsed {
-  const entries: StreamEntry[] = [];
+  const entries: LegacyStreamEntry[] = [];
   const invalidLines: number[] = [];
 
   params.pieces.forEach((piece, index) => {
@@ -82,7 +82,7 @@ function parseFrames(text: string): Parsed {
  * The entry a server-sent event frame carries. A comment (a heartbeat), the head frame with an id
  * and nothing else, and any event that is not an `entry` are not entries and are skipped.
  */
-function entryOfFrame(frame: string): StreamEntry | undefined | 'skip' {
+function entryOfFrame(frame: string): LegacyStreamEntry | undefined | 'skip' {
   const lines = frame.split('\n');
   const field = (name: string) =>
     lines.filter((line) => line.startsWith(`${name}:`)).map((line) => line.slice(name.length + 1));

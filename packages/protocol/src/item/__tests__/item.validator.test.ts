@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_OMITTED_CALL_CHARS } from '../../channel/channel.constants.js';
 import { agentEventSchema, entryEventSchema } from '../../event/event.validator.js';
-import { streamEntrySchema } from '../../stream/stream.validator.js';
 import { MAX_ITEM_DESCRIPTION_CHARS, MAX_ITEM_TEXT_CHARS } from '../item.constants.js';
 import type { Item, ItemEvent, ItemId } from '../item.types.js';
 import {
@@ -250,17 +249,8 @@ describe('what an item says as it happens', () => {
     { type: 'item_started', itemId: ITEM_ID, kind: 'message' },
     { type: 'item_delta', itemId: ITEM_ID, offset: 0, text: 'He' },
     { type: 'item_completed', item: message() },
-  ])('is not an event of the loop or an entry of the combined stream: $type', (event) => {
+  ])('is not an event of the loop: $type', (event) => {
     expect(entryEventSchema.safeParse({ seq: 0, ...event }).success).toBe(false);
     expect(agentEventSchema.safeParse({ seq: 0, ...event }).success).toBe(false);
-    expect(
-      streamEntrySchema.safeParse({
-        seq: 0,
-        sessionId: 'session-1',
-        at: 1,
-        kind: 'event',
-        event: { seq: 0, ...event },
-      }).success,
-    ).toBe(false);
   });
 });

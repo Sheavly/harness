@@ -7,18 +7,29 @@ route serves the node channels, the tree channel, the usage channel, the views c
 (`QUERY /conversations/{id}/subscribe`, see "What is built of subscriptions" below). The client
 has subscription helpers over it and the terminal's chat reads the channels; an agent's channel is
 in the item form ([the item lifecycle](contract.md#the-item-lifecycle)). The old
-route that served the single combined stream is gone; what remains of that wire is its types
-and what was stored as an old stream, whose removal is in "What this changes" below.
+route that served the single combined stream is gone, and so are its types: `StreamEntry` and the
+session, task, approval and queue updates are no longer in the contract. What was stored as an old
+stream (`stream.jsonl`) is read only by the migration and the legacy readers, through a schema
+that lives in `@sheavly/core` (`legacyStreamEntrySchema`, in `store/legacy-stream.validator`), is
+not part of the wire contract and goes with the migration.
+
+**Historical:** the sections "What exists today" (its account of the old stream), "The earlier
+form's entries", "Where each current entry goes", "Who changes" and "What this changes" record how
+the model was decided and built; the rest describes the model as it is.
 Where this page and a schema differ, implement against the schema and treat the difference as a
 defect in one of the two, to fix.
 
 ## What exists today
 
+_Historical: this section was written while the old stream was being replaced; the bullets about
+the old stream, the session/task split and the cost of the stream describe what there was._
+
 - A conversation **has no combined stream** now: the run goes to the run feed, which the channel
   writers and in-process observers hear, and each node's channel and the tree and usage channels
-  are the record. Until the stream was removed it was one sequence of `StreamEntry`s with one `seq`
+  are the record. Until the stream was removed it was one sequence of stream entries with one `seq`
   for the whole tree (`seq` 0, 1, 2, … with no gaps), whose `kind` was `event`, `update`,
-  `approval`, `task` or `queue`; the types stay for reading an old one.
+  `approval`, `task` or `queue`; its stored file is read only through the legacy schema in
+  `@sheavly/core`.
 - A client reads the channels through the subscription route.
 - A sub-agent is both a **session** (the loop's view) and a **task** (the registry of background
   work), joined only by the tool call id: the task's `callId` equals the session's
@@ -941,11 +952,11 @@ with a caveat about profiles that was to be written down. This paragraph is the 
 has them. What the caveat should say, and whether profiles are ever to be a boundary, is a decision
 for the owner.
 
-## Where each current entry goes
+## Where each old entry went
 
-Every entry the old stream carried, 40 in all, has a place in the model: see
-[the mapping](wire-model-mapping.md). It also lists the three decisions the mapping left for the
-schema and registry work.
+_Historical._ The old stream carried 24 loop events and 16 updates; every one has a place in the
+model: see [the mapping](wire-model-mapping.md). It also lists the three decisions the mapping
+left for the schema and registry work.
 
 ## Who changes
 

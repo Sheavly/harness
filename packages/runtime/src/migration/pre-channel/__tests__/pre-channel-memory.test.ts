@@ -1,4 +1,4 @@
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { describe, expect, it } from 'vitest';
 import { replayOf, sourcesOf } from '../../../testing/pre-channel-story.fake.js';
@@ -18,7 +18,7 @@ const sessionOf = (index: number) =>
   sessionIdSchema.parse(index === 0 ? 'session-main' : `session-${String(index)}`);
 
 /** The first entries: each of the eight sessions starts (the main agent, and seven sub-agents of it). */
-function startingEntries(): StreamEntry[] {
+function startingEntries(): LegacyStreamEntry[] {
   const stream = new OldStream().appendUpdate({ type: 'session_started', session: mainInfo() });
 
   for (let index = 1; index < SESSIONS; index += 1) {
@@ -32,7 +32,7 @@ function startingEntries(): StreamEntry[] {
 }
 
 /** The rest of the stream, made one entry at a time as it is read: eight sessions' text, in turn. */
-function* streamedText(): Generator<StreamEntry> {
+function* streamedText(): Generator<LegacyStreamEntry> {
   for (let seq = SESSIONS; seq < ENTRIES; seq += 1) {
     yield {
       seq,

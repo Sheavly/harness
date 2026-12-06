@@ -1,8 +1,8 @@
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
-import { sessionIdSchema, sessionUpdateSchema } from '@sheavly/protocol/session/session.validator';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import { sessionIdSchema, sessionInfoSchema } from '@sheavly/protocol/session/session.validator';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { ChatItem } from '../transcript/transcript.types.js';
 
 const MAIN = sessionIdSchema.parse('main');
@@ -123,16 +123,25 @@ function sessionAt(change: 'started' | 'status' | 'ended'): SessionUpdate {
   };
 
   if (change === 'ended') {
-    return sessionUpdateSchema.parse({
+    return {
       type: 'session_ended',
-      session: { ...base, state: 'max_turns', lastOutcome: 'max_turns', endedAt: 5 },
-    });
+      session: sessionInfoSchema.parse({
+        ...base,
+        state: 'max_turns',
+        lastOutcome: 'max_turns',
+        endedAt: 5,
+      }),
+    };
   }
 
-  return sessionUpdateSchema.parse({
+  return {
     type: change === 'started' ? 'session_started' : 'session_status',
-    session: { ...base, state: 'running', ...(change === 'status' && { status: 'reading' }) },
-  });
+    session: sessionInfoSchema.parse({
+      ...base,
+      state: 'running',
+      ...(change === 'status' && { status: 'reading' }),
+    }),
+  };
 }
 
 /** The same sub-agent as the tree's card says it at `change`. */
@@ -181,10 +190,10 @@ const numbered = () => EVENTS.map((event, seq) => entryEventSchema.parse({ ...ev
  * Test-only: one scripted run as the combined stream tells it: the main session's events and
  * the sub-agent's session updates, in order. The workbook, the demo and replay draw it so.
  */
-export function scriptEntries(): StreamEntry[] {
+export function scriptEntries(): LegacyStreamEntry[] {
   return numbered().flatMap((event, index) => {
-    const entry: StreamEntry = { seq: index, at: 0, sessionId: MAIN, kind: 'event', event };
-    const updates: StreamEntry[] = CARDS.filter(({ after }) => after === index).map(
+    const entry: LegacyStreamEntry = { seq: index, at: 0, sessionId: MAIN, kind: 'event', event };
+    const updates: LegacyStreamEntry[] = CARDS.filter(({ after }) => after === index).map(
       ({ change }) => ({
         seq: 100 + index,
         at: 0,

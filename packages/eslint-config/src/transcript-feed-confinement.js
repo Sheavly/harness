@@ -7,10 +7,10 @@
 const MESSAGE =
   'The chat and the TUI read the transcript feed (`RemoteConversation.watchTranscript`), not the old stream: that is a legacy file, and its types are for the replay of a conversation stored as one.';
 
-/** The stream's own types and helpers, by module. */
+/** The old stream's own type and schema, by module. */
 const STREAM_MODULES = [
-  '@sheavly/protocol/stream/stream.types',
-  '@sheavly/protocol/status/run-end.utils',
+  '@sheavly/core/store/legacy-stream.types',
+  '@sheavly/core/store/legacy-stream.validator',
 ];
 
 export const transcriptFeedConfinement = {

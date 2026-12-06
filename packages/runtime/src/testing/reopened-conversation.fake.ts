@@ -1,6 +1,6 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { TreeChannelWriter } from '../nodes/tree-channel-writer.service.js';
 import { SessionRegistry } from '../sessions/sessions.service.js';
@@ -41,8 +41,8 @@ export const legacyConversationId = conversationIdSchema.parse(
  * now on: each update and each event, in the order they happen, numbered from 0, under the user
  * message its session answered. Hand it to `seededLegacy` once the sessions have run.
  */
-export function recordLegacyStream(sessions: SessionRegistry): StreamEntry[] {
-  const entries: StreamEntry[] = [];
+export function recordLegacyStream(sessions: SessionRegistry): LegacyStreamEntry[] {
+  const entries: LegacyStreamEntry[] = [];
 
   sessions.subscribe((update) => {
     const messageId = sessions.messageOf(update.session.id);
@@ -73,7 +73,7 @@ export function recordLegacyStream(sessions: SessionRegistry): StreamEntry[] {
 }
 
 /** Test-only: a memory store whose conversation `legacyConversationId` holds the old stream `entries`. */
-export function seededLegacy(entries: readonly StreamEntry[]) {
+export function seededLegacy(entries: readonly LegacyStreamEntry[]) {
   const store = new MemoryConversationStore();
 
   store.seedStream({ id: legacyConversationId, entries });

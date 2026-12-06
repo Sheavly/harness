@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { SessionError } from '../../errors/sessions.errors.js';
 import { reopenedFromChannels } from '../../testing/reopened-conversation.fake.js';
 import { STARTED_BY } from '../../testing/sessions.fake.js';
 import { treeConversation } from '../../testing/tree-conversation.fake.js';
 import { SessionRegistry } from '../sessions.service.js';
+import type { SessionUpdate } from '../sessions.types.js';
 
 const ASTRA = modelIdSchema.parse('4b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a31');
 const BORA = modelIdSchema.parse('9d2c7e10-6a4b-4f38-b1e5-5c0a8d3f2b72');

@@ -1,11 +1,43 @@
 import type { SessionRegistry } from './sessions.service.js';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
-import type { SessionId, SessionInfo, SessionRef } from '@sheavly/protocol/session/session.types';
+import type {
+  InboxMessage,
+  SessionId,
+  SessionInfo,
+  SessionRef,
+} from '@sheavly/protocol/session/session.types';
+import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { PersistentNotice } from '@sheavly/protocol/notice/notice.types';
 import type { TokenUsage } from '@sheavly/protocol/usage/usage.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
+
+/**
+ * What the session registry tells its listeners (`SessionRegistry.subscribe`). In-process only:
+ * nothing of it is on the wire, where the tree channel carries a node's lifecycle.
+ */
+export type SessionUpdate =
+  | { type: 'session_started'; session: SessionInfo }
+  | { type: 'session_status'; session: SessionInfo }
+  /** A message was queued for `session`; it sees it at its next model call. */
+  | { type: 'session_message'; session: SessionInfo; message: InboxMessage }
+  /** A conversation's prompt finished; the session stays open for the next (`lastOutcome`). */
+  | { type: 'session_idle'; session: SessionInfo }
+  /** The next prompt of a conversation started running in the same session. */
+  | { type: 'session_resumed'; session: SessionInfo }
+  /**
+   * The model `session` runs on, at its start and at every switch. It is that session's model and
+   * no other's: a sub-agent's never changes the conversation's, which is the main session's.
+   * `session.modelId` is this, mirrored.
+   */
+  | { type: 'session_model'; session: SessionInfo; modelId: ModelId; effort?: ModelEffort }
+  | { type: 'session_ended'; session: SessionInfo }
+  /**
+   * A sub-agent's ended session was forgotten by the registry once its report was delivered.
+   * `session` is its last snapshot; its history stays readable.
+   */
+  | { type: 'session_released'; session: SessionInfo };
 
 /**
  * An extension's notice, already checked by the extension host, waiting in a session's outbox

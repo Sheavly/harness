@@ -4,7 +4,6 @@ import {
   approvalRequestSchema,
   approvalResponseOfferedBy,
   approvalResponseSchema,
-  approvalUpdateSchema,
 } from '../approval.validator.js';
 
 const REQUEST = {
@@ -74,8 +73,8 @@ describe('approvalOptionSchema', () => {
   });
 });
 
-describe('approvalRequestSchema and approvalUpdateSchema', () => {
-  it('accept a request with and without a session', () => {
+describe('approvalRequestSchema', () => {
+  it('accepts a request with and without a session', () => {
     expect(approvalRequestSchema.parse(REQUEST)).toEqual(REQUEST);
     expect(approvalRequestSchema.parse({ ...REQUEST, sessionId: 's-1' }).sessionId).toBe('s-1');
   });
@@ -100,18 +99,5 @@ describe('approvalRequestSchema and approvalUpdateSchema', () => {
     for (const keeps of [['*'], ['git  log'], ['']]) {
       expect(approvalRequestSchema.safeParse({ ...REQUEST, keeps }).success).toBe(false);
     }
-  });
-
-  it('accept every update kind and reject an unknown one', () => {
-    const updates = [
-      { type: 'approval_requested', request: REQUEST },
-      { type: 'approval_resolved', id: 'approval-1', response: { decision: 'skip' } },
-      { type: 'approval_cancelled', id: 'approval-1' },
-    ];
-
-    for (const update of updates) expect(approvalUpdateSchema.parse(update)).toEqual(update);
-    expect(approvalUpdateSchema.safeParse({ type: 'approval_expired', id: 'a' }).success).toBe(
-      false,
-    );
   });
 });

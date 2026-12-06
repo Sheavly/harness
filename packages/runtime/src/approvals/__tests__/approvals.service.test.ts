@@ -4,7 +4,7 @@ import { ApprovalListenerError } from '../../errors/approvals.errors.js';
 import { numberedApprovals } from '../../testing/approvals.fake.js';
 import { ApprovalRegistry } from '../approvals.service.js';
 import { MAX_PENDING_APPROVALS } from '../approvals.constants.js';
-import type { ApprovalUpdate } from '@sheavly/protocol/approval/approval.types';
+import type { ApprovalUpdate } from '../approvals.types.js';
 import { approvalIdSchema } from '@sheavly/protocol/approval/approval.validator';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';

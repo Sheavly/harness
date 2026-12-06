@@ -1,7 +1,7 @@
 /** @deprecated The old stream form exists only for conversations stored before channels; it is removed together with the old stream types. */
 
 import type { RunOutcome, SessionId, SessionState } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
 
 /** Where a stored stream came from: a conversation's `stream.jsonl`, or a run's `sessions.sse`. */
@@ -15,7 +15,7 @@ export type StreamSource = 'conversation' | 'run';
 export type StoredStream = {
   source: StreamSource;
   file: string;
-  entries: StreamEntry[];
+  entries: LegacyStreamEntry[];
   /** The last line (or frame) was cut off, as a crash leaves it; it is not in `entries`. */
   truncatedLastLine: boolean;
   invalidLines: number[];

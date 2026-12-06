@@ -1,4 +1,4 @@
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { describe, expect, it } from 'vitest';
 import { loopBody } from '../../../testing/loop-events.fake.js';
 import { builtChannels } from '../../../testing/pre-channel-set.fake.js';
@@ -18,7 +18,7 @@ const PROMPT = { seq: 0, content: 'real prompt', id: firstMessage(), at: 1_005 }
 
 /** What each run's start says in the main agent's channel, for each run that has one. */
 async function startsOf(params: {
-  entries: readonly StreamEntry[];
+  entries: readonly LegacyStreamEntry[];
   history: Parameters<typeof userRecord>[0][];
 }) {
   const { set, read } = await builtChannels(

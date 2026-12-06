@@ -1,6 +1,6 @@
 import type { ChannelEntry, ChannelLog, LegacyStream } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
 
 /**
@@ -26,7 +26,7 @@ export class ReadCountingStore extends FileConversationStore {
     return { append: log.append.bind(log), head: log.head.bind(log), read };
   }
 
-  async *#counted<Entry extends StreamEntry | ChannelEntry>(params: {
+  async *#counted<Entry extends LegacyStreamEntry | ChannelEntry>(params: {
     entries: AsyncIterable<Entry>;
     into: 'streamBytes' | 'channelBytes';
   }): AsyncGenerator<Entry> {

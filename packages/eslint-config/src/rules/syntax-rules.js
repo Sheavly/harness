@@ -271,7 +271,7 @@ export const SYNTAX_RULES = {
       selector:
         "BinaryExpression[operator=/^[!=]==?$/]:matches([left.type='MemberExpression'][left.property.name='depth'][right.value=1], [right.type='MemberExpression'][right.property.name='depth'][left.value=1])",
       message:
-        "Do not tell the main session by `depth === 1`. Use `isMainSession(session)` (`@sheavly/protocol/session/session.utils`): only a sub-agent has a parent. To know how the main run ended, use `runEnd(entry)` (`@sheavly/protocol/status/run-end.utils`) instead of matching `done` or `session_idle` entries yourself. Code that truly reads depth (a sub-agent's nesting cap) compares it with `MAX_SESSION_DEPTH`, not 1.",
+        "Do not tell the main session by `depth === 1`. Use `isMainSession(session)` (`@sheavly/protocol/session/session.utils`): only a sub-agent has a parent. Code that truly reads depth (a sub-agent's nesting cap) compares it with `MAX_SESSION_DEPTH`, not 1.",
     },
   ],
   // Instruction context reaches the history through `createInstructionHook`, which resolves the

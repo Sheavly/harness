@@ -1,5 +1,5 @@
 import type { SessionInfo } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { isTreeOnlyEvent } from '../../nodes/node-channel-entries.utils.js';
 import type { FormRuling, FormStep } from './pre-channel.types.js';
 
@@ -15,13 +15,13 @@ const keyOf = (info: SessionInfo): string =>
   ]);
 
 /** Whether `entry` only says something about a session that is over: its end, its release, a late message. */
-const isTail = (entry: StreamEntry): boolean =>
+const isTail = (entry: LegacyStreamEntry): boolean =>
   entry.kind === 'update' &&
   (entry.update.type === 'session_ended' ||
     entry.update.type === 'session_released' ||
     entry.update.type === 'session_message');
 
-const isDone = (entry: StreamEntry): boolean =>
+const isDone = (entry: LegacyStreamEntry): boolean =>
   entry.kind === 'event' && entry.event.type === 'done';
 
 /**
@@ -59,7 +59,7 @@ export class SessionForm {
    * for an entry that says nothing more of a session that is over. `closed` names the life the
    * entry finishes when it is the first of the next one.
    */
-  hearAndAdvance(entry: StreamEntry): FormRuling | undefined {
+  hearAndAdvance(entry: LegacyStreamEntry): FormRuling | undefined {
     if (this.#segment < 0) this.#begin();
     else if (this.#pending || this.#closed) return this.#afterEnd(entry);
 
@@ -71,7 +71,7 @@ export class SessionForm {
     return this.#pending ? this.#segment : undefined;
   }
 
-  #afterEnd(entry: StreamEntry): FormRuling | undefined {
+  #afterEnd(entry: LegacyStreamEntry): FormRuling | undefined {
     if (this.#pending && isDone(entry)) {
       this.#pending = false;
       this.#closed = true;
@@ -98,7 +98,7 @@ export class SessionForm {
     this.#key = undefined;
   }
 
-  #within(entry: StreamEntry): FormRuling {
+  #within(entry: LegacyStreamEntry): FormRuling {
     const started = this.#fresh;
 
     this.#fresh = false;
@@ -106,7 +106,7 @@ export class SessionForm {
     return { segment: this.#segment, started, steps: this.#stepsOf({ entry, started }) };
   }
 
-  #stepsOf(params: { entry: StreamEntry; started: boolean }): FormStep[] {
+  #stepsOf(params: { entry: LegacyStreamEntry; started: boolean }): FormStep[] {
     const { entry, started } = params;
 
     if (entry.kind === 'event') return isTreeOnlyEvent(entry.event.type) ? [] : ['event'];

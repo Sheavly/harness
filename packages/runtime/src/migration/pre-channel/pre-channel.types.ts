@@ -5,7 +5,7 @@ import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { NodeRecord, NodeState, ReleasedSession } from '../../nodes/nodes.types.js';
 import type { FAILURE_PROBLEMS, WARNING_PROBLEMS } from './pre-channel.constants.js';
@@ -25,13 +25,13 @@ export type BuildProblem = { kind: FailureProblem | WarningProblem; count: numbe
  * factories, because the builders read each more than once (a first pass for the plan, then one
  * pass for each channel that needs the stream) and never hold either whole. A factory returns a
  * fresh iterable on every call; the store's `entries(id).read()` and `history({ id }).read()` are
- * such sources, wrapped to the entry (`StreamEntry`, `HistoryRecord`) they yield.
+ * such sources, wrapped to the entry (`LegacyStreamEntry`, `HistoryRecord`) they yield.
  */
 export type PreChannelSources = {
   /** The conversation's index entry: its title and model stand in for a session that never carried its own. */
   conversation: Pick<StoredConversation, 'title' | 'modelId' | 'effort'>;
   /** The combined stream, `seq` order, as the store's legacy-aware reader yields it. */
-  stream: () => AsyncIterable<StreamEntry>;
+  stream: () => AsyncIterable<LegacyStreamEntry>;
   /**
    * How many entries the stream's reader left out as of no use to the migration, once a whole pass
    * of `stream` has been read; the plan's pass is that. Counted, never judged: a source whose

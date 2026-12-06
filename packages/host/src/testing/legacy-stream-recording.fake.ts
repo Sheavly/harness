@@ -2,12 +2,15 @@ import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { recordLegacyStream } from '@sheavly/runtime/testing/reopened-conversation.fake';
 import type { Harness } from '../host/host.types.js';
 
 /** The recordings of each kept conversation, one for each time it was built, by store and id. */
-const recordings = new WeakMap<ConversationStore, Map<ConversationId, (() => StreamEntry[])[]>>();
+const recordings = new WeakMap<
+  ConversationStore,
+  Map<ConversationId, (() => LegacyStreamEntry[])[]>
+>();
 
 /** The conversations whose stream a call of `seedRecordedStream` wrote, by store. */
 const seeded = new WeakMap<ConversationStore, Set<ConversationId>>();
@@ -25,10 +28,10 @@ export function recordLegacyStreamOf(params: {
   reopened: boolean;
 }): void {
   const { store, id, harness, reopened } = params;
-  const byId = recordings.get(store) ?? new Map<ConversationId, (() => StreamEntry[])[]>();
+  const byId = recordings.get(store) ?? new Map<ConversationId, (() => LegacyStreamEntry[])[]>();
   const main = harness.sessions.get(harness.mainSession.id);
   const recorded = recordLegacyStream(harness.sessions);
-  const opening: StreamEntry[] =
+  const opening: LegacyStreamEntry[] =
     reopened || !main
       ? []
       : [
@@ -72,7 +75,7 @@ export async function seedRecordedStream(params: {
 export function recordedLegacyStream(params: {
   store: ConversationStore;
   id: ConversationId;
-}): StreamEntry[] {
+}): LegacyStreamEntry[] {
   const parts = recordings.get(params.store)?.get(params.id) ?? [];
 
   return parts.flatMap((part) => part()).map((entry, seq) => ({ ...entry, seq }));

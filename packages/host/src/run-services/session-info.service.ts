@@ -3,7 +3,7 @@ import type {
   SessionLifecycleUpdate,
 } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
-import type { SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
 import type { ScopeGuard } from './scope-guard.service.js';
 
 /** The registry members a `SessionInfoScope` reads: nothing that writes. */

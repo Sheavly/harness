@@ -10,6 +10,13 @@ of what was built: where the build differs from the plan, the text says what was
 layer has a status line. The reader's description of the lifecycle is in
 [the contract](contract.md#the-item-lifecycle).
 
+**Historical:** this page is the design and the build record. The sections "What there was before
+the layers" and "What it costs today: the baseline" describe the code as it was, including the old
+combined stream; the stream's wire types (`StreamEntry` and the updates) are since removed from the
+contract, and the stream file's schema lives on only in `@sheavly/core`
+(`legacyStreamEntrySchema`, `store/legacy-stream.validator`) for the migration and legacy readers.
+The current description of items is [the contract](contract.md#the-item-lifecycle).
+
 ## What there was before the layers
 
 This section and the baseline below describe the code as it was when the note was written, which
@@ -47,10 +54,11 @@ is what the design answers to.
   command's output has the pattern to follow: history from the store, then a live tail joined by
   byte offset (`OutputTail`).
 - **The combined stream is gone.** It is no longer made or written: only what reads a conversation
-  an earlier release stored as a stream reads `StreamEntry` events (the migration, the restore's
-  fallback, the comparison of the two restores and the terminal's replay of an old stream). The
+  an earlier release stored as a stream reads its entries, through the legacy schema in
+  `@sheavly/core` (the migration, the restore's fallback, the comparison of the two restores and the
+  terminal's replay of an old stream). The
   terminal chat reads the main agent's channel through `watchTranscript`, and the demo and the workbook read
-  every node's channel (`captureChannels`). #436 removes the stream's route and types.
+  every node's channel (`captureChannels`). The stream's route and wire types are removed.
 
 ## What it costs today: the baseline
 

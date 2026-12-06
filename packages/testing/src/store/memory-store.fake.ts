@@ -17,7 +17,7 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 
 /**
  * Test-only: a `ConversationStore` in memory, with the same rules as a real one (history in
@@ -26,7 +26,7 @@ import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
  * when storage fails.
  */
 export class MemoryConversationStore implements ConversationStore {
-  readonly #entries = new Map<ConversationId, StreamEntry[]>();
+  readonly #entries = new Map<ConversationId, LegacyStreamEntry[]>();
   readonly #index = new Map<ConversationId, StoredConversation>();
   readonly #shells = new Map<ConversationId, unknown>();
   readonly #outputs = new Map<ConversationId, OutputStore>();
@@ -90,7 +90,7 @@ export class MemoryConversationStore implements ConversationStore {
    * other way to have one. It takes the entries as they are, in `seq` order, and replaces what the
    * conversation had.
    */
-  seedStream(params: { id: ConversationId; entries: readonly StreamEntry[] }): void {
+  seedStream(params: { id: ConversationId; entries: readonly LegacyStreamEntry[] }): void {
     this.#entries.set(params.id, structuredClone([...params.entries]));
   }
 
@@ -128,7 +128,7 @@ export class MemoryConversationStore implements ConversationStore {
   async *streamForMigration(params: {
     id: ConversationId;
     onSkipped?: ((label: string) => void) | undefined;
-  }): AsyncGenerator<StreamEntry> {
+  }): AsyncGenerator<LegacyStreamEntry> {
     yield* this.#read({ id: params.id, from: 0 });
   }
 
@@ -245,7 +245,7 @@ export class MemoryConversationStore implements ConversationStore {
     this.#index.delete(id);
   }
 
-  async *#read(params: { id: ConversationId; from: number }): AsyncGenerator<StreamEntry> {
+  async *#read(params: { id: ConversationId; from: number }): AsyncGenerator<LegacyStreamEntry> {
     yield* (this.#entries.get(params.id) ?? []).slice(params.from).map((e) => structuredClone(e));
   }
 

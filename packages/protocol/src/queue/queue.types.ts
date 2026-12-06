@@ -3,11 +3,7 @@ import type {
   promptRefusedSchema,
   promptStartedSchema,
   queueChangedSchema,
-  queueUpdateSchema,
 } from './queue.validator.js';
-
-/** A change to a conversation's queued lines: one joined, one started, one refused, or all replaced. */
-export type QueueUpdate = z.infer<typeof queueUpdateSchema>;
 
 /** A line joined the queue, or a client replaced the lines, dropping some by their ids. */
 export type QueueChanged = z.infer<typeof queueChangedSchema>;

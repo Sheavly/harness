@@ -3,7 +3,7 @@ import { StoreError } from '@sheavly/core/errors/store.errors';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import {
   legacyConversationId,
   recordLegacyStream,
@@ -38,7 +38,7 @@ function ranLegacy(params: { childEnds: boolean }) {
 }
 
 /** The registry a reopen makes of a stream of the earlier form, with no tree to read. */
-async function reopened(entries: readonly StreamEntry[]) {
+async function reopened(entries: readonly LegacyStreamEntry[]) {
   const resume = await SessionRegistry.readRestoredLog({
     store: seededLegacy(entries),
     id: legacyConversationId,
@@ -136,5 +136,5 @@ describe('a stored conversation with no tree, read from its stream of the earlie
   });
 });
 
-const isRelease = (entry: StreamEntry) =>
+const isRelease = (entry: LegacyStreamEntry) =>
   entry.kind === 'update' && entry.update.type === 'session_released';

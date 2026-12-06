@@ -3,10 +3,10 @@ import type { StreamEvent } from '@sheavly/core/message/message.types';
 import { runSession } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
-import type { SessionId, SessionRef, SessionUpdate } from '@sheavly/protocol/session/session.types';
-import { sessionUpdateSchema } from '@sheavly/protocol/session/session.validator';
-import type { TaskUpdate } from '@sheavly/protocol/task/task.types';
+import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
+import type { TaskUpdate } from '@sheavly/runtime/tasks/tasks.types';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { registryScopes } from '@sheavly/tools/testing/registry-scopes.fake';
 import { createHarness } from '../host.helper.js';
@@ -115,10 +115,6 @@ describe("the in-process observers of a run's sessions", () => {
     for (const each of heard) {
       if (each.kind === 'event') {
         expect(entryEventSchema.parse(each.event)).toEqual(each.event);
-      }
-
-      if (each.kind === 'update') {
-        expect(sessionUpdateSchema.parse(each.update)).toEqual(each.update);
       }
 
       if (each.kind !== 'task') expect(ids.has(each.sessionId)).toBe(true);

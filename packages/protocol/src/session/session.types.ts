@@ -6,7 +6,6 @@ import type {
   sessionInfoSchema,
   sessionRefSchema,
   sessionStateSchema,
-  sessionUpdateSchema,
 } from './session.validator.js';
 
 export type SessionId = z.infer<typeof sessionIdSchema>;
@@ -20,5 +19,3 @@ export type RunOutcome = z.infer<typeof runOutcomeSchema>;
 export type SessionInfo = z.infer<typeof sessionInfoSchema>;
 
 export type InboxMessage = z.infer<typeof inboxMessageSchema>;
-
-export type SessionUpdate = z.infer<typeof sessionUpdateSchema>;

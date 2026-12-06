@@ -1,7 +1,7 @@
 /** @deprecated The old stream form exists only for conversations stored before channels; it is removed together with the old stream types. */
 
-import { runEnd } from '@sheavly/protocol/status/run-end.utils';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import { runEnd } from './run-end.utils.js';
 import type {
   ReplaySummary,
   SeqGap,
@@ -11,12 +11,12 @@ import type {
 } from './legacy-stream.types.js';
 
 /** The `<kind>:<type>` an entry is counted under, e.g. `event:tool_result`. */
-function kindOf(entry: StreamEntry): string {
+function kindOf(entry: LegacyStreamEntry): string {
   return `${entry.kind}:${entry.kind === 'event' ? entry.event.type : entry.update.type}`;
 }
 
 /** Where `seq` jumps from one entry to the next (a lost write, or a stream read in part). */
-function gapsIn(entries: readonly StreamEntry[]): SeqGap[] {
+function gapsIn(entries: readonly LegacyStreamEntry[]): SeqGap[] {
   const gaps: SeqGap[] = [];
 
   entries.forEach((entry, index) => {
@@ -29,7 +29,7 @@ function gapsIn(entries: readonly StreamEntry[]): SeqGap[] {
 }
 
 /** What the session updates say, last one per session; a Map keeps the order first seen. */
-function sessionsIn(entries: readonly StreamEntry[]): SessionSummary[] {
+function sessionsIn(entries: readonly LegacyStreamEntry[]): SessionSummary[] {
   const sessions = new Map<string, SessionSummary>();
 
   for (const entry of entries) {
@@ -50,7 +50,7 @@ function sessionsIn(entries: readonly StreamEntry[]): SessionSummary[] {
 }
 
 /** The task updates, last one per task. */
-function tasksIn(entries: readonly StreamEntry[]): TaskSummary[] {
+function tasksIn(entries: readonly LegacyStreamEntry[]): TaskSummary[] {
   const tasks = new Map<string, TaskSummary>();
 
   for (const entry of entries) {

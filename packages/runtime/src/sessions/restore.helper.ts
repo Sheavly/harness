@@ -1,11 +1,8 @@
-import type {
-  SessionId,
-  SessionInfo,
-  SessionUpdate,
-} from '@sheavly/protocol/session/session.types';
+import type { SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import { isMainSession } from '@sheavly/protocol/session/session.utils';
 import type { ReleasedSessions } from './released-sessions.service.js';
 import type { SessionNodes } from './session-nodes.service.js';
+import type { SessionUpdate } from './sessions.types.js';
 import { isOpen } from './sessions.utils.js';
 
 /**

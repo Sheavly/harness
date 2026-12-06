@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { z } from 'zod';
 import { StorageFileError } from '../errors/storage.errors.js';
 import { readJsonLines } from '../jsonl-file/jsonl-file.helper.js';
@@ -22,7 +22,7 @@ import { migrationLineOf } from './migration-stream.utils.js';
 export async function* migrationStreamEntries(params: {
   folder: string;
   onSkipped?: ((label: string) => void) | undefined;
-}): AsyncGenerator<StreamEntry> {
+}): AsyncGenerator<LegacyStreamEntry> {
   const { folder, onSkipped } = params;
   const file = path.join(folder, STREAM_FILE);
   let line = 0;

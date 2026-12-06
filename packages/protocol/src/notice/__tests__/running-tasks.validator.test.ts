@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { agentEventSchema, entryEventSchema } from '../../event/event.validator.js';
 import { historyMessageSchema, noticeMessageSchema } from '../../history/history.validator.js';
-import { streamEntrySchema } from '../../stream/stream.validator.js';
 import { contractJsonSchema } from '../../contract/contract.utils.js';
 import {
   MAX_RUNNING_TASKS,
@@ -90,13 +89,11 @@ describe('transient running-task snapshots', () => {
     ).toBe(false);
   });
 
-  it('shares exactly the same payload in agent, entry and session-attributed stream events', () => {
+  it('shares exactly the same payload in agent and entry events', () => {
     const event = { type: 'harness_notice', seq: 4, notice };
-    const entry = { kind: 'event', sessionId: 's1', seq: 8, at: 100, event };
 
     expect(agentEventSchema.parse(event)).toEqual(event);
     expect(entryEventSchema.parse(event)).toEqual(event);
-    expect(streamEntrySchema.parse(entry)).toEqual(entry);
   });
 
   it('cannot become persistent history or a nested completion notice', () => {

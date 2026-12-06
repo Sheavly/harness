@@ -5,7 +5,7 @@ import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 
 const id = conversationIdSchema.parse('00000000-0000-4000-8000-000000000001');
 const other = conversationIdSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -17,7 +17,7 @@ export const CONVERSATION = id;
 export const READER = reader;
 
 /** Test-only: a stream entry with this `seq`, a text delta from the main session. */
-export const entry = (seq: number): StreamEntry => ({
+export const entry = (seq: number): LegacyStreamEntry => ({
   seq,
   at: 0,
   sessionId: sessionIdSchema.parse('main'),
@@ -52,7 +52,7 @@ async function seqsOf(params: { store: ConversationStore; from?: number }) {
 type SeedStream = (params: {
   store: ConversationStore;
   id: ConversationId;
-  entries: readonly StreamEntry[];
+  entries: readonly LegacyStreamEntry[];
 }) => Promise<void>;
 
 /**

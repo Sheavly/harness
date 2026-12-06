@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { RUN_OUTCOMES } from '@sheavly/protocol/status/status.constants';
-import { sessionUpdateSchema } from '@sheavly/protocol/session/session.validator';
-import type { RunOutcome, SessionUpdate } from '@sheavly/protocol/session/session.types';
+import { sessionInfoSchema } from '@sheavly/protocol/session/session.validator';
+import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import { STARTED_BY } from '../../testing/sessions.fake.js';
 import { SessionRegistry } from '../sessions.service.js';
+import type { SessionUpdate } from '../sessions.types.js';
 
 /** A main session, and every update it makes from now on. */
 function conversation() {
@@ -19,7 +20,7 @@ function conversation() {
 /** Every update must survive the wire schema, which refuses a state that contradicts its fields. */
 function expectConsistent(updates: readonly SessionUpdate[]) {
   for (const update of updates) {
-    expect(sessionUpdateSchema.safeParse(update).success, update.type).toBe(true);
+    expect(sessionInfoSchema.safeParse(update.session).success, update.type).toBe(true);
   }
 }
 
@@ -69,7 +70,7 @@ describe('a session’s state, last outcome and end time', () => {
       const { sessions, main } = conversation();
       const session = { ...sessions.get(main.id), state, endedAt: 5 };
 
-      expect(sessionUpdateSchema.safeParse({ type: 'session_idle', session }).success).toBe(false);
+      expect(sessionInfoSchema.safeParse(session).success).toBe(false);
     },
   );
 
@@ -82,7 +83,7 @@ describe('a session’s state, last outcome and end time', () => {
     const { sessions, main } = conversation();
     const session = { ...sessions.get(main.id), state, lastOutcome: other, endedAt: 5 };
 
-    return sessionUpdateSchema.safeParse({ type: 'session_ended', session }).success;
+    return sessionInfoSchema.safeParse(session).success;
   }
 
   it.each(PAIRS.filter(([state, other]) => state === other))(
@@ -113,8 +114,6 @@ describe('a session’s state, last outcome and end time', () => {
 
     const contradicting = { ...sessions.get(child.id), lastOutcome: 'completed' };
 
-    expect(
-      sessionUpdateSchema.safeParse({ type: 'session_ended', session: contradicting }).success,
-    ).toBe(false);
+    expect(sessionInfoSchema.safeParse(contradicting).success).toBe(false);
   });
 });

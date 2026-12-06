@@ -11,8 +11,8 @@ The harness owns the agent loop and everything it emits; a UI (or the CLI demo) 
 events. That split decides where new work goes: if a UI would need it, the harness emits it.
 
 **Backend only.** The harness renders nothing, prompts no one and reads no terminal input. What a
-user must see or decide is a typed event or a registry request (`AgentEvent`, `SessionUpdate`,
-`ApprovalUpdate`) that a UI handles its own way. UI code is written only when an issue asks for a
+user must see or decide is a typed event or a registry request (`AgentEvent`, `ApprovalUpdate`)
+that a UI handles its own way. UI code is written only when an issue asks for a
 UI, and only in an app (`apps/*`); the shared `harness/no-terminal-io` rule fails terminal I/O in
 every package, and `baseConfig` reads which workspaces are apps from where they are. Cursor injects
 this rule from the `sheavly` skill's layers guide the first time a chat edits harness source.
@@ -232,7 +232,7 @@ orders and caches each workspace's `build` script on top of it.
 ## The wire contract
 
 `@sheavly/protocol` is the bottom layer: everything the harness sends a UI or accepts from one
-(`AgentEvent`, `SessionUpdate`, `ApprovalUpdate`, `ApprovalResponse` and the types inside them),
+(`AgentEvent`, `SubscribeRequest`, `SubscribeFrame`, `ApprovalResponse` and the types inside them),
 defined once as zod schemas. Every type is `z.infer` of its schema, so the TypeScript types and
 what goes over the wire can't drift. It depends on zod only; its `eslint.config.js` keeps the
 other workspace packages out.

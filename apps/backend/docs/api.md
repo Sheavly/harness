@@ -204,7 +204,7 @@ channels, as a reopen does first, and does nothing else: the conversation is not
 agent, history entry or repair is added, and its `index.json` (so its `updatedAt` and its place in
 the listing), stream, histories and outputs stay as they were; only `channels/` is added. It
 answers `{ outcome, reason? }`: `migrated`, `has_channels` (left as it is), `nothing_to_migrate`
-(no stream entry) or `failed`, whose `reason` is a closed code and never a message, a path or text
+(no entry in the old stream file) or `failed`, whose `reason` is a closed code and never a message, a path or text
 of the conversation. A failed migration leaves no channels, so the next call, or a reopen, tries
 again; this differs from a failed reopen, which writes channels of its own and is then not tried
 again. A live conversation, or one being reopened, is `409 conversation_live`; one nothing keeps is

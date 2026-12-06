@@ -8,7 +8,7 @@ import { Renderer } from '../render.service.js';
 import { logLook } from '../log-look.utils.js';
 import type { EntryEvent, ToolArtifact } from '@sheavly/protocol/event/event.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 
 const callId = callIdSchema.parse('1');
@@ -97,7 +97,7 @@ describe('Renderer: entries', () => {
     expect(text).toBe('reply\u001b]');
   });
 
-  const text = (sessionId: string, seq: number): StreamEntry => ({
+  const text = (sessionId: string, seq: number): LegacyStreamEntry => ({
     seq,
     at: 0,
     sessionId: sessionIdSchema.parse(sessionId),

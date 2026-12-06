@@ -1,6 +1,6 @@
 import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { ItemId } from '@sheavly/protocol/item/item.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { PreChannelSources } from '../migration/pre-channel/pre-channel.types.js';
 import { itemIdOf } from './item-events.fake.js';
 import { loopBody } from './loop-events.fake.js';
@@ -109,7 +109,7 @@ export async function* replayOf<T>(list: readonly T[]): AsyncGenerator<T> {
 
 /** Sources over `entries` and `history`, with a counter for the ids of new items, so a build is repeatable. */
 export function sourcesOf(params: {
-  entries: readonly StreamEntry[];
+  entries: readonly LegacyStreamEntry[];
   history: readonly HistoryRecord[];
 }): PreChannelSources {
   let minted = 0;

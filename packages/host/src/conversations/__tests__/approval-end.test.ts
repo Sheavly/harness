@@ -4,7 +4,7 @@ import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { runSession } from '@sheavly/loop/stream-agent/stream-agent.helper';
-import type { ApprovalUpdate } from '@sheavly/protocol/approval/approval.types';
+import type { ApprovalUpdate } from '@sheavly/runtime/approvals/approvals.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { registryScopes } from '@sheavly/tools/testing/registry-scopes.fake';

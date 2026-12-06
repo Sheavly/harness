@@ -1,6 +1,6 @@
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 
 export const MAIN = sessionIdSchema.parse('main');
@@ -18,7 +18,7 @@ const task = {
 } as const;
 
 /** The entries as a run writes them, still without `seq` and `at`. */
-type Bare = StreamEntry extends infer E
+type Bare = LegacyStreamEntry extends infer E
   ? E extends unknown
     ? Omit<E, 'seq' | 'at'>
     : never
@@ -108,7 +108,7 @@ const bare: Bare[] = [
 ];
 
 /** Test-only: a finished run of the main session, with a sub-agent and a task; `seq` has no gaps. */
-export function fixtureEntries(): StreamEntry[] {
+export function fixtureEntries(): LegacyStreamEntry[] {
   return bare.map((entry, seq) => ({ ...entry, seq, at: 10 + seq }));
 }
 

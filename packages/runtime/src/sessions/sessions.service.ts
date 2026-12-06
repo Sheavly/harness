@@ -26,7 +26,6 @@ import type {
   SessionId,
   SessionInfo,
   SessionRef,
-  SessionUpdate,
 } from '@sheavly/protocol/session/session.types';
 import { isMainSession } from '@sheavly/protocol/session/session.utils';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -35,7 +34,7 @@ import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { TokenUsage } from '@sheavly/protocol/usage/usage.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
-import type { QueuedNotice, SessionMessage, StoredLog } from './sessions.types.js';
+import type { QueuedNotice, SessionMessage, SessionUpdate, StoredLog } from './sessions.types.js';
 
 type Listener = (update: SessionUpdate) => void;
 

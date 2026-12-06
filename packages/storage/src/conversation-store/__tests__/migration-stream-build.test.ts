@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { SkippedEntryTally } from '@sheavly/runtime/migration/pre-channel/pre-channel-skipped.service';
 import { builtChannels } from '@sheavly/runtime/testing/pre-channel-set.fake';
 import { sourcesOf, story } from '@sheavly/runtime/testing/pre-channel-story.fake';
@@ -17,7 +17,10 @@ const CONVERSATION = conversationIdSchema.parse('00000000-0000-4000-8000-0000000
  * kinds the migration skips after each entry at an index of `after`, and the entries that follow
  * numbered past them. The stream is as the writer would have written it.
  */
-function linesOf(params: { entries: readonly StreamEntry[]; after: readonly number[] }): unknown[] {
+function linesOf(params: {
+  entries: readonly LegacyStreamEntry[];
+  after: readonly number[];
+}): unknown[] {
   let seq = 0;
 
   return params.entries.flatMap((entry, index) => {

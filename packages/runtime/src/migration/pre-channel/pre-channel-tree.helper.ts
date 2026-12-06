@@ -1,5 +1,5 @@
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import {
   agentNodeEntry,
   promptRefusedEntry,
@@ -86,7 +86,7 @@ function nodeEntryOf(params: { event: TreeEvent; position: number }): ChannelEnt
 
 /** The tree entry a queue entry of the stream becomes: the same notice, with the text a tree entry holds. */
 function queueEntryOf(params: {
-  entry: StreamEntry & { kind: 'queue' };
+  entry: LegacyStreamEntry & { kind: 'queue' };
   position: number;
 }): ChannelEntry {
   const { entry, position } = params;

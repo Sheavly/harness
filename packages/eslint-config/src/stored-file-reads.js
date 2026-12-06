@@ -38,10 +38,10 @@ export const storedFileReads = {
               'Read a stored index.json with storedConversationIndexSchema (legacy-effort/legacy-effort.validator): storedConversationSchema rejects files written before "mode" became "effort".',
           },
           {
-            name: '@sheavly/protocol/stream/stream.validator',
-            importNames: ['streamEntrySchema'],
+            name: '@sheavly/core/store/legacy-stream.validator',
+            importNames: ['legacyStreamEntrySchema'],
             message:
-              'The old stream.jsonl is legacy, read only by the migration and the restore fallback: read it with storedStreamEntrySchema (legacy-effort/legacy-effort.validator), since streamEntrySchema rejects lines written before "mode" became "effort" and queue lines written before a queued line had a message id. A live conversation is read from its channels.',
+              'The old stream.jsonl is legacy, read only by the migration and the restore fallback: read it with storedStreamEntrySchema (legacy-effort/legacy-effort.validator), since legacyStreamEntrySchema rejects lines written before "mode" became "effort" and queue lines written before a queued line had a message id. A live conversation is read from its channels.',
           },
           {
             name: '@sheavly/protocol/channel/channel.validator',

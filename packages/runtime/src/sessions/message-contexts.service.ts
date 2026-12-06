@@ -1,5 +1,5 @@
 import type { SessionId } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { SessionMessage } from './sessions.types.js';
 
 /** Children keep the originating message while their parent moves on to another prompt. */
@@ -31,7 +31,7 @@ export class MessageContexts {
   }
 
   /** Notes the message a stored entry was made under, for a reopen read from the earlier stream. */
-  observe(entry: StreamEntry): void {
+  observe(entry: LegacyStreamEntry): void {
     if (entry.messageId) this.set({ sessionId: entry.sessionId, messageId: entry.messageId });
   }
 

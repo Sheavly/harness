@@ -1,7 +1,7 @@
 import { RUN_OUTCOMES, NODE_STATE_OF_OUTCOME } from '@sheavly/protocol/status/status.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { NodeRecord } from '../../nodes/nodes.types.js';
 import { newNodeRecord } from '../../nodes/nodes.utils.js';
@@ -9,7 +9,7 @@ import { NODE_KIND_OF_WORK } from '../../tasks/tasks.constants.js';
 import type { NodeEnd, SessionFallback, SessionRelease } from './pre-channel.types.js';
 
 /** The snapshot of a session an entry carries, when the entry is one of the session's own changes. */
-export function snapshotOf(entry: StreamEntry): SessionInfo | undefined {
+export function snapshotOf(entry: LegacyStreamEntry): SessionInfo | undefined {
   if (entry.kind !== 'update') return undefined;
 
   const { update } = entry;
@@ -20,7 +20,7 @@ export function snapshotOf(entry: StreamEntry): SessionInfo | undefined {
 }
 
 /** The release an entry announces, when it is a session's `session_released`. */
-export function releaseOf(entry: StreamEntry): SessionRelease | undefined {
+export function releaseOf(entry: LegacyStreamEntry): SessionRelease | undefined {
   if (entry.kind !== 'update' || entry.update.type !== 'session_released') return undefined;
 
   const { session } = entry.update;

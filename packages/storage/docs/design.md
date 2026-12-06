@@ -564,8 +564,9 @@ reader is no more permissive. The other notices of those streams (`agent-report`
 `context-usage`) were already in today's form. The writers are unchanged.
 
 A reader outside the package (the terminal's replay) reads a stored stream line, or a workbook run's
-`entry` frame, with `parseStoredStreamEntry`, which gives the entry in today's form or undefined; the
-protocol's `streamEntrySchema` is the wire's and refuses the old forms.
+`entry` frame, with `parseStoredStreamEntry`, which gives a `LegacyStreamEntry` (`@sheavly/core/store/legacy-stream.types`) in today's form or
+undefined; its schema, `legacyStreamEntrySchema` (`@sheavly/core/store/legacy-stream.validator`), is
+read-only and deleted with the migration, and refuses the old forms.
 
 **A tool outside the harness may read** `profiles/<profile-id>/profile.json` (its `id` and `name`)
 and each conversation's `index.json` (the fields of `StoredConversation`: `id`, `title`, `modelId`,

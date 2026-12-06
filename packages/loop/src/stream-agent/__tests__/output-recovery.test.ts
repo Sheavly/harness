@@ -8,7 +8,6 @@ import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { agentEventSchema, entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
-import { sessionUpdateSchema } from '@sheavly/protocol/session/session.validator';
 import { runSession } from '../stream-agent.helper.js';
 import { MAX_FRUITLESS_CONTINUATIONS } from '../stream-agent.constants.js';
 import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
@@ -140,7 +139,6 @@ describe('output-limit recovery', () => {
     const session = registry.get(ref.id);
 
     expect(session).toMatchObject({ state: 'idle', lastOutcome: 'completed' });
-    expect(sessionUpdateSchema.safeParse({ type: 'session_idle', session }).success).toBe(true);
   });
 
   it('ends as max_tokens when replies keep being cut off before saying anything', async () => {

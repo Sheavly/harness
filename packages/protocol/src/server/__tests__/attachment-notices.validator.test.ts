@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attachmentNoticeSchema } from '../../attachment/attachment.validator.js';
 import { promptSentSchema } from '../../node-command/node-command.validator.js';
-import { queueUpdateSchema } from '../../queue/queue.validator.js';
+import { promptStartedSchema } from '../../queue/queue.validator.js';
 import { conversationDetailsSchema } from '../server.validator.js';
 
 const REF = '3f2b8c1e-5a47-4d90-8e16-7b9a2c4d6e01';
@@ -56,8 +56,8 @@ describe('prompt answers and updates with notices', () => {
 
     const update = { type: 'prompt_started', messageId: MESSAGE_ID, text: 'x', queued: [] };
 
-    expect(queueUpdateSchema.safeParse(update).success).toBe(true);
-    expect(queueUpdateSchema.safeParse({ ...update, attachmentNotices: [notice] }).success).toBe(
+    expect(promptStartedSchema.safeParse(update).success).toBe(true);
+    expect(promptStartedSchema.safeParse({ ...update, attachmentNotices: [notice] }).success).toBe(
       true,
     );
   });

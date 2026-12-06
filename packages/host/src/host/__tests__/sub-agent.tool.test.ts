@@ -20,7 +20,8 @@ import {
 import { startDeepestSession } from '@sheavly/runtime/testing/sessions.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import type { Script } from '@sheavly/testing/provider/provider.types';
-import type { SessionInfo, SessionUpdate } from '@sheavly/protocol/session/session.types';
+import type { SessionInfo } from '@sheavly/protocol/session/session.types';
+import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 

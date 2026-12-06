@@ -10,14 +10,13 @@ import { redactDiagnosticText } from '@sheavly/core/text/diagnostic-text.utils';
 import { errorMessage } from '../errors/errors.utils.js';
 import { ApprovalStates } from './approval-states.service.js';
 import { DEFAULT_OPTIONS, HOOK_DECISIONS, MAX_PENDING_APPROVALS } from './approvals.constants.js';
-import type { ApprovalState, Screener } from './approvals.types.js';
+import type { ApprovalState, ApprovalUpdate, Screener } from './approvals.types.js';
 import type {
   ApprovalConcern,
   ApprovalId,
   ApprovalOption,
   ApprovalRequest,
   ApprovalResponse,
-  ApprovalUpdate,
 } from '@sheavly/protocol/approval/approval.types';
 import {
   approvalIdSchema,

@@ -93,37 +93,3 @@ export const inboxMessageSchema = z.object({
   content: z.string(),
   sentAt: timestampSchema,
 });
-
-/** What a session registry tells its listeners (and what its SSE stream sends). */
-export const sessionUpdateSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('session_started'), session: sessionInfoSchema }),
-  z.object({ type: z.literal('session_status'), session: sessionInfoSchema }),
-  /** A message was queued for `session`; it sees it at its next model call. */
-  z.object({
-    type: z.literal('session_message'),
-    session: sessionInfoSchema,
-    message: inboxMessageSchema,
-  }),
-  /** A conversation's prompt finished; the session stays open for the next (`lastOutcome`). */
-  z.object({ type: z.literal('session_idle'), session: sessionInfoSchema }),
-  /** The next prompt of a conversation started running in the same session. */
-  z.object({ type: z.literal('session_resumed'), session: sessionInfoSchema }),
-  /**
-   * The model `session` runs on, at its start and at every switch. It is that session's model
-   * and no other's: a sub-agent's never changes the conversation's, which is the main session's.
-   * `session.modelId` is this, mirrored, so a card can show it without replaying the stream.
-   */
-  z.object({
-    type: z.literal('session_model'),
-    session: sessionInfoSchema,
-    modelId: modelIdSchema,
-    effort: modelEffortSchema.exactOptional(),
-  }),
-  z.object({ type: z.literal('session_ended'), session: sessionInfoSchema }),
-  /**
-   * A sub-agent's ended session was forgotten by the registry once its report was delivered, so a
-   * UI can drop its card. `session` is its last snapshot. Its entries stay in the stream and its
-   * history stays readable; it is only no longer a live session.
-   */
-  z.object({ type: z.literal('session_released'), session: sessionInfoSchema }),
-]);

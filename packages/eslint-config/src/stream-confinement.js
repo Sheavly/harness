@@ -1,4 +1,5 @@
-// The old stream (`stream.jsonl`, its `StreamEntry` wire type and schema) is gone from the live
+// The old stream (`stream.jsonl`, its `LegacyStreamEntry` type and schema, which live in
+// `@sheavly/core/store/legacy-stream.*` and are no part of the wire contract) is gone from the live
 // path: nothing makes, writes, serves or reads one while a conversation runs. What is left of it is
 // read only by the code that reads the OLD forms: the migration of a conversation stored before the
 // channels (its stream reader in storage, the planner in the runtime, the host's helper), the
@@ -25,13 +26,13 @@
 // the live store must import the legacy readers to serve `legacyStream` and `streamForMigration`:
 // a live import added there passes silently, so review reads that file for it.
 
-/** A wire type or schema, and a legacy reader, as the paths a module is recognised by. */
-const WIRE_MODULES = ['stream/stream.types', 'stream/stream.validator'];
+/** The old stream's type and schema, and a legacy reader, as the paths a module is recognised by. */
+const SCHEMA_MODULES = ['store/legacy-stream.types', 'store/legacy-stream.validator'];
 const LEGACY_FILES = ['stored-stream.utils', 'migration-stream.', 'legacy-stream.helper'];
 const LEGACY_FOLDERS = ['legacy-effort'];
 
-const WIRE_MESSAGE =
-  'The old stream is gone from the live path: nothing makes, writes or reads a `StreamEntry` while a conversation runs; the run feed (`RunFeed`) and the channels carry it (`ConversationStore.channel`). Only the code that reads the OLD forms may import the stream wire type or schema: the migration (`packages/runtime/src/migration/pre-channel`, the host migration helper), the restore fallback (`readStoredLog`), the restore comparison and the terminal replay of an old stream. Add a file to that list in `stream-confinement.js` only if it reads a stream that was stored.';
+const SCHEMA_MESSAGE =
+  'The old stream is gone from the live path: nothing makes, writes or reads a `LegacyStreamEntry` while a conversation runs; the run feed (`RunFeed`) and the channels carry it (`ConversationStore.channel`). Only the code that reads the OLD forms may import the old stream type or schema (`@sheavly/core/store/legacy-stream.*`): the migration (`packages/runtime/src/migration/pre-channel`, the host migration helper), the restore fallback (`readStoredLog`), the restore comparison and the terminal replay of an old stream. Add a file to that list in `stream-confinement.js` only if it reads a stream that was stored.';
 const LEGACY_MESSAGE =
   'This reads a conversation stored in an old form (the stream before the channels, the files before "mode" became "effort"). Only the migration, the restore fallback, the restore comparison and the terminal replay of an old stream read them, and the stores that serve them: read the live conversation from its channels (`ConversationStore.channel`), a profile or index through its store. Add a file to the list in `stream-confinement.js` only if it reads something that was stored in an old form.';
 const ACCESSOR_MESSAGE =
@@ -42,7 +43,7 @@ const ACCESSOR_MESSAGE =
  * import rule the specifier pattern made from the same names, so the two cannot drift.
  */
 const FORBIDDEN_MODULES = [
-  { files: WIRE_MODULES, folders: [], message: WIRE_MESSAGE },
+  { files: SCHEMA_MODULES, folders: [], message: SCHEMA_MESSAGE },
   { files: LEGACY_FILES, folders: LEGACY_FOLDERS, message: LEGACY_MESSAGE },
 ].map(({ files, folders, message }) => {
   const escaped = (text) => text.replaceAll('.', '\\.').replaceAll('/', '\\u002F');
@@ -83,14 +84,9 @@ export const OLD_STREAM_DYNAMIC_IMPORTS = FORBIDDEN_MODULES.flatMap(({ specifier
  * or fakes file is exempt by its place, not listed.
  */
 export const READERS_OF_THE_OLD_FORMS = {
-  // The protocol defines the wire type and schema, lists the schema in the contract, and reads a
-  // run's end from an entry. They go with the old stream's wire types (the contract cleanup).
-  'packages/protocol': [
-    'src/stream/**',
-    'src/contract/contract.utils.ts',
-    'src/status/run-end.utils.ts',
-  ],
-  // The store port declares the two readers of the old stream; it goes with them.
+  // The store port declares the two readers of the old stream, with the entry type they yield; it
+  // goes with them. The schema and type themselves (`store/legacy-stream.*`) import nothing the
+  // rule refuses, so they need no entry.
   'packages/core': ['src/store/store.types.ts'],
   // Storage reads the old files in their old forms: the stream for the migration, the profile and
   // index files by the schemas that take the earlier "mode" names. They go with the migration.
@@ -124,7 +120,6 @@ export const READERS_OF_THE_OLD_FORMS = {
     'src/profiles/placed-conversation-store.service.ts',
   ],
   // The terminal's replay of an old stream, and the renderer's `entry`, which draws one entry.
-  // Both go with the contract cleanup that removes the stream wire type.
   'apps/terminal': [
     'src/replay/replay.helper.ts',
     'src/replay/legacy-stream/**',

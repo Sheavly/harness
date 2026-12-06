@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
+import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
@@ -26,7 +26,7 @@ function hostOn(store: ConversationStore) {
 }
 
 /** An entry of an old stream that starts the main session, with the `seq` it is given. */
-function streamEntryAt(seq: number): StreamEntry {
+function streamEntryAt(seq: number): LegacyStreamEntry {
   const main = sessionIdSchema.parse('main');
 
   return {

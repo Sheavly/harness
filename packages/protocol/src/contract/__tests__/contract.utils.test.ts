@@ -25,8 +25,16 @@ describe('contractJsonSchema', () => {
     const names = Object.keys(contractJsonSchema().$defs);
 
     expect(names).toEqual(
-      expect.arrayContaining(['AgentEvent', 'SessionUpdate', 'ApprovalUpdate', 'ApprovalResponse']),
+      expect.arrayContaining(['AgentEvent', 'ApprovalRequest', 'ApprovalResponse']),
     );
+  });
+
+  it('names no entry of the old stream and none of its updates', () => {
+    const names = Object.keys(contractJsonSchema().$defs);
+
+    expect(
+      names.filter((name) => /^(Stream|Session|Task|Approval|Queue)(Entry|Update)$/.test(name)),
+    ).toEqual([]);
   });
 
   it('only references types it defines', () => {
