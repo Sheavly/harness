@@ -284,10 +284,19 @@ describe('the user messages of a conversation with a history.jsonl', () => {
     ]);
   });
 
-  it('give the model its history by the schema as before: a notice of the old shape is refused', async () => {
+  it('give the model its history with the notice of the old shape read as the current one', async () => {
     const store = await storeWith({ 'history.jsonl': jsonlOf([USER, REJECTED_NOTICE]) });
 
-    await expect(collect(store.history({ id: CONVERSATION }).read())).rejects.toThrow();
+    expect(await collect(store.history({ id: CONVERSATION }).read())).toEqual([
+      { seq: 0, entry: USER },
+      {
+        seq: 1,
+        entry: {
+          ...REJECTED_NOTICE,
+          notice: { ...REJECTED_NOTICE.notice, task: { ...OLD_TASK, kind: 'task' } },
+        },
+      },
+    ]);
   });
 
   it('skip a notice the schema accepts, and read the history the model continues from whole', async () => {
