@@ -1,7 +1,8 @@
 import path from 'node:path';
-import { ESLint, Linter } from 'eslint';
+import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import { frameworkAgnosticConfinement } from '../framework-agnostic-confinement.js';
+import { brokenRules, messagesFor, resolvedRules } from '../testing/confinement-lint.fake.js';
 import { sourceFilesUnder } from '../testing/source-files.fake.js';
 
 const UI_RUNTIME = path.resolve(import.meta.dirname, '../../../ui-runtime');
@@ -13,36 +14,12 @@ const eslint = new ESLint({ cwd: UI_RUNTIME });
 
 /** The ids of the rules `code` breaks, linted with `frameworkAgnosticConfinement`'s rules. */
 function broken(code) {
-  const messages = new Linter().verify(
-    code,
-    [
-      {
-        files: ['**/*.js'],
-        languageOptions: { sourceType: 'module', ecmaVersion: 'latest' },
-        rules: frameworkAgnosticConfinement.rules,
-      },
-    ],
-    'runtime.js',
-  );
-
-  return messages.map((message) => message.ruleId);
+  return brokenRules({ rules: frameworkAgnosticConfinement.rules, code, filename: 'runtime.js' });
 }
 
-/**
- * Each confinement rule as the package's real config resolves it for `file`: its options when it
- * is an error, else 'off'. Comparing options, not only the level, catches a later block that
- * replaces them and so drops the ban.
- */
-async function resolvedFor(file) {
-  const config = await eslint.calculateConfigForFile(path.join(UI_RUNTIME, file));
-
-  return Object.fromEntries(
-    CONFINED.map((rule) => {
-      const [level, ...options] = config?.rules[rule] ?? [0];
-
-      return [rule, level === 2 ? options : 'off'];
-    }),
-  );
+/** Each confinement rule as the package's real config resolves it for `file`. */
+function resolvedFor(file) {
+  return resolvedRules({ eslint, cwd: UI_RUNTIME, file, ruleNames: CONFINED });
 }
 
 /** The messages the real config reports for `code` as a source file of the package. */
@@ -115,17 +92,11 @@ describe('frameworkAgnosticConfinement', () => {
   });
 
   it('names the port to take instead, in every refusal', () => {
-    const [message] = new Linter().verify(
-      "import { Box } from 'ink';",
-      [
-        {
-          files: ['**/*.js'],
-          languageOptions: { sourceType: 'module', ecmaVersion: 'latest' },
-          rules: frameworkAgnosticConfinement.rules,
-        },
-      ],
-      'runtime.js',
-    );
+    const [message] = messagesFor({
+      rules: frameworkAgnosticConfinement.rules,
+      code: "import { Box } from 'ink';",
+      filename: 'runtime.js',
+    });
 
     expect(message.message).toContain('port an app wires');
   });
