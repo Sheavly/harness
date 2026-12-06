@@ -299,7 +299,7 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   It resolves once the server accepted the connection, which is when the claim counts: send the
   first prompt after it. While the connection is down nobody listens, and a request made then is
   refused.
-- Nothing in this package reads the conversation stream (`QUERY /conversations/{id}/stream`): the
+- There is no route that follows the whole conversation: the
   terminal reads its approvals and its background counts from the tree (`watchTreeApprovals`,
   `watchTree`), its chat's transcript from a feed on the tree channel and the main agent's channel,
   and its demo and workbook from the channels of every node (`followNode` and the tree). A prompt
@@ -311,8 +311,8 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
 each request is matched to its route in `API_ROUTES`, a JSON answer is checked against the route's
 schema (so a fake can't answer what the real backend couldn't), and `calls` records what was sent.
 A UI tests its own logic on it; the real routes are tested end to end in the backend. A stream
-route's handler yields that route's own frames (a conversation stream's entries, a subscribe
-stream's frames, sent as the backend sends them, with their event names and no id) or a refusal.
+route's handler yields that route's own frames (a subscribe stream's, sent as the backend sends
+them, with their event names and no id) or a refusal.
 Its streams are taken as they are read, so a handler that throws drops the connection after the
 frames before it, as a network does.
 
@@ -320,4 +320,4 @@ frames before it, as a network does.
 
 A client in another language reads `openapi.json` (`@sheavly/protocol`), written from the same
 table. It isn't generated into this package: the generators don't yet read OpenAPI 3.2's `QUERY`
-or its stream `itemSchema`, which three of the routes use.
+or its stream `itemSchema`, which the subscribe route uses.

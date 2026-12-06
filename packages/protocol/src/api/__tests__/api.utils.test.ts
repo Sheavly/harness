@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { MAX_ATTACHMENT_BYTES } from '../../attachment/attachment.constants.js';
 import { serverErrorCodeSchema } from '../../server/server.validator.js';
 import { API_ROUTES, OPENAPI_FILE, ROUTE_TABLE_DOC } from '../api.constants.js';
@@ -61,15 +62,9 @@ describe('openApiDocument', () => {
     }
   });
 
-  it('describes the stream as server-sent events of stream entries, and QUERY as its own method', () => {
-    const { paths } = openApiDocument();
-    const stream = {
-      'text/event-stream': { itemSchema: { $ref: '#/components/schemas/StreamEntry' } },
-    };
-
-    expect(paths['/conversations/{id}/stream']?.query).toMatchObject({
-      responses: { 200: { content: stream } },
-    });
+  it('has no route that follows the whole conversation as one stream of entries', () => {
+    expect(Object.keys(API_ROUTES)).not.toContain('streamConversation');
+    expect(Object.keys(openApiDocument().paths)).not.toContain('/conversations/{id}/stream');
   });
 
   it('describes the channel stream as server-sent events of subscribe frames, from a subscribe request', () => {
@@ -92,16 +87,19 @@ describe('openApiDocument', () => {
     });
   });
 
-  it('offers Last-Event-ID only on the stream whose frames have an id, never on a read with no stream', () => {
-    const { paths } = openApiDocument();
-    const headers = (path: string) =>
-      (paths[path]?.query as { parameters: { name: string }[] }).parameters
-        .filter((parameter) => parameter.name === 'Last-Event-ID')
-        .map((parameter) => parameter.name);
+  it('offers no header parameter on any operation: the channel stream’s frames have no id, a client resumes by its request body', () => {
+    const operationSchema = z.object({
+      parameters: z.array(z.object({ in: z.string() })).default([]),
+    });
+    const operations = Object.values(openApiDocument().paths).flatMap((item) =>
+      Object.values(item).map((operation) => operationSchema.parse(operation)),
+    );
+    const headerParameters = operations.flatMap((operation) =>
+      operation.parameters.filter((parameter) => parameter.in === 'header'),
+    );
 
-    expect(headers('/conversations/{id}/stream')).toEqual(['Last-Event-ID']);
-    expect(headers('/conversations/{id}/subscribe')).toEqual([]);
-    expect(headers('/conversations/{id}/skills')).toEqual([]);
+    expect(operations.length).toBeGreaterThan(0);
+    expect(headerParameters).toEqual([]);
   });
 
   it('answers a sent prompt with JSON at once, never with a stream that waits for its run', () => {

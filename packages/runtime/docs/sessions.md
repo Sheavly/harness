@@ -341,7 +341,8 @@ Each entry a listener gets is a frozen copy, so a listener can't change what the
 listener that throws doesn't reach the run or the other listeners; its error is rethrown on its
 own as an uncaught error, so it still fails loudly.
 
-Not built yet: an HTTP server that serves the combined stream (the demo is a CLI).
+The combined stream is not served over HTTP: a client reads a conversation's channels through the
+subscription route.
 
 ## The run feed: events and items, in one order
 

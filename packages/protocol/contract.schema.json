@@ -3314,15 +3314,6 @@
         }
       ]
     },
-    "StreamQuery": {
-      "type": "object",
-      "properties": {
-        "session": { "$ref": "#/$defs/SessionId" },
-        "subtree": { "type": "boolean" },
-        "replay": { "type": "boolean" },
-        "approvals": { "type": "boolean" }
-      }
-    },
     "AnswerApprovalRequest": {
       "type": "object",
       "properties": { "response": { "$ref": "#/$defs/ApprovalResponse" } },

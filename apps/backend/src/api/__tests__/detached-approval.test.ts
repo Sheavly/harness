@@ -151,38 +151,6 @@ describe('an approval while no client is attached, over HTTP', () => {
     await answeredByNewClaim({ world, waiting });
   });
 
-  it('counts a conversation stream that answers approvals once it has started, and one that does not never', async () => {
-    const world = await servedConversation({ servers });
-    const { approvals } = world.harness;
-    const silent = new AbortController();
-
-    await world.client.open('streamConversation', {
-      id: world.id,
-      body: {},
-      signal: silent.signal,
-    });
-    silent.abort();
-    await expect(askUnheardApproval(world.harness)).rejects.toMatchObject({
-      reason: 'no_listener',
-    });
-
-    const leave = new AbortController();
-
-    await world.client.open('streamConversation', {
-      id: world.id,
-      body: { approvals: true },
-      signal: leave.signal,
-    });
-    await until(() => approvals.listening);
-    leave.abort();
-    await until(() => !approvals.listening);
-
-    const waiting = askUnheardApproval(world.harness);
-
-    expect(approvals.pending()).toHaveLength(1);
-    await answeredByNewClaim({ world, waiting });
-  });
-
   it('keeps a request made after the claimant left pending: not refused, and listed by the tree', async () => {
     const world = await servedConversation({ servers });
     const first = await claimApprovals({ world, from: 'now' });

@@ -11,16 +11,15 @@ export type RouteBody<N extends RouteName> = (typeof API_ROUTES)[N] extends { bo
 
 /**
  * What a route answers on success: JSON in `schema`, nothing (`204`), or a server-sent event
- * stream whose every frame's data is one `stream` value. A stream that a client resumes with the
- * `Last-Event-ID` header (each frame has an `id`) says so with `resumesWithLastEventId`; one whose
- * frames carry no `id` is resumed by what its request body says. A route that serves a file
- * answers `bytes`: the file itself, its `Content-Type` the stored one, never JSON.
+ * stream whose every frame's data is one `stream` value; its frames carry no `id`, so a client
+ * resumes with what its request body says. A route that serves a file answers `bytes`: the file
+ * itself, its `Content-Type` the stored one, never JSON.
  */
 export type ApiResponse =
   | { status: 200 | 201; schema: z.ZodType }
   | { status: 200; bytes: true }
   | { status: 204 }
-  | { status: 200; stream: z.ZodType; resumesWithLastEventId?: true };
+  | { status: 200; stream: z.ZodType };
 
 /**
  * How a route's method follows from what it does, so no client or proxy guesses wrong: a read is

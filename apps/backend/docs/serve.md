@@ -200,13 +200,15 @@ ID=$(curl -s -X POST -H "authorization: Bearer $T" -H 'content-type: application
 # What the run is: workspace, models, trust.
 curl -s -H "authorization: Bearer $T" $U/conversations/$ID
 
-# Follow the whole conversation from another terminal (QUERY, with a filter body), answering
-# approvals: without a client that says `approvals: true`, an approval is refused at once.
+# Follow the conversation's tree from another terminal (QUERY, with the channels in the body),
+# answering approvals: without a client that says `approvals: true` on the tree, an approval is
+# refused at once. A node's channel is followed the same way, by its id (see the tree).
 curl -N -X QUERY -H "authorization: Bearer $T" -H 'content-type: application/json' \
-  -d '{"replay":true,"approvals":true}' $U/conversations/$ID/stream
+  -d '{"subscriptions":[{"channel":"tree","from":"start"}],"approvals":true}' \
+  $U/conversations/$ID/subscribe
 
 # Send a prompt. It is answered at once ({"status":"started"}, or "queued" behind what runs);
-# what it does comes on the stream above.
+# what it does comes on the channels above.
 curl -s -X POST -H "authorization: Bearer $T" -H 'content-type: application/json' \
   -d '{"text":"What is in this folder?"}' $U/conversations/$ID/prompts
 

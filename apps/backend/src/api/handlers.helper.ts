@@ -6,8 +6,6 @@ import { approvalIdSchema } from '@sheavly/protocol/approval/approval.validator'
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { ApiHandlers, ConversationRouteName } from './api.types.js';
-import { parseLastEventId } from './api.utils.js';
-import { streamEntries } from './sse.helper.js';
 import { streamSubscription } from './subscription-stream.helper.js';
 
 /**
@@ -102,8 +100,8 @@ export function apiHandlers(
       c.json({
         skills: await conversations.skills({ id, search: body.search, signal: c.req.raw.signal }),
       }),
-    // Answered at once, never held open for a run: the prompt's entries go on the conversation's
-    // stream, which a client follows, and a line sent while it is busy waits in its queue.
+    // Answered at once, never held open for a run: the prompt's entries go on the node's channel
+    // and the tree, which a client follows, and a line sent while it is busy waits in its queue.
     // A request that goes away while its attachments are stored stops the prompt.
     sendPrompt: async ({ c, id, body }) =>
       c.json(await conversations.submit({ id, prompt: body, signal: c.req.raw.signal })),
@@ -141,22 +139,6 @@ export function apiHandlers(
       });
 
       return c.body(null, 204);
-    },
-    streamConversation: ({ c, id, body }) => {
-      const lastEventId = parseLastEventId(c.req.header('last-event-id'));
-
-      return streamEntries({
-        c,
-        live: conversations.get(id),
-        filter: {
-          ...(body.session !== undefined && { sessionId: body.session }),
-          ...(body.subtree !== undefined && { subtree: body.subtree }),
-          // Resuming needs the entries since the one the client got, which only replay has.
-          replay: body.replay === true || lastEventId !== undefined,
-        },
-        lastEventId,
-        answersApprovals: body.approvals === true,
-      });
     },
     // The names are the path's, checked as kebab names where the action is looked up (never
     // normalised, so an encoded slash or `..` finds nothing); the body is the contract's open JSON
