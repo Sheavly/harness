@@ -1368,7 +1368,9 @@ A catalogue component that throws leaves its view's frame standing around the pr
 caught render error to the app's console. The frame is the UI's own trusted code, called while a
 view renders: a frame that throws fails the surface like any app component. The
 conformance kit passes through `minimalReactCatalogue` (containers composed from their children) and
-`react-test-renderer`, comparing the text of each view with its frame. See
+`react-test-renderer`, comparing the text of each view with its frame, and the package's lint
+(`reactBindingConfinement`) refuses `react-dom`, `ink`, `react-native`, `react-reconciler` and the
+client in its source. See
 [the package's docs](../packages/ui-react/docs/binding-guide.md).
 
 Why a package and not a client subpath: the client is a transport that only apps may depend on;
