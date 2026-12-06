@@ -77,6 +77,14 @@ snapshots with `Object.is`, so an unstable one would re-render on every read.
   checks, the freeze and the derived capabilities stay in `@sheavly/ui-runtime`.
 - **A hook outside a provider throws** a `MissingUiRuntimeProviderError` naming the hook, the first
   time it renders, never a blank screen.
+- **Proof.** The binding passes the runtime's whole conformance kit, the fixtures that expect each
+  owner to be shown included, through `minimalReactCatalogue` (leaves that draw their canonical
+  text, containers composed from the children the runtime rendered) and the test renderer, and
+  shows for each fixture the same visible text as the text renderer **with the attribution frame**
+  (each view's `attributionOf` label, then its text), so a binding that leaves a view unframed
+  fails. Not exercised by the fixtures: the components a table or a `kv` holds, which a component
+  draws with `context.render`, not as children. How an app does the same for its catalogue is in
+  the [binding guide](binding-guide.md).
 - **Not here yet:** `useLocal`, `useAction`, `useLive` and `useAttachment` wait for the runtime's
   local state, actions and live sources (#685, #687).
 - **No `react-dom`, `ink` or `@sheavly/client`**, and `react` is a peer dependency: the binding must

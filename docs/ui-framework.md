@@ -1346,6 +1346,31 @@ is the strongest portability proof:**
   So the same runtime drives three renderers (text, Ink, DOM): the "any UI" claim is exercised
   three ways in this repo.
 
+**As built (#682), where it differs from the sketch above.** The package exports plain `.ts`
+modules, so the components are function components in `*.helper.ts` files written with
+`createElement` (`provider.helper`, `surface.helper`), not `.tsx` (the layout check lets a package
+export no `component` kind). Exists now: `UiRuntimeProvider`, `Surface`, `useViews(surface)`,
+`useView({ owner, key })` (one params object, like the runtime's `view(ref)`), `useWidthClass()`
+and `defineReactCatalogue(components)`; `useLocal`, `useAction`, `useLive` and `useAttachment`
+wait for #685 and #687. `defineReactCatalogue` is not curried (`defineReactCatalogue<{…}>()` in
+the sketch): it takes the map of components, each a component receiving
+`{ component, children, context }` (the runtime renderer's parameters, with `children` already
+rendered), and is a thin adapter over `defineCatalogue`, so the runtime's rule that every core
+component is required stays the one place it lives. The width class is fixed when the runtime is
+created, so `useWidthClass()` never re-renders. The attribution frame (§8.3) is mandatory: the
+provider takes a required `frame` prop (`({ attribution, children }) => ReactNode`, the UI's own
+look, an Ink `<Box>` or a `<div>`), `Surface` always draws each view inside it, and `ViewFrame({ view })`
+does the same for an app that places views itself with `useViews`; a provider with no `frame` does
+not compile and refuses to render. The terminal (#683) and the web UI (#689) must each supply one.
+A catalogue component that throws leaves its view's frame standing around the provider's optional
+`failed` node and calls `onViewError({ attribution })`, and the other views are untouched; an
+`onViewError` that throws is rethrown afterwards, not into the surface, and React still logs a
+caught render error to the app's console. The frame is the UI's own trusted code, called while a
+view renders: a frame that throws fails the surface like any app component. The
+conformance kit passes through `minimalReactCatalogue` (containers composed from their children) and
+`react-test-renderer`, comparing the text of each view with its frame. See
+[the package's docs](../packages/ui-react/docs/binding-guide.md).
+
 Why a package and not a client subpath: the client is a transport that only apps may depend on;
 a React binding that both apps share must be a package; making it depend on a structural runtime
 keeps it transport-free and testable with fakes.
