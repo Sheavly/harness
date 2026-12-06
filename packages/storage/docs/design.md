@@ -54,6 +54,20 @@ appends go one at a time through a queue. An append at any other `seq` is refuse
 (`out_of_order`) and a file with a gap is refused when read, rather than hidden. A new
 append-only file is an `AppendLog` with its schema, not a copy of this logic.
 
+A line is read with `storedHistoryRecordSchema` (`conversation-store/stored-history.validator.ts`),
+the current record schema behind one mapping for an older version's notice: a `task-finished`
+notice, or one inside a `tasks-finished` notice, whose task snapshot names no `kind` is read as
+`task`, the way the stream's legacy readers read it (`old-notice-shape.utils.ts` holds the one
+mapping both use). It applies to `history.jsonl` and to every `agents/<session-id>.history.jsonl`,
+so the model, the restore of a conversation and the report a sub-agent owes (`owedAgentReports`)
+all see the notice as the current shape. Nothing is dropped, so no `seq` moves, and the file is
+never rewritten: the next read maps it again. Everything else is as strict as it was: a snapshot
+with a `kind` that is not one, a snapshot or notice missing a field, a malformed user message or an
+unknown notice kind still fails the read with a `StoreError` that never shows what the file holds.
+What is written is held to the current schema, so only a conversation an older version wrote holds
+the old shape. A shape that cannot be mapped honestly is refused, not dropped: the checkpoints name
+the entries they cover by `seq`, and a dropped entry would put every later one out of place.
+
 A whole-file `history.json` or `agents/<session-id>.history.json` beside the logs is not read by
 `history()`, written or removed: a conversation kept only in that form (the oldest one) is reopened
 with no history for the model, as before.
@@ -69,7 +83,7 @@ and a cut-off last line is skipped. The envelope of every line is checked as the
 checks it, skipped lines included: a line that is not `{ seq, entry }` with a numeric `seq`, or
 whose `seq` is not the count of lines before it (a missing line, a repeated `seq`), fails. A user
 message that is not valid, a line in the middle that is not JSON (it could have been a user
-message), or a `history.json` that is not JSON, is a `StoreError` that never shows what the file holds. `history()` still validates every entry.
+message), or a `history.json` that is not JSON, is a `StoreError` that never shows what the file holds. `history()` still validates every entry, with the mapping of an older notice above.
 
 **Also for the migration only**, `streamForMigration({ id, onSkipped })` yields the stream's entries
 the migration reads, line by line, and it reads them as `legacyStream(id).read()` does (the forms older
