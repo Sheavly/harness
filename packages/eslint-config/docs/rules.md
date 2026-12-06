@@ -544,6 +544,44 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     (`const { readStoredLog } = SessionRegistry`: destructuring is not a member access), a relative
     or re-exported import of the reader, or a stream read by hand through `entries(id).read()`;
     the host's `readStoredConversation` test, which counts stream reads, covers the second.
+- **A UI runtime that runs in any UI** (`frameworkAgnosticConfinement`, the `ui-runtime`
+  workspace's `src/**`, spread into `packages/ui-runtime/eslint.config.js`):
+  - **What it rejects:** an import of `react`, `react-dom`, `ink`, `@sheavly/client`, any Node
+    built-in (`node:*`, and the bare names read from `node:module`'s `builtinModules`, with their
+    subpaths) and each module's subpaths, a type import included, through `no-restricted-imports`;
+    a dynamic `import()` and any use of `require` (`globalThis.require` too), through
+    `no-restricted-syntax`, and `process.getBuiltinModule`, through `no-restricted-properties`,
+    which would load a module past the static patterns; the same call through another object
+    (`globalThis.process.getBuiltinModule`, a computed key) is a `no-restricted-syntax` selector. An
+    import of a fake or of a `testing/` path is refused too. `harness/imports` already refuses `@sheavly/client` for a workspace that
+    does not depend on it (and the layout check refuses a package depending on a transport); the
+    rule says why and holds if that were ever changed. The property rule repeats the stream
+    accessor restrictions, since it replaces the one `baseConfig` adds to every workspace.
+  - **What it allows:** the protocol, `@sheavly/ui`, `zod`, the package's own modules, a sibling
+    folder named like a built-in (`./events/…`: bare names are exact `paths`, not patterns), and a
+    package that merely starts with a name (`inkjs`, `nodemailer`).
+  - **Where it's off:** `__tests__` folders, `*.test.*` files and `*.fake.*` files only, not every
+    file in a folder named `testing`: a test reads the fixture JSON with `node:fs`, and a fake
+    imports the test runner. A source file cannot reach `node:` through a fake, because it may not
+    import one (the fake is excepted, its importer is not).
+    `framework-agnostic-confinement.test.js` pins each refusal and what is allowed, checks that
+    every source file of `packages/ui-runtime` resolves the rules with these options, and lints
+    a file of the package through its real config, so an override that drops them fails.
+  - **What it can't see:** a dependency of a dependency that imports one of these, and a Node
+    global such as `process` or `Buffer`, which a browser does not have: those stay with review.
+    Forms that need deliberate evasion also pass (it is a guard against accidents, not a
+    sandbox): a method name held in a variable (`process.getBuiltinModule` read through a `const` key), a
+    destructure from `globalThis.process` (`const { getBuiltinModule } = globalThis.process`),
+    `(0, eval)('require')`, a key built by concatenation (`globalThis['req' + 'uire']`) and a bare
+    side-effect import of a relative `testing` path with no subpath (`import '../testing'`).
+  - **To opt another package in:** spread the block into that package's `eslint.config.js`, after
+    `baseConfig({ tsconfigRootDir: import.meta.dirname })`:
+    `import { baseConfig, frameworkAgnosticConfinement } from '@sheavly/eslint-config';`
+    then `export default [...baseConfig({ … }), frameworkAgnosticConfinement];`. It needs the
+    package's source in `src/` (the block's `files` are `src/**`), tests in `__tests__/` and fakes
+    named `*.fake.ts` (the only files left out), and no Node, framework or client import in the
+    rest; anything such a package needs from the environment is a port its app passes in. Add a
+    case to `framework-agnostic-confinement.test.js` that the package's source resolves the rules.
 - **The old stream is imported only by what reads old forms** (`harness/no-old-stream-dynamic-import`
   and `streamConfinementFor`, a config block `baseConfig` adds to every workspace with that
   workspace's own list of readers: a `@typescript-eslint/no-restricted-imports`, a

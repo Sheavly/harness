@@ -1,0 +1,3566 @@
+[
+  {
+    "name": "core/stack",
+    "covers": [
+      "stack"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "gap": "small",
+              "children": [
+                {
+                  "type": "text",
+                  "content": "Label"
+                },
+                {
+                  "type": "divider"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Label"
+      ]
+    }
+  },
+  {
+    "name": "core/section",
+    "covers": [
+      "section"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "section",
+              "title": "Section",
+              "level": 2,
+              "children": [
+                {
+                  "type": "text",
+                  "content": "Label"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Section",
+        "Label"
+      ],
+      "order": [
+        "Section",
+        "Label"
+      ]
+    }
+  },
+  {
+    "name": "core/divider",
+    "covers": [
+      "divider",
+      "stack",
+      "text"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "children": [
+                {
+                  "type": "text",
+                  "content": "above"
+                },
+                {
+                  "type": "divider"
+                },
+                {
+                  "type": "text",
+                  "content": "below"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "above",
+        "below"
+      ],
+      "order": [
+        "above",
+        "below"
+      ]
+    }
+  },
+  {
+    "name": "core/text",
+    "covers": [
+      "text"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": [
+                {
+                  "text": "Plain, "
+                },
+                {
+                  "text": "strong",
+                  "strong": true
+                },
+                {
+                  "text": " and "
+                },
+                {
+                  "text": "code",
+                  "code": true
+                },
+                {
+                  "text": " with a "
+                },
+                {
+                  "text": "link",
+                  "href": {
+                    "url": "https://example.com/docs"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Plain,",
+        "strong",
+        "code",
+        "link",
+        "https://example.com/docs"
+      ]
+    }
+  },
+  {
+    "name": "core/code",
+    "covers": [
+      "code"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "code",
+              "text": "const answer = 42;",
+              "language": "ts",
+              "title": "answer.ts"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "answer.ts",
+        "const answer = 42;"
+      ],
+      "order": [
+        "answer.ts",
+        "const answer = 42;"
+      ]
+    }
+  },
+  {
+    "name": "core/list",
+    "covers": [
+      "list"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                {
+                  "type": "text",
+                  "content": "Label"
+                },
+                {
+                  "type": "text",
+                  "content": "Second"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Label",
+        "Second"
+      ],
+      "order": [
+        "Label",
+        "Second"
+      ]
+    }
+  },
+  {
+    "name": "core/table",
+    "covers": [
+      "table"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "table",
+              "caption": "Files",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Name",
+                  "priority": 1
+                },
+                {
+                  "key": "size",
+                  "label": "Size",
+                  "align": "end",
+                  "priority": 3
+                }
+              ],
+              "rows": [
+                {
+                  "id": "r0",
+                  "cells": {
+                    "name": "readme.md",
+                    "size": "2 KB"
+                  }
+                },
+                {
+                  "id": "r1",
+                  "cells": {
+                    "name": "main.ts",
+                    "size": "9 KB"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Files",
+        "Name",
+        "readme.md",
+        "main.ts",
+        "Size",
+        "2 KB",
+        "9 KB"
+      ]
+    }
+  },
+  {
+    "name": "core/kv",
+    "covers": [
+      "kv"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "kv",
+              "items": [
+                {
+                  "label": "Branch",
+                  "value": "main"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Branch",
+        "main"
+      ]
+    }
+  },
+  {
+    "name": "core/progress",
+    "covers": [
+      "progress"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "progress",
+              "value": {
+                "done": 5,
+                "total": 10
+              },
+              "label": "Build",
+              "state": "running"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Build"
+      ]
+    }
+  },
+  {
+    "name": "core/link",
+    "covers": [
+      "link"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "link",
+              "to": {
+                "url": "https://example.com/docs"
+              },
+              "label": "Docs"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Docs",
+        "https://example.com/docs"
+      ]
+    }
+  },
+  {
+    "name": "core/image",
+    "covers": [
+      "image"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "alt": "A diagram of the build",
+              "type": "image",
+              "attachment": "123e4567-e89b-42d3-a456-426614174000"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "A diagram of the build"
+      ]
+    }
+  },
+  {
+    "name": "core/log",
+    "covers": [
+      "log"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "log",
+              "title": "Output",
+              "lines": [
+                {
+                  "text": [
+                    {
+                      "text": "compiled 12 files"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Output",
+        "compiled 12 files"
+      ],
+      "order": [
+        "Output",
+        "compiled 12 files"
+      ]
+    }
+  },
+  {
+    "name": "core/button",
+    "covers": [
+      "button"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "id": "go",
+              "type": "button",
+              "label": "Go",
+              "action": {
+                "name": "go",
+                "payload": {
+                  "scope": "all"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Go"
+      ]
+    }
+  },
+  {
+    "name": "core/form",
+    "covers": [
+      "form"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "id": "rename",
+              "type": "form",
+              "title": "Rename",
+              "fields": [
+                {
+                  "name": "title",
+                  "label": "Title",
+                  "kind": "text",
+                  "required": true
+                }
+              ],
+              "submit": {
+                "label": "Save",
+                "action": {
+                  "name": "save"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Rename",
+        "Title",
+        "Save"
+      ],
+      "order": [
+        "Rename",
+        "Title",
+        "Save"
+      ]
+    }
+  },
+  {
+    "name": "core/choice",
+    "covers": [
+      "choice"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "id": "pick",
+              "type": "choice",
+              "prompt": "Pick one",
+              "options": [
+                {
+                  "value": "a",
+                  "label": "Option A"
+                },
+                {
+                  "value": "b",
+                  "label": "Option B"
+                }
+              ],
+              "action": {
+                "name": "pick"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Pick one",
+        "Option A",
+        "Option B"
+      ],
+      "order": [
+        "Pick one",
+        "Option A",
+        "Option B"
+      ]
+    }
+  },
+  {
+    "name": "core/confirm",
+    "covers": [
+      "confirm"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "id": "delete",
+              "type": "confirm",
+              "title": "Delete the branch?",
+              "message": "This cannot be undone.",
+              "confirmLabel": "Delete",
+              "tone": "danger",
+              "child": {
+                "id": "go",
+                "type": "button",
+                "label": "Go",
+                "action": {
+                  "name": "go",
+                  "payload": {
+                    "scope": "all"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Delete the branch?",
+        "This cannot be undone.",
+        "Go"
+      ],
+      "order": [
+        "Delete the branch?",
+        "This cannot be undone.",
+        "Go"
+      ]
+    }
+  },
+  {
+    "name": "link/destination-kinds",
+    "covers": [
+      "link",
+      "stack"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "children": [
+                {
+                  "type": "link",
+                  "to": {
+                    "url": "https://example.com/a"
+                  },
+                  "label": "a web page"
+                },
+                {
+                  "type": "link",
+                  "to": {
+                    "url": "mailto:dev@example.com"
+                  },
+                  "label": "an address"
+                },
+                {
+                  "type": "link",
+                  "to": {
+                    "attachment": "123e4567-e89b-42d3-a456-426614174000"
+                  },
+                  "label": "a file"
+                },
+                {
+                  "type": "link",
+                  "to": {
+                    "node": "c1"
+                  },
+                  "label": "a node"
+                },
+                {
+                  "type": "link",
+                  "to": {
+                    "view": "build-log"
+                  },
+                  "label": "a view"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "https://example.com/a",
+        "mailto:dev@example.com",
+        "123e4567-e89b-42d3-a456-426614174000",
+        "c1",
+        "build-log"
+      ]
+    }
+  },
+  {
+    "name": "surface/status-drawn",
+    "covers": [
+      "stack",
+      "progress",
+      "text",
+      "surface/status"
+    ],
+    "capabilities": {
+      "surfaces": [
+        "status"
+      ]
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "status",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "children": [
+                {
+                  "type": "progress",
+                  "value": 0.5,
+                  "label": "Deploy",
+                  "state": "running"
+                },
+                {
+                  "type": "text",
+                  "content": "tests passing"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Deploy",
+        "tests passing"
+      ],
+      "order": [
+        "Deploy",
+        "tests passing"
+      ]
+    }
+  },
+  {
+    "name": "surface/status-without-a-status-surface",
+    "covers": [
+      "stack",
+      "progress",
+      "text",
+      "surface/status"
+    ],
+    "capabilities": {
+      "surfaces": []
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "status",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "children": [
+                {
+                  "type": "progress",
+                  "value": 0.5,
+                  "label": "Deploy",
+                  "state": "running"
+                },
+                {
+                  "type": "text",
+                  "content": "tests passing"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Deploy",
+        "tests passing"
+      ],
+      "order": [
+        "Deploy",
+        "tests passing"
+      ]
+    }
+  },
+  {
+    "name": "surface/status-too-big-for-a-line",
+    "covers": [
+      "table",
+      "surface/status"
+    ],
+    "capabilities": {
+      "surfaces": [
+        "status"
+      ]
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "status",
+            "rev": 1,
+            "root": {
+              "type": "table",
+              "caption": "Files",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Name",
+                  "priority": 1
+                },
+                {
+                  "key": "size",
+                  "label": "Size",
+                  "align": "end",
+                  "priority": 3
+                }
+              ],
+              "rows": [
+                {
+                  "id": "r0",
+                  "cells": {
+                    "name": "readme.md",
+                    "size": "2 KB"
+                  }
+                },
+                {
+                  "id": "r1",
+                  "cells": {
+                    "name": "main.ts",
+                    "size": "9 KB"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Name",
+        "readme.md"
+      ],
+      "order": [
+        "Name",
+        "readme.md"
+      ]
+    }
+  },
+  {
+    "name": "surface/panel-drawn",
+    "covers": [
+      "text",
+      "surface/panel"
+    ],
+    "capabilities": {
+      "surfaces": [
+        "panel"
+      ]
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "panel",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "panel body"
+            },
+            "title": "Heading"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "panel body"
+      ]
+    }
+  },
+  {
+    "name": "surface/panel-without-a-panel-surface",
+    "covers": [
+      "text",
+      "surface/panel"
+    ],
+    "capabilities": {
+      "surfaces": []
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "panel",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "panel body"
+            },
+            "title": "Heading"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "panel body"
+      ]
+    }
+  },
+  {
+    "name": "surface/notification-drawn",
+    "covers": [
+      "text",
+      "surface/notification"
+    ],
+    "capabilities": {
+      "surfaces": [
+        "notification"
+      ]
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "notification",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "Saved the file"
+            },
+            "title": "Heading",
+            "ttl": 5000
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Saved the file"
+      ]
+    }
+  },
+  {
+    "name": "surface/notification-flashed-on-the-status-line",
+    "covers": [
+      "text",
+      "surface/notification"
+    ],
+    "capabilities": {
+      "surfaces": [
+        "status"
+      ]
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "notification",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "Saved the file"
+            },
+            "title": "Heading",
+            "ttl": 5000
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Saved the file"
+      ]
+    }
+  },
+  {
+    "name": "surface/notification-without-a-surface",
+    "covers": [
+      "text",
+      "surface/notification"
+    ],
+    "capabilities": {
+      "surfaces": []
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "notification",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "Saved the file"
+            },
+            "title": "Heading",
+            "ttl": 5000
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Saved the file"
+      ]
+    }
+  },
+  {
+    "name": "patch/replace",
+    "covers": [
+      "stack",
+      "text",
+      "patch/replace"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "id": "root",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "title",
+                  "content": "one"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "type": "view_patch",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "rev": 2,
+            "ops": [
+              {
+                "op": "replace",
+                "id": "title",
+                "with": {
+                  "type": "text",
+                  "id": "title",
+                  "content": "two"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "two"
+      ],
+      "absent": [
+        "one"
+      ]
+    }
+  },
+  {
+    "name": "patch/append-children",
+    "covers": [
+      "stack",
+      "text",
+      "patch/append"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "id": "root",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "a",
+                  "content": "first"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "type": "view_patch",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "rev": 2,
+            "ops": [
+              {
+                "op": "append",
+                "id": "root",
+                "items": [
+                  {
+                    "type": "text",
+                    "content": "second"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "first",
+        "second"
+      ],
+      "order": [
+        "first",
+        "second"
+      ]
+    }
+  },
+  {
+    "name": "patch/append-table-rows",
+    "covers": [
+      "table",
+      "patch/append"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "table",
+              "id": "tbl",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Name"
+                }
+              ],
+              "rows": [
+                {
+                  "id": "r1",
+                  "cells": {
+                    "name": "first row"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "type": "view_patch",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "rev": 2,
+            "ops": [
+              {
+                "op": "append",
+                "id": "tbl",
+                "items": [
+                  {
+                    "id": "r2",
+                    "cells": {
+                      "name": "second row"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "first row",
+        "second row"
+      ],
+      "order": [
+        "first row",
+        "second row"
+      ]
+    }
+  },
+  {
+    "name": "patch/append-log-lines",
+    "covers": [
+      "log",
+      "patch/append"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "log",
+              "id": "out",
+              "lines": [
+                {
+                  "text": [
+                    {
+                      "text": "line one"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "type": "view_patch",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "rev": 2,
+            "ops": [
+              {
+                "op": "append",
+                "id": "out",
+                "items": [
+                  {
+                    "text": [
+                      {
+                        "text": "line two"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "line one",
+        "line two"
+      ],
+      "order": [
+        "line one",
+        "line two"
+      ]
+    }
+  },
+  {
+    "name": "patch/remove",
+    "covers": [
+      "stack",
+      "text",
+      "patch/remove"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "id": "root",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "keep",
+                  "content": "kept"
+                },
+                {
+                  "type": "text",
+                  "id": "gone",
+                  "content": "gone"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "type": "view_patch",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "rev": 2,
+            "ops": [
+              {
+                "op": "remove",
+                "id": "gone"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "kept"
+      ],
+      "absent": [
+        "gone"
+      ]
+    }
+  },
+  {
+    "name": "patch/stale-rev-ignored",
+    "covers": [
+      "text",
+      "patch/stale"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "id": "title",
+              "content": "one"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 2,
+            "root": {
+              "type": "text",
+              "id": "title",
+              "content": "two"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "id": "title",
+              "content": "stale"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "two"
+      ],
+      "absent": [
+        "stale",
+        "one"
+      ]
+    }
+  },
+  {
+    "name": "patch/skipped-rev-waits-for-the-snapshot",
+    "covers": [
+      "text",
+      "patch/resync"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "id": "title",
+              "content": "one"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s5",
+            "at": 1005,
+            "type": "view_patch",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "rev": 5,
+            "ops": [
+              {
+                "op": "replace",
+                "id": "title",
+                "with": {
+                  "type": "text",
+                  "id": "title",
+                  "content": "skipped"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 2,
+            "root": {
+              "type": "text",
+              "id": "title",
+              "content": "dropped while waiting"
+            }
+          }
+        },
+        {
+          "type": "snapshot",
+          "snapshot": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "type": "snapshot",
+            "views": [
+              {
+                "owner": {
+                  "by": "extension",
+                  "extension": "build"
+                },
+                "key": "main",
+                "surface": "transcript",
+                "rev": 6,
+                "root": {
+                  "type": "text",
+                  "id": "title",
+                  "content": "from the snapshot"
+                },
+                "placedAt": 10
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "from the snapshot"
+      ],
+      "absent": [
+        "one",
+        "skipped",
+        "dropped while waiting"
+      ]
+    }
+  },
+  {
+    "name": "patch/view-removed",
+    "covers": [
+      "text",
+      "patch/removed"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 1,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "transient",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "transient"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 2,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "lasting",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "lasting"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s9",
+            "at": 1009,
+            "type": "view_removed",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "transient",
+            "reason": "removed"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "lasting"
+      ],
+      "absent": [
+        "transient"
+      ]
+    }
+  },
+  {
+    "name": "order/transcript-by-placedAt",
+    "covers": [
+      "text",
+      "order/placedAt"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 20,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "b",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "second view"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "a",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "first view"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "first view",
+        "second view"
+      ],
+      "order": [
+        "first view",
+        "second view"
+      ]
+    }
+  },
+  {
+    "name": "order/a-put-again-keeps-its-place",
+    "covers": [
+      "text",
+      "order/placedAt"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "a",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "alpha"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 20,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "b",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "beta"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "order": 99,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "a",
+            "surface": "transcript",
+            "rev": 2,
+            "root": {
+              "type": "text",
+              "content": "alpha again"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "alpha again",
+        "beta"
+      ],
+      "order": [
+        "alpha again",
+        "beta"
+      ]
+    }
+  },
+  {
+    "name": "snapshot/replaces-what-is-held",
+    "covers": [
+      "text",
+      "snapshot/replace"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 1,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "old state"
+            }
+          }
+        },
+        {
+          "type": "snapshot",
+          "snapshot": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "type": "snapshot",
+            "views": [
+              {
+                "owner": {
+                  "by": "extension",
+                  "extension": "build"
+                },
+                "key": "main",
+                "surface": "transcript",
+                "rev": 3,
+                "root": {
+                  "type": "text",
+                  "content": "new state"
+                },
+                "placedAt": 10
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "new state"
+      ],
+      "absent": [
+        "old state"
+      ]
+    }
+  },
+  {
+    "name": "snapshot/orders-its-views-by-placedAt",
+    "covers": [
+      "text",
+      "snapshot/order",
+      "order/placedAt"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "snapshot",
+          "snapshot": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "type": "snapshot",
+            "views": [
+              {
+                "owner": {
+                  "by": "extension",
+                  "extension": "build"
+                },
+                "key": "later",
+                "surface": "transcript",
+                "rev": 1,
+                "root": {
+                  "type": "text",
+                  "content": "came later"
+                },
+                "placedAt": 30
+              },
+              {
+                "owner": {
+                  "by": "extension",
+                  "extension": "build"
+                },
+                "key": "early",
+                "surface": "transcript",
+                "rev": 1,
+                "root": {
+                  "type": "text",
+                  "content": "came early"
+                },
+                "placedAt": 5
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "came early",
+        "came later"
+      ],
+      "order": [
+        "came early",
+        "came later"
+      ]
+    }
+  },
+  {
+    "name": "fallback/feed-snapshot-holds-a-future-component",
+    "covers": [
+      "stack",
+      "text",
+      "fallback/alt",
+      "snapshot/replace"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "snapshot",
+          "snapshot": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "type": "snapshot",
+            "views": [
+              {
+                "owner": {
+                  "by": "extension",
+                  "extension": "build"
+                },
+                "key": "main",
+                "surface": "transcript",
+                "rev": 1,
+                "root": {
+                  "type": "stack",
+                  "children": [
+                    {
+                      "type": "text",
+                      "content": "before"
+                    },
+                    {
+                      "type": "future-chart",
+                      "id": "chart",
+                      "alt": "a chart of the builds",
+                      "children": [
+                        {
+                          "type": "text",
+                          "content": "hidden series"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "content": "after"
+                    }
+                  ]
+                },
+                "placedAt": 10
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "before",
+        "a chart of the builds",
+        "after"
+      ],
+      "order": [
+        "before",
+        "a chart of the builds",
+        "after"
+      ],
+      "absent": [
+        "hidden series",
+        "future-chart"
+      ]
+    }
+  },
+  {
+    "name": "fallback/feed-snapshot-holds-a-future-must-honour-container",
+    "covers": [
+      "stack",
+      "text",
+      "button",
+      "fallback/children-hidden",
+      "snapshot/replace"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "snapshot",
+          "snapshot": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "type": "snapshot",
+            "views": [
+              {
+                "owner": {
+                  "by": "extension",
+                  "extension": "build"
+                },
+                "key": "main",
+                "surface": "transcript",
+                "rev": 1,
+                "root": {
+                  "type": "stack",
+                  "children": [
+                    {
+                      "type": "text",
+                      "content": "before"
+                    },
+                    {
+                      "type": "gate",
+                      "id": "gate",
+                      "children": [
+                        {
+                          "type": "button",
+                          "id": "delete",
+                          "label": "Delete everything",
+                          "action": {
+                            "name": "delete"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "content": "after"
+                    }
+                  ]
+                },
+                "placedAt": 10
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "before",
+        "gate not shown",
+        "after"
+      ],
+      "order": [
+        "before",
+        "gate not shown",
+        "after"
+      ],
+      "absent": [
+        "Delete everything"
+      ]
+    }
+  },
+  {
+    "name": "fallback/feed-put-holds-a-future-component-with-a-fallback",
+    "covers": [
+      "stack",
+      "text",
+      "fallback/fallback"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "children": [
+                {
+                  "type": "future-meter",
+                  "alt": "ignored alt",
+                  "fallback": {
+                    "type": "text",
+                    "content": "a meter, as text"
+                  },
+                  "children": [
+                    {
+                      "type": "text",
+                      "content": "hidden reading"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "content": "after"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "a meter, as text",
+        "after"
+      ],
+      "absent": [
+        "ignored alt",
+        "hidden reading"
+      ]
+    }
+  },
+  {
+    "name": "fallback/feed-patch-brings-a-future-component-into-a-held-view",
+    "covers": [
+      "stack",
+      "text",
+      "fallback/children-hidden",
+      "patch/replace"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "id": "root",
+              "children": [
+                {
+                  "type": "text",
+                  "content": "before"
+                },
+                {
+                  "type": "text",
+                  "id": "slot",
+                  "content": "old content"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "type": "view_patch",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "rev": 2,
+            "ops": [
+              {
+                "op": "replace",
+                "id": "slot",
+                "with": {
+                  "type": "gate",
+                  "id": "slot",
+                  "children": [
+                    {
+                      "type": "button",
+                      "id": "delete",
+                      "label": "Delete everything",
+                      "action": {
+                        "name": "delete"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "before",
+        "gate not shown"
+      ],
+      "order": [
+        "before",
+        "gate not shown"
+      ],
+      "absent": [
+        "old content",
+        "Delete everything"
+      ]
+    }
+  },
+  {
+    "name": "fallback/feed-update-with-a-future-component-replaces-the-held-content",
+    "covers": [
+      "text",
+      "fallback/marker",
+      "patch/replace"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "held content"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 2,
+            "root": {
+              "type": "sparkline"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "sparkline not shown"
+      ],
+      "absent": [
+        "held content"
+      ]
+    }
+  },
+  {
+    "name": "fallback/alt-text",
+    "covers": [
+      "text",
+      "fallback/alt"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "sparkline",
+        "alt": "a rising line"
+      }
+    },
+    "expect": {
+      "text": [
+        "a rising line"
+      ]
+    }
+  },
+  {
+    "name": "fallback/fallback-component",
+    "covers": [
+      "text",
+      "fallback/fallback"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "sparkline",
+        "alt": "ignored alt",
+        "fallback": {
+          "type": "text",
+          "content": "fallback content"
+        }
+      }
+    },
+    "expect": {
+      "text": [
+        "fallback content"
+      ],
+      "absent": [
+        "ignored alt"
+      ]
+    }
+  },
+  {
+    "name": "fallback/marker",
+    "covers": [
+      "text",
+      "fallback/marker"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "sparkline"
+      }
+    },
+    "expect": {
+      "text": [
+        "sparkline not shown"
+      ]
+    }
+  },
+  {
+    "name": "fallback/unknown-top-level-type",
+    "covers": [
+      "text",
+      "fallback/marker"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "Not A Plain Word"
+      }
+    },
+    "expect": {
+      "text": [
+        "component not shown"
+      ],
+      "absent": [
+        "Not A Plain Word"
+      ]
+    }
+  },
+  {
+    "name": "fallback/known-component-with-an-unknown-prop",
+    "covers": [
+      "text",
+      "fallback/alt"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "text",
+        "content": "content",
+        "glow": true,
+        "alt": "plain stand-in"
+      }
+    },
+    "expect": {
+      "text": [
+        "plain stand-in"
+      ]
+    }
+  },
+  {
+    "name": "fallback/future-must-honour-container-hides-its-children",
+    "covers": [
+      "button",
+      "fallback/children-hidden"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "gate",
+        "id": "gate",
+        "children": [
+          {
+            "type": "button",
+            "id": "delete",
+            "label": "Delete everything",
+            "action": {
+              "name": "delete"
+            }
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "gate not shown"
+      ],
+      "absent": [
+        "Delete everything"
+      ]
+    }
+  },
+  {
+    "name": "fallback/unknown-inside-a-known-container",
+    "covers": [
+      "stack",
+      "text",
+      "button",
+      "fallback/children-hidden"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "text",
+            "content": "before"
+          },
+          {
+            "type": "gate",
+            "id": "gate",
+            "children": [
+              {
+                "type": "button",
+                "id": "delete",
+                "label": "Delete everything",
+                "action": {
+                  "name": "delete"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "content": "after"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "before",
+        "gate not shown",
+        "after"
+      ],
+      "order": [
+        "before",
+        "gate not shown",
+        "after"
+      ],
+      "absent": [
+        "Delete everything"
+      ]
+    }
+  },
+  {
+    "name": "fallback/confirm-whose-child-is-unknown",
+    "covers": [
+      "confirm",
+      "fallback/children-hidden"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "confirm",
+        "id": "sure",
+        "title": "Remove it for good?",
+        "message": "This cannot be undone.",
+        "confirmLabel": "Remove",
+        "tone": "danger",
+        "child": {
+          "type": "future-button",
+          "id": "remove"
+        }
+      }
+    },
+    "expect": {
+      "text": [
+        "confirm not shown"
+      ],
+      "absent": [
+        "Remove it for good?",
+        "Remove"
+      ]
+    }
+  },
+  {
+    "name": "fallback/extended-components-degrade",
+    "covers": [
+      "stack",
+      "text",
+      "fallback/extended"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "row",
+            "id": "x-row",
+            "alt": "row stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "columns",
+            "id": "x-columns",
+            "alt": "columns stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "group",
+            "id": "x-group",
+            "alt": "group stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "badge",
+            "id": "x-badge",
+            "alt": "badge stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "metric",
+            "id": "x-metric",
+            "alt": "metric stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "tree",
+            "id": "x-tree",
+            "alt": "tree stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "tabs",
+            "id": "x-tabs",
+            "alt": "tabs stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "diff",
+            "id": "x-diff",
+            "alt": "diff stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "chart",
+            "id": "x-chart",
+            "alt": "chart stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "media",
+            "id": "x-media",
+            "alt": "media stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          },
+          {
+            "type": "embed",
+            "id": "x-embed",
+            "alt": "embed stands in",
+            "children": [
+              {
+                "type": "text",
+                "content": "hidden child"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "row stands in",
+        "columns stands in",
+        "group stands in",
+        "badge stands in",
+        "metric stands in",
+        "tree stands in",
+        "tabs stands in",
+        "diff stands in",
+        "chart stands in",
+        "media stands in",
+        "embed stands in"
+      ],
+      "absent": [
+        "hidden child"
+      ]
+    }
+  },
+  {
+    "name": "injection/escape-sequences-in-text",
+    "covers": [
+      "text",
+      "injection/escape"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "text",
+        "content": "safe\u001b[31m red\u001b[0m\u001b]0;title\u0007 end\u001b[2J"
+      }
+    },
+    "expect": {
+      "text": [
+        "safe",
+        "red",
+        "end"
+      ],
+      "order": [
+        "safe",
+        "red",
+        "end"
+      ],
+      "absent": [
+        "\u001b",
+        "\u0007"
+      ]
+    }
+  },
+  {
+    "name": "injection/escape-sequences-in-alt-text",
+    "covers": [
+      "text",
+      "injection/escape",
+      "fallback/alt"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "sparkline",
+        "alt": "alpha\u001b]0;pwn\u0007 line\u001b[2J ‮hi"
+      }
+    },
+    "expect": {
+      "text": [
+        "alpha",
+        "line",
+        "hi"
+      ],
+      "order": [
+        "alpha",
+        "line",
+        "hi"
+      ],
+      "absent": [
+        "\u001b",
+        "\u0007",
+        "‮"
+      ]
+    }
+  },
+  {
+    "name": "injection/escape-sequences-in-a-view",
+    "covers": [
+      "text",
+      "injection/escape"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "visible\u001b[2J\u001b]52;c;ZXZpbA==\u0007 text"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "visible",
+        "text"
+      ],
+      "absent": [
+        "\u001b",
+        "\u0007"
+      ]
+    }
+  },
+  {
+    "name": "injection/escape-sequences-in-log-lines",
+    "covers": [
+      "log",
+      "injection/escape"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "log",
+        "lines": [
+          {
+            "text": [
+              {
+                "text": "ok\u001b[2J"
+              }
+            ]
+          },
+          {
+            "text": [
+              {
+                "text": "\u001b]0;x\u0007done"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "ok",
+        "done"
+      ],
+      "absent": [
+        "\u001b",
+        "\u0007"
+      ]
+    }
+  },
+  {
+    "name": "injection/bidi-and-zero-width-characters",
+    "covers": [
+      "text",
+      "injection/bidi"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "text",
+        "content": "alpha‮beta⁦gamma​delta⁩omega"
+      }
+    },
+    "expect": {
+      "text": [
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "omega"
+      ],
+      "order": [
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "omega"
+      ],
+      "absent": [
+        "‮",
+        "⁦",
+        "⁩",
+        "​"
+      ]
+    }
+  },
+  {
+    "name": "injection/javascript-link",
+    "covers": [
+      "link",
+      "injection/link"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "link",
+        "to": {
+          "url": "javascript:alert(1)"
+        },
+        "label": "click me",
+        "alt": "blocked link"
+      }
+    },
+    "expect": {
+      "text": [
+        "blocked link"
+      ],
+      "absent": [
+        "javascript:"
+      ]
+    }
+  },
+  {
+    "name": "injection/javascript-link-in-a-run",
+    "covers": [
+      "text",
+      "injection/link"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "text",
+        "content": [
+          {
+            "text": "click me",
+            "href": {
+              "url": "javascript:alert(1)"
+            }
+          }
+        ],
+        "alt": "blocked run link"
+      }
+    },
+    "expect": {
+      "text": [
+        "blocked run link"
+      ],
+      "absent": [
+        "javascript:"
+      ]
+    }
+  },
+  {
+    "name": "injection/other-schemes-in-links",
+    "covers": [
+      "stack",
+      "link",
+      "injection/link"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "link",
+            "to": {
+              "url": "data:text/html,<script>1</script>"
+            },
+            "alt": "blocked data link"
+          },
+          {
+            "type": "link",
+            "to": {
+              "url": "file:///etc/passwd"
+            },
+            "alt": "blocked file link"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "blocked data link",
+        "blocked file link"
+      ],
+      "absent": [
+        "data:",
+        "file:"
+      ]
+    }
+  },
+  {
+    "name": "injection/huge-text",
+    "covers": [
+      "text",
+      "injection/size"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "text",
+        "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "alt": "huge text"
+      }
+    },
+    "expect": {
+      "text": [
+        "component not shown"
+      ],
+      "absent": [
+        "xxxxxxxxxxxxxxxx"
+      ]
+    }
+  },
+  {
+    "name": "injection/prototype-key",
+    "covers": [
+      "text",
+      "injection/proto"
+    ],
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "text",
+        "content": "x",
+        "alt": "safe stand-in",
+        "__proto__": {
+          "polluted": "yes"
+        }
+      }
+    },
+    "expect": {
+      "text": [
+        "safe stand-in"
+      ],
+      "absent": [
+        "polluted"
+      ]
+    }
+  },
+  {
+    "name": "width/narrow-hides-priority-3-columns",
+    "covers": [
+      "table",
+      "width/narrow"
+    ],
+    "widthClass": "narrow",
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "table",
+              "caption": "Files",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Name",
+                  "priority": 1
+                },
+                {
+                  "key": "size",
+                  "label": "Size",
+                  "align": "end",
+                  "priority": 3
+                }
+              ],
+              "rows": [
+                {
+                  "id": "r0",
+                  "cells": {
+                    "name": "readme.md",
+                    "size": "2 KB"
+                  }
+                },
+                {
+                  "id": "r1",
+                  "cells": {
+                    "name": "main.ts",
+                    "size": "9 KB"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Name",
+        "readme.md",
+        "main.ts"
+      ],
+      "absent": [
+        "Size",
+        "2 KB",
+        "9 KB"
+      ]
+    }
+  },
+  {
+    "name": "width/medium-shows-every-column",
+    "covers": [
+      "table",
+      "width/medium"
+    ],
+    "widthClass": "medium",
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "table",
+              "caption": "Files",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Name",
+                  "priority": 1
+                },
+                {
+                  "key": "size",
+                  "label": "Size",
+                  "align": "end",
+                  "priority": 3
+                }
+              ],
+              "rows": [
+                {
+                  "id": "r0",
+                  "cells": {
+                    "name": "readme.md",
+                    "size": "2 KB"
+                  }
+                },
+                {
+                  "id": "r1",
+                  "cells": {
+                    "name": "main.ts",
+                    "size": "9 KB"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Name",
+        "readme.md",
+        "main.ts",
+        "Size",
+        "2 KB",
+        "9 KB"
+      ]
+    }
+  },
+  {
+    "name": "width/wide-shows-every-column",
+    "covers": [
+      "table",
+      "width/wide"
+    ],
+    "widthClass": "wide",
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "table",
+              "caption": "Files",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Name",
+                  "priority": 1
+                },
+                {
+                  "key": "size",
+                  "label": "Size",
+                  "align": "end",
+                  "priority": 3
+                }
+              ],
+              "rows": [
+                {
+                  "id": "r0",
+                  "cells": {
+                    "name": "readme.md",
+                    "size": "2 KB"
+                  }
+                },
+                {
+                  "id": "r1",
+                  "cells": {
+                    "name": "main.ts",
+                    "size": "9 KB"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Name",
+        "readme.md",
+        "main.ts",
+        "Size",
+        "2 KB",
+        "9 KB"
+      ]
+    }
+  }
+]

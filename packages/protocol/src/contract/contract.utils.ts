@@ -149,7 +149,7 @@ import {
   nonceSchema,
 } from '../handshake/handshake.validator.js';
 import { fieldSchema } from '../view/field.validator.js';
-import { componentSchema } from '../view/view-component.validator.js';
+import { componentSchema, opaqueComponentTypeSchema } from '../view/view-component.validator.js';
 import {
   actionInvocationSchema,
   actionRefSchema,
@@ -160,6 +160,7 @@ import {
   textRefSchema,
 } from '../view/view.validator.js';
 import { JSON_SCHEMA_DIALECT } from './contract.constants.js';
+import { describeOpenComponent } from './contract-open-component.utils.js';
 import type { ContractJsonSchema } from './contract.types.js';
 import { terminalSettingsSchema } from '../terminal-settings/terminal-settings.validator.js';
 import {
@@ -358,7 +359,13 @@ export function contractDefinitions(prefix: string): ContractJsonSchema['$defs']
 
   for (const [id, schema] of Object.entries(contractSchemas())) registry.add(schema, { id });
 
-  const { schemas } = z.toJSONSchema(registry, { uri: (id) => `${prefix}${id}`, io: 'input' });
+  const { schemas } = z.toJSONSchema(registry, {
+    uri: (id) => `${prefix}${id}`,
+    io: 'input',
+    override: ({ zodSchema, jsonSchema }) => {
+      if (zodSchema === opaqueComponentTypeSchema) describeOpenComponent({ jsonSchema, prefix });
+    },
+  });
   const definitions = Object.entries(schemas).map(([id, definition]) => {
     const { $schema: _dialect, $id: _id, ...rest } = definition;
 

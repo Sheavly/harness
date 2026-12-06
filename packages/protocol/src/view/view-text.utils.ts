@@ -4,6 +4,8 @@ import {
   DEFAULT_SECTION_LEVEL,
   PROGRESS_BAR_WIDTH,
 } from './view-text.constants.js';
+import { isCoreComponentType } from './view-bounds.utils.js';
+import { resolveCore } from './view-fallback.utils.js';
 import { buttonText, choiceLines, formLines } from './view-text-form.utils.js';
 import {
   blockLines,
@@ -187,6 +189,10 @@ function linesOfComponent(component: ViewComponent): string[] {
  * not an override) renders as that text alone, children included: `alt` overrides the canonical text.
  */
 function componentLines(component: ViewComponent): string[] {
+  // A tree read from the wire may hold a node of a type this version does not know (see
+  // `ViewComponent`): its text is that of what `resolveCore` stands in for it, never its children.
+  if (!isCoreComponentType(component.type)) return componentLines(resolveCore(component));
+
   if (component.alt !== undefined && component.type !== 'image') return blockLines(component.alt);
 
   return linesOfComponent(component);
@@ -195,8 +201,8 @@ function componentLines(component: ViewComponent): string[] {
 /**
  * The canonical plain-text (Markdown-compatible) rendering of a validated core component tree:
  * pure, deterministic, and the same in every runtime (the rules are in docs/view.md, the
- * expected strings in the tests). It is defined on core components only; an unknown one is
- * replaced first with `resolveCore`. Lines are joined with `\n`, with no trailing newline.
+ * expected strings in the tests). It is defined on core components; a node of an unknown type that a
+ * tree read from the wire holds is rendered as what `resolveCore` stands in for it. Lines are joined with `\n`, with no trailing newline.
  */
 export function viewText(component: ViewComponent): string {
   return componentLines(component).join('\n');

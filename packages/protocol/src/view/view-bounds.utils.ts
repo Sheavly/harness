@@ -3,17 +3,32 @@ import {
   MAX_VIEW_COMPONENTS,
   MAX_VIEW_DEPTH,
   MAX_VIEW_ISSUES,
+  UNKNOWN_COMPONENT_CODE,
 } from './component.constants.js';
 import { FORBIDDEN_VALUE_NAME } from './field.constants.js';
-import { COMPONENT_ID_PATTERN, FIELD_NAME_PATTERN } from './view.constants.js';
+import {
+  COMPONENT_ID_PATTERN,
+  COMPONENT_TYPE_PATTERN,
+  FIELD_NAME_PATTERN,
+} from './view.constants.js';
 import type { ViewIssue } from './view.types.js';
 
-/** One place a component is expected: a component, or a table row (which counts like one). */
-type Frame = { node: unknown; path: string; depth: number; isRow: boolean };
+/**
+ * One place a component is expected: a component, or a table row (which counts like one). An
+ * `open` place is where the schema accepts a component of any type (the root, the children of a
+ * container and of an unknown component, a list's items, a fallback); every other place takes a
+ * core component only.
+ */
+type Frame = { node: unknown; path: string; depth: number; isRow: boolean; open?: boolean };
 
 /** Whether `value` is a plain JSON object (not an array, not null). */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether `type` names one of the 16 core components. */
+export function isCoreComponentType(type: unknown): boolean {
+  return typeof type === 'string' && (CORE_COMPONENT_TYPES as readonly string[]).includes(type);
 }
 
 /** An id that may appear in a path: one that has the shape of a component id, never any other text. */
@@ -26,22 +41,35 @@ export function pathKey(key: string): string {
   return FIELD_NAME_PATTERN.test(key) ? key : '_';
 }
 
-function frames(params: {
-  items: unknown;
-  path: string;
-  depth: number;
-  label?: (item: unknown, index: number) => string;
-}): Frame[] {
-  const { items, path, depth, label } = params;
+function frames(params: { items: unknown; path: string; depth: number; open?: boolean }): Frame[] {
+  const { items, path, depth, open = false } = params;
 
   if (!Array.isArray(items)) return [];
 
   return items.map((node: unknown, index) => ({
     node,
-    path: `${path}.${label ? label(node, index) : String(index)}`,
+    path: `${path}.${String(index)}`,
     depth,
     isRow: false,
+    open,
   }));
+}
+
+/**
+ * What an unknown component holds that the schema keeps: its children and its fallback, both
+ * components of any type. Nothing else of it is read, so nothing else of it is bounded: the schema
+ * drops the rest.
+ */
+function unknownChildFrames(frame: Frame & { node: Record<string, unknown> }): Frame[] {
+  const { node, path } = frame;
+  const below = frame.depth + 1;
+
+  return [
+    ...frames({ items: node.children, path: `${path}.children`, depth: below, open: true }),
+    ...(isRecord(node.fallback)
+      ? [{ node: node.fallback, path: `${path}.fallback`, depth: below, isRow: false, open: true }]
+      : []),
+  ];
 }
 
 /** The components directly inside a component or row, in document order. */
@@ -72,10 +100,10 @@ function childFrames(frame: Frame): Frame[] {
     case 'section':
       return [
         ...frames({ items: node.actions, path: `${path}.actions`, depth: below }),
-        ...frames({ items: node.children, path: `${path}.children`, depth: below }),
+        ...frames({ items: node.children, path: `${path}.children`, depth: below, open: true }),
       ];
     case 'list':
-      return frames({ items: node.items, path: `${path}.items`, depth: below });
+      return frames({ items: node.items, path: `${path}.items`, depth: below, open: true });
     case 'confirm':
       return [{ node: node.child, path: `${path}.child`, depth: below, isRow: false }];
     case 'kv':
@@ -116,15 +144,25 @@ function typeOf(node: unknown): string | undefined {
   return isRecord(node) && typeof node.type === 'string' ? node.type : undefined;
 }
 
-/** Whether one frame holds a type this catalogue does not know, which a table row never does. */
-function isUnknownComponent(frame: Frame): boolean {
+/**
+ * What a frame holds: a core component (or anything with no string `type`, which the schema
+ * judges), an unknown one that is kept as an opaque node, one that is refused (an unknown type
+ * where it is not kept) or one whose type is no well-formed type name (damage). An unknown type is
+ * kept only on request, only where the schema takes a component of any type and only with a
+ * well-formed type name; a table row is never one.
+ */
+function kindOfFrame(params: {
+  frame: Frame;
+  keepUnknown: boolean;
+}): 'core' | 'kept' | 'refused' | 'malformed' {
+  const { frame, keepUnknown } = params;
   const type = typeOf(frame.node);
 
-  return (
-    !frame.isRow &&
-    type !== undefined &&
-    !(CORE_COMPONENT_TYPES as readonly string[]).includes(type)
-  );
+  if (frame.isRow || type === undefined || isCoreComponentType(type)) return 'core';
+
+  if (!keepUnknown || frame.open !== true) return 'refused';
+
+  return COMPONENT_TYPE_PATTERN.test(type) ? 'kept' : 'malformed';
 }
 
 /**
@@ -160,20 +198,45 @@ export function findForbiddenKeys(root: unknown): ViewIssue[] {
   return issues;
 }
 
+/** The issue of a type that is not kept: an unknown one is a newer writer's, a malformed one is damage. */
+function typeIssueOf(params: { path: string; kind: 'refused' | 'malformed' }): ViewIssue {
+  return {
+    path: params.path,
+    code: params.kind === 'refused' ? UNKNOWN_COMPONENT_CODE : 'invalid_type',
+  };
+}
+
+/** Whether a component's key (its well-formed id, if any) was seen before; otherwise records it. */
+function isRepeated(params: { key: string | undefined; seen: Set<string> }): boolean {
+  const { key, seen } = params;
+
+  if (key === undefined) return false;
+
+  if (seen.has(key)) return true;
+
+  seen.add(key);
+
+  return false;
+}
+
 /**
  * The one walk of a view's bounds, over untrusted JSON and without recursion, so no depth of
  * input can overflow the stack. It checks the depth (the root is 1; a table's rows are not a
  * level, their cells are the next), the number of components (every component, every table
  * row and every component in a cell, a `kv` value or an action counts), that ids are unique
  * (components and table rows share one id space) and that every component has a known core
- * `type`. It stops at the first count breach and after `MAX_VIEW_ISSUES` issues. Everything else
- * (string and array caps, shapes) is the schemas' job. The serialized size is checked by the
- * caller first: it bounds the work this walk does and rejects a cyclic value.
+ * `type`, or, with `keepUnknown`, a well-formed one where the schema takes a component of any
+ * type (such a node counts, has its depth and id checked, and its children and fallback are
+ * walked like any component's; everything else of it is the schema's to drop). It stops at the
+ * first count breach and after `MAX_VIEW_ISSUES` issues. Everything else (string and array caps,
+ * shapes) is the schemas' job. The serialized size is checked by the caller first: it bounds the
+ * work this walk does and rejects a cyclic value.
  */
-export function walkView(root: unknown): ViewIssue[] {
+export function walkTree(params: { root: unknown; keepUnknown: boolean }): ViewIssue[] {
+  const { root, keepUnknown } = params;
   const issues: ViewIssue[] = [];
   const ids = new Set<string>();
-  const pending: Frame[] = [{ node: root, path: 'root', depth: 1, isRow: false }];
+  const pending: Frame[] = [{ node: root, path: 'root', depth: 1, isRow: false, open: true }];
   let count = 0;
 
   while (pending.length > 0 && issues.length < MAX_VIEW_ISSUES) {
@@ -181,8 +244,10 @@ export function walkView(root: unknown): ViewIssue[] {
 
     if (!frame || !isRecord(frame.node)) continue;
 
-    if (isUnknownComponent(frame)) {
-      issues.push({ path: frame.path, code: 'unknown_component' });
+    const kind = kindOfFrame({ frame, keepUnknown });
+
+    if (kind === 'refused' || kind === 'malformed') {
+      issues.push(typeIssueOf({ path: frame.path, kind }));
       continue;
     }
 
@@ -198,13 +263,20 @@ export function walkView(root: unknown): ViewIssue[] {
       continue;
     }
 
-    const id = pathId(frame.node.id);
+    if (isRepeated({ key: pathId(frame.node.id), seen: ids })) {
+      issues.push({ path: frame.path, code: 'duplicate_id' });
+    }
 
-    if (id !== undefined && ids.has(id)) issues.push({ path: frame.path, code: 'duplicate_id' });
-    else if (id !== undefined) ids.add(id);
+    const below =
+      kind === 'kept' ? unknownChildFrames({ ...frame, node: frame.node }) : childFrames(frame);
 
-    pending.push(...childFrames(frame).reverse());
+    pending.push(...below.reverse());
   }
 
   return issues;
+}
+
+/** `walkTree` for a view an author writes: every type must be a core one. */
+export function walkView(root: unknown): ViewIssue[] {
+  return walkTree({ root, keepUnknown: false });
 }

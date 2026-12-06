@@ -227,8 +227,12 @@ channel is the third of the conversation's own, a name no extension may take.
   16,384 bytes and 32 levels deep) is for an override that draws the view its own way, and nothing
   needs it; its size, then its depth by a walk without recursion, are checked before the recursive
   JSON parse (`isJsonWithinBounds`, which every JSON field of the catalogue shares), and one past either is `too_big`. `root` is a catalogue
-  component within the view bounds (48 KiB, depth 8, 500 components, unique ids); it is parsed by
-  `validateView` (size, then an iterative walk) before the recursive component schema, so a hostile
+  component within the view bounds (48 KiB, depth 8, 500 components, unique ids), or a component
+  of a type this version does not know where a container holds components, kept as an opaque node
+  (its `type`, `id`, `alt`, `fallback` and `children`; every other prop dropped, so a newer
+  writer's view is held and degraded by the runtime, not refused: [view.md](view.md#opaque-components-a-type-this-version-does-not-know));
+  it is parsed by `validateWireView` (size, then an iterative walk) before the recursive component
+  schema, so a hostile
   `root` or `data` of plain JSON never reaches a recursive parse. A value that is not plain JSON
   (an object whose getter or Proxy throws, say) can only come from code in the same process, which
   the registry trusts, and its own error then propagates. An entry is at most `MAX_CHANNEL_ENTRY_CHARS`,

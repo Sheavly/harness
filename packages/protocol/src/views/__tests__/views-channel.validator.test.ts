@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOGUE_VERSION } from '../../view/catalogue.constants.js';
+import { UNKNOWN_COMPONENT_CODE } from '../../view/component.constants.js';
 import { MAX_VIEW_JSON_DEPTH } from '../../view/view.constants.js';
 import { validateView } from '../../view/view-validate.utils.js';
 import { viewsChannelEntrySchema, viewsSnapshotSchema } from '../views-channel.validator.js';
@@ -152,15 +153,41 @@ describe('view_put', () => {
 
 describe('view_put root', () => {
   it('refuses what the catalogue refuses, by code and path, never by value', () => {
-    const root = { type: 'stack', children: [{ type: 'markdown', content: 'SECRET-VALUE' }] };
+    // A cell takes a core component only: an unknown type there is no node a runtime could degrade.
+    const root = {
+      type: 'table',
+      columns: [{ key: 'name', label: 'Name' }],
+      rows: [{ id: 'r1', cells: { name: { type: 'markdown', content: 'SECRET-VALUE' } } }],
+    };
     const issues = issuesOf(rawPut({ root }));
 
     expect(issues.length).toBeGreaterThan(0);
     expect(JSON.stringify(issues)).not.toContain('SECRET-VALUE');
     expect(issues).toContainEqual({
       message: 'unknown_component',
-      path: ['root', 'children', '0'],
+      path: ['root', 'rows', 'r1', 'cells', 'name'],
     });
+  });
+
+  it('reports the unknown-component code as the issue message, which readers match on', () => {
+    const root = { type: 'kv', items: [{ label: 'k', value: { type: 'markdown' } }] };
+
+    expect(UNKNOWN_COMPONENT_CODE).toBe('unknown_component');
+    expect(issuesOf(rawPut({ root })).map(({ message }) => message)).toEqual([
+      UNKNOWN_COMPONENT_CODE,
+    ]);
+  });
+
+  it('keeps a component of a type it does not know where a container holds components', () => {
+    const root = { type: 'stack', children: [{ type: 'markdown', content: 'SECRET-VALUE' }] };
+
+    expect(accepts(rawPut({ root }))).toBe(true);
+    expect(JSON.stringify(viewsChannelEntrySchema.parse(rawPut({ root })))).not.toContain(
+      'SECRET-VALUE',
+    );
+    expect(accepts(rawPut({ root: { type: 'stack', children: [{ type: 'Not A Name' }] } }))).toBe(
+      false,
+    );
   });
 
   it('refuses a duplicate id, a depth of 9 and a view of more than 500 components', () => {
@@ -255,7 +282,8 @@ describe('view_patch', () => {
       rawPatch({ ops: [{ op: 'replace', id: 'a', with: value }] });
 
     expect(accepts(replace({ type: 'divider' }))).toBe(true);
-    expect(accepts(replace({ type: 'markdown', content: 'x' }))).toBe(false);
+    expect(accepts(replace({ type: 'markdown', content: 'x' }))).toBe(true);
+    expect(accepts(replace({ type: 'Not A Name' }))).toBe(false);
     expect(accepts(replace({ type: 'text' }))).toBe(false);
   });
 
@@ -268,7 +296,8 @@ describe('view_patch', () => {
     expect(accepts(append(texts({ prefix: 'a', count: 200 })))).toBe(true);
     expect(accepts(append(texts({ prefix: 'a', count: 201 })))).toBe(false);
     expect(accepts(append([{ type: 'divider' }, { id: 'r1', cells: {} }]))).toBe(false);
-    expect(accepts(append([{ type: 'unknown-thing' }]))).toBe(false);
+    expect(accepts(append([{ type: 'unknown-thing' }]))).toBe(true);
+    expect(accepts(append([{ type: 'Unknown Thing' }]))).toBe(false);
     expect(accepts(append('not a list'))).toBe(false);
   });
 
@@ -351,7 +380,8 @@ describe('the views snapshot', () => {
   it('refuses a view without a placement, a negative one, a bad root or a header that breaks its rules', () => {
     expect(snapshotAccepts(snapshot([record('a', { placedAt: undefined })]))).toBe(false);
     expect(snapshotAccepts(snapshot([record('a', { placedAt: -1 })]))).toBe(false);
-    expect(snapshotAccepts(snapshot([record('a', { root: { type: 'markdown' } })]))).toBe(false);
+    expect(snapshotAccepts(snapshot([record('a', { root: { type: 'Not A Name' } })]))).toBe(false);
+    expect(snapshotAccepts(snapshot([record('a', { root: { content: 'no type' } })]))).toBe(false);
     expect(snapshotAccepts(snapshot([record('a', { surface: 'panel' })]))).toBe(false);
     expect(snapshotAccepts(snapshot([record('a', { rev: 0 })]))).toBe(false);
   });

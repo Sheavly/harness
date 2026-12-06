@@ -1,6 +1,12 @@
 /** A component's id: unique within one view; a patch addresses a component by it. */
 export const COMPONENT_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
+/**
+ * The `type` of a component: a short lowercase word. A component of a type this version does not
+ * know is kept only when its type has this shape, and a marker names a type only when it does.
+ */
+export const COMPONENT_TYPE_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+
 /** A view's key: unique per owner. */
 export const VIEW_KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 

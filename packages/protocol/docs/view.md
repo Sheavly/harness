@@ -4,29 +4,43 @@ What a UI shows, described once so any front end can draw it without knowing who
 the `view/` module of `@sheavly/protocol`: the wire schemas of the 16 core components and the rules
 every runtime applies to them. The views channel that stores and replays views is the `views/`
 module ([the wire model](wire-model.md#the-views-channel)); it checks every root with
-`validateView`. A patch's `replace` may change a component's type and its id to a free one, and
+`validateWireView`, which keeps a component of a type this version does not know
+([opaque components](#opaque-components-a-type-this-version-does-not-know)). A patch's `replace` may change a component's type and its id to a free one, and
 its `append` has no case for a `tree` node (an extended component, not in the core wire). The design, the later pieces (authoring shapes, the runtime, the extended
 components) and the reasons are in
 [the UI framework spec](../../../docs/ui-framework.md); this page is the contract of what is built.
 
 ## What is in it
 
-| Piece               | Where                                            | What it is                                                                          |
-| ------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Shared pieces       | `view.validator.ts`                              | ids, tone, size, width class, runs and inline text, link targets, `textRef`, `base` |
-| Actions and sources | `view.validator.ts`                              | `ActionRef`, `ActionInvocation`, `SourceRef`                                        |
-| Components          | `view-*.validator.ts`                            | the 16 core components, a union on `type`                                           |
-| Fields              | `field.validator.ts`, `field-check.utils.ts`     | the field kinds and the constraint language, `validateField`, `validateValues`      |
-| The bounds          | `view-bounds.utils.ts`, `view-validate.utils.ts` | `walkView`: the one explicit walk; `validateView`: size, walk, then schema          |
-| Text                | `view-text*.utils.ts`                            | `viewText`: the canonical plain-text rendering                                      |
-| The fallback        | `view-fallback.utils.ts`                         | `resolveCore`: unknown components become something a core-only UI can show          |
-| The SGR rule        | `sgr*.utils.ts`                                  | `sgrToRuns`: the escape rule for live output                                        |
-| The catalogue       | `catalogue.constants.ts`                         | `CATALOGUE`, `CATALOGUE_VERSION`, `CATALOGUE_CHANGELOG`                             |
+| Piece               | Where                                            | What it is                                                                                |
+| ------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Shared pieces       | `view.validator.ts`                              | ids, tone, size, width class, runs and inline text, link targets, `textRef`, `base`       |
+| Actions and sources | `view.validator.ts`                              | `ActionRef`, `ActionInvocation`, `SourceRef`                                              |
+| Components          | `view-*.validator.ts`                            | the 16 core components, a union on `type`                                                 |
+| Fields              | `field.validator.ts`, `field-check.utils.ts`     | the field kinds and the constraint language, `validateField`, `validateValues`            |
+| The bounds          | `view-bounds.utils.ts`, `view-validate.utils.ts` | `walkTree`: the one explicit walk; `validateView`, `validateWireView`: size, walk, schema |
+| Text                | `view-text*.utils.ts`                            | `viewText`: the canonical plain-text rendering                                            |
+| The fallback        | `view-fallback.utils.ts`                         | `resolveCore`: unknown components become something a core-only UI can show                |
+| Opaque components   | `view-component.validator.ts`                    | `opaqueComponentSchema`: a component of a type this version does not know, kept           |
+| The SGR rule        | `sgr*.utils.ts`                                  | `sgrToRuns`: the escape rule for live output                                              |
+| The catalogue       | `catalogue.constants.ts`                         | `CATALOGUE`, `CATALOGUE_VERSION`, `CATALOGUE_CHANGELOG`                                   |
 
 The schemas are in `contract.schema.json` by name (`ViewComponent`, `ViewField`, `ViewRun`,
 `ViewInline`, `ViewLinkTarget`, `ViewTextRef`, `ViewActionRef`, `ViewActionInvocation`,
 `ViewSourceRef`), so a client in another language reads them there. Everything is strict: an
-unknown key is refused on the wire.
+unknown key is refused on the wire, except on a component of a type this version does not know
+(below). **The JSON Schema of `ViewComponent` still says less than the parse.** It is an `anyOf`
+of the 16 strict components and one open branch: an object whose `type` matches the type-name
+pattern, that is NOT any of the 16 core type names (a `not` over `CORE_COMPONENT_TYPES`, so a
+malformed core component, `{"type":"text","content":5}`, matches no branch and is refused by the
+schema alone), and whose `id`, `alt`, `children` (components, at most 100) and `fallback` (a
+component) have their shapes. What it cannot say: that the open branch drops every other prop
+(it allows them: the parse removes them), that an unknown type is refused where only a core
+component fits (a table cell, a `kv` value, an action, a `confirm`'s child: there the schema
+names the core components alone, so such a value is refused too, but the refusal is a plain
+"matches no branch"), and the bounds (size, depth, count, unique ids), which `validateView` checks
+first. The zod schemas are the contract; the JSON Schema is for reading and for generating
+types, and its fingerprint is what `CATALOGUE_CHANGELOG` records.
 
 ## The components
 
@@ -43,7 +57,7 @@ What is not here, on purpose:
   already made safe, or a bound `source`. A string line, which could carry escapes, is refused.
 - **The extended components** (`row`, `columns`, `group`, `badge`, `metric`, `tree`, `tabs`,
   `diff`, `chart`, `media`, `embed`) are reserved by name in `EXTENDED_COMPONENT_TYPES` and are
-  not in the union yet. To this version they are unknown components. A `kv` value or a table
+  not in the union yet. To this version they are components of an unknown type (below). A `kv` value or a table
   cell can be a `text`, a `progress` or a `link`; the `badge` joins them when it is built.
 - **`SourceRef` has `node-output` and `node-entries`.** `frames` is reserved for the live media
   path and is refused until it is built. `ActionInvocation` has no `input` yet: it is a `media`
@@ -79,16 +93,20 @@ is inline text of at most 48,000 characters or an attachment: on the wire only `
 
 ## The bounds
 
-One function, `validateView(root)`, enforces them; the schemas hold the string and array caps.
+Two functions enforce them, with one walk and one order: `validateView(root)` for a view an author
+writes (an unknown type is a mistake there: `unknown_component`) and `validateWireView(root)` for a
+view read from the wire (an unknown type is kept, see
+[opaque components](#opaque-components-a-type-this-version-does-not-know)). The schemas hold the
+string and array caps.
 
-| Bound                            | Value                           | Code                     |
-| -------------------------------- | ------------------------------- | ------------------------ |
-| Serialized size of the root      | ≤ 49,152 bytes (48 KiB)         | `too_big`                |
-| Depth (the root is 1)            | ≤ 8                             | `too_deep`               |
-| Components (table rows count)    | ≤ 500                           | `too_many_components`    |
-| Ids unique in one view           | components and table rows share | `duplicate_id`           |
-| Component types                  | the 16 core types               | `unknown_component`      |
-| Anything else the schemas refuse |                                 | `invalid_type`/`too_big` |
+| Bound                            | Value                                                                                                    | Code                                                             |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Serialized size of the root      | ≤ 49,152 bytes (48 KiB)                                                                                  | `too_big`                                                        |
+| Depth (the root is 1)            | ≤ 8                                                                                                      | `too_deep`                                                       |
+| Components (table rows count)    | ≤ 500                                                                                                    | `too_many_components`                                            |
+| Ids unique in one view           | components and table rows share                                                                          | `duplicate_id`                                                   |
+| Component types                  | the 16 core types; `validateWireView` also a well-formed unknown type where a container holds components | `unknown_component`; a type that is no type name: `invalid_type` |
+| Anything else the schemas refuse |                                                                                                          | `invalid_type`/`too_big`                                         |
 
 The order is part of the contract: the size first (a cyclic value is too big, and the size bounds
 the work of the rest), then a refusal of any object in the raw input that holds **`__proto__` as an
@@ -96,7 +114,10 @@ own key** (what `JSON.parse` makes of `{"__proto__": …}`; zod would drop it fr
 while the stored original kept it): `invalid_type` at the path of the parent, in a cell, a `kv`
 item, an action payload or anywhere else. Then one **iterative** walk over the untrusted JSON (no recursion, so no
 input depth can overflow the stack; it stops at the first count breach and after 20 issues), and
-only when the tree is within depth and count the schema. The recursion of `z.lazy`-style schemas
+only when the walk read the whole tree and found it within depth and count, and found no type it
+refuses, the schema: a tree with an unknown type where it is not kept (`validateView` refuses one
+anywhere), or a malformed type name, is refused with the walk's issues alone, because the walk does
+not go below the node it refuses and the schema would recurse through what is below. The recursion of `z.lazy`-style schemas
 therefore never decides a bound. A table's rows are not a level: its cells are the level below the
 table. Components in a cell, a `kv` value, a section action, a row action and a confirm's child all
 count and have a depth.
@@ -283,16 +304,54 @@ line. A line of more than 4,000 UTF-16 units is cut with `…` (it is `sgrToRuns
 width of a table is measured on the cleaned text. A link prints `label <real destination>`: the
 destination is always shown, even if the label looks like a URL for another host.
 
+## Opaque components: a type this version does not know
+
+A view from a newer writer may hold a component of a type this version has no schema for (a future
+`chart`, a must-honour `confirm`-like container, an extended component such as `badge`). Refusing
+the whole view would show the user nothing, so **a view read from the wire keeps it, as an opaque
+node, wherever the schema takes a component of any type**: the root, a `stack` or `section`
+child, a `list` item, and the children and `fallback` of another opaque node. It is kept to
+exactly what the fallback algorithm reads (`opaqueComponentSchema`):
+
+- `type`: a string that matches `COMPONENT_TYPE_PATTERN` (`^[a-z][a-z0-9-]{0,31}$`) and is not
+  one of the 16 core types. Any other string (or a missing or non-string type) is refused as
+  `invalid_type`, so a type is never arbitrary text.
+- `id` (a component id), `alt` (at most 1,000 characters), `fallback` (a component, of any type)
+  and `children` (components, at most 100, so a patch can still address an id inside it).
+- **Every other prop is dropped by the parse**, never carried: a future component's props are not
+  this version's data, and nothing arbitrary is stored or sent on. (The parse is the channel
+  entry's schema: `applyViewEntry` relies on its entry having been parsed, as ever. It does not
+  parse it again, so an UNPARSED entry keeps the extra props of an opaque node into the state;
+  every path that reads from the wire or the registry parses first.)
+
+The node is bounded like any component: it counts toward the 500, has a depth, shares the id space
+(its children and fallback included), and the walk reaches it, iteratively, before any recursive
+parse, so a hostile deep or huge one is refused by code and never thrown on. What is **still
+refused** is an unknown type where only a core component fits (a table cell, a `kv` value, an
+action of a `section` or a row, a `confirm`'s child: `unknown_component` at that path), a type
+that is no type name, and a malformed KNOWN component: leniency is for unknown types only, so
+`{ type: 'text', content: 5 }` still names its field. An author writing through the host never
+gets here: the host checks what an extension writes with `validateView`, where an unknown type is a
+mistake.
+
+`applyViewEntry` holds such a view like any other. A patch finds an id inside an opaque node's
+`children` or `fallback` (`replace` and `remove` work as anywhere), `append` to one adds to its
+`children`, and a `replace` with a component of an unknown type is accepted. The type
+`ViewComponent` is the core union, what a UI draws; a tree read from the wire may also hold an
+opaque node (`opaqueComponentSchema`) in its container positions, so code that reads one goes
+through `resolveCore` or `viewText` and never narrows a child by `type` alone.
+
 ## The fallback
 
 `resolveCore(node)` is the fallback algorithm of the spec for a runtime that implements only the
 16 core components: a known component is kept (checked against its schema); any other, the
-extended names included, becomes its `fallback`, else its `alt` as `text`, else a muted
-`[type not shown]` marker (the type is named only when it is a short lowercase word). **Never its
-children**: an unknown container may be gated by semantics this version does not know (a future
-`confirm`), so what it holds is unreachable. A known container's children are resolved one by one;
-a `confirm` whose child is unknown is itself replaced, so a gate never loses its child and
-remains. The result is made of valid core components only. A known component is read strictly:
+extended names and an opaque node included, becomes its `fallback`, else its `alt` as `text`, else
+a muted `[type not shown]` marker (the type is named only when it is a short lowercase word).
+**Never its children**: an unknown container may be gated by semantics this version does not know
+(a future `confirm`), so what it holds is unreachable. A known container's children are resolved
+one by one; a `confirm` whose child is unknown is itself replaced, so a gate never loses its child
+and remains. The result is made of valid core components only. `viewText` renders a tree that
+holds an opaque node as the text of what `resolveCore` stands in for it. A known component is read strictly:
 one that holds a key this version does not know (a newer writer's extra prop) does not pass its
 schema, so it is shown by its `alt`, else the marker. Adding a prop to a component after the first
 release therefore means adding a component type, with a `fallback`.

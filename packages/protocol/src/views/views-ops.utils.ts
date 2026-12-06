@@ -1,4 +1,4 @@
-import { isRecord } from '../view/view-bounds.utils.js';
+import { isCoreComponentType, isRecord } from '../view/view-bounds.utils.js';
 import type { ComponentId } from '../view/view.types.js';
 import { APPEND_FIELDS, APPEND_ITEM_KINDS, REMOVABLE_FIELDS } from './views.constants.js';
 import type { PatchApplied, ViewPatchOp, ViewRefusalCode } from './views.types.js';
@@ -49,6 +49,16 @@ function kvSlots(params: { kv: Record<string, unknown>; path: Path }): Slot[] {
   );
 }
 
+/** The places inside a component of a type this version does not know: its children and its fallback. */
+function opaqueSlots(params: { node: Record<string, unknown>; path: Path }): Slot[] {
+  const { node, path } = params;
+
+  return [
+    ...listSlots({ node, field: 'children', path }),
+    { path: [...path, 'fallback'], node: node.fallback },
+  ];
+}
+
 /**
  * The places directly inside a component or a table row where a component or a row may sit. This
  * is the one other place that knows where a catalogue component holds its children (the bounds
@@ -75,7 +85,7 @@ function slotsOf({ node, path }: Slot): Slot[] {
     case 'table':
       return listSlots({ node, field: 'rows', path });
     default:
-      return [];
+      return isCoreComponentType(node.type) ? [] : opaqueSlots({ node, path });
   }
 }
 
@@ -160,6 +170,13 @@ function replaceOp(params: {
   return { ok: true, root: updateAt({ node: root, path: target.path, update: () => op.with }) };
 }
 
+/** The field an `append` adds to in `node`: its type's, or `children` for a component of an unknown type. */
+function appendFieldOf(node: Record<string, unknown>): keyof typeof APPEND_ITEM_KINDS | undefined {
+  if (typeof node.type === 'string' && !isCoreComponentType(node.type)) return 'children';
+
+  return Object.entries(APPEND_FIELDS).find(([type]) => type === node.type)?.[1];
+}
+
 function appendOp(params: {
   root: unknown;
   op: Extract<ViewPatchOp, { op: 'append' }>;
@@ -170,9 +187,7 @@ function appendOp(params: {
   if (isRefusal(target)) return target;
 
   const node = target.node;
-  const field = isRecord(node)
-    ? Object.entries(APPEND_FIELDS).find(([type]) => type === node.type)?.[1]
-    : undefined;
+  const field = isRecord(node) ? appendFieldOf(node) : undefined;
 
   if (!isRecord(node) || field === undefined) return refuse('cannot_append');
 

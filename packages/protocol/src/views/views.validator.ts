@@ -13,7 +13,7 @@ import { isRecord } from '../view/view-bounds.utils.js';
 import { componentSchema } from '../view/view-component.validator.js';
 import { logSchema } from '../view/view-content.validator.js';
 import { tableSchema } from '../view/view-table.validator.js';
-import { validateView } from '../view/view-validate.utils.js';
+import { validateWireView } from '../view/view-validate.utils.js';
 import type { ViewIssue } from '../view/view.types.js';
 import { boundedJson, componentIdSchema, viewKeySchema } from '../view/view.validator.js';
 import {
@@ -44,7 +44,7 @@ export const viewOwnerSchema = z.discriminatedUnion('by', [
 
 /**
  * Reports each issue of a view as a zod issue: its code as the message and its path below the
- * value checked (`validateView` names the root `root`, which is the value itself here), never a
+ * value checked (the validation names the root `root`, which is the value itself here), never a
  * value.
  */
 function addViewIssues(params: {
@@ -62,14 +62,15 @@ function addViewIssues(params: {
 }
 
 /**
- * A view's root, or a subtree that replaces a part of it: a catalogue component within the view
- * bounds. `validateView` runs first (it walks the untrusted value without recursion and checks
+ * A view's root, or a subtree that replaces a part of it: a catalogue component, or an opaque one
+ * of a type this version does not know where a container holds components, within the view
+ * bounds. `validateWireView` runs first (it walks the untrusted value without recursion and checks
  * size, depth and count), and only a value within them reaches the recursive component schema, so
  * a hostile tree can never overflow the stack of a parse.
  */
 export const viewRootSchema = z
   .unknown()
-  .superRefine((value, context) => addViewIssues({ context, issues: validateView(value) }))
+  .superRefine((value, context) => addViewIssues({ context, issues: validateWireView(value) }))
   .pipe(componentSchema);
 
 /**
@@ -90,7 +91,7 @@ const appendItemsSchema = z
 
     value.forEach((item: unknown, index) => {
       if (isRecord(item) && typeof item.type === 'string') {
-        addViewIssues({ context, issues: validateView(item), prefix: [String(index)] });
+        addViewIssues({ context, issues: validateWireView(item), prefix: [String(index)] });
       }
     });
   })

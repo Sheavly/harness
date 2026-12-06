@@ -22,7 +22,9 @@ import {
   confirmSchema,
   formSchema,
 } from './view-interaction.validator.js';
+import { isCoreComponentType } from './view-bounds.utils.js';
 import { tableSchema } from './view-table.validator.js';
+import { COMPONENT_TYPE_PATTERN } from './view.constants.js';
 import type { ViewComponent } from './view.types.js';
 import { baseShape, inlineSchema } from './view.validator.js';
 
@@ -73,14 +75,8 @@ export const listSchema = z.strictObject({
   },
 });
 
-/**
- * Any core component: what a view's `root` is. The wire shape: strict objects, discriminated on
- * `type`. The three containers refer back to the union through a getter, so this recursion
- * does NOT enforce the bounds (depth, count, size): `validateView` walks the tree iteratively
- * first, so a hostile tree never reaches a recursive parse. Nothing authoring-only is here: no
- * `markdown`, no `diff`, and a `log` takes run lines only.
- */
-export const componentSchema: z.ZodType<ViewComponent> = z.discriminatedUnion('type', [
+/** The core components: strict objects, discriminated on `type`, so a malformed one names its own field. */
+export const coreComponentSchema = z.discriminatedUnion('type', [
   stackSchema,
   sectionSchema,
   dividerSchema,
@@ -98,3 +94,46 @@ export const componentSchema: z.ZodType<ViewComponent> = z.discriminatedUnion('t
   choiceSchema,
   confirmSchema,
 ]);
+
+/**
+ * A component of a type this version does not know, kept as an opaque node so the view holding it
+ * is kept too and a runtime degrades it (`resolveCore`: its `fallback`, else its `alt`, else a
+ * marker, never its children). It holds only what that needs: `type`, `id`, `alt`, `fallback` and
+ * `children` (components, so an id inside is still addressable by a patch). Every other prop is
+ * DROPPED by the parse, never carried: a future component's props are not this version's data.
+ * The type is checked first, in a step of its own, so a core component that fails its own schema
+ * stops there instead of being read again, with its whole subtree, as an unknown one.
+ */
+export const opaqueComponentTypeSchema = z.looseObject({
+  type: z
+    .string()
+    .regex(COMPONENT_TYPE_PATTERN)
+    .refine((type) => !isCoreComponentType(type), { message: 'must not be a core type' }),
+});
+
+const opaqueComponentSchema = opaqueComponentTypeSchema.pipe(
+  z.object({
+    type: z.string(),
+    ...baseShape,
+    get children() {
+      return z.array(componentSchema).max(MAX_STACK_CHILDREN).exactOptional();
+    },
+    get fallback() {
+      return componentSchema.exactOptional();
+    },
+  }),
+);
+
+/**
+ * What a view's `root` is, and what any container holds as a child: a core component or an opaque
+ * one of a type this version does not know. The three containers and the opaque node refer back
+ * to the union through a getter, so this recursion does NOT enforce the bounds (depth, count,
+ * size): `validateView` walks the tree iteratively first, so a hostile tree never reaches a
+ * recursive parse. Nothing authoring-only is here: no `markdown`, no `diff`, and a `log` takes run
+ * lines only. The inferred type is the core one: see `ViewComponent` for what a tree read from the
+ * wire may also hold.
+ */
+export const componentSchema = z.union([
+  coreComponentSchema,
+  opaqueComponentSchema,
+]) as unknown as z.ZodType<ViewComponent>;

@@ -187,7 +187,12 @@ a reopened conversation hands it `storage.resumedViews` (`ViewsRegistry.readStor
 views and what each owner has written. `put`, `patch` and `remove` answer at once, never wait for
 a write, and take the `owner` they are given (the extension API stamps it; the harness is an owner
 too). Every put and patch is checked first with the protocol's schemas and `applyViewEntry`, on the
-view as it now is, pending changes included: a refusal (`{ ok: false, refusal: { code, path,
+view as it now is, pending changes included, and then with the protocol's `validateView` on what
+the writer supplies (a put's whole view, a patch's incoming components only), which refuses a
+component of a type this version does not know (the channel's schemas keep one, for a reader older
+than its writer; the writer here is this version, so it is a mistake: a patch can change an
+unrelated part of a view that holds one, but a writer cannot send one, not even a copy of one it
+holds): a refusal (`{ ok: false, refusal: { code, path,
 issues? } }`: `invalid_view` with the bound each issue broke, `unknown_id`, `ambiguous_id`,
 `cannot_append`, `unknown_view`, `too_many_views`, `too_many_owner_views`, `budget_exceeded`,
 `channel_closed`) writes nothing, keeps the view's last good state and never holds a value. A view
