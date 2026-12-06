@@ -71,8 +71,8 @@ export const CATALOGUE = {
 export const CATALOGUE_CHANGELOG = [
   {
     version: { major: 1, minor: 0 },
-    fingerprint: 'a5e86a957a7d4c4ecc2840c4b7982d91057a06159523faf99543cca23130f863',
+    fingerprint: '0bc1cdd372224b33688c10b8449e51b9d8825344f0307f946c63118fbd0dd6e5',
     summary:
-      'First catalogue: the 16 core components, the field and constraint language, links, actions (their JSON bounded to 32 levels) and sources, viewText, the fallback and the SGR rule.',
+      'First catalogue: the 16 core components, the field and constraint language, links, actions (their JSON bounded to 32 levels) and sources, viewText, the fallback and the SGR rule; a view read from the wire keeps a component of a type it does not know as an opaque node (type, id, alt, fallback, children) that the fallback degrades, and the JSON Schema of that node excludes every core type and types its id, alt, children and fallback.',
   },
 ] satisfies CatalogueChangelogEntry[];

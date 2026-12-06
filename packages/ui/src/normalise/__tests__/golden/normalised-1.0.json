@@ -3,7 +3,7 @@
     "major": 1,
     "minor": 0
   },
-  "changelogFingerprint": "a5e86a957a7d4c4ecc2840c4b7982d91057a06159523faf99543cca23130f863",
+  "changelogFingerprint": "0bc1cdd372224b33688c10b8449e51b9d8825344f0307f946c63118fbd0dd6e5",
   "fixtures": {
     "wire view unchanged": {
       "ok": true,

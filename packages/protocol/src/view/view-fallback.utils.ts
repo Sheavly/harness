@@ -1,25 +1,17 @@
-import { CORE_COMPONENT_TYPES, MAX_LIST_ITEMS, MAX_STACK_CHILDREN } from './component.constants.js';
-import { isRecord } from './view-bounds.utils.js';
+import { MAX_LIST_ITEMS, MAX_STACK_CHILDREN } from './component.constants.js';
+import { isCoreComponentType, isRecord } from './view-bounds.utils.js';
 import { componentSchema } from './view-component.validator.js';
-import {
-  MARKER_TYPE_PATTERN,
-  MAX_FALLBACK_DEPTH,
-  UNKNOWN_TYPE_NAME,
-} from './view-text.constants.js';
-import { MAX_INLINE_TEXT_CHARS } from './view.constants.js';
+import { MAX_FALLBACK_DEPTH, UNKNOWN_TYPE_NAME } from './view-text.constants.js';
+import { COMPONENT_TYPE_PATTERN, MAX_INLINE_TEXT_CHARS } from './view.constants.js';
 import type { ViewComponent } from './view.types.js';
 
 type TextComponent = Extract<ViewComponent, { type: 'text' }>;
-
-function isCoreType(type: unknown): boolean {
-  return typeof type === 'string' && (CORE_COMPONENT_TYPES as readonly string[]).includes(type);
-}
 
 /** The muted marker for a component this version cannot show. It names the type only if it is a plain word. */
 function marker(node: unknown): TextComponent {
   const type = isRecord(node) ? node.type : undefined;
   const name =
-    typeof type === 'string' && MARKER_TYPE_PATTERN.test(type) ? type : UNKNOWN_TYPE_NAME;
+    typeof type === 'string' && COMPONENT_TYPE_PATTERN.test(type) ? type : UNKNOWN_TYPE_NAME;
 
   return { type: 'text', content: `[${name} not shown]`, tone: 'muted' };
 }
@@ -78,7 +70,7 @@ function resolveAt(params: { node: unknown; depth: number }): ViewComponent {
 
   if (depth > MAX_FALLBACK_DEPTH) return marker(undefined);
 
-  if (isRecord(node) && isCoreType(node.type)) return resolveKnown({ node, depth });
+  if (isRecord(node) && isCoreComponentType(node.type)) return resolveKnown({ node, depth });
 
   return standIn({ node, depth });
 }

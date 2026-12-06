@@ -37,8 +37,5 @@ export const CONFIRM_PREFIX = 'Confirm: ';
 /** The type a marker names when the component's own `type` is not a plain word. */
 export const UNKNOWN_TYPE_NAME = 'component';
 
-/** A marker names a type only when it is a short lowercase word. */
-export const MARKER_TYPE_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
-
 /** The deepest a fallback chain is followed. */
 export const MAX_FALLBACK_DEPTH = 16;

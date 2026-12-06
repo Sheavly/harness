@@ -85,9 +85,16 @@ They are in `contract.schema.json` by name (`NodeInfo`, `Cursor`, `ChannelBounda
 `ChannelHeadFrame`, `ChannelReplayedFrame`, `ChannelEndFrame`, `SubscribeFrame`, `MessageNodeRequest`, `PromptSent`),
 and the views channel's as `ViewsChannelEntry`, `ViewsSnapshot` and `ViewsRecord` (the `Views…` names are not the catalogue's:
 the catalogue's fingerprint reads the `View…` ones). A view's `root`
-is described there by its input, which is unconstrained: `validateView` runs first and the schema
+is described there by its input, which is unconstrained: `validateWireView` runs first and the schema
 of a `ViewComponent` after it, and a reader in another language checks a root against
-`ViewComponent` and the bounds of [the view catalogue](view.md#the-bounds).
+`ViewComponent` and the bounds of [the view catalogue](view.md#the-bounds). `ViewComponent` is
+an `anyOf` of the 16 strict core components and one open branch: an object whose `type` matches
+the type-name pattern and is not one of the 16 core names (a `not` over the core types), with its
+`id`, `alt`, `children` and `fallback` typed (a component of a type the reader does not know,
+which the parse keeps as `type`, `id`, `alt`, `fallback` and `children` and drops the rest of;
+[opaque components](view.md#opaque-components-a-type-this-version-does-not-know)). So the schema
+alone refuses a malformed core component; it still allows the open branch's other props, which
+only the parse drops, and the bounds are `validateWireView`'s.
 The same holds for the JSON a view carries: an action's `payload`, an invocation's `payload` and
 `values` and a view's `data` are described by their input, which is unconstrained, because the size
 and the 32 levels of depth are checked before the recursive parse (`isJsonWithinBounds`); a reader

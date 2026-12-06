@@ -50,6 +50,13 @@ export type ViewField = z.infer<typeof fieldSchema>;
  * Any core component. The containers are their schema's other props plus children that are
  * components again: the one place a type is spelled out around a schema, because a recursive
  * schema cannot be inferred.
+ *
+ * It is the type of what a UI draws, which is core only. A tree READ from the wire
+ * (`componentSchema`, a held view's `root`) may also hold an opaque node (`opaqueComponentSchema`:
+ * `type`, `id`, `alt`, `fallback`, `children`) where a container (or the root) holds components;
+ * the type does not say so, to keep every `switch` on
+ * `type` exhaustive over the 16. Code that reads such a tree goes through `resolveCore` or
+ * `viewText`, which degrade the opaque node, and never narrows a child by `type` alone.
  */
 export type ViewComponent =
   | (z.infer<typeof stackBaseSchema> & { children: ViewComponent[] })

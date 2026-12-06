@@ -6,6 +6,7 @@ import { viewTextFixtures } from '../testing/view-text-all-fixtures.fake.js';
 import { resolveCore } from '../view-fallback.utils.js';
 import { viewText } from '../view-text.utils.js';
 import { componentSchema } from '../view-component.validator.js';
+import { validateView } from '../view-validate.utils.js';
 
 const fixtures = viewTextFixtures();
 
@@ -75,7 +76,8 @@ describe('the reserved extended names', () => {
     for (const name of EXTENDED_COMPONENT_TYPES) {
       expect(CORE_COMPONENT_TYPES as readonly string[]).not.toContain(name);
       expect(Object.keys(CATALOGUE)).not.toContain(name);
-      expect(componentSchema.safeParse({ type: name }).success).toBe(false);
+      expect(componentSchema.parse({ type: name })).toEqual({ type: name });
+      expect(validateView({ type: name })).toEqual([{ path: 'root', code: 'unknown_component' }]);
       expect(resolveCore({ type: name })).toMatchObject({ type: 'text', tone: 'muted' });
     }
   });

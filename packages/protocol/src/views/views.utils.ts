@@ -1,7 +1,7 @@
 import { MAX_CHANNEL_ENTRY_CHARS } from '../channel/channel.constants.js';
 import { VIEWS_CHANNEL_NAME } from '../node/node.constants.js';
 import type { ViewComponent } from '../view/view.types.js';
-import { validateView } from '../view/view-validate.utils.js';
+import { validateWireView } from '../view/view-validate.utils.js';
 import {
   MAX_VIEWS_PER_CONVERSATION,
   RESYNC_REFUSAL_CODES,
@@ -88,9 +88,13 @@ function refused(params: {
   return { ok: false, refusal: { code, path, resync, ...(issues && { issues }) } };
 }
 
-/** Whether `candidate` is a catalogue component within every bound of a view (`validateView`). */
+/**
+ * Whether `candidate` is a catalogue component within every bound of a view (`validateWireView`):
+ * a component of a type this version does not know is kept, as the opaque node the entry's parse
+ * made of it, so a view from a newer writer is held and degraded at the UI.
+ */
 function isValidView(candidate: unknown): candidate is ViewComponent {
-  return validateView(candidate).length === 0;
+  return validateWireView(candidate).length === 0;
 }
 
 /**
@@ -137,7 +141,7 @@ function foldPut(params: { views: ViewsState; entry: ViewPutEntry }): ViewFold {
   }
 
   if (!isValidView(entry.root)) {
-    return refused({ code: 'invalid_view', path: 'root', issues: validateView(entry.root) });
+    return refused({ code: 'invalid_view', path: 'root', issues: validateWireView(entry.root) });
   }
 
   const record = {
@@ -166,7 +170,7 @@ function foldPatch(params: { views: ViewsState; entry: ViewPatchEntry }): ViewFo
 
   // The whole result is checked, so an operation that breaks a bound or reuses an id is refused here.
   if (!isValidView(applied.root)) {
-    return refused({ code: 'invalid_view', path: 'ops', issues: validateView(applied.root) });
+    return refused({ code: 'invalid_view', path: 'ops', issues: validateWireView(applied.root) });
   }
 
   return replaceView({ views, record: { ...held, rev: entry.rev, root: applied.root } });
@@ -189,7 +193,10 @@ function foldRemoved(params: { views: ViewsState; entry: ViewRemovedEntry }): Vi
  * A put replaces a view of a higher revision (and keeps the `placedAt` the view first had), a
  * patch applies only on the revision after the one held, and a removal drops the view. The
  * RESULT of a put or a patch is checked against the catalogue's bounds (size, depth, count,
- * unique ids), so what the writer refused before writing no reader accepts after. An `opened`
+ * unique ids), so what the writer refused before writing no reader accepts after. A component of
+ * a type this version does not know is no refusal: the entry (already parsed, which keeps such a
+ * node to its type, id, alt, fallback and children) is held, a patch finds an id inside it and
+ * may replace, remove or append to it, and the UI degrades it. An `opened`
  * entry starts the channel from nothing and a `closed` one ends it, leaving no views.
  * A refusal with `resync` says the holder's state and the writer's have parted, and it asks again
  * from the snapshot.

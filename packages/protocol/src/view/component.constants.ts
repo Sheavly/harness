@@ -52,6 +52,14 @@ export const MAX_VIEW_COMPONENTS = 500;
 /** Maximum issues one validation reports. */
 export const MAX_VIEW_ISSUES = 20;
 
+/**
+ * The issue code of a component of a type this version does not know where only a core one fits.
+ * The views schemas report every view issue with its code AS the zod issue message, on purpose, so
+ * a reader that holds only a zod error can tell this refusal from a malformed view; a test of the
+ * channel schemas pins it.
+ */
+export const UNKNOWN_COMPONENT_CODE = 'unknown_component';
+
 /** What a validation can say is wrong. Later issues add codes; a value is never part of an issue. */
 export const VIEW_ISSUE_CODES = [
   'invalid_type',
@@ -59,7 +67,7 @@ export const VIEW_ISSUE_CODES = [
   'too_deep',
   'too_many_components',
   'duplicate_id',
-  'unknown_component',
+  UNKNOWN_COMPONENT_CODE,
 ] as const;
 
 export const MAX_STACK_CHILDREN = 100;

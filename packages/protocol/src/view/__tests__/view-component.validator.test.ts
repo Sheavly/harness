@@ -31,15 +31,21 @@ describe('stack, section and list', () => {
     ).toBe(true);
   });
 
-  it('refuse an unknown child at any depth, with the extended names too', () => {
+  it('keep an unknown child at any depth as an opaque node, with the extended names too', () => {
     for (const type of ['markdown', 'diff', 'row', 'badge', 'media', 'nope']) {
-      expect(accepts(componentSchema, { type: 'stack', children: [{ type }] })).toBe(false);
+      expect(accepts(componentSchema, { type: 'stack', children: [{ type }] })).toBe(true);
       expect(
         accepts(componentSchema, {
           type: 'stack',
           children: [{ type: 'stack', children: [{ type }] }],
         }),
-      ).toBe(false);
+      ).toBe(true);
+    }
+  });
+
+  it('refuse a child whose type is not a well-formed type name', () => {
+    for (const type of ['Nope', '', '9x', 'a'.repeat(33), 'has space', 5, null]) {
+      expect(accepts(componentSchema, { type: 'stack', children: [{ type }] })).toBe(false);
     }
   });
 
@@ -83,18 +89,21 @@ describe('stack, section and list', () => {
 });
 
 describe('the component union', () => {
-  it('is discriminated on type: a missing or unknown type is refused', () => {
+  it('is discriminated on type: a missing type or a value that is no component is refused', () => {
     expect(accepts(componentSchema, {})).toBe(false);
-    expect(accepts(componentSchema, { type: 'nope' })).toBe(false);
     expect(accepts(componentSchema, 'text')).toBe(false);
     expect(accepts(componentSchema, null)).toBe(false);
   });
 
-  it('has no markdown type and no authored diff on the wire', () => {
-    expect(accepts(componentSchema, { type: 'markdown', source: '# hi' })).toBe(false);
-    expect(
-      accepts(componentSchema, { type: 'diff', change: { unified: '@@ -1 +1 @@\n-a\n+b' } }),
-    ).toBe(false);
+  it('keeps a well-formed type of another version as an opaque node', () => {
+    expect(accepts(componentSchema, { type: 'nope' })).toBe(true);
+  });
+
+  it('has no markdown type and no authored diff in the core', () => {
+    // Read from the wire they are unknown types, kept opaque; an author's `validateView` refuses them.
+    expect(componentSchema.parse({ type: 'markdown', source: '# hi' })).toEqual({
+      type: 'markdown',
+    });
     expect(CORE_COMPONENT_TYPES).not.toContain('markdown');
     expect(CORE_COMPONENT_TYPES).not.toContain('diff');
   });

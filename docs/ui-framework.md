@@ -577,6 +577,23 @@ new views or a refusal (`ok` / `refusal`) instead of throwing, like
 _result_ (ids unique, limits held) so an entry that would break a limit is refused by the host
 before it is written, never by readers after.
 
+**As built (#681): a component of an unknown type does not refuse a view.** Fallback (§9.3) is
+the point of a `fallback` and an `alt`, and an older UI that dropped a newer extension's view would
+show nothing. So a view _read_ from the wire (`validateWireView`, and so the fold and every
+channel schema) keeps such a component as an opaque node wherever a container holds components
+(the root, `stack` and `section` children, `list` items, and an opaque node's own `children` and
+`fallback`): its `type` (a well-formed type name that is not a core type), `id`, `alt`,
+`fallback` and `children`, and nothing else (every other prop is dropped by the parse, never
+carried). It is bounded like any component (count, depth, unique ids, size, `__proto__`, all
+checked by the iterative walk before any recursive parse); a patch can address an id inside it,
+and a `replace` with such a component is accepted. A malformed KNOWN component, an unknown type
+that is no type name, and an unknown component where only a core one fits (a table cell, a `kv`
+value, an action, a `confirm`'s child) are still refused. A view an author writes through the
+host is still checked with `validateView`, where an unknown type is a mistake. The catalogue's
+JSON Schema describes it as an open branch that excludes every core type name and types its `id`,
+`alt`, `children` and `fallback`; it cannot say that the other props are dropped or that an
+unknown type is refused where only a core component fits (`view.md`, "Opaque components").
+
 ### 5.4 Replacement vs patches [decide: keyed subtree replacement]
 
 |                    | JSON Patch (RFC 6902)                                                  | Keyed subtree replacement (chosen)                                                   |
@@ -926,7 +943,9 @@ resolve(component, caps):
 `degrade` is the §4.4 table; an interactive component it produces dispatches as the authored
 component (§4.4). An unknown container never renders its children (they may be gated by semantics the UI does not
 know, e.g. a future `confirm`-like type). `alt` overrides the canonical text of any component
-(useful for a precise text rendering), so builders set `alt` for nothing by default.
+(useful for a precise text rendering), so builders set `alt` for nothing by default. An unknown
+component reaches this algorithm because the protocol keeps it (§5.3), not because a runtime
+meets it by chance: the algorithm reads only its `type`, `fallback` and `alt`.
 
 ### 9.4 Canonical text (`viewText`)
 
