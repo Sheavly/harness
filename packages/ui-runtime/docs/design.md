@@ -48,6 +48,17 @@ it imports no `react`, `react-dom`, `ink` or `node:` module in its source.
   does not check that a fixture's expectations really test what it says it covers: `covers` is
   self-declared, so the check proves each entry is claimed by a fixture, not that the fixture
   exercises it.
+- **The source imports no `react`, `react-dom`, `ink`, `node:` module or `@sheavly/client`.**
+  `frameworkAgnosticConfinement` (`packages/eslint-config`, spread into this package's
+  `eslint.config.js`) refuses them in `src/`, with a RuleTester-style test of each refusal and a
+  check that every source file resolves it. It also refuses `process.getBuiltinModule` however it
+  is reached (`globalThis.process.…`, a computed key), `globalThis.require`, a dynamic import and
+  any `require`. Only test files (`*.test.*`, `__tests__/`) and `*.fake.*` files are excepted, not
+  every file in a folder named `testing`; and a source file may not import a fake or a `testing/`
+  path (the fake itself may use Node or the test runner, its importer is held to the rule), so a
+  fake is no way round it. `harness/imports` and the layout check already keep the client out of a
+  package's dependencies. A dependency's own imports, and Node globals, are not checked, and
+  `write-fixtures.mjs` is outside `src/`.
 - **The conformance JSON is the generator's exact output.** A test compares the file's text with
   what `write-fixtures.mjs` writes (one shared serialization), key order and formatting included.
 
