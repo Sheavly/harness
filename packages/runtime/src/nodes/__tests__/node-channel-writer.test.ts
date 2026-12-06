@@ -205,8 +205,8 @@ describe('an agent’s channel in the store', () => {
     const writer = NodeChannelWriter.attach({
       nodes,
       tasks,
-      // No session runs here, so there are no items to hear.
-      items: { subscribeItems: () => () => undefined, nodeIdOf: () => undefined },
+      // No session runs here, so there is nothing to hear.
+      run: { subscribeRun: () => () => undefined, nodeIdOf: () => undefined },
       storage: { order: new ConversationOrder(), log: (channel) => store.channel({ id, channel }) },
     });
 

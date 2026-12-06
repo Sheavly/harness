@@ -464,8 +464,9 @@ channel as `failed` (the writer stopped; the channel itself stays open). An abor
 What the writer stores while the history is read is kept up to 1,000 events and 1 MiB of their JSON
 for a channel, and not counted against the pool; past either the channel is cut off when joined.
 
-**Items in progress.** The host gives its writer an item source (`NodeChannelWriter.attach`'s
-`items`: the sessions), so an agent's channel is in the item form (one `item` entry for each
+**Items in progress.** The host gives its writer a run source (`NodeChannelWriter.attach`'s
+`run`: the sessions, whose `subscribeRun` feed tells the writer events and items in the order the
+loop made them), so an agent's channel is in the item form (one `item` entry for each
 completed item, and `format` on its `opened` entry; this is the only form the writer writes. A
 conversation stored by an older release has its channels moved to it when it is reopened, and one
 that could not be read stays in the earlier form, which older releases wrote, and is served as it

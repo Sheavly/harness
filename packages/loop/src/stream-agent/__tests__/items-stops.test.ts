@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ConnectionLostError } from '@sheavly/core/errors/connection.errors';
-import type { PublishedItem } from '@sheavly/runtime/sessions/sessions.types';
+import type { ItemRecord } from '@sheavly/runtime/sessions/sessions.types';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { cancelOpenFlows, startFlow, userPrompt } from '../../testing/flow.fake.js';
 import { END_TURN, TOOL_USE } from '../../testing/item-chunks.constants.js';
@@ -12,6 +12,7 @@ import {
   expectValidItems,
   gatedCall,
   gatedTool,
+  hearItems,
   piece,
   runItems,
   scriptedCalls,
@@ -24,7 +25,7 @@ import { runSession } from '../stream-agent.helper.js';
 afterEach(cancelOpenFlows);
 
 /** The `callId` of each tool item among `items`, in the order the items completed. */
-const completedCallIds = (items: readonly PublishedItem[]) =>
+const completedCallIds = (items: readonly ItemRecord[]) =>
   completedItems(eventsOf(items)).flatMap((item) =>
     item.kind === 'tool_call' ? [item.callId] : [],
   );
@@ -37,9 +38,8 @@ const completedCallIds = (items: readonly PublishedItem[]) =>
 async function runWork(name: string) {
   const kind = workKind(name);
   const flow = startFlow(kind);
-  const heard: PublishedItem[] = [];
+  const heard = hearItems(flow.sessions);
 
-  flow.sessions.subscribeItems((item) => heard.push(item));
   await runSession({
     ...flow.options,
     provider: scriptedCalls([
@@ -176,7 +176,7 @@ describe('items of tools', () => {
   it('(i) parallel tools: each item completes when its own tool settles, in finish order, one of them before the turn ends', async () => {
     const gated = gatedTool(['a', 'b', 'c']);
     const modelWait = Promise.withResolvers<undefined>();
-    const seen: PublishedItem[] = [];
+    const seen: ItemRecord[] = [];
     const finished = runItems({
       provider: scriptedCalls([
         {
@@ -223,7 +223,7 @@ describe('items of tools', () => {
 
     await until(() =>
       heard.some(
-        ({ sessionId, event }) => sessionId !== flow.ref.id && event.type === 'item_completed',
+        ({ sessionId, item }) => sessionId !== flow.ref.id && item.type === 'item_completed',
       ),
     );
 

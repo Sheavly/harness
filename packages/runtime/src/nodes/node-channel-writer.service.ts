@@ -8,8 +8,8 @@ import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { StreamEntry } from '@sheavly/protocol/stream/stream.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
+import type { EventRecord, FeedRecord, ItemRecord } from '../sessions/sessions.types.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
 import { ChannelFollowers } from './channel-followers.service.js';
 import { followSources } from './channel-sources.helper.js';
@@ -36,13 +36,12 @@ import type { NodeRegistry } from './node-registry.service.js';
 import type {
   Begun,
   ChannelEvent,
-  EventSource,
   ExtensionEntryBody,
-  ItemSource,
   LostChannels,
   NodeChannelStorage,
   NodeEntry,
   NodeRecord,
+  RunSource,
 } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
 import { OpenItems } from './open-items.service.js';
@@ -50,13 +49,13 @@ import { OpenItems } from './open-items.service.js';
 /**
  * Stores each node's channel as its own log: `opened`, then, for an agent, an `updated` for each
  * change while it lives, a `run_started` where a run of it begins (`noteRunStarted`, told by the
- * host for the main agent) and an `event` for each loop event its session sends (`hearEvent`), then
+ * host for the main agent) and an `event` for each loop event its session sends (`hear`), then
  * `closed`. It is told what the registry does (`startAgent`, `followAgent`), what a task does
  * (`openWork`, `closeWork`) and what the loop publishes, numbers each entry as it is told, and
  * writes them one after another, in the order they happened.
  *
  * An agent's channel is always in the item form: the `opened` entry carries `format`, and each
- * completed item is stored as one `item` entry (`hearItem`), in the order things were told. The
+ * completed item is stored as one `item` entry (`hear`), in the order things were told. The
  * events the items replace (`ITEM_REPLACED_EVENT_TYPES`) are still published by the loop and still
  * heard here, and are not stored. The writer also sends an agent's items to the channel's
  * followers as `live` events and holds the ones in progress (`openItems`): see `OpenItems`. The
@@ -113,22 +112,21 @@ export class NodeChannelWriter {
    * begin a channel. An agent's changes come from the node registry, a command's or a service's
    * from the task registry, which holds what the node registry does not: the command, its exit code
    * and the size of its output. Its nodes are in `tasks.nodes`, the same registry when the tasks
-   * are built on the sessions' nodes, which is what `createHarness` does. With `events` (the
-   * sessions), the loop's events from now on are heard on their agent's channel, and the ones that
-   * stay events are stored. `items` (the sessions) is where the items the loop makes come from:
-   * they are stored on their agent's channel and sent live.
+   * are built on the sessions' nodes, which is what `createHarness` does. `run` (the sessions) is
+   * where what the loop makes comes from, in the order it was published: the events from now on are
+   * heard on their agent's channel, and the ones that stay events are stored; the items are stored
+   * on their agent's channel and sent live.
    */
   static attach(params: {
     nodes: NodeRegistry;
     tasks: TaskRegistry;
     storage: NodeChannelStorage;
-    events?: EventSource;
-    items: ItemSource;
+    run: RunSource;
   }): NodeChannelWriter {
-    const { nodes, tasks, storage, events, items } = params;
+    const { nodes, tasks, storage, run } = params;
     const writer = new NodeChannelWriter(storage);
 
-    followSources({ writer, nodes, tasks, events, items });
+    followSources({ writer, nodes, tasks, run });
 
     return writer;
   }
@@ -215,21 +213,33 @@ export class NodeChannelWriter {
   }
 
   /**
-   * An entry of the combined stream, for the agent whose channel is `channel` (the node of the
-   * session it is about). A loop event is stored on that channel as an `event` entry, in the order
-   * it came, except the ones the items replace (`isReplacedByItem`). What is not a loop event, and
-   * the two that are the conversation's (`isTreeOnlyEvent`), are not stored here, and neither is an
-   * event of a node with no channel this writer writes, or whose channel is closed. An agent that
-   * just ended still takes the run's `done`, which the loop sends right after ending the session,
-   * and that event is what its `closed` entry comes after.
+   * What the loop of the session whose node is `channel` made (a record of the run feed), in the
+   * order it was published: an event (`#hearEvent`) or an item event (`#hearItem`). Events and
+   * items arrive through this one path, so what depends on their order (an item that completes
+   * before `done`, the live deltas told before an event) is the order the loop made them in.
    */
-  hearEvent(params: { channel: string; entry: StreamEntry }): void {
-    const { channel, entry } = params;
+  hear(params: { channel: string; record: FeedRecord }): void {
+    const { channel, record } = params;
+
+    if ('item' in record) this.#hearItem({ channel, record });
+    else this.#hearEvent({ channel, record });
+  }
+
+  /**
+   * A loop event, for the agent whose channel is `channel` (the node of the session it is about),
+   * stored on that channel as an `event` entry, in the order it came, except the ones the items
+   * replace (`isReplacedByItem`). The two that are the conversation's (`isTreeOnlyEvent`) are not
+   * stored here, and neither is an event of a node with no channel this writer writes, or whose
+   * channel is closed. An agent that just ended still takes the run's `done`, which the loop sends
+   * right after ending the session, and that event is what its `closed` entry comes after.
+   */
+  #hearEvent(params: { channel: string; record: EventRecord }): void {
+    const { channel, record } = params;
     const state = this.#sequenceState(channel);
 
-    if (entry.kind !== 'event' || isTreeOnlyEvent(entry.event.type) || !state) return;
+    if (isTreeOnlyEvent(record.event.type) || !state) return;
 
-    const { event, at, messageId } = entry;
+    const { event, at, messageId } = record;
 
     // The items say what these did: the channel stores them as `item` entries.
     if (isReplacedByItem(event.type)) return;
@@ -253,11 +263,12 @@ export class NodeChannelWriter {
    * a listener's error on its own, as an uncaught one). An item of a node with no channel this
    * writer writes, or one that failed, is ignored, and so is one of a node that ended once its
    * `closed` entry is written; an agent that just ended still takes an item that completes before
-   * the run's `done` (a tool interrupted by the end), as `hearEvent` takes the event, but tells
-   * nothing live of it.
+   * the run's `done` (a tool interrupted by the end), as `#hearEvent` takes the event, but tells
+   * nothing live of it. `at` is the record's, stamped when the registry was told.
    */
-  hearItem(params: { channel: string; event: ItemEvent; messageId?: MessageId | undefined }): void {
-    const { channel, event, messageId } = params;
+  #hearItem(params: { channel: string; record: ItemRecord }): void {
+    const { channel, record } = params;
+    const { item: event, at, messageId } = record;
     const state = this.#sequenceState(channel);
 
     if (!state || state.broken) return;
@@ -273,7 +284,7 @@ export class NodeChannelWriter {
     this.#writeNext({
       channel,
       state,
-      build: (cursor) => itemEntry({ channel, cursor, at: now(), item, messageId }),
+      build: (cursor) => itemEntry({ channel, cursor, at, item, messageId }),
     });
   }
 
@@ -291,7 +302,7 @@ export class NodeChannelWriter {
   /**
    * A run of agent `node` starts: its channel gets a `run_started` entry, in order with the
    * entries before it. Live deltas waiting in their window are told first. Call it before any
-   * event of the run reaches `hearEvent`. A node with no channel this writer writes, or whose
+   * event of the run reaches `hear`. A node with no channel this writer writes, or whose
    * channel has ended or failed, takes nothing.
    */
   noteRunStarted(params: {

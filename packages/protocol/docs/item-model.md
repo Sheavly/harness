@@ -355,7 +355,8 @@ Each layer carries a status line.
    this changes nothing a user sees; the tests feed both forms.
 5. **Live frames and the snapshot** (`runtime`, `host`). _Status: built (#537)._ The writer took an
    optional item source
-   (`items` on `attach`: the registry's `subscribeItems` and `nodeIdOf`) and, with one, sends what
+   (then `items` on `attach`, the registry's item subscription and `nodeIdOf`; now the one run feed the
+   writer hears events and items through, `run` on `attach`) and, with one, sends what
    is not stored through a new kind of channel event (`live`) to the subscription: a message's start
    and its deltas coalesced in the 50 ms window, a tool call's start; reasoning is not sent, and a
    completed item is not either, since it is the stored entry's. It keeps the open items for the
