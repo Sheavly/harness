@@ -253,7 +253,7 @@ work; a tool passes `context.session`, the default is the main session).
   `text` (the terminal does, escaped as plain text) and never switches on `kind` to refuse. A
   notice reaches the model as `<harness-notice kind="extension-notice" extension="…">` with the
   `text` escaped and fenced as data; `data` never reaches the model. Events are not stored in
-  history (they replay from the stream); notices are, and `notice` hooks never see them.
+  history (a UI gets them from the tree channel, which keeps them); notices are, and `notice` hooks never see them.
 
 ### Serving actions to a UI
 

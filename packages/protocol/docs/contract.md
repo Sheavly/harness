@@ -33,8 +33,9 @@ workspace package, and the layout check holds it to that.
   `$defs`. A value gets its brand by being parsed (a TypeScript UI parses what it receives, or
   `sessionIdSchema.parse(id)`), never by `as` (`harness/branded-ids`, `harness/no-brand-cast`).
 - An event inside a `StreamEntry` is an `EntryEvent`: the same as an `AgentEvent`, except that
-  its `done` has no `messages`. The combined stream is kept for replay, so the history isn't in
-  it; a UI reads the history on its own.
+  its `done` has no `messages`. Only the old stream has such entries now: nothing makes one, and
+  the migration and the replay of a conversation stored as one read them, so the history isn't in
+  them; a UI reads the history on its own.
 - Only the wire contract lives there. What a provider streams (`StreamEvent`, `StopReason`) and
   the code contracts (`Tool`, `Hook`, `Adapter`) stay in `@sheavly/core`, and the queue's generic
   `Sequenced<T>` in the loop.
@@ -358,7 +359,7 @@ item's id and kind, and for a tool call its header: `callId`, `name`, `descripti
 never its `input`), `item_delta` (a message's text added, with `offset`, the UTF-16 code units of
 the item's text before it) and `item_completed` (the whole item). A reasoning item is born whole:
 it starts and completes at once. `ItemEvent` is a union of its own, not a member of `AgentEvent`:
-no loop event, hook or entry of the combined stream is an item.
+no loop event, hook or entry of the old stream is an item.
 
 **The loop makes the items, from the order of the chunks it sees.** No adapter marks where an item
 starts or ends. A message starts with the first text of a model call and completes when a
@@ -377,7 +378,7 @@ The loop completes every item of a run before the run's `done`, one stopped by t
 included, so the loop tells no item after its run's `done`. A channel whose write failed ends
 without its last items, so a client still ignores an item frame for an item it has drawn as
 complete. Items are told beside the loop's
-events, never in the combined stream (no `seq`, not in the replay), and each is told at the moment
+events, never in an old stream (no `seq`, not in the replay of one), and each is told at the moment
 it happens, in the order the loop made them.
 
 **What the live frame and the snapshot say.** The host sends an agent channel's items as `live`

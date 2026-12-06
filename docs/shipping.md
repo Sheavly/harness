@@ -781,7 +781,7 @@ The marker it leaves makes the next reopen finish the job from the originals. Th
 kept in `channels.before-items/` and are lost only if that folder or the marker is deleted by hand.
 Only a marker that is a regular file of a bounded size listing valid node ids is trusted. A storage
 failure, or any other error of the migration, does not stop the reopen: the host announces it on
-the conversation's stream, with a fixed sentence, and serves the channels as they were. A damaged
+the conversation's feed, with a fixed sentence, and serves the channels as they were. A damaged
 channel holds back the channels linked to it, in both directions (its parent, its siblings and
 their descendants as well as its own descendants: the channels under one root of a parent/child
 tree): they all stay in the earlier form, which the readers serve as it is, while other trees of
@@ -793,7 +793,7 @@ breaks the append rule, an unexpected error that is a bug). A failure that can p
 full or failing disk) is not kept: the next open tries again, as it always did, and says so. An
 open that finds a channel as it was does not read it again, and one that finds a kept failure with
 every channel as it was does not try again; a channel that changed is read again, and a kept
-failure is tried again when one does. The stream says it when it is found or changes, and the next
+failure is tried again when one does. The feed says it when it is found or changes, and the next
 opens that only skip it say nothing there. The host
 also tells the app (`onStoredChannelsProblem`), which the backend writes to the conversation's
 `log.jsonl` as a warning (`conversation.stored_channels_problem`) with the kind, the channel ids

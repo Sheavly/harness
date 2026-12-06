@@ -40,7 +40,7 @@ const file = await client.download('getAttachment', { id, attachment: stored.att
 What the model sees of a file: `getConversation` answers `model.native`, the media types the model
 in use takes as they are (`[]` for a model that sees no file; absent from a server that does not
 report it, which is unknown, not none; read it again after `switchModel`). A started prompt's
-answer (`sendPrompt`) and the `prompt_started` update of the stream and of the tree channel carry
+answer (`sendPrompt`) and the `prompt_started` update of the tree channel carry
 `attachmentNotices` (`{ attachment, name?, reason: 'not_seen_by_model' }`) for an image sent to a
 model that cannot see one: it reaches that model as a placeholder line. A queued line's answer has
 none, since its `prompt_started` says it when the line starts.

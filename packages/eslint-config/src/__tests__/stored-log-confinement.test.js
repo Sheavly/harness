@@ -2,6 +2,7 @@ import path from 'node:path';
 import { ESLint, Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import { storedLogConfinement } from '../stored-log-confinement.js';
+import { STREAM_ACCESSOR_RESTRICTIONS } from '../stream-confinement.js';
 import { sourceFilesUnder } from '../testing/source-files.fake.js';
 
 const HOST = path.resolve(import.meta.dirname, '../../../host');
@@ -58,20 +59,39 @@ describe('storedLogConfinement', () => {
     expect(sources).toContain('src/conversations/stored-conversation.helper.ts');
 
     for (const file of sources) {
-      const comparison = file === 'src/conversations/restore-compare.helper.ts';
+      // The files the stream confinement lets read the old forms are exempt here as well.
+      const reader =
+        file === 'src/conversations/pre-channel-migration.helper.ts' ||
+        file.startsWith('src/conversations/restore-compare.');
 
-      expect(await entryFor(file), file).toEqual(comparison ? undefined : confined);
-      expect(await entryFor(file, IMPORTS), file).toEqual(comparison ? undefined : confinedImports);
+      expect(await entryFor(file), file).toEqual(reader ? undefined : confined);
+      expect(await entryFor(file, IMPORTS), file).toEqual(reader ? undefined : confinedImports);
     }
   });
 
+  it('refuses the store accessors of the old stream in the reopen code, as the stream confinement does', () => {
+    for (const entry of STREAM_ACCESSOR_RESTRICTIONS) {
+      expect(storedLogConfinement.rules[PROPERTIES]).toContainEqual(entry);
+    }
+
+    expect(
+      new Linter()
+        .verify('store.legacyStream(id); store.streamForMigration({ id });', {
+          rules: { [PROPERTIES]: confined },
+        })
+        .map(({ ruleId }) => ruleId),
+    ).toEqual([PROPERTIES, PROPERTIES]);
+  });
+
   it('is off for the tests, which compare against the stream, and for the rest of the host', async () => {
-    for (const file of [
-      'src/conversations/__tests__/restore-differential.test.ts',
-      'src/host/host.helper.ts',
-      'src/subscriptions/subscription.service.ts',
-    ]) {
-      expect(await entryFor(file), file).toBeUndefined();
+    expect(
+      await entryFor('src/conversations/__tests__/restore-differential.test.ts'),
+    ).toBeUndefined();
+
+    // The rest of the host has the property rule of `streamConfinement` instead, which is about
+    // the store's two readers of the old stream and not about `readStoredLog`.
+    for (const file of ['src/host/host.helper.ts', 'src/subscriptions/subscription.service.ts']) {
+      expect(await entryFor(file), file).toEqual([2, ...STREAM_ACCESSOR_RESTRICTIONS]);
     }
   });
 });

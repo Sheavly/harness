@@ -23,7 +23,7 @@ belong to the backend app; this package defines and validates only their wire sh
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `event/`             | The loop's `AgentEvent`s and the `ToolArtifact` they carry                                                                                                                                                                                                                                  |
 | `session/`           | `SessionRef`, `SessionInfo`, the `SessionUpdate` stream                                                                                                                                                                                                                                     |
-| `stream/`            | `StreamEntry`: every session's events and updates, in one order                                                                                                                                                                                                                             |
+| `stream/`            | `StreamEntry`: an entry of the old stream (nothing writes one now; the migration and replay read them)                                                                                                                                                                                      |
 | `approval/`          | `ApprovalRequest`, `ApprovalUpdate`, `ApprovalResponse`                                                                                                                                                                                                                                     |
 | `queue/`             | `QueueUpdate`: queued lines (and their attachment references) joining, starting or refused                                                                                                                                                                                                  |
 | `node/`              | `NodeInfo`: one unit of work of any kind (agent, command, service, extension kind), its state                                                                                                                                                                                               |
@@ -77,7 +77,7 @@ and `ignoredSettingsMore` counts the entries left out of it (absent when none we
 are absent when nothing was ignored, never an empty list or a zero, so an older client is unaffected.
 
 Before each model call with known context data, a `harness_notice` event carries the same typed
-notice the model receives. UIs can display or ignore it through the ordinary stream; the payload
+notice the model receives. UIs can display or ignore it through the channels; the payload
 contains no model instructions or UI presentation. Completion notices share `TaskCompletionContext`
 (`reason`, `startedAt`, `durationMs`, `userMessagesSinceStart`, optional `callId`). Their `context`
 field is required. `TaskInfo.reason` is the explicit `await_tasks` reason retained per grouped
@@ -91,7 +91,7 @@ See [harness notices](docs/contract.md#harness-notices).
 
 ## Docs
 
-A prompt a person typed carries a stable `id`; stream entries carry the originating `messageId`.
+A prompt a person typed carries a stable `id`; agent-channel entries carry the originating `messageId`.
 Both are optional because other user messages (a hook's context) have none. The contract is
 versioned by this package's own version (`PROTOCOL_VERSION`, also `contractVersion` in
 `contract.schema.json` and `info.version` in `openapi.json`): two versions are compatible on the
@@ -111,12 +111,12 @@ never enter model history.
   their bounds, links, constraint language, `viewText`, the fallback and the SGR rule (the design is
   [the UI framework](../../docs/ui-framework.md)).
 - [The wire model](docs/wire-model.md): nodes, channels and subscriptions, the model that replaces
-  the single combined stream (built; the stream's route is removed, and its types stay for replay of what was
-  stored as an old stream).
+  the single combined stream (built; the stream's route is removed and nothing writes it, and its
+  types stay for the migration and the replay of what was stored as an old stream).
 - [The item model](docs/item-model.md): the design for agent channels that carry items with a
   lifecycle and the record of how it was built: what there was before, what the logs cost, the
   three kinds of item, and the layers with their status.
-- [Where each current entry goes](docs/wire-model-mapping.md): every entry of the stream and the
-  channel and entry type it becomes.
-- [Who changes with the wire model](docs/wire-model-consumers.md): every workspace that reads or
-  writes the stream, and what changed in each.
+- [Where each current entry goes](docs/wire-model-mapping.md): every entry of the old stream and
+  the channel and entry type it becomes.
+- [Who changes with the wire model](docs/wire-model-consumers.md): every workspace that read or
+  wrote the old stream, and what changed in each.

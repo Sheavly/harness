@@ -46,10 +46,10 @@ is what the design answers to.
   the writer stores, so a chat opened in the middle of a reply shows nothing of it until it ends. A
   command's output has the pattern to follow: history from the store, then a live tail joined by
   byte offset (`OutputTail`).
-- **The combined stream is gone.** It is no longer made or written: only the replay of what an
-  earlier release stored as a stream and the client's own whole-stream readers read `StreamEntry`
-  events. The terminal
-  chat reads the main agent's channel through `watchTranscript`, and the demo and the workbook read
+- **The combined stream is gone.** It is no longer made or written: only what reads a conversation
+  an earlier release stored as a stream reads `StreamEntry` events (the migration, the restore's
+  fallback, the comparison of the two restores and the terminal's replay of an old stream). The
+  terminal chat reads the main agent's channel through `watchTranscript`, and the demo and the workbook read
   every node's channel (`captureChannels`). #436 removes the stream's route and types.
 
 ## What it costs today: the baseline
@@ -407,4 +407,4 @@ What the note left open, and what was decided:
   `channels/`: the channel quota does not count them, `channels()` does not list them, and they go
   when the conversation is deleted.
 - **Retiring the loop's old events** for the hooks and the extensions is still a separate decision,
-  for when the combined stream is gone. Until then they are published as they were.
+  for after the combined stream's removal, which is done. They are still published as they were.

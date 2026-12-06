@@ -17,6 +17,7 @@ import tseslint from 'typescript-eslint';
 import { DEFAULT_MAX_LINES, FILE_KIND_POLICIES, globsOfKind, TEST_FOLDER } from './file-kinds.js';
 import { harnessPlugin } from './plugin.js';
 import { READABILITY_RULES } from './readability.js';
+import { streamConfinementFor } from './stream-confinement.js';
 import { TYPESCRIPT_RULES } from './typescript.js';
 
 // The confinement of an app's replay command, for that app to spread into its own config.
@@ -77,6 +78,11 @@ function ownsStoredData(tsconfigRootDir) {
     existsSync(manifest) &&
     JSON.parse(readFileSync(manifest, 'utf8')).sheavly?.storedData === 'owner'
   );
+}
+
+/** The workspace's folder from the repository root, such as `packages/runtime`. */
+function workspaceOf(tsconfigRootDir) {
+  return `${path.basename(path.dirname(tsconfigRootDir))}/${path.basename(tsconfigRootDir)}`;
 }
 
 /** Whether the workspace's package.json lists `@sheavly/logger`: it logs failures with it. */
@@ -292,6 +298,12 @@ export function baseConfig(params) {
           },
         ]
       : []),
+    // --- The old stream and its legacy readers are imported only by what reads the old forms; a
+    // test-only workspace's whole source is test code ---
+    (({ ignores, ...confinement }) => ({
+      ...confinement,
+      ignores: [...ignores, ...testFiles],
+    }))(streamConfinementFor(workspaceOf(tsconfigRootDir))),
     // --- A file changed whole goes through LockedChange, not a bare in-process queue ---
     {
       files: SOURCE_FILES,

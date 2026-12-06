@@ -3,6 +3,7 @@
 // spans two TCP segments on Node 22.20+, 24.5+ and 26, and gateways that read one segment (Azure
 // AI Foundry) reset it. The providers workspace spreads `modelFetchConfinement` into its config.
 // A local binding named `fetch` (a parameter, a destructured dep) is not the global and passes.
+import { STREAM_ACCESSOR_RESTRICTIONS } from './stream-confinement.js';
 
 /** The ways to reach a global by object, which `no-restricted-globals` does not follow. */
 const GLOBAL_OBJECTS = ['globalThis', 'global', 'self', 'window'];
@@ -27,6 +28,9 @@ export const modelFetchConfinement = {
     'no-restricted-properties': [
       'error',
       ...GLOBAL_OBJECTS.map((object) => ({ object, property: 'fetch', message: MESSAGE })),
+      // This replaces the stream confinement's property options for the package, which has no
+      // reader of the old stream to exempt.
+      ...STREAM_ACCESSOR_RESTRICTIONS,
     ],
     // Exact names, not patterns: a pattern `http` would also match `../http/request.helper.js`.
     'no-restricted-imports': [

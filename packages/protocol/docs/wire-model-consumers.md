@@ -8,13 +8,17 @@ modules (not by memory), and what changes in each. The model is
 updates its own docs.
 
 **Status.** The table is the plan the work followed; its "What changes" column says what each issue
-did. Built: the node registry, per-channel storage, the subscribe route with the tree, usage and
-command-output channels, commands by node, the client's subscriptions, the terminal's chat, status
-line, demo and workbook on channels (the workbook records every entry of a run's channels in
-`channels.jsonl`, which replay reads), and the item model on agent channels. The stream route is
-removed (#436). Not done: the removal of the old stream, session and task types. What still reads the old
-stream is replay of a conversation or a run saved as one, so the stream's other consumers listed
-here no longer read it.
+did; its "uses today" column is what each workspace used before the work (history). Built: the node
+registry, per-channel storage, the subscribe route with the tree, usage and command-output
+channels, commands by node, the client's subscriptions, the terminal's chat, status line, demo and
+workbook on channels (the workbook records every entry of a run's channels in `channels.jsonl`,
+which replay reads), and the item model on agent channels. The stream route is removed (#436), and
+nothing makes, writes or serves the old stream any more. What still reads one is the migration of a
+conversation stored before the channels, the restore's fallback for one with no tree, the
+comparison of the two restores, and replay of a conversation or a run saved as one; the lint rule
+`stream-confinement` keeps the stream's wire type and legacy readers to those places. Not done: the
+removal of the old stream, session and task wire types, so the stream's other consumers listed here
+no longer read it.
 
 The issue that started this design listed loop, runtime, host, storage, backend routes, client,
 terminal, replay and the workbook. The search found more that depend on the shapes: `core`,
@@ -37,7 +41,7 @@ in the table, and they are mostly keyed by a session id that becomes a node id.
 | `packages/client`                                  | `createClient`, `subscribeChannels`, `followNode`, `watchTreeApprovals`, `answerWhileWaiting`, `attachChannels`; the stream readers are gone                                                                                 | Done: subscriptions with a cursor per channel; approvals read from the tree channel by a client that sets the `approvals` flag; resume by a cursor per channel. The client keeps no reader of the old stream, so its part of the migration is finished                                                                                                                                                                                                      | #430                         |
 | `apps/terminal`: chat, screen, render, usage, demo | `ChatSession`, `RemoteConversation` and its task mirror (`#countTask`), the renderer, the approval prompt, the status line's usage                                                                                           | The task mirror is gone: the status line's background counts and the approvals come from the tree channel (#431), and its usage from the usage channel, which the terminal never counts itself. The transcript follows the main agent's channel, and a sub-agent is followed by subscribing to its channel, once agent channels carry the loop's events (#511, #512); the renderer handles `session_released` and draws nothing, so it needs no replacement | #431, #511, #512             |
 | `apps/terminal`: replay and the workbook           | The replay tool's stream reading, summaries and text; the workbook's runs and check approvals                                                                                                                                | Replay reads channel logs, the stored layout the migration leaves and a run's `channels.jsonl`; the workbook records a run through channel subscriptions and derives the events its checks read from the items                                                                                                                                                                                                                                              | #432                         |
-| `packages/eslint-config`                           | `harness/no-adhoc-main-session` and its `isMainSession` and `runEnd` hints; `stored-file-reads`, which names the stream validator                                                                                            | The rules that name the old vocabulary change with the types they point at; the stored-file reads rule names the channel logs                                                                                                                                                                                                                                                                                                                               | #436, #425                   |
+| `packages/eslint-config`                           | `harness/no-adhoc-main-session` and its `isMainSession` and `runEnd` hints; `stored-file-reads`, which names the stream validator                                                                                            | The rules that name the old vocabulary change with the types they point at; the stored-file reads rule names the channel logs; `stream-confinement` keeps the stream's wire type and legacy readers to what reads old forms                                                                                                                                                                                                                                 | #436, #425                   |
 | Docs, guides                                       | `packages/runtime/docs/sessions.md`, the protocol README and contract, the backend API docs, the terminal docs, the state-machines guide                                                                                     | Each issue updates its own docs; the node lifecycle is already in the state-machines guide                                                                                                                                                                                                                                                                                                                                                                  | each                         |
 
 ## Outside this repository
