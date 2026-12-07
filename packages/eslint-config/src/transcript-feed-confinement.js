@@ -1,11 +1,11 @@
 // The terminal's chat and TUI read the conversation through the transcript feed
 // (`RemoteConversation.watchTranscript`); the old stream's own types and helpers (a legacy file
-// nothing writes any more) are for the replay of a conversation stored as one. The terminal app
+// nothing writes any more) are for the code that migrates one. The terminal app
 // spreads `transcriptFeedConfinement` into its config; its files are relative to that app, and
 // tests and fakes are held to it too, so a test cannot drive the chat with the old stream.
 
 const MESSAGE =
-  'The chat and the TUI read the transcript feed (`RemoteConversation.watchTranscript`), not the old stream: that is a legacy file, and its types are for the replay of a conversation stored as one.';
+  'The chat and the TUI read the transcript feed (`RemoteConversation.watchTranscript`), not the old stream: that is a legacy file, and its types are for the code that migrates one.';
 
 /** The old stream's own type and schema, by module. */
 const STREAM_MODULES = [

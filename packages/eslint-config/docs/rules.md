@@ -630,9 +630,9 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     legacy readers and the profile and index files that take the earlier "mode" names, the
     runtime's pre-channel migration, the restore's fallback (`readStoredLog`,
     `channel-restore.helper.ts`, and `message-contexts.service.ts`, which only it calls), the
-    host's migration and restore-comparison helpers, the backend's restore comparison and placed
-    store, and the terminal's legacy replay reader and `Renderer.entry`. A new reader of a stored
-    old stream is added to that list with its reason. `conversation-store.service.ts` is
+    host's migration and restore-comparison helpers, and the backend's restore comparison and
+    placed store. The terminal has no entry: its replay and its renderer read channels only. A new
+    reader of a stored old stream is added to that list with its reason. `conversation-store.service.ts` is
     exempt as a whole file, because the live store must import the legacy readers to serve the
     two accessors: a live import added there passes silently, so review reads it.
   - **What it can't see:** a type reached by inference (`ReturnType<…>`, a value whose type is a
@@ -642,9 +642,8 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     later block for the same files replaces, so it holds only where that block repeats
     `STREAM_ACCESSOR_RESTRICTIONS`: the host's `src/conversations` (`storedLogConfinement`), the
     launcher's `src/connection` and the providers' source do. It does NOT hold in the terminal's
-    `src/replay` folder, whose `replayConfinement` sets the rule for the whole folder, so the
-    replay files that are allowed to call the accessors cannot be told apart from those that are
-    not; the terminal has no store there, so review covers it. The other half (imports, `import()`)
+    `src/replay` folder, whose `replayConfinement` sets the rule for the whole folder; the terminal
+    has no store there, so review covers it. The other half (imports, `import()`)
     is not replaced by any folder.
     `stream-confinement.test.js` pins each refused form (`import type`, `export type … from`,
     `export * from`, `import()`, `import('…').T`), each allowed location, that tests and fakes
@@ -824,11 +823,7 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   starts a process, thread or script (`net`, `http`, `child_process`, `worker_threads`, `vm`,
   `module` and the like), `undici`, the client, providers, loop or host packages or the terminal's
   own `client/` folder, call `fetch` or another network global (also through `globalThis`), use
-  `require` or `import()`, or read a stored line the wrong way. A line of the old stream (the
-  legacy file of a conversation stored before the channels) is read with
-  `parseStoredStreamEntry` (`@sheavly/storage`), never `legacyStreamEntrySchema`
-  (`@sheavly/core/store/legacy-stream.validator`): that is the strict schema, and refuses the forms
-  older versions wrote (`mode` before `effort`, a queue line with no message id). A channel's line
+  `require` or `import()`, or read a stored line the wrong way. A channel's line
   is read with `storedChannelEntrySchema` (`@sheavly/storage`), the one parser of a line of a
   channel file, never with `channelLogSchema` or `channelBoundarySchema`
   (`@sheavly/protocol/channel/channel.validator`): the first checks a whole log, an array a
@@ -837,11 +832,11 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   stay allowed, as the step after it that gives an entry its type, and the terminal's
   `transcript/` folder, which the live client and replay share, is allowed too: it is the pure
   rule from entries to items, with no client code in it at run time. A raw `JSON.parse` of a
-  channel file cannot be told from another `JSON.parse` (the index, an old stream line), so it
-  stays with review. `replay-confinement.test.js` pins each refused form, what replay may import,
-  that every replay source is covered, and that its tests and fakes (also those in
-  `replay/legacy-stream/`) and the rest of the app are not. A stored stream or channel read
-  elsewhere in the terminal is not held to these rules; it stays with review.
+  channel file cannot be told from another `JSON.parse` (the index), so it stays with review.
+  `replay-confinement.test.js` pins each refused form, what replay may import, that every replay
+  source is covered, and that its tests and fakes and the rest of the app are not. A stored channel
+  read elsewhere in the terminal is not held to these rules; it stays with review. The old stream
+  is not read in the terminal at all: `stream-confinement` lists no terminal file.
 - **The terminal's own backend** (`connectBackendConfinement`, a config block the terminal app
   spreads into its config, not a `harness/*` rule: it is `no-restricted-imports` and a
   `no-restricted-syntax` selector for `import('…')`, each with a message, as `replayConfinement`
@@ -866,8 +861,7 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   type import and a re-export included. The client has no reader of the stream, so the rule
   guards what is left: the old stream's entry type and schema.
   The chat reads the transcript feed (`RemoteConversation.watchTranscript`); the old stream is a
-  legacy file, and its type and schema are for the replay of a conversation stored as one, which
-  keeps importing them, as do `render/` and `client/` (the workbook and the demo read channels). `transcript-feed-confinement.test.js`
+  legacy file, and its type and schema are for the code that migrates one. `transcript-feed-confinement.test.js`
   lints the real terminal config, warming its typed program once, and pins that each import is
   refused in a chat and a TUI file (a test and a fake too) and allowed in `render/`, `workbook/`,
   `replay/` and `client/`. It does not see `import('…')`, `createRequire`, a path in a variable or
@@ -948,8 +942,7 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   are `files:` overrides in the workspace's `eslint.config.js`, each with its reason: the storage
   primitives themselves, the agent's file helper (`file-effects.helper.ts`: `Workspace` confines
   every path it touches), the backend's model-call debug log, and the terminal's developer tooling
-  (the workbook, including `migrate.helper.ts`, which writes a converted run's `channels.jsonl`
-  through a partial file and a rename, and the demo's SSE log). `workspace-coverage.test.js` lists those files and fails
+  (the workbook's recorder, run store and check runner, and the demo's SSE log). `workspace-coverage.test.js` lists those files and fails
   an override for any other, or for a whole workspace.
 
 - **Guarded change paths** (`harness/guard-env-write`, every coding source file except tests and

@@ -2,8 +2,8 @@ import { errorMessage } from '@sheavly/runtime/errors/errors.utils';
 
 /**
  * What the user asked to replay has nothing to replay: the folder isn't there, or holds no
- * channels, no run's `channels.jsonl`, and neither a conversation's `stream.jsonl` nor a run's
- * `sessions.sse`. The message says where it looked.
+ * channels and no run's `channels.jsonl`. The message says where it looked, and for a conversation
+ * or a run stored in an older form, what to do about it.
  */
 export class ReplayNotFoundError extends Error {
   override name = 'ReplayNotFoundError';

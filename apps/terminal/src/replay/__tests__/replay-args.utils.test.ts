@@ -13,16 +13,6 @@ describe('parseReplayArgs', () => {
     });
   });
 
-  it('takes --session and a seq for a conversation stored as a stream', () => {
-    expect(parseReplayArgs(['last', '--from', '40', '--session', 'main'])).toEqual({
-      target: 'last',
-      from: '40',
-      session: 'main',
-      json: false,
-      summary: false,
-    });
-  });
-
   it('asks for the whole conversation, rendered, by default', () => {
     expect(parseReplayArgs(['0007'])).toEqual({ target: '0007', json: false, summary: false });
   });
@@ -33,12 +23,10 @@ describe('parseReplayArgs', () => {
     [['a', '--from'], '--from needs a value'],
     [['a', '--from', '--json'], '--from needs a value'],
     [['a', '--node'], '--node needs a value'],
-    [['a', '--session'], '--session needs a value'],
     [['a', '--from', 'x'], 'a channel cursor such as s40'],
-    [['a', '--from', 'x'], 'a seq'],
+    [['a', '--from', '40'], 'a channel cursor such as s40'],
     [['a', '--from', 's'], 'a channel cursor such as s40'],
-    [['a', '--sesion', 'x'], 'Unknown option --sesion'],
-    [['a', '--node', 'a1', '--session', 'main'], '--node and --session do not go together'],
+    [['a', '--session', 'main'], 'Unknown option --session'],
   ])('refuses %j rather than replay something else', (argv, message) => {
     expect(() => parseReplayArgs(argv)).toThrow(ReplayOptionError);
     expect(() => parseReplayArgs(argv)).toThrow(message);

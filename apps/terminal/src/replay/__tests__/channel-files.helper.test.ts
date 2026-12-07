@@ -51,7 +51,7 @@ describe('listChannelFiles', () => {
         'channels.before-items/a8.jsonl',
         'channels.migrating.json',
         'channels.unreadable.json',
-        'stream.jsonl',
+        'events.jsonl',
         'index.json',
       ],
     });

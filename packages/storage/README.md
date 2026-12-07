@@ -43,7 +43,8 @@ file behind it), `jsonl-file/` (append and read a stream's lines) and `legacy-ef
 `profile.json`, conversation `index.json` or `stream.jsonl` written before "mode" became "effort",
 a queue line written before it had a message id, and the task snapshots and summary failures of the
 first versions, which had no kind; the stores save a profile or index in the new
-form, and a reader of a stored stream outside the package reads it through `parseStoredStreamEntry`).
+form; `parseStoredStreamEntry` reads a stored stream line the same way, and nothing outside the
+package uses it now).
 
 Runs on Linux, macOS and Windows; see [Design](docs/design.md#every-operating-system) for what that
 asks of every module here.

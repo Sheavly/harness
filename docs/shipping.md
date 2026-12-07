@@ -799,9 +799,8 @@ also tells the app (`onStoredChannelsProblem`), which the backend writes to the 
 `log.jsonl` as a warning (`conversation.stored_channels_problem`) with the kind, the channel ids
 (at most a few) and the count, never a message, a path or stored text.
 Replay and the stored-conversation listing do not migrate. Replay reads a conversation's
-channels, in whichever form each agent's channel has, and one that was never reopened (no
-`channels/` yet) from its old stream, with a line on stderr saying that form is deprecated and
-that reopening the conversation once migrates it.
+channels, in whichever form each agent's channel has, and refuses one with no `channels/` yet,
+with one line on stderr that says to run `sheavly conversations migrate` and a non-zero exit.
 
 A reopen restores a conversation that has channels from its tree and agent channels, its histories
 and its index, and does not read `stream.jsonl`: a conversation this release makes has no `stream.jsonl`, and

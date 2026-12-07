@@ -1,11 +1,6 @@
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
-import { sessionIdSchema, sessionInfoSchema } from '@sheavly/protocol/session/session.validator';
-import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { ChatItem } from '../transcript/transcript.types.js';
-
-const MAIN = sessionIdSchema.parse('main');
 
 const call = (id: string, name: string, input: object = {}) => ({ id, name, input });
 const finished = (id: string, content: string, extra: object = {}) => ({
@@ -105,46 +100,7 @@ const CARDS = [
   { after: 12, change: 'ended' as const },
 ];
 
-const WORKER = {
-  title: 'Helper',
-  parent: 'main',
-  startedByCall: 'c3',
-  startedAt: 1,
-} as const;
-
-/** The sub-agent as the stream's session says it at `change`. */
-function sessionAt(change: 'started' | 'status' | 'ended'): SessionUpdate {
-  const base = {
-    ...WORKER,
-    id: 'worker',
-    parentId: 'main',
-    rootId: 'main',
-    depth: 2,
-  };
-
-  if (change === 'ended') {
-    return {
-      type: 'session_ended',
-      session: sessionInfoSchema.parse({
-        ...base,
-        state: 'max_turns',
-        lastOutcome: 'max_turns',
-        endedAt: 5,
-      }),
-    };
-  }
-
-  return {
-    type: change === 'started' ? 'session_started' : 'session_status',
-    session: sessionInfoSchema.parse({
-      ...base,
-      state: 'running',
-      ...(change === 'status' && { status: 'reading' }),
-    }),
-  };
-}
-
-/** The same sub-agent as the tree's card says it at `change`. */
+/** The sub-agent as the tree's card says it at `change`. */
 function cardAt(change: 'started' | 'status' | 'ended'): ChatItem {
   const agent = {
     id: nodeIdSchema.parse('worker'),
@@ -186,25 +142,9 @@ function itemOfEvent(event: ReturnType<typeof entryEventSchema.parse>): ChatItem
 /** The events of the script, numbered as the backend numbers them. */
 const numbered = () => EVENTS.map((event, seq) => entryEventSchema.parse({ ...event, seq }));
 
-/**
- * Test-only: one scripted run as the combined stream tells it: the main session's events and
- * the sub-agent's session updates, in order. The workbook, the demo and replay draw it so.
- */
-export function scriptEntries(): LegacyStreamEntry[] {
-  return numbered().flatMap((event, index) => {
-    const entry: LegacyStreamEntry = { seq: index, at: 0, sessionId: MAIN, kind: 'event', event };
-    const updates: LegacyStreamEntry[] = CARDS.filter(({ after }) => after === index).map(
-      ({ change }) => ({
-        seq: 100 + index,
-        at: 0,
-        sessionId: MAIN,
-        kind: 'update' as const,
-        update: sessionAt(change),
-      }),
-    );
-
-    return [entry, ...updates];
-  });
+/** Test-only: the main agent's events of one scripted run, in order, numbered from 0. */
+export function scriptEvents(): ReturnType<typeof numbered> {
+  return numbered();
 }
 
 /**

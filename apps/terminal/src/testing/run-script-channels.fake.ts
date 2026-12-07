@@ -15,7 +15,7 @@ import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { evidenceOfEntry } from '../workbook/evidence.utils.js';
 import type { RunEvent } from '../workbook/workbook.types.js';
 import { itemIdOf } from './item-feed.fake.js';
-import { scriptEntries } from './run-script.fake.js';
+import { scriptEvents } from './run-script.fake.js';
 import { childNode } from './tree-feed.fake.js';
 
 /** The agent whose channel the scripted run is written on. */
@@ -81,7 +81,7 @@ const SUB_AGENT_CALLS = [
 ];
 
 /**
- * What the run does besides `scriptEntries`: a failed tool, a result too large to keep, one more
+ * What the run does besides `scriptEvents`: a failed tool, a result too large to keep, one more
  * of a tool the sub-agent also used, and a summary.
  */
 const EXTRA = [
@@ -126,7 +126,7 @@ type Told = { agent: string; event: EntryEvent };
  * combined stream told them: the main agent's, with the sub-agent's tool calls between them.
  */
 function scriptedEvents(): Told[] {
-  const told = scriptEntries().flatMap((entry) => (entry.kind === 'event' ? [entry.event] : []));
+  const told = scriptEvents();
   const last = told.pop();
   const main = [...told, ...EXTRA.map((event) => entryEventSchema.parse({ ...event, seq: 0 }))];
   const all = [...main, ...(last ? [last] : [])].flatMap((event): Told[] => [
@@ -148,7 +148,7 @@ function scriptedEvents(): Told[] {
 }
 
 /**
- * The loop gives a call's result the call it started with; `scriptEntries` names every result's
+ * The loop gives a call's result the call it started with; `scriptEvents` names every result's
  * call `run_command`, so here each result takes the call its start named.
  */
 function withCallOfStart(events: readonly EntryEvent[]) {

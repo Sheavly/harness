@@ -82,9 +82,6 @@ describe('replaying a workbook run from its log of channels', () => {
     const { folder } = await runFolder();
 
     await expect(runReplay({ folder, options: { node: 'zz' } })).rejects.toThrow(/a1, a2/);
-    await expect(runReplay({ folder, options: { session: 'x' } })).rejects.toBeInstanceOf(
-      ReplayOptionError,
-    );
   });
 
   it('summarizes the run as a conversation stored as channels is: its channels, nodes and how it ended', async () => {
@@ -172,17 +169,6 @@ describe('replaying a workbook run from its log of channels', () => {
 
     expect(out).toBe(await liveText({ channels: conversationChannels() }));
     expect(warned).toContain('channels.jsonl: the last line is cut off');
-  });
-
-  it('reads the log, not the old stream, of a folder that has both, with no deprecation line', async () => {
-    const { folder } = await runFolder();
-
-    await writeFile(`${folder}/sessions.sse`, 'event: entry\nid: 0\ndata: {"seq":0}\n\n');
-
-    const { out, warned } = await runReplay({ folder });
-
-    expect(out).toBe(await liveText({ channels: conversationChannels() }));
-    expect(warned).toBe('');
   });
 
   it('says there was nothing to replay for a log with no entry', async () => {

@@ -3,14 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { callIdSchema, messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { ChatItem, SubAgentCard } from '../../transcript/transcript.types.js';
-import { scriptEntries, scriptItems } from '../../testing/run-script.fake.js';
+import { scriptItems } from '../../testing/run-script.fake.js';
 import { batchOf, step } from '../../testing/steps.fake.js';
 import { createChatLook } from '../chat-look.utils.js';
 import { logLook } from '../log-look.utils.js';
 import { Renderer } from '../render.service.js';
 import type { Look } from '../render.types.js';
-
-const MAIN = 'main';
 
 type OmittedItem = Extract<ChatItem, { type: 'event_omitted' }>;
 
@@ -37,39 +35,29 @@ const card = (overrides: Partial<SubAgentCard> = {}): SubAgentCard => ({
 describe.each([
   { name: 'chat', look: createChatLook() },
   { name: 'log', look: logLook },
-])('Renderer: the same run from the stream and from the feed ($name look)', ({ look }) => {
-  /** The one script, told through the two paths: the stream's entries and the feed's items. */
-  const twoWays = () => ({
-    fromStream: drawn({
-      look,
-      draw: (renderer) => {
-        for (const entry of scriptEntries()) renderer.entry(entry, MAIN);
-      },
-    }),
-    fromItems: drawn({
+])('Renderer: one scripted run told from the feed ($name look)', ({ look }) => {
+  const told = () =>
+    drawn({
       look,
       draw: (renderer) => {
         for (const item of scriptItems()) renderer.item(item);
       },
-    }),
+    });
+
+  it('writes the cards, the notices and the model’s text of the script', () => {
+    const { out } = told();
+
+    expect(out()).toContain('Let me look.');
+    expect(out()).toContain('Helper');
+    expect(out()).toContain('acme: Deploy finished');
+    expect(out()).toContain('disk full');
   });
 
-  it('writes exactly the same text for one scripted run, whichever way it is told', () => {
-    const { fromStream, fromItems } = twoWays();
+  it('keeps the file change it saw, and the tools still running at the end of the script', () => {
+    const { renderer } = told();
 
-    expect(fromItems.out()).toBe(fromStream.out());
-    // The script is no empty one: a card and the notices are in what both wrote.
-    expect(fromItems.out()).toContain('Helper');
-    expect(fromItems.out()).toContain('acme: Deploy finished');
-    expect(fromItems.out()).toContain('disk full');
-  });
-
-  it('keeps the same changes and running tools whichever way it is told', () => {
-    const { fromStream, fromItems } = twoWays();
-
-    expect(fromItems.renderer.changes.edits).toHaveLength(1);
-    expect(fromItems.renderer.changes.edits).toEqual(fromStream.renderer.changes.edits);
-    expect(fromItems.renderer.running).toEqual(fromStream.renderer.running);
+    expect(renderer.changes.edits).toHaveLength(1);
+    expect(renderer.running).toEqual([]);
   });
 });
 

@@ -4,7 +4,6 @@ import type {
   InlineAttachment,
 } from '@sheavly/protocol/attachment/attachment.types';
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
-import type { RunConversionReason } from '../replay/legacy-stream/legacy-stream.types.js';
 import type { RUN_FILES } from './workbook.constants.js';
 import type {
   attachmentEntrySchema,
@@ -91,23 +90,7 @@ export type Command =
   | { name: 'show'; run?: string | undefined }
   | { name: 'step'; run?: string | undefined; from?: number | undefined }
   | { name: 'diff'; a: string; b: string }
-  | { name: 'migrate'; runs: string[] }
   | { name: 'help' };
-
-/** What happened to one run when its old stream was converted to channels. */
-export type RunMigrationResult =
-  | { outcome: 'converted'; entries: number }
-  | { outcome: 'skipped'; reason: 'has_channels' | 'no_stream' }
-  | { outcome: 'failed'; reason: RunConversionReason };
-
-/** How many runs `migrate` converted, skipped and failed, and why each failure was. */
-export type RunMigrationCounts = {
-  converted: number;
-  skipped: number;
-  failed: number;
-  /** The failures by their reason label, a closed list. */
-  failedByReason: Record<string, number>;
-};
 
 /** Where a run's files go, resolved: its folder, and one path per file in `RUN_FILES`. */
 export type RunPaths = Record<'dir' | keyof typeof RUN_FILES, string>;

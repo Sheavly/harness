@@ -95,10 +95,6 @@ describe('replay in the terminal app', () => {
     ["import { createProvider } from '@sheavly/providers/registry/registry.service';", IMPORTS],
     ["import { runLoop } from '@sheavly/loop/stream-agent/stream-agent.helper';", IMPORTS],
     ["import { serve } from '@sheavly/host/host/host.helper';", IMPORTS],
-    [
-      "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';",
-      IMPORTS,
-    ],
     ["import { channelLogSchema } from '@sheavly/protocol/channel/channel.validator';", IMPORTS],
     [
       "import { channelBoundarySchema } from '@sheavly/protocol/channel/channel.validator';",
@@ -114,17 +110,6 @@ describe('replay in the terminal app', () => {
       "import { channelEntrySchema, channelLogSchema } from '@sheavly/protocol/channel/channel.validator';",
       IMPORTS,
     ],
-    [
-      "import { legacyStreamEntrySchema as wire } from '@sheavly/core/store/legacy-stream.validator';",
-      IMPORTS,
-    ],
-    [
-      "export { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';",
-      IMPORTS,
-    ],
-    ["import * as wire from '@sheavly/core/store/legacy-stream.validator';", IMPORTS],
-    ["export * from '@sheavly/core/store/legacy-stream.validator';", IMPORTS],
-    ["const wire = await import('@sheavly/core/store/legacy-stream.validator');", SYNTAX],
     ["const net = await import('node:net');", SYNTAX],
     ["const http = require('http');", SYNTAX],
     ["const load = require; load('net');", SYNTAX],
@@ -149,28 +134,15 @@ describe('replay in the terminal app', () => {
     "import { Writable } from 'node:stream';",
     "import { Renderer } from '../render/render.service.js';",
     "import { WorkbookStore } from '../workbook/store.service.js';",
-    "import { legacyStreamEntryTypes } from '@sheavly/core/store/legacy-stream.types';",
-    "import { parseStoredStreamEntry } from '@sheavly/storage/conversation-store/stored-stream.utils';",
     "import { storedChannelEntrySchema } from '@sheavly/storage/conversation-store/channel-entry.validator';",
     "import { channelEntrySchema } from '@sheavly/protocol/channel/channel.validator';",
     "import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';",
     "import { compareEntryOrder } from '@sheavly/protocol/channel/channel.utils';",
     "import { itemsOfAttachedEntry } from '../transcript/transcript.utils.js';",
-    "import { replayLegacyStream } from './legacy-stream/legacy-stream.helper.js';",
     "process.stderr.write('x'); process.exitCode = 1; process.argv.slice(2);",
     'const options = { require: true }; options.require;',
   ])('lets replay do %s', (code) => {
     expect(broken(code)).toEqual([]);
-  });
-
-  it('names the stored reader when it refuses core’s old stream schema, and not for its other exports', () => {
-    const wire =
-      "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';";
-    const other = "import { legacyStreamEntrySchema } from '@sheavly/core/store/other.validator';";
-    const [refused] = reports(wire);
-
-    expect(refused.message).toContain('parseStoredStreamEntry');
-    expect(reports(other)).toEqual([]);
   });
 
   it('names the one reader of a channel’s line when it refuses the schemas of a whole log, and not for the other exports', () => {
@@ -199,25 +171,6 @@ describe('replay in the terminal app', () => {
     const groups = config.rules[IMPORTS][1].patterns.flatMap((pattern) => pattern.group);
 
     expect(groups).toEqual(expect.arrayContaining(['**/client/**', 'node:net', 'undici']));
-  });
-
-  it('keeps the refusal of core’s old stream schema in what the terminal app resolves for replay, and not for other files', async () => {
-    const refused = async (file) => {
-      const config = await eslint.calculateConfigForFile(path.join(TERMINAL, file));
-
-      return (config.rules[IMPORTS]?.[1]?.paths ?? []).map(({ name }) => name);
-    };
-    const wire = '@sheavly/core/store/legacy-stream.validator';
-
-    for (const file of [
-      'src/replay/legacy-stream/stream-text.utils.ts',
-      'src/replay/channel-line.utils.ts',
-      'src/replay.ts',
-    ]) {
-      expect(await refused(file), file).toContain(wire);
-    }
-
-    expect(await refused('src/render/render.service.ts')).not.toContain(wire);
   });
 
   it('keeps the refusal of the schemas of a whole channel log in what the terminal app resolves for replay, and not for other files', async () => {
@@ -253,9 +206,7 @@ describe('replay in the terminal app', () => {
   it('leaves its tests free to stub fetch, and the rest of the app alone', async () => {
     for (const file of [
       'src/replay/__tests__/replay-channels.helper.test.ts',
-      'src/replay/legacy-stream/__tests__/legacy-stream.helper.test.ts',
       'src/replay/testing/conversation.fake.ts',
-      'src/replay/legacy-stream/testing/stream.fake.ts',
       'src/render/render.service.ts',
       'src/demo.ts',
     ]) {

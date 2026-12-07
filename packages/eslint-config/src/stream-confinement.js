@@ -4,7 +4,7 @@
 // read only by the code that reads the OLD forms: the migration of a conversation stored before the
 // channels (its stream reader in storage, the planner in the runtime, the host's helper), the
 // restore's fallback for a conversation with no tree (`readStoredLog`), the comparison of the two
-// restores, and the terminal's replay of an old stream. Anything else that imports the type, the
+// restores. Anything else that imports the type, the
 // schema or a legacy reader has gone back to producing or consuming a stream.
 // `baseConfig` adds `streamConfinementFor(<workspace>)` to every workspace, so a new one is covered
 // with no edit; its files are relative to the workspace, and the list of allowed paths is kept per
@@ -16,9 +16,7 @@
 // accesses use `no-restricted-properties`, which several folders do set, so they carry the
 // accessors as `STREAM_ACCESSOR_RESTRICTIONS` for those blocks to spread in: the reopen code of the
 // host, the launcher's `connection` folder and the providers do. The terminal's replay folder does
-// not, because the replay files that read an old stream are allowed to call them and a block for
-// the whole folder cannot tell them apart; it has no store, so it reads an accessor only through
-// a name no selector sees.
+// not: it has no store, so it reads an accessor only through a name no selector sees.
 // What it cannot see: a type reached by inference, an accessor read under another name or from a
 // variable, a specifier built at run time, `require` and `createRequire`. `**/testing/**` is exempt
 // by its place, so a file that is not a fake, in a `testing/` folder, is exempt too (the file-kind
@@ -32,9 +30,9 @@ const LEGACY_FILES = ['stored-stream.utils', 'migration-stream.', 'legacy-stream
 const LEGACY_FOLDERS = ['legacy-effort'];
 
 const SCHEMA_MESSAGE =
-  'The old stream is gone from the live path: nothing makes, writes or reads a `LegacyStreamEntry` while a conversation runs; the run feed (`RunFeed`) and the channels carry it (`ConversationStore.channel`). Only the code that reads the OLD forms may import the old stream type or schema (`@sheavly/core/store/legacy-stream.*`): the migration (`packages/runtime/src/migration/pre-channel`, the host migration helper), the restore fallback (`readStoredLog`), the restore comparison and the terminal replay of an old stream. Add a file to that list in `stream-confinement.js` only if it reads a stream that was stored.';
+  'The old stream is gone from the live path: nothing makes, writes or reads a `LegacyStreamEntry` while a conversation runs; the run feed (`RunFeed`) and the channels carry it (`ConversationStore.channel`). Only the code that reads the OLD forms may import the old stream type or schema (`@sheavly/core/store/legacy-stream.*`): the migration (`packages/runtime/src/migration/pre-channel`, the host migration helper), the restore fallback (`readStoredLog`) and the restore comparison. Add a file to that list in `stream-confinement.js` only if it reads a stream that was stored.';
 const LEGACY_MESSAGE =
-  'This reads a conversation stored in an old form (the stream before the channels, the files before "mode" became "effort"). Only the migration, the restore fallback, the restore comparison and the terminal replay of an old stream read them, and the stores that serve them: read the live conversation from its channels (`ConversationStore.channel`), a profile or index through its store. Add a file to the list in `stream-confinement.js` only if it reads something that was stored in an old form.';
+  'This reads a conversation stored in an old form (the stream before the channels, the files before "mode" became "effort"). Only the migration, the restore fallback and the restore comparison read them, and the stores that serve them: read the live conversation from its channels (`ConversationStore.channel`), a profile or index through its store. Add a file to the list in `stream-confinement.js` only if it reads something that was stored in an old form.';
 const ACCESSOR_MESSAGE =
   '`legacyStream` and `streamForMigration` read the old stream a conversation stored before the channels. Only the migration, the restore fallback (`readRestoredLog`), the restore comparison and the stores that serve them call them: a live read comes from the channels (`ConversationStore.channel`).';
 
@@ -118,12 +116,6 @@ export const READERS_OF_THE_OLD_FORMS = {
     'src/compare-restores.ts',
     'src/restore-compare/**',
     'src/profiles/placed-conversation-store.service.ts',
-  ],
-  // The terminal's replay of an old stream, and the renderer's `entry`, which draws one entry.
-  'apps/terminal': [
-    'src/replay/replay.helper.ts',
-    'src/replay/legacy-stream/**',
-    'src/render/render.service.ts',
   ],
 };
 

@@ -29,18 +29,17 @@ async function exhaustivenessErrors(params) {
 // not measured. The rule needs those types, so the budget is raised, not the check weakened.
 const TYPED_LINT_TIMEOUT_MS = 60_000;
 
-// Each switch is in the file that draws it: the Renderer's events and items, the sub-agent lines
-// (a session update, a card's change) and the events that need no state.
+// Each switch is in the file that draws it: the Renderer's events and items, the sub-agent line
+// (a card's change) and the events that need no state.
 const SWITCHES = [
   ['an event', 'render.service.ts', "      case 'usage':\n"],
   ['a chat item', 'render.service.ts', "      case 'run_started':\n"],
   ['an event that needs no state', 'notice-line.utils.ts', "    case 'turn_end':\n"],
-  ['a session update', 'sub-agent.utils.ts', "    case 'session_released':\n"],
   ['a change of a card', 'sub-agent.utils.ts', "    case 'status':\n"],
 ];
 
 describe(
-  'the Renderer handles every event, item and session update kind',
+  'the Renderer handles every event and item kind',
   { timeout: TYPED_LINT_TIMEOUT_MS },
   () => {
     it.each([...new Set(SWITCHES.map(([, name]) => name))])(

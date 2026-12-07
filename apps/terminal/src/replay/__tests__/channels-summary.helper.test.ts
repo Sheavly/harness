@@ -1,7 +1,6 @@
 import { rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ReplayOptionError } from '../../errors/replay.errors.js';
 import { useTempFolders } from '../../testing/temp-folders.fake.js';
 import {
   conversationChannels,
@@ -215,7 +214,7 @@ describe('--summary of a conversation stored as channels', () => {
     expect(out).not.toContain('secret-token');
   });
 
-  it('covers the whole conversation whatever --node and --from say, and refuses --session', async () => {
+  it('covers the whole conversation whatever --node and --from say', async () => {
     const folder = await conversation();
     const whole = await runReplay({ folder, options: { summary: true } });
     const narrowed = await runReplay({
@@ -224,9 +223,6 @@ describe('--summary of a conversation stored as channels', () => {
     });
 
     expect(narrowed.out).toBe(whole.out);
-    await expect(
-      runReplay({ folder, options: { summary: true, session: 'main' } }),
-    ).rejects.toThrow(ReplayOptionError);
   });
 
   it('does not let a title in the files write terminal escapes', async () => {

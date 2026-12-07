@@ -8,7 +8,6 @@ import { Renderer } from '../render.service.js';
 import { logLook } from '../log-look.utils.js';
 import type { EntryEvent, ToolArtifact } from '@sheavly/protocol/event/event.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 
 const callId = callIdSchema.parse('1');
@@ -97,23 +96,6 @@ describe('Renderer: entries', () => {
     expect(text).toBe('reply\u001b]');
   });
 
-  const text = (sessionId: string, seq: number): LegacyStreamEntry => ({
-    seq,
-    at: 0,
-    sessionId: sessionIdSchema.parse(sessionId),
-    kind: 'event',
-    event: { seq, type: 'text_delta', text: `from ${sessionId}` },
-  });
-
-  it('prints the main session’s events, not a sub-agent’s', () => {
-    let out = '';
-    const renderer = new Renderer((written) => (out += written));
-
-    renderer.entry(text('main', 0), main);
-    renderer.entry(text('child', 1), main);
-    expect(out).toBe('from main');
-  });
-
   describe.each([
     { name: 'log', look: logLook },
     { name: 'chat', look: chatLook },
@@ -152,24 +134,6 @@ describe('Renderer: entries', () => {
 
       expect(out).toContain('waiting for 2 background task(s)');
       expect(out).toContain('waiting for 1 background task(s)');
-    });
-
-    it('is not printed for a sub-agent’s run_state', () => {
-      let out = '';
-      const renderer = new Renderer((written) => (out += written), look);
-
-      renderer.entry(
-        {
-          seq: 0,
-          at: 0,
-          sessionId: sessionIdSchema.parse('child'),
-          kind: 'event',
-          event: { seq: 0, type: 'run_state', state: 'waiting', groupedTasks: 3 },
-        },
-        main,
-      );
-
-      expect(out).toBe('');
     });
   });
 });

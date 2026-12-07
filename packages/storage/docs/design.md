@@ -114,7 +114,7 @@ other entry is held strictly: a session update, a task update, a queue or approv
 event of a known type with a wrong field, that is invalid fails the read, as does a line in the
 middle that is not JSON; a cut-off last line is skipped. The failure is a `StoreError` that names
 the line, never what it holds. `legacyStream(id).read()` is unchanged and still refuses a retired
-event: the reopen's fallback restore and replay of an old stream keep that strictness. The method
+event: the reopen's fallback restore keeps that strictness. The method
 goes with the migration. Every
 message of that form has `at`, but only some have an `id`; a record keeps what the message had, so
 the migration joins by id where there is one and by the time of the message otherwise, and never
@@ -588,10 +588,13 @@ that matches none of these shapes is refused with the same content-free error as
 reader is no more permissive. The other notices of those streams (`agent-report`, `running-tasks`,
 `context-usage`) were already in today's form. The writers are unchanged.
 
-A reader outside the package (the terminal's replay) reads a stored stream line, or a workbook run's
-`entry` frame, with `parseStoredStreamEntry`, which gives a `LegacyStreamEntry` (`@sheavly/core/store/legacy-stream.types`) in today's form or
-undefined; its schema, `legacyStreamEntrySchema` (`@sheavly/core/store/legacy-stream.validator`), is
-read-only and deleted with the migration, and refuses the old forms.
+`parseStoredStreamEntry` reads one stored stream line and gives a `LegacyStreamEntry`
+(`@sheavly/core/store/legacy-stream.types`) in today's form or undefined. No code outside the
+package reads a stored stream now (the terminal's replay no longer does); the package's own
+readers (`legacyStream`, the migration) apply the same schema, and `parseStoredStreamEntry` is
+exported for any reader that needs it and is deleted with them. Core's `legacyStreamEntrySchema`
+(`@sheavly/core/store/legacy-stream.validator`) is read-only, goes with the migration, and refuses
+the old forms.
 
 **A tool outside the harness may read** `profiles/<profile-id>/profile.json` (its `id` and `name`)
 and each conversation's `index.json` (the fields of `StoredConversation`: `id`, `title`, `modelId`,

@@ -3,7 +3,7 @@
 // `@sheavly/storage`, which also gives a queue line written before it had a message id its
 // placeholder); the plain protocol schemas reject those files, so a store that parsed with them
 // would lose old data. The stream is an old, legacy file: nothing writes one any more, and only the
-// migration, the restore's fallback and the terminal's replay of an old stream read it.
+// migration and the restore's fallback read it.
 // A conversation's channel logs (`channels/<channel>.jsonl`) have no old form, but a log is read a
 // line at a time through the one stored entry (`storedChannelEntrySchema`, taken from the
 // protocol's schema once): `channelLogSchema` and `channelBoundarySchema` check a whole array of

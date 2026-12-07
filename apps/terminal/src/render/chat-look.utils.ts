@@ -99,8 +99,6 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
       `${indent}${paint.text.accent('◆')} ${title} ${paint.text.secondary('started')}\n`,
     subAgentStatus: ({ indent, title, status }) =>
       `${indent}  ${paint.text.secondary(`◇ ${title}: ${status}`)}\n`,
-    subAgentMessage: ({ indent, title, content }) =>
-      `${indent}  ${paint.text.secondary(`✉ ${title} got a message: ${content}`)}\n`,
     subAgentEnded: ({ indent, title, state }) =>
       `${indent}${paint.text.accent('◆')} ${title} ${state === 'completed' ? paint.status.success(state) : paint.status.warning(state)}\n`,
     // The kind is the small label, so a title cannot pass for a built-in's.

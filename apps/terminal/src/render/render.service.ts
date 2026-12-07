@@ -18,14 +18,12 @@ import {
 } from './render.utils.js';
 import { taskCompletedLine } from './task-completed.utils.js';
 import { restartText } from './restart-notice.utils.js';
-import { cardLine, sessionLine } from './sub-agent.utils.js';
+import { cardLine } from './sub-agent.utils.js';
 import { drawToolResult } from './tool-result.helper.js';
 import { MAX_EXTENSION_TEXT_CHARS } from '@sheavly/protocol/extension/extension.constants';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 
 type EventOf<T extends EntryEvent['type']> = Extract<EntryEvent, { type: T }>;
 
@@ -109,23 +107,8 @@ export class Renderer {
   }
 
   /**
-   * One entry of a prompt's stream: the main session's loop events, and sub-agents starting,
-   * reporting and ending. A sub-agent's own events and the task entries aren't printed: its
-   * updates and its task's completion say what it did.
-   *
-   * Deprecated: only replay of a conversation or a run saved as the old stream reads that stream
-   * (`replay/legacy-stream`); everything live draws `item`, from the channels. It goes with the old
-   * stream types.
-   */
-  entry(entry: LegacyStreamEntry, mainSession: string): void {
-    if (entry.kind === 'event' && entry.sessionId === mainSession) this.event(entry.event);
-    if (entry.kind === 'update') this.session(entry.update);
-  }
-
-  /**
    * One item of the transcript feed: the main agent's events, an event too large to store, the
-   * conversation's notices, and a sub-agent's card. It draws what `entry` draws for the same run.
-   * The items of a channel in the item form (`item_event`) draw the same lines, a tool when it
+   * conversation's notices, and a sub-agent's card. The items of a channel in the item form (`item_event`) draw the same lines, a tool when it
    * completes, in the order the tools settled.
    */
   item(item: ChatItem): void {
@@ -176,7 +159,7 @@ export class Renderer {
       case 'usage':
       case 'harness_notice':
         // Not transcript output: usage feeds the status line, and a persistent notice (a finished
-        // task, a sub-agent's report) is already drawn by `task_completed` and session updates.
+        // task, a sub-agent's report) is already drawn by `task_completed` and the agent cards.
         break;
       case 'text_delta':
         this.#reply(plainTerminalText(event.text));
@@ -257,11 +240,6 @@ export class Renderer {
         this.#done(event);
         break;
     }
-  }
-
-  /** One session update of the old stream: sub-agents starting, reporting status, ending. */
-  session(update: SessionUpdate): void {
-    this.#activity(sessionLine({ look: this.look, update }));
   }
 
   /** An event the backend could not store: the tool step it was the result of is over. */

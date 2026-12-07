@@ -85,20 +85,18 @@ export type ReplayOutput = {
 };
 
 /**
- * What the replay command line asks for. Which of `from`, `node` and `session` a conversation
- * accepts depends on how it is stored, which only the folder says, so they are kept as written.
+ * What the replay command line asks for. Whether a `from` fits the channel `node` names depends on
+ * what the folder holds, so both are kept as written.
  */
 export type ReplayOptions = {
   /** A folder, or a workbook run by id, number or `last`. */
   target: string;
   json: boolean;
   summary: boolean;
-  /** A cursor (`s40`) of the channel `node` names, or a `seq` (`40`) of an old stream. */
+  /** A cursor (`s40`) of the channel `node` names. */
   from?: string;
   /** One node's channel, by the id the tree holds (or `tree`, `usage`). */
   node?: string;
-  /** One session of an old stream, as the main one. */
-  session?: string;
 };
 
 /** A cursor that does not follow the one before it in its channel: `after` was followed by `next`. */

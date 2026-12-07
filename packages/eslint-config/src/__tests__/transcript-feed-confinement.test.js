@@ -16,14 +16,11 @@ const CONFINED_FILES = [
   'src/tui/chat-screen.service.ts',
   'src/tui/__tests__/chat-screen.service.test.ts',
 ];
-// What uses the stream's types on purpose: rendering, replay and the client itself, and the
-// workbook, which no longer does but is not confined by this block.
+// What is not confined by this block: rendering, the workbook and the client itself.
 const FREE_FILES = [
   'src/render/render.service.ts',
   'src/render/__tests__/render.service.test.ts',
   'src/workbook/run.helper.ts',
-  'src/replay/summary.utils.ts',
-  'src/replay/testing/stream.fake.ts',
   'src/client/conversation.service.ts',
   'src/client/__tests__/conversation.service.test.ts',
 ];
