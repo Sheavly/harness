@@ -385,7 +385,8 @@ skip.`, then shorter sentences as the width narrows, the narrowest ending with `
 - **The conversation reads as a conversation.** Each message you send is shown after a `›`, then
   the reply, with a blank line between it and the steps around it. A step is one
   dim line (`⏺ Run the tests  $ npm test`) and its result under it (`⎿ ✓ … · 0.3s`, in red when
-  it failed); the loop's bookkeeping (event counts, stop reasons, sub-agent ids) is left out.
+  it failed, and `✗ exit 9 · 443 chars · 0.3s` for a command that exited non-zero: see
+  "A command that did not succeed" below); the loop's bookkeeping (event counts, stop reasons, sub-agent ids) is left out.
   **One indentation scheme** draws every kind of step: a step line starts at column 0 (a tool's
   `⏺`, a sub-agent's `◆`, a finished task's `✓`, an extension's `⬡`), and what it says about
   itself hangs under it with a `⎿` at column 2 (a tool's result, "running in background", a
@@ -459,13 +460,56 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
 
 - **A failed step shows its first line, and the rest when you ask.** A tool that failed prints
   `✗` and the first line of its message, cut at 100 characters. When the message says more (more
-  lines, or a first line that was cut), a collapsed `▸ 12 more lines · /errors 2` goes under it.
-  As with changes, it is shown again below, never expanded in place. `/errors` lists the failures
+  lines, or a first line that was cut), a collapsed `▸ 12 more lines · /errors 2` goes under it
+  (the count is the lines the message holds beyond the first; `full message` when only the first
+  line was cut). Every marker of this kind is true: it appears only when rows were left out of
+  what the entry holds, never when the rows shown are all of it. As with changes, it is shown again below, never expanded in place. `/errors` lists the failures
   kept, numbered from 1, each with its step and first line; `/errors #2` (or `2`) shows that one's
   whole message without escape codes. A message over 100 lines shows its first 30 and last 70,
   where a command says what it ran and what went wrong, and counts the lines between. A failure
   that is one short line has nothing more to show and keeps no number. The plain log and the plain
   line chat print failures as before; the line chat has `/errors` too, as text.
+
+- **A command that did not succeed shows how it ended, not a check.**
+  A foreground `run_command` result carries an outcome artifact the harness wrote
+  (`@sheavly/protocol/tool-outcome`, read with `readToolOutcome`), never parsed from what the
+  command printed: a command that prints `[exit code 0]` and exits 9 still shows exit 9. The
+  outcome is trusted as much as the tool that returned it: any tool, an extension's included,
+  may return a `tool_outcome`, and the first valid one in the result is used (an exit 0 first
+  hides a later exit 5). An invalid one (an exit code that is NaN, a float, negative or above 4294967295) is ignored, and the result is drawn as before, with a check mark. A
+  non-zero exit or a timeout draws the result with `✗` in the error colour and the status in
+  words, so colour is not the only sign: `✗ exit 9 · 443 chars · 0.3s`, `✗ timed out · 443 chars ·
+0.3s`, and `✗ no exit code · …` for a command a signal ended (the process had no code). The char
+  count (of the whole text) and the preview rows of what it printed stay under it; exit 0 keeps the `✓`.
+  The two lines the harness writes first in the result, `$ <command>` and `[exit code 9]` (or
+  `[timed out]`), are not printed again under a failed command, in the rows or in `/errors`: the
+  step's title above already says what ran and the row how it ended. They are dropped only when
+  the result has the outcome, starts with exactly the echo of the call's own command (which may
+  span lines) and the status line the outcome's ending is written as, so a command that prints
+  `[exit code 0]` or `$ x` itself never loses a line; a result without an outcome, and a
+  successful command (whose preview keeps both lines), are drawn as before. The failure is
+  also kept like any other, whatever the command printed, even nothing: `/errors` lists it with
+  its step and `exit 9` (or `timed out`, `no exit code`) as the first line, and
+  `/errors #<n>` shows `exit 9` and what the command printed (the output tail, as the model read
+  it, without its reference line and the two lines above), numbered with the other failures. The
+  entry holds what the rows under the step hold, so nothing points at it: the rows carry their
+  own `▸ 2 earlier lines · /output 5` when the tail cut some, and the number is in the `/errors`
+  list. A result stored before the outcome existed has none and is drawn as it always was, with
+  the check. The plain log and the plain line chat keep their one `✓`/`✗` line from the tool's own
+  error flag only, so the same run prints byte for byte what it did.
+
+- **A step's time leaves out the time you spent answering its approval.** The loop's
+  `durationMs` of a tool call runs from its start to its result, so it counts the wait for an
+  approval, and the stream carries no stamp for when the tool began to run. The chat measures
+  that wait itself, on its own clock, from when it showed the approval to when your answer left
+  (or the approval was gone: answered elsewhere, skipped, or the call given up), and draws
+  `durationMs` less that wait (never below `0.0s`): a command you took 10 s to approve and that ran
+  for 0.2 s shows `0.2s`. A call that needed no approval, or that a grant let run at once, shows
+  its time as it is. Limit: the wait is the chat's, so it is a little longer than the backend's by
+  the delivery of the approval, and an approval already waiting when the chat attached counts from
+  the attach. The plain log, the demo, the workbook and a follower, which never ask the user,
+  draw `durationMs` as it is. A backend that stamped the start of the run (an additive field of
+  the `tool_call_started` event) would make this exact for every reader.
 
 - **A command shows what it printed, a search what it found, and a file read its first lines, a few lines each.** Under the
   result of a shell command (`run_command`, `start_service`) the chat prints the last 4 lines of
@@ -487,15 +531,20 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   reader who only wants to know a file was read needs; one constant turns it off. The one-line summary (`✓ 1960 chars · 8.2s`) stays. The
   rows are taken from what the tool returned to the model (the stored output, which the tool may
   already have cut), without the `Full output: output_ref=…` line (and the notes under it) the
-  harness writes under a shell command's result for the model. The result carries no structured
-  marker for it, so it is recognised by its text: only in the result of `run_command` or
-  `start_service`, only as the exact end of the result, and only when the notes under it are the
-  ones the harness writes for the state the line names. Any other tool (a file read, a search)
-  keeps every line it returned, and so does a line that starts the same earlier, differs in
-  case, parentheses or spacing, ends in `\r` or is followed by a blank line. The `/output` text
-  drops it too; the char count still counts it. Limit: a command that prints a line shaped
-  exactly like the harness's as its LAST line has that one line hidden from the preview and
-  `/output` (the model still sees the whole result). Rows have escape codes dropped, every other control character shown as a visible
+  harness writes under a shell command's result for the model. When the result carries an outcome
+  with an `outputRef`, exactly the line naming that id is removed, with the notes under it, only as
+  the exact end of the result and only when the notes are the ones the harness writes for the
+  state the line names: a line with another id, or any line when the outcome has no `outputRef`,
+  is kept, so nothing a command prints can be taken for it. A result stored before the outcome
+  existed has no such id, so it is recognised by its text: only in the result of `run_command` or
+  `start_service`, only as the exact end of the result, with the same notes rule. Any other tool
+  (a file read, a search) keeps every line it returned, and so does a line that starts the same
+  earlier, differs in case, parentheses or spacing, ends in `\r` or is followed by a blank line.
+  The `/output` text drops it too; the `N chars` count still counts the whole result, the
+  reference line the preview hides included, so it is a little larger than what the rows show. Limit, for results stored
+  before the outcome existed only: a command that printed a line shaped exactly like the
+  harness's as its LAST line has that one line hidden from the preview and `/output` (the model
+  still sees the whole result). Rows have escape codes dropped, every other control character shown as a visible
   `\uXXXX` code, a progress bar that redraws itself with `\r` reduced to its last state, runs of
   blank lines collapsed, and each row cut with `…` to the terminal's width. A search's rows are
   one line each whatever a file name holds: line breaks, tabs and other whitespace become a

@@ -4,14 +4,14 @@ import { ChangeLog } from '../changes/change-log.service.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
 import { FailureLog } from '../failures/failure-log.service.js';
 import { StepOutputLog } from '../outputs/step-output-log.service.js';
-import { extensionNodeRow } from './extension-node.utils.js';
+import { ApprovalWaits } from './approval-waits.service.js';
+import { extensionEventFields, extensionNodeRow } from './extension-node.utils.js';
 import { ItemDrawing } from './item-drawing.service.js';
 import { logLook } from './log-look.utils.js';
 import type { Expandable, Look, ReplySink, RunningTool, Section, Write } from './render.types.js';
 import { noticeLine } from './notice-line.utils.js';
 import {
   commandOf,
-  oneLine,
   shownTaskId,
   terminalConnection,
   toolNameLine,
@@ -21,7 +21,6 @@ import { taskCompletedLine } from './task-completed.utils.js';
 import { restartText } from './restart-notice.utils.js';
 import { cardLine } from './sub-agent.utils.js';
 import { drawToolResult } from './tool-result.helper.js';
-import { MAX_EXTENSION_TEXT_CHARS } from '@sheavly/protocol/extension/extension.constants';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
@@ -43,6 +42,8 @@ export class Renderer {
   readonly failures = new FailureLog();
   /** Every command's or search's output the preview left lines out of, for a screen to show in full. */
   readonly outputs = new StepOutputLog();
+  /** How long the user took to answer each call's approval, which a step's time leaves out. */
+  readonly approvalWaits = new ApprovalWaits();
   #latest: Expandable | undefined;
   // Replaced, never changed in place, so a caller sees a change by the array not being the same.
   #running: readonly RunningTool[] = [];
@@ -70,6 +71,7 @@ export class Renderer {
       changes: this.changes,
       failures: this.failures,
       outputs: this.outputs,
+      waits: this.approvalWaits,
       sink: {
         reply: (text) => this.#reply(text),
         activity: (text) => this.#activity(text),
@@ -291,12 +293,7 @@ export class Renderer {
    * know still shows its text. One line, so it cannot imitate other output.
    */
   #extensionEvent(params: { extension: string; text: string }): void {
-    this.#activity(
-      this.look.extensionEvent({
-        extension: plainTerminalText(params.extension),
-        text: plainTerminalText(oneLine({ text: params.text, max: MAX_EXTENSION_TEXT_CHARS })),
-      }),
-    );
+    this.#activity(this.look.extensionEvent(extensionEventFields(params)));
   }
 
   /** The model's reply, as it streams: a section of its own, apart from what the run did. */
@@ -376,6 +373,7 @@ export class Renderer {
       changes: this.changes,
       failures: this.failures,
       outputs: this.outputs,
+      waits: this.approvalWaits,
     });
 
     if (latest) this.#latest = latest;

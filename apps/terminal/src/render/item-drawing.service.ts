@@ -3,6 +3,7 @@ import type { ChangeLog } from '../changes/change-log.service.js';
 import type { FailureLog } from '../failures/failure-log.service.js';
 import type { StepOutputLog } from '../outputs/step-output-log.service.js';
 import type { Item, ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
+import type { ApprovalWaits } from './approval-waits.service.js';
 import { callOf, toolResultEventOf } from './item-tool.utils.js';
 import { MAX_TRACKED_ITEMS } from './render.constants.js';
 import type { ItemSink, Look, ToolItem } from './render.types.js';
@@ -25,6 +26,7 @@ export class ItemDrawing {
   readonly #changes: ChangeLog;
   readonly #failures: FailureLog;
   readonly #outputs: StepOutputLog;
+  readonly #waits: ApprovalWaits;
   readonly #sink: ItemSink;
   /** The UTF-16 code units of each open message already written. */
   readonly #drawn = new Map<ItemId, number>();
@@ -43,8 +45,10 @@ export class ItemDrawing {
     changes: ChangeLog;
     failures: FailureLog;
     outputs: StepOutputLog;
+    waits: ApprovalWaits;
     sink: ItemSink;
   }) {
+    this.#waits = params.waits;
     this.#look = params.look;
     this.#changes = params.changes;
     this.#failures = params.failures;
@@ -183,6 +187,7 @@ export class ItemDrawing {
       changes: this.#changes,
       failures: this.#failures,
       outputs: this.#outputs,
+      waits: this.#waits,
     });
 
     if (latest) this.#sink.latest(latest);

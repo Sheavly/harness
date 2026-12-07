@@ -29,6 +29,7 @@ function stepsOf(params: {
     },
     pairSteps: true,
     previewsOutput: true,
+    marksFailedCommands: true,
     toolStarted: ({ description, command }) =>
       `${bold('⏺')} ${description}${command ? paint.text.secondary(`  $ ${command}`) : ''}\n`,
     parallel: () => '',

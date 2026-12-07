@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { withoutOutputReference } from '../output-reference.utils.js';
 
 const strip = (content: string, runsCommand = true) =>
-  withoutOutputReference({ content, runsCommand });
+  withoutOutputReference({ content, runsCommand, outcome: undefined });
 const REF = '6cdeef68-50d4-4713-b5bd-eca08d90d735';
 const STATES = ['capturing', 'complete', 'incomplete'] as const;
 

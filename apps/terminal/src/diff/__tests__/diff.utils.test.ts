@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { countLines } from '@sheavly/coding/files/files.utils';
 import { buildDiff, countChanges } from '../diff.utils.js';
 
 const lines = (count: number, from = 1) =>
@@ -120,6 +121,14 @@ describe('countChanges', () => {
     expect(countChanges({ before: null, after: '\n' })).toEqual({ added: 1, removed: 0 });
     expect(countChanges({ before: null, after: '' })).toEqual({ added: 0, removed: 0 });
   });
+
+  it.each(['', 'a', 'a\n', 'a\n\n', '\n', 'a\r\nb\r\n', 'a\nb\nc\nd\n'])(
+    'counts %j as many lines as the file tools tell the model',
+    (text) => {
+      expect(countChanges({ before: null, after: text }).added).toBe(countLines(text));
+      expect(countChanges({ before: text, after: null }).removed).toBe(countLines(text));
+    },
+  );
 
   it('counts every line of a deleted file as removed', () => {
     expect(countChanges({ before: lines(4), after: null })).toEqual({ added: 0, removed: 4 });

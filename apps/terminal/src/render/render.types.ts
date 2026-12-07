@@ -106,6 +106,12 @@ export type Look = {
    * such rows, and so keeps no output to expand.
    */
   previewsOutput: boolean;
+  /**
+   * Whether a command that exited non-zero or timed out is drawn as a failure (the error mark and
+   * how it ended in words, and an entry in the failure log), from the outcome its result carries.
+   * A log read by a script keeps its line as it was (false).
+   */
+  marksFailedCommands: boolean;
   toolStarted: (params: { description: string; command: string | undefined }) => string;
   parallel: (count: number) => string;
   toolResult: (params: { ok: boolean; label: string; detail: string; seconds: string }) => string;

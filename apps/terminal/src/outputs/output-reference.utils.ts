@@ -1,10 +1,18 @@
 import { OUTPUT_REF_LABEL } from '@sheavly/protocol/output/output.constants';
+import type { ToolOutcomeArtifact } from '@sheavly/protocol/tool-outcome/tool-outcome.types';
 import { OUTPUT_REFERENCE_NOTES, OUTPUT_REFERENCE_UUID as UUID } from './outputs.constants.js';
 
-/** The exact line `renderOutputReference` (core) writes first: the reference, its size and state. */
-const REFERENCE_LINE = new RegExp(
-  `^Full output: ${OUTPUT_REF_LABEL}${UUID} \\(\\d+ bytes stored, (still capturing, more may arrive|complete|INCOMPLETE(?:: [^\\n]*)?)\\)$`,
-);
+/**
+ * The exact line `renderOutputReference` (core) writes first: the reference, its size and state.
+ * `id` is a pattern for the id: any UUID, or one id when the result's outcome names it.
+ */
+function referenceLine(id: string): RegExp {
+  return new RegExp(
+    `^Full output: ${OUTPUT_REF_LABEL}${id} \\(\\d+ bytes stored, (still capturing, more may arrive|complete|INCOMPLETE(?:: [^\\n]*)?)\\)$`,
+  );
+}
+
+const ANY_REFERENCE_LINE = referenceLine(UUID);
 
 const [PREVIEW_NOTE, INCOMPLETE_NOTE] = OUTPUT_REFERENCE_NOTES;
 
@@ -42,25 +50,41 @@ function lastLines(params: { content: string; count: number }) {
 }
 
 /**
- * The result of a shell tool (`run_command`, `start_service`) without the lines the harness adds for
- * the model: its `Full output: output_ref=…` line and the notes core writes under it for that
- * state. The result carries no structured marker the screen can read, so the text is all there is
- * to go by: it is removed only from a shell tool's result, only at its end, and only when the
- * notes are the ones core writes for the state the line names. Any other tool (a file read, a
- * search) printed its own text and keeps every line. A command that prints a line shaped exactly
- * like the harness's, as its LAST line, still has that one line hidden from the preview (the
- * model sees the whole result).
+ * The result of a command without the lines the harness adds for the model: its
+ * `Full output: output_ref=…` line and the notes core writes under it for that state, only at the
+ * result's end and only when the notes are the ones core writes for the state the line names.
+ *
+ * A result that carries an outcome (`outcome`) names the id the harness wrote, so only the line
+ * with exactly that id is removed, and none when the outcome has no `outputRef` (the harness
+ * wrote no reference): what a command prints can never be taken for it. A result without an
+ * outcome (stored before it existed) has only its text to go by: for a shell tool's result
+ * (`runsCommand`) it removes a line shaped like the harness's, so a command that prints such a
+ * line as its LAST line still has that one line hidden from the preview (the model sees the
+ * whole result). Any other tool (a file read, a search) keeps every line.
  */
-export function withoutOutputReference(params: { content: string; runsCommand: boolean }): string {
-  const { content, runsCommand } = params;
+export function withoutOutputReference(params: {
+  content: string;
+  runsCommand: boolean;
+  outcome: ToolOutcomeArtifact | undefined;
+}): string {
+  const { content, runsCommand, outcome } = params;
 
-  if (!runsCommand) return content;
+  if (outcome) {
+    return outcome.outputRef === undefined
+      ? content
+      : withoutReferenceLine({ content, line: referenceLine(outcome.outputRef) });
+  }
 
+  return runsCommand ? withoutReferenceLine({ content, line: ANY_REFERENCE_LINE }) : content;
+}
+
+function withoutReferenceLine(params: { content: string; line: RegExp }): string {
+  const { content, line } = params;
   const tail = lastLines({ content, count: OUTPUT_REFERENCE_NOTES.length + 1 });
 
   for (let notes = 0; notes < tail.length; notes += 1) {
     const reference = tail[tail.length - 1 - notes];
-    const state = reference && REFERENCE_LINE.exec(reference.text)?.[1];
+    const state = reference && line.exec(reference.text)?.[1];
 
     if (
       reference &&

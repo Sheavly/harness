@@ -15,6 +15,7 @@ export const logLook: Look = {
   gap: () => '',
   pairSteps: false,
   previewsOutput: false,
+  marksFailedCommands: false,
   toolStarted: ({ description, command }) =>
     `\n⏺ ${description}${command ? `  $ ${command}` : ''}\n`,
   parallel: (count) => `  ⎿ ${count} tools in parallel\n`,
