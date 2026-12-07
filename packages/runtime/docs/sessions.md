@@ -266,6 +266,12 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   channels: the sub-agents it restores get new nodes with new, empty agent channels, so the next
   reopen (which restores from the channels it wrote) has no last tokens or message for any session
   until they report again. A test pins this. The stream is otherwise read only by the migration.
+  The tree this reopen writes says what the stream said (`TreeChannelWriter.attach`, for a tree
+  with nothing stored): a `node_closed` for each sub-agent that had ended or was closed as `lost`,
+  and a `session_released` for each released session (`SessionRegistry.releasedSessions`), so the
+  reopen after it restores the same sessions from the tree instead of finding the main agent alone.
+  A released session has no node there, as it has none in the registry (the migration writes one),
+  so it comes back from its release entry alone, as an interrupted session with no title.
 
 Every session is back as its last update left it. The main session is idle for its next prompt
 (`restoredMain()` is its ref). A

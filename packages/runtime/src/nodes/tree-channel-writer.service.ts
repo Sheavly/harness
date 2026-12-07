@@ -24,6 +24,7 @@ import type {
   ConversationChannel,
   NodeChannelStorage,
   NodeEntry,
+  ReleasedSession,
   ResumedTree,
   StoredTree,
 } from './nodes.types.js';
@@ -133,8 +134,14 @@ export class TreeChannelWriter
     nodes: NodeRegistry;
     tasks: TaskRegistry;
     approvals: Pick<ApprovalRegistry, 'observe'>;
-    /** The session registry: its releases are recorded (`session_released`). */
-    sessions: { subscribe: (listener: (update: SessionUpdate) => void) => () => void };
+    /**
+     * The session registry: its releases are recorded (`session_released`), and for a tree that
+     * starts now, the ones it already holds are written first.
+     */
+    sessions: {
+      subscribe: (listener: (update: SessionUpdate) => void) => () => void;
+      releasedSessions: () => readonly ReleasedSession[];
+    };
     nodeIdOf: (session: SessionId) => NodeId | undefined;
     storage: NodeChannelStorage;
   }): TreeChannelWriter {
@@ -150,10 +157,22 @@ export class TreeChannelWriter
     if (storage.resumedTree) writer.#closeStale();
     else writer.tell((stamp) => treeOpenedEntry(stamp));
 
-    // Parents before children: the registry lists nodes in the order they were made.
+    // Parents before children: the registry lists nodes in the order they were made. A tree that
+    // is new for a conversation restored from its stream also writes the sub-agents that had
+    // ended and the sessions released, which the stream said and no other channel does.
     for (const node of nodes.list()) {
-      if (node.kind === 'agent' && isOpenState(node.state)) {
+      if (node.kind !== 'agent') continue;
+
+      if (isOpenState(node.state)) {
         writer.tell((stamp) => agentNodeEntry({ ...stamp, type: 'node_opened', node }));
+      } else if (!storage.resumedTree) {
+        writer.tell((stamp) => agentNodeEntry({ ...stamp, type: 'node_closed', node }));
+      }
+    }
+
+    if (!storage.resumedTree) {
+      for (const session of sessions.releasedSessions()) {
+        writer.tell((stamp) => sessionReleasedEntry({ ...stamp, session }));
       }
     }
 

@@ -386,7 +386,8 @@ The sessions come from every agent node the tree channel ever held, not from the
 so a conversation with thousands of commands keeps its old sub-agents. A stream with a gap, or with
 lines of a retired form, reopens and takes a prompt as any other: nothing writes to it, so nothing
 recounts it. A conversation restored from its stream (the fallback) writes new, empty agent
-channels for its sub-agents, so the reopen after it has no last tokens for them. `restore-compare.helper.ts` restores a conversation both ways and compares
+channels for its sub-agents, so the reopen after it has no last tokens for them, and a tree that
+holds its ended sub-agents and the sessions it released, so that reopen restores the same sessions. `restore-compare.helper.ts` restores a conversation both ways and compares
 what a registry shows of each (`observeBothRestores`, `compareRestores`): it is a development
 comparison, not a runtime feature, and it is importable (as every `*.helper`, `*.utils` and `*.types`
 of the package is, by the file-kind wildcard exports) so the backend's tool can use it;
