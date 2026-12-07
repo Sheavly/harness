@@ -948,7 +948,8 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   are `files:` overrides in the workspace's `eslint.config.js`, each with its reason: the storage
   primitives themselves, the agent's file helper (`file-effects.helper.ts`: `Workspace` confines
   every path it touches), the backend's model-call debug log, and the terminal's developer tooling
-  (the workbook and the demo's SSE log). `workspace-coverage.test.js` lists those files and fails
+  (the workbook, including `migrate.helper.ts`, which writes a converted run's `channels.jsonl`
+  through a partial file and a rename, and the demo's SSE log). `workspace-coverage.test.js` lists those files and fails
   an override for any other, or for a whole workspace.
 
 - **Guarded change paths** (`harness/guard-env-write`, every coding source file except tests and

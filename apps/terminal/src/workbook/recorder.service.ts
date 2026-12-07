@@ -6,6 +6,7 @@ import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
 import { WorkbookStoreError } from '../errors/workbook.errors.js';
 import { evidenceOfEntry } from './evidence.utils.js';
 import type { CaptureReport, RunEvent, RunMeta, RunPaths, RunResult } from './workbook.types.js';
+import { channelLogLine } from './workbook.utils.js';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 
 /**
@@ -56,7 +57,7 @@ export class RunRecorder {
    * `channels.jsonl`, and the events a check reads of it are kept in `events.jsonl`.
    */
   entry(entry: AttachedSource): void {
-    this.#channels.write(`${JSON.stringify(entry)}\n`);
+    this.#channels.write(channelLogLine(entry));
 
     if (entry.type === 'opened' && 'node' in entry && entry.node.kind === 'agent') this.#agents++;
 

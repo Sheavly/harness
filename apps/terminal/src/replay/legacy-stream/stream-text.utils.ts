@@ -72,23 +72,41 @@ function parseLines(text: string): Parsed {
 }
 
 function parseFrames(text: string): Parsed {
-  const pieces = text.replaceAll(/\r\n?/g, '\n').split('\n\n');
-  const last = pieces.pop() ?? '';
+  const { frames, truncated } = splitFrames(text);
 
-  return collect({ pieces, truncated: last.trim() !== '', read: entryOfFrame });
+  return collect({
+    pieces: frames,
+    truncated,
+    read: (frame) => {
+      const data = entryDataOfFrame(frame);
+
+      return data === undefined ? 'skip' : entryOf(data);
+    },
+  });
 }
 
 /**
- * The entry a server-sent event frame carries. A comment (a heartbeat), the head frame with an id
- * and nothing else, and any event that is not an `entry` are not entries and are skipped.
+ * The frames of a server-sent events text, split at their blank-line terminators. A last frame
+ * with no terminator is a write cut off: it is not in `frames` and `truncated` says so.
  */
-function entryOfFrame(frame: string): LegacyStreamEntry | undefined | 'skip' {
+export function splitFrames(text: string): { frames: string[]; truncated: boolean } {
+  const frames = text.replaceAll(/\r\n?/g, '\n').split('\n\n');
+  const last = frames.pop() ?? '';
+
+  return { frames, truncated: last.trim() !== '' };
+}
+
+/**
+ * The data an `entry` frame carries (still JSON text). A comment (a heartbeat), the head frame with
+ * an id and nothing else, and any event that is not an `entry` carry none: undefined.
+ */
+export function entryDataOfFrame(frame: string): string | undefined {
   const lines = frame.split('\n');
   const field = (name: string) =>
     lines.filter((line) => line.startsWith(`${name}:`)).map((line) => line.slice(name.length + 1));
   const data = field('data');
 
-  if (data.length === 0 || field('event')[0]?.trim() !== 'entry') return 'skip';
+  if (data.length === 0 || field('event')[0]?.trim() !== 'entry') return undefined;
 
-  return entryOf(data.map((line) => line.replace(/^ /, '')).join('\n'));
+  return data.map((line) => line.replace(/^ /, '')).join('\n');
 }

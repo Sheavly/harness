@@ -3,6 +3,8 @@
 import type { RunOutcome, SessionId, SessionState } from '@sheavly/protocol/session/session.types';
 import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
+import type { FailureProblem } from '@sheavly/runtime/migration/pre-channel/pre-channel.types';
+import type { RUN_CONVERSION_REASONS } from './legacy-stream.constants.js';
 
 /** Where a stored stream came from: a conversation's `stream.jsonl`, or a run's `sessions.sse`. */
 export type StreamSource = 'conversation' | 'run';
@@ -19,6 +21,18 @@ export type StoredStream = {
   /** The last line (or frame) was cut off, as a crash leaves it; it is not in `entries`. */
   truncatedLastLine: boolean;
   invalidLines: number[];
+};
+
+/** Why a workbook run could not be converted to channels: a label from a closed list. */
+export type RunConversionReason = (typeof RUN_CONVERSION_REASONS)[number] | FailureProblem;
+
+/** The entries of a run's `sessions.sse`, as the migration to channels reads them. */
+export type RunStream = {
+  entries: LegacyStreamEntry[];
+  /** The label of each frame the migration leaves out (an event the schema no longer knows). */
+  skipped: string[];
+  /** How many frames are not an entry of the old stream and not a skippable event. */
+  invalid: number;
 };
 
 /** What the replay command line asks for of a stored stream. */

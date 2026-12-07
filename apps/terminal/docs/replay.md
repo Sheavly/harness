@@ -148,5 +148,9 @@ conversation, which is deprecated and will be removed, and that reopening it onc
 that has channels is always read as channels, whatever else it holds: an old stream can sit beside
 them, and nothing writes to it.
 
-The fallback is `src/replay/legacy-stream/` and its tests, and is deleted together with the old
-stream types; nothing else in replay reads a stream.
+The fallback is for runs not yet converted: `npm run workbook -- migrate` writes a `channels.jsonl`
+into every workbook run that has `sessions.sse` and none ([the workbook](workbook.md#converting-runs-saved-before-channels)),
+after which replay reads the run as channels and never reaches this reader. A conversation of a
+profile is migrated by reopening it. The fallback is `src/replay/legacy-stream/` and its tests,
+and is deleted together with the old stream types; the conversion of runs builds from the run's
+stream through the files of that folder, and nothing else in replay reads a stream.

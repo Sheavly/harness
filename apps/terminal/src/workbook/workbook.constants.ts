@@ -45,6 +45,18 @@ export const RUN_FILES = {
   result: 'result.json',
 } as const;
 
+/** The most characters `migrate` collects before it writes them, so a long run is written in pieces. */
+export const MIGRATE_WRITE_CHUNK_CHARS = 1_048_576;
+
+/** What `migrate` adds to a run's `channels.jsonl` while it writes it, in the run's own folder. */
+export const MIGRATE_PARTIAL_SUFFIX = '.partial';
+
+/**
+ * The most bytes `migrate` reads of one file of a run (`sessions.sse`, `messages.json`): both are
+ * held whole, so a larger one is told as too large and the other runs go on.
+ */
+export const MIGRATE_MAX_FILE_BYTES = 67_108_864;
+
 /** The state file's version; bump it when its shape changes. */
 export const STATE_VERSION = 1;
 
@@ -107,6 +119,9 @@ export const USAGE = `Usage: npm run workbook -- <command>
   show [run]               a run's summary, result and files (default: the last one)
   step [run] [--from N]    walk a run's events one at a time (Enter: next, q: quit)
   diff <run-a> <run-b>     compare two runs: outcome, counts, tools used, final answer
+  migrate [run…]           write channels.jsonl for runs saved with the old stream (sessions.sse):
+                           the named runs, else every run that has no channels.jsonl yet. Never
+                           changes a run's other files; exits 1 if a run could not be converted.
 
   --model-calls            also print every model call (tools, system prompt, latest message)
   --model <id|name>        run on this one of your profile's models, for this run only (never

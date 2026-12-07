@@ -10,6 +10,7 @@ npm run workbook -- show                       # what the last run did, and its 
 npm run workbook -- step                       # walk its events one at a time
 npm run workbook -- continue "now add tests"   # follow up on the last run, with its history
 npm run workbook -- diff 0003 0007             # compare two runs
+npm run workbook -- migrate                    # give runs saved with the old stream their channels.jsonl
 ```
 
 Runs use the real model, on your profile's models, like the demo.
@@ -344,7 +345,8 @@ point (only `result.json` is then missing, which marks the run unfinished):
 A run saved before channels has the conversation's old stream, byte for byte, in `sessions.sse`
 and the stream's own events in `events.jsonl`; a run no longer writes `sessions.sse`. Those runs
 are still read: the checks read their `events.jsonl`, `show` and `step` walk it, and replay reads
-the stream.
+the stream, until [`migrate`](#converting-runs-saved-before-channels) gives the run a
+`channels.jsonl`, which replay reads as it reads any run.
 
 **`channels.jsonl`** is the raw capture: each line is one entry as the channel told it, so it
 holds its own `channel` (`tree`, or a node's id), `cursor`, `at` and `type`, in the order the
@@ -397,6 +399,71 @@ when Ctrl+C stopped it.
 A `done` in `events.jsonl` doesn't carry the conversation (an agent's channel never does);
 `messages.json` has it, and `show`, `diff` and the checks read the final answer from there. Runs
 saved before the stream, whose `done` still has its messages, read the same.
+
+## Converting runs saved before channels
+
+```bash
+npm run workbook -- migrate                 # every run that has no channels.jsonl
+npm run workbook -- migrate 0003 0107-x     # the runs named (an id, a number, a unique start)
+```
+
+`migrate` writes a `channels.jsonl` into each run saved with the old stream, in the form a run
+recorded now has (one `{ channel, ...entry }` per line), so replay draws the run from its channels
+like any other and does not need its reader of the old stream
+([replay](replay.md#no-channels-at-all-the-old-stream-deprecated)).
+
+- **What it reads:** only the run's own files, inside `workbook/runs/`: `sessions.sse` (the old
+  stream), `messages.json` (the run's final conversation, where the prompts are) and `run.json`
+  (for a title). A name is resolved as `show` resolves it, against the folders of `runs/`, so a
+  name with `..` or an absolute path is refused (`unknown_run`) and nothing outside `runs/` is read
+  or written. It builds the channels with the builder that migrates a stored conversation
+  ([the pre-channel builder](../../../packages/runtime/docs/migration.md)).
+- **What it writes:** `channels.jsonl`, and nothing else. It is written to a partial file in the
+  run's folder and moved to its name, so the file is there whole or not at all; a failure removes
+  the partial file. The entries are in the order of the old stream, as a run records them in
+  arrival order. It never changes or deletes another file of the run, so the checks keep reading
+  the old `events.jsonl` and `show` the old files.
+- **What a converted run loses.** A run has no history file, so what a conversation's history gives
+  the migration is not there. The only history a run has is the user messages of its final
+  conversation (`messages.json`), so a prompt that conversation no longer holds (a summary
+  replaced older messages) is a `run_started` with no text, and a prompt of a stream with no
+  message ids is joined by time only when that is unambiguous
+  ([how the builder joins prompts](../../../packages/runtime/docs/migration.md)). A sub-agent's own
+  history is not built. What the old stream itself lacks stays lost as for a migrated
+  conversation: no usage channel, no approvals, and no output of a command (a command's channel
+  holds its opening and its end; a run keeps no `outputs/`). A stream whose frames carry no time
+  (the oldest runs, which the old reader cannot read either) cannot be converted:
+  `stream_unreadable`.
+- **What replay draws differently.** Replay of the converted run draws what a replay of channels
+  draws, so its rows are those of the old reader's but for these: no "N tools in parallel" row (a
+  channel stores a call once it has finished, not the batch it started in); a sub-agent's own rows
+  (and a message sent to it) are in its channel, drawn with `--node <id>`, not in the main log; a
+  tool call's row sits where the call completed rather than where it started, and a sub-agent's
+  card where the tree opened its node; nodes are `a1`, `a2`, `c3` …, not session or task ids; and a
+  run with nothing to draw says nothing, where the old reader said `No entries to replay.`.
+- **Idempotent:** a run that has `channels.jsonl` is skipped, so a second `migrate` converts
+  nothing; so is a run with no `sessions.sse`.
+- **A run that cannot be converted** is told with a reason from a closed list and the others go
+  on: `no_stream`, `stream_unreadable` (a frame that is not an entry of the old stream),
+  `messages_missing` (a run that never finished), `messages_unreadable`, `unknown_run` (a name that
+  is no run), `not_a_run_folder` (the run's folder is a symbolic link or not a folder), `too_large`
+  (`sessions.sse` or `messages.json` is over 64 MB), `unexpected` (a file that could not be read or
+  written), or the builder's own (`channel_mismatch`, `spawn_unmapped`, …). A stream that holds a
+  sub-agent but not its parent is `channel_mismatch`. Nothing a run holds is printed, only labels.
+- **Links and files already there:** a run folder that is a symbolic link is refused, so nothing
+  is written into the folder it points at. A `sessions.sse` or `messages.json` that is a link is
+  only read. A `channels.jsonl.partial` left by a crash, a file or a link, is removed (the link
+  itself, never what it points at) and the log is written to a partial file created exclusively; a
+  folder at that name is refused and left as it is. A failed write removes its partial file and
+  tells its own reason.
+- **Not concurrent:** two `migrate` processes on one folder are not supported: the second finds
+  the first's partial file and replaces it.
+- **Output and exit code:** a line for each run converted or failed (and each run named that was
+  skipped), then `converted N, skipped N, failed N` and the failures by reason. The command exits
+  `1` when any run failed, else `0`; a skipped run is no failure.
+- **Cost:** a run is read, built and written alone: the stream and the entries of that run (a few
+  megabytes at most) are in memory, never the runs together. A file over 64 MB is `too_large`
+  (the cap is `MIGRATE_MAX_FILE_BYTES`) and does not stop the other runs.
 
 ## Picking up where the last run left off
 
