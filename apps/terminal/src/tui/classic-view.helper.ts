@@ -4,7 +4,7 @@ import { shellMarkSequence } from '../marks/marks.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { ChatView, EditorOptions } from './chat-view.types.js';
 import { createChatEditor } from './editor.helper.js';
-import { statusText } from './view.utils.js';
+import { statusText } from './status-segments.utils.js';
 
 /** The original main-screen renderer, kept as an explicit fallback. */
 export function createClassicView(params: EditorOptions & { tui: TUI }): ChatView {
@@ -42,6 +42,7 @@ export function createClassicView(params: EditorOptions & { tui: TUI }): ChatVie
     setLive: (text) => live.setText(text),
     setApproval: (text) => approval.setText(text),
     setQueue: (text) => queue.setText(text),
-    setStatus: (info) => status.setText(statusText({ info, palette })),
+    setStatus: (info) =>
+      status.setText(statusText({ info, palette, columns: tui.terminal.columns })),
   };
 }

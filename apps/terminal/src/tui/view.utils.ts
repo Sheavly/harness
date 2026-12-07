@@ -1,24 +1,21 @@
+import { visibleWidth } from '@earendil-works/pi-tui';
 import type { RunningTool } from '../render/render.types.js';
-import { oneLine } from '../render/render.utils.js';
+import { modelLine, oneLine } from '../render/render.utils.js';
 import { bold } from '../render/style.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
-import type { Palette, Theme } from '../theme/theme.types.js';
+import type { Palette } from '../theme/theme.types.js';
 import type { ApprovalPrompt } from './approval-prompt.service.js';
 import type { StatusInfo } from './tui.types.js';
-import { usageText } from '../usage/usage.utils.js';
 import { approvalLiteral } from './approval-literal.utils.js';
+import { hangingRows } from './hanging.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
-import { ECHO_MAX_LINES, RUNNING_TOOL_MAX } from './tui.constants.js';
-
-/** The colour of the state's word and icon: ready is calm, an ended agent quiet, the rest warns. */
-export function stateColor(params: { state: StatusInfo['state']; colors: Theme }): string {
-  const { state, colors } = params;
-
-  if (state === 'ready') return colors.status.success;
-  if (state === 'ended') return colors.text.secondary;
-
-  return colors.status.warning;
-}
+import {
+  ECHO_MAX_LINES,
+  QUEUE_LINE_MAX,
+  QUEUE_SHOWN_ROWS,
+  REASON_HANG,
+  RUNNING_TOOL_MAX,
+} from './tui.constants.js';
 
 /**
  * A message the user sent, as the conversation shows it: a blank line, the text after a `›`, and
@@ -41,10 +38,16 @@ export function echoText(params: { text: string; palette?: Palette }): string {
 /**
  * What the approval question looks like: the command, why it is asked, the options with the
  * picked one marked, and the keys. Nothing is marked until the user moves to a choice, so it is
- * plain which one Enter would answer (none, at first).
+ * plain which one Enter would answer (none, at first). Given the screen's `columns`, a row that
+ * does not fit wraps with a hanging indent (a choice's hint on its own row); without them each is
+ * one row, for the screen to wrap.
  */
-export function approvalText(params: { prompt: ApprovalPrompt; palette?: Palette }): string {
-  const { prompt, palette = defaultPalette } = params;
+export function approvalText(params: {
+  prompt: ApprovalPrompt;
+  palette?: Palette;
+  columns?: number;
+}): string {
+  const { prompt, palette = defaultPalette, columns } = params;
   const { accent, secondary } = palette.paint.text;
   const request = prompt.current;
 
@@ -62,40 +65,88 @@ export function approvalText(params: { prompt: ApprovalPrompt; palette?: Palette
     ].join('\n');
   }
 
-  const reasons = request.concerns.map(({ argument, reason }) =>
-    secondary(`  ${approvalLiteral(argument)}: ${approvalLiteral(reason)}`),
-  );
-  const choices = prompt.choices.map(({ label, hint }, index) => {
-    const mark = prompt.picked === index ? accent('→') : ' ';
-    const name = prompt.picked === index ? accent(bold(label)) : label;
+  const reasons = request.concerns.flatMap(({ argument, reason }) => {
+    const text = secondary(`${approvalLiteral(argument)}: ${approvalLiteral(reason)}`);
 
-    return `${mark} ${String(index + 1)}. ${name}  ${secondary(approvalLiteral(hint))}`;
+    return columns === undefined
+      ? [`  ${text}`]
+      : hangingRows({ first: '  ', text, hang: REASON_HANG, columns });
+  });
+  const choices = prompt.choices.flatMap(({ label, hint }, index) => {
+    const picked = prompt.picked === index;
+    const choice = {
+      prefix: `${picked ? accent('→') : ' '} ${String(index + 1)}. `,
+      label: picked ? accent(bold(label)) : label,
+      hint: secondary(approvalLiteral(hint)),
+    };
+
+    return choiceRows({ choice, columns });
   });
   const waiting = prompt.waiting > 0 ? ` · +${String(prompt.waiting)} more waiting` : '';
 
+  const keys = secondary(
+    `↑↓ or 1-${String(prompt.choices.length)} to choose · Enter to confirm · Esc to skip${waiting}`,
+  );
+
   return [
-    bold(`${asker} ${command}?`),
+    ...wrapped({ text: bold(`${asker} ${command}?`), columns }),
     ...reasons,
     ...choices,
-    secondary(
-      `↑↓ or 1-${String(choices.length)} to choose · Enter to confirm · Esc to skip${waiting}`,
-    ),
+    ...wrapped({ text: keys, columns }),
   ].join('\n');
 }
 
-/** The lines typed while a prompt runs, waiting their turn; empty when none wait. */
+/** `text` as rows no wider than `columns`, flush left; one row when the width is not known. */
+function wrapped(params: { text: string; columns: number | undefined }): string[] {
+  const { text, columns } = params;
+
+  return columns === undefined ? [text] : hangingRows({ first: '', text, hang: 0, columns });
+}
+
+/**
+ * One choice as rows. On one row, label then hint, when it fits `columns` (or when the width is not
+ * known). Otherwise the label wraps under its own start and the hint goes on its own dim row,
+ * wrapped the same way, so no wrapped line starts flush left under a numbered choice.
+ */
+function choiceRows(params: {
+  choice: { prefix: string; label: string; hint: string };
+  columns: number | undefined;
+}): string[] {
+  const { choice, columns } = params;
+  const { prefix, label, hint } = choice;
+  const inline = `${prefix}${label}  ${hint}`;
+
+  if (columns === undefined || visibleWidth(inline) <= columns) return [inline];
+
+  const hang = visibleWidth(prefix);
+
+  return [
+    ...hangingRows({ first: prefix, text: label, hang, columns }),
+    ...hangingRows({ first: ' '.repeat(hang), text: hint, hang, columns }),
+  ];
+}
+
+/**
+ * The lines typed while a prompt runs, waiting their turn, one row each: a row with the count,
+ * then the first `QUEUE_SHOWN_ROWS` messages (each one line, escaped) and `… N more` for the rest.
+ * A row is cut to the width where it is drawn (`liveLayout`); empty when none wait.
+ */
 export function queueText(params: { queue: readonly string[]; palette?: Palette }): string {
   const { queue, palette = defaultPalette } = params;
 
   if (queue.length === 0) return '';
 
-  const shown = queue.map((line) => {
-    const text = plainTerminalText(line);
+  const shown = queue
+    .slice(0, QUEUE_SHOWN_ROWS)
+    .map((line) => `  "${modelLine({ text: line, max: QUEUE_LINE_MAX })}"`);
+  const rest = queue.length - shown.length;
+  const rows = [
+    `⏳ ${String(queue.length)} queued`,
+    ...shown,
+    ...(rest > 0 ? [`  … ${String(rest)} more`] : []),
+  ];
 
-    return `"${text.length > 40 ? `${text.slice(0, 39)}…` : text}"`;
-  });
-
-  return palette.paint.text.secondary(`⏳ ${String(queue.length)} queued: ${shown.join(', ')}`);
+  return rows.map((row) => palette.paint.text.secondary(row)).join('\n');
 }
 
 /**
@@ -148,7 +199,7 @@ export function statusLabel(params: {
 }
 
 /**
- * What runs in the background, as ` · 2 tasks, 1 agent and 1 service running in background`: each
+ * What runs in the background, as `2 tasks, 1 agent and 1 service running in background`: each
  * kind only when some run, and nothing when none do.
  */
 export function backgroundText(params: {
@@ -168,33 +219,5 @@ export function backgroundText(params: {
 
   if (last === undefined) return '';
 
-  return ` · ${parts.length > 0 ? `${parts.join(', ')} and ` : ''}${last} running in background`;
-}
-
-/** The line under the conversation: what it is doing, the model, the permission mode, tasks. */
-export function statusText(params: { info: StatusInfo; palette?: Palette }): string {
-  const { info, palette = defaultPalette } = params;
-  const { text, status } = palette.paint;
-  const state = {
-    ready: status.success('● ready'),
-    working: status.warning(`● ${statusLabel({ state: 'working', thinking: info.thinking })}`),
-    waiting: status.warning('● waiting for you'),
-    awaiting_tasks: status.warning(
-      `● ${statusLabel({ state: 'awaiting_tasks', thinking: undefined, awaitedTasks: info.awaitedTasks, queued: info.queued })}`,
-    ),
-    ended: text.secondary('● ended'),
-  }[info.state];
-  const tasks = backgroundText({
-    tasks: info.tasks,
-    agents: info.agents ?? 0,
-    services: info.services ?? 0,
-  });
-  const mode = info.mode === 'allow_all' ? status.error('allow all') : info.mode;
-
-  const effort = info.modelEffort ? ` · ${info.modelEffort}` : '';
-  const branch = info.workingBranch ? ` · ⎇ ${plainTerminalText(info.workingBranch)}` : '';
-
-  const usage = ` · ${usageText({ context: info.context, usage: info.usage })}`;
-
-  return `${state}${text.secondary(` · ${plainTerminalText(info.model)}${effort}${branch} · mode: `)}${mode}${text.secondary(tasks + usage)}`;
+  return `${parts.length > 0 ? `${parts.join(', ')} and ` : ''}${last} running in background`;
 }

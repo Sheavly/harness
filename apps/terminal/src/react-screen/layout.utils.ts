@@ -1,4 +1,11 @@
-import { CURSOR_MARKER, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import {
+  CURSOR_MARKER,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+} from '@earendil-works/pi-tui';
+import { STATUS_DROPPED } from '../tui/status.constants.js';
+import { APPROVAL_UNFIT_HINTS } from './react-screen.constants.js';
 import type { EditorFrame, LiveLayout, ReactScreenProps } from './react-screen.types.js';
 
 /** Removes editor-private markers while retaining ANSI styling and the real input caret. */
@@ -31,6 +38,28 @@ function rowsOf(params: { text: string; columns: number }): string[] {
   return transcriptRows(params);
 }
 
+/**
+ * The queue's rows, each cut to the width with `…` (a message is never cut mid-word with no sign),
+ * and no more than `budget`: the count row stays first, and a cut shows `…` in the last row.
+ */
+function queueRows(params: { text: string; columns: number; budget: number }): string[] {
+  const { text, columns, budget } = params;
+
+  if (text === '' || budget <= 0) return [];
+
+  const rows = text.split('\n').map((row) => truncateToWidth(row, Math.max(1, columns), '…'));
+
+  if (rows.length <= budget) return rows;
+  if (budget === 1) return rows.slice(0, 1);
+
+  return [...rows.slice(0, budget - 1), '…'];
+}
+
+/** The longest of `APPROVAL_UNFIT_HINTS` that fits `columns`: whole words, never a cut one. */
+function unfitHint(columns: number): string {
+  return APPROVAL_UNFIT_HINTS.find((hint) => visibleWidth(hint) <= columns) ?? STATUS_DROPPED;
+}
+
 /** Reserves a row outside Ink's live frame; an incomplete approval preview cannot be confirmed. */
 export function liveLayout(props: ReactScreenProps): LiveLayout {
   const { columns, rows, editor } = props;
@@ -44,19 +73,19 @@ export function liveLayout(props: ReactScreenProps): LiveLayout {
   const approvalFits = approval.length <= available;
   const beforeEditor = approval.slice(0, available);
 
-  if (!approvalFits && beforeEditor.length > 0) {
-    beforeEditor[beforeEditor.length - 1] =
-      'Preview does not fit. Enlarge terminal or Esc to skip.'.slice(0, columns);
-  }
+  const hint = unfitHint(columns);
+
+  if (!approvalFits && beforeEditor.length > 0) beforeEditor[beforeEditor.length - 1] = hint;
+
+  const statusNotice = !approvalFits && beforeEditor.length === 0 ? hint : undefined;
 
   const remaining = Math.max(0, available - beforeEditor.length);
   const tail = rowsOf({ text: props.live, columns });
-  const queue = rowsOf({ text: props.queue, columns }).slice(0, 1);
-  const tailBudget = Math.max(0, remaining - queue.length);
+  const below = queueRows({ text: props.queue, columns, budget: remaining });
+  const tailBudget = Math.max(0, remaining - below.length);
   // The unfinished reply sits above the status line: when its block is drawn as Markdown and
   // committed to the scrollback, it prints in the place the raw text held, so nothing moves.
   const shownTail = tailBudget > 0 ? tail.slice(-tailBudget) : [];
-  const below = remaining > 0 ? queue : [];
   const lines = [...below, ...beforeEditor, ...editorLines];
   const cursor =
     editor.cursor && editor.cursor.y < editorLines.length
@@ -66,5 +95,5 @@ export function liveLayout(props: ReactScreenProps): LiveLayout {
         }
       : undefined;
 
-  return { tail: shownTail, lines, cursor, approvalFits };
+  return { tail: shownTail, lines, cursor, approvalFits, statusNotice };
 }

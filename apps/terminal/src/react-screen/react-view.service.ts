@@ -135,7 +135,10 @@ export class ReactView implements ChatView {
     return liveLayout(this.snapshot).approvalFits;
   }
 
-  /** `NO_COLOR` set, even to an empty value, as the convention says. Read each time, so a change shows. */
+  /**
+   * `NO_COLOR` set, even to an empty value: this repo treats it as set whenever it exists, while
+   * no-color.org says it must be non-empty. Read each time, so a change shows.
+   */
   get plain(): boolean {
     return process.env.NO_COLOR !== undefined;
   }
@@ -160,6 +163,7 @@ export class ReactView implements ChatView {
       status: this.#status,
       colors: this.palette.colors,
       reducedMotion: this.#reducedMotion,
+      noColor: this.plain,
       editor: { ...editor, lines: editor.lines.map((line) => this.#display(line)) },
       columns: Math.max(1, columns),
       rows: Math.max(2, rows),

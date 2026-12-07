@@ -161,7 +161,7 @@ start it in (the default workspace), and calls the real API, so it costs money. 
   (`⠹ working · 41s · Ctrl+C to stop · ⏺ Run the tests 12s`), counting up with the spinner; with
   several tools at once it says how many and times the oldest. It follows the loop's
   `tool_call_started` and `tool_result` events (or a tool item's start and completion, in the item
-  form) and is cut from the end first, so the stop hint stays. A printed `⏺` line is in the scrollback and is never rewritten: only the footer is live.
+  form) and is cut from the end first (see the order below). A printed `⏺` line is in the scrollback and is never rewritten: only the footer is live.
   While the main session's provider signals reasoning (`reasoning_activity`), the Ink footer and
   the classic status line say `thinking...` instead of `working`, without printing any reasoning.
   A provider with no signal keeps `working`, a sub-agent's reasoning is ignored, and `waiting for
@@ -175,7 +175,7 @@ you` keeps its own words.
   look into), and `✓ Reconnected` ends either. The plain log (demo, workbook, replay) also gives
   the provider's error text, as one plain line.
   The classic screen shows no step, and neither does the plain line chat. The editor and approval state machine are shared with the previous renderer, selected with
-  `SHEAVLY_TUI=classic`. `NO_COLOR` removes styling from React's conversation and editor. No alternate
+  `SHEAVLY_TUI=classic`. `NO_COLOR` removes styling from React's conversation, editor and live footer (the status line keeps its words and markers, `● ready`, `⠹ working`); the variable counts as set even when empty (no-color.org says it must be non-empty, the repo does not follow that). No alternate
   screen or mouse capture is used. Static history is not replayed on resize: the terminal owns
   its reflow, while the footer is laid out again at the new size.
   The root development command explicitly loads the terminal's JSX config; its backend subprocess
@@ -229,7 +229,29 @@ you` keeps its own words.
   or host) shows it as an extra first choice (`128k`; a size that is not a whole number of
   thousands by its exact count), and keeps it unless changed. It is what
   the agent is told it has, for cost, not a limit on the provider (see the backend's model API).
-  At narrow widths the trailing statistics may be clipped; activity and the stop hint come first.
+  The status line is built from segments, each with a priority, and fits the screen's width by
+  dropping whole segments, never by cutting through a word: when anything is dropped the line ends
+  with one ` …`. The segments come in this order of importance and the line shows them in it:
+  the state word and spinner (never dropped), the elapsed time, the stop hint and the running
+  step (while a step runs: the hint reads before the step, so a long step name never pushes it
+  out), `mode: allow all`, the model, the context fill (its own short segment,
+  `context 4.4k / 200k (2%)`), the permission mode (when it is not `allow all`), the cache figure
+  and the cost (one segment, `cache 0 · ~$0.4200`; the cache alone when no cost is known), the
+  effort, what runs in the background and the branch. `mode: allow all` (in the error colour,
+  since it asks about nothing) is a safety signal and is never dropped. The line stops at the
+  first segment that does not fit and drops everything after it, so a lower item never shows
+  while a higher one is missing: the context fill is kept over the cost, and the permission mode
+  over the cost. How much fits depends on the width and on the length of the model's name and of
+  the step, so no width is promised. The `…` at the end says something went. The line never
+  exceeds the width: when even the state word and `mode: allow all` do not fit, they shrink in
+  this order, each time ending with `…`: the state word to its icon (`● · mode: allow all …`),
+  then `mode: allow all` to `allow all`, then the state goes and `allow all` stands alone, then
+  `allow all` becomes `ALL!` (red, the shortest form that still reads as everything allowed).
+  `ALL!` is 4 columns wide, and from 4 columns up it is always shown whole: where the `…` after
+  it no longer fits, the `…` is left out, because the safety signal wins over the marker. Below
+  4 columns what is left is cut with `…` (`AL…`, `A…`, `…`): there is no form of `ALL!` that
+  fits, so no `!` shows. The classic screen fits the same way (it has no spinner, time, stop hint
+  or step).
 - **A failed model run is not a completed reply.** A failed run ends with the main session's
   `done` carrying reason `failed`, after `run_failed`, and the chat reports the message as failed.
   A stopped message is reported `interrupted`, and a run still going when the conversation's
@@ -237,7 +259,11 @@ you` keeps its own words.
   available; the original exception is in the backend log.
 - **A complete approval preview must fit.** If the React footer cannot show the command,
   concerns and permission hints together, confirmation is disabled. Enlarge the terminal to
-  review it or press `Esc` to skip; a clipped preview never grants permission.
+  review it or press `Esc` to skip; a clipped preview never grants permission. The row that says
+  so is cut by whole words, never mid-word: `Preview does not fit. Enlarge terminal or Esc to
+skip.`, then shorter sentences as the width narrows, the narrowest ending with `…` and keeping
+  `Esc`. With two rows or fewer there is no row under the status line, so the message takes the
+  place of the status line until the terminal is taller or the approval is skipped.
   Commands, concerns and grant hints render controls and direction overrides as visible escapes,
   not executable terminal sequences. Literal backslashes are escaped too, so `\n` text is distinct
   from an actual newline. The original backend request is never modified.
@@ -394,7 +420,10 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   it as your direction). `↑↓` or the displayed option numbers choose, `Enter` confirms, `Esc` skips. Nothing is chosen
   when the question appears, so an `Enter` meant for something else never runs a command; and as
   soon as you type into the editor, every key is the editor's and the question waits. Several
-  questions wait in order, `+N more waiting` says how many. With a plain line chat there is no one
+  questions wait in order, `+N more waiting` says how many. A line that does not fit the screen
+  wraps with a hanging indent: a choice's label under its own start (after the number), and its
+  hint, when it does not fit beside the label, on a dim row of its own under the label; a wrapped
+  reason sits two columns further in than where it starts. With a plain line chat there is no one
   to ask, so such a command is refused and the model told why.
 - **Always allow shows the command being approved.** Its hint lists base-command grants, such
   as `touch *`, `git diff *`, `npm run test *` or `npx eslint *`, including every entry for a chain.
@@ -414,7 +443,11 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   it started itself to deliver finished background work), keeps it in the conversation's
   first-in, first-out queue, outside the history and summaries. The chat keeps no queue of its
   own: it shows the backend's, from the transcript feed (the queue's changes, a line that started
-  or was refused), as `⏳ N queued`. The backend starts
+  or was refused), as a `⏳ N queued` row and one row under it for each of the first three
+  messages (`  "also update the README"`, one line each, a line break becoming a space, cut with `…`
+  at the width of the screen), then `  … N more` for the rest. The rows share the footer with the
+  approval and the editor, which win: when little room is left the queue keeps its count row, and
+  ends with `…` when a message row was left out. The backend starts
   a queued line itself once the model has finished its turn, without waiting for background tasks
   or sub-agents (those keep running and their results are kept for the next prompt). While the
   agent waits on `await_tasks`, the line stays queued while the grouped tasks run (the status line

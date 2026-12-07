@@ -205,9 +205,11 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     screen.setQueue(['one', 'two']);
     screen.setStatus({ state: 'working', model: 'Deep', mode: 'always_ask' });
 
-    expect(text()).toContain('2 queued: "one", "two"');
+    expect(text()).toContain('2 queued');
+    expect(text()).toContain('"one"');
+    expect(text()).toContain('"two"');
     expect(text()).toContain('working');
-    expect(text()).toContain('Deep · mode: always_ask');
+    expect(text()).toContain('Deep · context ? · mode: always_ask');
   });
 
   describe('an approval', () => {
@@ -222,7 +224,8 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
       await type(ENTER);
       expect(answers).toEqual([]);
       expect(text()).toContain('Allow for this session');
-      expect(text()).toContain('not saved');
+      // The hint wraps under its label at this width.
+      expect(text()).toMatch(/not\s+saved/);
       await type('2');
       await type(ENTER);
 

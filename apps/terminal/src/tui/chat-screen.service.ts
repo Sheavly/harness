@@ -142,7 +142,13 @@ export class ChatScreen {
   }
 
   #refresh(): void {
-    this.#view.setApproval(approvalText({ prompt: this.#prompt, palette: this.#view.palette }));
+    this.#view.setApproval(
+      approvalText({
+        prompt: this.#prompt,
+        palette: this.#view.palette,
+        columns: this.#view.columns,
+      }),
+    );
     this.#view.setStatus({ ...this.#info, state: this.asking ? 'waiting' : this.#info.state });
     this.#view.requestRender();
   }

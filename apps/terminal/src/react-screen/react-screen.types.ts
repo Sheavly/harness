@@ -17,8 +17,17 @@ export type ReactViewParams = {
   reducedMotion?: boolean;
 } & ((EditorOptions & { readOnly?: false }) | { readOnly: true; palette?: Palette });
 
-/** What the working indicator draws: the status, in the theme's colours. */
-export type ActivityProps = StatusInfo & { colors: Theme; reducedMotion?: boolean };
+/**
+ * What the working indicator draws: the status, in the theme's colours, within `columns` (what
+ * does not fit is dropped, not cut).
+ */
+export type ActivityProps = StatusInfo & {
+  colors: Theme;
+  columns: number;
+  reducedMotion?: boolean;
+  /** `NO_COLOR`: draw no colour at all, the text markers stay. */
+  noColor?: boolean;
+};
 
 export type EditorFrame = {
   lines: string[];
@@ -34,6 +43,8 @@ export type ReactScreenProps = {
   /** The colours the working indicator takes. */
   colors: Theme;
   reducedMotion?: boolean;
+  /** `NO_COLOR` is set: the footer draws no colour either (the rows are stripped by the view). */
+  noColor?: boolean;
   editor: EditorFrame;
   columns: number;
   rows: number;
@@ -46,4 +57,10 @@ export type LiveLayout = {
   lines: string[];
   cursor: { x: number; y: number } | undefined;
   approvalFits: boolean;
+  /**
+   * Set when the approval does not fit and the screen has no row under the status line to say so
+   * (two rows or fewer): the one row the status line gives way to, so Enter is never refused
+   * without a word.
+   */
+  statusNotice: string | undefined;
 };
