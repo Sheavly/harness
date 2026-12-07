@@ -240,7 +240,8 @@ type FileChange = {
 ```
 
 - The model sees a one-line summary (`Edited src/a.ts (4 → 5 lines)`, `Deleted src/a.ts (4 → 0
-lines)`).
+lines)`). A final newline ends the last line instead of starting another (`a\n` is 1 line, `a\n\n`
+  is 2), the same count the terminal's diff gives.
 - A UI renders the diff from `before` and `after`: `before: null` is a new file and `after: null`
   a deleted one. How (unified, side by side, word-level) is the UI's choice. The demo prints the
   summary.

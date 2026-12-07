@@ -71,7 +71,31 @@ export function countOccurrences(params: { text: string; search: string }): numb
   return search === '' ? 0 : text.split(search).length - 1;
 }
 
-/** A short summary of a change, for the model: e.g. "Edited src/a.ts (+3 −1 lines)". */
+/**
+ * How many lines `text` has: a final newline ends its last line rather than starting another, so
+ * `a\n` is 1 line and `a\n\n` is 2. `null` (no file) and the empty text have none. The terminal's
+ * `countChanges` counts the same way.
+ */
+export function countLines(text: string | null): number {
+  return text === null ? 0 : splitLines(text).length;
+}
+
+/**
+ * The lines of `text`, the one place the rule "a final newline ends its last line rather than
+ * starting another" is written for text held whole; `countLines` and `read_file` use it. The
+ * empty text has none. A stream counts the same way as it reads (see `streamLines`).
+ */
+export function splitLines(text: string): string[] {
+  if (text === '') return [];
+
+  const lines = text.split('\n');
+
+  if (text.endsWith('\n')) lines.pop();
+
+  return lines;
+}
+
+/** A short summary of a change, for the model: e.g. "Edited src/a.ts (3 → 4 lines)". */
 export function describeChange(params: {
   verb: FileChangeVerb;
   path: string;
@@ -79,10 +103,8 @@ export function describeChange(params: {
   after: string | null;
 }): string {
   const { verb, path: file, before, after } = params;
-  const lines = (text: string | null) =>
-    text === null || text === '' ? 0 : text.split('\n').length;
 
-  return `${verb} ${file} (${lines(before)} → ${lines(after)} lines)`;
+  return `${verb} ${file} (${countLines(before)} → ${countLines(after)} lines)`;
 }
 
 /** True if `artifact` is the file change a file tool returned. */
