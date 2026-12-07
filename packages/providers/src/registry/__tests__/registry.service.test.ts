@@ -45,6 +45,7 @@ describe('createDefaultRegistry', () => {
       'azure-anthropic',
       'bedrock-anthropic',
       'bedrock-openai',
+      'openai-compatible',
     ]);
     expect(() => registry.create('openai', { apiKey: 'k' })).toThrow('Invalid config for openai');
   });
