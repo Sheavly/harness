@@ -4,18 +4,33 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
+import { isolatedGitEnv } from '@sheavly/runtime/testing/git-env.fake';
 import { WorkspaceError } from '../errors/workspace.errors.js';
 import { Workspace } from '../workspace/workspace.service.js';
 import type { TempRepo } from './testing.types.js';
 
 const execFileAsync = promisify(execFile);
 
-/** Test-only: runs git in `cwd` with a fixed author, so commits work without a user config. */
+/**
+ * Test-only: runs git in `cwd` with a fixed author, so commits work without a user config, with
+ * signing off, so a developer's global `commit.gpgsign` does not apply, and with no `GIT_*`
+ * variable, so a hook or a rebase running the tests can't point it at another repo.
+ */
 export async function git(cwd: string, ...args: string[]): Promise<void> {
   await execFileAsync(
     'git',
-    ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
-    { cwd },
+    [
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'tag.gpgsign=false',
+      ...args,
+    ],
+    { cwd, env: isolatedGitEnv() },
   );
 }
 
