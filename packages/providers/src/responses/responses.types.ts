@@ -39,6 +39,12 @@ export type ResponsesProviderConfig = {
    * of GPT-5.6+ models that accept `prompt_cache_options`; others reject the fields.
    */
   explicitCache?: boolean | undefined;
+  /**
+   * Send every user and assistant message item with `type: 'message'` (default false). The API
+   * allows leaving it out, but llama.cpp's server answers 400 "Cannot determine type of 'item'"
+   * to an assistant message without it.
+   */
+  typedMessages?: boolean | undefined;
 };
 
 /** The config every Responses adapter's schema must produce, besides its own fields. */

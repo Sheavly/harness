@@ -8,7 +8,7 @@ import type {
   ResponsesEndpoint,
   ResponsesProviderConfig,
 } from './responses.types.js';
-import { breakpointIndexes, toInputItems } from './input.utils.js';
+import { breakpointIndexes, messageType, toInputItems } from './input.utils.js';
 import { EXPLICIT_CACHE_OPTIONS, RESPONSES_FILE_RULE } from './responses.constants.js';
 import { sendRequest } from '../http/request.helper.js';
 import { replaySource } from '../http/replay.utils.js';
@@ -65,10 +65,15 @@ export function createResponsesProvider(config: ResponsesProviderConfig): Provid
                   message,
                   reasoningSource,
                   onReplayDropped: config.onReplayDropped,
+                  typedMessages: config.typedMessages,
                   ...(marked && { cache: { marked: marked.has(index) } }),
                 }),
               ),
-              ...notices.map((notice) => ({ role: 'user', content: formatHarnessNotice(notice) })),
+              ...notices.map((notice) => ({
+                ...messageType(config.typedMessages),
+                role: 'user',
+                content: formatHarnessNotice(notice),
+              })),
             ],
             tools: tools.map((tool) => ({
               type: 'function',
