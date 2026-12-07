@@ -5,6 +5,7 @@ import type {
   TaskStarter,
 } from '@sheavly/extension/run-services/run-services.types';
 import type { AllowEntry, Permissions } from '@sheavly/protocol/permission/permission.types';
+import type { ToolOutcomeArtifact } from '@sheavly/protocol/tool-outcome/tool-outcome.types';
 import type { ProcessRunner } from '@sheavly/process/process/process.service';
 import type { AskQueue } from './ask-queue.service.js';
 import type { WorkingRoots } from '@sheavly/workspace/working-root/working-roots.service';
@@ -28,6 +29,9 @@ export type CommandApprovals = Pick<ApprovalRequester, 'request' | 'canAsk'>;
 
 /** A capture that started, or the reason none did. The command runs either way. */
 export type Capture = { writer: OutputWriter } | { unavailable: string } | undefined;
+
+/** A finished foreground command: the text the model reads, and how it ended, for a UI. */
+export type ForegroundResult = { content: string; artifacts: [ToolOutcomeArtifact] };
 
 /** The tools that run a command line, each through the same checks and approval. */
 export type CommandToolName = 'run_command' | 'start_service';
