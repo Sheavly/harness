@@ -27,6 +27,7 @@ import {
   storedAttachmentSchema,
 } from '../attachment/attachment.validator.js';
 import { historyMessageSchema, noticeMessageSchema } from '../history/history.validator.js';
+import { toolOutcomeArtifactSchema } from '../tool-outcome/tool-outcome.validator.js';
 import {
   agentInfoSchema,
   inboxMessageSchema,
@@ -222,6 +223,7 @@ function contractSchemas(): Record<string, z.ZodType> {
     DescribedCall: describedCallSchema,
     DoneReason: doneReasonSchema,
     ToolArtifact: toolArtifactSchema,
+    ToolOutcomeArtifact: toolOutcomeArtifactSchema,
     Message: messageSchema,
     HistoryMessage: historyMessageSchema,
     PromptPart: promptPartSchema,

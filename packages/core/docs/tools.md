@@ -79,6 +79,10 @@ type ToolArtifact = { kind: string; [field: string]: unknown };
 - The loop puts them, as the tool returned them, on the `tool_result` event (`artifacts`; left
   out when there are none). It never looks inside.
 - An `aroundToolCall` hook sees them on the result of `next()`, and can drop, replace or add some.
+- One kind is shared instead of owned by a tool: `tool_outcome` (`ToolOutcomeArtifact`,
+  `@sheavly/protocol/tool-outcome/`), how a command ended and where its complete output is stored.
+  A tool that runs a command attaches it and a UI reads it with `readToolOutcome`, so no UI parses
+  the result's text for it.
 - A UI renders the kinds it knows and skips the rest. The built-in kinds come with a type guard
   for narrowing: `isFileChange` (`@sheavly/coding/files/files.utils`) and `isFileRead`
   (`@sheavly/coding/read-file/read-file.utils`).
