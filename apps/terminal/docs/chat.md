@@ -177,7 +177,31 @@ you` keeps its own words.
   The classic screen shows no step, and neither does the plain line chat. The editor and approval state machine are shared with the previous renderer, selected with
   `SHEAVLY_TUI=classic`. `NO_COLOR` removes styling from React's conversation, editor and live footer (the status line keeps its words and markers, `● ready`, `⠹ working`); the variable counts as set even when empty (no-color.org says it must be non-empty, the repo does not follow that). No alternate
   screen or mouse capture is used. Static history is not replayed on resize: the terminal owns
-  its reflow, while the footer is laid out again at the new size.
+  its reflow, while the footer is laid out again at the new size. When the terminal narrows, one
+  that reflows wraps each footer row wider than the new width into more rows than Ink counts to
+  erase, which left copies of the footer above the new one. The view therefore moves the caret
+  over the rows the reflow added (or, with no caret, as in an approval, erases the reflowed
+  footer itself) before Ink erases (`react-screen/reflow.utils.ts`). It never moves over more
+  rows than the footer itself occupies at the new width, so it cannot reach history above the
+  footer, but it assumes the terminal reflows, and one that clips instead would lose the rows the
+  reflow would have added. It therefore runs only where the terminal is known to reflow: `TMUX`,
+  `KITTY_WINDOW_ID`, `VTE_VERSION` (GNOME Terminal and other VTE terminals), `ALACRITTY_WINDOW_ID`,
+  `WEZTERM_PANE` set, or `TERM_PROGRAM=iTerm.app`. `SHEAVLY_RESIZE_RESCUE=1` forces it on and
+  `SHEAVLY_RESIZE_RESCUE=0` off; any other value (`true`, ` 1`, an empty or garbage text) is
+  ignored, as if unset, and the allowlist above decides. Anywhere else Ink alone handles a
+  resize, as before (and may leave copies of the footer in the scrollback on a terminal that
+  reflows). Only tmux was checked in a real terminal; the others are listed from how those
+  terminals are documented to behave.
+  Limit: a footer so tall that the reflow pushes its top rows into the scrollback leaves part of
+  the old footer there, out of any cursor's reach. The visible screen is clean, and no history
+  row was lost or shown twice in the cases below. Seen in tmux with 30 rows: an idle footer
+  taken 80 → 50 → 80 → 20 → 120 → 5 → 80 columns left no extra copy until the 5-column step; after
+  it, and back at 80, leftover rule and status rows stay between the old footer and the live one
+  (at 5 columns the reflowed footer is about 67 rows, taller than the screen). With an approval
+  open, narrowing to 20 columns leaves partial copies of the approval prompt (its title, status
+  line, hint and wrapped command rows) in the scrollback above the live one. An editor holding
+  about ten wrapped lines, narrowed from 80 to 20 columns, was once seen to leave copies of the
+  footer; a later check did not run that case again, so it is unconfirmed.
   The root development command explicitly loads the terminal's JSX config; its backend subprocess
   resolves its own workspace config rather than inheriting the terminal's `tsx` config path.
   The hardware caret is committed with the current editor frame, including wide characters and
@@ -257,6 +281,17 @@ you` keeps its own words.
   A stopped message is reported `interrupted`, and a run still going when the conversation's
   feed is lost for good is `failed`. Partial text stays visible and the chat remains
   available; the original exception is in the backend log.
+- **The approval shows the command once, as typed, and says what the parser made of it only
+  when that differs.** The question (`Run this command?`, or `<agent> (sub-agent) wants to run
+this command?`) is its own row, so its `?` is not read as part of the command. The command
+  follows on rows of its own, as typed with its quotes (`  $ node -e "…"`), wrapped under its
+  start. Under it, each concern about the command (its argument is the parsed argv of a step)
+  says why the request is asked: its reason alone only when the typed line has nothing that
+  affects how it is split (single ASCII spaces, no quote, backslash, `$`, parentheses, braces,
+  `; & | < >`, `* ? [`, `~`, `#`, or a word starting with `=`) and so is its parsed form, and
+  `runs as: <the parsed words>` with the reason under it in every other case. A concern that is
+  not about the command (the folder it runs in, a cut command) is `<argument>: <reason>` on one
+  row, as before. Both are escaped as below.
 - **A complete approval preview must fit.** If the React footer cannot show the command,
   concerns and permission hints together, confirmation is disabled. Enlarge the terminal to
   review it or press `Esc` to skip; a clipped preview never grants permission. The row that says
@@ -473,7 +508,12 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   numbered from 1 in the order the steps ended, and shown with:
   - `/output` lists the outputs kept (at most the newest 50, each its newest 200,000 characters, counted before escape codes are dropped and starting at a
     line, so a very long output keeps slightly less),
-    each with its step and number of lines.
+    each with its step and number of lines. `/errors` and `/changes` list the same way: one entry
+    is one row, never wider than the terminal: a multi-line title (a command with line breaks)
+    squeezed to one line, each tab or other white space one space, and cut with `…`. On a narrow
+    terminal the title is cut first, then the padding and the rest of the lead, and last the line
+    count, so the number and the count stay as long as they can; under 4 columns the row is a
+    single `…`. The full text is behind `/output #<n>`, `/errors #<n>` or `/changes #<n>`.
   - `/output #2` (or `2`) shows one: its first 30 lines and last 90, and counts the lines between.
     A file read is shown with the same gutter, real line numbers and colour as its preview (read
     over the whole file, so a comment that opens in the lines left out still colours the rest),

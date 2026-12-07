@@ -53,10 +53,23 @@ describe('failuresText', () => {
       [
         'Failed steps in this chat: 2',
         '  #1  Run the tests  $ npm test: FAIL a.test.ts',
-        `  #2  Read b.ts: ${'b'.repeat(100)}…`,
+        `  #2  Read b.ts: ${'b'.repeat(62)}…`,
         '/errors #<n> shows one in full.',
       ].join('\n'),
     );
+  });
+
+  it('lists a multi-line title as one row, cut to the width', () => {
+    const log = new FailureLog();
+
+    log.keep({ title: 'Run  $ node -e "a;\nb;\nc"', content: 'boom\nmore' });
+
+    const rows = stripVTControlCharacters(
+      failuresText({ failures: log.failures, target: undefined, columns: 30 }),
+    ).split('\n');
+
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toBe('  #1  Run  $ node -e "a; b; c…');
   });
 
   it('shows one failure whole, by its number with or without the #', () => {

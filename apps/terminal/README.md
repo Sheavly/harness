@@ -127,7 +127,11 @@ completion, paste folding, queue and approval decisions. `SHEAVLY_THEME=colorbli
 colours that tell success from failure for ones that stay apart in red-green colour blindness
 ([colours](docs/chat.md)); `NO_COLOR` removes styling from the React screen.
 `SHEAVLY_HYPERLINKS=1|0` forces OSC 8 links on or off; otherwise they follow the terminal
-([links and turn markers](docs/chat.md)).
+([links and turn markers](docs/chat.md)). `SHEAVLY_RESIZE_RESCUE=1|0` forces the footer's
+resize cleanup on or off; any other value is ignored, and the terminal allowlist decides: it runs
+only in terminals known to reflow, such as tmux. It leaves leftover rows in the scrollback when
+the footer is taller than the screen after a very narrow window (5 columns) or with an approval
+open at 20 columns ([resize](docs/chat.md)).
 Reduced motion is global: in `--setup`, choose **Terminal settings** in the profile menu.
 It replaces the spinner with a static marker while elapsed times update once per second.
 The preference is stored in `~/.sheavly/config.json`, shared by every profile.

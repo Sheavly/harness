@@ -23,6 +23,7 @@ function describeFailures(params: { from: Describer; target?: string | undefined
   return failuresText({
     failures: from.renderer.failures.failures,
     target,
+    columns: from.columns(),
     palette: from.palette,
   });
 }
@@ -34,6 +35,7 @@ function describeStepOutputs(params: { from: Describer; target?: string | undefi
   return stepOutputsText({
     outputs: from.renderer.outputs.outputs,
     target,
+    columns: from.columns(),
     palette: from.palette,
   });
 }

@@ -7,6 +7,7 @@ import type { Palette } from '../theme/theme.types.js';
 import type { ApprovalPrompt } from './approval-prompt.service.js';
 import type { StatusInfo } from './tui.types.js';
 import { approvalLiteral } from './approval-literal.utils.js';
+import { concernRows } from './approval-concern.utils.js';
 import { hangingRows } from './hanging.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 import {
@@ -56,7 +57,7 @@ export function approvalText(params: {
   const agent = prompt.currentAgent;
   // The id stays in the data for other UIs; only the name is shown here.
   const name = agent ? approvalLiteral(agent.title) : undefined;
-  const asker = name ? `${name} (sub-agent) wants to run` : 'Run';
+  const asker = name ? `${name} (sub-agent) wants to run this command?` : 'Run this command?';
 
   if (prompt.phase === 'message') {
     return [
@@ -65,13 +66,21 @@ export function approvalText(params: {
     ].join('\n');
   }
 
-  const reasons = request.concerns.flatMap(({ argument, reason }) => {
-    const text = secondary(`${approvalLiteral(argument)}: ${approvalLiteral(reason)}`);
+  // The command as typed is shown once; a concern repeats it only where it says something else.
+  const reasons = request.concerns
+    .flatMap((concern) => concernRows({ command: request.command, ...concern }))
+    .flatMap(({ indent, text }) => {
+      const dim = secondary(text);
 
-    return columns === undefined
-      ? [`  ${text}`]
-      : hangingRows({ first: '  ', text, hang: REASON_HANG, columns });
-  });
+      return columns === undefined
+        ? [`${' '.repeat(indent)}${dim}`]
+        : hangingRows({
+            first: ' '.repeat(indent),
+            text: dim,
+            hang: indent + REASON_HANG - 2,
+            columns,
+          });
+    });
   const choices = prompt.choices.flatMap(({ label, hint }, index) => {
     const picked = prompt.picked === index;
     const choice = {
@@ -88,8 +97,14 @@ export function approvalText(params: {
     `↑↓ or 1-${String(prompt.choices.length)} to choose · Enter to confirm · Esc to skip${waiting}`,
   );
 
+  const commandRows =
+    columns === undefined
+      ? [`  $ ${bold(command)}`]
+      : hangingRows({ first: '  $ ', text: bold(command), hang: 4, columns });
+
   return [
-    ...wrapped({ text: bold(`${asker} ${command}?`), columns }),
+    ...wrapped({ text: bold(asker), columns }),
+    ...commandRows,
     ...reasons,
     ...choices,
     ...wrapped({ text: keys, columns }),

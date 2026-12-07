@@ -62,12 +62,15 @@ describe('approvalText', () => {
     prompt.ask(request('a1'), { title: 'Update ESLint rules' });
     const text = plain(approvalText({ prompt }));
 
-    expect(text).toContain('Update ESLint rules (sub-agent) wants to run git push origin main?');
+    expect(text).toContain('Update ESLint rules (sub-agent) wants to run this command?');
+    expect(text).toContain('  $ git push origin main');
 
     prompt.forget(approvalIdSchema.parse('a1'));
     prompt.ask(request('a2'));
     expect(prompt.currentAgent).toBeUndefined();
-    expect(plain(approvalText({ prompt }))).toContain('Run git push origin main?');
+    expect(plain(approvalText({ prompt }))).toContain(
+      'Run this command?\n  $ git push origin main',
+    );
   });
 
   it('escapes control and bidi characters in a sub-agent title, in both phases', () => {
@@ -104,9 +107,11 @@ describe('approvalText', () => {
     prompt.ask(request('a1'));
     const text = plain(approvalText({ prompt }));
 
-    expect(text).toContain('Run git push origin main?');
-    expect(text).toContain('git push origin main: is not allowed yet');
-    expect(text).toContain('../other: reaches outside the workspace');
+    // The question is its own row, so its `?` is not read as part of the command.
+    expect(text).toContain('Run this command?\n  $ git push origin main\n  is not allowed yet\n');
+    expect(text).toContain('  ../other: reaches outside the workspace');
+    expect(text).not.toContain('runs as:');
+    expect(text.match(/git push origin main/g)).toHaveLength(1);
     expect(text).toContain('1. Run it once');
     expect(text).toContain('2. Always allow');
     expect(text).toContain('3. Skip');
@@ -240,15 +245,30 @@ describe('approvalText at a width', () => {
   it('hangs a wrapped reason two columns under where it starts', () => {
     const rows = rowsAt({
       prompt: asked({
-        concerns: [{ argument: 'git push origin main', reason: 'reaches outside the workspace' }],
+        command: 'git push origin main && git push origin dev',
+        concerns: [{ argument: 'git push origin dev', reason: 'reaches outside the workspace' }],
       }),
       columns: 24,
     });
-    const from = rows.findIndex((row) => row.startsWith('  git push'));
+    const from = rows.findIndex((row) => row.startsWith('  runs as: git push'));
 
     expect(from).toBeGreaterThan(0);
     expect(rows[from + 1]?.startsWith('    ')).toBe(true);
     expect(rows[from + 1]?.startsWith('     ')).toBe(false);
+  });
+
+  it('wraps a 10 KB command and shows the word split of a quoted one, preselecting nothing', () => {
+    const long = `rm "${'a b'.repeat(3400)}"`;
+    const prompt = asked({
+      command: long,
+      concerns: [{ argument: `rm ${'a b'.repeat(3400)}`, reason: 'is not allowed yet' }],
+    });
+    const rows = rowsAt({ prompt, columns: 40 });
+
+    for (const row of rows) expect(visibleWidth(row)).toBeLessThanOrEqual(40);
+    expect(rows.some((row) => row.includes('runs as: rm '))).toBe(true);
+    expect(rows.join('').includes('→')).toBe(false);
+    expect(prompt.confirm()).toEqual({ kind: 'none' });
   });
 
   it('measures wide characters as the terminal draws them', () => {

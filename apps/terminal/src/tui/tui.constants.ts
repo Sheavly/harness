@@ -13,5 +13,8 @@ export const QUEUE_LINE_MAX = 200;
 /** The columns a wrapped line of an approval's reason is indented: two more than the reason itself. */
 export const REASON_HANG = 4;
 
+/** Characters that change how a shell line is split into words, or what a word means. */
+export const SPLITTING_CHARACTERS = /['"`\\$(){};&|<>*?[~#]/;
+
 /** The longest a running step's description is before the indicator cuts it. */
 export const RUNNING_TOOL_MAX = 40;

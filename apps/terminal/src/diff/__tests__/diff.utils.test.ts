@@ -113,6 +113,14 @@ describe('countChanges', () => {
     expect(countChanges({ before: null, after: lines(3) })).toEqual({ added: 3, removed: 0 });
   });
 
+  it('does not count a trailing newline as a line of its own', () => {
+    expect(countChanges({ before: null, after: 'a\nb\nc\nd\n' })).toEqual({ added: 4, removed: 0 });
+    expect(countChanges({ before: null, after: 'a\nb\nc\nd' })).toEqual({ added: 4, removed: 0 });
+    expect(countChanges({ before: null, after: 'a\r\nb\r\n' })).toEqual({ added: 2, removed: 0 });
+    expect(countChanges({ before: null, after: '\n' })).toEqual({ added: 1, removed: 0 });
+    expect(countChanges({ before: null, after: '' })).toEqual({ added: 0, removed: 0 });
+  });
+
   it('counts every line of a deleted file as removed', () => {
     expect(countChanges({ before: lines(4), after: null })).toEqual({ added: 0, removed: 4 });
   });

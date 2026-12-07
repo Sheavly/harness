@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { render, type Instance } from 'ink';
+import { render, renderToString, type Instance } from 'ink';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
 import type { Editor, TuiInputListener } from '@earendil-works/pi-tui';
 import { ReadOnlyViewError } from '../errors/view.errors.js';
@@ -14,6 +14,7 @@ import { carryMark } from '../marks/marks.utils.js';
 import { EditorHost } from './editor-host.service.js';
 import { editorFrame, liveLayout, transcriptRows } from './layout.utils.js';
 import { ReactScreen } from './react-screen.component.js';
+import { reflowRescue, resizeRescueEnabled } from './reflow.utils.js';
 import type { ReactScreenProps, ReactViewParams, TranscriptLine } from './react-screen.types.js';
 
 /** React/Ink owns output; pi supplies only the established editor and keyboard protocol. */
@@ -25,6 +26,9 @@ export class ReactView implements ChatView {
   readonly #stdout: NodeJS.WritableStream;
   readonly #reducedMotion: boolean;
   #instance: Instance | undefined;
+  /** The frame as last handed to Ink: what a resize has to erase, at the width it was drawn. */
+  #drawn: ReactScreenProps | undefined;
+  readonly #onResize = () => this.#eraseReflowedFooter();
   #live = '';
   #approval = '';
   #queue = '';
@@ -55,9 +59,13 @@ export class ReactView implements ChatView {
   start(): void {
     if (this.#instance) return;
     this.#host.start();
+    // Registered before Ink's own listener, so it runs first: see `#eraseReflowedFooter`. Only
+    // where the terminal reflows; elsewhere Ink alone handles a resize.
+    if (resizeRescueEnabled(process.env)) this.#stdout.on('resize', this.#onResize);
 
     try {
-      this.#instance = render(createElement(ReactScreen, this.snapshot), {
+      this.#drawn = this.snapshot;
+      this.#instance = render(createElement(ReactScreen, this.#drawn), {
         stdout: this.#stdout,
         // The chat selects screen mode by TTY, not CI; Ink must keep its live footer drawing.
         interactive: 'isTTY' in this.#stdout && this.#stdout.isTTY === true,
@@ -69,6 +77,7 @@ export class ReactView implements ChatView {
         kittyKeyboard: { mode: 'disabled' },
       });
     } catch (caughtError) {
+      this.#stdout.off('resize', this.#onResize);
       this.#host.stop();
       throw caughtError;
     }
@@ -76,6 +85,7 @@ export class ReactView implements ChatView {
 
   stop(): void {
     this.#draw();
+    this.#stdout.off('resize', this.#onResize);
     this.#instance?.unmount();
     this.#instance = undefined;
     this.#host.stop();
@@ -171,6 +181,33 @@ export class ReactView implements ChatView {
   }
 
   #draw(): void {
-    this.#instance?.rerender(createElement(ReactScreen, this.snapshot));
+    this.#drawn = this.snapshot;
+    this.#instance?.rerender(createElement(ReactScreen, this.#drawn));
+  }
+
+  /**
+   * Ink erases the footer by the rows it drew, but a terminal that narrows reflows each row wider
+   * than the new width into more rows, so the old footer would stay above the new one as copies.
+   * This moves the cursor over the added rows before Ink erases (`reflowRescue`), then draws at
+   * the new width so the next resize measures what is on screen. A widening needs nothing.
+   */
+  #eraseReflowedFooter(): void {
+    const drawn = this.#drawn;
+    const columns = this.columns;
+
+    if (!drawn || columns >= drawn.columns) return;
+
+    const footer = renderToString(createElement(ReactScreen, { ...drawn, history: [] }), {
+      columns: drawn.columns,
+    });
+    const rescue = reflowRescue({
+      rows: footer.split('\n'),
+      columns,
+      cursor: liveLayout(drawn).cursor,
+    });
+
+    if (rescue) this.#stdout.write(rescue);
+
+    this.#draw();
   }
 }

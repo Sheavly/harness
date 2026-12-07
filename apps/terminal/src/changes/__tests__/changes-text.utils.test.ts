@@ -55,6 +55,43 @@ describe('changesText', () => {
     );
   });
 
+  it('keeps one row per file at a narrow width: the path is cut, its counts and numbers stay', () => {
+    const log = new ChangeLog();
+    const path = `src/${'deep/'.repeat(8)}file.ts`;
+
+    log.keep({ kind: 'file_change', path, before: null, after: 'x\ny\n' });
+
+    const rows = stripVTControlCharacters(
+      changesText({ edits: log.edits, target: undefined, columns: 40 }),
+    ).split('\n');
+
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toMatch(/^ {2}src\/deep\/.*… {2}\+2 −0 {2}#1 {2}new$/);
+    expect(rows[1]?.length).toBeLessThanOrEqual(40);
+  });
+
+  it('never makes a row wider than the screen, whatever its path or number of edits', () => {
+    const log = new ChangeLog();
+
+    for (let step = 0; step < 40; step += 1) {
+      log.keep({
+        kind: 'file_change',
+        path: 'src/a.ts',
+        before: `${step}\n`,
+        after: `${step + 1}\n`,
+      });
+    }
+
+    for (const columns of [1, 3, 10, 20, 40, 60]) {
+      const rows = stripVTControlCharacters(
+        changesText({ edits: log.edits, target: undefined, columns }),
+      ).split('\n');
+
+      expect(rows).toHaveLength(3);
+      expect(rows[1]?.length).toBeLessThanOrEqual(columns);
+    }
+  });
+
   it('marks a deleted file in the list and shows all its lines removed', () => {
     const log = new ChangeLog();
 

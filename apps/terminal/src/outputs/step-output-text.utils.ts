@@ -1,4 +1,6 @@
 import { truncateToWidth } from '@earendil-works/pi-tui';
+import { listRow, squeezeToLine } from '../render/list-row.utils.js';
+import { DEFAULT_LOOK_COLUMNS } from '../render/render.constants.js';
 import { bold } from '../render/style.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
@@ -56,14 +58,16 @@ export function collapsedStepOutput(params: {
 export function stepOutputsText(params: {
   outputs: readonly KeptStepOutput[];
   target: string | undefined;
+  /** The width a list entry is cut to; the look's default if none. */
+  columns?: number;
   /** The colours it is drawn in; the default theme's if none. */
   palette?: Palette;
 }): string {
-  const { outputs, target, palette = defaultPalette } = params;
+  const { outputs, target, columns = DEFAULT_LOOK_COLUMNS, palette = defaultPalette } = params;
 
   if (outputs.length === 0) return NO_OUTPUTS_TEXT;
 
-  if (target === undefined) return outputList({ outputs, palette });
+  if (target === undefined) return outputList({ outputs, columns, palette });
 
   const number = /^#?(\d+)$/.exec(target)?.[1];
 
@@ -78,12 +82,20 @@ export function stepOutputsText(params: {
   return outputDetail({ output, palette });
 }
 
-function outputList(params: { outputs: readonly KeptStepOutput[]; palette: Palette }): string {
-  const { outputs, palette } = params;
+function outputList(params: {
+  outputs: readonly KeptStepOutput[];
+  columns: number;
+  palette: Palette;
+}): string {
+  const { outputs, columns, palette } = params;
   const { secondary } = palette.paint.text;
-  const rows = outputs.map(
-    ({ number, title, lines }) =>
-      `  ${secondary(`#${number}`)}  ${plainTerminalText(title)} ${secondary(`· ${lines} lines`)}`,
+  const rows = outputs.map(({ number, title, lines }) =>
+    listRow({
+      lead: `  ${secondary(`#${number}`)}  `,
+      body: squeezeToLine(title),
+      tail: secondary(` · ${lines} lines`),
+      columns,
+    }),
   );
 
   return [

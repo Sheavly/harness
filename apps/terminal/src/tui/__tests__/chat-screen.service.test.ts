@@ -274,7 +274,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
 
       screen.ask(request('a1'));
 
-      expect(text()).toContain('Run npm test a1?');
+      expect(text()).toContain('Run this command?\n  $ npm test a1');
       expect(text()).toContain('1. Run it once');
       expect(text()).toContain('4. Skip, and say what to do instead');
       expect(text()).toContain('● waiting for you');
@@ -407,7 +407,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
       await type(ENTER);
 
       expect(answers).toHaveLength(1);
-      expect(text()).toContain('Run npm test a2?');
+      expect(text()).toContain('Run this command?\n  $ npm test a2');
       expect(text()).not.toContain('→');
     });
 
@@ -417,7 +417,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
       screen.ask(request('a1'));
       screen.forget(approvalIdSchema.parse('a1'));
 
-      expect(text()).not.toContain('Run npm test');
+      expect(text()).not.toContain('Run this command?');
       expect(screen.asking).toBe(false);
     });
   });

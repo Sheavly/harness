@@ -6,12 +6,17 @@ import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
 import { DEFAULT_LOOK_COLUMNS } from './render.constants.js';
 import type { Look } from './render.types.js';
+import { resultRow } from './result-row.utils.js';
 
 /** A sub-agent's indent less its first level: the chat draws a direct sub-agent at column 0. */
 const nested = (indent: string) => indent.slice(2);
 
 /** Everything the chat look says except how it shows a file change, a failure or an output. */
-function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure' | 'output'> {
+function stepsOf(params: {
+  palette: Palette;
+  columns: () => number;
+}): Omit<Look, 'fileChange' | 'failure' | 'output'> {
+  const { palette, columns } = params;
   const { paint } = palette;
 
   return {
@@ -28,11 +33,15 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure' | 'outpu
       `${bold('⏺')} ${description}${command ? paint.text.secondary(`  $ ${command}`) : ''}\n`,
     parallel: () => '',
     toolResult: ({ ok, label, detail, seconds }) => {
-      if (!ok) {
-        return `  ${paint.text.secondary('⎿')} ${paint.status.error(`✗ ${label}${detail}`)} ${paint.text.secondary(`· ${seconds}`)}\n`;
-      }
+      const time = paint.text.secondary(`· ${seconds}`);
+      const mark = ok ? paint.status.success('✓') : paint.status.error('✗');
+      const text = ok ? `${label}${detail}` : paint.status.error(`${label}${detail}`);
 
-      return `  ${paint.text.secondary('⎿')} ${paint.status.success('✓')} ${label}${detail} ${paint.text.secondary(`· ${seconds}`)}\n`;
+      return resultRow({
+        lead: `  ${paint.text.secondary('⎿')} ${mark} `,
+        text: `${text} ${time}`,
+        columns: columns(),
+      });
     },
     tooLarge: ({ tool, eventType }) =>
       `  ${paint.text.secondary('⎿')} ${paint.status.warning(`⚠ ${tool === undefined ? `a ${eventType} event` : `the result of ${tool}`} was too large to show`)}\n`,
@@ -142,7 +151,7 @@ export function createChatLook(params: { palette?: Palette; columns?: () => numb
   const { palette = defaultPalette, columns = () => DEFAULT_LOOK_COLUMNS } = params;
 
   return {
-    ...stepsOf(palette),
+    ...stepsOf({ palette, columns }),
     fileChange: (edit) => collapsedChange({ edit, palette }),
     failure: (failure) => collapsedFailure({ failure, palette }),
     output: (preview) => collapsedStepOutput({ preview, columns: columns(), palette }),

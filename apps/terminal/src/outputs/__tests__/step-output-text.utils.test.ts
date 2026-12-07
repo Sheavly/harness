@@ -168,6 +168,18 @@ describe('stepOutputsText', () => {
     expect(text).toContain('/output #<n> shows one in full.');
   });
 
+  it('lists a multi-line, long title as one row cut with …, its size kept at the end', () => {
+    const title = `Run it  $ node -e "console.log('a');\nconsole.log('${'b'.repeat(100)}')"`;
+    const text = plain(
+      stepOutputsText({ outputs: kept('a\nb', title), target: undefined, columns: 40 }),
+    );
+    const [, row, ...rest] = text.split('\n');
+
+    expect(rest).toHaveLength(1);
+    expect(row).toMatch(/^ {2}#1 {2}Run it {2}\$ node -e ".*… · 2 lines$/);
+    expect(visibleWidth(row ?? '')).toBeLessThanOrEqual(40);
+  });
+
   it('shows one output in full, with or without the #', () => {
     const outputs = kept('a\nb');
 
