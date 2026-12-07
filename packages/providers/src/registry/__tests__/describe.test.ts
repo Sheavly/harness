@@ -35,6 +35,7 @@ describe('AdapterRegistry.describe', () => {
       'azure-anthropic',
       'bedrock-anthropic',
       'bedrock-openai',
+      'openai-compatible',
     ]);
   });
 
@@ -84,11 +85,13 @@ describe('AdapterRegistry.describe', () => {
     it('lists only the fields that must be given as required: defaults and options are not', () => {
       const required = (adapter.config.required ?? []) as string[];
 
-      // A key is always required, unless the adapter lets the person choose how to sign in: then
-      // that choice is, and the secrets are asked for by it.
-      const chosenByMode = 'appliesWhen' in (propertiesOf(adapter.config).apiKey ?? {});
+      // A key is always required, unless the adapter lets the person choose how to sign in (then
+      // that choice is, and the secrets are asked for by it) or marks it optional (a local server).
+      const key = propertiesOf(adapter.config).apiKey ?? {};
+      const chosenByMode = 'appliesWhen' in key;
 
-      expect(required).toContain(chosenByMode ? 'auth' : 'apiKey');
+      if (key.optional === true) expect(required).not.toContain('apiKey');
+      else expect(required).toContain(chosenByMode ? 'auth' : 'apiKey');
       expect(required).not.toContain('reasoning');
       expect(required).not.toContain('apiVersion');
       expect(required).not.toContain('thinkingBudget');

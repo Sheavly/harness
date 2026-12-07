@@ -27,12 +27,20 @@ export function breakpointIndexes(messages: ProviderMessage[]): Set<number> {
   return new Set(marked);
 }
 
+/** The `type` field of a user or assistant message item: sent only when `typedMessages` asks for it. */
+export function messageType(typed: boolean | undefined): { type?: 'message' } {
+  return typed ? { type: 'message' } : {};
+}
+
 /**
  * `reasoningSource`: resend reasoning items produced by this backend + model; others are dropped
  * (another provider's encrypted reasoning would be rejected). Undefined = send none.
  *
  * `cache`: undefined sends plain strings. Otherwise user and tool content is sent as blocks (so a
  * message's form doesn't change when it stops being the boundary) and `marked` adds a breakpoint.
+ *
+ * `typedMessages`: send user and assistant messages with `type: 'message'`, for a server that
+ * refuses an assistant message without it (see `ResponsesProviderConfig`).
  *
  * Order within an assistant turn: reasoning → text → function calls, matching how the
  * Responses API emits them (the model reasons, then acts).
@@ -42,12 +50,14 @@ export function toInputItems(params: {
   reasoningSource: string | undefined;
   onReplayDropped?: ReplayDropHandler | undefined;
   cache?: { marked: boolean };
+  typedMessages?: boolean | undefined;
 }): unknown[] {
-  const { message, reasoningSource, cache } = params;
+  const { message, reasoningSource, cache, typedMessages } = params;
+  const type = messageType(typedMessages);
 
   switch (message.role) {
     case 'user':
-      return [{ role: 'user', content: inputContent({ message, cache }) }];
+      return [{ ...type, role: 'user', content: inputContent({ message, cache }) }];
     case 'assistant':
       return [
         ...ownReplay({
@@ -55,7 +65,7 @@ export function toInputItems(params: {
           source: reasoningSource,
           onDropped: params.onReplayDropped,
         }).map((item) => item.data),
-        ...(message.content ? [{ role: 'assistant', content: message.content }] : []),
+        ...(message.content ? [{ ...type, role: 'assistant', content: message.content }] : []),
         ...message.toolCalls.map((call) => ({
           type: 'function_call',
           call_id: call.id,

@@ -541,3 +541,39 @@ description, configSchema, toEndpoint })`. `toEndpoint` is a pure map from valid
   - **Failures:** a failure after the reply started streaming is never retried by the provider.
 - Register it in `createDefaultRegistry` if it is built in, or `registry.register(adapter)` from
   the caller.
+
+## Local and self-hosted models
+
+`openai-compatible` runs a model served from your own machine or network over the Responses API:
+llama.cpp's `llama-server`, vLLM or LM Studio (anything that serves `/v1/responses`). It has no
+default model, like every adapter, but everything else has a default so setup is short: the
+address defaults to `http://127.0.0.1:8080/v1`, llama-server's port.
+
+| Field     | What it does                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `baseUrl` | The server's `/v1` address. Plain `http` is accepted, so keep the server on `127.0.0.1` or a trusted network.                      |
+| `model`   | The name the server knows the model by. `llama-server` accepts any name; vLLM and LM Studio need the exact one.                    |
+| `apiKey`  | Optional secret, sent as a Bearer key only when set. Leave it empty for a local server.                                            |
+| `effort`  | `standard` sends the chosen effort as it is; `no-high` sends high as xhigh; `off` sends no effort and leaves the server's default. |
+
+The adapter sends the same request as `openai` minus the OpenAI-only fields: reasoning replay
+(`include: reasoning.encrypted_content`) and explicit cache breakpoints are off, because a local
+server has neither. It keeps `store: false`. It sends every user and assistant message item with
+`type: 'message'` (`typedMessages` in `ResponsesProviderConfig`), because llama.cpp's server answers
+400 "Cannot determine type of 'item'" to an assistant message without it.
+
+**Context.** The agent paces itself by the model's `contextWindow`, and a server that stops
+generating at its own `-c` limit cannot be told otherwise. Start `llama-server` with `-c` at least
+as large as the window the model is given.
+
+**Effort.** Models differ in the effort names a server accepts. Prism's Ternary Bonsai 2 on
+llama.cpp takes `low`, `medium` and `xhigh`, answers HTTP 500 to `high`, and treats `low` like
+`xhigh`: use `no-high`, and prefer medium. Whatever a server does with an effort it does not know
+is its own behaviour; `off` avoids the question.
+
+**Checked, and not.** The request the adapter builds (address, headers, effort, omitted fields) is
+tested against a fake server, as for every adapter. Not tested here: a long session against a live
+`llama-server`, in particular whether its `/v1/responses` stream carries usage and tool calls the
+way the Responses parser expects. Compaction triggers on the usage the last call reports, so a
+server that reports none never triggers a summary, and the run ends only when the server's own
+context is full.
