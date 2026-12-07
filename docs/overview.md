@@ -49,6 +49,7 @@ flowchart BT
     summary["@sheavly/summary"]
     tools["@sheavly/tools"]
     ui["@sheavly/ui"]
+    ui_react["@sheavly/ui-react"]
     ui_runtime["@sheavly/ui-runtime"]
     worker_pool["@sheavly/worker-pool"]
   end
@@ -109,6 +110,7 @@ flowchart BT
   text_files --> extension
   tools --> runtime
   ui --> protocol
+  ui_react --> ui_runtime
   ui_runtime --> ui
   web --> agents
   workspace --> runtime

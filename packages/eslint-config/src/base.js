@@ -40,8 +40,12 @@ export { modelFetchConfinement } from './model-fetch-confinement.js';
 export { conversationChannelConfinement } from './conversation-channel-confinement.js';
 // The host package's rule that a reopen restores from channels and never reads the stream.
 export { storedLogConfinement } from './stored-log-confinement.js';
-// The UI runtime package's rule that its source imports no UI framework, Node built-in or client.
-export { frameworkAgnosticConfinement } from './framework-agnostic-confinement.js';
+// The UI runtime package's rule that its source imports no UI framework, Node built-in or client;
+// and the React binding's variant of it, which allows `react` but no renderer (`react-dom`, `ink`).
+export {
+  frameworkAgnosticConfinement,
+  reactBindingConfinement,
+} from './framework-agnostic-confinement.js';
 
 const TYPED_FILES = ['**/*.ts', '**/*.tsx'];
 const PLAIN_JS_FILES = ['**/*.js', '**/*.mjs'];

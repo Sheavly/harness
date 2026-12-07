@@ -27,7 +27,16 @@ async function sheavlyTsconfig(): Promise<string> {
   return tsconfig;
 }
 
-/** Every `.tsx` in a workspace's `src`: what the command may load from the checkout. */
+/** Whether a path from a workspace's `src` is a test or a fake only a test run loads. */
+function isTestFile(file: string): boolean {
+  return file.split(path.sep).includes('__tests__') || /\.test\.tsx?$/u.test(file);
+}
+
+/**
+ * Every `.tsx` component in a workspace's `src`: what the command may load from the checkout. A
+ * test file is not one (it calls the test runner, which only a test run has), so a workspace may
+ * write its tests in `.tsx`.
+ */
 async function workspaceTsx(): Promise<string[]> {
   const folders = ['apps', 'packages', 'extensions'];
   const workspaces = (
@@ -44,7 +53,7 @@ async function workspaceTsx(): Promise<string[]> {
   const files = await Promise.all(
     workspaces.map(async (src) =>
       (await readdir(src, { recursive: true }))
-        .filter((file) => file.endsWith('.tsx'))
+        .filter((file) => file.endsWith('.tsx') && !isTestFile(file))
         .map((file) => path.join(src, file)),
     ),
   );

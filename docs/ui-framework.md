@@ -721,7 +721,7 @@ entry type is declared with one, §10.3). Bound into `log` or `list`. Ownership 
 view may reference only its own nodes (the host checks, `source_not_owned`); `node-output` may
 reference any node of the conversation whose card the UI could show anyway (the data is already
 served to every token holder; the view adds no access), but the runtime draws it inside the
-extension's attributed frame (§13.3).
+extension's attributed frame (§8.3).
 
 ### 6.3 `frames` [new, proposed]: the live media path (#575)
 
@@ -864,7 +864,18 @@ and width classes.
 ### 8.3 Attribution frame
 
 Every extension view is drawn inside a frame the view cannot remove or style, showing the owning
-extension (`⬡ notes` in the terminal; a labelled container on the web). See §13.3.
+extension (`⬡ notes` in the terminal; a labelled container on the web). The host stamps the
+owner (§18, the forged-owner row) and the conformance fixtures check the frame (§12.1).
+
+**As built (#682).** `attributionOf(view)` in `@sheavly/ui-runtime` is the one definition of what
+the frame says (`{ ownerKind, owner, title?, label }`, `label` being `⬡ owner — title`, the title
+made safe as the text UI makes every untrusted string: no control, bidi-control or zero-width
+character, and a title with nothing left is absent), the text UI draws it, and the conformance
+kit's `attribution/owner-shown` fixtures fail a UI that does not show the owner of every view. An
+extension named `harness` is labelled `⬡ extension harness`, so it never reads as the harness's own
+`⬡ harness`; reserving the name (#720) is the complete fix and this stays as defence in depth.
+Right-to-left letters in a title can still reorder a label visually in a browser, so a web frame
+isolates it (`dir="auto"` with `unicode-bidi: isolate`, or `<bdi>`).
 
 ### 8.4 Theming
 
@@ -1334,6 +1345,33 @@ is the strongest portability proof:**
 - The terminal's `classic` and `plain` modes are not React: they use the runtime's text renderer.
   So the same runtime drives three renderers (text, Ink, DOM): the "any UI" claim is exercised
   three ways in this repo.
+
+**As built (#682), where it differs from the sketch above.** The package exports plain `.ts`
+modules, so the components are function components in `*.helper.ts` files written with
+`createElement` (`provider.helper`, `surface.helper`), not `.tsx` (the layout check lets a package
+export no `component` kind). Exists now: `UiRuntimeProvider`, `Surface`, `useViews(surface)`,
+`useView({ owner, key })` (one params object, like the runtime's `view(ref)`), `useWidthClass()`
+and `defineReactCatalogue(components)`; `useLocal`, `useAction`, `useLive` and `useAttachment`
+wait for #685 and #687. `defineReactCatalogue` is not curried (`defineReactCatalogue<{…}>()` in
+the sketch): it takes the map of components, each a component receiving
+`{ component, children, context }` (the runtime renderer's parameters, with `children` already
+rendered), and is a thin adapter over `defineCatalogue`, so the runtime's rule that every core
+component is required stays the one place it lives. The width class is fixed when the runtime is
+created, so `useWidthClass()` never re-renders. The attribution frame (§8.3) is mandatory: the
+provider takes a required `frame` prop (`({ attribution, children }) => ReactNode`, the UI's own
+look, an Ink `<Box>` or a `<div>`), `Surface` always draws each view inside it, and `ViewFrame({ view })`
+does the same for an app that places views itself with `useViews`; a provider with no `frame` does
+not compile and refuses to render. The terminal (#683) and the web UI (#689) must each supply one.
+A catalogue component that throws leaves its view's frame standing around the provider's optional
+`failed` node and calls `onViewError({ attribution })`, and the other views are untouched; an
+`onViewError` that throws is rethrown afterwards, not into the surface, and React still logs a
+caught render error to the app's console. The frame is the UI's own trusted code, called while a
+view renders: a frame that throws fails the surface like any app component. The
+conformance kit passes through `minimalReactCatalogue` (containers composed from their children) and
+`react-test-renderer`, comparing the text of each view with its frame, and the package's lint
+(`reactBindingConfinement`) refuses `react-dom`, `ink`, `react-native`, `react-reconciler` and the
+client in its source. See
+[the package's docs](../packages/ui-react/docs/binding-guide.md).
 
 Why a package and not a client subpath: the client is a transport that only apps may depend on;
 a React binding that both apps share must be a package; making it depend on a structural runtime

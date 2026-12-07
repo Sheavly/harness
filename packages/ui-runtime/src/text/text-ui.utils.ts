@@ -1,14 +1,9 @@
-import { safeLabel } from '@sheavly/protocol/view/view-text-safe.utils';
+import { ATTRIBUTION_MARK } from '../attribution/attribution.constants.js';
+import { attributionOf } from '../attribution/attribution.utils.js';
 import type { ViewSurface } from '../catalogue/catalogue.types.js';
 import { renderTree } from '../render/render.utils.js';
 import type { ResolvedView, UiRuntime } from '../runtime/runtime.types.js';
-import {
-  ATTRIBUTION_MARK,
-  BLOCK_SEPARATOR,
-  STATUS_SEPARATOR,
-  TEXT_SURFACE_ORDER,
-  TITLE_SEPARATOR,
-} from './text.constants.js';
+import { BLOCK_SEPARATOR, STATUS_SEPARATOR, TEXT_SURFACE_ORDER } from './text.constants.js';
 import { textCatalogue } from './text-catalogue.utils.js';
 
 /**
@@ -25,21 +20,11 @@ export function viewTextOf(params: { view: ResolvedView; runtime: UiRuntime }): 
   });
 }
 
-function ownerNameOf(view: ResolvedView): string {
-  return view.owner.by === 'harness' ? 'harness' : view.owner.extension;
-}
-
-/** `⬡ build`, or `⬡ build — Title`: the frame a view cannot remove, naming who it belongs to. */
-function frameOf(view: ResolvedView): string {
-  const title = view.title === undefined ? '' : `${TITLE_SEPARATOR}${safeLabel(view.title)}`;
-
-  return `${ATTRIBUTION_MARK} ${ownerNameOf(view)}${title}`;
-}
-
 function blockOf(params: { view: ResolvedView; runtime: UiRuntime }): string {
   const body = viewTextOf(params);
+  const { label } = attributionOf(params.view);
 
-  return body === '' ? frameOf(params.view) : `${frameOf(params.view)}\n${body}`;
+  return body === '' ? label : `${label}\n${body}`;
 }
 
 /** A view on the status line: its text on one line, the parts joined as a degraded stack is. */
@@ -49,7 +34,7 @@ function statusLineOf(params: { view: ResolvedView; runtime: UiRuntime }): strin
     .map((line) => line.trim())
     .filter((line) => line !== '');
 
-  return `${ATTRIBUTION_MARK} ${ownerNameOf(params.view)}: ${parts.join(STATUS_SEPARATOR)}`;
+  return `${ATTRIBUTION_MARK} ${attributionOf(params.view).owner}: ${parts.join(STATUS_SEPARATOR)}`;
 }
 
 /**

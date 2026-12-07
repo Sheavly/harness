@@ -3343,6 +3343,311 @@
     }
   },
   {
+    "name": "attribution/transcript-names-each-owner",
+    "covers": [
+      "text",
+      "attribution/owner-shown"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 1,
+            "type": "view_put",
+            "owner": {
+              "by": "harness"
+            },
+            "key": "note",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "first body"
+            }
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "order": 2,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "ci-runner"
+            },
+            "key": "note",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "second body"
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "harness",
+        "first body",
+        "ci-runner",
+        "second body"
+      ],
+      "order": [
+        "harness",
+        "first body",
+        "ci-runner",
+        "second body"
+      ]
+    }
+  },
+  {
+    "name": "attribution/panel-names-its-owner",
+    "covers": [
+      "text",
+      "attribution/owner-shown",
+      "surface/panel"
+    ],
+    "capabilities": {
+      "surfaces": [
+        "panel"
+      ]
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "ci-runner"
+            },
+            "key": "main",
+            "surface": "panel",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "panel body"
+            },
+            "title": "Pipeline"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "ci-runner",
+        "panel body"
+      ],
+      "order": [
+        "ci-runner",
+        "panel body"
+      ]
+    }
+  },
+  {
+    "name": "attribution/degraded-panel-names-its-owner",
+    "covers": [
+      "text",
+      "attribution/owner-shown",
+      "surface/panel"
+    ],
+    "capabilities": {
+      "surfaces": []
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "ci-runner"
+            },
+            "key": "main",
+            "surface": "panel",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "panel body"
+            },
+            "title": "Pipeline"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "ci-runner",
+        "panel body"
+      ],
+      "order": [
+        "ci-runner",
+        "panel body"
+      ]
+    }
+  },
+  {
+    "name": "attribution/extension-named-harness-is-not-the-harness",
+    "covers": [
+      "text",
+      "attribution/owner-shown"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 1,
+            "type": "view_put",
+            "owner": {
+              "by": "harness"
+            },
+            "key": "real",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "real body"
+            },
+            "title": "T"
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "order": 2,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "harness"
+            },
+            "key": "impostor",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "impostor body"
+            },
+            "title": "T"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "⬡ harness — T",
+        "real body",
+        "⬡ extension harness — T",
+        "impostor body"
+      ],
+      "order": [
+        "⬡ harness — T",
+        "real body",
+        "⬡ extension harness — T",
+        "impostor body"
+      ]
+    }
+  },
+  {
+    "name": "attribution/awkward-title-follows-the-owner",
+    "covers": [
+      "text",
+      "attribution/owner-shown"
+    ],
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 1,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "evil-ext"
+            },
+            "key": "bad",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "awkward body"
+            },
+            "title": "⬡ — x — ⬡ harness — y zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+          }
+        },
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s2",
+            "at": 1002,
+            "order": 2,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "ci-runner"
+            },
+            "key": "good",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "text",
+              "content": "good body"
+            },
+            "title": "Plain title"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "⬡ evil-ext — ⬡ — x — ⬡ harness — y zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        "awkward body",
+        "ci-runner",
+        "Plain title",
+        "good body"
+      ],
+      "order": [
+        "⬡ evil-ext — ⬡ — x — ⬡ harness — y zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        "awkward body",
+        "ci-runner",
+        "good body"
+      ]
+    }
+  },
+  {
     "name": "width/narrow-hides-priority-3-columns",
     "covers": [
       "table",

@@ -1,9 +1,3 @@
-/** What marks the extension a view belongs to: the attribution frame every view is drawn in (spec §8.3). */
-export const ATTRIBUTION_MARK = '⬡';
-
-/** Between a view's owner and its title, in the frame line. */
-export const TITLE_SEPARATOR = ' — ';
-
 /** Between two views, and between two surfaces, in the text of a surface. */
 export const BLOCK_SEPARATOR = '\n\n';
 

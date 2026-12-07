@@ -582,6 +582,22 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     named `*.fake.ts` (the only files left out), and no Node, framework or client import in the
     rest; anything such a package needs from the environment is a port its app passes in. Add a
     case to `framework-agnostic-confinement.test.js` that the package's source resolves the rules.
+- **A React binding that runs under every React renderer** (`reactBindingConfinement`, the
+  `ui-react` workspace's `src/**`, spread into `packages/ui-react/eslint.config.js`): the same block
+  as `frameworkAgnosticConfinement`, built from the same function (`confinementFor`), with `react`
+  and its subpaths (`react/jsx-runtime`) allowed.
+  - **What it rejects:** an import of a renderer (`react-dom`, `ink`, `react-native`,
+    `react-reconciler`), a test renderer or tool (`react-test-renderer`, `ink-testing-library`: only
+    the package's fakes may use them), `@sheavly/client` or any Node built-in, with their subpaths,
+    and the same ways round the static imports: `import()`, `require`, `process.getBuiltinModule`,
+    and an import of a fake or a `testing/` path.
+  - **Where it's off:** `__tests__` folders, `*.test.*` and `*.fake.*` files, as for the runtime.
+  - **What lint does not hold:** which packages the binding's manifest lists (that `react` is a peer,
+    and not a dependency) is not lint. `react-binding-confinement.test.js` pins each refusal and what is allowed, that every source file
+    of `packages/ui-react` resolves the rules with these options, and lints a file of the package
+    through its real config. Not covered: a renderer reached through a dependency of a
+    dependency, and the one React major across the apps (the terminal's `react` and the web UI's
+    must resolve the same version: review only).
 - **The old stream is imported only by what reads old forms** (`harness/no-old-stream-dynamic-import`
   and `streamConfinementFor`, a config block `baseConfig` adds to every workspace with that
   workspace's own list of readers: a `@typescript-eslint/no-restricted-imports`, a

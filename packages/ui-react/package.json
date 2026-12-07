@@ -1,0 +1,67 @@
+{
+  "name": "@sheavly/ui-react",
+  "version": "0.0.0",
+  "description": "The one React binding of the UI runtime: a provider, a surface and hooks, shared by every React-based UI (the Ink terminal, the web UI).",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b tsconfig.build.json",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "prepack": "npm run build"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "sheavly": {
+    "domain": "generic"
+  },
+  "private": true,
+  "exports": {
+    "./*.types": {
+      "@sheavly/source": "./src/*.types.ts",
+      "default": "./dist/*.types.js"
+    },
+    "./*.helper": {
+      "@sheavly/source": "./src/*.helper.ts",
+      "default": "./dist/*.helper.js"
+    },
+    "./*.errors": {
+      "@sheavly/source": "./src/*.errors.ts",
+      "default": "./dist/*.errors.js"
+    },
+    "./*.utils": {
+      "@sheavly/source": "./src/*.utils.ts",
+      "default": "./dist/*.utils.js"
+    },
+    "./testing/*": {
+      "@sheavly/source": "./src/testing/*.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "docs"
+  ],
+  "dependencies": {
+    "@sheavly/protocol": "^0.1.0",
+    "@sheavly/ui-runtime": "^0.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-test-renderer": "^19.3.1",
+    "react": "^19.3.1",
+    "react-test-renderer": "^19.3.1",
+    "vitest": "^5.0.5"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-test-renderer": "^19",
+    "vitest": "^5"
+  },
+  "peerDependenciesMeta": {
+    "react-test-renderer": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    }
+  }
+}
