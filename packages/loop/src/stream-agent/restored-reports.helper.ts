@@ -3,6 +3,7 @@ import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
 import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 
 import { noticeEntries } from './notice-publish.helper.js';
+import { UNREADABLE_REPORT_TEXT } from './restored-reports.prompt.js';
 import { RESTORED_REPORT_REASON } from './stream-agent.constants.js';
 import { taskCompletionContext } from './task-context.utils.js';
 
@@ -40,27 +41,28 @@ export function storedOutcome(agent: SubAgent): RunOutcome {
 /**
  * The `agent-report` history entries a reopened conversation owes its main session, for the
  * sub-agents `undeliveredAgents` found, in that order and stamped `at`. `reports` holds the report
- * of each completed one that could be read back; a completed one with none (its history is
- * missing or unreadable) is `interrupted`, and any outcome but `completed` gets an empty report.
- * They carry no task id, since task ids restart when a conversation is reopened.
+ * of each completed one that could be read back; a completed one with none (it wrote no history)
+ * is `interrupted`, and any outcome but `completed` gets an empty report. A completed one in
+ * `unreadable` had a history that proved damaged: it is `failed`, with a fixed text saying its
+ * report is lost, never an empty `interrupted` that says nothing was owed. They carry no task id,
+ * since task ids restart when a conversation is reopened.
  */
 export function restoredReportNotices(params: {
   agents: readonly SubAgent[];
   reports: ReadonlyMap<SessionId, string>;
+  unreadable: ReadonlySet<SessionId>;
   /** The conversation's history, for the completion context each report carries. */
   history: readonly HistoryMessage[];
   at: number;
 }): HistoryMessage[] {
-  const { agents, reports, history, at } = params;
+  const { agents, reports, unreadable, history, at } = params;
 
   return agents.flatMap((agent) => {
-    const read = reports.get(agent.id);
-    const stored = storedOutcome(agent);
-    // A completed sub-agent is only reported as one when its report was read back.
-    const { outcome, report } =
-      stored === 'completed' && read !== undefined
-        ? { outcome: stored, report: read }
-        : { outcome: stored === 'completed' ? 'interrupted' : stored, report: '' };
+    const { outcome, report } = restoredOutcome({
+      stored: storedOutcome(agent),
+      read: reports.get(agent.id),
+      unreadable: unreadable.has(agent.id),
+    });
     // One still open when the process ended has no end time: it ended at its start, as far as is known.
     const endedAt = agent.endedAt ?? agent.startedAt;
     const notice: HarnessNotice = {
@@ -80,6 +82,27 @@ export function restoredReportNotices(params: {
 
     return noticeEntries({ notice, at });
   });
+}
+
+/**
+ * How a restored notice tells a sub-agent ended, and its report. A completed one is only reported
+ * as one when its report was read back; one with a damaged history is `failed` and says its report
+ * is lost; one with no history at all is `interrupted`.
+ */
+function restoredOutcome(params: {
+  stored: RunOutcome;
+  read: string | undefined;
+  unreadable: boolean;
+}): { outcome: RunOutcome; report: string } {
+  const { stored, read, unreadable } = params;
+
+  if (stored !== 'completed') return { outcome: stored, report: '' };
+
+  if (read !== undefined) return { outcome: stored, report: read };
+
+  if (unreadable) return { outcome: 'failed', report: UNREADABLE_REPORT_TEXT };
+
+  return { outcome: 'interrupted', report: '' };
 }
 
 type Delivered = { sessions: Set<SessionId> };

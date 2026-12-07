@@ -275,12 +275,17 @@ export function channelFromProblem(from: ChannelFrom): string | undefined {
 
 /**
  * A storage error as a `StoreError`: one a store already raised is kept as it is, any other is
- * wrapped with `message` and kept as its `cause`.
+ * wrapped with `message` and kept as its `cause`, `damaged` when the caller knows the error says
+ * the stored file is damaged (`StoreError.damaged`).
  */
-export function toStoreError(params: { error: unknown; message: string }): StoreError {
-  const { error, message } = params;
+export function toStoreError(params: {
+  error: unknown;
+  message: string;
+  damaged?: boolean;
+}): StoreError {
+  const { error, message, damaged } = params;
 
   return error instanceof StoreError
     ? error
-    : new StoreError({ reason: 'failed', message, cause: error });
+    : new StoreError({ reason: 'failed', message, cause: error, ...(damaged && { damaged }) });
 }

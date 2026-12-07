@@ -86,7 +86,7 @@ export async function readStoredConversation(params: {
   }
 
   // After the repair placeholders, so the log stays append-only and the model gets them once.
-  const owed = await owedAgentReports({ store, id, resume, history: repaired, at });
+  const owed = await owedAgentReports({ store, id, resume, history: repaired, at, onProblem });
   // The same for the usage channel: what each node used before, so the total still covers it.
   const resumedUsage = await UsageChannelWriter.readStored({ store, id });
   // And the views, with what each owner has written, so a reopen is no way past a budget.

@@ -24,11 +24,24 @@ type StoreFailure =
 export class StoreError extends Error {
   override name = 'StoreError';
   readonly reason: StoreFailure;
+  /**
+   * Whether the read proved the stored file itself damaged: the store read it and found a line that
+   * is not JSON or not a record, is too long, or a `seq` that skips. A `failed` that is not damaged
+   * (the disk refused the read) may read next time, so a caller that would lose something for good
+   * on a damaged file keeps it for the next try when this is `false`.
+   */
+  readonly damaged: boolean;
 
-  constructor(params: { reason: StoreFailure; message: string; cause?: unknown }) {
-    const { reason, message, cause } = params;
+  constructor(params: {
+    reason: StoreFailure;
+    message: string;
+    cause?: unknown;
+    damaged?: boolean;
+  }) {
+    const { reason, message, cause, damaged = false } = params;
 
     super(message, { cause });
     this.reason = reason;
+    this.damaged = damaged;
   }
 }

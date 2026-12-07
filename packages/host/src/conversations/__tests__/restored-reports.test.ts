@@ -22,6 +22,7 @@ import {
   settledOf,
 } from '../../testing/stored-conversation.fake.js';
 import { FAST_ID } from '../../testing/run.fake.js';
+import type { StoredChannelsProblem } from '../conversations.types.js';
 
 const ID = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000dd');
 
@@ -35,7 +36,10 @@ const childHistory = (text: string): HistoryMessage[] => [
 
 /** A store whose history log for the sub-agent `broken` fails to read, as a damaged file would. */
 class BrokenAgentStore extends MemoryConversationStore {
-  constructor(readonly broken: string) {
+  constructor(
+    readonly broken: string,
+    readonly damaged = false,
+  ) {
     super();
   }
 
@@ -49,7 +53,11 @@ class BrokenAgentStore extends MemoryConversationStore {
       read: () => ({
         [Symbol.asyncIterator]: () => ({
           next: async () => {
-            throw new StoreError({ reason: 'failed', message: 'unreadable history' });
+            throw new StoreError({
+              reason: 'failed',
+              message: 'unreadable history',
+              damaged: this.damaged,
+            });
           },
         }),
       }),
@@ -82,6 +90,10 @@ async function storedWithAgents(
 
 const notices = (messages: readonly HistoryMessage[]) =>
   messages.flatMap((message) => (message.role === 'notice' ? [message.notice] : []));
+
+/** The problems a reopen told about reports it owed, among the ones it told about migrating. */
+const reportProblems = (problems: readonly StoredChannelsProblem[]) =>
+  problems.filter(({ kind }) => kind === 'agent_report_lost' || kind === 'agent_report_owed');
 
 /** Stores a conversation with `agents`, reopens it, and returns the notices its history holds. */
 async function noticesAfterReopen(
@@ -153,19 +165,68 @@ describe('reopening a conversation whose sub-agent report was never delivered', 
     ]);
   });
 
-  it('still reopens when one sub-agent’s history cannot be read, and reports the others', async () => {
-    expect(
-      await noticesAfterReopen(
-        [
-          { agent: 'a', outcome: 'completed' },
-          { agent: 'b', outcome: 'completed' },
-        ],
-        new BrokenAgentStore('a'),
-      ),
-    ).toMatchObject([
-      { outcome: 'interrupted', report: '', agent: { id: 'a' } },
+  it('still reopens when one sub-agent’s history cannot be read, reports the others and keeps that one owed', async () => {
+    const found = await noticesAfterReopen(
+      [
+        { agent: 'a', outcome: 'completed' },
+        { agent: 'b', outcome: 'completed' },
+      ],
+      new BrokenAgentStore('a'),
+    );
+
+    expect(found).toMatchObject([
       { outcome: 'completed', report: 'findings of b', agent: { id: 'b' } },
     ]);
+    expect(found).toHaveLength(1);
+  });
+
+  it('says the report of a sub-agent whose history proved damaged is lost, and tells the app which session', async () => {
+    const store = await storedWithAgents(
+      [
+        { agent: 'a', outcome: 'completed' },
+        { agent: 'b', outcome: 'completed' },
+      ],
+      new BrokenAgentStore('a', true),
+    );
+    const problems: StoredChannelsProblem[] = [];
+    const { conversations } = setup({
+      store,
+      replies: [],
+      onStoredChannelsProblem: (problem) => problems.push(problem),
+    });
+
+    await conversations.reopen(ID);
+
+    const found = notices(conversations.messages(ID));
+
+    expect(found).toMatchObject([
+      { outcome: 'failed', agent: { id: 'a' } },
+      { outcome: 'completed', report: 'findings of b', agent: { id: 'b' } },
+    ]);
+    expect(JSON.stringify(found[0])).toContain('its stored history could not be read');
+    expect(reportProblems(problems)).toEqual([{ id: ID, kind: 'agent_report_lost', session: 'a' }]);
+  });
+
+  it('writes no notice for a history it could not read, and tells the app the report is still owed', async () => {
+    const broken = new BrokenAgentStore('a');
+    const store = await storedWithAgents([{ agent: 'a', outcome: 'completed' }], broken);
+    const problems: StoredChannelsProblem[] = [];
+    const first = setup({
+      store,
+      replies: [],
+      onStoredChannelsProblem: (problem) => problems.push(problem),
+    });
+
+    await first.conversations.reopen(ID);
+    await settledOf({ conversations: first.conversations, id: ID });
+
+    const reopened = notices(first.conversations.messages(ID));
+
+    await first.conversations.close(ID);
+
+    expect(reopened).toEqual([]);
+    expect(await loggedSeqs({ store, id: ID })).toEqual([0]);
+    expect(reportProblems(problems)).toEqual([{ id: ID, kind: 'agent_report_owed', session: 'a' }]);
   });
 
   it('logs the notice after the history, so reopening again adds nothing', async () => {

@@ -113,6 +113,7 @@ export class AppendLog<T extends Numbered> {
         throw new StoreError({
           reason: 'failed',
           message: `${this.#noun} skips from ${String(count)} to ${String(item.seq)}`,
+          damaged: true,
         });
       }
 

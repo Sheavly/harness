@@ -151,6 +151,7 @@ function assertShortLine(params: {
     file,
     cause: undefined,
     reason: `${where} is longer than ${String(maxLineChars)} bytes (it is not shown: a conversation is private)`,
+    damaged: true,
   });
 }
 
@@ -175,6 +176,7 @@ function parseLine<TSchema extends z.ZodType>(params: {
       file,
       cause: undefined,
       reason: `${where} is not valid JSON (it is not shown: a conversation is private)`,
+      damaged: true,
     });
   }
 
@@ -185,6 +187,7 @@ function parseLine<TSchema extends z.ZodType>(params: {
       file,
       cause: undefined,
       reason: `${where} is not what it should be:\n${result.details}`,
+      damaged: true,
     });
   }
 
