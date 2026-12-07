@@ -36,7 +36,8 @@ describe('a command result that ends with the reference the harness writes for t
     expect(renderer.outputs.outputs[0]?.lines).toBe(12);
   });
 
-  it('keeps a reference-shaped last line of a search: the harness wrote none', () => {
+  it('keeps a reference-shaped last line of a file read and of a search: the harness wrote none', () => {
+    const read = { kind: 'file_read', path: 'a.txt', startLine: 1, endLine: 13, totalLines: 13 };
     const search = {
       kind: 'grep_matches',
       mode: 'files',
@@ -44,7 +45,10 @@ describe('a command result that ends with the reference the harness writes for t
       files: ['a', 'b', 'c', 'd', 'e'],
     };
 
-    for (const [name, artifact] of [['grep', search]] as const) {
+    for (const [name, artifact] of [
+      ['read_file', read],
+      ['grep', search],
+    ] as const) {
       const { hear, out, renderer } = setup();
       const content = `${lines(12)}\n${REFERENCE}`;
 

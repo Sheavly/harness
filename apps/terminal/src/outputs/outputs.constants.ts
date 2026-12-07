@@ -5,6 +5,15 @@ export const PREVIEW_TAIL_LINES = 4;
 export const PREVIEW_MATCHES = 3;
 
 /**
+ * The most lines of a file `read_file` read that are shown under its step. `0` turns the preview
+ * off: a read is then only its summary line, as before.
+ */
+export const PREVIEW_READ_LINES = 4;
+
+/** The most UTF-16 units of one source line (a match, a line read) kept before the look cuts it to the width. */
+export const SOURCE_LINE_MAX = 300;
+
+/**
  * The most lines of a step's output `/output <n>` shows: the start, where a command says what it
  * ran, and the end, where it says how it went. Lines between are counted, not drawn.
  */

@@ -2,15 +2,17 @@ import type { MarkdownTheme } from '@earendil-works/pi-tui';
 import { bold, italic, strikethrough, underline } from '../render/style.utils.js';
 import type { Palette } from '../theme/theme.types.js';
 import { fenceRule } from './fence-rule.utils.js';
-import { highlightCode } from './highlight-code.utils.js';
+import { escapeCodeLine, highlightCode } from './highlight-code.utils.js';
 import { FENCE_END_LINE, FENCE_RULE_WIDTH } from './markdown.constants.js';
 import type { CodePaint } from './markdown.types.js';
 
 const plain = (text: string): string => text;
 
 /**
- * How code is coloured by `palette`. No part of it is told apart by colour alone: a keyword is
- * bold, a comment is italic, and a string or a number is recognised by its quotes or digits.
+ * How code is coloured by `palette`. No part of it is told apart by colour alone: a keyword, a
+ * tag and an at-rule are bold, a comment is italic, a type and a CSS selector are underlined, a
+ * string or a regular expression is recognised by its quotes or slashes, a number by its digits,
+ * and a decorator, a variable or a property by its `@`, `$`, `--` or the `:` after it.
  */
 export function createCodePaint(palette: Palette): CodePaint {
   const { text, code } = palette.paint;
@@ -21,6 +23,14 @@ export function createCodePaint(palette: Palette): CodePaint {
     string: code.string,
     number: code.number,
     comment: (line) => text.secondary(italic(line)),
+    type: underline,
+    regex: code.string,
+    decorator: code.inline,
+    tag: bold,
+    attribute: code.inline,
+    property: code.inline,
+    selector: underline,
+    variable: code.inline,
   };
 }
 
@@ -77,6 +87,8 @@ export function createPlainMarkdownTheme(): MarkdownTheme {
     italic: plain,
     strikethrough: (text) => `~~${text}~~`,
     underline: plain,
+    // No colour, but the code is escaped like every other drawn text.
+    highlightCode: (code) => code.split('\n').map(escapeCodeLine),
   };
 }
 

@@ -1,12 +1,20 @@
 import { isGrepResult } from '@sheavly/coding/grep/grep-format.utils';
-import type { GrepResult } from '@sheavly/coding/grep/grep.types';
+import { isFileRead } from '@sheavly/coding/read-file/read-file.utils';
 import type { ToolArtifact } from '@sheavly/protocol/event/event.types';
 import { stripVTControlCharacters } from 'node:util';
 import { z } from 'zod';
+import { languageOfPath } from '../markdown/code-languages.utils.js';
+import { escapeCodeLine } from '../markdown/highlight-code.utils.js';
 import { modelLine } from '../render/render.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
-import { PREVIEW_MATCHES, PREVIEW_TAIL_LINES, SEARCH_ROW_MAX } from './outputs.constants.js';
-import type { StepPreview } from './outputs.types.js';
+import {
+  PREVIEW_MATCHES,
+  PREVIEW_READ_LINES,
+  PREVIEW_TAIL_LINES,
+  SEARCH_ROW_MAX,
+  SOURCE_LINE_MAX,
+} from './outputs.constants.js';
+import type { PreviewCode, StepPreview } from './outputs.types.js';
 
 /**
  * The lines of a tool's output as a person reads them: escape codes dropped, a progress bar that
@@ -38,7 +46,7 @@ const searchShape = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('content'),
     truncated: z.boolean(),
-    matches: z.array(z.object({ path: z.string(), line: z.number() })),
+    matches: z.array(z.object({ path: z.string(), line: z.number(), text: z.string().optional() })),
   }),
   z.object({ mode: z.literal('files'), truncated: z.boolean(), files: z.array(z.string()) }),
   z.object({
@@ -48,8 +56,28 @@ const searchShape = z.discriminatedUnion('mode', [
   }),
 ]);
 
-function hasSearchShape(result: GrepResult): boolean {
-  return searchShape.safeParse(result).success;
+type SearchArtifact = z.infer<typeof searchShape>;
+
+/** What a file read says about itself, as far as showing its first lines needs. */
+const readShape = z.object({
+  path: z.string(),
+  startLine: z.number().int(),
+  endLine: z.number().int(),
+});
+
+/**
+ * One line of a file or a match as the preview holds it: bounded, one line (a tab is two spaces),
+ * escaped. The model's and the file's text is data: it only ever reaches the screen through this.
+ */
+function sourceLine(text: string): string {
+  return escapeCodeLine(text.slice(0, SOURCE_LINE_MAX).replace(/[\r\n]+/g, ' ')).trimEnd();
+}
+
+/** The text a match row shows after its `path:line`: the matched line, trimmed, with its path's language. */
+function matchCode(params: { path: string; text?: string | undefined }): PreviewCode | undefined {
+  const text = sourceLine((params.text ?? '').trim());
+
+  return text === '' ? undefined : { text, lang: languageOfPath(params.path) };
 }
 
 function countOf(params: { count: number; one: string; many: string; more: boolean }): string {
@@ -59,10 +87,11 @@ function countOf(params: { count: number; one: string; many: string; more: boole
 }
 
 /** A search's count and first matches: `path:line` for a match, a path for a file, a path and its count. */
-function searchPreview(result: GrepResult): StepPreview {
+function searchPreview(result: SearchArtifact): StepPreview {
   const more = result.truncated;
   let items: string[];
   let found: string;
+  let code: (PreviewCode | undefined)[] | undefined;
 
   if (result.mode === 'files') {
     items = result.files;
@@ -75,6 +104,7 @@ function searchPreview(result: GrepResult): StepPreview {
     found = `${countOf({ count: total, one: 'match', many: 'matches', more })} in ${countOf({ count: items.length, one: 'file', many: 'files', more: false })}`;
   } else {
     items = result.matches.map(({ path, line }) => `${path}:${line}`);
+    code = result.matches.slice(0, PREVIEW_MATCHES).map(matchCode);
 
     const files = new Set(result.matches.map(({ path }) => path)).size;
 
@@ -91,13 +121,43 @@ function searchPreview(result: GrepResult): StepPreview {
     heading: items.length === 0 ? 'no matches' : found,
     rows,
     hidden: items.length - rows.length,
+    ...(code !== undefined && { matchCode: code }),
+  };
+}
+
+/**
+ * The first `PREVIEW_READ_LINES` lines of a file `read_file` read, with the real number of the
+ * first one and the language its path names. The result's text is the lines it read, then a note
+ * when it left some out, so only the first `endLine - startLine + 1` lines are the file's.
+ */
+function readPreview(params: {
+  content: string;
+  read: z.infer<typeof readShape>;
+}): StepPreview | undefined {
+  const { content, read } = params;
+  const shown = read.endLine - read.startLine + 1;
+
+  if (PREVIEW_READ_LINES < 1 || shown < 1) return undefined;
+
+  const rows = content
+    .split('\n', Math.min(shown, PREVIEW_READ_LINES))
+    .map((line) => sourceLine(line));
+
+  return {
+    kind: 'read',
+    heading: undefined,
+    rows,
+    hidden: Math.max(shown - rows.length, 0),
+    source: { lang: languageOfPath(read.path), firstLine: read.startLine },
   };
 }
 
 /**
  * What to show of a finished step's output, bounded: the last `PREVIEW_TAIL_LINES` lines of a
- * command's output, or a search's count and its first `PREVIEW_MATCHES` results. `undefined` for a
- * tool with nothing of the kind to show, or a command that printed nothing.
+ * command's output, a search's count and its first `PREVIEW_MATCHES` results (with the matched
+ * text when the search carries it), or the first `PREVIEW_READ_LINES` lines of a file read.
+ * `undefined` for a tool with nothing of the kind to show, or a command that printed nothing.
+ * The one place that decides what is previewed: a command's output is never read as code.
  */
 export function stepPreview(params: {
   content: string;
@@ -108,7 +168,15 @@ export function stepPreview(params: {
 
   // A search whose data is not the shape the tool declares (a stored run, a changed tool) gets no
   // preview, only its summary line: drawing must not throw.
-  if (search) return hasSearchShape(search) ? searchPreview(search) : undefined;
+  if (search) {
+    const parsed = searchShape.safeParse(search);
+
+    return parsed.success ? searchPreview(parsed.data) : undefined;
+  }
+
+  const read = readShape.safeParse(params.artifacts.find(isFileRead));
+
+  if (read.success) return readPreview({ content: params.content, read: read.data });
   if (!params.runsCommand) return undefined;
 
   const lines = outputLines(params.content);

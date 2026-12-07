@@ -76,6 +76,7 @@ export function drawToolResult(params: {
           title,
           content: printed,
           lines: preview.rows.length + preview.hidden,
+          ...(preview.source && { source: preview.source }),
         }).number
       : undefined;
 

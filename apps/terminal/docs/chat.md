@@ -281,16 +281,61 @@ skip.`, then shorter sentences as the width narrows, the narrowest ending with `
   language (`── ts ──────────`, up to 32 columns and never wider than the screen, the language
   cut at 20 or shorter on a narrow screen, left out where no column is left, and shown as
   visible `\u…` codes if it holds control characters) where the opening
-  fence was, then the code indented by two, and no closing fence: no raw fence line (the three
-  backticks) is ever printed, with colour or without it, so the block stays delimited by its rule
-  and its indent. A fence arriving in pieces, or interrupted by a tool call, is drawn once. Code
-  tagged `ts`, `js`, `json`, `sh`, `python`, `go` or `rust` (and their usual
-  aliases) is coloured: keywords (bold), strings and numbers (their own roles), and comments
-  (secondary, italic).
-  The colouring reads tokens, not grammar, so it can be wrong on unusual syntax; other languages
-  stay plain. No part of the code is told apart by colour alone. With `NO_COLOR` (React screen)
-  no styling is added, and inline code and strike-through are written out between backticks and
-  `~~`, and a heading keeps its `#`s (`# Title`, `## Section`: a level is told by how many there
+  fence was, then each line of code indented by two plain spaces (`  const a = 1;`). The
+  gutter is spaces, not a frame glyph, by the owner's choice: text copied from the terminal
+  carries nothing but the spaces before the code. The cost is that under
+  `NO_COLOR`, where nothing is dim, the rule line above the block is the block's only frame
+  (`FENCE_GAP` in `markdown/markdown.constants.ts` is the one place to change the spaces).
+  **Code blocks in replies have no line numbers**, whatever their length, and nothing is held
+  back: every line of code is drawn, with its gutter, highlighted by the language and cut at the
+  width, the moment the line is complete, and only the line still being written shows raw in the
+  live area. Line numbers are kept where the range is known and real: a file read (the
+  `read_file` preview and `/output`, below). A line wider than the screen
+  leaves is cut with `…` (by display width: never through an escape code, a surrogate pair or a
+  wide character, and any style the cut leaves open is closed), never wrapped under the indent, so
+  a block is never wider than the terminal. A tab is drawn as two spaces. There is no closing
+  rule or fence: the block ends where the indent does, and a closing rule would cost a row and be
+  wrong where a tool call pauses a block, which is drawn closed and reopened by the next text
+  (with a new rule). No raw fence line (the three backticks) is
+  ever printed, with colour or without it. A fence arriving in pieces is drawn once. A fence
+  nested in a list or a quote is drawn by the Markdown library (its rule, its indent, its
+  wrapping; no gutter), with the same colouring and escaping.
+  Every line of code is escaped (controls, escape codes, C1 and bidirectional controls are shown
+  as `\u…` codes, a lone surrogate is replaced), whatever its language, before it is read for
+  colour, so the colour codes are the only escape codes in what is drawn.
+  Code tagged `ts` or `typescript`, `tsx`, `js`, `javascript`, `jsx`, `mjs`, `cjs` or `node`,
+  `css`, `scss` or `less`, `json` or `jsonc`, `sh`, `python`, `go` or `rust` (and their usual
+  aliases) is coloured; others stay plain. TypeScript and JavaScript are read the most closely:
+  keywords of both (bold), strings with their escapes, template literals with nested `${}` over
+  several lines, regular expressions (told from a division by the token before the `/`), numbers
+  (hex, binary, octal, bigint, separators, exponents), comments (line, block, JSDoc), decorators,
+  optional chaining and `??` (plain code), JSX and TSX tags with their attributes, string and
+  `{}` values and children text (not read as code). A type is underlined where the reader can
+  tell: the name after `class`, `extends`, and in TypeScript `type`, `interface`, `enum`,
+  `namespace` and `implements`; a built-in type name (`string`, `number`, `unknown`...) after `:`,
+  `|`, `&`, `<` or `as`; and any capitalised name with a lower-case letter (`Promise`, not
+  `MAX_DELAY`) that is not a property after a dot. Not read: the type after a `,` in a generic
+  list (`Record<string, number>` underlines `Record` only), one-letter type parameters (`T`), a
+  JSX tag where a comparison is possible (`a <b` is a comparison; a TSX generic arrow `<T,>`
+  is read as a tag). CSS reads selectors (class, id, element, pseudo class and element,
+  attribute), properties, values, numbers with their unit, hex colours, at-rules, custom
+  properties and `var()`, `!important`, strings, `url()` and comments. SCSS and Less are best
+  effort: nesting and `&`, `$var` and `@var`, and `//` comments are read; interpolation, maps,
+  mixins and guards are only coloured where they look like CSS. JSON is strict (no comments;
+  `jsonc` has them) and shows a key apart from a string value.
+  The colouring reads tokens, not grammar, so it can be wrong on unusual syntax. Nothing is
+  reformatted: only how the code is drawn changes. No part of the code is told apart by colour
+  alone: keywords, tags and at-rules are bold, comments italic, types and CSS selectors
+  underlined, strings and regular expressions are told by their quotes and slashes, numbers by
+  their digits, and decorators, variables and properties by their `@`, `$`, `--` or the `:`
+  after them. Reading is bounded: at most 2,000 characters of a line are read for colour and
+  at most 50,000 of a block (lines past that are drawn plain and still escaped); a code block's
+  row keeps no more than 2,000 characters of a line, and the rest is not drawn (a row is cut to
+  the screen's width anyway). Every scanner step takes at least one character, the work on a
+  line is linear in its length (a test counts the characters examined, including CSS with a `(`
+  that never closes), and a template or JSX nesting deeper than 12 levels is not followed. With
+  `NO_COLOR` (React screen) no styling is added, the gutter, the numbers and the `…` are plain
+  text, and inline code and strike-through are written out between backticks and `~~`, and a heading keeps its `#`s (`# Title`, `## Section`: a level is told by how many there
   are, where bold and underline are gone); a one-line setext heading (`Title` over `=====` or
   `-----`) becomes `# Title` or `## Title`, and one that is part of a longer paragraph, a list or
   a quote stays as the library draws it. Fences are read as CommonMark does: a backtick fence's
@@ -387,13 +432,24 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   that is one short line has nothing more to show and keeps no number. The plain log and the plain
   line chat print failures as before; the line chat has `/errors` too, as text.
 
-- **A command shows what it printed, and a search what it found, a few lines each.** Under the
+- **A command shows what it printed, a search what it found, and a file read its first lines, a few lines each.** Under the
   result of a shell command (`run_command`, `start_service`) the chat prints the last 4 lines of
   its output, dim and indented; when there are more, a marker above them says how many earlier
   lines were left out (`▸ 8 earlier lines · /output 2`). Under a `grep` it prints how many matches
   it found and in how many files (`12 matches in 4 files`, or `100+` when the tool cut its
-  results), then the first 3 as `path:line` and `▸ 9 more matches · /output 3` (a search for files
-  or counts shows paths or `path (count)`). The one-line summary (`✓ 1960 chars · 8.2s`) stays. The
+  results), then the first 3 as `path:line`, dim, and the matched line after it
+  (`src/retry.ts:12  const delay = base * 2 ** n;`: one row, trimmed, cut with `…`, read for colour
+  by the extension of its path: `.ts .mts .cts .tsx .js .jsx .mjs .cjs .css .scss .less .json`;
+  any other path shows the text plain) and `▸ 9 more matches · /output 3` (a search for files or
+  counts shows paths or `path (count)`). The matched text is shown only when the `grep` artifact
+  carries it (`GrepMatch.text` does; a stored run without it shows `path:line` alone). Under a
+  `read_file` the chat prints the first 4 lines it read (`PREVIEW_READ_LINES`; `0` turns the
+  preview off), each behind its real line number, dim, and two spaces (`  12  const a = 1;`, from
+  the range the tool says it read), read for colour by the extension of its path, cut with `…` to
+  the width, blank lines and indentation kept, and `▸ 8 more lines · /output 2` when the read
+  covered more. A shell command's output is never read as code: it is not guessed from its text.
+  At 60 columns the read preview costs five rows under a one-line step, which may be more than a
+  reader who only wants to know a file was read needs; one constant turns it off. The one-line summary (`✓ 1960 chars · 8.2s`) stays. The
   rows are taken from what the tool returned to the model (the stored output, which the tool may
   already have cut), without the `Full output: output_ref=…` line (and the notes under it) the
   harness writes under a shell command's result for the model. The result carries no structured
@@ -408,7 +464,10 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   `\uXXXX` code, a progress bar that redraws itself with `\r` reduced to its last state, runs of
   blank lines collapsed, and each row cut with `…` to the terminal's width. A search's rows are
   one line each whatever a file name holds: line breaks, tabs and other whitespace become a
-  space, and other controls their `\uXXXX` code, so a path cannot start a row of its own. A search
+  space, and other controls their `\uXXXX` code, so a path cannot start a row of its own. A
+  match's text and a file's lines are one row each too, and every control character in them, an
+  escape code included, is shown as its `\uXXXX` code before the text is read for colour (`/output`
+  shows a kept file read with escape codes dropped). The `▸` marker is cut to the width as well. A search
   whose data is not the shape the tool declares (a stored run, a changed tool) shows only the
   summary line. A command that printed nothing, and any other tool, shows no rows. When rows were left out the whole output is kept,
   numbered from 1 in the order the steps ended, and shown with:
@@ -416,6 +475,10 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
     line, so a very long output keeps slightly less),
     each with its step and number of lines.
   - `/output #2` (or `2`) shows one: its first 30 lines and last 90, and counts the lines between.
+    A file read is shown with the same gutter, real line numbers and colour as its preview (read
+    over the whole file, so a comment that opens in the lines left out still colours the rest),
+    without the tool's note and keeping its blank lines. A search's and a command's output are
+    shown as text.
   - Ctrl+O shows the newest collapsed line in full: the latest output if it came after the latest
     change or failure.
 

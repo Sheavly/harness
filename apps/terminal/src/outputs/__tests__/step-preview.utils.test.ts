@@ -95,6 +95,12 @@ describe('stepPreview: a search', () => {
       heading: '5 matches in 2 files',
       rows: ['a.ts:1', 'a.ts:2', 'a.ts:3'].slice(0, PREVIEW_MATCHES),
       hidden: 2,
+      // The matched text, with the language of its path.
+      matchCode: [
+        { text: 'text', lang: 'ts' },
+        { text: 'text', lang: 'ts' },
+        { text: 'text', lang: 'ts' },
+      ],
     });
   });
 
@@ -107,6 +113,7 @@ describe('stepPreview: a search', () => {
       heading: 'no matches',
       rows: [],
       hidden: 0,
+      matchCode: [],
     });
   });
 

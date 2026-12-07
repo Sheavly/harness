@@ -5,16 +5,44 @@ import { createPalette } from '../../theme/palette.utils.js';
 import { THEMES } from '../../theme/theme.constants.js';
 import { CodeFence } from '../code-fence.service.js';
 import { fenceRule } from '../fence-rule.utils.js';
+import { strayControls, withoutSgr } from '../testing/terminal-escapes.fake.js';
 
 const plain = (lines: string[]): string[] => lines.map((line) => stripVTControlCharacters(line));
 
-describe('CodeFence', () => {
-  it('opens with a rule that names the language, indents the code and prints no closing fence', () => {
-    const fence = new CodeFence({ info: 'ts title="a"', width: 40, plain: false });
+/** A whole block drawn the way a stream does: the rule, each line as it arrives, the end. */
+function draw(params: {
+  info?: string;
+  width?: number;
+  plain?: boolean;
+  lines: string[];
+  palette?: ReturnType<typeof createPalette>;
+}): string[] {
+  const { info = 'ts', width = 40, lines, palette } = params;
+  const fence = new CodeFence({
+    info,
+    width,
+    plain: params.plain ?? false,
+    ...(palette && { palette }),
+  });
 
-    expect(plain(fence.open())).toEqual(['── ts ──────────────────────────']);
-    expect(plain(fence.line('const a = 1;'))).toEqual(['  const a = 1;']);
-    expect(plain(fence.line(''))).toEqual(['']);
+  return [...fence.open(), ...lines.flatMap((line) => fence.line(line)), ...fence.close()];
+}
+
+describe('CodeFence', () => {
+  it('opens with a rule that names the language, indents the code by two spaces and prints no closing fence', () => {
+    expect(plain(draw({ info: 'ts title="a"', lines: ['const a = 1;', '', 'b'] }))).toEqual([
+      '── ts ──────────────────────────',
+      '  const a = 1;',
+      '',
+      '  b',
+    ]);
+  });
+
+  it('draws each line the moment it is given, never holds one back, and draws nothing at the end', () => {
+    const fence = new CodeFence({ info: 'ts', width: 40, plain: true });
+
+    expect(fence.line('one')).toEqual(['  one']);
+    expect(fence.line('two')).toEqual(['  two']);
     expect(fence.close()).toEqual([]);
   });
 
@@ -85,34 +113,28 @@ describe('CodeFence', () => {
     expect(rule).not.toContain('\u0007');
   });
 
-  it('shows the rule dim in colour and as plain text without it', () => {
-    const coloured = new CodeFence({ info: 'ts', width: 40, plain: false }).open()[0] ?? '';
-    const plainRule = new CodeFence({ info: 'ts', width: 40, plain: true }).open()[0] ?? '';
+  it('shows the rule dim in colour and as plain text without it, the gutter being spaces', () => {
+    const coloured = draw({ lines: ['a'] });
+    const unstyled = draw({ lines: ['a'], plain: true });
 
-    expect(coloured).toContain('\u001b[90m');
-    expect(plainRule).toBe(stripVTControlCharacters(plainRule));
-    expect(plainRule).toBe(stripVTControlCharacters(coloured));
+    expect(coloured[0]).toContain('\u001b[90m');
+    expect(coloured[1]?.startsWith('  ')).toBe(true);
+    expect(unstyled).toEqual(plain(coloured));
+    expect(unstyled.join('')).toBe(stripVTControlCharacters(unstyled.join('')));
   });
 
   it('colours the code of a known language, and carries a comment to the next line', () => {
-    const fence = new CodeFence({ info: 'ts', width: 40, plain: false });
-    const [first] = fence.line('/* a');
-    const [second] = fence.line('b */ const');
+    const rows = draw({ lines: ['/* a', 'b */ const', 'x'] });
 
-    expect(first).not.toBe(stripVTControlCharacters(first ?? ''));
-    expect(second).toContain('\u001b[3m');
-    expect(plain(fence.line('x'))).toEqual(['  x']);
+    expect(rows[1]).not.toBe(stripVTControlCharacters(rows[1] ?? ''));
+    expect(rows[2]).toContain('\u001b[3m');
+    expect(plain(rows).slice(1)).toEqual(['  /* a', '  b */ const', '  x']);
   });
 
   it('takes the colour of a string and a number from the palette it is given', () => {
-    const line = 'const a = "b" + 1;';
-    const standard = new CodeFence({ info: 'ts', width: 60, plain: false }).line(line)[0];
-    const themed = new CodeFence({
-      info: 'ts',
-      width: 60,
-      plain: false,
-      palette: createPalette(THEMES.colorblind),
-    }).line(line)[0];
+    const lines = ['const a = "b" + 1;'];
+    const standard = draw({ width: 60, lines })[1];
+    const themed = draw({ width: 60, lines, palette: createPalette(THEMES.colorblind) })[1];
 
     expect(standard).toContain('\u001b[32m"b"');
     expect(standard).toContain('\u001b[33m1');
@@ -123,27 +145,34 @@ describe('CodeFence', () => {
   });
 
   it('adds no escape codes when plain', () => {
-    const fence = new CodeFence({ info: 'ts', width: 40, plain: true });
-    const lines = [...fence.open(), ...fence.line('const a = "b"; // c'), ...fence.close()];
-
-    expect(lines).toEqual(['── ts ──────────────────────────', '  const a = "b"; // c']);
+    expect(draw({ plain: true, lines: ['const a = "b"; // c'] })).toEqual([
+      '── ts ──────────────────────────',
+      '  const a = "b"; // c',
+    ]);
   });
 
-  it('wraps a long line within the width, keeping its indent on each part', () => {
-    const fence = new CodeFence({ info: '', width: 12, plain: false });
-    const lines = plain(fence.line('aaaa bbbb cccc dddd eeee'));
+  it('cuts a long line at the width with …, never wrapping it under the gutter', () => {
+    const rows = plain(draw({ info: '', width: 12, lines: ['aaaa bbbb cccc dddd eeee', 'ok'] }));
 
-    expect(lines.length).toBeGreaterThan(1);
-
-    for (const line of lines) {
-      expect(line.startsWith('  ')).toBe(true);
-      expect(line.length).toBeLessThanOrEqual(12);
-    }
+    expect(rows.slice(1)).toEqual(['  aaaa bbbb…', '  ok']);
   });
 
   it('keeps the indentation of the code itself', () => {
-    const fence = new CodeFence({ info: '', width: 40, plain: false });
+    expect(plain(draw({ info: '', lines: ['    deep'] })).at(-1)).toBe('      deep');
+  });
 
-    expect(fence.line('    deep')).toEqual(['      deep']);
+  it('shows a tab as two spaces, not as a tab stop that would break the cut', () => {
+    expect(plain(draw({ info: '', lines: ['\ta'] })).at(-1)).toBe('    a');
+  });
+
+  it('escapes the code of any language, known or not', () => {
+    for (const info of ['ts', 'css', 'cobol', '']) {
+      const rows = draw({ info, lines: ['a\u001b]52;c;Zm9v\u0007b\u202e'] });
+      const [, row = ''] = rows;
+      const withoutStyle = withoutSgr({ text: row });
+
+      expect(strayControls(withoutStyle)).toEqual([]);
+      expect(withoutStyle).toContain('\\u001b]52;c;Zm9v\\u0007b\\u202e');
+    }
   });
 });

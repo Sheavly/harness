@@ -128,6 +128,7 @@ export class TranscriptSink {
   /** Prints the lines `text` finishes; the unfinished ones stay in the live area. */
   #show(text: string): void {
     for (const line of this.#lines.push(text)) this.#print(line);
+    // The Renderer escapes a reply before it reaches `reply.write`, so the raw pending text is safe.
     this.#view.setLive(this.#lines.tail + this.#markdown.pending);
     this.#view.requestRender();
   }

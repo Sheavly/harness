@@ -79,7 +79,7 @@ describe('Renderer.item: what a step printed', () => {
     );
 
     expect(out()).toContain(
-      '    6 matches in 6 files\n    src/f0.ts:1\n    src/f1.ts:2\n    src/f2.ts:3\n    ▸ 3 more matches · /output 1\n',
+      '    6 matches in 6 files\n    src/f0.ts:1  x\n    src/f1.ts:2  x\n    src/f2.ts:3  x\n    ▸ 3 more matches · /output 1\n',
     );
     expect(renderer.outputs.outputs[0]?.title).toBe('Search');
   });

@@ -26,6 +26,10 @@ export class MarkdownStream {
   #block: string[] = [];
   #fence: OpenFence | undefined;
   #paused: PausedFence | undefined;
+  /**
+   * The unfinished line, grown with `+=`: V8 keeps that as a rope, so a piece costs its own length
+   * and reading `pending` after every piece never joins the line again.
+   */
   #partial = '';
 
   /**
@@ -40,18 +44,31 @@ export class MarkdownStream {
     this.#drawFence = params.drawFence;
   }
 
-  /** The raw text of what is being written and isn't drawn yet: a block, or a line of code. */
+  /**
+   * The raw text of what is being written and isn't drawn yet: a block, or, inside a fence, only
+   * the line being written (every finished line of code is already drawn).
+   */
   get pending(): string {
-    if (this.#fence !== undefined) return this.#partial;
+    if (this.#partial === '') return this.#block.join('\n');
+    if (this.#block.length === 0) return this.#partial;
 
-    const lines = this.#partial === '' ? this.#block : [...this.#block, this.#partial];
-
-    return lines.join('\n');
+    // Concatenated, not joined with the line in an array: the line can be a megabyte long.
+    return `${this.#block.join('\n')}\n${this.#partial}`;
   }
 
-  /** Adds `text`; returns the lines of the blocks it completed, ready to print. */
+  /**
+   * Adds `text`; returns the lines of the blocks it completed, ready to print. Text with no
+   * newline only costs its own length: a line of any length is not read again per piece.
+   */
   push(text: string): string {
     const resumed = text === '' ? '' : this.#resumeFence();
+
+    if (!text.includes('\n')) {
+      this.#partial += text;
+
+      return resumed;
+    }
+
     const pieces = (this.#partial + text).replaceAll('\r\n', '\n').split('\n');
 
     this.#partial = pieces.pop() ?? '';

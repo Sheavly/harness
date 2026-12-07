@@ -11,14 +11,16 @@ import {
   STEP_OUTPUT_LAST_LINES,
 } from './outputs.constants.js';
 import type { DrawnStepPreview, KeptStepOutput } from './outputs.types.js';
+import { sourceDetailLines, sourcePreviewRows } from './source-rows.utils.js';
 import { outputLines } from './step-preview.utils.js';
 
 function hiddenText(preview: DrawnStepPreview): string {
   const { hidden, kind, number } = preview;
-  const words =
-    kind === 'tail'
-      ? { what: 'earlier', one: 'line', many: 'lines' }
-      : { what: 'more', one: 'match', many: 'matches' };
+  const words = {
+    tail: { what: 'earlier', one: 'line', many: 'lines' },
+    matches: { what: 'more', one: 'match', many: 'matches' },
+    read: { what: 'more', one: 'line', many: 'lines' },
+  }[kind];
 
   return `${hidden} ${words.what} ${hidden === 1 ? words.one : words.many} · /output ${number}`;
 }
@@ -38,10 +40,11 @@ export function collapsedStepOutput(params: {
   const { secondary } = palette.paint.text;
   const room = Math.max(columns - PREVIEW_INDENT_COLUMNS, 1);
   const cut = (row: string) => `${INDENT}${secondary(truncateToWidth(row, room, '…'))}\n`;
-  const marker =
-    preview.hidden > 0 ? `${INDENT}${secondary('▸')} ${secondary(hiddenText(preview))}\n` : '';
+  const hidden = truncateToWidth(hiddenText(preview), Math.max(room - 2, 1), '…');
+  const marker = preview.hidden > 0 ? `${INDENT}${secondary('▸')} ${secondary(hidden)}\n` : '';
   const heading = preview.heading === undefined ? '' : cut(preview.heading);
-  const rows = preview.rows.map(cut).join('');
+  const source = sourcePreviewRows({ preview, room, palette });
+  const rows = (source?.map((row) => `${INDENT}${row}\n`) ?? preview.rows.map(cut)).join('');
 
   return preview.kind === 'tail' ? `${marker}${rows}` : `${heading}${rows}${marker}`;
 }
@@ -94,7 +97,16 @@ function outputDetail(params: { output: KeptStepOutput; palette: Palette }): str
   const { output, palette } = params;
   const { secondary } = palette.paint.text;
   const head = `${secondary('▾')} ${plainTerminalText(output.title)} ${secondary(`· #${output.number}`)}`;
-  const lines = outputLines(output.content);
+  // A file's lines keep their blank lines and indentation and are numbered; a command's output is
+  // read as text (`outputLines`).
+  const lines = output.source
+    ? sourceDetailLines({
+        content: output.content,
+        count: output.lines,
+        source: output.source,
+        palette,
+      })
+    : outputLines(output.content);
   const shown = STEP_OUTPUT_FIRST_LINES + STEP_OUTPUT_LAST_LINES;
   const indent = (line: string) => `${INDENT}${line}`;
 

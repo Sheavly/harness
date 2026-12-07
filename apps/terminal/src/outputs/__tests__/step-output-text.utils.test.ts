@@ -110,6 +110,25 @@ describe('StepOutputLog', () => {
     expect(kept.content.endsWith('END')).toBe(true);
   });
 
+  it('numbers a file read cut at the bound from the line the kept text starts at', () => {
+    const log = new StepOutputLog();
+    const lines = Array.from({ length: 30_000 }, (_, index) => `const line${index + 10} = 1;`);
+    const content = lines.join('\n');
+    const kept = log.keep({
+      title: 't',
+      content,
+      lines: lines.length,
+      source: { lang: 'ts', firstLine: 10 },
+    });
+    const [first = ''] = kept.content.split('\n');
+    const number = kept.source?.firstLine ?? 0;
+
+    expect(content.length).toBeGreaterThan(300_000);
+    // Line `n` of the read is `const line<n> = 1;`: the number shown for a row is the row's own.
+    expect(first).toBe(`const line${number} = 1;`);
+    expect(number).toBeGreaterThan(10);
+  });
+
   it('leaves an output under the bound as stripping alone would', () => {
     const log = new StepOutputLog();
     const content = `\u001b[31mred\u001b[0m\n${'a'.repeat(MAX_KEPT_OUTPUT_CHARS - 20)}`;

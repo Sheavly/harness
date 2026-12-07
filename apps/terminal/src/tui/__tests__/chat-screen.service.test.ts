@@ -145,12 +145,32 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
 
     screen.reply.write('```ts\nconst a = 1;\nconst b');
     expect(text()).toContain('── ts ──');
-    expect(text()).toContain('── ts ──────────────────────────\n  const a = 1;');
+    expect(text()).toContain('const a = 1;');
     expect(text()).toContain('const b');
 
     screen.reply.write(' = 2;\n```\n');
-    expect(text()).toContain('  const a = 1;\n  const b = 2;');
+    expect(text()).toContain('── ts ──────────────────────────\n  const a = 1;\n  const b = 2;');
     expect(text()).not.toContain('```');
+  });
+
+  it('draws a long code block line by line as it arrives, unnumbered, with no repaint at the ninth line', () => {
+    const { screen, text } = open();
+    const lines = Array.from({ length: 12 }, (_, index) => `const v${index + 1} = ${index + 1};`);
+
+    screen.reply.write(`\`\`\`ts\n${lines.slice(0, 2).join('\n')}\n`);
+    expect(text()).toContain('  const v1 = 1;\n  const v2 = 2;');
+
+    screen.reply.write(`${lines.slice(2, 8).join('\n')}\n`);
+    expect(text()).toContain('  const v8 = 8;');
+
+    screen.reply.write(`${lines[8]}\n`);
+    expect(text()).toContain('  const v1 = 1;\n  const v2 = 2;');
+    expect(text()).toContain('  const v9 = 9;');
+
+    screen.reply.write(`${lines[9]}\nconst v11`);
+    expect(text()).toContain('  const v10 = 10;');
+    expect(text()).toContain('const v11');
+    expect(text()).not.toMatch(/\d {2}const v\d/);
   });
 
   it('draws a code block whose fence arrives in pieces once, with no raw fence at any point', () => {
