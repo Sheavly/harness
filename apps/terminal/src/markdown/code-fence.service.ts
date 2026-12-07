@@ -2,27 +2,26 @@ import { wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
 import { languageFor } from './code-languages.utils.js';
+import { fenceRule } from './fence-rule.utils.js';
 import { highlightLine } from './highlight-code.utils.js';
 import { CODE_INDENT } from './markdown.constants.js';
-import {
-  createCodePaint,
-  createMarkdownTheme,
-  plainMarkdownTheme,
-} from './markdown-theme.utils.js';
+import { createCodePaint } from './markdown-theme.utils.js';
 import type { CodeFenceDrawing, CodePaint, HighlightState } from './markdown.types.js';
 
 /**
  * One fenced code block drawn a line at a time, so a long block shows as it is written instead
- * of all at once when it ends. It looks like the library's own code block (borders, a two-column
- * indent, long lines wrapped), and a comment or string left open by one line carries to the next.
+ * of all at once when it ends. It looks like the library's own code block (a rule with the
+ * language, a two-column indent, long lines wrapped, no fence lines), and a comment or string left
+ * open by one line carries to the next.
  */
 export class CodeFence implements CodeFenceDrawing {
   readonly #tag: string;
+  readonly #screenWidth: number;
   readonly #width: number;
-  readonly #theme;
   readonly #language;
   readonly #plain: boolean;
   readonly #paint: CodePaint;
+  readonly #rule: (text: string) => string;
   #state: HighlightState;
 
   /**
@@ -33,15 +32,17 @@ export class CodeFence implements CodeFenceDrawing {
     const palette = params.palette ?? defaultPalette;
 
     this.#tag = params.info.trim().split(/\s+/)[0] ?? '';
+    this.#screenWidth = params.width;
     this.#width = Math.max(1, params.width - CODE_INDENT.length);
     this.#plain = params.plain;
-    this.#theme = params.plain ? plainMarkdownTheme : createMarkdownTheme(palette);
+    this.#rule = params.plain ? (text) => text : palette.paint.text.secondary;
     this.#paint = createCodePaint(palette);
     this.#language = languageFor(this.#tag);
   }
 
+  /** The rule with the language, where the raw opening fence would have been. */
   open(): string[] {
-    return [this.#theme.codeBlockBorder(`\`\`\`${this.#tag}`)];
+    return [this.#rule(fenceRule({ tag: this.#tag, width: this.#screenWidth }))];
   }
 
   /** The lines one line of code takes, indented; the line itself is wrapped when it is too long. */
@@ -51,8 +52,9 @@ export class CodeFence implements CodeFenceDrawing {
     );
   }
 
+  /** Nothing: the closing fence is not printed, the block ends where its indent does. */
   close(): string[] {
-    return [this.#theme.codeBlockBorder('```')];
+    return [];
   }
 
   #highlight(code: string): string {

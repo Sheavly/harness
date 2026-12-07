@@ -1,4 +1,4 @@
-import { CLOSING_FENCE, OPENING_FENCE } from './markdown.constants.js';
+import { closesFence, openingFence } from './fence-lines.utils.js';
 import type { CodeFenceDrawing } from './markdown.types.js';
 
 /** A code fence being read: what closes it, how far its lines were indented, how it is drawn. */
@@ -167,32 +167,6 @@ export class MarkdownStream {
 }
 
 const asText = (lines: string[]): string => lines.map((line) => `${line}\n`).join('');
-
-/**
- * Reads a line that opens a fence. A backtick fence can't have a backtick in its info text,
- * which is what tells it from a line of inline code that starts with three of them.
- */
-function openingFence(line: string): { marker: string; indent: number; info: string } | undefined {
-  const match = OPENING_FENCE.exec(line);
-
-  if (match === null) return undefined;
-
-  const [, indent = '', marker = '', info = ''] = match;
-
-  if (marker.startsWith('`') && info.includes('`')) return undefined;
-
-  return { marker, indent: indent.length, info };
-}
-
-/** A closing fence uses the opening one's character, at least as many times, and nothing else. */
-function closesFence(params: { line: string; marker: string }): boolean {
-  const { line, marker } = params;
-  const closing = CLOSING_FENCE.exec(line)?.[1];
-
-  return (
-    closing !== undefined && closing.startsWith(marker[0] ?? '') && closing.length >= marker.length
-  );
-}
 
 /** The code of a line, without the indent its fence had (as much of it as the line has). */
 function dedent(params: { line: string; fence: OpenFence }): string {

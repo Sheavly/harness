@@ -277,13 +277,29 @@ skip.`, then shorter sentences as the width narrows, the narrowest ending with `
   blank line, because a later line can change how the ones above it look. Until then its raw text
   shows in the live area. A fenced code block is the exception: its lines are drawn as they
   arrive, so a long one doesn't wait for its closing fence, and only the line being written shows
-  raw. Code tagged `ts`, `js`, `json`, `sh`, `python`, `go` or `rust` (and their usual
+  raw. A code block is drawn as a block, not as the text that wrote it: a dim rule with the
+  language (`── ts ──────────`, up to 32 columns and never wider than the screen, the language
+  cut at 20 or shorter on a narrow screen, left out where no column is left, and shown as
+  visible `\u…` codes if it holds control characters) where the opening
+  fence was, then the code indented by two, and no closing fence: no raw fence line (the three
+  backticks) is ever printed, with colour or without it, so the block stays delimited by its rule
+  and its indent. A fence arriving in pieces, or interrupted by a tool call, is drawn once. Code
+  tagged `ts`, `js`, `json`, `sh`, `python`, `go` or `rust` (and their usual
   aliases) is coloured: keywords (bold), strings and numbers (their own roles), and comments
   (secondary, italic).
   The colouring reads tokens, not grammar, so it can be wrong on unusual syntax; other languages
   stay plain. No part of the code is told apart by colour alone. With `NO_COLOR` (React screen)
   no styling is added, and inline code and strike-through are written out between backticks and
-  `~~`. A table wider than the terminal wraps inside its cells, breaking a word that is longer
+  `~~`, and a heading keeps its `#`s (`# Title`, `## Section`: a level is told by how many there
+  are, where bold and underline are gone); a one-line setext heading (`Title` over `=====` or
+  `-----`) becomes `# Title` or `## Title`, and one that is part of a longer paragraph, a list or
+  a quote stays as the library draws it. Fences are read as CommonMark does: a backtick fence's
+  info text holds no backtick (so ` ```a``` b ` is inline code), and a fence closes with its
+  own marker, at least as long, and nothing after it but spaces. A NUL in the text is shown as
+  `\u0000`: the library's own end-of-block marker is a NUL, which is how a code block's closing
+  fence is left out. Bold and italic stay unmarked there: the library
+  draws a table's header and a quote's text with the same styles, and a marker would break
+  their widths. A heading inside a list or a quote is not rewritten and shows as plain text. A table wider than the terminal wraps inside its cells, breaking a word that is longer
   than its column; when the columns can't fit at all, it shows as its wrapped source. The demo,
   the workbook and line mode keep the reply as written.
 - **The conversation reads as a conversation.** Each message you send is shown after a `›`, then

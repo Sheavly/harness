@@ -144,11 +144,28 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     const { screen, text } = open();
 
     screen.reply.write('```ts\nconst a = 1;\nconst b');
-    expect(text()).toContain('```ts\n  const a = 1;');
+    expect(text()).toContain('── ts ──');
+    expect(text()).toContain('── ts ──────────────────────────\n  const a = 1;');
     expect(text()).toContain('const b');
 
     screen.reply.write(' = 2;\n```\n');
-    expect(text()).toContain('  const a = 1;\n  const b = 2;\n```');
+    expect(text()).toContain('  const a = 1;\n  const b = 2;');
+    expect(text()).not.toContain('```');
+  });
+
+  it('draws a code block whose fence arrives in pieces once, with no raw fence at any point', () => {
+    const { screen, text } = open();
+    const seen: string[] = [];
+
+    for (const piece of ['``', '`t', 's\nconst a', ' = 1;\n``', '`\nafter\n\n']) {
+      screen.reply.write(piece);
+      seen.push(text());
+    }
+
+    // The half-typed fence shows only as the live text until its line is complete.
+    expect(seen.at(-1)?.match(/── ts ──/g)).toHaveLength(1);
+    expect(seen.at(-1)).toContain('  const a = 1;\nafter');
+    expect(seen.at(-1)).not.toContain('```\n');
   });
 
   it('draws what is left of a reply when it ends, or when something else is written', () => {
@@ -543,6 +560,22 @@ describe('ChatScreen (react, NO_COLOR)', () => {
 
     screen.reply.write('Use `npm test`, not ~~npm run~~.\n\n');
     expect(text()).toContain('Use `npm test`, not ~~npm run~~.');
+  });
+
+  it('keeps a heading’s level and delimits a code block by a rule and an indent', () => {
+    vi.stubEnv('NO_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const { screen, text } = openScreen('react');
+
+    screen.reply.write('# Title\n\n## Section\n\n```ts\nconst a = 1;\n```\n\nbody\n\n');
+
+    expect(text()).toContain('# Title');
+    expect(text()).toContain('## Section');
+    expect(text()).toContain('── ts ──────────────────────────\n  const a = 1;');
+    expect(text()).not.toContain('```');
   });
 });
 
