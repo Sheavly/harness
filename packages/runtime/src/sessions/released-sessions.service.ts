@@ -1,4 +1,5 @@
 import type { SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
+import type { ReleasedSession } from '../nodes/nodes.types.js';
 
 /**
  * What a registry keeps of a session it released: that it existed, who started it and when. That
@@ -23,6 +24,15 @@ export class ReleasedSessions {
   /** Every released session's id and start time. */
   starts(): { id: SessionId; startedAt: number }[] {
     return [...this.#kept].map(([id, { startedAt }]) => ({ id, startedAt }));
+  }
+
+  /** Every released session as the tree records it: its id, its parent and when it started. */
+  sessions(): ReleasedSession[] {
+    return [...this.#kept].map(([id, { parent, startedAt }]) => ({
+      id,
+      parentId: parent,
+      startedAt,
+    }));
   }
 
   /** The session that started `id`; none for the main session and for an id never released. */

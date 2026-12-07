@@ -8,6 +8,7 @@ import { releaseSubtree } from './release.helper.js';
 import { ReleasedSessions } from './released-sessions.service.js';
 import { SessionNodes } from './session-nodes.service.js';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
+import type { ReleasedSession } from '../nodes/nodes.types.js';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { NodeOwners } from '../tasks/tasks.types.js';
 import { lineageOf } from './lineage-ids.helper.js';
@@ -314,6 +315,14 @@ export class SessionRegistry {
    */
   releasedStarts(): { id: SessionId; startedAt: number }[] {
     return this.#released.starts();
+  }
+
+  /**
+   * The sessions released so far as the tree records a release: id, parent and start. The tree
+   * writer reads them to write the releases a reopen restored from the stream did not announce.
+   */
+  releasedSessions(): ReleasedSession[] {
+    return this.#released.sessions();
   }
 
   /** Removes and returns the session's queued messages, oldest first. */

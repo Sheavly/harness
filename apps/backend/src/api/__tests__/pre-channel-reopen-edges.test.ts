@@ -28,8 +28,16 @@ describe('reopening a conversation whose history cannot be read for the migratio
     const { backend, world, status, tree, nodes } = await reopenedWithBrokenHistory();
 
     expect(status).toBe(200);
-    // Only what the reopen made: its main agent, and no node of the stream's sessions.
-    expect(tree.nodes.map((node) => node.kind)).toEqual(['agent']);
+    // What the stream held: the main agent, and the sub-agent it started, which has ended.
+    expect(tree.nodes.map((node) => node.kind)).toEqual(['agent', 'agent']);
+    expect(nodes.main).toMatchObject({ id: world.nodes.main, state: 'idle', title: 'Main' });
+    expect(nodes.child).toMatchObject({
+      id: world.nodes.child,
+      parent: world.nodes.main,
+      state: 'completed',
+      title: 'Reader',
+      sessionId: world.agentSession,
+    });
     expect(await readdir(path.join(world.conversation, 'channels'))).not.toContain('a2');
 
     const answered = await ranPrompt({ client: backend.client, id: world.id, text: 'And now?' });

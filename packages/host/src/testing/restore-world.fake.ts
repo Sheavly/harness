@@ -87,11 +87,17 @@ async function finishedCommands(params: { harness: Harness; count: number }) {
  * sub-agents are one that ended and was released with the one under it, two that ended and were
  * not (one failed), and a task (a running service) and a queued line. `crashed` leaves the process
  * as it died: the main agent running, a sub-agent and one under it still open. `commands` is how
- * many commands that ran and ended come after the sub-agents. The conversation is
+ * many commands that ran and ended come after the sub-agents. `nested` gives the ended `settled`
+ * sub-agent a sub-agent of its own, `settled child`, that ended too. The conversation is
  * not closed, so the host that ran it is `conversations`.
  */
 export async function nativeConversation(
-  params: { crashed?: boolean; store?: ConversationStore; commands?: number } = {},
+  params: {
+    crashed?: boolean;
+    store?: ConversationStore;
+    commands?: number;
+    nested?: boolean;
+  } = {},
 ) {
   const store = params.store ?? new MemoryConversationStore();
   const { id, conversations } = await ranOnePrompt(store);
@@ -106,7 +112,18 @@ export async function nativeConversation(
 
   await start({ title: 'released child', parent: released, end: 'completed', input: 12 });
   sessions.end({ id: released, state: 'completed' });
-  await start({ title: 'settled', end: 'completed', input: 21 });
+  const settled = await start({
+    title: 'settled',
+    end: params.nested ? 'open' : 'completed',
+    input: 21,
+  });
+
+  if (params.nested) {
+    // A sub-agent of a sub-agent: both ended and neither is released, so both have a node.
+    await start({ title: 'settled child', parent: settled, end: 'completed', input: 23 });
+    sessions.end({ id: settled, state: 'completed' });
+  }
+
   await start({ title: 'failed', end: 'failed', input: 22 });
   sessions.release(released);
 
