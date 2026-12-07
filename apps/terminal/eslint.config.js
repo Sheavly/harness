@@ -38,6 +38,8 @@ export default defineConfig([
       'src/workbook/recorder.service.ts',
       'src/workbook/store.service.ts',
       'src/workbook/check.helper.ts',
+      // Adds `channels.jsonl` to a run saved with the old stream, written whole or not at all.
+      'src/workbook/migrate.helper.ts',
     ],
     rules: { 'harness/no-direct-file-writes': 'off' },
   },

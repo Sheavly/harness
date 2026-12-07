@@ -7,6 +7,7 @@
  *   npm run workbook -- step                    walk its events one at a time
  *   npm run workbook -- diff 0003 0007          compare two runs
  *   npm run workbook -- check                   real-model checks for what this branch changed
+ *   npm run workbook -- migrate                 give runs saved with the old stream their channels.jsonl
  *
  * Every run is saved in workbook/runs/<id>/ as it happens. See apps/terminal/docs/workbook.md.
  * Each run starts its own backend, which runs on the models in the user's profile (~/.sheavly),
@@ -16,6 +17,8 @@ import path from 'node:path';
 import { describeFailure } from '../render/terminal-text.utils.js';
 import { checkWorkbook } from './check.helper.js';
 import { diffRuns, listWorkbook, showRun, stepRun } from './inspect.helper.js';
+import { migrateRuns } from './migrate.helper.js';
+import { migrationExitCode } from './migrate.utils.js';
 import { runWorkbook } from './run.helper.js';
 import { WorkbookStore } from './store.service.js';
 import { WORKBOOK_DIR } from './workbook.constants.js';
@@ -125,6 +128,14 @@ try {
         write,
       });
       break;
+
+    case 'migrate': {
+      const counts = await migrateRuns({ store, runs: command.runs, write });
+
+      process.exitCode = migrationExitCode(counts);
+      break;
+    }
+
     case 'help':
       write(`${usage()}\n`);
       break;

@@ -43,6 +43,15 @@ export function runPaths(params: { runsDir: string; id: RunId }): RunPaths {
   return { dir, ...files };
 }
 
+/**
+ * One line of a run's `channels.jsonl`: an entry of a channel with its own `channel`, as it
+ * arrived. The recorder writes a run's entries with it and `migrate` writes a converted run's, so
+ * the file has one form.
+ */
+export function channelLogLine(entry: { channel: string }): string {
+  return `${JSON.stringify(entry)}\n`;
+}
+
 // --- Command line ---
 
 export function usage(): string {
@@ -197,6 +206,8 @@ export function parseCommand(input: string[]): Command {
 
     case 'diff':
       return rest[0] && rest[1] ? { name: 'diff', a: rest[0], b: rest[1] } : { name: 'help' };
+    case 'migrate':
+      return { name: 'migrate', runs: rest };
     default:
       return { name: 'help' };
   }

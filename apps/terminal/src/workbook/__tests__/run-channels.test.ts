@@ -1,8 +1,9 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { PROMPT_MESSAGE } from '../../chat/testing/prompt-answers.fake.js';
 import { recordedRun } from '../../testing/recorded-run.fake.js';
 import { useWorkbookRunEnvironment } from '../../testing/workbook-run.fake.js';
+import { channelLogLine } from '../workbook.utils.js';
 
 const environment = useWorkbookRunEnvironment();
 const record = (params: { fails?: boolean; omitted?: boolean } = {}) =>
@@ -23,6 +24,14 @@ describe('a run recorded through the channels', () => {
 
     // The line is the entry as the channel told it: nothing wrapped, nothing left out.
     expect(lines).toEqual(entries.map((entry) => JSON.stringify(entry)));
+  });
+
+  it('writes the file byte for byte as channelLogLine forms each entry, which migrate writes too', async () => {
+    const { store, result, entries } = await record();
+    const bytes = await readFile(store.paths(result.id).channels, 'utf8');
+
+    expect(bytes).toBe(entries.map((entry) => channelLogLine(entry)).join(''));
+    expect(bytes.endsWith('}\n')).toBe(true);
   });
 
   it('keeps each channel in its own order, with the main agent’s run from its start to its end', async () => {
