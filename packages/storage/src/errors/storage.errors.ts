@@ -9,13 +9,23 @@ export class StorageFileError extends Error {
   override name = 'StorageFileError';
   /** The file, absolute. */
   readonly file: string;
+  /**
+   * True only where a reader proved from what the file says that the file itself is bad (a line
+   * that is not JSON, not a record or over the cap). A refusal with no cause (a lock that timed
+   * out, a size check) proves nothing about the file, so it is never inferred from the cause.
+   */
+  readonly damaged: boolean;
 
-  /** `reason` replaces the cause's message, e.g. a readable list of validation problems. */
-  constructor(params: { file: string; cause: unknown; reason?: string }) {
-    const { file, cause, reason = errorMessage(cause) } = params;
+  /**
+   * `reason` replaces the cause's message, e.g. a readable list of validation problems. `damaged`
+   * is set only by a throw site that has proved the file bad.
+   */
+  constructor(params: { file: string; cause: unknown; reason?: string; damaged?: boolean }) {
+    const { file, cause, reason = errorMessage(cause), damaged = false } = params;
 
     super(`Stored file ${file} could not be used: ${reason}`, { cause });
     this.file = file;
+    this.damaged = damaged;
   }
 }
 

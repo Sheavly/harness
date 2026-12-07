@@ -1,27 +1,18 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import { describe, expect, it } from 'vitest';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { reply, testApi } from '../../testing/api.fake.js';
 import { storeLogs } from '../../testing/logs.fake.js';
+import { storedProblemLines } from '../../testing/stored-problem-lines.fake.js';
 
 const PRIVATE_TITLE = 'private title that must not be logged';
 /** A first prompt, which becomes the conversation's title. */
 const PRIVATE_PROMPT = 'private prompt that titles the conversation';
 /** A title a client chose with a rename. */
 const PRIVATE_NAME = 'private name a client gave the conversation';
-
-const loggedSchema = z.looseObject({
-  event: z.string(),
-  level: z.string(),
-  conversationId: z.string(),
-  code: z.string().optional(),
-  channels: z.string().optional(),
-  count: z.number().optional(),
-});
 
 /** A kept conversation with an agent channel that cannot be read, closed so a reopen finds it. */
 async function conversationWithUnreadableChannel(params: { prompt?: string } = {}) {
@@ -53,20 +44,9 @@ async function conversationWithUnreadableChannel(params: { prompt?: string } = {
 
 /** The lines of the conversation's `log.jsonl` that carry the event, once the sink has written them. */
 async function problemLines(params: { root: string; id: string; count: number }) {
-  return vi.waitFor(async () => {
-    const text = await readFile(
-      path.join(params.root, 'conversations', params.id, 'log.jsonl'),
-      'utf8',
-    );
-    const lines = text
-      .trim()
-      .split('\n')
-      .map((line) => loggedSchema.parse(JSON.parse(line)))
-      .filter((line) => line.event === 'conversation.stored_channels_problem');
-
-    expect(lines).toHaveLength(params.count);
-
-    return { lines, text };
+  return storedProblemLines({
+    folder: path.join(params.root, 'conversations', params.id),
+    count: params.count,
   });
 }
 

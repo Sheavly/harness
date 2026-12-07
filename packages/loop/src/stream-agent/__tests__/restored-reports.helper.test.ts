@@ -7,6 +7,7 @@ import {
   storedOutcome,
   undeliveredAgents,
 } from '../restored-reports.helper.js';
+import { UNREADABLE_REPORT_TEXT } from '../restored-reports.prompt.js';
 import { RESTORED_REPORT_REASON } from '../stream-agent.constants.js';
 
 const MAIN = sessionIdSchema.parse('main-1');
@@ -179,6 +180,7 @@ describe('restoredReportNotices', () => {
     const [entry] = restoredReportNotices({
       agents: [agent('a')],
       reports: new Map([[agent('a').id, 'THE REPORT']]),
+      unreadable: new Set(),
       history: [],
       at: 99,
     });
@@ -195,6 +197,7 @@ describe('restoredReportNotices', () => {
     const [entry] = restoredReportNotices({
       agents: [agent('a')],
       reports: new Map(),
+      unreadable: new Set(),
       history: [],
       at: 1,
     });
@@ -202,6 +205,46 @@ describe('restoredReportNotices', () => {
     expect(entry).toMatchObject({
       notice: { outcome: 'interrupted', report: '', agent: { state: 'interrupted' } },
     });
+  });
+
+  it('says the report of a completed sub-agent whose history was damaged is lost, in fixed text', () => {
+    const damaged = agent('a');
+    const [entry] = restoredReportNotices({
+      agents: [damaged],
+      reports: new Map(),
+      unreadable: new Set([damaged.id]),
+      history: [],
+      at: 1,
+    });
+
+    expect(entry).toMatchObject({
+      notice: {
+        outcome: 'failed',
+        report: UNREADABLE_REPORT_TEXT,
+        agent: { id: damaged.id, state: 'failed' },
+      },
+    });
+  });
+
+  it('tells the model to check what the lost sub-agent may have changed before redoing its work', () => {
+    expect(UNREADABLE_REPORT_TEXT).toContain(
+      'check what it may already have changed before you start its work again',
+    );
+    expect(UNREADABLE_REPORT_TEXT).not.toContain('start its work again if you still need it');
+    expect(UNREADABLE_REPORT_TEXT).not.toMatch(/[<>]/);
+  });
+
+  it('leaves the outcome of a sub-agent that did not complete as it was, damaged history or not', () => {
+    const failed = agent('b', { state: 'failed', lastOutcome: 'failed' });
+    const [entry] = restoredReportNotices({
+      agents: [failed],
+      reports: new Map(),
+      unreadable: new Set([failed.id]),
+      history: [],
+      at: 1,
+    });
+
+    expect(entry).toMatchObject({ notice: { outcome: 'failed', report: '' } });
   });
 
   it('gives a sub-agent that did not complete an empty report and its real outcome', () => {
@@ -213,6 +256,7 @@ describe('restoredReportNotices', () => {
         [cut.id, 'ignored'],
         [failed.id, 'ignored'],
       ]),
+      unreadable: new Set(),
       history: [],
       at: 1,
     });
@@ -238,6 +282,7 @@ describe('restoredReportNotices', () => {
     const entries = restoredReportNotices({
       agents: [visible, hidden],
       reports: new Map(),
+      unreadable: new Set(),
       history,
       at: 99,
     });

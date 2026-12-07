@@ -1037,6 +1037,10 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   message, a path or anything stored. A reopen restored from the channels that could not put back
   every sub-agent (one stored before the session id) or read every session's channel logs it once
   with code `restore_gaps` and `reason` as `lost_sessions:N,facts_unknown:M`: counts only. A
+  reopen that could not read the stored history of a sub-agent that completed owing its report logs
+  the event with code `agent_report_lost` (the history proved damaged: the notice written says the
+  report is lost) or `agent_report_owed` (the read failed and proved nothing: no notice is written
+  and the next reopen tries again), each with the sub-agent's `sessionId` and nothing it held. A
   conversation stored before the channel layout is given its
   channels when it is reopened: the backend logs `conversation.migrating_pre_channel` (info) before
   the work starts, which can take minutes for a long conversation, and

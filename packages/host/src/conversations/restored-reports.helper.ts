@@ -11,14 +11,19 @@ import {
   storedOutcome,
   undeliveredAgents,
 } from '@sheavly/loop/stream-agent/restored-reports.helper';
-import { finalReply } from '@sheavly/tools/sub-agent/sub-agent.utils';
+import { tellProblem } from './conversations.utils.js';
+import type { StoredChannelsProblem } from './conversations.types.js';
+import type { StoredReport } from './restored-reports.types.js';
+import { storedReportOfFailure, storedReportOfHistory } from './restored-reports.utils.js';
 
 /**
  * The `agent-report` entries a reopened conversation owes its main session: a sub-agent that
  * ended, or was cut off, before its report reached `history`. The report of a completed one is
  * read back from that sub-agent's stored history (`finalReply`, the same text its task returned),
- * so nothing new is stored; one whose history is empty or unreadable is reported `interrupted`.
- * Only direct children of the main session are owed: a deeper one reports to its own parent, whose
+ * so nothing new is stored. One whose history is empty is reported `interrupted`; one whose history
+ * proved damaged is reported `failed` with a text that says its report is lost; one whose history
+ * could not be read, which proves nothing, gets no notice and stays owed for the next reopen. The
+ * last two are told to `onProblem` by session. Only direct children of the main session are owed: a deeper one reports to its own parent, whose
  * history is not restored. Appended after `history`, so it reaches the model once, at the next
  * prompt; a second reopen finds them in history and adds nothing.
  */
@@ -28,8 +33,9 @@ export async function owedAgentReports(params: {
   resume: StoredLog;
   history: readonly HistoryMessage[];
   at: number;
+  onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
 }): Promise<HistoryMessage[]> {
-  const { store, id, resume, history, at } = params;
+  const { store, id, resume, history, at, onProblem } = params;
   const main = resume.sessions.find(isMainSession);
 
   if (!main) return [];
@@ -48,39 +54,69 @@ export async function owedAgentReports(params: {
     history,
   });
   const reports = new Map<SessionId, string>();
+  const damaged = new Set<SessionId>();
+  const kept = new Set<SessionId>();
 
   for (const agent of agents) {
     if (storedOutcome(agent) !== 'completed') continue;
 
-    const report = await storedReport({ store, id, session: agent.id });
+    const stored = await storedReport({ store, id, session: agent.id });
 
-    if (report !== undefined) reports.set(agent.id, report);
+    if (stored.kind === 'read') reports.set(agent.id, stored.report);
+
+    if (stored.kind === 'damaged') damaged.add(agent.id);
+
+    if (stored.kind === 'unreadable') kept.add(agent.id);
+
+    tellUnreadable({ onProblem, id, session: agent.id, stored });
   }
 
-  return restoredReportNotices({ agents, reports, history, at });
+  return restoredReportNotices({
+    agents: agents.filter((agent) => !kept.has(agent.id)),
+    reports,
+    unreadable: damaged,
+    history,
+    at,
+  });
 }
 
 /**
- * A completed sub-agent's report from its stored history, or undefined when there is none to read:
- * the history is empty (a completed one holds at least its task) or the store failed on it. One
- * damaged sub-agent log must not stop the whole conversation from reopening. A `StoreError` cannot
- * tell a damaged log from a transient read fault, so the second also loses the report for good:
- * the `interrupted` notice is logged, and the next reopen finds it delivered.
+ * A completed sub-agent's stored history, as the report it owes (`StoredReport`). One sub-agent's
+ * history that cannot be read must not stop the whole conversation from reopening, but what the
+ * reopen then writes must be true: only a history the store proved damaged, or one with nothing in
+ * it, gives a notice (`storedReportOfFailure`); any other failure leaves the report owed, since the
+ * notice is stored in the main history and the next reopen would find it delivered.
  */
 async function storedReport(params: {
   store: ConversationStore;
   id: ConversationId;
   session: SessionId;
-}): Promise<string | undefined> {
+}): Promise<StoredReport> {
   const { store, id, session } = params;
 
   try {
-    const messages = await readHistoryEntries(store.history({ id, session }));
-
-    return messages.length === 0 ? undefined : finalReply(messages);
+    return storedReportOfHistory(await readHistoryEntries(store.history({ id, session })));
   } catch (caughtError) {
-    if (caughtError instanceof StoreError) return undefined;
+    if (caughtError instanceof StoreError) return storedReportOfFailure(caughtError);
 
     throw caughtError;
+  }
+}
+
+/** Tells the app, by the sub-agent's session and nothing else, that a report was lost or is still owed. */
+function tellUnreadable(params: {
+  onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
+  id: ConversationId;
+  session: SessionId;
+  stored: StoredReport;
+}): void {
+  const { onProblem, id, session, stored } = params;
+
+  if (stored.kind === 'damaged') {
+    tellProblem({ onProblem, problem: { id, kind: 'agent_report_lost', session } });
+  }
+
+  if (stored.kind === 'unreadable') {
+    tellProblem({ onProblem, problem: { id, kind: 'agent_report_owed', session } });
   }
 }

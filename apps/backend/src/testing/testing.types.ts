@@ -59,6 +59,9 @@ export type UploadReads = {
   outcomes: ('read' | 'failed')[];
 };
 
+/** Test-only: what `damageHistory` does to a history log. */
+export type HistoryDamage = 'malformed_record' | 'not_json' | 'seq_gap' | 'long_line' | 'emptied';
+
 /** Test-only: anything a request helper can send a request through: a test backend's `call`. */
 export type TestCaller = {
   call: (path: string, init?: { method?: string; body?: unknown }) => Promise<Response> | Response;

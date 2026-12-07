@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -61,5 +61,52 @@ describe('HistoryFile crashes', () => {
     await expect(seqsOf(new HistoryFile({ file }))).rejects.toMatchObject({
       name: 'StoreError',
     });
+  });
+});
+
+describe('HistoryFile read failures: what proves the file damaged', () => {
+  const record = (seq: number) => `${JSON.stringify({ seq, entry: user('a') })}\n`;
+
+  it.each([
+    ['a seq that skips', `${record(0)}${record(2)}`],
+    ['a line that is not JSON', `${record(0)}not json at all\n`],
+    ['a line that is not a record', `${record(0)}{"seq":1,"entry":{"role":"nobody"}}\n`],
+    ['a line past the cap', `${record(0)}${'a'.repeat(33 * 1024 * 1024)}\n`],
+  ])(
+    'is damaged for %s',
+    async (_what, text) => {
+      const file = logFile();
+
+      await writeFile(file, text);
+
+      await expect(seqsOf(new HistoryFile({ file }))).rejects.toMatchObject({
+        name: 'StoreError',
+        reason: 'failed',
+        damaged: true,
+      });
+    },
+    60_000,
+  );
+
+  it('is not damaged when the disk refuses the read (a folder where the log is)', async () => {
+    const file = logFile();
+
+    await mkdir(file);
+
+    await expect(seqsOf(new HistoryFile({ file }))).rejects.toMatchObject({
+      name: 'StoreError',
+      reason: 'failed',
+      damaged: false,
+    });
+  });
+
+  it('reads a log that is whole, and none at all, without error', async () => {
+    const file = logFile();
+
+    expect(await seqsOf(new HistoryFile({ file }))).toEqual([]);
+
+    await writeFile(file, `${record(0)}${record(1)}`);
+
+    expect(await seqsOf(new HistoryFile({ file }))).toEqual([0, 1]);
   });
 });

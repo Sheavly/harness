@@ -241,7 +241,14 @@ channels are numbered on from their last stored entries, a tool call that never 
 placeholder result, and a sub-agent that was running is `interrupted`. A sub-agent whose report
 never reached the history gets an `agent-report` notice appended (its report read back from its
 stored history, empty for one that did not complete), which the model sees at the next prompt;
-reopening starts no run. `deleteStored(id)` removes a stored conversation for good, through the
+reopening starts no run. A completed sub-agent whose stored history cannot be read is not given a
+guess, since the notice is stored and the next reopen would find it delivered: a history with no
+entry is `interrupted` with an empty report; a history the store proved damaged (`StoreError`
+`damaged`: a gap in `seq`, a line that is not JSON or a record, a line past the cap) is `failed`
+with a fixed text saying its stored history could not be read and its report is lost, and is told
+to `onStoredChannelsProblem` as `agent_report_lost` with the sub-agent's session; any other store
+failure (the disk refusing the read) writes no notice, leaves the report owed so the next reopen
+tries again, and is told as `agent_report_owed`. `deleteStored(id)` removes a stored conversation for good, through the
 store's `delete`: it waits for one that is closing, refuses one that is live or being reopened
 (`ConversationsError` `conversation_live`: close it first), and answers `not_found` for one the
 store does not keep, so a second delete is `not_found`. A delete and a reopen of one id never

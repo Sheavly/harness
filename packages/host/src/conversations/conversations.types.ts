@@ -216,7 +216,11 @@ export type SentPrompt = {
  * A reopen restored from the channels that could not put back every session or read every
  * session's channel is told as `restore_gaps`: the sub-agents left out (`lostSessions`, as for a
  * conversation stored before the session id) and the sessions whose channel the store could not
- * read (`factsUnknown`), counts only, once per reopen. A `storage_failed` event that could not be
+ * read (`factsUnknown`), counts only, once per reopen. The report a completed sub-agent owed is
+ * told as `agent_report_lost` when its stored history proved damaged (the notice that says so was
+ * written, and the report is gone) or `agent_report_owed` when the history could not be read and
+ * proved nothing (no notice was written, and the next reopen tries again), each with the
+ * sub-agent's `session` and nothing the history held. A `storage_failed` event that could not be
  * published is told as `announce_failed`, with the id alone and never its message.
  * `channels` are node ids, at most
  * `MAX_PROBLEM_CHANNELS` of them, and `count` is how many there are.
@@ -228,6 +232,8 @@ export type StoredChannelsProblem =
   | { id: ConversationId; kind: 'migration_skipped' }
   | { id: ConversationId; kind: 'restore_gaps'; lostSessions: number; factsUnknown: number }
   | { id: ConversationId; kind: 'announce_failed' }
+  | { id: ConversationId; kind: 'agent_report_lost'; session: SessionId }
+  | { id: ConversationId; kind: 'agent_report_owed'; session: SessionId }
   | { id: ConversationId; kind: 'pre_channel_started' }
   | ({ id: ConversationId; kind: 'pre_channel_migrated' } & PreChannelCounts)
   | {

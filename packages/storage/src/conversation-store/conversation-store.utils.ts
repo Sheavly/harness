@@ -5,6 +5,7 @@ import { lowercaseUuidSchema } from '@sheavly/protocol/id/id.validator';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { errorMessage } from '@sheavly/runtime/errors/errors.utils';
+import { StorageFileError } from '../errors/storage.errors.js';
 import {
   AGENT_HISTORY_LOG_SUFFIX,
   AGENTS_FOLDER,
@@ -58,11 +59,15 @@ export function historyLogFile(params: { folder: string; session: SessionId | un
 /**
  * A storage failure as the `StoreError` a `ConversationStore` is held to. One already raised by
  * the store (an out-of-order entry) is kept as it is. The message names the file that failed and
- * never what it holds: a conversation is private.
+ * never what it holds: a conversation is private. A `StorageFileError` is `damaged` only when the
+ * reader that threw it marked it (a line that is not JSON, not a record, or too long); any other
+ * one, with a cause (the disk refusing, which may read next time) or without (a lock that timed
+ * out, a size check), proves nothing about the file and is not.
  */
 export function asStoreError(error: unknown): StoreError {
   return toStoreError({
     error,
     message: `Could not use the stored conversations: ${errorMessage(error)}`,
+    damaged: error instanceof StorageFileError && error.damaged,
   });
 }

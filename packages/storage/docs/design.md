@@ -54,6 +54,17 @@ appends go one at a time through a queue. An append at any other `seq` is refuse
 (`out_of_order`) and a file with a gap is refused when read, rather than hidden. A new
 append-only file is an `AppendLog` with its schema, not a copy of this logic.
 
+A read that fails is a `StoreError` with reason `failed`, and `damaged` says whether the read proved
+the file itself is wrong: a gap in `seq`, or a line that is not JSON, not a record or past the line
+cap. Those throw sites, and only they, mark it (`StorageFileError.damaged`, set by the line reader;
+the `seq` gap raises its `StoreError` with `damaged` itself); `asStoreError` reads the mark and never
+infers it from a missing cause, since a `StorageFileError` with no cause can be any refusal (a lock
+that timed out, a size check). A read the disk refused (an I/O error, permissions, a folder where the
+log is) is `failed` with `damaged` false: it may read next time, so a caller that would lose
+something for good on a damaged file (the report a sub-agent owes, see the host README) keeps it for
+the next try instead. A history file that is missing reads as empty: the notice is `interrupted`
+with an empty report, since a missing file is indistinguishable from a sub-agent that never wrote.
+
 A line is read with `storedHistoryRecordSchema` (`conversation-store/stored-history.validator.ts`),
 the current record schema behind one mapping for an older version's notice: a `task-finished`
 notice, or one inside a `tasks-finished` notice, whose task snapshot names no `kind` is read as
