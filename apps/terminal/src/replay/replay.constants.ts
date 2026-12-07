@@ -69,11 +69,8 @@ tool call once it has finished, not the batch it started in.
 A workbook run holds the entries of all its channels in one file, channels.jsonl, in the order
 they arrived: they are drawn in that order and --json writes them as they are, one per line.
 
-A conversation stored before channels (it has no channels/ folder until it is reopened once, with
-sheavly chat --resume=<id>), and a run saved before channels.jsonl (it has sessions.sse), is read
-from its old stream, which is deprecated and will be removed. There --session <id> picks one
-session's entries, with that session as the main one, and --from <seq> starts at the entry with
-that seq.
+A conversation with no channels/ folder is refused: migrate it with sheavly conversations migrate.
+A run saved before channels.jsonl cannot be replayed any more.
 
 Reads what is stored only: no backend, no model, no network, nothing written. Finding a run by id
 reads the workbook's state.json and the names in workbook/runs/, and nothing else.`;

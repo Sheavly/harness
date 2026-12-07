@@ -75,7 +75,7 @@ What the log does not draw, and why:
 | `--from <cursor>` | With `--node`: start at the first entry of that channel at or after the cursor (`s40` for a channel of entries, `b120` for a command's output in bytes). The tree is still folded from its start, so the cards drawn are right. It is checked before anything is read from a channel or written: `s` or `b` and then 1 to 15 digits (a seq, a sign, a fraction or a longer number is an error), and the kind must fit the channel (`s` for the tree, usage and agents, `b` for a command or a service, either for an extension's kind; a node the tree does not hold is not checked). Without `--node` it is an error: a cursor belongs to one channel. A cursor past the channel's last is not an error: replay says `No entries at or after <cursor>.` (on stderr for `--json`). |
 | `--json`          | One entry per line, each holding its `channel`, `cursor`, `at`, `type` and its other fields as the channel's schema reads them; without `--node`, every channel's entries in write order, the usage channel's too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `--summary`       | The summary below. It always covers the whole conversation: `--node` and `--from` are ignored.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `--session <id>`  | Only for a conversation stored as an old stream (below). On one with channels it is an error that says to use `--node`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `--help`          | The usage text; nothing is read.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 A line of a channel's file that is not an entry of that channel is skipped and said on stderr, once
 the channels are read (`✗ channels/a1.jsonl: 2 line(s) are not an entry…`), with the numbers of the
@@ -90,7 +90,7 @@ far is not lost. Nothing but those lines and the failure goes to stderr, so `--j
 ## The summary
 
 `--summary` (text) and `--summary --json` (the object below) read every channel once, one after
-another. The old stream summary's keys are kept where they still fit.
+another.
 
 | Key                 | What it holds                                                                                                                                                                                                                                                  |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -135,22 +135,18 @@ read first, whatever else the folder holds):
 - **It costs two reads of the file**: one for the tree as it ends and the channels there are, which
   name the nodes and the main agents, and one to draw.
 
-## No channels at all: the old stream (deprecated)
+## A folder with no channels at all
 
-A conversation never reopened since the channel layout has no `channels/` folder, only its
-`stream.jsonl`; a workbook run saved before runs kept `channels.jsonl` has `sessions.sse`. Replay
-never migrates. For a folder with no channel and one of those files it reads the stream as it
-always did (`--session <id>` for one session's entries with that session as the main one, `--from
-<seq>` for a seq, `--summary` for the stream's own summary, with the keys it always had) and says
-on stderr, once, before anything else: that it is reading the **old stream form** of the
-conversation, which is deprecated and will be removed, and that reopening it once (`sheavly chat
---resume=<id>`) migrates it. A workbook run gets no such line: it has nothing to migrate. A folder
-that has channels is always read as channels, whatever else it holds: an old stream can sit beside
-them, and nothing writes to it.
+Replay reads channels and nothing else, and never migrates. A folder with neither a `channels/`
+folder nor a run's `channels.jsonl` is refused with one line on stderr (`refuseUnreplayable`) and
+exit code 1, and nothing is written to stdout:
 
-The fallback is for runs not yet converted: `npm run workbook -- migrate` writes a `channels.jsonl`
-into every workbook run that has `sessions.sse` and none ([the workbook](workbook.md#converting-runs-saved-before-channels)),
-after which replay reads the run as channels and never reaches this reader. A conversation of a
-profile is migrated by reopening it. The fallback is `src/replay/legacy-stream/` and its tests,
-and is deleted together with the old stream types; the conversion of runs builds from the run's
-stream through the files of that folder, and nothing else in replay reads a stream.
+| The folder holds                                                     | The line says                                                                                                      |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| a conversation's `index.json`                                        | it has no channels and how to migrate it: `sheavly conversations migrate`                                          |
+| a conversation's `index.json` and a `channels/` with no channel file | it has an empty channels folder: remove it, then migrate (the migration skips a conversation that has `channels/`) |
+| a run's `run.json`                                                   | the run was saved before the channel recording and cannot be replayed any more                                     |
+| neither                                                              | there is nothing to replay: it expects `channels/` or a run's `channels.jsonl`                                     |
+
+The line names the folder and never anything stored in it. A node is named with `--node`, and
+`--from` takes a channel cursor.

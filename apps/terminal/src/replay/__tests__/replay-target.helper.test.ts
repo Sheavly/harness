@@ -25,7 +25,7 @@ describe('replayFolder', () => {
 
   it('refuses a path to a file', async () => {
     const folder = await temp.make('replay');
-    const file = path.join(folder, 'stream.jsonl');
+    const file = path.join(folder, 'notes.txt');
 
     await writeFile(file, '');
 

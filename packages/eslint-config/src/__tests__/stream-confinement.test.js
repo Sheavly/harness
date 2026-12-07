@@ -259,8 +259,6 @@ describe('streamConfinement', () => {
     ['packages/host', 'src/conversations/restore-compare.helper.ts'],
     ['packages/host', 'src/conversations/restore-compare.utils.ts'],
     ['apps/backend', 'src/restore-compare/compare-stored-restores.helper.ts'],
-    ['apps/terminal', 'src/replay/legacy-stream/legacy-stream.helper.ts'],
-    ['apps/terminal', 'src/render/render.service.ts'],
   ])('lets %s %s read the old forms', async (workspace, file) => {
     const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC, ...FORBIDDEN_READS];
 
@@ -272,7 +270,6 @@ describe('streamConfinement', () => {
     ['packages/runtime', 'src/testing/pre-channel-stream.fake.ts'],
     ['packages/host', 'src/testing/legacy-stream-recording.fake.ts'],
     ['packages/testing', 'src/store/memory-store.fake.ts'],
-    ['apps/terminal', 'src/replay/legacy-stream/testing/stream.fake.ts'],
   ])('leaves the test code of %s free to seed an old stream: %s', async (workspace, file) => {
     const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC, ...FORBIDDEN_READS];
 
@@ -298,6 +295,14 @@ describe('streamConfinement', () => {
         file: 'src/contract/contract.utils.ts',
       }),
     ).toEqual([IMPORTS]);
+  });
+
+  it('exempts no file of the terminal: its replay and its renderer read no old form', async () => {
+    const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC];
+
+    for (const file of ['src/replay/replay.helper.ts', 'src/render/render.service.ts']) {
+      expect(await broken({ code, workspace: 'apps/terminal', file }), file).not.toEqual([]);
+    }
   });
 
   it('exempts a path only in the workspace it is listed for', async () => {

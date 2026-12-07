@@ -115,7 +115,7 @@ export async function showRun(params: {
   write(`\n  answer     ${plainTerminalText(answer) || '(none)'}\n`);
   write(`\nFiles (${path.relative(process.cwd(), paths.dir)}/):\n`);
 
-  // What the run saved: a run from before channels has `sessions.sse`, a newer one `channels.jsonl`.
+  // What the run saved: its own files, as they are in its folder.
   for (const file of (await readdir(paths.dir)).toSorted()) write(`  ${file}\n`);
 
   write(`\nStep through it: npm run workbook -- step ${id}\n`);

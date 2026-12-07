@@ -155,7 +155,6 @@ export type Look = {
   }) => string;
   subAgentStarted: (params: SubAgent & { depth: number; parent?: string; root?: string }) => string;
   subAgentStatus: (params: SubAgent & { status: string }) => string;
-  subAgentMessage: (params: SubAgent & { from: string; content: string }) => string;
   subAgentEnded: (params: SubAgent & { state: string }) => string;
   /** A node of a kind the terminal does not know, as a task row. */
   extensionNode: (row: ExtensionNodeRow) => string;

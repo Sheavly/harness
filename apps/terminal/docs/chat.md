@@ -78,7 +78,7 @@ start it in (the default workspace), and calls the real API, so it costs money. 
   and services counted apart, each only when some run). Without a terminal (piped input, or
   `SHEAVLY_PLAIN=1`) it reads and writes lines, as it always did.
 - **What the chat follows.** The transcript, a run's text and steps, is read from the transcript
-  feed below, not from the conversation's stream (which only replay of an old stream still reads;
+  feed below, not from the conversation's stream (which nothing in the terminal reads;
   the demo, the workbook and replay of channels read the same channels the feed does, and draw
   their items the way the chat does).
   What runs in the background and what waits for you are read from its tree channel

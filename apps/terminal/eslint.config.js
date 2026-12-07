@@ -38,8 +38,6 @@ export default defineConfig([
       'src/workbook/recorder.service.ts',
       'src/workbook/store.service.ts',
       'src/workbook/check.helper.ts',
-      // Adds `channels.jsonl` to a run saved with the old stream, written whole or not at all.
-      'src/workbook/migrate.helper.ts',
     ],
     rules: { 'harness/no-direct-file-writes': 'off' },
   },
@@ -51,7 +49,7 @@ export default defineConfig([
     rules: { 'harness/no-direct-file-writes': 'off' },
   },
   // The chat and the TUI use only the API. Two developer tools read stored data with no server:
-  // replay reads a conversation's channels and, for one stored before them, its stream file (`npm run replay`), and the workbook keeps its own
+  // replay reads a conversation's channels and a run's log of them (`npm run replay`), and the workbook keeps its own
   // recorded runs in `DocumentFile`s (`harness/no-stored-data-access`). Both folders are exempt
   // whole, so a file added later is too: new code there must not read stored data it does not need.
   {
@@ -61,10 +59,10 @@ export default defineConfig([
   // The code that starts the terminal's own backend never reads the discovery file or takes the
   // lock, so a development terminal cannot attach to a stable server.
   connectBackendConfinement,
-  // The chat and the TUI read the transcript feed, never the stream: the stream readers are for
-  // replay of what was stored as an old stream.
+  // The chat and the TUI read the transcript feed, never the stream: the terminal has no
+  // reader of the old stream, and none may be added.
   transcriptFeedConfinement,
-  // Replay reads a stored stream and nothing else: no network, process, backend or model. Last,
+  // Replay reads stored channels and nothing else: no network, process, backend or model. Last,
   // so no block above or after can weaken it.
   replayConfinement,
 ]);

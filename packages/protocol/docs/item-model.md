@@ -55,8 +55,7 @@ is what the design answers to.
   byte offset (`OutputTail`).
 - **The combined stream is gone.** It is no longer made or written: only what reads a conversation
   an earlier release stored as a stream reads its entries, through the legacy schema in
-  `@sheavly/core` (the migration, the restore's fallback, the comparison of the two restores and the
-  terminal's replay of an old stream). The
+  `@sheavly/core` (the migration, the restore's fallback and the comparison of the two restores). The
   terminal chat reads the main agent's channel through `watchTranscript`, and the demo and the workbook read
   every node's channel (`captureChannels`). The stream's route and wire types are removed.
 

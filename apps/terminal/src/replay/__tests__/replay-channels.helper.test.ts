@@ -185,14 +185,6 @@ describe('replaying a conversation stored as channels', () => {
 
     expect(out.trim().split('\n')).toHaveLength(2);
   });
-
-  it('refuses --session on a conversation of channels, saying to use --node', async () => {
-    const folder = await conversation();
-
-    await expect(runReplay({ folder, options: { session: 'main' } })).rejects.toThrow(
-      'use --node <id>',
-    );
-  });
 });
 
 describe('replaying channels as JSON', () => {

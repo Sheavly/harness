@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   agentClosed,
@@ -93,6 +95,35 @@ describe('replaying a conversation that was migrated to channels', () => {
     expect(out.indexOf('First run.')).toBeGreaterThan(-1);
     expect(out.indexOf('First run.')).toBeLessThan(out.indexOf('server restarted: 1 node lost'));
     expect(out.indexOf('server restarted: 1 node lost')).toBeLessThan(out.indexOf('After reopen.'));
+  });
+
+  it('replays from its channels, not refused, when it still holds its old stream and its index', async () => {
+    const plain = await temp.make('replay');
+    const folder = await temp.make('replay');
+    const channels = migrated();
+
+    for (const [channel, entries] of Object.entries(channels)) {
+      await writeChannelFile({ folder: plain, channel, entries });
+      await writeChannelFile({ folder, channel, entries });
+    }
+
+    await writeFile(path.join(folder, 'stream.jsonl'), 'not a stream entry\n{"kind":"update"\n');
+    await writeFile(path.join(folder, 'index.json'), '{"id":"c-1","title":"Kept"}\n');
+
+    const replayed = await runReplay({ folder });
+
+    expect(replayed).toEqual(await runReplay({ folder: plain }));
+    expect(replayed.out).toContain('After reopen.');
+    expect(replayed.warned).toBe('');
+  });
+
+  it('replays a run folder from its log of channels, even an empty one, and does not refuse it', async () => {
+    const folder = await temp.make('run');
+
+    await writeFile(path.join(folder, 'run.json'), '{}\n');
+    await writeFile(path.join(folder, 'channels.jsonl'), '');
+
+    expect((await runReplay({ folder })).out).toBe('No entries to replay.\n');
   });
 
   it('summarizes the run of the old main agent, which the reopen cut off, since the new one has run nothing yet', async () => {

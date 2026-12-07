@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DateTime } from 'luxon';
@@ -467,7 +466,6 @@ describe('RunRecorder', () => {
     expect(await store.meta(paths.id)).toMatchObject({ prompt: 'demo', mainSession: main });
     expect(await store.messages(paths.id)).toEqual([{ role: 'user', content: 'hi' }]);
     expect(await readFile(paths.transcript, 'utf8')).toBe('Hi\n');
-    expect(existsSync(paths.sessions)).toBe(false);
   });
 
   it('a run without a result reads as unfinished, and refuses to be continued', async () => {

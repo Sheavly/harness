@@ -67,8 +67,6 @@ export const logLook: Look = {
     `\n${indent}◆ sub-agent ${who(agent)} started · depth ${depth} · parent ${shortId(parent)} · main ${shortId(root)}\n`,
   subAgentStatus: ({ indent, status, ...agent }) =>
     `${indent}  ◇ ${who(agent)} status: ${status}\n`,
-  subAgentMessage: ({ indent, from, content, ...agent }) =>
-    `${indent}  ✉ ${who(agent)} got a message from ${from}: ${content}\n`,
   subAgentEnded: ({ indent, state, ...agent }) => `${indent}◆ sub-agent ${who(agent)} ${state}\n`,
   extensionNode: ({ kind, title, state, status, preview }) =>
     `  ⬡ [${kind}] "${title}" ${state}${status === '' ? '' : ` · status: ${status}`}${preview === '' ? '' : ` · text: ${preview}`}\n`,

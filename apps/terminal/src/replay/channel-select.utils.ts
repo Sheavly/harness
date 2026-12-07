@@ -28,13 +28,10 @@ function selectableChannels(params: { tree: TreeView; files: readonly ChannelFil
 }
 
 /**
- * Checks the options a conversation stored as channels takes, before anything is read:
- * `--session` is for the old stream form, and `--from` is a cursor, which belongs to the one
+ * Checks the options before anything is read: `--from` is a cursor, which belongs to the one
  * channel `--node` names. Throws `ReplayOptionError`, saying what to use.
  */
 export function checkChannelOptions(options: ReplayOptions): void {
-  refuseSession(options);
-
   if (options.from === undefined) return;
 
   if (options.node === undefined) {
@@ -43,7 +40,7 @@ export function checkChannelOptions(options: ReplayOptions): void {
 
   if (!FROM_CURSOR.test(options.from)) {
     throw new ReplayOptionError(
-      `--from takes a channel cursor such as s40, or b120 for a command's bytes: s or b and then at most ${String(MAX_CURSOR_DIGITS)} digits (a seq is for a conversation stored as an old stream; got "${plainTerminalText(options.from.slice(0, 40))}")`,
+      `--from takes a channel cursor such as s40, or b120 for a command's bytes: s or b and then at most ${String(MAX_CURSOR_DIGITS)} digits (got "${plainTerminalText(options.from.slice(0, 40))}")`,
     );
   }
 }
@@ -85,15 +82,6 @@ function cursorKindsOf(params: { tree: TreeView; node: string }): readonly Curso
   const found = tree.nodes.find(({ id }) => String(id) === node);
 
   return found === undefined ? ['sequence', 'byte'] : channelCursorKinds(found.kind);
-}
-
-/** `--session` is for the old stream form: a conversation of channels names a node instead. */
-export function refuseSession(options: ReplayOptions): void {
-  if (options.session === undefined) return;
-
-  throw new ReplayOptionError(
-    '--session is for a conversation stored as an old stream; this one is stored as channels: use --node <id>',
-  );
 }
 
 /**

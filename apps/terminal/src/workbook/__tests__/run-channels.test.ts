@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { PROMPT_MESSAGE } from '../../chat/testing/prompt-answers.fake.js';
 import { recordedRun } from '../../testing/recorded-run.fake.js';
@@ -26,7 +26,7 @@ describe('a run recorded through the channels', () => {
     expect(lines).toEqual(entries.map((entry) => JSON.stringify(entry)));
   });
 
-  it('writes the file byte for byte as channelLogLine forms each entry, which migrate writes too', async () => {
+  it('writes the file byte for byte as channelLogLine forms each entry', async () => {
     const { store, result, entries } = await record();
     const bytes = await readFile(store.paths(result.id).channels, 'utf8');
 
@@ -99,14 +99,6 @@ describe('a run recorded through the channels', () => {
 
     expect(result.capture).toEqual({ settled: true, tailedChannels: [], droppedAfterStop: 0 });
     expect((await store.result(result.id))?.capture).toEqual(result.capture);
-  });
-
-  it('does not write sessions.sse any more', async () => {
-    const { store, result } = await record();
-    const files = await readdir(store.paths(result.id).dir);
-
-    expect(files).toContain('channels.jsonl');
-    expect(files).not.toContain('sessions.sse');
   });
 
   it('records a failed run with its run_failed and done, and says why it failed', async () => {

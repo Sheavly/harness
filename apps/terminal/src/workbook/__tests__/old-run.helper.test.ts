@@ -10,8 +10,8 @@ import { runId } from '../workbook.utils.js';
 const temp = useTempWorkspace({ prefix: 'workbook-old-run-', perTest: true, files: {} });
 
 /**
- * A run saved before channels: the old stream's raw bytes in `sessions.sse` and its events, one per
- * line, in `events.jsonl`, as the recorder of that time wrote them.
+ * A run saved before channels: its events, one per line, in `events.jsonl`, as the recorder of
+ * that time wrote them.
  */
 async function savedOldRun() {
   const store = new WorkbookStore(temp.root);
@@ -19,7 +19,6 @@ async function savedOldRun() {
   const { events } = scriptedRun();
 
   await writeFile(paths.events, events.map((event) => `${JSON.stringify(event)}\n`).join(''));
-  await writeFile(paths.sessions, 'event: entry\nid: 0\ndata: {"seq":0}\n\n');
   await writeFile(paths.transcript, 'house-rules added context\n');
   await writeFile(
     paths.result,
@@ -88,12 +87,11 @@ describe('a run saved before channels', () => {
     ).toEqual([]);
   });
 
-  it('shows its summary and files, with sessions.sse among them, and steps through its events', async () => {
+  it('shows its summary and files, and steps through its events', async () => {
     const { store, id } = await savedOldRun();
     let shown = '';
 
     await showRun({ store, id, write: (text) => (shown += text) });
-    expect(shown).toContain('sessions.sse');
     expect(shown).toContain('events.jsonl');
     expect(shown).not.toContain('channels.jsonl');
     expect(shown).not.toContain('recording');

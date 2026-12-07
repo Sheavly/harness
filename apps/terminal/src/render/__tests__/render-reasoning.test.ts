@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { Renderer } from '../render.service.js';
 
@@ -47,20 +46,6 @@ describe('Renderer: reasoning activity', () => {
 
     renderer.event(activity(true));
     renderer.clearRunning();
-    expect(renderer.thinking).toBe(false);
-  });
-
-  it("ignores a sub-agent's activity", () => {
-    const { renderer } = setup();
-    const entry: LegacyStreamEntry = {
-      seq: 0,
-      at: 0,
-      kind: 'event',
-      sessionId: sessionIdSchema.parse('child'),
-      event: activity(true),
-    };
-
-    renderer.entry(entry, main);
     expect(renderer.thinking).toBe(false);
   });
 });
