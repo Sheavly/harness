@@ -27,17 +27,22 @@ export type AnsiColor =
 /**
  * What a colour means, not what it is, grouped as `group.role`. A look asks for a role (an error,
  * a line a diff added) and the theme says which colour that is:
- * - `text`: `secondary` for what the reader can skip (chrome, ids, hints), `accent` for what
- *   marks a place (a step, a link, the chosen option).
+ * - `text`: `secondary` for what the reader can skip (chrome, ids, hints), `accent` for what the
+ *   reader can act on: a link, the option about to be chosen. It means that and nothing else, so
+ *   when something is cyan it is interactive.
  * - `status`: how something went. Never the only sign of it: a glyph (`✓`, `✗`, `⚠`) goes with it.
  * - `diff`: lines a change added and removed, which also carry `+` and `-`.
- * - `code`: the parts of highlighted code that take a colour.
+ * - `code`: the parts of code that take a colour: the strings and numbers of highlighted code, and
+ *   `inline`, a name in a reply's prose that is code (which `NO_COLOR` writes between backticks).
+ * - `identity`: who a step belongs to, so a sub-agent's line and an extension's line are told
+ *   from a tool's at a glance. A glyph (`◆`, `⬡`) always goes with it.
  */
 export type ThemeRoles = {
   text: 'secondary' | 'accent';
   status: 'success' | 'error' | 'warning';
   diff: 'added' | 'removed';
-  code: 'string' | 'number';
+  code: 'string' | 'number' | 'inline';
+  identity: 'agent' | 'extension';
 };
 
 /** A theme: the colour of every role. Adding a role fails the typecheck of each theme. */

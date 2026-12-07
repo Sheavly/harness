@@ -150,7 +150,7 @@ describe('Renderer.item: a sub-agent card', () => {
   const agent = (params: { change: 'started' | 'status' | 'ended'; card: SubAgentCard }) =>
     ({ type: 'agent', change: params.change, agent: params.card }) satisfies ChatItem;
 
-  it('draws a start, a status and an end, indented by depth', () => {
+  it('draws a start, a status and an end, indented by depth: a direct sub-agent at column 0', () => {
     const { out } = drawn({
       look: createChatLook(),
       draw: (renderer) => {
@@ -166,7 +166,7 @@ describe('Renderer.item: a sub-agent card', () => {
     });
 
     expect(out()).toBe(
-      ['    ◆ Helper started', '      ◇ Helper: reading', '    ◆ Helper completed', ''].join('\n'),
+      ['  ◆ Helper started', '    ⎿ Helper: reading', '  ◆ Helper completed', ''].join('\n'),
     );
   });
 

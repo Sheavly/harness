@@ -67,7 +67,9 @@ describe('renderMarkdown', () => {
   it('colours the code of a fence nested in a list', () => {
     const lines = renderMarkdown({ markdown: '- a\n\n  ```ts\n  const a = 1;\n  ```', width: 40 });
 
-    expect(lines.some((line) => line.includes('\u001b[36m\u001b[1mconst'))).toBe(true);
+    // Bold only: cyan is kept for what can be acted on.
+    expect(lines.some((line) => line.includes('\u001b[1mconst'))).toBe(true);
+    expect(lines.some((line) => line.includes('\u001b[36m'))).toBe(false);
   });
 
   it('adds no escape codes when plain, and writes out inline code and strike-through', () => {

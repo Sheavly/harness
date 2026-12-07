@@ -81,7 +81,7 @@ describe('Renderer.item: a tool call as an item', () => {
 
     hear(toolStarted(build), toolDone({ ...build, launched: true }));
 
-    expect(out()).toBe('⏺ Build  $ c1\n  ↻ running in background as t1\n');
+    expect(out()).toBe('⏺ Build  $ c1\n  ⎿ ↻ running in background as t1\n');
   });
 
   it('escapes the id of a launched task: it is the backend’s text', () => {

@@ -278,8 +278,8 @@ skip.`, then shorter sentences as the width narrows, the narrowest ending with `
   shows in the live area. A fenced code block is the exception: its lines are drawn as they
   arrive, so a long one doesn't wait for its closing fence, and only the line being written shows
   raw. Code tagged `ts`, `js`, `json`, `sh`, `python`, `go` or `rust` (and their usual
-  aliases) is coloured: keywords (bold, in the accent colour), strings and numbers (their own
-  roles), and comments (secondary, italic).
+  aliases) is coloured: keywords (bold), strings and numbers (their own roles), and comments
+  (secondary, italic).
   The colouring reads tokens, not grammar, so it can be wrong on unusual syntax; other languages
   stay plain. No part of the code is told apart by colour alone. With `NO_COLOR` (React screen)
   no styling is added, and inline code and strike-through are written out between backticks and
@@ -290,6 +290,14 @@ skip.`, then shorter sentences as the width narrows, the narrowest ending with `
   the reply, with a blank line between it and the steps around it. A step is one
   dim line (`⏺ Run the tests  $ npm test`) and its result under it (`⎿ ✓ … · 0.3s`, in red when
   it failed); the loop's bookkeeping (event counts, stop reasons, sub-agent ids) is left out.
+  **One indentation scheme** draws every kind of step: a step line starts at column 0 (a tool's
+  `⏺`, a sub-agent's `◆`, a finished task's `✓`, an extension's `⬡`), and what it says about
+  itself hangs under it with a `⎿` at column 2 (a tool's result, "running in background", a
+  finished task's last line, a sub-agent's status). What sits under a detail (the
+  `▸` of a change, a failure or an output, and an output's rows) starts at column 4, under the
+  detail's text. A sub-agent deeper in the tree moves its lines two columns in for each level: a
+  direct sub-agent of the main agent is at column 0, its own sub-agents at 2, and so on. The plain
+  log keeps its own, older indentation.
   Output-limit recovery continues seamlessly, without an activity line, warning or reply break.
   The backend still emits structured recovery notices for other UIs to render as they choose.
   Exhausting an explicitly configured recovery limit warns that the reply is incomplete; a context-limit warning instead asks
@@ -297,15 +305,22 @@ skip.`, then shorter sentences as the width narrows, the narrowest ending with `
   demo and the workbook keep the complete plain log, which their saved runs and checks read.
 - **Colours are roles, and a theme says which colour each one is.** Nothing in the chat asks for
   "red" or "cyan": it asks for `text.secondary` (what can be skipped: ids, hints, borders),
-  `text.accent` (what marks a place: a step, a link, the chosen option), `status.success`,
-  `status.error`, `status.warning`, `diff.added`, `diff.removed`, `code.string` or `code.number`.
-  A theme is data, one terminal colour per role, in `theme/theme.constants.ts`; the colours are
+  `text.accent` (what can be acted on: a link, the option about to be chosen in an approval or a
+  menu), `status.success`, `status.error`, `status.warning`, `diff.added`, `diff.removed`,
+  `code.string`, `code.number`, `code.inline` (a name in a reply's prose that is code) or
+  `identity.agent` and `identity.extension` (who a step belongs to: the `◆` of a sub-agent, the
+  `⬡` of an extension). Each meaning has its own role, so **cyan means one thing, what you can
+  act on**; a tool step's `⏺`, the `›` of your message and a code keyword are only bold, and a
+  running extension is the word `running`, not a colour. A theme is data, one terminal colour per role, in `theme/theme.constants.ts`; the colours are
   the terminal's own named ones (never hex), so the user's terminal theme still decides how they
   look. `SHEAVLY_THEME` picks one when the screen starts:
-  - `default`: the colours the chat always had (green, red, yellow, cyan, gray).
+  - `default`: green, red and yellow for how things went, cyan for what can be acted on, gray for
+    what can be skipped, magenta for a sub-agent, blue for an extension, yellow for inline code.
   - `colorblind`: for red-green colour blindness. Success and added are bright blue, error and
     removed are yellow, warning is magenta, and strings and numbers in code are bright blue and
-    magenta, so no pair that has to be told apart is red against green.
+    magenta, so no pair that has to be told apart is red against green. Inline code is bright
+    blue; a sub-agent's `◆` is magenta and an extension's `⬡` blue, which here repeat the colours
+    of warning and success, so their glyphs and words (`completed`, `✓`) carry the difference.
 
   A name that is no theme stops the chat with the ones there are, instead of picking one for you.
   Colour is never the only sign: a result carries `✓` or `✗`, a diff line `+` or `-`, a limit `⚠`,
@@ -346,6 +361,16 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   newest change always keeps its text, even when it alone is over the budget. The plain log leaves file changes out; the plain line chat has
   `/changes` too, as text.
 
+- **A failed step shows its first line, and the rest when you ask.** A tool that failed prints
+  `✗` and the first line of its message, cut at 100 characters. When the message says more (more
+  lines, or a first line that was cut), a collapsed `▸ 12 more lines · /errors 2` goes under it.
+  As with changes, it is shown again below, never expanded in place. `/errors` lists the failures
+  kept, numbered from 1, each with its step and first line; `/errors #2` (or `2`) shows that one's
+  whole message without escape codes. A message over 100 lines shows its first 30 and last 70,
+  where a command says what it ran and what went wrong, and counts the lines between. A failure
+  that is one short line has nothing more to show and keeps no number. The plain log and the plain
+  line chat print failures as before; the line chat has `/errors` too, as text.
+
 - **A command shows what it printed, and a search what it found, a few lines each.** Under the
   result of a shell command (`run_command`, `start_service`) the chat prints the last 4 lines of
   its output, dim and indented; when there are more, a marker above them says how many earlier
@@ -382,16 +407,6 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   workbook, replay) and the plain line chat do not draw these rows (their text is read by saved
   runs and checks), so they keep no output to expand: the line chat's `/output` says there is
   none. `SHEAVLY_TUI=classic` draws the same rows as the React screen.
-
-- **A failed step shows its first line, and the rest when you ask.** A tool that failed prints
-  `✗` and the first line of its message, cut at 100 characters. When the message says more (more
-  lines, or a first line that was cut), a collapsed `▸ 12 more lines · /errors 2` goes under it.
-  As with changes, it is shown again below, never expanded in place. `/errors` lists the failures
-  kept, numbered from 1, each with its step and first line; `/errors #2` (or `2`) shows that one's
-  whole message without escape codes. A message over 100 lines shows its first 30 and last 70,
-  where a command says what it ran and what went wrong, and counts the lines between. A failure
-  that is one short line has nothing more to show and keeps no number. The plain log and the plain
-  line chat print failures as before; the line chat has `/errors` too, as text.
 
 - **Links open, and a terminal can jump between your messages.** Two terminal features, both
   invisible where unsupported:

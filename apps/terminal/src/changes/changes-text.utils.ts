@@ -118,7 +118,7 @@ function editDiff(params: {
 
   if (edit === undefined) return `No change #${number}; /changes lists them.`;
 
-  const head = `${text.accent('▾')} ${linkFile(edit.path)} ${text.secondary(`· #${edit.number}`)} ${counts({ ...edit, palette })}`;
+  const head = `${text.secondary('▾')} ${linkFile(edit.path)} ${text.secondary(`· #${edit.number}`)} ${counts({ ...edit, palette })}`;
 
   if (!hasText(edit)) return `${head}\n${notKept(palette)}`;
 
@@ -160,7 +160,7 @@ function fileDiff(params: {
   const { text } = palette.paint;
   const numbers = edits.map(({ number }) => `#${number}`).join(' ');
   const total = counts({ ...fileCounts(file), palette });
-  const head = `${text.accent('▾')} ${linkFile(path)} ${text.secondary(`· ${numbers}`)} ${total}`;
+  const head = `${text.secondary('▾')} ${linkFile(path)} ${text.secondary(`· ${numbers}`)} ${total}`;
   const net = netText(file);
 
   if (net === undefined) return `${head}\n${notKept(palette)}`;

@@ -152,6 +152,15 @@ export function feedItems() {
       size: 90_000,
       ...(params.call && { call: { id: callIdSchema.parse(params.call), name: 'run_command' } }),
     }),
+    /** An extension's event, as its plain-text fallback says it. */
+    extensionEvent: (params: { extension: string; text: string }): ChatItem => ({
+      type: 'extension_event',
+      extension: params.extension,
+      kind: 'note',
+      version: 1,
+      text: params.text,
+      data: {},
+    }),
     /** A sub-agent's card, at depth 2 under the main agent unless `depth` says another. */
     card: (change: 'started' | 'status' | 'ended', params: CardParams = {}): ChatItem => {
       const {

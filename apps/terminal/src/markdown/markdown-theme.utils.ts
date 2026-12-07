@@ -14,7 +14,8 @@ export function createCodePaint(palette: Palette): CodePaint {
   const { text, code } = palette.paint;
 
   return {
-    keyword: (word) => text.accent(bold(word)),
+    // Bold only: colour is kept for meanings, and cyan for what can be acted on.
+    keyword: bold,
     string: code.string,
     number: code.number,
     comment: (line) => text.secondary(italic(line)),
@@ -24,7 +25,8 @@ export function createCodePaint(palette: Palette): CodePaint {
 /**
  * How a reply's Markdown looks in `palette`'s colours: restrained, like the rest of the chat.
  * Structure (list markers, quote bars, code borders) is secondary, emphasis is the terminal's
- * own, and only links and inline code take a colour.
+ * own, and only links (the accent, what can be opened) and inline code (its own role) take a
+ * colour.
  */
 export function createMarkdownTheme(palette: Palette): MarkdownTheme {
   const { secondary, accent } = palette.paint.text;
@@ -34,7 +36,7 @@ export function createMarkdownTheme(palette: Palette): MarkdownTheme {
     heading: bold,
     link: (text) => accent(underline(text)),
     linkUrl: secondary,
-    code: accent,
+    code: palette.paint.code.inline,
     codeBlock: plain,
     codeBlockBorder: secondary,
     quote: secondary,

@@ -27,7 +27,7 @@ export function echoText(params: { text: string; palette?: Palette }): string {
   const shown = lines.slice(0, ECHO_MAX_LINES);
   const hidden = lines.length - shown.length;
   const body = shown.map((line, index) =>
-    index === 0 ? `${palette.paint.text.accent(bold('›'))} ${bold(line)}` : `  ${bold(line)}`,
+    index === 0 ? `${bold('›')} ${bold(line)}` : `  ${bold(line)}`,
   );
 
   if (hidden > 0) body.push(palette.paint.text.secondary(`  … ${String(hidden)} more lines`));
