@@ -14,6 +14,7 @@ export const logLook: Look = {
   // Each activity carries its own leading newline here; nothing is added between sections.
   gap: () => '',
   pairSteps: false,
+  previewsOutput: false,
   toolStarted: ({ description, command }) =>
     `\n⏺ ${description}${command ? `  $ ${command}` : ''}\n`,
   parallel: (count) => `  ⎿ ${count} tools in parallel\n`,
@@ -24,6 +25,7 @@ export const logLook: Look = {
   // The saved runs and checks read this log, so a file change stays out of it.
   fileChange: () => '',
   failure: () => '',
+  output: () => '',
   taskRunning: ({ label, id }) => `    ↻ ${label}running in background as ${id}\n`,
   taskCompleted: ({ ok, id, status, exit, elapsed, command, output }) =>
     `\n${ok ? '✓' : '✗'} ${id} ${status}${exit} · ${elapsed} · $ ${command}${

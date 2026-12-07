@@ -46,7 +46,11 @@ export async function showSubAgent(params: {
   });
   const screen = new FollowScreen({ view, status: FIRST_STATUS });
   const session = new FollowSession({
-    renderer: new Renderer(screen.write, createChatLook(palette), screen.reply),
+    renderer: new Renderer(
+      screen.write,
+      createChatLook({ palette, columns: () => view.columns }),
+      screen.reply,
+    ),
     write: screen.write,
     hooks: {
       onEcho: (text) => screen.echo(text),

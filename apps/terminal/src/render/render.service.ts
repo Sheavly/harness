@@ -3,6 +3,7 @@ import { plainTerminalText } from './terminal-text.utils.js';
 import { ChangeLog } from '../changes/change-log.service.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
 import { FailureLog } from '../failures/failure-log.service.js';
+import { StepOutputLog } from '../outputs/step-output-log.service.js';
 import { extensionNodeRow } from './extension-node.utils.js';
 import { ItemDrawing } from './item-drawing.service.js';
 import { logLook } from './log-look.utils.js';
@@ -40,6 +41,8 @@ export class Renderer {
   readonly changes = new ChangeLog();
   /** Every failed step that had more to say than its line, for a screen to show in full. */
   readonly failures = new FailureLog();
+  /** Every command's or search's output the preview left lines out of, for a screen to show in full. */
+  readonly outputs = new StepOutputLog();
   #latest: Expandable | undefined;
   // Replaced, never changed in place, so a caller sees a change by the array not being the same.
   #running: readonly RunningTool[] = [];
@@ -66,6 +69,7 @@ export class Renderer {
       look,
       changes: this.changes,
       failures: this.failures,
+      outputs: this.outputs,
       sink: {
         reply: (text) => this.#reply(text),
         activity: (text) => this.#activity(text),
@@ -371,6 +375,7 @@ export class Renderer {
       label: this.#label(event.description),
       changes: this.changes,
       failures: this.failures,
+      outputs: this.outputs,
     });
 
     if (latest) this.#latest = latest;

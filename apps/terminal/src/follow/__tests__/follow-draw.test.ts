@@ -59,7 +59,7 @@ function chatRows(items: ChatItem[]): string[] {
   const sink = new TranscriptSink(view);
   const session = new ChatSession({
     conversation: fakeChatConversation().conversation,
-    renderer: new Renderer(sink.write, createChatLook(defaultPalette), sink.reply),
+    renderer: new Renderer(sink.write, createChatLook({ palette: defaultPalette }), sink.reply),
     write: sink.write,
     onSend: (text) => sink.echo(text),
     onTurnEnd: (outcome) => sink.endTurn(outcome),
@@ -77,7 +77,7 @@ function followRows(items: ChatItem[]): string[] {
   const { rows, view } = recordingView();
   const sink = new TranscriptSink(view);
   const session = new FollowSession({
-    renderer: new Renderer(sink.write, createChatLook(defaultPalette), sink.reply),
+    renderer: new Renderer(sink.write, createChatLook({ palette: defaultPalette }), sink.reply),
     write: sink.write,
     hooks: {
       onEcho: (text) => sink.echo(text),

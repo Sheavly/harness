@@ -13,11 +13,18 @@ const itemEvent = (raw: object): ChatItem => ({
 });
 
 /** What a tool item says about its call: its number, its call id (none for a provider that sent none) and its turn. */
-type ToolParams = { n: number; callId?: string; description?: string; turn?: number };
+type ToolParams = {
+  n: number;
+  callId?: string;
+  description?: string;
+  turn?: number;
+  /** The tool's name; `run_command` unless a test is about another tool. */
+  name?: string;
+};
 
 /** What a tool item's end holds besides its call: a result, a launched task, or a result left out. */
 type ToolEnd = {
-  result?: { content: string; isError?: boolean; durationMs?: number };
+  result?: { content: string; isError?: boolean; durationMs?: number; artifacts?: object[] };
   /** An item with neither a result, a task nor a result left out: not what the loop makes. */
   bare?: boolean;
   launched?: boolean;
@@ -27,9 +34,15 @@ type ToolEnd = {
   reason?: 'completed' | 'interrupted' | 'failed';
 };
 
-const header = ({ n, callId, description = `tool ${String(n)}`, turn = 0 }: ToolParams) => ({
+const header = ({
+  n,
+  callId,
+  description = `tool ${String(n)}`,
+  turn = 0,
+  name = 'run_command',
+}: ToolParams) => ({
   ...(callId !== undefined && { callId }),
-  name: 'run_command',
+  name,
   description,
   turn,
 });

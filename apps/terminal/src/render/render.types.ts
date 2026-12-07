@@ -8,6 +8,7 @@ import type { TaskId } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { FileEdit } from '../changes/changes.types.js';
 import type { Failure } from '../failures/failures.types.js';
+import type { DrawnStepPreview } from '../outputs/outputs.types.js';
 
 /** The loop events whose line depends on nothing but the event (see `noticeLine`). */
 export type NoticeEvent = Extract<
@@ -52,7 +53,7 @@ export type ItemSink = {
 };
 
 /** What the latest collapsed line under a step stands for, which Ctrl+O expands. */
-export type Expandable = 'change' | 'failure';
+export type Expandable = 'change' | 'failure' | 'output';
 
 /** What a finished tool call is drawn as, and which collapsed line (if any) is newly the latest. */
 export type ToolResultLines = { lines: string[]; latest: Expandable | undefined };
@@ -100,6 +101,11 @@ export type Look = {
    * the wrong title. A log read by a script keeps the start order (false).
    */
   pairSteps: boolean;
+  /**
+   * Whether a step's output is drawn under its result (`output`). A log read by a script has no
+   * such rows, and so keeps no output to expand.
+   */
+  previewsOutput: boolean;
   toolStarted: (params: { description: string; command: string | undefined }) => string;
   parallel: (count: number) => string;
   toolResult: (params: { ok: boolean; label: string; detail: string; seconds: string }) => string;
@@ -112,6 +118,8 @@ export type Look = {
   fileChange: (edit: FileEdit) => string;
   /** A failed step's message that says more than its line, under its result, as `fileChange`. */
   failure: (failure: Failure) => string;
+  /** A command's last lines or a search's first matches, under its result; `/output` shows the rest. */
+  output: (preview: DrawnStepPreview) => string;
   taskRunning: (params: { label: string; id: TaskId }) => string;
   taskCompleted: (params: {
     ok: boolean;

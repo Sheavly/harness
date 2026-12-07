@@ -302,7 +302,7 @@ you` keeps its own words.
     shows the file's total, from before its first change to after its last; `/changes all` shows
     every file's total.
   - Ctrl+O shows the newest collapsed line in full, whatever else is on screen: the latest
-    change's diff, or the latest failure's message if that came after it.
+    change's diff, or the latest failure's message or step output if that came after it.
 
   A diff has two lines of context, a line number, and `+`/`-` in green and red; the stretch
   between two changes folds into `⋯ N unchanged lines`, a new file is all `+` and a deleted one
@@ -319,6 +319,43 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   changes instead, so a file changed back and forth shows more than its net difference. The
   newest change always keeps its text, even when it alone is over the budget. The plain log leaves file changes out; the plain line chat has
   `/changes` too, as text.
+
+- **A command shows what it printed, and a search what it found, a few lines each.** Under the
+  result of a shell command (`run_command`, `start_service`) the chat prints the last 4 lines of
+  its output, dim and indented; when there are more, a marker above them says how many earlier
+  lines were left out (`▸ 8 earlier lines · /output 2`). Under a `grep` it prints how many matches
+  it found and in how many files (`12 matches in 4 files`, or `100+` when the tool cut its
+  results), then the first 3 as `path:line` and `▸ 9 more matches · /output 3` (a search for files
+  or counts shows paths or `path (count)`). The one-line summary (`✓ 1960 chars · 8.2s`) stays. The
+  rows are taken from what the tool returned to the model (the stored output, which the tool may
+  already have cut), without the `Full output: output_ref=…` line (and the notes under it) the
+  harness writes under a shell command's result for the model. The result carries no structured
+  marker for it, so it is recognised by its text: only in the result of `run_command` or
+  `start_service`, only as the exact end of the result, and only when the notes under it are the
+  ones the harness writes for the state the line names. Any other tool (a file read, a search)
+  keeps every line it returned, and so does a line that starts the same earlier, differs in
+  case, parentheses or spacing, ends in `\r` or is followed by a blank line. The `/output` text
+  drops it too; the char count still counts it. Limit: a command that prints a line shaped
+  exactly like the harness's as its LAST line has that one line hidden from the preview and
+  `/output` (the model still sees the whole result). Rows have escape codes dropped, every other control character shown as a visible
+  `\uXXXX` code, a progress bar that redraws itself with `\r` reduced to its last state, runs of
+  blank lines collapsed, and each row cut with `…` to the terminal's width. A search's rows are
+  one line each whatever a file name holds: line breaks, tabs and other whitespace become a
+  space, and other controls their `\uXXXX` code, so a path cannot start a row of its own. A search
+  whose data is not the shape the tool declares (a stored run, a changed tool) shows only the
+  summary line. A command that printed nothing, and any other tool, shows no rows. When rows were left out the whole output is kept,
+  numbered from 1 in the order the steps ended, and shown with:
+  - `/output` lists the outputs kept (at most the newest 50, each its newest 200,000 characters, counted before escape codes are dropped and starting at a
+    line, so a very long output keeps slightly less),
+    each with its step and number of lines.
+  - `/output #2` (or `2`) shows one: its first 30 lines and last 90, and counts the lines between.
+  - Ctrl+O shows the newest collapsed line in full: the latest output if it came after the latest
+    change or failure.
+
+  As with changes, an output is shown again below, never expanded in place. The plain log (demo,
+  workbook, replay) and the plain line chat do not draw these rows (their text is read by saved
+  runs and checks), so they keep no output to expand: the line chat's `/output` says there is
+  none. `SHEAVLY_TUI=classic` draws the same rows as the React screen.
 
 - **A failed step shows its first line, and the rest when you ask.** A tool that failed prints
   `✗` and the first line of its message, cut at 100 characters. When the message says more (more

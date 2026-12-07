@@ -1,6 +1,7 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { ChangeLog } from '../changes/change-log.service.js';
 import type { FailureLog } from '../failures/failure-log.service.js';
+import type { StepOutputLog } from '../outputs/step-output-log.service.js';
 import type { Item, ItemEvent, ItemId } from '@sheavly/protocol/item/item.types';
 import { callOf, toolResultEventOf } from './item-tool.utils.js';
 import { MAX_TRACKED_ITEMS } from './render.constants.js';
@@ -23,6 +24,7 @@ export class ItemDrawing {
   readonly #look: Look;
   readonly #changes: ChangeLog;
   readonly #failures: FailureLog;
+  readonly #outputs: StepOutputLog;
   readonly #sink: ItemSink;
   /** The UTF-16 code units of each open message already written. */
   readonly #drawn = new Map<ItemId, number>();
@@ -36,10 +38,17 @@ export class ItemDrawing {
    */
   readonly #done = new Set<ItemId>();
 
-  constructor(params: { look: Look; changes: ChangeLog; failures: FailureLog; sink: ItemSink }) {
+  constructor(params: {
+    look: Look;
+    changes: ChangeLog;
+    failures: FailureLog;
+    outputs: StepOutputLog;
+    sink: ItemSink;
+  }) {
     this.#look = params.look;
     this.#changes = params.changes;
     this.#failures = params.failures;
+    this.#outputs = params.outputs;
     this.#sink = params.sink;
   }
 
@@ -173,6 +182,7 @@ export class ItemDrawing {
       label: '',
       changes: this.#changes,
       failures: this.#failures,
+      outputs: this.#outputs,
     });
 
     if (latest) this.#sink.latest(latest);

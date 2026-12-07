@@ -56,6 +56,8 @@ export type ChatInput =
   | { kind: 'errors'; target: string | undefined }
   /** `/earlier` draws the next page of the history the replay left out. */
   | { kind: 'earlier' }
+  /** `/output` lists the command and search output kept; `/output #<n>` shows one in full. */
+  | { kind: 'output'; target: string | undefined }
   /** `/attach <path> [more paths]` stages files for the next message. */
   | { kind: 'attach'; paths: string[] }
   /** `/attachments` lists the staged files. */

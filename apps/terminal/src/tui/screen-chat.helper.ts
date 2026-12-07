@@ -93,7 +93,11 @@ export async function startScreenChat(params: {
     onQuit: () => leave('detach'),
     onExpand: () => session.describeLatest(),
   });
-  const renderer = new Renderer(screen.write, createChatLook(palette), screen.reply);
+  const renderer = new Renderer(
+    screen.write,
+    createChatLook({ palette, columns: () => view.columns }),
+    screen.reply,
+  );
   let leave: (how: Leave) => void = () => undefined;
   const finished = new Promise<Leave>((resolve) => (leave = resolve));
   // What a resumed conversation's replay turns off: nothing in it is news.

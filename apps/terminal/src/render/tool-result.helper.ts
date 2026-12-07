@@ -3,6 +3,9 @@ import { isFileRead } from '@sheavly/coding/read-file/read-file.utils';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ChangeLog } from '../changes/change-log.service.js';
 import type { FailureLog } from '../failures/failure-log.service.js';
+import { withoutOutputReference } from '../outputs/output-reference.utils.js';
+import type { StepOutputLog } from '../outputs/step-output-log.service.js';
+import { stepPreview } from '../outputs/step-preview.utils.js';
 import type { Look, ToolResultLines } from './render.types.js';
 import { commandOf, describeRead, firstLine, ownLine, seconds, toolTitle } from './render.utils.js';
 import { plainTerminalText } from './terminal-text.utils.js';
@@ -20,8 +23,9 @@ export function drawToolResult(params: {
   label: string;
   changes: ChangeLog;
   failures: FailureLog;
+  outputs: StepOutputLog;
 }): ToolResultLines {
-  const { event, look, label, changes, failures } = params;
+  const { event, look, label, changes, failures, outputs } = params;
   const { message, description, durationMs, artifacts = [] } = event;
 
   if (message.role !== 'tool') return { lines: [], latest: undefined };
@@ -42,10 +46,11 @@ export function drawToolResult(params: {
     seconds: seconds(durationMs),
   });
 
+  const command = commandOf(event.call);
+  const title = command ? `${toolTitle(description)}  $ ${command}` : toolTitle(description);
+
   if (message.isError) {
     // Keeps a failed step's message when it says more than its line, and shows it collapsed.
-    const command = commandOf(event.call);
-    const title = command ? `${toolTitle(description)}  $ ${command}` : toolTitle(description);
     const failure = failures.keep({ title, content: message.content });
 
     return failure
@@ -55,7 +60,27 @@ export function drawToolResult(params: {
 
   const edit = change && changes.keep(change);
 
-  return edit
-    ? { lines: [result, look.fileChange(edit)], latest: 'change' }
-    : { lines: [result], latest: undefined };
+  if (edit) return { lines: [result, look.fileChange(edit)], latest: 'change' };
+
+  // What the step printed, bounded; the whole of it is kept when the preview leaves lines out. The
+  // reference the harness writes for the model under a command is not part of what it printed.
+  const runsCommand = command !== undefined;
+  const printed = withoutOutputReference({ content: message.content, runsCommand });
+  const preview = look.previewsOutput && stepPreview({ content: printed, artifacts, runsCommand });
+
+  if (!preview) return { lines: [result], latest: undefined };
+
+  const number =
+    preview.hidden > 0
+      ? outputs.keep({
+          title,
+          content: printed,
+          lines: preview.rows.length + preview.hidden,
+        }).number
+      : undefined;
+
+  return {
+    lines: [result, look.output({ ...preview, number })],
+    latest: number === undefined ? undefined : 'output',
+  };
 }

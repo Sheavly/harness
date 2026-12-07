@@ -5,7 +5,7 @@ import type { Palette } from '../theme/theme.types.js';
 import { unknownPromptCommand } from './chat-prompt.helper.js';
 import type { LinkFile } from '../changes/changes.types.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
-import { describeChanges, describeFailures, describeLatest } from './chat-describe.helper.js';
+import { describeCommand, describeLatest } from './chat-describe.helper.js';
 import { CHAT_HELP, LINE_COLUMNS, STOP_SAID } from './chat.constants.js';
 import type {
   ChatConversation,
@@ -166,12 +166,12 @@ export class ChatSession {
 
   /** What `/changes <target>` says: the files changed in this chat, or the diffs `target` names. */
   describeChanges(target?: string): string {
-    return describeChanges({ from: this.#describer, target });
+    return describeCommand({ from: this.#describer, kind: 'changes', target });
   }
 
   /** What `/errors <target>` says: the failed steps with more to say, or the one `target` names. */
   describeFailures(target?: string): string {
-    return describeFailures({ from: this.#describer, target });
+    return describeCommand({ from: this.#describer, kind: 'errors', target });
   }
 
   /** The newest collapsed line's whole text, for a key that expands it. */
@@ -291,10 +291,11 @@ export class ChatSession {
         this.#print(`${parsed.message} /help lists the commands.`);
         break;
       case 'changes':
-        this.#print(this.describeChanges(parsed.target));
-        break;
       case 'errors':
-        this.#print(this.describeFailures(parsed.target));
+      case 'output':
+        this.#print(
+          describeCommand({ from: this.#describer, kind: parsed.kind, target: parsed.target }),
+        );
         break;
       case 'earlier':
         await this.#printCommand(() => this.earlier.run(this.#run !== undefined));

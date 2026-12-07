@@ -11,7 +11,7 @@ import type { Renderer } from '../render.service.js';
 const { toolStarted, toolDone } = itemFeed;
 const build = { n: 1, callId: 'c1', description: 'Build' };
 const lint = { n: 2, callId: 'c2', description: 'Lint' };
-const BUILT = '⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n';
+const BUILT = '⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n';
 const turnEnd = (turn: number) =>
   feedItems().event({ seq: 0, type: 'turn_end', turn, stopReason: 'end_turn' });
 
@@ -55,7 +55,9 @@ describe('Renderer.item: a tool call as an item', () => {
 
     hear(toolStarted(build), toolStarted(lint), toolDone(lint), toolDone(build));
 
-    expect(out()).toBe('⏺ Lint  $ c2\n  ⎿ ✓ 2 chars · 0.3s\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n');
+    expect(out()).toBe(
+      '⏺ Lint  $ c2\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n',
+    );
   });
 
   it('draws a failed tool’s result in red words and keeps its message to expand', () => {

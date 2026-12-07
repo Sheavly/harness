@@ -1,11 +1,13 @@
 import { collapsedChange } from '../changes/changes-text.utils.js';
 import { collapsedFailure } from '../failures/failures-text.utils.js';
+import { collapsedStepOutput } from '../outputs/step-output-text.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
+import { DEFAULT_LOOK_COLUMNS } from './render.constants.js';
 import type { Look } from './render.types.js';
 
-/** Everything the chat look says except how it shows a file change or a failure. */
-function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
+/** Everything the chat look says except how it shows a file change, a failure or an output. */
+function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure' | 'output'> {
   const { paint } = palette;
 
   return {
@@ -17,6 +19,7 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
       return lineOpen ? '\n\n' : '\n';
     },
     pairSteps: true,
+    previewsOutput: true,
     toolStarted: ({ description, command }) =>
       `${paint.text.accent('⏺')} ${description}${command ? paint.text.secondary(`  $ ${command}`) : ''}\n`,
     parallel: () => '',
@@ -123,12 +126,17 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
  * around it kept small and dim, one line per step. Counts, ids and the loop's bookkeeping, which
  * the log look prints, are left out; a problem (a failure, a limit) is shown in colour. A file
  * change, and a failure with more to say than its line, is one collapsed line each; `/changes`,
- * `/errors` and Ctrl+O show them in full. Coloured by `palette`, the default theme's if none.
+ * `/errors` and Ctrl+O show them in full. A command's last lines and a search's first matches sit
+ * under their step, cut to `columns` (the terminal's width now); `/output` shows the rest. Coloured
+ * by `palette`, the default theme's if none.
  */
-export function createChatLook(palette: Palette = defaultPalette): Look {
+export function createChatLook(params: { palette?: Palette; columns?: () => number } = {}): Look {
+  const { palette = defaultPalette, columns = () => DEFAULT_LOOK_COLUMNS } = params;
+
   return {
     ...stepsOf(palette),
     fileChange: (edit) => collapsedChange({ edit, palette }),
     failure: (failure) => collapsedFailure({ failure, palette }),
+    output: (preview) => collapsedStepOutput({ preview, columns: columns(), palette }),
   };
 }

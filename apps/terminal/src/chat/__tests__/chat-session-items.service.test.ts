@@ -72,7 +72,9 @@ describe('ChatSession: a run in the item form shows what the same run shows as e
       items.items.done(),
     );
 
-    expect(events.screen()).toBe('Let me build.\n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n\n');
+    expect(events.screen()).toBe(
+      'Let me build.\n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n\n',
+    );
     expect(items.screen()).toBe(events.screen());
   });
 
@@ -89,7 +91,7 @@ describe('ChatSession: a run in the item form shows what the same run shows as e
       items.done(),
     );
 
-    expect(screen()).toBe('Building. \n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n\nBuilt.\n');
+    expect(screen()).toBe('Building. \n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n\nBuilt.\n');
   });
 
   it('tells the UI the tools running from the items, and never starts or ends a run itself', () => {
