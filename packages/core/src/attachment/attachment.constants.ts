@@ -11,6 +11,9 @@ export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image
  */
 export const MAX_IMAGE_DIMENSION = 8_000;
 
+/** Base64 characters read to find an image's size: its header, which can follow a long EXIF block. */
+export const IMAGE_HEADER_CHARS = 1_048_576;
+
 /** A type's name: `<owner>.<name>`, lowercase, like every contribution. */
 export const ATTACHMENT_TYPE_NAME_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 

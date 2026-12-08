@@ -1,4 +1,4 @@
-import { MAX_IMAGE_DIMENSION } from './attachment.constants.js';
+import { IMAGE_HEADER_CHARS, MAX_IMAGE_DIMENSION } from './attachment.constants.js';
 import type { ImageInfo } from './attachment.types.js';
 import {
   GIF_SIGNATURES,
@@ -168,6 +168,21 @@ export function readImageHeader(bytes: Uint8Array): ImageInfo | undefined {
   }
 
   return undefined;
+}
+
+/** `readImageHeader` for base64 data, decoded only as far as a header can reach. */
+function readBase64ImageHeader(data: string): ImageInfo | undefined {
+  return readImageHeader(Buffer.from(data.slice(0, IMAGE_HEADER_CHARS), 'base64'));
+}
+
+/**
+ * Whether base64 image data states a side over `maxSide` in its own header. An image whose header
+ * cannot be read is not past it: the API decides about what this cannot tell.
+ */
+export function pastImageSide(params: { data: string; maxSide: number }): boolean {
+  const info = readBase64ImageHeader(params.data);
+
+  return info !== undefined && Math.max(info.width, info.height) > params.maxSide;
 }
 
 /**

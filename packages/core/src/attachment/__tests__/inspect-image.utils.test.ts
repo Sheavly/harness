@@ -9,7 +9,7 @@ import {
   webpLosslessHeader,
   webpLossyHeader,
 } from '../../testing/images.fake.js';
-import { inspectImage, readImageHeader } from '../inspect-image.utils.js';
+import { inspectImage, pastImageSide, readImageHeader } from '../inspect-image.utils.js';
 
 const size = { width: 1280, height: 800 };
 
@@ -21,6 +21,22 @@ describe('readImageHeader', () => {
       height: 9_000,
     });
     expect(inspectImage(pngHeader({ width: 1_200, height: 9_000 }))).toBeUndefined();
+  });
+
+  it('reads the size of a large image from its header alone', () => {
+    const tall = pngHeader({ width: 1_200, height: 9_000 });
+    const data = Buffer.concat([tall, Buffer.alloc(2_000_000)]).toString('base64');
+
+    expect(pastImageSide({ data, maxSide: 8_000 })).toBe(true);
+  });
+
+  it('says whether a side is past a limit, and not for a header it cannot read', () => {
+    const data = (width: number, height: number) => pngHeader({ width, height }).toString('base64');
+
+    expect(pastImageSide({ data: data(1_200, 9_000), maxSide: 8_000 })).toBe(true);
+    expect(pastImageSide({ data: data(9_000, 1_200), maxSide: 8_000 })).toBe(true);
+    expect(pastImageSide({ data: data(8_000, 8_000), maxSide: 8_000 })).toBe(false);
+    expect(pastImageSide({ data: 'AAAA', maxSide: 8_000 })).toBe(false);
   });
 
   it('still refuses what is not an image, and a side of zero', () => {
