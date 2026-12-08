@@ -3,6 +3,7 @@ import { Box } from 'ink';
 import { TableCell } from './table-cell.component.js';
 import { cellOf } from './table-layout.utils.js';
 import { cutLine } from './safe-lines.utils.js';
+import { TableRowActions } from './table-row-actions.component.js';
 import { limitChars } from './view-bounds.utils.js';
 import { INDENT_CELLS, KV_STACKED_LABEL_END } from './views.constants.js';
 import type { TableLayout, ViewRenderContext } from './views.types.js';
@@ -53,6 +54,7 @@ export function TableRecords(props: {
                 />
               </Box>
             ))}
+            <TableRowActions row={row} />
           </Box>
         ))}
     </Box>

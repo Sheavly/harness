@@ -24,7 +24,7 @@ import type { ViewRenderContext } from './views.types.js';
  * records) and 16 columns are drawn, the rest told as counts. The caption leads; the sort is a
  * `▲`/`▼` on its header; `paging.total` is told as `rows 1-N of total`. Cells are drawn as given:
  * a column's `format` is not applied, sorting and paging are not interactive, and a row's
- * actions are not drawn (the button component is a later commit's).
+ * actions are drawn as inert buttons on a line under it.
  */
 export function TableView(props: {
   component: ViewComponentOf<'table'>;

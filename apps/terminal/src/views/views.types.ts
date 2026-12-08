@@ -36,6 +36,9 @@ export type ViewRenderContext = {
   render(component: ViewComponent): ReactNode;
 };
 
+/** What a drawn button needs: its label and style (a `button` component, a form's submit and a confirm's labels all fit). */
+export type ButtonSpec = { label: string; style?: ViewComponentOf<'button'>['style'] };
+
 /** How a tone is drawn: its text mark (always), and the colour when colour is allowed. */
 export type ToneStyle = { mark: string; color?: AnsiColor };
 

@@ -144,9 +144,6 @@ export const LOG_TAIL_ROWS = 20;
 /** What leads the note of the log lines that are not drawn. */
 export const EARLIER_LINES_MARK = '▸';
 
-/** What stands for an image that is not drawn. */
-export const IMAGE_MARK = '▨';
-
 /**
  * The text each tone carries, so no tone is told from another by its colour alone (`NO_COLOR`, the
  * colourblind theme, a monochrome terminal). `info` has no colour of its own in the theme, so its
@@ -161,3 +158,42 @@ export const TONE_MARKS: Record<ViewTone, string> = {
   warning: '⚠',
   danger: '✗',
 };
+
+/** The brackets of a drawn button: they say it is an action, in a terminal that cannot press it yet. */
+export const BUTTON_OPEN = '[ ';
+export const BUTTON_CLOSE = ' ]';
+
+/** The cells cut from a button's label for its brackets and mark, and the cells between two buttons of a row. */
+export const BUTTON_FRAME_CELLS = 6;
+export const BUTTON_GAP_CELLS = 2;
+
+/** The mark in front of a button's label, by its style, so the style reads without colour (the tones' own marks, which a style shares a meaning with). */
+export const BUTTON_STYLE_MARKS = {
+  default: TONE_MARKS.neutral,
+  primary: TONE_MARKS.accent,
+  subtle: TONE_MARKS.muted,
+  danger: TONE_MARKS.danger,
+} as const;
+
+/** Most options of a select or choice drawn under a field; the rest is told as a count. */
+export const OPTION_ROWS = 12;
+
+/** The box of an option a user picks one of, and of one a user may pick several of, unselected and selected. */
+export const OPTION_BOXES = {
+  single: { off: '( )', on: '(•)' },
+  multiple: { off: '[ ]', on: '[x]' },
+} as const;
+
+/** The box of a toggle, off and on, and the words after it. */
+export const TOGGLE_BOXES = { off: '[ ] off', on: '[x] on' } as const;
+
+/** What a field's value box holds when the field has no default: a placeholder is marked as one. */
+export const FIELD_EMPTY_VALUE = '(empty)';
+export const FIELD_PLACEHOLDER_OPEN = '(placeholder: ';
+
+/** What separates the hints of a field, and the cells a field's rows are set in. */
+export const FIELD_HINT_SEPARATOR = ' · ';
+export const FIELD_INDENT_CELLS = 2;
+
+/** What stands for an image that is not drawn. */
+export const IMAGE_MARK = '▨';

@@ -92,7 +92,7 @@ describe('section', () => {
     expect(drawTreeRows({ component: section, columns: 40 })[0]).toBe('## Log');
   });
 
-  it('draws nothing for its actions: no button exists to draw yet', () => {
+  it('draws its actions as buttons under the title, before the children', () => {
     const section: ViewComponent = {
       type: 'section',
       title: 'Log',
@@ -106,9 +106,12 @@ describe('section', () => {
       ],
       children: body,
     };
-    const rows = drawTreeRows({ component: section, columns: 40 }).join('\n');
 
-    expect(rows).not.toContain('Go on');
+    expect(drawTreeRows({ component: section, columns: 40 })).toEqual([
+      '## Log',
+      '  [ Go on ]',
+      '  body',
+    ]);
   });
 
   it('draws the title as one row of escaped text, and the children set in', () => {

@@ -1,6 +1,8 @@
 import { Box } from 'ink';
+import { Fragment } from 'react';
 import { TableCell } from './table-cell.component.js';
 import { cellOf, headerText } from './table-layout.utils.js';
+import { TableRowActions } from './table-row-actions.component.js';
 import { ViewText } from './view-text.component.js';
 import { DIVIDER_MARK, TABLE_GAP_CELLS } from './views.constants.js';
 import type { TableData, TableLayout, ViewRenderContext } from './views.types.js';
@@ -39,17 +41,20 @@ export function TableGrid(props: {
         dim
       />
       {rows.map((row) => (
-        <Box key={row.id} flexDirection="row" columnGap={TABLE_GAP_CELLS}>
-          {columns.map((column, at) => (
-            <TableCell
-              key={column.key}
-              cell={cellOf({ row, key: column.key })}
-              width={widthOf(at)}
-              context={context}
-              {...(column.align !== undefined && { align: column.align })}
-            />
-          ))}
-        </Box>
+        <Fragment key={row.id}>
+          <Box flexDirection="row" columnGap={TABLE_GAP_CELLS}>
+            {columns.map((column, at) => (
+              <TableCell
+                key={column.key}
+                cell={cellOf({ row, key: column.key })}
+                width={widthOf(at)}
+                context={context}
+                {...(column.align !== undefined && { align: column.align })}
+              />
+            ))}
+          </Box>
+          <TableRowActions row={row} />
+        </Fragment>
       ))}
     </Box>
   );

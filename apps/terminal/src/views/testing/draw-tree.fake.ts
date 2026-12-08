@@ -1,5 +1,11 @@
 import { createElement, type ReactNode } from 'react';
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
+import { ButtonView } from '../button.component.js';
+import { ChoiceView } from '../choice.component.js';
+import { CodeView } from '../code.component.js';
+import { ConfirmView } from '../confirm.component.js';
+import { DividerView } from '../divider.component.js';
+import { FormView } from '../form.component.js';
 import { KvView } from '../kv.component.js';
 import { LinkView } from '../link.component.js';
 import { ListView } from '../list.component.js';
@@ -22,7 +28,7 @@ type TreeParams = {
 /**
  * `component` drawn as the runtime draws it: the width class of `columns` in the context, each
  * child rendered first and handed to its parent as the React binding hands it. Only the
- * components of this module's catalogue so far; any other type draws nothing.
+ * components of this module's catalogue so far (not `image`); any other type draws nothing.
  */
 function treeNode(params: {
   component: ViewComponent;
@@ -48,12 +54,24 @@ function treeNode(params: {
       return createElement(TableView, { component, context });
     case 'log':
       return createElement(LogView, { component });
+    case 'button':
+      return createElement(ButtonView, { component });
+    case 'form':
+      return createElement(FormView, { component });
+    case 'choice':
+      return createElement(ChoiceView, { component });
+    case 'confirm':
+      return createElement(ConfirmView, { component }, context.render(component.child));
     case 'text':
       return createElement(TextView, { component });
     case 'progress':
       return createElement(ProgressView, { component });
     case 'link':
       return createElement(LinkView, { component });
+    case 'code':
+      return createElement(CodeView, { component });
+    case 'divider':
+      return createElement(DividerView);
     default:
       return null;
   }
