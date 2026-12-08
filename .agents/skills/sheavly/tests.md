@@ -3,6 +3,7 @@
 - Tests go in `<module>/__tests__/<name>.<kind>.test.ts`. Anywhere else, ESLint fails it and Vitest never runs it. Root tooling tests are in `scripts/__tests__/` and `.cursor/hooks/__tests__/` (plain `.mjs`).
 - Use `scriptedProvider` / `fakeFetch` (`@sheavly/testing`) and temporary directories. Tests never touch the network.
 - Cover the guard paths too (rejections, aborts, ordering), not just the happy path.
+- A test that runs git passes `env: isolatedGitEnv()` (`@sheavly/runtime/testing/git-env.fake`; `spawnGit` in the root tests, `scripts/__tests__/temp-repo.utils.mjs`): a git hook or `git rebase --exec` exports `GIT_DIR`, and a git child that inherits it runs `init`, `commit` and `worktree add` against the real repository. `harness/git-test-env` reports a `child_process` call of `git` in a test or fake whose `env` is missing or is `process.env`. Git run through `testProcesses` or the `run_command` tool needs nothing: `testProcesses` strips `GIT_*` itself.
 - State the rule in the test's title. A reader should learn the behaviour from the list of titles.
 
 ## Fakes

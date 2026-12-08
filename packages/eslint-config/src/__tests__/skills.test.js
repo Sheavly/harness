@@ -290,9 +290,15 @@ describe("this repo's skills", () => {
   });
 
   it('has no glob that matches no file (a stale one governs nothing)', () => {
+    // No GIT_ variable, so a hook or rebase that runs the tests cannot point this at another repo.
+    // The lint package depends on no workspace, so it cannot import `isolatedGitEnv` from runtime.
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+    );
     const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
       cwd: ROOT,
       encoding: 'utf8',
+      env,
     }).stdout.split('\n');
     const stale = listSkills(ROOT).flatMap((skill) => staleGlobs({ files, skill }));
 

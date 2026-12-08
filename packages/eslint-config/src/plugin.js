@@ -6,6 +6,7 @@ import { extensionNoRuntimeRegistries } from './rules/extension-no-runtime-regis
 import { extensionOptionsUseServices } from './rules/extension-options-use-services.js';
 import { extensionPublicContract } from './rules/extension-public-contract.js';
 import { fileKind } from './rules/file-kind.js';
+import { gitTestEnv } from './rules/git-test-env.js';
 import { brandedIds } from './rules/branded-ids.js';
 import { guardEnvRead } from './rules/guard-env-read.js';
 import { guardEnvWrite } from './rules/guard-env-write.js';
@@ -59,6 +60,7 @@ const RULES = {
   'extension-options-use-services': extensionOptionsUseServices,
   'extension-public-contract': extensionPublicContract,
   'file-kind': fileKind,
+  'git-test-env': gitTestEnv,
   'guard-env-read': guardEnvRead,
   'guard-env-write': guardEnvWrite,
   'guard-file-tool-resolve': guardFileToolResolve,
