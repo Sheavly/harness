@@ -25,6 +25,8 @@
     "@sheavly/protocol": "^0.1.0",
     "@sheavly/runtime": "^0.0.0",
     "@sheavly/storage": "^0.0.0",
+    "@sheavly/ui-react": "^0.0.0",
+    "@sheavly/ui-runtime": "^0.0.0",
     "@sheavly/workspace": "^0.0.0",
     "diff": "^9.0.0",
     "ink": "^8.0.0",

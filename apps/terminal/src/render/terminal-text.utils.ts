@@ -1,3 +1,5 @@
+import type { SafeText } from './terminal-text.types.js';
+
 /** A visible representation for one control character, including Unicode format controls. */
 export function visibleControl(character: string): string {
   const escaped = JSON.stringify(character).slice(1, -1);
@@ -55,10 +57,21 @@ function causeWords(cause: unknown): string {
 }
 
 /** Escape untrusted text before adding terminal styles or links. Markdown newlines and tabs survive. */
-export function plainTerminalText(text: string): string {
-  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) => {
-    if (character === '\n' || character === '\t') return character;
+export function plainTerminalText(text: string): SafeText {
+  return trustedSafeText(
+    text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) => {
+      if (character === '\n' || character === '\t') return character;
 
-    return visibleControl(character);
-  });
+      return visibleControl(character);
+    }),
+  );
+}
+
+/**
+ * `text` as `SafeText` without escaping it: only for text whose every part is already `SafeText`
+ * or styling this module's callers wrote themselves (a highlighter's colour codes around escaped
+ * code). Escaping it again would show those codes as text. Nothing untrusted may reach it.
+ */
+export function trustedSafeText(text: string): SafeText {
+  return text as SafeText;
 }

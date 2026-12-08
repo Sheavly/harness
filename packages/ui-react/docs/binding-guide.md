@@ -4,8 +4,9 @@ The terminal (Ink) and the web UI (React DOM) share this package, so the only pe
 component's drawing: what a `stack` or a `table` looks like with `<Box>`/`<Text>` or with
 `<div>`/`<span>`. Everything else (folding the views channel, resolving each view for the UI,
 telling which view changed) is `@sheavly/ui-runtime`, and everything that connects it to React is
-here. The code below is an illustration of the shape each app takes, not code in this repository:
-the terminal's components are #683 and the web UI's #689.
+here. The code below is an illustration of the shape each app takes: the terminal's real catalogue,
+frame and tests are described in [apps/terminal/docs/views.md](../../../apps/terminal/docs/views.md),
+and the web UI's components are #689.
 
 ## What an app writes
 
@@ -29,7 +30,7 @@ the terminal's components are #683 and the web UI's #689.
    the harness's own `⬡ harness`; `ownerKind` lets a frame style the harness apart (reserving the
    name, #720, is the complete fix; this is defence in depth). The frame is the UI's own trusted
    code, called while the view renders: if it throws, the surface fails like any app component
-   (there is no second boundary). The terminal (#683) and the web UI (#689) must each supply one.
+   (there is no second boundary). The terminal (`terminalFrame`) and the web UI (#689) must each supply one.
 4. A **tree**: `UiRuntimeProvider` around `Surface`s (or components that draw `useViews` through
    `ViewFrame`).
 
@@ -109,15 +110,21 @@ render(
 );
 ```
 
+This is the shape only. The terminal's real catalogue (`terminalCatalogue`, all 16 components), frame
+(`terminalFrame`) and provider tree (`terminalViews`) are in `apps/terminal/src/views/`: its text
+goes through `ViewText` and the escaping primitives built on `plainTerminalText`, and it takes the
+columns from a `ViewEnvironment`, not only the width class. The terminal's `classic` and `plain`
+modes are not React: they write the runtime's text renderer's output (`textOfViews`).
+
 Both apps pass the same `runtime`, the same hooks and the same `Surface`. Ink is a React renderer
 with its own reconciler, and context, `useSyncExternalStore` and memoisation behave as in React DOM,
 which is all the binding uses.
 
-### Placement is the app's, and the terminal's is #683's
+### Placement is the app's, and the terminal's is #684's
 
 `Surface` mounts every view of a surface, in order. The terminal's scrollback is append-only, so
 where a view mounts (the bounded live footer while it changes, `<Static>` once it is settled, removed
-or idle) is a policy that is the terminal's, written once for every view, in #683. A terminal that
+or idle) is a policy that is the terminal's, written once for every view, in #684. A terminal that
 places views itself uses `useViews('transcript')` and draws each with `ViewFrame`, which draws the
 view through the catalogue inside the provider's frame:
 
@@ -161,9 +168,10 @@ copies of React would give the binding's hooks a different dispatcher from the a
   the test renderer accepts any host element (`<div>`, `<span>`). Pass the app's own `frame`, so
   the suite checks that the owner of every view is shown (the `attribution/*` fixtures); without
   one it uses `plainFrame()`, which draws the label as text. An app on another renderer follows
-  the same pattern with its own (`ink-testing-library` for the terminal): the fixture's runtime
-  from `fixtureRuntime`, the provider and every surface in `TEXT_SURFACE_ORDER`, the text the
-  renderer produced.
+  the same pattern with its own: the fixture's runtime from `fixtureRuntime`, the provider and
+  every surface in `TEXT_SURFACE_ORDER`, the text the renderer produced. The terminal's is
+  `mountInkWith` (`apps/terminal/src/views/testing/ink-mount.fake.ts`), over Ink's own
+  `renderToString({ columns })`, which lays out at a width the test chooses.
 - `minimalReactCatalogue()` is the proof the binding itself passes: every fixture, with the same
   visible text as the text renderer's **including each view's frame** (`conformance-react.test.ts`).
   Its containers are composed from the children the runtime rendered, so how children reach a

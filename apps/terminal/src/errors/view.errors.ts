@@ -6,3 +6,12 @@ export class ReadOnlyViewError extends Error {
     super('A read-only view has no editor');
   }
 }
+
+/** A view was drawn outside a `ViewEnvironment`, so it has no width to keep to. */
+export class ViewEnvironmentMissingError extends Error {
+  override name = 'ViewEnvironmentMissingError';
+
+  constructor() {
+    super('A view was drawn outside a ViewEnvironment');
+  }
+}
