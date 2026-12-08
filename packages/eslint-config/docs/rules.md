@@ -667,7 +667,9 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     runtime's pre-channel migration, the restore's fallback (`readStoredLog`,
     `channel-restore.helper.ts`, and `message-contexts.service.ts`, which only it calls), the
     host's migration and restore-comparison helpers, and the backend's restore comparison and
-    placed store. The terminal has no entry: its replay and its renderer read channels only. A new
+    placed store, and storage's decorated store
+    (`packages/storage/src/conversation-format/upgrading-store.service.ts`),
+    which serves both readers as the raw store does. The terminal has no entry: its replay and its renderer read channels only. A new
     reader of a stored old stream is added to that list with its reason. `conversation-store.service.ts` is
     exempt as a whole file, because the live store must import the legacy readers to serve the
     two accessors: a live import added there passes silently, so review reads it.
@@ -686,6 +688,34 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     are free, that a path is exempt only in its own workspace, that it holds in the folders whose
     own confinement sets the import, property or syntax rule, and that every listed path exists in
     its workspace.
+- **A conversation store is opened, never built** (`harness/no-raw-conversation-store` and
+  `rawStoreConfinementFor`, a config block `baseConfig` adds to every workspace with that
+  workspace's own list, in `raw-store-confinement.js`). The raw `FileConversationStore`
+  (`@sheavly/storage`, `conversation-store/conversation-store.service`) is private to the format
+  chain: application code gets a store from `openConversationStore`
+  (`conversation-format/open-conversation-store.helper`), whose decorated store makes each
+  conversation current (the version in its `format.json`, the steps of `FORMAT_STEPS`) before any
+  read or write and refuses one stored in a newer form. A module that built the raw store would
+  read and write conversations nothing checked or upgraded. It is a selector rule of the `harness`
+  plugin, so no other confinement's options replace it for a folder.
+  - **What it rejects**, in the source of every workspace: an import or re-export (a type import
+    included) of the module, by package path or a relative path with or without `.js`; the same
+    module as `import('…')` with a string literal or a template without expressions, and as an
+    `import('…').T` type; `import x = require('…')` and a `require('…')` call with a string
+    literal. The message says what to do: obtain a store with
+    `openConversationStore`; the raw `FileConversationStore` is private to the format chain.
+  - **Where it's off:** tests and fakes by their place (as for the old stream), and each path in
+    `RAW_STORE_USERS` for its own workspace (the same relative path in another workspace is not
+    exempt): in storage, the format chain (`src/conversation-format/**`, which makes the raw store
+    and decorates it) and the store's own folder (`src/conversation-store/**`); in the backend, the
+    restore comparison (`src/restore-compare/**`), whose read counting store extends the raw store
+    to prove a restore reads no more than it must, which a decorated store would blur, and which is
+    deleted with that comparison.
+  - **What it can't see:** a type reached by inference (`ReturnType<…>`), a specifier built at run
+    time, `createRequire`, a subclass of the raw store that is imported under an
+    allowed path and handed on, and a store built in a test and passed into application code (tests
+    are free). `raw-store-confinement.test.js` pins each refused form, what is allowed, where the
+    rule is on and off for real files of the workspaces, and that every listed path exists.
 - **Reading a model reply** (`harness/no-handrolled-reply-reader`, source files): no import of the
   SSE reader (`http/sse.utils`). A protocol gives `readReply`
   (`packages/providers/src/http/reply-reader.helper.ts`) its `parse`, `step` and `finish`, so
