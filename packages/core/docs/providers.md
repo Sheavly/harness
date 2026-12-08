@@ -115,6 +115,12 @@ leaves it out takes none (the same as `[]`): an adapter declares a type only onc
 every attachment reaches the model as text or a placeholder line until then. A wrapper around a
 provider passes it on.
 
+It may also expose `nativeLimits`, what its API refuses of a file sent as it is: for now
+`maxImageSide`, the most pixels on one side of an image. It is read like `native`, before each call
+and when the loop keeps a tool's files, so the model in use decides: a tool image past it is
+refused with a note that names the limit, and an image already in history is named in text instead
+of sent. Left out, the API states no limit. A wrapper passes it on, like `native`.
+
 A message in history holds an attachment as a reference to the conversation's attachment store,
 never the bytes. Right before each call, after every hook that edits the view has run, the loop
 presents each one (`presentMessages`, `@sheavly/core/attachment/present.helper`; the loop is its
