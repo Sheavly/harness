@@ -21,6 +21,7 @@ function attachedLeaving(params: { notShown?: number; earlierMainAgents?: number
     replay: [],
     tree: emptyTree(),
     earlierMainAgents,
+    earlier: new Map<string, string>(),
     // A generator that ends at once: the chat's feed is lost, which these tests do not look at.
     live: ended(),
   };

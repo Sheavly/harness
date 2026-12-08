@@ -779,6 +779,28 @@ client leaving frees its place at once, also while its history is still being re
 quiet stream gets a `: heartbeat` comment every 15 seconds and `X-Accel-Buffering: no`, so a proxy
 in between neither closes nor buffers it.
 
+### Earlier history
+
+A client that read only the end of a long history (a tail, since the whole of it is over the 8 MiB
+above) reads the rest a page at a time with `QUERY /conversations/{id}/history`, body
+`{ "channel": "<a node's id, or tree>", "before": "s120", "limit": 200 }`. It answers
+`{ "entries": [...] }`: the `limit` entries just before the entry with cursor `before`, oldest
+first (fewer when the channel begins sooner, none when `before` is its first entry); the next
+page is asked before the first cursor of this one. `limit` is at most 1,000, as a tail is. It is
+stored history and nothing more: it follows nothing, and an entry stored after it is not in it.
+While it reads it is one of the conversation's 64 connections and what it holds counts against
+the 128 MiB its subscriptions share, so pages asked at once cannot hold more together than they
+may; a page that does not fit is `429` (`too_many_subscriptions`): ask again.
+
+Only a channel that numbers its entries has places to count back from: an agent's and the
+conversation's own (the tree, usage and views). It is `400` (`bad_request`) for a command's or a
+service's output (counted in bytes, which a tail and a cursor serve), for a `before` that is a byte
+cursor and for a page over the 8 MiB a request may read, which is refused, never cut: ask again for fewer entries
+(the client does, with a quarter as many each time). `422` (`cursor_out_of_range`) is a `before` no
+entry of the channel has, and `404` a channel the conversation does not have, with one message for
+all of them, as for a subscription. The conversation must be live (`reopen` a stored one first),
+and an entry the contract does not know is `507` (`storage_failed`).
+
 ## Usage
 
 `GET /conversations/:id/usage` answers what the conversation's model calls have used, per node and

@@ -139,6 +139,7 @@ describe('completeChatLine', () => {
         '/changes',
         '/close',
         '/detach',
+        '/earlier',
         '/effort',
         '/errors',
         '/exit',

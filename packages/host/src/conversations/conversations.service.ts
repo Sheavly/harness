@@ -513,6 +513,17 @@ export class Conversations {
   }
 
   /**
+   * The page of entries just before a cursor on a channel that numbers its entries in conversation
+   * `id`, oldest first: how a client that replayed only the end of a long history reads the rest
+   * (see `SubscriptionHub.page` for what it refuses). `not_found` when no conversation has the id.
+   */
+  historyPage(
+    params: Omit<Parameters<SubscriptionHub['page']>[0], 'live'>,
+  ): ReturnType<SubscriptionHub['page']> {
+    return this.#subscriptions.page({ ...params, live: this.get(params.id) });
+  }
+
+  /**
    * The tree of conversation `id` as it stands, with the cursor to follow the tree channel from
    * (subscribe to `tree` after it): every node, ended ones included, and every approval waiting. A
    * client that starts from it and follows from that cursor has what one that replayed the channel

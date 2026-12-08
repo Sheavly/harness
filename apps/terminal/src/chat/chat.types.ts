@@ -1,3 +1,4 @@
+import type { AttachedEntry, EarlierCursors } from '@sheavly/client/attach/attach.types';
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
@@ -28,6 +29,11 @@ export type Leave = 'detach' | 'close';
  */
 export type PendingWork = { running: boolean; queued: number };
 
+/** How a page of the entries before what is held is read: `RemoteConversation.loadEarlier`, bound to its tree. */
+export type EarlierLoader = (
+  earlier: EarlierCursors,
+) => Promise<{ entries: AttachedEntry[]; earlier: EarlierCursors }>;
+
 /**
  * What the user typed at the chat prompt: one of the chat's commands (`/exit`, `/help`,
  * `/model [name]`), a message to send (trimmed, and running any skills it mentions), or nothing.
@@ -48,6 +54,8 @@ export type ChatInput =
   | { kind: 'changes'; target: string | undefined }
   /** `/errors` lists the failed steps with more to say; `/errors #<n>` shows one in full. */
   | { kind: 'errors'; target: string | undefined }
+  /** `/earlier` draws the next page of the history the replay left out. */
+  | { kind: 'earlier' }
   /** `/attach <path> [more paths]` stages files for the next message. */
   | { kind: 'attach'; paths: string[] }
   /** `/attachments` lists the staged files. */

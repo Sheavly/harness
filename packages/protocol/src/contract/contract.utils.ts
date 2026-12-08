@@ -125,6 +125,10 @@ import {
   promptSentSchema,
 } from '../node-command/node-command.validator.js';
 import {
+  historyPageQuerySchema,
+  historyPageSchema,
+} from '../subscription/history-page.validator.js';
+import {
   channelEndFrameSchema,
   channelHeadFrameSchema,
   channelReplayedFrameSchema,
@@ -253,6 +257,8 @@ function contractSchemas(): Record<string, z.ZodType> {
     ChannelEndFrame: channelEndFrameSchema,
     LiveFrame: liveFrameSchema,
     SubscribeFrame: subscribeFrameSchema,
+    HistoryPageQuery: historyPageQuerySchema,
+    HistoryPage: historyPageSchema,
     MessageNodeRequest: messageNodeRequestSchema,
     CancelNodeResponse: cancelNodeResponseSchema,
     PromptSent: promptSentSchema,

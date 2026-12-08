@@ -552,8 +552,18 @@ What the replay does not do and does not show:
   background commands' output. A sent message is drawn from the text the server kept, which a
   line over the queue's length limit (`MAX_QUEUED_LINE_CHARS`) has cut.
 - **A long history is cut**: when the server's history is more than one request reads, the chat
-  draws the last part and says `N earlier items not shown` first; a conversation reopened more
-  often than one request names says `N earlier sessions not shown`.
+  draws the last part and says `N earlier items not shown` first, then that `/earlier` loads the
+  rest; a conversation reopened more often than one request names says `N earlier sessions not
+shown`. A tail too large for one request is read again with a quarter as many entries, down to
+  one per channel, so a resume does not fail for the size of a history.
+- **`/earlier` loads what the cut left out**, a page at a time (`EarlierHistory`, which reads
+  `QUERY /conversations/{id}/history` through `loadEarlier`, 200 entries of each channel, fewer
+  when the server says that is still too much to read at once). The page is drawn as the replay
+  was, oldest first, and a line under it says how many entries are still before it (`/earlier`
+  again loads more) or that it is the start. It draws into the transcript, so it is refused while
+  a run goes (a streamed reply would be cut by it), and a page that fails says why and is asked
+  again by the next `/earlier`. The pages come after what the chat shows, not above it: the
+  terminal owns its scrollback.
 - **The plain line chat** draws the replay too, as text, with no echo of the user's lines (it
   never has one).
 

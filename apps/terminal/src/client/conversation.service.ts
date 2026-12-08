@@ -1,6 +1,7 @@
 import { watchTreeApprovals } from '@sheavly/client/approvals/watch-tree-approvals.helper';
 import { attachChannels } from '@sheavly/client/attach/attach-channels.helper';
-import type { Attached, AttachedSource } from '@sheavly/client/attach/attach.types';
+import type { Attached, AttachedSource, EarlierCursors } from '@sheavly/client/attach/attach.types';
+import { loadEarlier } from '@sheavly/client/attach/load-earlier.helper';
 import { createClient } from '@sheavly/client/client/client.helper';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
 import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
@@ -130,6 +131,18 @@ export class RemoteConversation {
    */
   attachChannels(signal: AbortSignal): Promise<Attached> {
     return attachChannels({ client: this.#client, id: this.id, signal });
+  }
+
+  /**
+   * The entries before what `attachChannels` replayed from a tail, a page at a time
+   * (`loadEarlier`): `earlier` and `tree` are the ones `Attached` held, or the last call gave back.
+   */
+  loadEarlier(params: {
+    earlier: EarlierCursors;
+    tree: TreeView;
+    signal: AbortSignal;
+  }): ReturnType<typeof loadEarlier> {
+    return loadEarlier({ client: this.#client, id: this.id, ...params });
   }
 
   /**

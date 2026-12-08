@@ -156,6 +156,9 @@ export function apiHandlers(
       ),
     getTree: async ({ c, id }) => c.json(await conversations.tree(id)),
     getUsage: async ({ c, id }) => c.json(await conversations.usage(id)),
+    // A page is stored history and no stream: the request's signal stops its read when it leaves.
+    queryHistoryPage: async ({ c, id, body }) =>
+      c.json(await conversations.historyPage({ id, query: body, signal: c.req.raw.signal })),
     // A request that cannot be served is refused here, before a stream opens, as an HTTP failure.
     streamChannels: async ({ c, id, body }) => {
       const gone = c.req.raw.signal;
