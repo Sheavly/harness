@@ -20,8 +20,10 @@ import type {
 import { parseChatInput } from './chat.utils.js';
 import { ItemHearing } from './item-hearing.service.js';
 import type { StopResult } from '../interrupt/interrupt.types.js';
-import { describeFailure, plainTerminalText } from '../render/terminal-text.utils.js';
+import { describeFailure } from '../render/terminal-text.utils.js';
 import { runEffortCommand, runModelCommand } from './chat-model.helper.js';
+import { hearQueueNotice } from './chat-notice.helper.js';
+import { EarlierCommand } from './earlier-command.service.js';
 import { OwedMessages } from './owed-messages.service.js';
 import { ChatAttachments } from './chat-attachments.service.js';
 
@@ -65,6 +67,8 @@ export class ChatSession {
   #idleWaiters: (() => void)[] = [];
   #ended = false;
   #dropping: Promise<void> | undefined;
+  /** `/earlier`: what a replay of a cut history can still load, which the replay offers it. */
+  readonly earlier: EarlierCommand;
 
   constructor(params: {
     conversation: ChatConversation;
@@ -106,6 +110,7 @@ export class ChatSession {
       cwd: params.cwd ?? process.cwd(),
     });
     this.#write = params.write;
+    this.earlier = new EarlierCommand(params.renderer);
     this.#onQueue = params.onQueue ?? (() => undefined);
     this.#onBusy = params.onBusy ?? (() => undefined);
     this.#onSend = params.onSend ?? (() => undefined);
@@ -291,6 +296,9 @@ export class ChatSession {
       case 'errors':
         this.#print(this.describeFailures(parsed.target));
         break;
+      case 'earlier':
+        await this.#printCommand(() => this.earlier.run(this.#run !== undefined));
+        break;
       case 'model':
         await this.#printCommand(() => this.#modelCommand(parsed.name));
         break;
@@ -364,24 +372,13 @@ export class ChatSession {
 
   /** The tree's notices of the backend's queue: what waits, and what was refused. */
   #hearNotice(item: Parameters<HearingHooks['onNotice']>[0]): void {
-    switch (item.type) {
-      case 'queue_changed':
-        this.#showQueue(item.queued);
-        // Lines a client's edit took out of the queue neither start nor are refused.
-        for (const id of item.dropped ?? []) this.#owed.settle(id);
-        break;
-      case 'prompt_started':
-        this.#showQueue(item.queued);
-
-        // The backend says what its model will not see, whichever client sent the files.
-        for (const line of this.#attachments.serverNotice(item)) this.#print(line);
-        break;
-      case 'prompt_refused':
-        this.#showQueue(item.queued);
-        this.#print(`✗ ${plainTerminalText(item.text)}: ${plainTerminalText(item.error)}`);
-        this.#owed.settle(item.messageId);
-        break;
-    }
+    hearQueueNotice({
+      item,
+      owed: this.#owed,
+      attachments: this.#attachments,
+      showQueue: (queued) => this.#showQueue(queued),
+      print: (text) => this.#print(text),
+    });
   }
 
   #showQueue(queued: readonly string[]): void {

@@ -8,6 +8,7 @@ Ctrl+C stops the running prompt; pressed again with nothing running, it leaves t
 /attach <path> [more paths] stages files for your next message (a path with spaces in quotes); /attachments
 lists them and /detach [name] takes one, or all, off. A model that can't see images is said, and still gets them as a placeholder.
 /effort shows reasoning effort; /effort low|medium|high|extreme sets it and remembers it for this model.
+A long history is shown from its end only: /earlier draws the entries before what is shown, a page at a time.
 File changes show as one collapsed line. /changes lists the files this chat changed; /changes <file>,
 /changes #<n> or /changes all shows their diffs. A failed step with more to say than its first line
 is collapsed too: /errors lists them and /errors #<n> shows one in full. Ctrl+O expands the latest
@@ -50,6 +51,7 @@ export const CHAT_COMMANDS = [
   '/changes',
   '/close',
   '/detach',
+  '/earlier',
   '/effort',
   '/errors',
   '/exit',

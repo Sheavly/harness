@@ -10,11 +10,45 @@ import {
 } from '../transcript/transcript.utils.js';
 import { TranscriptEndedError } from '../errors/transcript.errors.js';
 import type { ChatSession } from './chat-session.service.js';
+import { EarlierHistory } from './earlier-history.service.js';
 import type { Quiet } from './chat.types.js';
 import { closesAgentChannel } from './lost-run.utils.js';
 import { earlierNotices } from './replay-notices.utils.js';
 
-type Attachable = Pick<RemoteConversation, 'attachChannels' | 'reopenStored'>;
+type Attachable = Pick<RemoteConversation, 'attachChannels' | 'reopenStored'> &
+  Partial<Pick<RemoteConversation, 'loadEarlier'>>;
+
+/**
+ * Makes what the replay left out loadable with `/earlier`, and says so, for a conversation that
+ * can load it (`loadEarlier`) and a history the replay did not hold whole. A replay that holds all
+ * of it offers nothing, which also takes back what an earlier attach of this chat offered: its
+ * cursors are of a replay that is gone.
+ */
+function offerEarlier(params: {
+  conversation: Attachable;
+  attached: Attached;
+  session: ChatSession;
+  notice: (text: string) => void;
+  signal: AbortSignal;
+}): void {
+  const { conversation, attached, session, notice, signal } = params;
+  // Bound: the method reads the conversation's own client.
+  const load = conversation.loadEarlier?.bind(conversation);
+
+  if (attached.earlier.size === 0 || !load) {
+    session.earlier.offer(undefined);
+
+    return;
+  }
+
+  session.earlier.offer(
+    new EarlierHistory({
+      earlier: attached.earlier,
+      load: (earlier) => load({ earlier, tree: attached.tree, signal }),
+    }),
+  );
+  notice('/earlier loads the entries before these, a page at a time');
+}
 
 /**
  * Reads the conversation from its start. A conversation that closed between the check that it was
@@ -146,6 +180,8 @@ export async function followAttached(params: {
   })) {
     notice(line);
   }
+
+  offerEarlier({ conversation, attached, session, notice, signal });
 
   quiet?.begin();
 

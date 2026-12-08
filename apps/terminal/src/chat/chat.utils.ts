@@ -8,6 +8,14 @@ import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ChatItem } from '../transcript/transcript.types.js';
 import type { ChatInput, PendingWork, RunState } from './chat.types.js';
 
+/** The commands that take no argument, and what each is: one with an argument is a usage message. */
+const NO_ARGUMENT_COMMANDS: ReadonlyMap<string, 'help' | 'stop' | 'close' | 'earlier'> = new Map([
+  ['/help', 'help'],
+  ['/stop', 'stop'],
+  ['/close', 'close'],
+  ['/earlier', 'earlier'],
+]);
+
 /**
  * The originating message of a main run that failed, for the user to look up in the
  * conversation's `log.jsonl`; undefined for any other event or a failure without one.
@@ -65,14 +73,14 @@ export function parseChatInput(line: string): ChatInput {
 
   if (text === '') return { kind: 'empty' };
   if (EXIT_COMMANDS.includes(text)) return { kind: 'exit' };
-  if (text === '/help') return { kind: 'help' };
-  if (text === '/stop') return { kind: 'stop' };
-  if (text === '/close') return { kind: 'close' };
 
   const [command, ...rest] = text.split(/\s+/);
+  const plain = command === undefined ? undefined : NO_ARGUMENT_COMMANDS.get(command);
 
-  if (command === '/help' || command === '/stop' || command === '/close') {
-    return { kind: 'usage', message: `${command} takes no arguments.` };
+  if (plain) {
+    return rest.length === 0
+      ? { kind: plain }
+      : { kind: 'usage', message: `${command} takes no arguments.` };
   }
 
   const attachment = parseAttachmentCommand({ command, rest, text });
