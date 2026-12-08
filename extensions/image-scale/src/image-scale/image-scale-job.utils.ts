@@ -5,12 +5,14 @@ import type {
 import {
   IMAGE_SCALE_CALL_BUDGET_MS,
   IMAGE_SCALE_DEADLINE_MS,
+  IMAGE_SCALE_FIRST_TURNED_ORIENTATION,
   IMAGE_SCALE_MAX_INPUT_PIXELS,
   IMAGE_SCALE_QUALITY,
   IMAGE_SCALE_WORKER_LIMITS,
 } from './image-scale.constants.js';
 import type {
   ImagePlan,
+  ImagePlans,
   ImageScaleWorkerInput,
   ImageScaleWorkerOutput,
 } from './image-scale.types.js';
@@ -21,12 +23,12 @@ export function imageScaleJobFor(params: {
   bytes: Uint8Array;
   mediaType: string;
   declared: { width: number; height: number };
-  plan: ImagePlan;
+  plans: ImagePlans;
   workerUrl: URL;
   resourceLimits?: WorkerResourceLimits;
   deadlineMs?: number;
 }): WorkerJob<ImageScaleWorkerOutput> {
-  const { bytes, mediaType, declared, plan, workerUrl } = params;
+  const { bytes, mediaType, declared, plans, workerUrl } = params;
   const {
     resourceLimits = { ...IMAGE_SCALE_WORKER_LIMITS },
     deadlineMs = IMAGE_SCALE_DEADLINE_MS,
@@ -35,10 +37,12 @@ export function imageScaleJobFor(params: {
     bytes,
     mediaType,
     declared,
-    plan,
+    plans,
+    firstTurnedOrientation: IMAGE_SCALE_FIRST_TURNED_ORIENTATION,
     maxInputPixels: IMAGE_SCALE_MAX_INPUT_PIXELS,
     quality: IMAGE_SCALE_QUALITY,
   };
+  const filesOf = (plan: ImagePlan) => (plan.kind === 'tiles' ? plan.boxes.length : 1);
 
   return {
     workerUrl,
@@ -50,7 +54,7 @@ export function imageScaleJobFor(params: {
       parseWorkerOutput({
         value,
         mediaType,
-        maxFiles: plan.kind === 'tiles' ? plan.boxes.length : 1,
+        maxFiles: Math.max(filesOf(plans.upright), filesOf(plans.turned)),
       }),
   };
 }

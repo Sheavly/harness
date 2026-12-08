@@ -10,7 +10,7 @@ import {
   IMAGE_SCALE_MEDIA_TYPES,
   IMAGE_SCALE_WORKER_FILE,
 } from './image-scale.constants.js';
-import type { ImagePlan } from './image-scale.types.js';
+import type { ImagePlan, ImagePlans } from './image-scale.types.js';
 import { imageScaleJobFor } from './image-scale-job.utils.js';
 import { planImage } from './image-scale-plan.utils.js';
 
@@ -25,12 +25,35 @@ function extensionOf(mediaType: string): string {
  */
 function nameOf(params: { file: AttachmentBytes; number: number; tiles: boolean }): string {
   const { file, number, tiles } = params;
-  const extension = extensionOf(file.mediaType);
-  const stem = (file.name ?? 'image').replace(/\.[A-Za-z0-9]{1,5}$/, '').slice(0, 80);
 
-  if (!tiles) return file.name ?? `${stem}.${extension}`;
+  if (!tiles && file.name !== undefined) return file.name;
 
-  return `${stem}-${number}.${extension}`;
+  // Cut by code points, so a long name never ends in half a character, and never empty.
+  const stem = Array.from((file.name ?? '').replace(/\.[A-Za-z0-9]{1,5}$/, ''))
+    .slice(0, 80)
+    .join('');
+
+  return `${stem || 'image'}${tiles ? `-${number}` : ''}.${extensionOf(file.mediaType)}`;
+}
+
+/**
+ * The plans for the image as stored and for it turned a quarter (the sides swapped), or `undefined`
+ * when it needs none. Both are made because only decoding shows the EXIF orientation.
+ */
+function plansFor(params: {
+  header: { width: number; height: number };
+  maxSide: number;
+}): ImagePlans | undefined {
+  const { header, maxSide } = params;
+  const limits = {
+    maxSide,
+    maxTiles: IMAGE_SCALE_MAX_TILES,
+    maxPixels: IMAGE_SCALE_MAX_OUTPUT_PIXELS,
+  };
+  const upright = planImage({ width: header.width, height: header.height, ...limits });
+  const turned = planImage({ width: header.height, height: header.width, ...limits });
+
+  return upright && turned ? { upright, turned } : undefined;
 }
 
 /** What was done, as the one line a client may show beside the file. */
@@ -71,27 +94,26 @@ export function imageScaleFitter(params: { pool: WorkerPool }): AttachmentFitter
 
       if (header.width * header.height > IMAGE_SCALE_MAX_INPUT_PIXELS) return undefined;
 
-      const plan = planImage({
-        width: header.width,
-        height: header.height,
-        maxSide: maxImageSide,
-        maxTiles: IMAGE_SCALE_MAX_TILES,
-        maxPixels: IMAGE_SCALE_MAX_OUTPUT_PIXELS,
-      });
+      const plans = plansFor({ header, maxSide: maxImageSide });
 
-      if (!plan) return undefined;
+      if (!plans) return undefined;
 
       const job = imageScaleJobFor({
         bytes: file.bytes,
         mediaType: file.mediaType,
         declared: { width: header.width, height: header.height },
-        plan,
+        plans,
         workerUrl,
       });
       const output = await pool.run({ job, signal });
 
       if (output.status !== 'ok' || !('files' in output)) return undefined;
 
+      // The worker read the file's orientation, which only decoding shows: it says which plan it did.
+      const plan = output.turned ? plans.turned : plans.upright;
+      const from = output.turned
+        ? { width: header.height, height: header.width }
+        : { width: header.width, height: header.height };
       const tiles = plan.kind === 'tiles';
 
       return {
@@ -100,7 +122,7 @@ export function imageScaleFitter(params: { pool: WorkerPool }): AttachmentFitter
           mediaType: made.mediaType,
           name: nameOf({ file, number: index + 1, tiles }),
         })),
-        account: accountOf({ plan, from: header, count: output.files.length }),
+        account: accountOf({ plan, from, count: output.files.length }),
       };
     },
   };

@@ -7,10 +7,18 @@ export const IMAGE_SCALE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 /**
  * The most pixels `sharp` will decode (`limitInputPixels`) and the most the plan may make of an
  * image in all (the pixels of its tiles together), so a small file that declares a huge image, or a
- * very tall one, cannot fill the worker's memory: decoding holds about four bytes a pixel.
+ * very tall one, cannot fill the worker's memory: decoding holds about four bytes a pixel. The
+ * input cap is the pixels of the largest square a model API takes (8000 by 8000), so a tall page of
+ * 1280 by 30000 is well within it and a file that declares more is refused.
  */
-export const IMAGE_SCALE_MAX_INPUT_PIXELS = 120_000_000;
+export const IMAGE_SCALE_MAX_INPUT_PIXELS = 64_000_000;
 export const IMAGE_SCALE_MAX_OUTPUT_PIXELS = 48_000_000;
+
+/**
+ * The first EXIF orientation that shows an image turned a quarter, which swaps its sides (5 to 8).
+ * The worker file imports no constants, so the job hands this to it in `workerData`.
+ */
+export const IMAGE_SCALE_FIRST_TURNED_ORIENTATION = 5;
 
 /**
  * Below this scale an image is cut into tiles instead of shrunk: a page scaled to a third of its

@@ -48,5 +48,9 @@ export function parseWorkerOutput(params: {
 
   const files = filesWithin({ files: value.files, mediaType, maxFiles });
 
-  return value.status === 'ok' && files ? { status: 'ok', files } : { status: 'failed' };
+  const { turned } = value;
+
+  return value.status === 'ok' && files && typeof turned === 'boolean'
+    ? { status: 'ok', files, turned }
+    : { status: 'failed' };
 }

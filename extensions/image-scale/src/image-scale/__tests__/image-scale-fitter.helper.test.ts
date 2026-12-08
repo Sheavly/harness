@@ -26,6 +26,7 @@ const asFile = async (params: {
   height: number;
   format?: FakeFormat;
   name?: string;
+  orientation?: number;
 }): Promise<AttachmentBytes> => ({
   bytes: await realImage(params),
   mediaType: `image/${params.format ?? 'png'}`,
@@ -56,6 +57,80 @@ describe('the fitter: an image that shrinks to a readable size', () => {
       width: 2_000,
       height: 1_666,
     });
+  });
+});
+
+describe('the fitter: an image its EXIF orientation shows turned a quarter', () => {
+  const sizeOfFirst = async (fitted: Awaited<ReturnType<typeof fitOf>>) =>
+    sizeOf(fitted?.files[0]?.bytes ?? new Uint8Array());
+
+  it('is scaled as it is shown, not squashed into the size it is stored at', async () => {
+    const { fitter } = fitterOver();
+    // Stored 3000x1500 and shown 1500x3000: its long side is the height, so it becomes 1000x2000.
+    const turned = await fitOf(
+      fitter,
+      await asFile({ width: 3_000, height: 1_500, format: 'jpeg', orientation: 6 }),
+    );
+    const upright = await fitOf(
+      fitter,
+      await asFile({ width: 3_000, height: 1_500, format: 'jpeg', orientation: 1 }),
+    );
+
+    expect(await sizeOfFirst(turned)).toEqual({ width: 1_000, height: 2_000 });
+    expect(turned?.account).toBe('scaled from 1500x3000 to 1000x2000');
+    expect(await sizeOfFirst(upright)).toEqual({ width: 2_000, height: 1_000 });
+  });
+
+  it.each([5, 6, 7, 8])('treats orientation %s as turned', async (value) => {
+    const { fitter } = fitterOver();
+    const fitted = await fitOf(
+      fitter,
+      await asFile({ width: 3_000, height: 1_500, format: 'jpeg', orientation: value }),
+    );
+
+    expect(await sizeOfFirst(fitted)).toEqual({ width: 1_000, height: 2_000 });
+  });
+
+  it('cuts a page that is stored sideways along the side it is shown tall', async () => {
+    const { fitter } = fitterOver();
+    // Stored 6000x1280, shown 1280x6000: tiles of the shown page, each 1280 wide and within the limit.
+    const fitted = await fitOf(
+      fitter,
+      await asFile({ width: 6_000, height: 1_280, format: 'jpeg', orientation: 8 }),
+    );
+    const sizes = await Promise.all((fitted?.files ?? []).map((file) => sizeOf(file.bytes)));
+
+    expect(sizes.length).toBeGreaterThan(2);
+    expect(sizes.every(({ width, height }) => width === 1_280 && height <= MAX_SIDE)).toBe(true);
+    expect(fitted?.account).toMatch(/^split into \d+ images from 1280x6000$/);
+  });
+});
+
+describe('the fitter: the names of what it makes', () => {
+  const longName = `${'a'.repeat(200)}.png`;
+
+  it.each([
+    ['a name with an extension', 'page.png', 'page-1.png'],
+    ['a name with no extension', 'page', 'page-1.png'],
+    ['a name that is only an extension', '.png', 'image-1.png'],
+    ['no name at all', undefined, 'image-1.png'],
+    ['a very long name, cut to a name the protocol takes', longName, `${'a'.repeat(80)}-1.png`],
+  ])('numbers the tiles of %s', async (_, name, first) => {
+    const { fitter } = fitterOver();
+    const image = await asFile({ width: 1_280, height: 6_000 });
+    const fitted = await fitOf(fitter, { ...image, name });
+
+    expect(fitted?.files[0]?.name).toBe(first);
+  });
+
+  it('keeps the name of an image it only scales, and names one that has none by its type', async () => {
+    const { fitter } = fitterOver();
+    const image = await asFile({ width: 3_000, height: 1_500, format: 'jpeg', name: 'photo.jpeg' });
+    const named = await fitOf(fitter, image);
+    const unnamed = await fitOf(fitter, { ...image, name: undefined });
+
+    expect(named?.files[0]?.name).toBe('photo.jpeg');
+    expect(unnamed?.files[0]?.name).toBe('image.jpg');
   });
 });
 
