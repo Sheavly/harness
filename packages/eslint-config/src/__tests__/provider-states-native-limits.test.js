@@ -22,8 +22,13 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
       get native() { return provider.native; }
       get nativeLimits() { return provider.nativeLimits; }
     }`,
-    // A spread may carry it.
+    // A spread may carry it, whatever else the literal states.
     'const p = { ...provider, native: [], stream: provider.stream };',
+    'const p = { ...provider, native: [], nativeLimits: undefined, stream: provider.stream };',
+    // Shorthand properties count as members.
+    'const p = { stream, native, nativeLimits };',
+    // A private or static member belongs to the class, not to a provider it makes.
+    'class Reader { #native = []; static stream() {} }',
     // Not a provider: no `stream`, or no `native`.
     'const model = { native: [], contextWindow: 1 };',
     'const feed = { stream() {}, contextWindow: 1 };',
@@ -55,6 +60,20 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
     },
     {
       code: 'class Switch { stream(request) {} get native() { return []; } }',
+      errors: [{ messageId: 'missing' }],
+    },
+    {
+      code: 'const p = { stream, native };',
+      errors: [{ messageId: 'missing' }],
+    },
+    // A private `#nativeLimits` is not the member a caller reads.
+    {
+      code: 'class Scope { #nativeLimits = undefined; stream() {} get native() { return []; } }',
+      errors: [{ messageId: 'missing' }],
+    },
+    // A class that inherits `nativeLimits` still states it: nothing here can see the parent.
+    {
+      code: 'class Wrapped extends Base { stream() {} get native() { return []; } }',
       errors: [{ messageId: 'missing' }],
     },
   ],

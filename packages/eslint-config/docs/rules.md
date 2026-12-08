@@ -366,8 +366,12 @@ throw e; logger.warn(…)` is fine). A function inside the catch is its own scop
   defines `nativeLimits`. An adapter states the limits of its API (`{ maxImageSide }`, or
   `undefined` when it has none); a wrapper passes the wrapped provider's on, live, like `native`,
   so the loop reads the limit of the model in use. An object literal with a spread element is
-  not checked, since the spread may carry it. A provider built by a function that copies another,
-  or a member under a computed key, is left to review.
+  not checked, since the spread may carry it (so `{ ...provider, native }` passes whether or not
+  `provider` has limits: review). Private and static class members do not count. Left to review: a
+  provider built by a function that copies another, a constructor parameter property, a computed
+  key that is not a literal, and a class that inherits `nativeLimits` (the rule flags it unless it
+  states them itself). A wrapper that drops `native` is not a case: with no native types the loop
+  sends no image.
 - **Free text is escaped for the model** (`harness/no-unescaped-model-text`, type-aware, source
   files of packages, not apps): a template literal piece, a `+` or `+=` operand, or an element of
   an array given to `.join(...)`, that prints `title`, `command`, `description`, `error`,

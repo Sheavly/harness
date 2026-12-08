@@ -8,7 +8,10 @@
 // a property or a getter) and not `nativeLimits`. An object literal with a spread element is not
 // checked, since the spread may carry it. An adapter with no limit to state writes
 // `nativeLimits: undefined`, so the choice is visible. Not covered: a provider built another way
-// (a function that returns a copy, `Object.create`), and a member under a computed key.
+// (a function that returns a copy, `Object.create`), a class that inherits `nativeLimits` (it is
+// flagged unless it states it), a constructor parameter property, a member under a computed key
+// that is not a literal, and a wrapper with a spread, which is not checked at all. A wrapper
+// that drops `native` is not a case: with no native types the loop sends no image.
 // Exempt, by path: tests and fakes (`__tests__/`, any `testing/` folder, `*.test.*`, `*.fake.ts`),
 // which build the provider a case needs.
 
@@ -20,11 +23,14 @@ const MESSAGE =
 
 const FAKE = /\.fake\.ts$/;
 
-/** The name a member gives, or `null` when it is computed and not a literal. */
+/**
+ * The name a member gives a provider, or `null` when it gives none: a computed key that is not a
+ * literal, a private member (`#native`) and a static one belong to the class, not to its instances.
+ */
 function memberName(member) {
   const { key, computed } = member;
 
-  if (!key) return null;
+  if (!key || key.type === 'PrivateIdentifier' || member.static) return null;
 
   if (key.type === 'Literal') return String(key.value);
 
