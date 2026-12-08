@@ -6,7 +6,10 @@ import { Conversations } from '@sheavly/host/conversations/conversations.service
 import { twoModelRun } from '@sheavly/host/testing/run.fake';
 import { defineExtension } from '@sheavly/extension/extension/extension.utils';
 import type { Extension } from '@sheavly/extension/extension/extension.types';
-import { fakeAttachmentType } from '@sheavly/extension/testing/extension.fake';
+import {
+  fakeAttachmentFitter,
+  fakeAttachmentType,
+} from '@sheavly/extension/testing/extension.fake';
 import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
@@ -37,6 +40,15 @@ const sheet = (): Extension => {
     activate: () => ({ attachmentTypes: types }),
   });
 };
+
+/** An extension that contributes a fitter for PNG, as an image library's extension would. */
+const scaler = (name: string, fitterName: string): Extension =>
+  defineExtension({
+    manifest: manifestOf({ name, attachmentFitters: [fitterName] }),
+    activate: () => ({
+      attachmentFitters: [fakeAttachmentFitter({ name: fitterName, mediaTypes: ['image/png'] })],
+    }),
+  });
 
 let base: string;
 
@@ -248,6 +260,42 @@ describe('the attachment types of a backend run', () => {
       /Extension ledger: .*another type has the same name/,
     );
     expect(runAttachmentTypes([twice]).find(SHEET_TYPE)).toBe(twice);
+  });
+
+  it('are, beside them, the fitters its extensions contribute, built once for the harness and none by default', async () => {
+    const withScaler = await harnessWith([scaler('scale', 'scale.sharp')]);
+    const without = await harnessWith([]);
+
+    expect(withScaler.attachmentFitters.find('image/png')?.name).toBe('scale.sharp');
+    expect(withScaler.attachmentFitters.find('image/jpeg')).toBeUndefined();
+    expect(without.attachmentFitters.find('image/png')).toBeUndefined();
+  });
+
+  it('reach every conversation’s run with the harness’s fitters, so a wrapper that drops them fails here', async () => {
+    const harness = await harnessWith([scaler('scale', 'scale.sharp')]);
+    const conversations = new Conversations({
+      create: async ({ id, messages }) =>
+        harnessConversation({
+          harness,
+          messages,
+          logger: silentLogs().conversation(id),
+          run: twoModelRun(),
+        }),
+    });
+    const id = await conversations.start();
+    const attachments = conversations.get(id).attachments;
+
+    // `RunAttachments.fitters` is optional, so a run built without it typechecks and silently stops
+    // fitting images: the conversation's run is held to carry the harness's registry itself.
+    expect(attachments?.fitters).toBe(harness.attachmentFitters);
+    expect(attachments?.types).toBe(harness.attachmentTypes);
+    await conversations.closeAll();
+  });
+
+  it('fail the run at startup, naming both extensions, when two bring a fitter for one media type', async () => {
+    await expect(
+      harnessWith([scaler('scale', 'scale.sharp'), scaler('tiles', 'tiles.sharp')]),
+    ).rejects.toThrow(/image\/png.*scale.*tiles/);
   });
 
   it('fail the run at startup, naming both extensions, when two bring one media type', async () => {

@@ -2,6 +2,7 @@ import type { ExtensionActions } from '@sheavly/extension/action/extension-actio
 import type { Extension, WorkKindContribution } from '@sheavly/extension/extension/extension.types';
 import type { SettingInfo, SkippedExtension } from '@sheavly/extension/host/extension-host.types';
 import type { LayeredSettings, SettingLayer } from '@sheavly/extension/host/setting-layers.types';
+import type { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
 import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
 import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
@@ -188,6 +189,8 @@ export type BackendHarness = Harness & {
    * pairs it with its own attachment store.
    */
   attachmentTypes: AttachmentTypes;
+  /** What makes an image past the model's limit fit, from the run's extensions' fitters. */
+  attachmentFitters: AttachmentFitters;
   /** The conversation's attachment store: the given one, or the run's own in memory. */
   attachmentStore: AttachmentStore;
   /**
