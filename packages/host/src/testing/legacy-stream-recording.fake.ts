@@ -2,6 +2,7 @@ import type { ConversationStore } from '@sheavly/core/store/store.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { recordLegacyStream } from '@sheavly/runtime/testing/reopened-conversation.fake';
 import type { Harness } from '../host/host.types.js';
@@ -69,6 +70,22 @@ export async function seedRecordedStream(params: {
 
   store.seedStream({ id, entries: recordedLegacyStream({ store, id }) });
   seeded.set(store, (seeded.get(store) ?? new Set<ConversationId>()).add(id));
+}
+
+/** Test-only: an entry of an old stream that starts the main session, with the `seq` it is given. */
+export function streamEntryAt(seq: number): LegacyStreamEntry {
+  const main = sessionIdSchema.parse('main');
+
+  return {
+    seq,
+    at: 1,
+    sessionId: main,
+    kind: 'update',
+    update: {
+      type: 'session_started',
+      session: { id: main, rootId: main, depth: 1, title: 'Chat', state: 'idle', startedAt: 1 },
+    },
+  };
 }
 
 /** Test-only: the old-form stream recorded for conversation `id` of `store`, numbered from 0. */

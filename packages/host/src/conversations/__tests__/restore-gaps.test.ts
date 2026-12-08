@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
-import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { TreeChannelWriter } from '@sheavly/runtime/nodes/tree-channel-writer.service';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
@@ -10,39 +8,19 @@ import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { announcedFailures } from '../../testing/announced-failures.fake.js';
-import { say, scriptedConversations } from '../../testing/conversations.fake.js';
+import {
+  hostTellingProblems,
+  say,
+  scriptedConversations,
+} from '../../testing/conversations.fake.js';
+import { streamEntryAt } from '../../testing/legacy-stream-recording.fake.js';
 import { preChannelCopyOf } from '../../testing/pre-channel-store.fake.js';
 import { idlessCopyOf, ReadCountingStore } from '../../testing/restore-stores.fake.js';
 import { nativeConversation } from '../../testing/restore-world.fake.js';
 import type { StoredChannelsProblem } from '../conversations.types.js';
 
 /** A new host on `store` and what a reopen of it tells the app. */
-function hostOn(store: ConversationStore) {
-  const problems: StoredChannelsProblem[] = [];
-  const { conversations } = scriptedConversations({
-    store,
-    replies: [say('again')],
-    onStoredChannelsProblem: (problem) => problems.push(problem),
-  });
-
-  return { conversations, problems };
-}
-
-/** An entry of an old stream that starts the main session, with the `seq` it is given. */
-function streamEntryAt(seq: number): LegacyStreamEntry {
-  const main = sessionIdSchema.parse('main');
-
-  return {
-    seq,
-    at: 1,
-    sessionId: main,
-    kind: 'update',
-    update: {
-      type: 'session_started',
-      session: { id: main, rootId: main, depth: 1, title: 'Chat', state: 'idle', startedAt: 1 },
-    },
-  };
-}
+const hostOn = hostTellingProblems;
 
 const gapsOf = (problems: readonly StoredChannelsProblem[]) =>
   problems.filter(({ kind }) => kind === 'restore_gaps');

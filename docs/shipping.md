@@ -835,10 +835,12 @@ could not be migrated (the builders refused it, the disk was full, anything else
 stored, with its history and no transcript, and says so once on its feed with a fixed sentence
 and a reason from a closed list; the backend logs it as a warning
 (`conversation.stored_channels_problem`, code `pre_channel_failed`) with the reason and counts,
-never a message, a path or stored text. It is not tried again: the reopen that failed writes
-channels of its own, so a later open finds channels and leaves the conversation alone, and its
-transcript stays empty unless its `channels/` folder is removed, which makes the next open migrate
-it again (the sentence says so). This differs from the migration of the earlier-form
+never a message, a path or stored text. A conversation that had no channel is not tried again: the
+reopen that failed writes channels of its own, so a later open finds channels and leaves the
+conversation alone, and its transcript stays empty unless its `channels/` folder is removed, which
+makes the next open migrate it again (the sentence says so). One that had agent channels and no
+tree is decided from the listing at every open, so a failure that left no tree is tried again, and
+a reopen that went on from the stream writes a tree of its own. This differs from the migration of the earlier-form
 agent channels below, which retries a transient failure because its conversation already has
 channels that it can leave in the earlier form; this one cannot, because the failed reopen itself
 writes channels.

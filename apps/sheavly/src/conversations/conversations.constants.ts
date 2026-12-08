@@ -74,11 +74,12 @@ its last activity.
 pass --yes. Any answer but y or yes (or the end of the input) prints \`not deleted\` and exits 1. It refuses a running conversation and never closes one: resume it and type /close
 first. Titles are your own text and are shown with control characters escaped.
 
-\`migrate\` gives each stored conversation that has no channels yet its channels, one at a time,
-oldest first, so a Ctrl+C leaves the newest, the ones you are most likely to resume, still to do.
-With ids it does only those. It only adds the conversation's \`channels\` folder: its last activity,
-title and files stay as they were, and a run that fails or is stopped leaves nothing half done, so
-running it again retries. A running conversation is skipped. The first migration of a very long
+\`migrate\` gives each stored conversation that has no channels yet its channels, and one that has
+agent channels but no tree its tree (built from its old stream and the channels it has, which stay
+as they are), one at a time, oldest first, so a Ctrl+C leaves the newest, the ones you are most
+likely to resume, still to do. With ids it does only those. It only adds to the conversation's
+\`channels\` folder: its last activity, title and files stay as they were, and a run that fails or
+is stopped leaves nothing half done, so running it again retries. A running conversation is skipped. The first migration of a very long
 conversation takes minutes; the command waits past the server's five-minute header limit. Progress
 goes to stderr: on a terminal one line per conversation with a bar and percent (a spinner while the
 server plans), otherwise a line at the start and at each 10%; \`--json\` shows none. The summary is on

@@ -71,6 +71,21 @@ export function endOfLostNode(params: { outcome?: RunOutcome | undefined; at: nu
 }
 
 /**
+ * How a session ends as a node when only its last snapshot is known, as a reopen would leave it: as
+ * it ended, as a live close ends an idle one, or lost when it was still running.
+ */
+export function endOfStoredSession(params: { info: SessionInfo; at: number }): NodeEnd {
+  const { info, at } = params;
+  const ended = endOfEndedSession({ info, at: info.endedAt ?? at });
+
+  if (ended) return ended;
+
+  return info.state === 'idle'
+    ? endOfIdleSession({ info, at })
+    : endOfLostNode({ outcome: info.lastOutcome, at });
+}
+
+/**
  * The node an agent session is: the snapshot `info` it carried, or, for a session that never
  * carried one, what the conversation's index says of a main agent. `state` is where it is (running
  * or idle) unless `end` says it ended. The registry opens every node running, so an `opened` entry
