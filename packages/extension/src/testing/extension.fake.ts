@@ -1,4 +1,4 @@
-import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentFitter, AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { z } from 'zod';
@@ -25,6 +25,18 @@ export function fakeAttachmentType(params: {
   mediaTypes: readonly string[];
 }): AttachmentType {
   return { name: params.name, mediaTypes: params.mediaTypes, inspect: () => ({}) };
+}
+
+/** An attachment fitter of this name for these media types; it returns the file it was given. */
+export function fakeAttachmentFitter(params: {
+  name: string;
+  mediaTypes: readonly string[];
+}): AttachmentFitter {
+  return {
+    name: params.name,
+    mediaTypes: params.mediaTypes,
+    fit: ({ file }) => Promise.resolve({ files: [file], account: 'kept as it was' }),
+  };
 }
 
 /**
@@ -95,6 +107,7 @@ function contributedNames(contributes: Contributions = {}) {
       ]),
     ],
     attachmentTypes: (contributes.attachmentTypes ?? []).map((type) => type.name),
+    attachmentFitters: (contributes.attachmentFitters ?? []).map((fitter) => fitter.name),
     actions: (contributes.actions ?? []).map((action) => action.name),
     entries: (contributes.entries ?? []).map((entry) => entry.type),
     events: (contributes.events ?? []).map((event) => event.kind),
@@ -131,6 +144,9 @@ function fakeManifest(fields: FakeExtensionFields): ExtensionManifest {
     workKinds: [...new Set([...(fields.workKinds ?? []), ...contributed.workKinds])],
     attachmentTypes: [
       ...new Set([...(fields.attachmentTypes ?? []), ...contributed.attachmentTypes]),
+    ],
+    attachmentFitters: [
+      ...new Set([...(fields.attachmentFitters ?? []), ...contributed.attachmentFitters]),
     ],
     emits: {
       events: [...new Set([...(fields.emits?.events ?? []), ...contributed.events])],

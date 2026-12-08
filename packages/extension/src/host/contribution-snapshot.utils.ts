@@ -1,4 +1,4 @@
-import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentFitter, AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { ActionContribution } from '../action/action.types.js';
 import { hasTextForm, isCoreMediaType } from '@sheavly/core/attachment/attachment.utils';
 import { mediaTypeSchema } from '@sheavly/protocol/attachment/attachment.validator';
@@ -61,7 +61,9 @@ function checkedAttachmentType(params: { extension: string; type: AttachmentType
 } {
   const { extension, type } = params;
   const name = type.name;
-  const mediaTypes = Object.freeze(checkedMediaTypes({ extension, name, listed: type.mediaTypes }));
+  const mediaTypes = Object.freeze(
+    checkedMediaTypes({ extension, name, listed: type.mediaTypes, mayBeCore: false }),
+  );
 
   // The functions are called by the run, so a type whose are not functions fails here, alone.
   if (typeof type.inspect !== 'function') {
@@ -81,13 +83,44 @@ function checkedAttachmentType(params: { extension: string; type: AttachmentType
 }
 
 /**
- * The media types a type lists, as a plain array of valid media types (the protocol's rule:
- * lowercase `type/subtype`), at least one and none the core's own image type takes. Anything else
- * fails the contribution here, naming the extension, so one bad type fails alone instead of the
- * run's registry failing later for everyone.
+ * An attachment fitter as the host will merge and hand it on: its name and media types read once,
+ * the media types in a frozen copy, and `fit` delegating to the extension's own fitter, read when
+ * called. A fitter may take the media types of the core's image type: that is what it is for.
  */
-function checkedMediaTypes(params: { extension: string; name: string; listed: unknown }): string[] {
-  const { extension, name, listed } = params;
+function checkedAttachmentFitter(params: { extension: string; fitter: AttachmentFitter }): {
+  name: string;
+  item: AttachmentFitter;
+} {
+  const { extension, fitter } = params;
+  const name = fitter.name;
+  const mediaTypes = Object.freeze(
+    checkedMediaTypes({ extension, name, listed: fitter.mediaTypes, mayBeCore: true }),
+  );
+
+  if (typeof fitter.fit !== 'function') {
+    invalidContribution({ extension, name, problem: 'its fit must be a function' });
+  }
+
+  return {
+    name,
+    item: Object.freeze({ name, mediaTypes, fit: (request) => fitter.fit(request) }),
+  };
+}
+
+/**
+ * The media types a type or a fitter lists, as a plain array of valid media types (the protocol's
+ * rule: lowercase `type/subtype`), at least one and, for a type, none the core's own image type
+ * takes (a fitter is for exactly those: it makes an image fit the type the core reads). Anything
+ * else fails the contribution here, naming the extension, so one bad one fails alone instead of
+ * the run's registry failing later for everyone.
+ */
+function checkedMediaTypes(params: {
+  extension: string;
+  name: string;
+  listed: unknown;
+  mayBeCore: boolean;
+}): string[] {
+  const { extension, name, listed, mayBeCore } = params;
   const problem = (message: string) => invalidContribution({ extension, name, problem: message });
 
   if (!Array.isArray(listed) || listed.length === 0) {
@@ -99,7 +132,7 @@ function checkedMediaTypes(params: { extension: string; name: string; listed: un
       return problem('each media type must be lowercase type/subtype');
     }
 
-    if (isCoreMediaType(mediaType)) {
+    if (!mayBeCore && isCoreMediaType(mediaType)) {
       return problem(`${mediaType} belongs to the image type the core provides`);
     }
 
@@ -300,6 +333,7 @@ export function snapshotContributions(params: {
     instructions: contributions.instructions,
     workKinds: contributions.workKinds,
     attachmentTypes: contributions.attachmentTypes,
+    attachmentFitters: contributions.attachmentFitters,
     events: contributions.events,
     notices: contributions.notices,
     nodeKinds: contributions.nodeKinds,
@@ -352,6 +386,14 @@ export function snapshotContributions(params: {
     declareIn: 'attachmentTypes',
     source: sources.attachmentTypes,
     read: (type: AttachmentType) => checkedAttachmentType({ extension, type }),
+  });
+  const attachmentFitters = checkedList({
+    extension,
+    use: 'attachment fitter',
+    allowed: manifest.attachmentFitters,
+    declareIn: 'attachmentFitters',
+    source: sources.attachmentFitters,
+    read: (fitter: AttachmentFitter) => checkedAttachmentFitter({ extension, fitter }),
   });
   const entries = checkedList({
     extension,
@@ -416,6 +458,7 @@ export function snapshotContributions(params: {
     baseInstructions: checkedBaseInstructions({ manifest, contributions }),
     workKinds,
     attachmentTypes,
+    attachmentFitters,
   };
 }
 
@@ -510,6 +553,46 @@ function assertListUnchanged<TItem>(params: {
 }
 
 /**
+ * Throws unless each attachment type, or each attachment fitter, still has the name and media
+ * types recorded for it. The list was just checked to hold the same objects, so entry `index` is
+ * the one checked, and the host's copy is compared with what the extension's own object says now.
+ * `alsoDrifted` names what else a kind holds that can change (a type's text form).
+ */
+function assertMediaTypeOwnersUnchanged<
+  TItem extends { name: string; mediaTypes: readonly string[] },
+>(params: {
+  extension: string;
+  contribution: 'attachment type' | 'attachment fitter';
+  entries: readonly CheckedEntry<TItem>[];
+  live: readonly TItem[] | undefined;
+  alsoDrifted?: (params: { live: TItem | undefined; item: TItem }) => string[];
+}): void {
+  const { extension, contribution, entries, live: lives, alsoDrifted } = params;
+
+  entries.forEach((entry, index) => {
+    const live = lives?.[index];
+    // A value that is no longer a list is drift too, not an error for the whole activation.
+    const now: unknown = live?.mediaTypes;
+    const was = entry.item.mediaTypes;
+    const sameTypes =
+      Array.isArray(now) && now.length === was.length && now.every((type, at) => type === was[at]);
+    const drifted = [
+      ...(live?.name === entry.name ? [] : ['name']),
+      ...(sameTypes ? [] : ['media types']),
+      ...(alsoDrifted?.({ live, item: entry.item }) ?? []),
+    ];
+
+    if (drifted.length > 0) {
+      changed({
+        extension,
+        contribution,
+        problem: `the ${drifted.join(' and ')} of "${entry.name}" changed after the check`,
+      });
+    }
+  });
+}
+
+/**
  * The extensions among `contributed` whose contributions are no longer what was checked, by name,
  * each with the `ExtensionContributionChangedError` that says what changed. Any other error (a
  * getter that throws) is not expected here and propagates.
@@ -592,28 +675,26 @@ function assertSnapshotUnchanged(params: {
     entries: snapshot.attachmentTypes,
     nameOf: (type) => type.name,
   });
-  snapshot.attachmentTypes.forEach((entry, index) => {
-    // The list was just checked to hold the same objects, so entry `index` is the one checked,
-    // and the host's copy is compared with what the extension's own type says now.
-    const live = sources.attachmentTypes?.[index];
-    // A value that is no longer a list is drift too, not an error for the whole activation.
-    const now: unknown = live?.mediaTypes;
-    const was = entry.item.mediaTypes;
-    const sameTypes =
-      Array.isArray(now) && now.length === was.length && now.every((type, at) => type === was[at]);
-    const drifted = [
-      live?.name !== entry.name && 'name',
-      !sameTypes && 'media types',
-      hasTextForm(live) !== hasTextForm(entry.item) && 'text form',
-    ].filter(Boolean);
-
-    if (drifted.length > 0) {
-      changed({
-        extension,
-        contribution: 'attachment type',
-        problem: `the ${drifted.join(' and ')} of "${entry.name}" changed after the check`,
-      });
-    }
+  assertMediaTypeOwnersUnchanged({
+    extension,
+    contribution: 'attachment type',
+    entries: snapshot.attachmentTypes,
+    live: sources.attachmentTypes,
+    alsoDrifted: ({ live, item }) => (hasTextForm(live) === hasTextForm(item) ? [] : ['text form']),
+  });
+  assertListUnchanged({
+    extension,
+    contribution: 'attachment fitter',
+    source: sources.attachmentFitters,
+    current: returned.attachmentFitters,
+    entries: snapshot.attachmentFitters,
+    nameOf: (fitter) => fitter.name,
+  });
+  assertMediaTypeOwnersUnchanged({
+    extension,
+    contribution: 'attachment fitter',
+    entries: snapshot.attachmentFitters,
+    live: sources.attachmentFitters,
   });
   assertListUnchanged({
     extension,

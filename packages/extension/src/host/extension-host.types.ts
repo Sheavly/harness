@@ -1,4 +1,4 @@
-import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentFitter, AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type { ActionContribution, RecordedAction } from '../action/action.types.js';
@@ -98,6 +98,11 @@ export type MergedContributions = {
    * read once), in activation order. A media type has one owner.
    */
   attachmentTypes: readonly AttachmentType[];
+  /**
+   * The attachment fitters, each the host's own frozen copy taken at the check (name and media
+   * types read once), in activation order. A media type has one owner.
+   */
+  attachmentFitters: readonly AttachmentFitter[];
   events: readonly EventContribution[];
   notices: readonly NoticeContribution[];
   /** The node kinds as recorded at the check (names, versions, cursors), one owner each. */
@@ -160,6 +165,7 @@ export type ContributionSnapshot = {
     instructions: Contributions['instructions'];
     workKinds: Contributions['workKinds'];
     attachmentTypes: Contributions['attachmentTypes'];
+    attachmentFitters: Contributions['attachmentFitters'];
     events: Contributions['events'];
     notices: Contributions['notices'];
     nodeKinds: Contributions['nodeKinds'];
@@ -177,6 +183,8 @@ export type ContributionSnapshot = {
   workKinds: readonly CheckedEntry<WorkKindContribution>[];
   /** Each item is the host's own frozen copy: the name and media types read once. */
   attachmentTypes: readonly CheckedEntry<AttachmentType>[];
+  /** Each item is the host's own frozen copy: the name and media types read once. */
+  attachmentFitters: readonly CheckedEntry<AttachmentFitter>[];
   events: readonly CheckedEntry<EventContribution>[];
   notices: readonly CheckedEntry<NoticeContribution>[];
   /**

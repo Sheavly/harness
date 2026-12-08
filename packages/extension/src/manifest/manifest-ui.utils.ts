@@ -7,6 +7,7 @@ type UiFields = {
   ui: { views: string[]; surfaces: string[]; streams: string[]; proposed: string[] };
   emits: { events: string[]; entries: string[] };
   attachmentTypes: string[];
+  attachmentFitters: string[];
   workKinds: string[];
 };
 
@@ -20,6 +21,7 @@ function collisionProblems(fields: UiFields): Problem[] {
     { field: 'emits.events', names: fields.emits.events },
     { field: 'emits.entries', names: fields.emits.entries },
     { field: 'attachmentTypes', names: fields.attachmentTypes },
+    { field: 'attachmentFitters', names: fields.attachmentFitters },
     { field: 'workKinds', names: fields.workKinds },
   ];
 
