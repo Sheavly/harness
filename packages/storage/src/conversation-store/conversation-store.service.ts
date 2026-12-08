@@ -172,19 +172,44 @@ export class FileConversationStore implements ConversationStore {
     const { id, channels } = params;
 
     try {
-      if (
-        this.#deleted.has(id) ||
-        !(await isRegularFile(path.join(this.#folderOf(id), INDEX_FILE)))
-      ) {
-        throw new StoreError({
-          reason: 'not_found',
-          message: `No stored conversation ${id}: it was deleted, or never kept`,
-        });
-      }
+      await this.#requireStored(id);
 
       return await this.#channelsOf(id).createSet({ channels });
     } catch (caughtError) {
       throw asStoreError(caughtError);
+    }
+  }
+
+  /**
+   * Adds one channel to conversation `id`, as `ConversationStore.addChannel` says: its log is
+   * staged in `channels.adding/` and made a channel by one link that never replaces, and the channels it has are left as they are. A deleted
+   * conversation, or one with no index, is `not_found`.
+   */
+  async addChannel(params: {
+    id: ConversationId;
+    channel: NewChannel;
+  }): Promise<{ created: boolean }> {
+    const { id, channel } = params;
+
+    try {
+      await this.#requireStored(id);
+
+      return await this.#channelsOf(id).addOne({ channel });
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
+  }
+
+  /** Throws `not_found` unless conversation `id` has an index and was not deleted. */
+  async #requireStored(id: ConversationId): Promise<void> {
+    if (
+      this.#deleted.has(id) ||
+      !(await isRegularFile(path.join(this.#folderOf(id), INDEX_FILE)))
+    ) {
+      throw new StoreError({
+        reason: 'not_found',
+        message: `No stored conversation ${id}: it was deleted, or never kept`,
+      });
     }
   }
 

@@ -23,7 +23,7 @@ The target is a conversation folder (a path: it has a `/` or starts with a dot) 
 A conversation stores a channel for the tree, one for usage and one for each node, in
 `channels/<channel>.jsonl`: a line each, in the order that channel was written. Replay lists only
 those files (never the `.idx`, `.full` and `.replace` files beside them, nor `channels.importing/`,
-`channels.before-items/`, `channels.migrating.json` or `channels.unreadable.json`), reads each a
+`channels.adding/`, `channels.before-items/`, `channels.migrating.json` or `channels.unreadable.json`), reads each a
 line at a time and merges them in the order the conversation wrote them: the `order` stamp each
 entry carries, an entry with none first (by `at`), then `at`, channel and cursor (`compareEntryOrder`,
 the rule the chat's attach uses). The merge holds one entry of each channel, so memory is the number

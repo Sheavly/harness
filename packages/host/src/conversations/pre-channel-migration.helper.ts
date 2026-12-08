@@ -2,6 +2,9 @@ import { now } from '@sheavly/core/clock/clock.helper';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ConversationStore, NewChannel } from '@sheavly/core/store/store.types';
 import { PreChannelError } from '@sheavly/runtime/errors/pre-channel.errors';
+import { ExistingChannelsTree } from '@sheavly/runtime/migration/pre-channel/pre-channel-existing.service';
+import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
+import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import { PreChannelBuilder } from '@sheavly/runtime/migration/pre-channel/pre-channel-builder.service';
 import { SkippedEntryTally } from '@sheavly/runtime/migration/pre-channel/pre-channel-skipped.service';
 import { WARNING_PROBLEMS } from '@sheavly/runtime/migration/pre-channel/pre-channel.constants';
@@ -20,18 +23,23 @@ import { tellProblem, thrownName } from './conversations.utils.js';
 /**
  * Gives a conversation stored before the channel layout its channels, as the first step of
  * reopening it, in the one process that serves it and before anything reads its channels. It acts
- * only on a conversation that has no channel and a stream with an entry: one with channels (a
- * mixed one too) is left as it is, and so is one with nothing to migrate. The originals are never
- * touched: the builders read them and the store adds the set whole or not at all.
+ * on a conversation with a stream that has an entry and either no channel (all its channels are
+ * built) or agent channels and no tree (its tree is built from the stream and those channels,
+ * which are never changed: `ExistingChannelsTree`). One with a tree is left as it is, and so is
+ * one with nothing to migrate. The originals are never touched: the builders read them and the
+ * store adds the set, or the tree, whole or not at all.
  *
  * A failure of any kind does not stop the reopen: it is told to `onProblem` as `pre_channel_failed`
  * and returned, for the stream to say once the conversation is live, and the conversation reopens
- * as it was, with its history and no channels. It is not tried again: the reopen that failed
- * writes its own channels, and a later open leaves a conversation that has channels alone;
- * removing the conversation's `channels/` folder makes the next open migrate it again. (The
- * earlier-form channel migration does retry a transient failure, since its conversation already
- * has channels that it can leave in the earlier form; this one cannot.) A throw after the set was
- * created is never told as a failure. What is told is a kind, a closed reason and counts: never an
+ * as it was, with its history and no channels. What a later open does follows from what is left:
+ * a conversation that had no channel gets channels of its own from the reopen that failed, and is
+ * left alone from then on (removing its `channels/` folder makes the next open migrate it again);
+ * one that had agent channels and no tree is looked at again at every open, as `preChannelNeed`
+ * reads the listing, so a failure that left no tree (a damaged stream, which refuses that reopen as
+ * it always did, or a bulk migration) is tried again and told again, while a reopen that went on
+ * through the stream writes a tree of its own, which then counts as one. A tree that is empty or
+ * damaged counts as a tree and is never repaired here. A throw after the set was created is never
+ * told as a failure. What is told is a kind, a closed reason and counts: never an
  * error's message or cause, which may name a path, and never anything the conversation holds.
  * Answers what it came to (`PreChannelMigration`): a failure with its reason, which a reopen goes
  * on past and a bulk migration counts.
@@ -50,36 +58,40 @@ export async function migratePreChannelConversation(params: {
   const started = now();
   let set: PreChannelSet | undefined;
   let created: boolean | undefined;
+  let treeProblems: readonly BuildProblem[] = [];
 
-  // Only the build and the create are in the `try`: once `createChannels` has answered, the set
-  // exists (or another opener made it) and nothing that follows may be told as a failure.
+  // Only the build and the create are in the `try`: once `createChannels` (or `addChannel`) has
+  // answered, the channels exist (or another opener made them) and nothing that follows may be
+  // told as a failure.
   try {
     const need = await preChannelNeed({ store, id });
 
-    if (need !== 'needed') return { outcome: need };
+    if (need !== 'needed' && need !== 'tree_needed') return { outcome: need };
 
     const conversation = await store.get(id);
 
     if (!conversation) return { outcome: 'nothing_to_migrate' };
 
     tellProblem({ onProblem, problem: { id, kind: 'pre_channel_started' } });
-    const skipped = new SkippedEntryTally();
 
-    set = await PreChannelBuilder.build({
-      conversation,
-      // The plan reads the counts right after its own pass, the first: later passes add to a
-      // tally nobody reads again.
-      stream: () => store.streamForMigration({ id, onSkipped: (label) => skipped.note(label) }),
-      skippedEntries: () => skipped.total,
-      skippedByType: () => skipped.counts(),
-      history: () => store.userMessagesForMigration(id),
-    });
+    if (need === 'tree_needed') {
+      const built = await new ExistingChannelsTree({ store, id }).build(conversation);
+      const { tree } = built;
+      const [channel = tree] = progress
+        ? countWrittenChannels({ channels: [tree], progress })
+        : [tree];
 
-    const channels = progress
-      ? countWrittenChannels({ channels: set.channels, progress })
-      : set.channels;
+      treeProblems = built.problems;
+      ({ created } = await store.addChannel({ id, channel }));
+    } else {
+      set = await buildChannelSet({ store, id, conversation });
 
-    ({ created } = await store.createChannels({ id, channels }));
+      const channels = progress
+        ? countWrittenChannels({ channels: set.channels, progress })
+        : set.channels;
+
+      ({ created } = await store.createChannels({ id, channels }));
+    }
   } catch (caughtError) {
     // Whatever it was, the conversation still opens as it was: the problem is the record.
     const reason = failureReasonOf(caughtError);
@@ -99,29 +111,58 @@ export async function migratePreChannelConversation(params: {
   }
 
   // `created: false` is another opener's migration (or channels that appeared): nothing to tell.
-  if (!set || !created) return { outcome: 'has_channels' };
+  if (!created) return { outcome: 'has_channels' };
 
-  tellMigrated({ id, set, onProblem, durationMs: now() - started });
+  if (set) tellMigrated({ id, set, onProblem, durationMs: now() - started });
+  else tellTreeAdded({ id, warnings: treeProblems, onProblem, durationMs: now() - started });
 
   return { outcome: 'migrated' };
 }
 
+/** The set `PreChannelBuilder` makes of conversation `id`, from its stream and its main history. */
+async function buildChannelSet(params: {
+  store: ConversationStore;
+  id: ConversationId;
+  conversation: StoredConversation;
+}): Promise<PreChannelSet> {
+  const { store, id, conversation } = params;
+  const skipped = new SkippedEntryTally();
+
+  return PreChannelBuilder.build({
+    conversation,
+    // The plan reads the counts right after its own pass, the first: later passes add to a
+    // tally nobody reads again.
+    stream: () => store.streamForMigration({ id, onSkipped: (label) => skipped.note(label) }),
+    skippedEntries: () => skipped.total,
+    skippedByType: () => skipped.counts(),
+    history: () => store.userMessagesForMigration(id),
+  });
+}
+
 /**
- * Whether conversation `id` has channels already, has no stream entry to build them from, or needs
- * them built. Only the first entry is read, so a stream of any size costs the same.
+ * What conversation `id` needs: nothing, as it has a tree (a conversation with a tree is never read
+ * further) or has channels and no stream entry to build a tree from (`has_channels`), or has
+ * nothing and no stream entry (`nothing_to_migrate`); all its channels built (`needed`, none yet);
+ * or its tree built from its stream and the agent channels it has (`tree_needed`). Only the first
+ * entry of the stream is read, so a stream of any size costs the same.
  */
 async function preChannelNeed(params: {
   store: ConversationStore;
   id: ConversationId;
-}): Promise<'has_channels' | 'nothing_to_migrate' | 'needed'> {
+}): Promise<'has_channels' | 'nothing_to_migrate' | 'needed' | 'tree_needed'> {
   const { store, id } = params;
+  const channels = await store.channels(id);
 
-  if ((await store.channels(id)).length > 0) return 'has_channels';
+  if (channels.includes(TREE_CHANNEL_NAME)) return 'has_channels';
 
   const entries = store.streamForMigration({ id })[Symbol.asyncIterator]();
 
   try {
-    return (await entries.next()).done ? 'nothing_to_migrate' : 'needed';
+    const empty = (await entries.next()).done === true;
+
+    if (empty) return channels.length > 0 ? 'has_channels' : 'nothing_to_migrate';
+
+    return channels.length > 0 ? 'tree_needed' : 'needed';
   } finally {
     // The read is left after its first entry: a reader that is not closed keeps its file open.
     await entries.return?.();
@@ -172,6 +213,34 @@ function tellMigrated(params: {
       kind: 'pre_channel_migrated',
       channelCount: set.channels.length,
       ...countsOf(set),
+      durationMs,
+    },
+  });
+}
+
+/**
+ * Tells the app a conversation that had agent channels was given its tree: one channel, and none of
+ * the builders' counts (the tree is made from the sessions the stream names, not planned from it),
+ * only `warnings`: the agent channels the tree could not read, as a count.
+ */
+function tellTreeAdded(params: {
+  id: ConversationId;
+  warnings: readonly BuildProblem[];
+  onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
+  durationMs: number;
+}): void {
+  const { id, warnings, onProblem, durationMs } = params;
+
+  tellProblem({
+    onProblem,
+    problem: {
+      id,
+      kind: 'pre_channel_migrated',
+      channelCount: 1,
+      windowJoined: 0,
+      unjoinedPrompts: 0,
+      lostNodes: 0,
+      warnings,
       durationMs,
     },
   });

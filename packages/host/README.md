@@ -263,10 +263,11 @@ and answers `not_found` for one the store does not keep. `StoredAccess` runs two
 in turn (the last wins), has a reopen that arrives during one wait for it, and orders a rename and a
 delete of one id as they began. A reopen of a conversation whose index title is a user's gives its
 main session that title, so every place it is shown agrees. `migrateStored(id)` gives a conversation
-stored before the channel layout its channels without reopening it (`StoredAccess`, through
-`StoredOperations`): it runs only the pre-channel migration, so no live conversation, agent,
-history entry or repair is made and the index (its `updatedAt`), stream, histories and outputs are
-not touched. It answers `{ outcome, reason? }` (`migrated`, `has_channels`, `nothing_to_migrate`
+stored before the channel layout its channels, or one that has agent channels and no tree its
+tree, without reopening it (`StoredAccess`, through `StoredOperations`): it runs only the
+pre-channel migration, so no live conversation, agent, history entry or repair is made and the
+index (its `updatedAt`), stream, histories, outputs and existing channels are not touched. It
+answers `{ outcome, reason? }` (`migrated`, `has_channels` (it has a tree), `nothing_to_migrate`
 or `failed` with the closed reason the reopen's failure has; a failure leaves no channels, so the
 next call or a reopen tries again) and tells `onStoredChannelsProblem` as a reopen does. It waits
 for a close, a delete or a rename of the id that began first, refuses a live conversation or one
@@ -354,10 +355,18 @@ A conversation stored before the channel layout has a stream and a history and n
 `reopen` gives it its channels first of all (`migratePreChannelConversation`), before it reads the
 tree, the write order or the node numbers, so it goes on from the migrated set: a new main agent
 past the migrated node ids, the tree never closed, the order past the migrated stamps and a usage
-channel that starts at the reopen. It acts only when `channels(id)` is empty and the stream has an
-entry (one with channels, a mixed one too, and one with no stream, are left alone), inside the
-reopen's serialised section, so two reopens of one conversation migrate once. It builds the set
-with `PreChannelBuilder` (`@sheavly/runtime`) from the stream (`streamForMigration`, which skips the events the schema no longer knows and
+channel that starts at the reopen. It acts only when the stream has an entry and either
+`channels(id)` is empty or the conversation has channels and no `tree` (one with a tree, and one
+with no stream, are left alone), inside the reopen's serialised section, so two reopens of one
+conversation migrate once. A conversation with agent channels and no tree (stored before the tree
+channel existed) is given its tree and nothing else: `ExistingChannelsTree` (`@sheavly/runtime`)
+reads the sessions the stream says as the fallback restore reads them and writes them as nodes
+named by the channels that already hold their work (a session is the channel whose first entry
+started at the same time, by the same call; one no channel names gets a node named by its session
+id), with their session ids and a release for each released session, and `addChannel` adds that one
+channel whole or not at all; the other channels are never read beyond their first entry nor
+changed, and it is told as `pre_channel_migrated` with one channel and no counts. For one with no
+channel it builds the set with `PreChannelBuilder` (`@sheavly/runtime`) from the stream (`streamForMigration`, which skips the events the schema no longer knows and
 counts them as the warning `skipped_entries`, a count only: the labels are in the builders' report, never in what is told to the app; a stream of nothing but skipped entries is `nothing_to_migrate`) and `userMessagesForMigration`, and
 creates it with `createChannels`; the originals are never modified. A failure of any kind never
 stops the reopen: the conversation reopens as it was stored, and the app is told through
@@ -366,12 +375,21 @@ stops the reopen: the conversation reopens as it was stored, and the app is told
 anything stored), and the feed says so once with a fixed sentence. `pre_channel_started` is told
 before the work, which can take minutes for a long conversation, and `pre_channel_migrated` after
 it with the number of channels, the counts of what the builders found and the time taken: the host
-has no live conversation to announce on yet, so these are for the app's log. A failed migration is
-not tried again: the reopen that failed writes channels of its own, so a later open leaves it alone,
-unless its `channels/` folder is removed. The migration of the earlier-form channels does retry a
-transient failure, since its conversation already has channels it can leave in the earlier form;
-this one cannot. A throw after the set was created (counting what the builders found) is never told
-as a failure.
+has no live conversation to announce on yet, so these are for the app's log. Whether a failed migration is
+tried again follows from what the failed reopen leaves. A conversation that had no channel gets
+channels of its own from that reopen, so a later open leaves it alone unless its `channels/` folder
+is removed. One with agent channels and no tree is decided from the listing at every open
+(`preChannelNeed`): a failure that left no tree (a damaged stream, which refuses that reopen as the
+fallback restore always did, or a bulk migration) is tried again and told again as
+`pre_channel_failed`, while a failed reopen that still opened goes on from the stream and writes a
+tree of its own, which then counts as one. A tree file that is empty or damaged also counts as a
+tree: the migration never repairs it. A conversation whose agent channels cannot be matched to
+sessions without guessing (a channel that fits two sessions, or two channels of one session that
+opened at the same time) fails with `ambiguous_channels` and no tree, and an agent channel whose
+first entry cannot be read is left off the tree and counted as the warning `channels_unmatched`
+(a count only). The migration of the earlier-form channels retries a transient failure, since its
+conversation already has channels it can leave in the earlier form. A throw after the set was
+created (counting what the builders found) is never told as a failure.
 
 A reopen of a conversation that has channels restores its sessions from the tree, the agent
 channels, the histories and the index, and does not read its stream (`readStoredConversation`

@@ -49,6 +49,8 @@ export const FAILURE_PROBLEMS = [
   'channel_unreadable',
   /** A channel the plan has was not read to its end. */
   'incomplete',
+  /** An existing agent channel fits two sessions, or two channels of a session cannot be ordered: no tree is guessed. */
+  'ambiguous_channels',
 ] as const;
 
 /** The problems that only leave something optional out: the set is still right. */
@@ -65,4 +67,6 @@ export const WARNING_PROBLEMS = [
   'dropped_entries',
   /** Stream entries the store left out because they are events the schema no longer knows. */
   'skipped_entries',
+  /** Agent channels of a conversation that already had them that the tree could not read: left as they are, not on the tree. */
+  'channels_unmatched',
 ] as const;

@@ -8,8 +8,7 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
-import type { StoredChannelsProblem } from '../conversations/conversations.types.js';
-import { say, scriptedConversations } from './conversations.fake.js';
+import { hostTellingProblems, say, scriptedConversations } from './conversations.fake.js';
 import { recordedLegacyStream } from './legacy-stream-recording.fake.js';
 
 /**
@@ -18,7 +17,7 @@ import { recordedLegacyStream } from './legacy-stream-recording.fake.js';
  * `refuse` is set.
  */
 export class PreChannelStore extends MemoryConversationStore {
-  /** What `createChannels` is refused with; none lets it through. */
+  /** What `createChannels` and `addChannel` are refused with; none lets them through. */
   refuse: Error | undefined;
   creates = 0;
   historyReads = 0;
@@ -51,6 +50,22 @@ export class PreChannelStore extends MemoryConversationStore {
     }));
 
     return super.createChannels({ ...params, channels });
+  }
+
+  /** How many times a channel was added to a conversation that had channels. */
+  adds = 0;
+
+  override async addChannel(params: { id: ConversationId; channel: NewChannel }) {
+    this.adds += 1;
+
+    if (this.refuse) throw this.refuse;
+
+    const { channel, entries } = params.channel;
+
+    return super.addChannel({
+      id: params.id,
+      channel: { channel, entries: this.#heldAfter({ entries, written: 1 }) },
+    });
   }
 
   override legacyStream(id: ConversationId): LegacyStream {
@@ -152,12 +167,6 @@ export async function preChannelConversation(params: { prompts?: number } = {}) 
   await first.conversations.close(id);
 
   const store = await preChannelCopyOf({ source, id });
-  const problems: StoredChannelsProblem[] = [];
-  const { conversations } = scriptedConversations({
-    store,
-    replies: [say('again')],
-    onStoredChannelsProblem: (problem) => problems.push(problem),
-  });
 
-  return { store, id, conversations, problems };
+  return { store, id, ...hostTellingProblems(store) };
 }

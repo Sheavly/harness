@@ -414,7 +414,57 @@ reason (a `PreChannelError`'s, a store's, or `unexpected`) and counts, never a m
 A set that was created is reported with the report's counts. Nothing is recorded: a conversation
 that failed gets channels of its own at that reopen, so it is not migrated at a later one.
 
-What it costs: the stream is read once for the plan and once for each agent, so the first open of
+## A conversation with agent channels and no tree
+
+A conversation stored before the tree channel existed has agent channels (named by the node's id,
+which was a UUID then, with a node that carries no session id) and no `tree.jsonl`. The migration
+above skips a conversation that has channels, so the host gives this one a tree instead, from the
+same stream and the channels it already has, and writes nothing else: `ExistingChannelsTree` reads
+the sessions the stream says exactly as the restore that falls back to the stream reads them
+(`readStoredLog`: each session as it last was, the released ones apart; a gap in the stream rejects
+with a `StoreError`), and the first entry of each agent channel (`opened`, in either form of the
+channel), then `existingTreeEntries` makes the entries:
+
+- `opened`, then a `node_closed` for each life of each session and a `session_released` for each
+  released session. A node is closed as a live close leaves an idle main agent, as it ended for an
+  ended session, and `lost` for one still running, which is how a reopen leaves each.
+- A node is named by the channel that holds its work, so the tree agrees with the channels. A
+  session and a channel are the same node when the channel's first entry says the node started at
+  the session's `startedAt` and was spawned by the session's `startedByCall` (a main agent has
+  none); the channels of one session (a main agent put back by each reopen keeps its start) are its
+  lives, oldest first, and the last is the one the session reads as. A session no channel names is
+  named by its own id, which is a valid node id and has no channel; a channel no session names is
+  left off the tree. A wrong tree is permanent, so nothing is guessed: a channel whose start fits
+  two different sessions (the same `startedAt` and call, as parallel sub-agents given one repeated
+  call id may have), or two channels of one session that opened at the same time, so their order
+  is unknown, fail the build with `ambiguous_channels` and nothing is written. A session that has
+  several lives is not ambiguous, nor is a call id two sessions repeat at different times.
+- An agent channel whose first entry cannot be read as an agent's (no start time, a parent that is
+  not a node id) is not on the tree and its session gets a node of its own; it is counted as the
+  warning `channels_unmatched` (a count, never what the channel held) and the migration goes on,
+  because the tree is valid without it and failing would leave the conversation without one.
+- A node's parent is the node its channel named when that is on the tree, else the newest life of
+  the session that started it. Nodes are in the order the sessions started, which has a parent
+  before its children, as `sessionsOfTree` needs. Every node carries its `sessionId`, which is what
+  the stream had and the channels' nodes lack, so a reopen from the channels restores the same
+  sessions (sessions, released, lost) as one from the stream; the compare tool shows no difference.
+
+The tree is added by `ConversationStore.addChannel`, which stages the log and links it into
+`channels/` (one link that fails when the tree exists, never a rename over another process's
+tree): a cut run leaves no tree or the whole one, the channels are never changed, and a retry after
+the link finds it (`created: false`). A conversation that has a tree, one with no stream entry and
+one that is live are left as they were; a tree file that is empty or damaged counts as a tree and
+is never repaired by the migration. A failure (a gap in the stream, a store that refuses,
+`ambiguous_channels`) is reported with its closed reason and writes nothing. What follows depends
+on the listing, which the host reads at every open: a failure that left no tree is tried again by a
+later migration or reopen and reported again; a failed reopen that still opened (a store that
+refused the tree) goes on from the stream and writes a tree of its own, which then counts as a
+tree. A damaged stream refuses the reopen, as it did before the migration existed. Commands and services are not on this tree, as
+they are not on the one a restore from the stream writes; their channels stay where they are.
+
+## What the builder costs
+
+The stream is read once for the plan and once for each agent, so the first open of
 a long conversation takes time in proportion to the stream's size times the sessions: seconds for a
 conversation under about 40 MB, and minutes (about 5 to 10 for a stream of 300 to 500 MB with 175
 to 200 sessions) for the largest seen.
@@ -454,9 +504,10 @@ problem), `channels` (each channel's expected and yielded count), `lostNodes`, `
 `approvalsOmitted`, `dropped` (what the transform left out, by reason),
 `skippedByType` (the skipped stream entries by event-type label, `{ label: count }`) and `problems`, a kind and a count each, never a title, a prompt or a path. A failure problem makes
 the transcript wrong (`stream_unreadable`, `history_unreadable`, `spawn_unmapped`, `order_overflow`,
-`channel_mismatch`, `channel_unreadable`, `incomplete`); a warning only leaves optional text out
+`channel_mismatch`, `channel_unreadable`, `incomplete`, and `ambiguous_channels`, which only the
+tree of a conversation that has agent channels raises); a warning only leaves optional text out
 (`unjoined_prompt`, `unmarked_run`, `session_without_info`, `task_node_unmapped`,
-`dropped_entries`, `skipped_entries`). The verifier checks as the entries pass: each channel opens first, an agent's
+`dropped_entries`, `skipped_entries`, and `channels_unmatched`, which only that tree reports). The verifier checks as the entries pass: each channel opens first, an agent's
 or a work node's ends `closed` and the tree's does not, every cursor is the next one and of the
 right kind, `order` rises, a command's count is two and the tree's is its nodes' two entries, the
 queue's entries and its opening, and each agent's yielded count is what its transform wrote.

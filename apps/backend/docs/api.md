@@ -202,8 +202,10 @@ be asked again.
 `POST /stored-conversations/:id/migrate` gives a conversation stored before the channel layout its
 channels, as a reopen does first, and does nothing else: the conversation is not reopened and no
 agent, history entry or repair is added, and its `index.json` (so its `updatedAt` and its place in
-the listing), stream, histories and outputs stay as they were; only `channels/` is added. It
-answers `{ outcome, reason? }`: `migrated`, `has_channels` (left as it is), `nothing_to_migrate`
+the listing), stream, histories and outputs stay as they were; only `channels/` is added to. A
+conversation that has agent channels and no tree is given its tree (`channels/tree.jsonl`, built from
+its old stream and the channels it has, which are not changed) and counts as `migrated`. It
+answers `{ outcome, reason? }`: `migrated`, `has_channels` (it has a tree: left as it is), `nothing_to_migrate`
 (no entry in the old stream file) or `failed`, whose `reason` is a closed code and never a message, a path or text
 of the conversation. A failed migration leaves no channels, so the next call, or a reopen, tries
 again; this differs from a failed reopen, which writes channels of its own and is then not tried
@@ -1049,7 +1051,10 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   that could not be migrated is `conversation.stored_channels_problem` with code
   `pre_channel_failed`, a closed `reason` (a builder's, a store's, or `unexpected`) with the
   problems counted, and `durationMs`: never a message, a cause, a path or stored text. It is not
-  tried again at a later open (the failed reopen writes channels of its own). See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
+  tried again at a later open when it had no channel (the failed reopen writes channels of its own);
+  one with agent channels and no tree is looked at again at every open until it has a tree, and a
+  conversation whose channels cannot be matched to sessions without guessing fails with
+  `ambiguous_channels`. See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
 
 ## Hosting it elsewhere
 

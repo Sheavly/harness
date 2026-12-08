@@ -294,6 +294,23 @@ export type ConversationStore = {
     channels: readonly NewChannel[];
   }): Promise<{ created: boolean }>;
   /**
+   * Adds one channel to conversation `id`, which may already have others, when `channel` has no
+   * log yet, and says whether it did: `created: false` means that log exists and nothing was
+   * changed, so a second call is a no-op. No other channel is read or changed.
+   *
+   * The entries are taken lazily and held to the rule `createChannels` holds them to, and to what
+   * room the conversation has left (`quota`). The channel appears whole or not at all: a failure
+   * before the commit leaves the conversation as it was, and rejects with a `StoreError` that
+   * names the channel and never what an entry holds. The commit is one step that fails when the
+   * log exists (a log another process made meanwhile is never replaced: `created: false`), and once
+   * it has happened the log is never removed; a `failed` after it (the folder sync that follows) means the
+   * log exists, so a retry answers `created: false`. An invalid or unsafe name is refused as
+   * `createChannels` refuses it, a conversation the store has no index entry for is `not_found`.
+   *
+   * It is for a conversation that is not live: nothing may be appending to the channel meanwhile.
+   */
+  addChannel(params: { id: ConversationId; channel: NewChannel }): Promise<{ created: boolean }>;
+  /**
    * Conversation `id`'s shell state (`shell.json`): where its agents work from. The same document
    * for every call with one `id`, so the main session and its sub-agents share it, and kept with
    * the conversation, so it survives a restart and goes when the conversation is deleted.

@@ -123,16 +123,29 @@ export class PlacedConversationStore implements ConversationStore {
     id: ConversationId;
     channels: readonly NewChannel[];
   }): Promise<{ created: boolean }> {
-    const home = await this.#homeOf(params.id);
+    return (await this.#keptHomeOf(params.id)).store.createChannels(params);
+  }
+
+  /** Adds a channel to a conversation wherever it is kept; `not_found` for one nobody kept. */
+  async addChannel(params: {
+    id: ConversationId;
+    channel: NewChannel;
+  }): Promise<{ created: boolean }> {
+    return (await this.#keptHomeOf(params.id)).store.addChannel(params);
+  }
+
+  /** The home that keeps conversation `id`; throws `not_found` for one nobody kept. */
+  async #keptHomeOf(id: ConversationId) {
+    const home = await this.#homeOf(id);
 
     if (!home) {
       throw new StoreError({
         reason: 'not_found',
-        message: `No stored conversation ${params.id}: it was deleted, or never kept`,
+        message: `No stored conversation ${id}: it was deleted, or never kept`,
       });
     }
 
-    return home.store.createChannels(params);
+    return home;
   }
 
   async *#readOriginal(params: { migrations: () => Promise<ChannelMigrations>; channel: string }) {

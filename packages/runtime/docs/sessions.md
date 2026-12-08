@@ -272,6 +272,11 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   reopen after it restores the same sessions from the tree instead of finding the main agent alone.
   A released session has no node there, as it has none in the registry (the migration writes one),
   so it comes back from its release entry alone, as an interrupted session with no title.
+  A conversation that has agent channels and no tree is not left to this fallback: the host's
+  migration (`sheavly conversations migrate`, and the reopen's) gives it a tree first, from the
+  stream and the channels it has, with the same sessions and releases and nodes named by those
+  channels (`ExistingChannelsTree`, [migration](migration.md#a-conversation-with-agent-channels-and-no-tree)),
+  so the fallback is left to a conversation whose stream could not be read or whose tree is damaged.
 
 Every session is back as its last update left it. The main session is idle for its next prompt
 (`restoredMain()` is its ref). A

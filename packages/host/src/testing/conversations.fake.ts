@@ -63,6 +63,21 @@ export async function stopWhenBlocked(params: {
 }
 
 /**
+ * Test-only: a host on `store` whose model answers `again`, and the problems it tells the app: what
+ * a reopen or a migration of a stored conversation says.
+ */
+export function hostTellingProblems(store: ConversationStore) {
+  const problems: StoredChannelsProblem[] = [];
+  const { conversations } = scriptedConversations({
+    store,
+    replies: [say('again')],
+    onStoredChannelsProblem: (problem) => problems.push(problem),
+  });
+
+  return { conversations, problems };
+}
+
+/**
  * Test-only: `Conversations` on a scripted model, each conversation built as a backend builds
  * one. With a `store`, it wires the `storage` the host hands `create` the way an app must: the
  * stored log to `resume`, the nodes' channels to `channels`, and `keepHistory`

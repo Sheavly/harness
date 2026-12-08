@@ -426,6 +426,24 @@ leaves the conversation without channels, and the reopen goes on as it did befor
 next open finds channels (the reopen writes its own) and does not try again. A conversation with
 channels, whatever they hold, is not given a set.
 
+A conversation that has agent channels and no `tree` channel (stored before the tree existed) is
+given that one channel by `addChannel` (`addChannelLog`, `channel-set.helper.ts`), and nothing else
+is read or changed. It is staged and checked as a set of one is, in its own folder
+(`channels.adding/<channel>.jsonl`, written, synced, read back and compared with what the entries
+said; the name is not `channels.importing/`, so an add never clears what a cut channel set left and
+a set never clears an add's), within the room the other channels leave (`conversationBytes` less
+their sizes, and the channel count), and then that one file is linked into `channels/` (`link`, which
+fails when the name is taken, never a rename, which would replace): the link is the commit, so a cut
+run leaves no log or the whole one, a staging folder a dead add left is removed unread, and a call
+for a channel that has a log answers `created: false` and changes nothing. That holds when the log
+is made by another process between the first look and the link too: the link finds it, the other's
+file stays byte for byte, and the answer is `created: false`. A `channels/` that is a link or a file
+is refused (`failed`) and nothing is written through it. The folder syncs after the link may fail
+with the log in place, which a retry finds. It runs on that channel's own queue and counts the quota again
+before the slot ends. `describeChannelAdds` is its contract test (both stores run it); the file
+store's `channel-add.test.ts` fails each step with the same hook (`ChannelSetStepHook`) that
+`ConversationChannels.addOne` takes and a store never gives.
+
 Whether a conversation has channels is `channels(id)` (the names of the logs it holds) or
 `migrateChannels(id).statChannels()` (each log's size and modification time); neither reads a log.
 The in-memory fake keeps the same contract, and a failed write told to it (`failWith`) fails the
@@ -511,6 +529,7 @@ replaced is decided once.
         channels/<channel>.jsonl              # one channel's log: a node's, the tree's or usage's
         channels/<channel>.idx                # where its lines start, for a restart (a cache)
         channels.importing/<channel>.jsonl    # only while a new channel set is written: staging, never read
+        channels.adding/<channel>.jsonl       # only while one channel is added: staging, never read
         channels.before-items/<channel>.jsonl # a replaced channel's original, kept (not counted)
         channels.migrating.json               # only while a replacement runs or was cut short
         channels.unreadable.json              # what a migration could not do, with each log's stat (a hint)

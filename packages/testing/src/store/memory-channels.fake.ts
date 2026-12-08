@@ -147,18 +147,55 @@ export class MemoryChannels {
       staged.set(channel, kept);
     }
 
-    for (const [channel, kept] of staged) {
-      const key = keyOf({ id, channel });
-
-      this.#logs.set(key, kept);
-      this.#bytes.set(
-        key,
-        kept.reduce((sum, entry) => sum + sizeOf(entry), 0),
-      );
-      this.#mtimes.set(key, (this.#ticks += 1));
-    }
+    for (const [channel, kept] of staged) this.#keep({ key: keyOf({ id, channel }), kept });
 
     return { created: true };
+  }
+
+  /**
+   * Adds `channel` to conversation `id` unless it has a log, all or none, within the room the
+   * conversation's other channels leave. Answers `created: false` for a channel that has a log.
+   */
+  async addOne(params: { id: ConversationId; channel: NewChannel }): Promise<{ created: boolean }> {
+    const { id, channel } = params;
+    const key = keyOf({ id, channel: channel.channel });
+
+    this.#assertWritable();
+    assertNewChannels({ channels: [channel], limits: this.#limits });
+
+    if (this.#logs.has(key)) return { created: false };
+
+    const others = this.namesOf(id).map((name) => keyOf({ id, channel: name }));
+
+    if (others.length >= this.#limits.conversationChannels) {
+      throw new StoreError({
+        reason: 'quota',
+        message: `Channel ${channel.channel} would be one channel too many for its conversation`,
+      });
+    }
+
+    const used = others.reduce((sum, each) => sum + (this.#bytes.get(each) ?? 0), 0);
+    const kept = await stagedLog({
+      channel: channel.channel,
+      entries: channel.entries,
+      room: Math.min(this.#limits.channelBytes, this.#limits.conversationBytes - used),
+    });
+
+    this.#keep({ key, kept });
+
+    return { created: true };
+  }
+
+  /** Stores the checked log `kept` under `key`, with its size and a new modification time. */
+  #keep(params: { key: string; kept: ChannelEntry[] }): void {
+    const { key, kept } = params;
+
+    this.#logs.set(key, kept);
+    this.#bytes.set(
+      key,
+      kept.reduce((sum, entry) => sum + sizeOf(entry), 0),
+    );
+    this.#mtimes.set(key, (this.#ticks += 1));
   }
 
   /** The channels conversation `id` has stored: each exists from its first stored entry. */

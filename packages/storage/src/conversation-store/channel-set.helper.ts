@@ -11,15 +11,18 @@ import { readJsonLines } from '../jsonl-file/jsonl-file.helper.js';
 import {
   makePrivateFolder,
   removeEmptyFolder,
+  linkFileOnce,
   syncFolder,
   writeNewJsonLog,
 } from '../jsonl-file/new-file.helper.js';
 import { removeStagingFolder } from '../jsonl-file/staging-folder.helper.js';
 import { namedPath } from '../safe-path/safe-path.helper.js';
 import { storedChannelEntrySchema } from './channel-entry.validator.js';
-import { moveFile } from './channel-migration.helper.js';
+import { isRegularFile, moveFile } from './channel-migration.helper.js';
+import { statChannelFiles } from './channel-unreadable.helper.js';
 import type { ChannelSetStepHook, StagedChannel } from './channel-set.types.js';
 import {
+  CHANNEL_ADDING_FOLDER,
   CHANNEL_LOG_SUFFIX,
   CHANNEL_STAGING_FOLDER,
   CHANNELS_FOLDER,
@@ -77,6 +80,81 @@ export async function createChannelSet(params: {
 
   return { created: true };
 }
+
+/**
+ * Adds `channel` to the conversation in `folder`, which may hold others, unless it has a log
+ * already: see `ConversationStore.addChannel` for the contract. The log is staged and read back as
+ * a set of one is (`channels.adding/<channel>.jsonl`, the add's own folder, so a set's staging is
+ * never cleared by it), and only then is that file linked into `channels/`: the one link is the
+ * commit point, so a reader sees no log or the whole of it. It fails when the log exists by then (a
+ * second process made it after the first look), and that is `created: false` like the first look,
+ * with the other's file untouched. The channels already there are only listed and stat'ed, never
+ * read or changed, and what room they leave is what the new log may use. A failure before the link
+ * removes the staging folder and is rethrown; after it the log stays.
+ */
+export async function addChannelLog(params: {
+  folder: string;
+  channel: NewChannel;
+  limits: ChannelLimits;
+  step?: ChannelSetStepHook | undefined;
+}): Promise<{ created: boolean }> {
+  const { folder, channel, limits, step } = params;
+  const channelsFolder = path.join(folder, CHANNELS_FOLDER);
+  const staging = path.join(folder, CHANNEL_ADDING_FOLDER);
+  const live = namedPath({
+    folder: channelsFolder,
+    name: channel.channel,
+    extension: CHANNEL_LOG_SUFFIX,
+    shape: channelNameSchema,
+  });
+
+  assertNewChannels({ channels: [channel], limits });
+
+  if (await isRegularFile(live)) return { created: false };
+
+  const held = await statChannelFiles(channelsFolder);
+
+  if (held.length >= limits.conversationChannels) {
+    throw new StoreError({
+      reason: 'quota',
+      message: `Channel ${channel.channel} would be one channel too many for its conversation`,
+    });
+  }
+
+  await removeStaging(staging);
+
+  let placed: boolean;
+
+  try {
+    await makePrivateFolder(staging);
+
+    const room = { ...limits, conversationBytes: limits.conversationBytes - bytesOf(held) };
+    const staged = await writeStagedChannels({ staging, channels: [channel], limits: room, step });
+
+    await step?.({ step: 'verify', channel: undefined });
+    await verifyStaged(staged);
+    await syncFolder(staging);
+    await makePrivateFolder(channelsFolder);
+    await step?.({ step: 'commit', channel: undefined });
+    // Linked, never renamed over: a log another process made since the check above is not ours to replace.
+    placed = await linkFileOnce({ from: staged[0]?.file ?? live, to: live });
+  } catch (caughtError) {
+    await removeFailedStaging({ staging, error: caughtError });
+    throw setFailure({ error: caughtError, what: 'The new channel could not be put in place' });
+  }
+
+  await removeStaging(staging);
+
+  if (!placed) return { created: false };
+
+  await syncAfterCommit({ folder: channelsFolder, step });
+  await syncAfterCommit({ folder, step: undefined });
+
+  return { created: true };
+}
+
+const bytesOf = (stats: readonly { size: number }[]): number =>
+  stats.reduce((sum, { size }) => sum + size, 0);
 
 /**
  * Whether `channelsFolder` holds anything. A folder with nothing in it holds no channel, the same

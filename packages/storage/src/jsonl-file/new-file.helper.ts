@@ -1,6 +1,6 @@
-import { lstat, mkdir, open, rmdir } from 'node:fs/promises';
+import { link, lstat, mkdir, open, rmdir } from 'node:fs/promises';
 import { StoreError } from '@sheavly/core/errors/store.errors';
-import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
+import { errorCode, isMissingPath } from '@sheavly/runtime/errors/errors.utils';
 import { StorageFileError } from '../errors/storage.errors.js';
 import { PRIVATE_FILE_MODE, PRIVATE_FOLDER_MODE } from '../json-file/json-file.constants.js';
 import { removeTextFile } from '../json-file/json-file.helper.js';
@@ -98,6 +98,27 @@ export async function createFileOnce(params: { file: string; text: string }): Pr
   }
 
   await onFile({ file, run: async () => handle.close() });
+}
+
+/**
+ * Puts the file `from` at `to` only if nothing is at `to` (a file, a link, a folder): the same file
+ * (`from`'s inode) is linked there, so a second writer's file is never replaced, which a rename
+ * would do. Answers `false` when `to` was taken, having changed nothing. `from` is left in place for
+ * the caller to remove with its folder. Throws a `StorageFileError` naming `to` for any other
+ * failure.
+ */
+export async function linkFileOnce(params: { from: string; to: string }): Promise<boolean> {
+  const { from, to } = params;
+
+  try {
+    await link(from, to);
+
+    return true;
+  } catch (caughtError) {
+    if (errorCode(caughtError) === 'EEXIST') return false;
+
+    throw new StorageFileError({ file: to, cause: caughtError });
+  }
 }
 
 /**

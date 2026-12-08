@@ -9,7 +9,7 @@ import type { ChannelFile } from './replay.types.js';
  * The channels a conversation folder holds: `channels/<channel>.jsonl` for the tree, the usage
  * channel and each node, by name. Nothing else in or beside that folder is a channel: the
  * `.idx` and `.full` files next to a log, a `.replace` file being written, and the folders and
- * markers a migration leaves (`channels.importing/`, `channels.before-items/`,
+ * markers a migration leaves (`channels.importing/`, `channels.adding/`, `channels.before-items/`,
  * `channels.migrating.json`, `channels.unreadable.json`) are never listed, as only a name a
  * channel can have, with `.jsonl` after it, counts. No folder, or none holding a channel, gives
  * none: a conversation stored before channels. Ordered by name.

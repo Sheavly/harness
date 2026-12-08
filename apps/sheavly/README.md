@@ -80,11 +80,13 @@ control characters escaped. `sheavly conversations list --help` shows the group'
 (`POST /stored-conversations/{id}/migrate`), one at a time and **oldest first**, so a Ctrl+C
 leaves the newest, the ones you are most likely to resume, still to do. With no id it takes every
 stored conversation of the server; with ids (whole or at least 4 characters, as above) only those,
-and an unknown or ambiguous start is refused before anything is done. It only adds the
-conversation's `channels` folder: its last activity (`updatedAt`), title, order in `list` and
-every other file stay as they were. A migration that fails leaves no channels, so running the
-command again retries it. A running conversation is skipped and counted, and so is one that
-already has channels. The first migration of a very long conversation takes minutes: the server
+and an unknown or ambiguous start is refused before anything is done. It only adds to the
+conversation's `channels` folder (all its channels for a conversation with none; the one `tree`
+channel for a conversation that has agent channels and no tree, built from its old stream and the
+channels it has, which are never changed): its last activity (`updatedAt`), title, order in `list`
+and every other file stay as they were. A migration that fails leaves no channels and no tree, so
+running the command again retries it. A running conversation is skipped and counted, and so is one
+that already has a tree (the summary says `already had channels`). The first migration of a very long conversation takes minutes: the server
 keeps working past the five minutes Node waits for an answer, and the command asks again for up
 to 30 minutes per conversation.
 

@@ -25,6 +25,24 @@ async function* strippedOf(entries: AsyncIterable<ChannelEntry>): AsyncGenerator
   for await (const entry of entries) yield withoutSessionId(entry);
 }
 
+/** The copy of `id` of `source` with the stream, histories and the channels `keep` names, none given a session id. */
+async function copiedWithChannels(params: {
+  source: ConversationStore;
+  id: ConversationId;
+  keep: (channel: string) => boolean;
+}): Promise<PreChannelStore> {
+  const { source, id, keep } = params;
+  const store = await preChannelCopyOf({ source, id });
+  const channels: NewChannel[] = (await source.channels(id)).filter(keep).map((channel) => ({
+    channel,
+    entries: strippedOf(source.channel({ id, channel }).read()),
+  }));
+
+  await store.createChannels({ id, channels });
+
+  return store;
+}
+
 /**
  * Test-only: conversation `id` of `source` as a release that wrote channels but no session id left
  * it: the same index, stream, histories and channels, with every node the channels hold lacking its
@@ -34,16 +52,19 @@ export async function idlessCopyOf(params: {
   source: ConversationStore;
   id: ConversationId;
 }): Promise<PreChannelStore> {
-  const { source, id } = params;
-  const store = await preChannelCopyOf({ source, id });
-  const channels: NewChannel[] = (await source.channels(id)).map((channel) => ({
-    channel,
-    entries: strippedOf(source.channel({ id, channel }).read()),
-  }));
+  return copiedWithChannels({ ...params, keep: () => true });
+}
 
-  await store.createChannels({ id, channels });
-
-  return store;
+/**
+ * Test-only: conversation `id` of `source` as a release that wrote agent channels before there was a
+ * tree channel left it: the index, stream, histories and every channel but the tree, no node
+ * carrying a session id.
+ */
+export async function treelessCopyOf(params: {
+  source: ConversationStore;
+  id: ConversationId;
+}): Promise<PreChannelStore> {
+  return copiedWithChannels({ ...params, keep: (channel) => channel !== 'tree' });
 }
 
 /**
