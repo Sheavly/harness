@@ -66,6 +66,7 @@ describe('Messages API: what the adapter says it takes', () => {
     const { provider } = send({ histories: [] });
 
     expect(provider.nativeLimits).toEqual({ maxImageSide: 8_000 });
+    expect(Object.isFrozen(provider.nativeLimits)).toBe(true);
   });
 });
 
