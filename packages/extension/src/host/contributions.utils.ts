@@ -1,4 +1,3 @@
-import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { RecordedAction } from '../action/action.types.js';
 import { ContributionCollisionError } from '../errors/extension.errors.js';
@@ -59,14 +58,19 @@ function mergeHooks(
 }
 
 /**
- * The attachment types of every extension, in activation order. Two types with one name collide,
- * and so do two that take one media type (a type may not list one twice either), each naming both
- * extensions, so no file is read by whichever type happened to come first.
+ * The attachment types, or the attachment fitters, of every extension, in activation order. Two
+ * with one name collide, and so do two that take one media type (one may not list a media type
+ * twice either), each naming both extensions, so no file is read, or fitted, by whichever came
+ * first.
  */
-function mergeAttachmentTypes(
-  lists: readonly { extension: string; entries: readonly CheckedEntry<AttachmentType>[] }[],
-): AttachmentType[] {
-  const named = mergeNamed({ contribution: 'attachment type', lists });
+function mergeOwningMediaTypes<
+  TItem extends { name: string; mediaTypes: readonly string[] },
+>(params: {
+  contribution: 'attachment type' | 'attachment fitter';
+  lists: readonly { extension: string; entries: readonly CheckedEntry<TItem>[] }[];
+}): TItem[] {
+  const { contribution, lists } = params;
+  const named = mergeNamed({ contribution, lists });
 
   mergeNamed({
     contribution: 'media type',
@@ -145,7 +149,14 @@ export function mergeContributions(contributed: readonly ContributedBy[]): Merge
     workKinds: mergeNamed({ contribution: 'work kind', lists: listsOf((s) => s.workKinds) }).map(
       ({ item }) => item,
     ),
-    attachmentTypes: mergeAttachmentTypes(listsOf((s) => s.attachmentTypes)),
+    attachmentTypes: mergeOwningMediaTypes({
+      contribution: 'attachment type',
+      lists: listsOf((s) => s.attachmentTypes),
+    }),
+    attachmentFitters: mergeOwningMediaTypes({
+      contribution: 'attachment fitter',
+      lists: listsOf((s) => s.attachmentFitters),
+    }),
     events: mergeNamed({ contribution: 'event', lists: listsOf((s) => s.events) }).map(
       ({ item }) => item,
     ),

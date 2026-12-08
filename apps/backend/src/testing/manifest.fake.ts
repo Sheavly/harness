@@ -25,6 +25,7 @@ export function manifestOf(
     instructions: [],
     workKinds: [],
     attachmentTypes: [],
+    attachmentFitters: [],
     serves: { actions: [] },
     ...rest,
     emits: { events: [], entries: [], modelFacingNotices: false, ...emits },

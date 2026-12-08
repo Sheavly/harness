@@ -77,6 +77,45 @@ the manifest's `attachmentTypes`:
   (`@sheavly/extension/testing/extension.fake`); `fakeExtension` declares the names a
   `contributes.attachmentTypes` holds.
 
+## Attachment fitters
+
+An image past what the model in use takes (`Provider.nativeLimits.maxImageSide`) is refused when it
+is kept, unless the run has a fitter for its media type. `activate` returns
+`attachmentFitters: AttachmentFitter[]` (`@sheavly/core/attachment/attachment.types`), each named
+`<extension>.<name>` and listed exactly in the manifest's `attachmentFitters`:
+
+```ts
+{
+  name: 'image-scale.sharp',
+  mediaTypes: ['image/png', 'image/jpeg', 'image/webp'],
+  fit: async ({ file, maxImageSide, signal }) => ({
+    files: await scaleOrTile(file, maxImageSide, signal), // each side at most maxImageSide
+    account: 'scaled from 1280x30058 to 1280x8000',
+  }),
+}
+```
+
+- A fitter may take the media types of the core's image type: that is what it is for (an attachment
+  type may not). It runs on bytes a caller sent, before anything is stored, so it must treat them as
+  hostile: cap the pixels it will decode before it decodes (a small file can hold a huge image),
+  bound its time and memory, run in a worker and stop when `signal` aborts. It returns the files
+  that replace the image (at most `MAX_FITTED_FILES`, in the order the model should read them), or
+  `undefined` when it cannot.
+- The core does not trust the result: a file still past the limit, too many files, an empty list or
+  a failure refuses the image, with a message that says what the sender can do. Each file is then
+  inspected by its attachment type and stored like an upload, and `account` is kept with its facts
+  (`fitted`) so a client can show what was done.
+- The host checks the name against the manifest, reads it and the media types once and hands the
+  run its own frozen copy; a name or media types changed after the check fail the extension
+  (`ExtensionContributionChangedError`), and two fitters taking one media type collide
+  (`ContributionCollisionError`, naming both extensions).
+- `ActivationResult.contributions.attachmentFitters` holds them in activation order; the app builds
+  the run's `AttachmentFitters` registry from them (`RunAttachments.fitters`). With none, nothing
+  changes. See the core's [attachments](../../core/docs/providers.md#attachments).
+- Tests build one with `fakeAttachmentFitter({ name, mediaTypes })`
+  (`@sheavly/extension/testing/extension.fake`); `fakeExtension` declares the names a
+  `contributes.attachmentFitters` holds.
+
 ## Actions
 
 A UI acts on what an extension shows (press a button, submit a form, ask for more) through the

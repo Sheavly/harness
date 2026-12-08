@@ -27,6 +27,7 @@ describe('the extension manifest schema', () => {
       instructions: [],
       workKinds: [],
       attachmentTypes: [],
+      attachmentFitters: [],
       emits: { events: [], entries: [], modelFacingNotices: false },
       serves: { actions: [] },
       ui: { views: [], surfaces: [], streams: [], proposed: [] },
@@ -71,6 +72,7 @@ describe('the extension manifest schema', () => {
       grants: ['system-prompt:extend', 'system-prompt:replace'],
       workKinds: ['notes.sync'],
       attachmentTypes: ['notes.outline'],
+      attachmentFitters: ['notes.scale'],
       emits: { events: ['notes.added'], entries: ['notes.row'], modelFacingNotices: true },
       serves: { actions: ['clear', 'export-all'] },
       ui: {
@@ -166,6 +168,22 @@ describe('the extension manifest schema', () => {
 
     expect(problem).toContain('is in the "core." namespace, which is the core\'s own');
     expect(problems({ name: 'pdf', attachmentTypes: ['core.image'] })).toHaveLength(2);
+  });
+
+  it('holds an attachment fitter to the same name rules: own namespace, once, not the core’s, no wildcard', () => {
+    const fitters = (name: string, list: string[]) => problems({ name, attachmentFitters: list });
+
+    expect(fitters('scale', ['scale.sharp'])).toEqual([]);
+    expect(problemPaths({ name: 'scale', attachmentFitters: ['other.sharp'] })).toEqual([
+      'attachmentFitters.0',
+    ]);
+    expect(fitters('scale', ['scale.sharp', 'scale.sharp'])).toEqual([
+      '"scale.sharp" is listed twice',
+    ]);
+    expect(fitters('core', ['core.scale'])[0]).toContain('is in the "core." namespace');
+    expect(problemPaths({ name: 'scale', attachmentFitters: ['scale.*'] })).toContain(
+      'attachmentFitters.0',
+    );
   });
 
   it('wants an attachment type named as a qualified name, not any text', () => {

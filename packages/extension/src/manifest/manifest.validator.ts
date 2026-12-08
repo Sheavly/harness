@@ -42,6 +42,7 @@ type Fields = {
   instructions: string[];
   workKinds: string[];
   attachmentTypes: string[];
+  attachmentFitters: string[];
   emits: { events: string[]; entries: string[] };
   serves: { actions: string[] };
   ui: { views: string[]; surfaces: string[]; streams: string[]; proposed: string[] };
@@ -128,6 +129,14 @@ function contributionProblems(fields: Fields): Problem[] {
     }),
     ...coreNamespaceProblems({ path: ['attachmentTypes'], list: fields.attachmentTypes }),
     ...repeats({ path: ['attachmentTypes'], list: fields.attachmentTypes }),
+    ...exactNameProblems({ path: ['attachmentFitters'], list: fields.attachmentFitters }),
+    ...outsideNamespace({
+      path: ['attachmentFitters'],
+      list: fields.attachmentFitters,
+      extension: fields.name,
+    }),
+    ...coreNamespaceProblems({ path: ['attachmentFitters'], list: fields.attachmentFitters }),
+    ...repeats({ path: ['attachmentFitters'], list: fields.attachmentFitters }),
     ...repeats({ path: ['instructions'], list: fields.instructions }),
     ...wildcardProblems({ path: ['tools'], list: fields.tools, allowBare: false }),
     ...wildcardProblems({ path: ['hooks'], list: fields.hooks, allowBare: true }),
@@ -308,6 +317,12 @@ export const extensionManifestSchema = z
      * exact name, `<extension>.<name>`. The host refuses a type that is not declared.
      */
     attachmentTypes: z.array(qualifiedName).max(MAX_LIST_SIZE).default([]),
+    /**
+     * The attachment fitters it may contribute (what makes an image past the model's limit fit,
+     * scaled or in tiles), by exact name, `<extension>.<name>`. The host refuses one that is not
+     * declared.
+     */
+    attachmentFitters: z.array(qualifiedName).max(MAX_LIST_SIZE).default([]),
     /**
      * Enforced by the host: an event kind the extension contributes must be listed in `events`,
      * and a notice needs `modelFacingNotices`; `emit` refuses what is not declared.

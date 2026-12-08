@@ -65,6 +65,8 @@ export type FakeExtensionFields = {
   workKinds?: readonly string[];
   /** Attachment type names it may contribute; declared for `contributes.attachmentTypes` too. */
   attachmentTypes?: readonly string[];
+  /** Attachment fitter names it may contribute; declared for `contributes.attachmentFitters` too. */
+  attachmentFitters?: readonly string[];
   /** Action names it lists in `serves.actions`; declared for `contributes.actions` too. */
   actions?: readonly string[];
   settings?: readonly SettingManifest[];

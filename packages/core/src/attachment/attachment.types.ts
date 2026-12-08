@@ -4,6 +4,7 @@ import type {
   StoredAttachment,
 } from '@sheavly/protocol/attachment/attachment.types';
 import type { Message, ToolMessage } from '@sheavly/protocol/message/message.types';
+import type { AttachmentFitters } from './attachment-fitters.service.js';
 import type { AttachmentTypes } from './attachment-types.service.js';
 
 /** What the bytes of an image say about it: its format and its size in pixels. */
@@ -45,6 +46,49 @@ export type AttachmentType = {
   toText?(file: AttachmentBytes & { signal: AbortSignal }): Promise<string>;
 };
 
+/** What a fitter made of one file: the files that replace it, and what was done. */
+export type FittedFiles = {
+  /** At most `MAX_FITTED_FILES`, in the order the model should read them. */
+  files: AttachmentBytes[];
+  /** One short sentence on what was done (`scaled from 1280x30058 to 1280x8000`). */
+  account: string;
+};
+
+/**
+ * Makes an image that is past what the model in use takes (`Provider.nativeLimits`) fit, so the
+ * file is kept instead of refused: scaled down, or cut into tiles when scaling would leave it
+ * unreadable. An extension contributes one for the media types it can decode; the core decodes
+ * nothing. It runs before anything is stored, on bytes a caller sent, so it must treat them as
+ * hostile: cap the pixels it will decode before it decodes (a small file can hold a huge image),
+ * bound its time and memory, and stop when `signal` aborts. It must not hold the event loop:
+ * decoding belongs in a worker.
+ */
+export type AttachmentFitter = {
+  /** Unique, named `<owner>.<name>` like every contribution (`image-scale.sharp`). */
+  name: string;
+  /** The media types this fitter takes, lowercase `type/subtype`. One fitter owns a media type. */
+  mediaTypes: readonly string[];
+  /**
+   * The files that replace `file`, each with no side longer than `maxImageSide` (the core checks
+   * this and refuses a result that breaks it), or `undefined` when it cannot make it fit. The
+   * results are inspected by their attachment type like any upload.
+   */
+  fit(params: {
+    file: AttachmentBytes;
+    maxImageSide: number;
+    signal: AbortSignal;
+  }): Promise<FittedFiles | undefined>;
+};
+
+/** What an ingest keeps of one input: the files to store, and what was done to make them fit. */
+export type FittedInput = { files: AttachmentBytes[]; account?: string };
+
+/**
+ * What an ingest needs to fit an image to the model in use: the run's fitters, and the most pixels
+ * on a side the model takes (`Provider.nativeLimits.maxImageSide`, read when the file is kept).
+ */
+export type ImageFit = { fitters: AttachmentFitters; maxImageSide: number };
+
 /** An attachment type that has a text form. */
 export type TextAttachmentType = AttachmentType & Required<Pick<AttachmentType, 'toText'>>;
 
@@ -85,7 +129,12 @@ export type AttachmentStore = {
  * conversation's store. A run without it holds none, and a child run is given its parent's, so the
  * whole tree of sessions shares one store and one set of types.
  */
-export type RunAttachments = { types: AttachmentTypes; store: AttachmentStore };
+export type RunAttachments = {
+  types: AttachmentTypes;
+  store: AttachmentStore;
+  /** What makes an image past the model's limit fit, when an extension contributes one. */
+  fitters?: AttachmentFitters | undefined;
+};
 
 /**
  * What reading a window of an attachment's text gives. `text` is the whole block for the model:

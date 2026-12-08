@@ -1,6 +1,8 @@
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_INLINE_ATTACHMENT_BASE64_CHARS,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
 } from '@sheavly/protocol/attachment/attachment.constants';
 import type {
   AttachmentFacts,
@@ -17,7 +19,13 @@ import {
 import { AttachmentError } from '../errors/attachment.errors.js';
 import { validate } from '../validation/validation.validator.js';
 import type { AttachmentTypes } from './attachment-types.service.js';
-import type { AttachmentBytes, AttachmentStore, LeftoverFile } from './attachment.types.js';
+import type {
+  AttachmentBytes,
+  AttachmentStore,
+  ImageFit,
+  LeftoverFile,
+} from './attachment.types.js';
+import { fitImage } from './fit-image.helper.js';
 import { undoPuts } from './ingest-rollback.helper.js';
 import { putChecked, recordOf } from './store-record.helper.js';
 
@@ -57,16 +65,18 @@ type Checked = { reference: StoredAttachment } | { put: Parameters<AttachmentSto
 
 /**
  * Checks one input without storing anything: a reference is looked up, and inline bytes are
- * decoded and read by the attachment type for their media type (which says whether they are the
- * file they claim to be).
+ * decoded, made to fit the model in use when `fit` says so and a fitter takes them (an image
+ * becomes one file or a few), and read by the attachment type for their media type (which says
+ * whether they are the file they claim to be). A reference is one file; inline bytes may be several.
  */
 async function checkInput(params: {
   types: AttachmentTypes;
   store: AttachmentStore;
   input: AttachmentInput;
+  fit?: ImageFit | undefined;
   signal?: AbortSignal | undefined;
-}): Promise<Checked> {
-  const { types, store, signal } = params;
+}): Promise<Checked[]> {
+  const { types, store, fit, signal } = params;
   const { input } = params;
 
   signal?.throwIfAborted();
@@ -98,17 +108,26 @@ async function checkInput(params: {
   }
 
   if ('attachment' in checked.data) {
-    return { reference: await recordOf({ store, ref: checked.data.attachment }) };
+    return [{ reference: await recordOf({ store, ref: checked.data.attachment }) }];
   }
 
   const { mediaType, name, data } = checked.data;
+  const file = { bytes: Buffer.from(data, 'base64'), mediaType, name };
+  const fitted = await fitImage({ fit, file, signal });
 
-  return checkedBytes({ types, file: { bytes: Buffer.from(data, 'base64'), mediaType, name } });
+  return fitted.files.map((each) => checkedBytes({ types, file: each, account: fitted.account }));
 }
 
-/** The size bound and the attachment type's reading of bytes already in memory. */
-function checkedBytes(params: { types: AttachmentTypes; file: AttachmentBytes }): Checked {
-  const { types, file } = params;
+/**
+ * The size bound and the attachment type's reading of bytes already in memory. `account` is what
+ * a fitter did to make the file fit, kept with the facts so a client can show it.
+ */
+function checkedBytes(params: {
+  types: AttachmentTypes;
+  file: AttachmentBytes;
+  account?: string | undefined;
+}): Checked {
+  const { types, file, account } = params;
   const { bytes, mediaType, name } = file;
 
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_ATTACHMENT_BYTES) {
@@ -118,9 +137,32 @@ function checkedBytes(params: { types: AttachmentTypes; file: AttachmentBytes })
     });
   }
 
-  const facts = inspectedFacts({ types, file });
+  const read = inspectedFacts({ types, file });
+  const facts = account === undefined ? read : keptWithAccount({ facts: read, account });
 
   return { put: { bytes, mediaType, name, facts } };
+}
+
+/** `facts` and the account of the fitting, unless that would not fit a message (too many facts). */
+function keptWithAccount(params: { facts: AttachmentFacts; account: string }): AttachmentFacts {
+  const merged = attachmentFactsSchema.safeParse({ ...params.facts, fitted: params.account });
+
+  return merged.success ? merged.data : params.facts;
+}
+
+/** Refuses a set of files that no message could hold: too many files, or more bytes than allowed. */
+function assertWithinMessage(checked: readonly Checked[]): void {
+  const bytes = checked.reduce(
+    (sum, item) => sum + ('put' in item ? item.put.bytes.byteLength : item.reference.bytes),
+    0,
+  );
+
+  if (checked.length > MAX_ATTACHMENTS_PER_MESSAGE || bytes > MAX_MESSAGE_ATTACHMENT_BYTES) {
+    throw new AttachmentError({
+      reason: 'invalid_attachment',
+      message: `Fitting the images makes ${checked.length} files and ${bytes} bytes, more than a message may hold (${MAX_ATTACHMENTS_PER_MESSAGE} files, ${MAX_MESSAGE_ATTACHMENT_BYTES} bytes). Send fewer or smaller images.`,
+    });
+  }
 }
 
 /**
@@ -176,14 +218,20 @@ export async function ingestAttachments(params: {
   types: AttachmentTypes;
   store: AttachmentStore;
   inputs: readonly AttachmentInput[];
+  /** Makes an image past what the model in use takes fit, so it is kept and not refused. */
+  fit?: ImageFit | undefined;
   signal?: AbortSignal | undefined;
   onLeftover?: ((leftovers: readonly LeftoverFile[]) => void) | undefined;
 }): Promise<StoredAttachment[]> {
-  const { types, store, inputs, signal, onLeftover } = params;
+  const { types, store, inputs, fit, signal, onLeftover } = params;
   const checked: Checked[] = [];
 
   for (const input of inputs) {
-    checked.push(await checkInput({ types, store, input, signal }));
+    checked.push(...(await checkInput({ types, store, input, fit, signal })));
+
+    // A fitter makes an input several files: the message is held to what one may hold as they come,
+    // before the next image is decoded and before anything is stored.
+    if (fit) assertWithinMessage(checked);
   }
 
   const created: AttachmentRef[] = [];

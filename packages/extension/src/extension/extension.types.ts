@@ -1,4 +1,4 @@
-import type { AttachmentType } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentFitter, AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type { ActionContribution } from '../action/action.types.js';
@@ -27,6 +27,7 @@ export type ContributionKind =
   | 'instruction'
   | 'base instructions'
   | 'attachment type'
+  | 'attachment fitter'
   | 'media type'
   | 'action';
 
@@ -207,6 +208,7 @@ export type UndeclaredUse =
   | 'entry type'
   | 'instruction'
   | 'attachment type'
+  | 'attachment fitter'
   | 'action'
   | 'grant';
 
@@ -267,6 +269,13 @@ export type Contributions = {
    * and no media type may be taken by two types of the run.
    */
   attachmentTypes?: readonly AttachmentType[] | undefined;
+  /**
+   * What makes an image past the model's limit fit (scaled, or in tiles), for the media types it
+   * can decode: the run asks one when a file is kept, instead of refusing the image. Each name must
+   * be in the manifest's `attachmentFitters`, and no media type may be taken by two fitters of the
+   * run. The core decodes nothing, so a fitter must bound its own work (see `AttachmentFitter`).
+   */
+  attachmentFitters?: readonly AttachmentFitter[] | undefined;
   /** Event kinds it may emit (`context.emit.event`); each must be in the manifest's `emits.events`. */
   events?: readonly EventContribution[] | undefined;
   /** Notice topics it may emit (`context.emit.notice`); needs `emits.modelFacingNotices`. */
