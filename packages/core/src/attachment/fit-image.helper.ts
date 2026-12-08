@@ -1,4 +1,5 @@
 import {
+  MAX_ATTACHMENT_BYTES,
   MAX_FACT_TEXT_CHARS,
   MAX_MESSAGE_ATTACHMENT_BYTES,
 } from '@sheavly/protocol/attachment/attachment.constants';
@@ -43,17 +44,32 @@ function notFitted(params: { maxSide: number; cause?: unknown }): AttachmentErro
 function acceptedFile(params: {
   file: AttachmentBytes;
   maxSide: number;
+  /** What the files accepted so far hold: this one must still fit a message beside them. */
+  heldBytes: number;
 }): AttachmentBytes | undefined {
-  const { file, maxSide } = params;
+  const { file, maxSide, heldBytes } = params;
   const { bytes, mediaType, name } = file;
-  const info = bytes instanceof Uint8Array ? readImageHeader(bytes) : undefined;
+
+  if (!(bytes instanceof Uint8Array)) return undefined;
+
+  // The length is read once and held to what a file and a message may hold before any copy is made.
+  const length = bytes.byteLength;
+
+  if (length > MAX_ATTACHMENT_BYTES || heldBytes + length > MAX_MESSAGE_ATTACHMENT_BYTES) {
+    return undefined;
+  }
+
+  // The copy is the only thing read from here on, so a buffer the fitter still holds, or a subclass
+  // with its own accessors, cannot show the check one thing and the store another.
+  const copy = new Uint8Array(bytes.buffer, bytes.byteOffset, length).slice();
+  const info = readImageHeader(copy);
   const valid =
     info?.mediaType === mediaType &&
     Math.max(info.width, info.height) <= maxSide &&
     mediaTypeSchema.safeParse(mediaType).success &&
     (name === undefined || attachmentNameSchema.safeParse(name).success);
 
-  return valid ? { bytes: Uint8Array.from(bytes), mediaType, name } : undefined;
+  return valid ? { bytes: copy, mediaType, name } : undefined;
 }
 
 /** What the fitter returned, checked and copied: a few image files, each within what the model takes. */
@@ -70,15 +86,13 @@ function checkedFitted(params: { fitted: FittedFiles | undefined; maxSide: numbe
   let bytes = 0;
 
   for (const file of returned as AttachmentBytes[]) {
-    const accepted = acceptedFile({ file, maxSide });
+    const accepted = acceptedFile({ file, maxSide, heldBytes: bytes });
 
     if (!accepted) throw notFitted({ maxSide });
 
     bytes += accepted.bytes.byteLength;
     files.push(accepted);
   }
-
-  if (bytes > MAX_MESSAGE_ATTACHMENT_BYTES) throw notFitted({ maxSide });
 
   // The fitter's own text, kept as a fact a client may show: one clean line, never more than a fact holds.
   const account = typeof fitted?.account === 'string' ? escapedLine(fitted.account).trim() : '';
@@ -118,7 +132,14 @@ async function fitWithin(params: {
     );
   });
 
-  return Promise.race([fitter.fit({ file, maxImageSide, signal: deadline }), stopped]);
+  // The call starts inside a promise, so a fitter that throws before its first await rejects it
+  // instead of this function, and the race below attaches its handler to `stopped` in the same
+  // synchronous step: a deadline that fires later is never an unhandled rejection.
+  const fitting = Promise.resolve().then(() =>
+    fitter.fit({ file, maxImageSide, signal: deadline }),
+  );
+
+  return Promise.race([fitting, stopped]);
 }
 
 /**

@@ -88,6 +88,26 @@ describe('ingestAttachments with a fitter: an image past what the model takes', 
     expect(store.size).toBe(0);
   });
 
+  it('counts the files a message already names by reference toward what it may hold', async () => {
+    const store = new MemoryAttachments();
+    const small = {
+      mediaType: 'image/png',
+      data: pngHeader({ width: 1, height: 1 }).toString('base64'),
+    };
+    const held = await ingestAttachments({
+      types,
+      store,
+      inputs: Array.from({ length: 19 }, () => small),
+    });
+    const references = held.map(({ attachment }) => ({ attachment }));
+
+    // Nineteen references and one image that becomes three files are 22 files.
+    await expect(
+      ingestAttachments({ types, store, inputs: [...references, tall], fit: fit(3) }),
+    ).rejects.toMatchObject({ reason: 'invalid_attachment' });
+    expect(store.size).toBe(19);
+  });
+
   it('keeps as many files as a message may hold', async () => {
     const store = new MemoryAttachments();
     const inputs = Array.from({ length: 5 }, () => tall);

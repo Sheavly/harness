@@ -153,7 +153,7 @@ function keptWithAccount(params: { facts: AttachmentFacts; account: string }): A
 /** Refuses a set of files that no message could hold: too many files, or more bytes than allowed. */
 function assertWithinMessage(checked: readonly Checked[]): void {
   const bytes = checked.reduce(
-    (sum, item) => sum + ('put' in item ? item.put.bytes.byteLength : 0),
+    (sum, item) => sum + ('put' in item ? item.put.bytes.byteLength : item.reference.bytes),
     0,
   );
 

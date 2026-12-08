@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { MAX_FACT_TEXT_CHARS } from '@sheavly/protocol/attachment/attachment.constants';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_FACT_TEXT_CHARS,
+} from '@sheavly/protocol/attachment/attachment.constants';
 import { AttachmentError } from '../../errors/attachment.errors.js';
 import { pngFitter } from '../../testing/fitter.fake.js';
 import { pngHeader } from '../../testing/images.fake.js';
 import { AttachmentFitters } from '../attachment-fitters.service.js';
-import { MAX_FITTED_FILES } from '../attachment.constants.js';
+import { FIT_TIMEOUT_MS, MAX_FITTED_FILES } from '../attachment.constants.js';
 import type { AttachmentBytes, AttachmentFitter, FittedFiles } from '../attachment.types.js';
 import { fitImage } from '../fit-image.helper.js';
 
@@ -18,6 +21,27 @@ const fitting = (fitter: AttachmentFitter) => ({
   fitters: new AttachmentFitters([fitter]),
   maxImageSide: MAX_SIDE,
 });
+
+/**
+ * `AbortSignal.timeout` runs on a native timer that fake timers do not move, so a test makes the
+ * deadline its own: the fitter's deadline is a signal the test aborts with `expire`. `asked` holds
+ * the delays the code asked for.
+ */
+function stubbedDeadline() {
+  const controller = new AbortController();
+  const asked: number[] = [];
+  const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((delay) => {
+    asked.push(delay);
+
+    return controller.signal;
+  });
+
+  return {
+    asked,
+    expire: () => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+    restore: () => spy.mockRestore(),
+  };
+}
 
 async function refusal(promise: Promise<unknown>): Promise<AttachmentError> {
   try {
@@ -175,21 +199,91 @@ describe('fitImage: a fitter that cannot do it', () => {
     await expect(pending).rejects.toThrow('the request went away');
   });
 
-  it('is not given a signal that never aborts when the caller has none: it has a deadline', async () => {
-    let seen: AbortSignal | undefined;
+  it('stops a fitter that never settles after FIT_TIMEOUT_MS, as a refusal of the image, not an abort', async () => {
+    const deadline = stubbedDeadline();
+
+    try {
+      const fit = fitting(pngFitter({ override: () => new Promise(() => undefined) }));
+      const pending = refusal(fitImage({ fit, file: tall }));
+
+      deadline.expire();
+
+      const failure = await pending;
+
+      expect(deadline.asked).toEqual([FIT_TIMEOUT_MS]);
+      expect(failure.reason).toBe('invalid_attachment');
+      expect(failure.message).toContain('Resize or crop it');
+    } finally {
+      deadline.restore();
+    }
+  });
+
+  it('gives the fitter a signal that aborts at the deadline, so a cooperative one can stop', async () => {
+    const deadline = stubbedDeadline();
+
+    try {
+      let seen: AbortSignal | undefined;
+      const fit = fitting(
+        pngFitter({
+          override: ({ signal }) => {
+            seen = signal;
+
+            return new Promise(() => undefined);
+          },
+        }),
+      );
+      const pending = refusal(fitImage({ fit, file: tall }));
+
+      await Promise.resolve();
+      expect(seen?.aborted).toBe(false);
+      deadline.expire();
+      expect(seen?.aborted).toBe(true);
+      await pending;
+    } finally {
+      deadline.restore();
+    }
+  });
+
+  it('refuses the image, and leaves no unhandled rejection at the deadline, when the fitter throws before its first await', async () => {
+    const deadline = stubbedDeadline();
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown) => unhandled.push(reason);
+
+    process.on('unhandledRejection', listener);
+
+    try {
+      const fit = fitting(
+        pngFitter({
+          override: () => {
+            throw new Error('threw at once');
+          },
+        }),
+      );
+
+      await refusal(fitImage({ fit, file: tall }));
+      deadline.expire();
+      // Unhandled rejections surface after the microtasks and a turn of the event loop.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', listener);
+      deadline.restore();
+    }
+  });
+
+  it('refuses a returned file past what one file may hold, before copying it', async () => {
+    const huge = new Uint8Array(MAX_ATTACHMENT_BYTES + 1);
+
+    huge.set(pngHeader({ width: 10, height: 10 }));
+
     const fit = fitting(
       pngFitter({
-        override: ({ signal }) => {
-          seen = signal;
-
-          return Promise.resolve(undefined);
-        },
+        override: () =>
+          Promise.resolve({ files: [{ bytes: huge, mediaType: 'image/png' }], account: 'x' }),
       }),
     );
 
     await refusal(fitImage({ fit, file: tall }));
-    expect(seen?.aborted).toBe(false);
-    expect(seen).not.toBe(new AbortController().signal);
   });
 });
 
