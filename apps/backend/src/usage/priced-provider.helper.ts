@@ -36,5 +36,8 @@ export function pricedProvider(params: { provider: Provider; model: Model }): Pr
     get native() {
       return provider.native;
     },
+    get nativeLimits() {
+      return provider.nativeLimits;
+    },
   };
 }

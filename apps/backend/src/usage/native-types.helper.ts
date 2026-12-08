@@ -21,6 +21,9 @@ export function withModelNative(params: { provider: Provider; model: Model }): P
     get contextWindow() {
       return provider.contextWindow;
     },
+    get nativeLimits() {
+      return provider.nativeLimits;
+    },
     get native() {
       if (taken === undefined) return provider.native;
 
