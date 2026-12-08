@@ -3,4 +3,5 @@ export type AttachmentRefusal =
   | { reason: 'quota_exceeded' }
   | { reason: 'unsupported_type'; accepted: readonly string[] }
   | { reason: 'invalid_attachment' }
+  | { reason: 'image_too_large'; maxSide: number }
   | { reason: 'unavailable' };

@@ -48,6 +48,8 @@ export function attachmentNotKept(params: {
       return `[The ${label} was not kept: this run does not take that media type. It takes: ${acceptedList(refusal.accepted)}.]`;
     case 'invalid_attachment':
       return `[The ${label} was not kept: its data is not a valid file of the media type it states. An image is also refused when a side is too many pixels long (a full-page screenshot, say): scale it to at most 4000 pixels on its longest side, or crop it, then return it again.]`;
+    case 'image_too_large':
+      return `[The ${label} was not kept: a side of the image is longer than ${refusal.maxSide} pixels, the most the model in use takes. Scale it down to fit, or crop it, then return it again.]`;
     case 'unavailable':
       return `[The ${label} was not kept: it could not be stored.]`;
   }

@@ -5,7 +5,11 @@ import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
-import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
+import type {
+  NativeLimits,
+  Provider,
+  ProviderRequest,
+} from '@sheavly/core/provider/provider.types';
 import type { InlineAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
@@ -36,11 +40,18 @@ const shootTurn: StreamEvent[] = [
 ];
 
 /** A provider that plays `turns`, keeps every request, and takes what `native` says at each call. */
-function capture(params: { turns: StreamEvent[][]; native?: () => readonly string[] | undefined }) {
+function capture(params: {
+  turns: StreamEvent[][];
+  native?: () => readonly string[] | undefined;
+  limits?: () => NativeLimits | undefined;
+}) {
   const requests: ProviderRequest[] = [];
   const provider: Provider = {
     get native() {
       return params.native?.();
+    },
+    get nativeLimits() {
+      return params.limits?.();
     },
     async *stream(request) {
       requests.push(request);
@@ -289,6 +300,35 @@ describe('the files a tool returns', () => {
     );
     expect(requests[1]?.messages.find((message) => message.role === 'tool')?.content).toContain(
       'The file 3 (named "shot.png") was not kept',
+    );
+  });
+
+  it('refuse an image past the limit of the model in use, tell the tool why, and the run goes on', async () => {
+    const header = Buffer.from(PNG_BASE64, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(3_000, 20);
+
+    const page = { ...pngFile, name: 'page.png', data: header.toString('base64') };
+    const run = runAttachments();
+    const { provider, requests } = capture({
+      turns: [shootTurn, answer],
+      limits: () => ({ maxImageSide: 2_000 }),
+    });
+    const history = await runAgent({
+      provider,
+      tools: [shoot([page])],
+      messages: [{ role: 'user', content: 'shoot' }],
+      attachments: run,
+    });
+    const tool = history.find((message) => message.role === 'tool');
+
+    expect(tool).not.toHaveProperty('attachments');
+    expect(tool?.content).toContain(
+      'The file 1 (named "page.png") was not kept: a side of the image is longer than 2000 pixels',
+    );
+    expect(requests[1]?.messages.find((message) => message.role === 'tool')?.content).toContain(
+      'Scale it down to fit, or crop it',
     );
   });
 

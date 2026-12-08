@@ -77,6 +77,40 @@ describe('keepToolAttachments: a tool result with files', () => {
     expect(store.size).toBe(1);
   });
 
+  it('refuses an image past the limit of the model in use, and names the limit', async () => {
+    const header = Buffer.from(pngFile.data, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(3_000, 20);
+
+    const store = new MemoryAttachments();
+    const tall = { ...pngFile, name: 'page.png', data: header.toString('base64') };
+    const kept = await keepToolAttachments({
+      message,
+      inline: [tall, csvFile('a,b')],
+      attachments: runAttachments(store),
+      limits: { maxImageSide: 2_000 },
+      signal,
+    });
+
+    expect(kept.content).toContain(
+      '[The file 1 (named "page.png") was not kept: a side of the image is longer than 2000 pixels, the most the model in use takes.',
+    );
+    expect(kept.attachments).toHaveLength(1);
+    expect(store.size).toBe(1);
+  });
+
+  it('keeps the same image when the model states no limit', async () => {
+    const header = Buffer.from(pngFile.data, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(3_000, 20);
+
+    const kept = await keep({ inline: [{ ...pngFile, data: header.toString('base64') }] });
+
+    expect(kept.attachments).toHaveLength(1);
+  });
+
   it('is the same message when the tool returned no files', async () => {
     expect(await keep({ inline: undefined })).toBe(message);
     expect(await keep({ inline: [] })).toBe(message);

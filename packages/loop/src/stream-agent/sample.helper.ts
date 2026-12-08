@@ -239,7 +239,7 @@ async function startTool(params: {
   stopped: Promise<ToolStop>;
 }): Promise<StartedTool> {
   const { start, described, stopped } = params;
-  const { tools, hooks = [], tasks, session, signal, onHookError, attachments } = start;
+  const { tools, hooks = [], tasks, session, signal, onHookError, attachments, provider } = start;
   const { call, description } = described;
   const started = performance.now();
   // Set when the placeholder wins the race: the result, and the files kept for it, are then lost.
@@ -248,7 +248,9 @@ async function startTool(params: {
     // Inside the race: a store that is slow or ignores the abort cannot hold a stopped call open.
     runToolCall({ hooks, tools, call, signal, session, onHookError }).then(
       async ({ message, artifacts, attachments: inline }) => {
-        const kept = await keepToolAttachments({ message, inline, attachments, signal });
+        // The model in use answers at the call, since a switch may have changed it since the last.
+        const limits = provider.nativeLimits;
+        const kept = await keepToolAttachments({ message, inline, attachments, limits, signal });
 
         // No message will hold what a replaced result kept, and it is new by construction.
         if (replaced && attachments && kept.attachments) {
