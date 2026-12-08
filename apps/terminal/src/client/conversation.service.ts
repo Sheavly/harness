@@ -5,7 +5,11 @@ import { loadEarlier } from '@sheavly/client/attach/load-earlier.helper';
 import { createClient } from '@sheavly/client/client/client.helper';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
 import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
-import type { AttachmentInput } from '@sheavly/protocol/attachment/attachment.types';
+import type { UploadFile } from '@sheavly/client/client/client.types';
+import type {
+  AttachmentInput,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
 import type { ApprovalId, ApprovalResponse } from '@sheavly/protocol/approval/approval.types';
 import type { ClientHistoryMessage, HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
@@ -282,6 +286,21 @@ export class RemoteConversation {
         text,
         ...(attachments && attachments.length > 0 && { attachments: [...attachments] }),
       },
+    });
+  }
+
+  /**
+   * Uploads `file` to the conversation, which checks it as an attachment and keeps it, and answers
+   * its record: a message names it by that reference (`attachmentReference`), so a file too large
+   * to travel inside the prompt is sent this way. Throws `AttachmentRefusedError` when the backend
+   * refuses the file (`unsupported_type`, `invalid_attachment`, `payload_too_large`,
+   * `quota_exceeded`), and `RefusedError` for any other refusal.
+   */
+  upload(params: { file: UploadFile; signal?: AbortSignal }): Promise<StoredAttachment> {
+    return this.#client.upload('uploadAttachment', {
+      id: this.id,
+      file: params.file,
+      ...(params.signal && { signal: params.signal }),
     });
   }
 

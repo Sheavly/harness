@@ -17,9 +17,12 @@ export function stagedLine(file: StagedFile): string {
   return `→ staged ${printableName(describeAttachment(file.label))}; it is sent with your next message`;
 }
 
-/** What the chat says when `/attach` refused a file: the path as typed, and why. */
+/**
+ * What the chat says when `/attach` refused a file: the path as typed, and why. The reason may be
+ * the backend's own words (an upload it refused), so it is printed as safely as the path is.
+ */
 export function refusedLine(params: { path: string; reason: string }): string {
-  return `✗ ${printableName(params.path)}: ${params.reason}`;
+  return `✗ ${printableName(params.path)}: ${printableName(params.reason)}`;
 }
 
 /** The reason for a file whose extension names no media type, with the ones that do. */
