@@ -5,8 +5,9 @@ When it asks to run a command, choose with the arrows or a number and press Ente
 Ctrl+C stops the running prompt; pressed again with nothing running, it leaves the chat.
 /stop stops the running prompt and keeps the conversation.
 /model lists the models of your profile; /model <name> switches to one from the next prompt on.
-/attach <path> [more paths] stages files for your next message (a path with spaces in quotes); /attachments
-lists them and /detach [name] takes one, or all, off. A model that can't see images is said, and still gets them as a placeholder.
+/attach <path> [more paths] stages files for your next message (a path with spaces in quotes); /paste stages the
+image or files on your clipboard, however large; /attachments lists them and /detach [name] takes one, or all, off.
+A model that can't see images is said, and still gets them as a placeholder.
 /effort shows reasoning effort; /effort low|medium|high|extreme sets it and remembers it for this model.
 A long history is shown from its end only: /earlier draws the entries before what is shown, a page at a time.
 File changes show as one collapsed line. /changes lists the files this chat changed; /changes <file>,
@@ -60,6 +61,7 @@ export const CHAT_COMMANDS = [
   '/help',
   '/model',
   '/output',
+  '/paste',
   '/quit',
   '/stop',
 ];

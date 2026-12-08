@@ -151,6 +151,7 @@ describe('completeChatLine', () => {
         '/help',
         '/model',
         '/output',
+        '/paste',
         '/quit',
         '/stop',
         '/git',

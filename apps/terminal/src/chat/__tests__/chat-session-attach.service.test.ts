@@ -2,6 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { AttachmentRefusedError } from '@sheavly/client/errors/attachment-refused.errors';
+import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
 import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
 import { MAX_ATTACHMENT_FILE_BYTES } from '../../attachments/attachment-files.constants.js';
@@ -20,7 +22,14 @@ const NATIVE = { [FAST]: [], [DEEP]: ['image/png'] };
 const PNG = Buffer.from([137, 80, 78, 71, 0, 1, 2, 3]);
 
 /** A chat in a folder holding a PNG, a text file and a few files that cannot be attached. */
-async function chat(params: { onVision?: boolean; queueing?: boolean } = {}) {
+async function chat(
+  params: {
+    onVision?: boolean;
+    queueing?: boolean;
+    /** What the backend answers an upload with; it keeps the file unless a test says. */
+    upload?: NonNullable<Parameters<typeof fakeChatConversation>[0]>['upload'];
+  } = {},
+) {
   const { work } = folders;
 
   await writeFile(path.join(work, 'shot.png'), PNG);
@@ -32,6 +41,7 @@ async function chat(params: { onVision?: boolean; queueing?: boolean } = {}) {
 
   const fake = fakeChatConversation({
     native: NATIVE,
+    ...(params.upload && { upload: params.upload }),
     ...(params.queueing && {
       answer: ({ text, messageId }) =>
         Promise.resolve(lineAnswer({ status: 'queued', messageId, queued: [text] })),
@@ -139,17 +149,56 @@ describe('/attach: the warning for a model that cannot see images', () => {
 });
 
 describe('/attach: what it refuses', () => {
-  it('refuses a missing file, an unknown extension, a directory, an empty file and one too large', async () => {
+  it('refuses a missing file, an unknown extension, a directory, an empty file and one larger than the server takes', async () => {
     const { typed, output } = await chat();
 
-    await typed('/attach nope.png tool.bin folder.png empty.txt big.png');
+    await writeFile(path.join(folders.work, 'huge.png'), Buffer.alloc(MAX_ATTACHMENT_BYTES + 1));
+    await typed('/attach nope.png tool.bin folder.png empty.txt huge.png');
 
     expect(output()).toContain('✗ nope.png: no such file');
     expect(output()).toContain('✗ tool.bin: no media type for ".bin" (can attach: .png');
     expect(output()).toContain('✗ folder.png: is not a regular file');
     expect(output()).toContain('✗ empty.txt: holds 0 bytes');
-    expect(output()).toContain('✗ big.png: holds');
+    expect(output()).toContain(
+      `✗ huge.png: holds ${String(MAX_ATTACHMENT_BYTES + 1)} bytes; a file must hold 1 to ${String(MAX_ATTACHMENT_BYTES)}`,
+    );
     await typed('/attachments');
+    expect(output()).toContain('No files are staged.');
+  });
+
+  it('stages a file over what a prompt’s body takes by uploading it, and the next message names it', async () => {
+    const { typed, output, fake } = await chat({ onVision: true });
+
+    await typed('/attach big.png');
+
+    expect(output()).toContain(
+      '→ staged big.png (image/png, 2.0 MB); it is sent with your next message',
+    );
+    expect(fake.uploaded).toHaveLength(1);
+    expect(fake.uploaded[0]).toMatchObject({ name: 'big.png', mediaType: 'image/png' });
+    expect(fake.uploaded[0]?.bytes.byteLength).toBe(MAX_ATTACHMENT_FILE_BYTES + 1);
+
+    await typed('look at this');
+
+    expect(fake.files).toEqual([[{ attachment: expect.any(String) as string }]]);
+  });
+
+  it('says why the backend refused an upload, against the path typed, and stages nothing', async () => {
+    const { typed, output } = await chat({
+      upload: () =>
+        Promise.reject(
+          new AttachmentRefusedError({
+            status: 422,
+            reason: 'invalid_attachment',
+            message: 'The bytes are not a PNG',
+          }),
+        ),
+    });
+
+    await typed('/attach big.png');
+    await typed('/attachments');
+
+    expect(output()).toContain('✗ big.png: The bytes are not a PNG');
     expect(output()).toContain('No files are staged.');
   });
 

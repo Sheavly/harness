@@ -1,31 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { NativeClipboard } from '@earendil-works/pi-tui';
 import { ClipboardReader } from '../clipboard-reader.service.js';
+import { clipboardHolding } from '../testing/native-clipboard.fake.js';
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const TIFF = Uint8Array.from([0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0]);
-
-/** A helper holding `image` and, when the platform can say, the copied `paths`. */
-function clipboardHolding(params: {
-  image?: Uint8Array | null | undefined;
-  paths?: string[] | null | undefined;
-  fails?: unknown;
-  canSayPaths?: boolean;
-}): NativeClipboard {
-  const { paths = null, fails, canSayPaths = true } = params;
-  // `undefined` is an answer of the helper ("cannot be read here"), so only an absent key is `null`.
-  const image = 'image' in params ? params.image : null;
-  // A helper may reject with anything; the cast says so to the rule that wants errors.
-  const rejection = fails as Error;
-  const read = <T>(value: T) =>
-    fails === undefined ? Promise.resolve(value) : Promise.reject(rejection);
-
-  return {
-    getText: () => Promise.resolve(null),
-    getImage: () => read(image),
-    ...(canSayPaths && { getFilePaths: () => read(paths) }),
-  };
-}
 
 const readOf = (clipboard: NativeClipboard) => new ClipboardReader({ clipboard }).read();
 

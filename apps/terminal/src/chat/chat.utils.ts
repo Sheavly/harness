@@ -103,7 +103,7 @@ export function parseChatInput(line: string): ChatInput {
 /**
  * The attachment commands: `/attach` and its paths (separated by spaces, a path with spaces in
  * single or double quotes; none is a usage message, since there is nothing to stage),
- * `/attachments` and `/detach [name]`. Undefined for any other command.
+ * `/attachments`, `/paste` (the clipboard) and `/detach [name]`. Undefined for any other command.
  */
 function parseAttachmentCommand(params: {
   command: string | undefined;
@@ -116,6 +116,15 @@ function parseAttachmentCommand(params: {
     return rest.length === 0
       ? { kind: 'attachments' }
       : { kind: 'usage', message: '/attachments takes no arguments.' };
+  }
+
+  if (command === '/paste') {
+    return rest.length === 0
+      ? { kind: 'paste' }
+      : {
+          kind: 'usage',
+          message: '/paste takes no arguments: it stages what is on the clipboard.',
+        };
   }
 
   if (command === '/detach') {

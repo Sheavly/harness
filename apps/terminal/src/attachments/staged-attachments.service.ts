@@ -5,7 +5,10 @@ import {
 } from '@sheavly/client/attachment/attachment-input.helper';
 import type { UploadFile } from '@sheavly/client/client/client.types';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
-import { MAX_ATTACHMENTS_PER_MESSAGE } from '@sheavly/protocol/attachment/attachment.constants';
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+} from '@sheavly/protocol/attachment/attachment.constants';
 import type {
   AttachmentInput,
   StoredAttachment,
@@ -46,12 +49,20 @@ export class StagedAttachments {
     return this.#files.map(({ input }) => input);
   }
 
-  /** Stages each of `paths` (relative to `cwd` unless absolute), in order; each has its outcome. */
-  async stage(params: { cwd: string; paths: readonly string[] }): Promise<StageOutcome[]> {
+  /**
+   * Stages each of `paths` (relative to `cwd` unless absolute), in order; each has its outcome.
+   * With `upload`, a file over what the prompt's body takes is read up to what the server accepts
+   * and sent by upload (`stageUpload`); without it such a file is refused.
+   */
+  async stage(params: {
+    cwd: string;
+    paths: readonly string[];
+    upload?: (file: UploadFile) => Promise<StoredAttachment>;
+  }): Promise<StageOutcome[]> {
     const outcomes: StageOutcome[] = [];
 
     for (const typed of params.paths) {
-      outcomes.push(await this.#stageOne({ cwd: params.cwd, typed }));
+      outcomes.push(await this.#stageOne({ cwd: params.cwd, typed, upload: params.upload }));
     }
 
     return outcomes;
@@ -132,8 +143,12 @@ export class StagedAttachments {
     return removed.map(({ label }) => label.name);
   }
 
-  async #stageOne(params: { cwd: string; typed: string }): Promise<StageOutcome> {
-    const { cwd, typed } = params;
+  async #stageOne(params: {
+    cwd: string;
+    typed: string;
+    upload: ((file: UploadFile) => Promise<StoredAttachment>) | undefined;
+  }): Promise<StageOutcome> {
+    const { cwd, typed, upload } = params;
     const refused = (reason: string): StageOutcome => ({ kind: 'refused', path: typed, reason });
     const mediaType = mediaTypeOfFile(typed);
     const name = attachmentNameSchema.safeParse(path.basename(typed));
@@ -147,9 +162,17 @@ export class StagedAttachments {
 
     if (early !== undefined) return refused(early);
 
-    const read = await this.#read(path.resolve(cwd, typed));
+    const maxBytes = upload ? MAX_ATTACHMENT_BYTES : MAX_ATTACHMENT_FILE_BYTES;
+    const read = await this.#read({ file: path.resolve(cwd, typed), maxBytes });
 
     if (typeof read === 'string') return refused(read);
+
+    if (upload && read.byteLength > MAX_ATTACHMENT_FILE_BYTES) {
+      const sent = await this.stageUpload({ name: name.data, mediaType, bytes: read, upload });
+
+      // The refusal is about the file as typed, as every other refusal here is.
+      return sent.kind === 'refused' ? { ...sent, path: typed } : sent;
+    }
 
     const late = this.#refusalFor({ name: name.data, inlineBytes: read.byteLength });
 
@@ -209,9 +232,9 @@ export class StagedAttachments {
   }
 
   /** The file's bytes, or the reason it cannot be staged. */
-  async #read(file: string): Promise<Uint8Array | string> {
+  async #read(params: { file: string; maxBytes: number }): Promise<Uint8Array | string> {
     try {
-      const read = await readBoundedFile({ file, maxBytes: MAX_ATTACHMENT_FILE_BYTES });
+      const read = await readBoundedFile(params);
 
       return read.kind === 'read' ? read.bytes : read.reason;
     } catch (caughtError) {

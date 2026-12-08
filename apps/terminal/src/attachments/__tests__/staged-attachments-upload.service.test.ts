@@ -2,7 +2,10 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { AttachmentRefusedError } from '@sheavly/client/errors/attachment-refused.errors';
-import { MAX_ATTACHMENTS_PER_MESSAGE } from '@sheavly/protocol/attachment/attachment.constants';
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+} from '@sheavly/protocol/attachment/attachment.constants';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
@@ -200,5 +203,95 @@ describe('StagedAttachments, an uploaded file', () => {
 
     expect(staged.detach('gone.png')).toEqual(['gone.png']);
     expect(staged.inputs).toEqual([]);
+  });
+});
+
+describe('StagedAttachments, a file on disk with an upload to send it by', () => {
+  /** A file in the work folder holding `size` bytes of PNG-looking data. */
+  async function fileOf(params: { name: string; size: number }) {
+    await writeFile(path.join(folders.work, params.name), Buffer.alloc(params.size, 7));
+  }
+
+  const stage = (params: {
+    staged: StagedAttachments;
+    name: string;
+    upload?: ReturnType<typeof acceptingUpload>;
+  }) =>
+    params.staged.stage({
+      cwd: folders.work,
+      paths: [params.name],
+      ...(params.upload && { upload: params.upload }),
+    });
+
+  it('sends a file over what the prompt’s body takes by upload, and a smaller one inline', async () => {
+    const staged = new StagedAttachments();
+    const upload = acceptingUpload();
+
+    await fileOf({ name: 'big.png', size: MAX_ATTACHMENT_FILE_BYTES + 1 });
+    await fileOf({ name: 'small.png', size: 1_000 });
+
+    const [big] = await stage({ staged, name: 'big.png', upload });
+    const [small] = await stage({ staged, name: 'small.png', upload });
+
+    expect([big?.kind, small?.kind]).toEqual(['staged', 'staged']);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls[0]?.[0]).toMatchObject({ name: 'big.png', mediaType: 'image/png' });
+    expect(staged.inputs).toEqual([
+      { attachment: expect.any(String) as string },
+      expect.objectContaining({ data: expect.any(String) as string, name: 'small.png' }),
+    ]);
+  });
+
+  it('refuses the same file without an upload, as it always did, naming the inline limit', async () => {
+    const staged = new StagedAttachments();
+
+    await fileOf({ name: 'big.png', size: MAX_ATTACHMENT_FILE_BYTES + 1 });
+
+    const [outcome] = await stage({ staged, name: 'big.png' });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      reason: expect.stringContaining(String(MAX_ATTACHMENT_FILE_BYTES)) as string,
+    });
+  });
+
+  it('refuses a file over what the server accepts without reading it all or uploading it', async () => {
+    const staged = new StagedAttachments();
+    const upload = acceptingUpload();
+
+    await fileOf({ name: 'huge.png', size: MAX_ATTACHMENT_BYTES + 1 });
+
+    const [outcome] = await stage({ staged, name: 'huge.png', upload });
+
+    expect(outcome).toMatchObject({
+      kind: 'refused',
+      path: 'huge.png',
+      reason: expect.stringContaining(String(MAX_ATTACHMENT_BYTES)) as string,
+    });
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('says a refusal of the upload against the path as typed', async () => {
+    const staged = new StagedAttachments();
+    const upload = vi.fn(() =>
+      Promise.reject(
+        new AttachmentRefusedError({
+          status: 422,
+          reason: 'invalid_attachment',
+          message: 'The bytes are not a PNG',
+        }),
+      ),
+    );
+
+    await fileOf({ name: 'fake.png', size: MAX_ATTACHMENT_FILE_BYTES + 1 });
+
+    const [outcome] = await staged.stage({ cwd: folders.work, paths: ['fake.png'], upload });
+
+    expect(outcome).toEqual({
+      kind: 'refused',
+      path: 'fake.png',
+      reason: 'The bytes are not a PNG',
+    });
+    expect(staged.files).toEqual([]);
   });
 });
