@@ -112,6 +112,48 @@ describe('the license problems of a lock', () => {
   });
 });
 
+describe('the exception for sharp’s prebuilt binaries', () => {
+  const problemsOf = (name, license) =>
+    licenseProblems({
+      lock: lockWith({ top: { [name]: { version: '1.0.0', license } } }),
+      workspaceDirs: ['app'],
+    });
+
+  it.each([
+    ['@img/sharp-libvips-linux-x64', 'LGPL-3.0-or-later'],
+    ['@img/sharp-libvips-linuxmusl-arm64', 'LGPL-3.0-or-later'],
+    ['@img/sharp-libvips-darwin-arm64', 'LGPL-3.0-or-later'],
+    ['@img/sharp-linux-x64', 'Apache-2.0 AND LGPL-3.0-or-later'],
+    ['@img/sharp-win32-ia32', 'Apache-2.0 AND LGPL-3.0-or-later'],
+    ['@img/sharp-wasm32', 'Apache-2.0 AND LGPL-3.0-or-later AND MIT'],
+  ])('allows %s as %s', (name, license) => expect(problemsOf(name, license)).toEqual([]));
+
+  it.each([
+    ['another package', 'some-lib', 'LGPL-3.0-or-later'],
+    ['a look-alike name', '@img/sharp-evil', 'LGPL-3.0-or-later'],
+    ['a look-alike scope', '@imgs/sharp-linux-x64', 'LGPL-3.0-or-later'],
+    [
+      'a platform name with a suffix that is not one',
+      '@img/sharp-linux-x64/extra',
+      'LGPL-3.0-or-later',
+    ],
+    ['the stricter LGPL id, which was not reviewed', '@img/sharp-linux-x64', 'LGPL-3.0-only'],
+    ['a copyleft license of the same package', '@img/sharp-libvips-linux-x64', 'GPL-3.0-only'],
+    [
+      'one more copyleft license beside the excepted one',
+      '@img/sharp-linux-x64',
+      'LGPL-3.0-or-later AND GPL-2.0',
+    ],
+  ])('still refuses %s', (_, name, license) => {
+    expect(problemsOf(name, license)).toHaveLength(1);
+  });
+
+  it('is not a way to allow the license anywhere else', () => {
+    expect(isAllowedLicense('LGPL-3.0-or-later')).toBe(false);
+    expect(isAllowedLicense('LGPL-3.0-or-later', ['LGPL-3.0-or-later'])).toBe(true);
+  });
+});
+
 describe('peer dependencies', () => {
   it('follows a peer that is not optional and skips one marked optional', () => {
     const lock = lockWith({

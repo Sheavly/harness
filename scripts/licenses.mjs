@@ -50,6 +50,29 @@ const OVERRIDES = {
   },
 };
 
+/**
+ * A license a package may hold beyond ALLOWED_LICENSES, by the names it applies to. Each is one
+ * license id for packages of exactly these names, so nothing else of that license, and no other
+ * license of these packages, is let through. A new entry is a decision made in review, with the
+ * reason: the harness's own code is never linked to what is excepted here.
+ */
+const LICENSE_EXCEPTIONS = [
+  {
+    // sharp's prebuilt binaries: libvips (LGPL-3.0-or-later) and the per-platform packages that
+    // carry it (Apache-2.0 for the wrapper, LGPL for the library inside). Both are named in full by
+    // platform, so a look-alike name is not covered.
+    names: /^@img\/sharp-(libvips-)?(darwin|linux|linuxmusl|win32|wasm32)(-[a-z0-9]+)?$/u,
+    license: 'LGPL-3.0-or-later',
+    reason:
+      'libvips is LGPL-3.0-or-later, loaded by sharp as an unmodified shared library the user may replace; the image-scale extension runs it in a worker thread and no code of this repository is linked into it, see extensions/image-scale/docs/design.md',
+  },
+];
+
+/** The licenses an exception allows for the package called `name`, as SPDX ids. */
+function exceptedLicenses(name) {
+  return LICENSE_EXCEPTIONS.filter(({ names }) => names.test(name)).map(({ license }) => license);
+}
+
 /** Splits an SPDX expression into parentheses, `AND`, `OR` and license ids (`X WITH Y` is one id). */
 function tokenize(expression) {
   const tokens = expression.match(/[()]|[^\s()]+/gu) ?? [];
@@ -111,16 +134,17 @@ function evaluateAtom(tokens, cursor) {
     return inner;
   }
 
-  return token !== undefined && ALLOWED_LICENSES.includes(token);
+  return token !== undefined && cursor.allowed.includes(token);
 }
 
 /**
- * Whether an SPDX expression is satisfied by ALLOWED_LICENSES: `AND` needs every side allowed,
- * `OR` any one side, `AND` binds tighter than `OR`. A malformed expression is not allowed.
+ * Whether an SPDX expression is satisfied by ALLOWED_LICENSES plus `extra` (the licenses an
+ * exception allows for one package): `AND` needs every side allowed, `OR` any one side, `AND`
+ * binds tighter than `OR`. A malformed expression is not allowed.
  */
-export function isAllowedLicense(expression) {
+export function isAllowedLicense(expression, extra = []) {
   const tokens = tokenize(expression);
-  const cursor = { at: 0 };
+  const cursor = { at: 0, allowed: [...ALLOWED_LICENSES, ...extra] };
   const result = evaluateOr(tokens, cursor);
 
   return result && cursor.at === tokens.length;
@@ -226,7 +250,7 @@ function packageProblem(params) {
     return `declares no license, and a shipped workspace needs it at run time. Refuse it, or (after reading its LICENSE file) say why it is acceptable in scripts/licenses.mjs.`;
   }
 
-  if (isAllowedLicense(license)) return undefined;
+  if (isAllowedLicense(license, exceptedLicenses(name))) return undefined;
 
   return `is ${license}, which scripts/licenses.mjs does not allow in what a shipped workspace needs at run time (permissive licenses only: ${ALLOWED_LICENSES.join(', ')}). Choose another library.`;
 }
