@@ -62,6 +62,31 @@ function capture(params: {
   return { provider, requests };
 }
 
+/**
+ * A run in which the model calls `shoot` once, returning `files`, then answers: the tool message
+ * history holds, and the text of the tool message the model was sent on its next call.
+ */
+async function shootingRun(params: {
+  files: InlineAttachment[];
+  run: RunAttachments;
+  limits?: () => NativeLimits | undefined;
+}) {
+  const { provider, requests } = capture({
+    turns: [shootTurn, answer],
+    ...(params.limits && { limits: params.limits }),
+  });
+  const history = await runAgent({
+    provider,
+    tools: [shoot(params.files)],
+    messages: [{ role: 'user', content: 'shoot' }],
+    attachments: params.run,
+  });
+  const tool = history.find((message) => message.role === 'tool');
+  const sentResult = requests[1]?.messages.find((message) => message.role === 'tool')?.content;
+
+  return { tool, sentResult };
+}
+
 const userWith = async (
   run: RunAttachments,
   inputs: Parameters<typeof ingestAttachment>[0]['input'][],
@@ -284,23 +309,16 @@ describe('the files a tool returns', () => {
   });
 
   it('are refused in the result’s own text when the run cannot keep them, and the run goes on', async () => {
-    const run = runAttachments(new MemoryAttachments(1));
-    const { provider, requests } = capture({ turns: [shootTurn, answer] });
-    const history = await runAgent({
-      provider,
-      tools: [shoot([pngFile, pngFile, pngFile])],
-      messages: [{ role: 'user', content: 'shoot' }],
-      attachments: run,
+    const { tool, sentResult } = await shootingRun({
+      files: [pngFile, pngFile, pngFile],
+      run: runAttachments(new MemoryAttachments(1)),
     });
-    const tool = history.find((message) => message.role === 'tool');
 
     expect(tool?.role === 'tool' && tool.attachments).toHaveLength(1);
     expect(tool?.content).toContain(
       'The file 2 (named "shot.png") was not kept: this conversation already holds',
     );
-    expect(requests[1]?.messages.find((message) => message.role === 'tool')?.content).toContain(
-      'The file 3 (named "shot.png") was not kept',
-    );
+    expect(sentResult).toContain('The file 3 (named "shot.png") was not kept');
   });
 
   it('refuse an image past the limit of the model in use, tell the tool why, and the run goes on', async () => {
@@ -309,27 +327,17 @@ describe('the files a tool returns', () => {
     header.writeUInt32BE(1_200, 16);
     header.writeUInt32BE(3_000, 20);
 
-    const page = { ...pngFile, name: 'page.png', data: header.toString('base64') };
-    const run = runAttachments();
-    const { provider, requests } = capture({
-      turns: [shootTurn, answer],
+    const { tool, sentResult } = await shootingRun({
+      files: [{ ...pngFile, name: 'page.png', data: header.toString('base64') }],
+      run: runAttachments(),
       limits: () => ({ maxImageSide: 2_000 }),
     });
-    const history = await runAgent({
-      provider,
-      tools: [shoot([page])],
-      messages: [{ role: 'user', content: 'shoot' }],
-      attachments: run,
-    });
-    const tool = history.find((message) => message.role === 'tool');
 
     expect(tool).not.toHaveProperty('attachments');
     expect(tool?.content).toContain(
       'The file 1 (named "page.png") was not kept: a side of the image is longer than 2000 pixels',
     );
-    expect(requests[1]?.messages.find((message) => message.role === 'tool')?.content).toContain(
-      'Scale it down to fit, or crop it',
-    );
+    expect(sentResult).toContain('Scale it down to fit, or crop it');
   });
 
   it('are all taken back when the run is stopped while the call keeps them', async () => {
