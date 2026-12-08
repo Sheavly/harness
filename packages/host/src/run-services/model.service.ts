@@ -1,4 +1,4 @@
-import type { Provider } from '@sheavly/core/provider/provider.types';
+import type { NativeLimits, Provider } from '@sheavly/core/provider/provider.types';
 import type { ScopeGuard } from './scope-guard.service.js';
 
 /**
@@ -28,5 +28,9 @@ export class ModelScope implements Provider {
 
   get native(): readonly string[] | undefined {
     return this.#provider.native;
+  }
+
+  get nativeLimits(): NativeLimits | undefined {
+    return this.#provider.nativeLimits;
   }
 }

@@ -72,4 +72,29 @@ describe('the model service an extension is given', () => {
     state.native = ['application/pdf'];
     expect(scope.native).toEqual(['application/pdf']);
   });
+
+  it('reads the file limits of the API live too', () => {
+    const state: { limits: Provider['nativeLimits'] } = { limits: { maxImageSide: 8_000 } };
+    const provider: Provider = {
+      ...scriptedProvider([]),
+      get nativeLimits() {
+        return state.limits;
+      },
+    };
+    const extension = fakeExtension({ name: 'notes', grants: ['model:call'] });
+    const guard = new ScopeGuard({
+      extension: {
+        name: 'notes',
+        manifest: extension.manifest,
+        contributedTools: () => [],
+        contributedNodeKinds: () => [],
+      },
+      service: 'model',
+    });
+    const scope = new ModelScope({ guard, provider });
+
+    expect(scope.nativeLimits).toEqual({ maxImageSide: 8_000 });
+    state.limits = { maxImageSide: 2_000 };
+    expect(scope.nativeLimits).toEqual({ maxImageSide: 2_000 });
+  });
 });

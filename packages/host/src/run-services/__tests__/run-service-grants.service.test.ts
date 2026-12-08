@@ -15,10 +15,12 @@ const table: Record<string, Record<string, GrantEntry>> = RUN_SERVICE_GRANTS;
 
 /**
  * Members a scope has that the table deliberately leaves out, because they gate nothing: the
- * model scope forwards the provider's context window and the media types it takes as they are,
- * which only read a number and a list.
+ * model scope forwards the provider's context window, the media types it takes as they are and
+ * the limits of its API on them, which only read a number, a list and a record of numbers.
  */
-const UNGATED: Record<string, string[]> = { model: ['contextWindow', 'native'] };
+const UNGATED: Record<string, string[]> = {
+  model: ['contextWindow', 'native', 'nativeLimits'],
+};
 
 /** One thing a scope can be asked that needs a grant: a member, or an argument of a member. */
 type Need = { service: string; member: string; argument?: string; grant: string };
