@@ -1,11 +1,21 @@
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { SubscribeRequest } from '@sheavly/protocol/subscription/subscription.types';
+import { historyPageQuerySchema } from '@sheavly/protocol/subscription/history-page.validator';
+import type {
+  HistoryPage,
+  HistoryPageQuery,
+} from '@sheavly/protocol/subscription/history-page.types';
+import type {
+  ServedEntry,
+  SubscribeRequest,
+} from '@sheavly/protocol/subscription/subscription.types';
 import { subscribeRequestSchema } from '@sheavly/protocol/subscription/subscription.validator';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import { SubscriptionError } from '../errors/subscription.errors.js';
 import type { LiveConversation } from '../conversations/conversations.types.js';
 import { HeldBytes } from './held-bytes.service.js';
+import { readHistoryPage } from './history-page.helper.js';
+import { entryFrame } from './subscription-frames.utils.js';
 import { checkPosition, kindOf, outputRefOf } from './subscription-read.helper.js';
 import { Subscription } from './subscription.service.js';
 import {
@@ -126,6 +136,72 @@ export class SubscriptionHub {
       release();
       throw caughtError;
     }
+  }
+
+  /**
+   * Reads the page of entries just before `query.before` on the channel `query` names, in
+   * conversation `id` (`live`): a node's channel or one of the conversation's own, any that
+   * numbers its entries (`bad_request` for one that counts bytes, a command's output). A channel
+   * the conversation does not have is `not_found` as for a subscription, a `before` that is no
+   * entry of it `cursor_out_of_range`, and a page over `MAX_SUBSCRIBE_READ_BYTES` `bad_request`:
+   * ask for fewer. An entry the contract does not know is `storage_failed`, as it ends a
+   * subscription's channel as failed. It follows nothing: the page is what is stored now. While it
+   * reads it is one of the conversation's connections and what it holds is charged to the pool
+   * its subscriptions share, so pages asked at once cannot hold more together than they may
+   * (`too_many_subscriptions`: ask again). The query is parsed again, as a subscribe request is.
+   */
+  async page(params: {
+    id: ConversationId;
+    live: LiveConversation;
+    query: HistoryPageQuery;
+    signal?: AbortSignal | undefined;
+  }): Promise<HistoryPage> {
+    const query = historyPageQuerySchema.parse(params.query);
+    const { pool, release } = this.#reserve(params.id);
+
+    try {
+      return await this.#readPage({ ...params, query, pool });
+    } finally {
+      release();
+    }
+  }
+
+  /** The reading of `page`, once it holds its connection: the channel, its entries and their check. */
+  async #readPage(params: {
+    id: ConversationId;
+    live: LiveConversation;
+    query: HistoryPageQuery;
+    pool: HeldBytes;
+    signal?: AbortSignal | undefined;
+  }): Promise<HistoryPage> {
+    const { id, live, pool, signal } = params;
+    const { channel, before, limit } = params.query;
+
+    // Listed once its first entry is stored, which is queued when the conversation starts.
+    await live.harness.conversationChannels?.flush([channel]);
+
+    const store = this.#store;
+    const stored = store ? await store.channels(id) : [];
+    const log = store && stored.includes(channel) ? store.channel({ id, channel }) : undefined;
+
+    if (!log) throw noSuchChannel();
+
+    const entries: ServedEntry[] = [];
+
+    for (const kept of await readHistoryPage({ log, before, limit, pool, signal })) {
+      const entry = entryFrame(kept);
+
+      if (!entry) {
+        throw new ConversationsError({
+          reason: 'storage_failed',
+          message: 'A stored entry of this channel is not one the contract knows',
+        });
+      }
+
+      entries.push(entry);
+    }
+
+    return { entries };
   }
 
   /** Where a command's complete output of conversation `id` is read and followed; none when the host stores nothing. */

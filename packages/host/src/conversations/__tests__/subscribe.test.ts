@@ -276,3 +276,46 @@ describe('the connections a conversation serves', () => {
     for (const subscription of held) subscription.close();
   });
 });
+
+describe('a page of earlier history', () => {
+  it('takes one of the conversation’s connections while it reads, and never keeps it', async () => {
+    const { id, conversations, channel } = await stored();
+    const named = (name: string) => requestOf(name).subscriptions[0]!.channel;
+    const page = (params: { channel?: string; before: string; signal?: AbortSignal }) =>
+      conversations.historyPage({
+        id,
+        query: { channel: named(params.channel ?? channel), before: params.before, limit: 5 },
+        ...(params.signal && { signal: params.signal }),
+      });
+
+    // With every place taken there is none for a page, which is refused as a subscription is.
+    const held = await fillPlaces({ conversations, id, channel });
+
+    expect(await refusalOf(page({ before: 's2' }))).toMatchObject({
+      reason: 'too_many_subscriptions',
+    });
+
+    for (const subscription of held) subscription.close();
+
+    // A page that is read, one that has nothing before it, one for a cursor that is none, one for a
+    // channel that is not there and one whose client has left: each more often than there are places.
+    const ways = [
+      () => page({ before: 's2' }),
+      () => page({ before: 's0' }),
+      () => page({ before: 's999' }),
+      () => page({ channel: 'no-such-node', before: 's2' }),
+      () => page({ before: 's2', signal: AbortSignal.abort() }),
+    ];
+
+    for (const way of ways) {
+      for (let attempt = 0; attempt <= MAX_SUBSCRIPTION_CONNECTIONS; attempt += 1) {
+        await refusalOf(way());
+      }
+    }
+
+    // None kept its place: the conversation still serves a whole bound of connections.
+    for (const subscription of await fillPlaces({ conversations, id, channel })) {
+      subscription.close();
+    }
+  });
+});

@@ -494,6 +494,22 @@ channel as `failed` (the writer stopped; the channel itself stays open). An abor
 What the writer stores while the history is read is kept up to 1,000 events and 1 MiB of their JSON
 for a channel, and not counted against the pool; past either the channel is cut off when joined.
 
+**Earlier history.** `await conversations.historyPage({ id, query, signal })` (`SubscriptionHub.page`,
+`readHistoryPage`) is the page of at most `limit` entries just before `query.before` on the tree
+or a node's channel (or any of the conversation's own that numbers its entries), oldest first:
+how a client that only read the end of a history reads the rest.
+A numbered channel's cursor is its entry's place, so the store seeks to the entry before the page
+and the read stops when the page is whole (nothing of the log is read beyond it), whatever the
+channel's length. It follows nothing, so it is no subscription, but while it reads it takes one of
+the conversation's 64 connections and what it holds is charged to the pool its subscriptions
+share (`MAX_HELD_BYTES`), given back when the page is returned or the read ends: pages asked at
+once cannot hold more together than they may (`too_many_subscriptions`, ask again). A channel
+that counts bytes (a command's output) is `bad_request`; so is a page over
+`MAX_SUBSCRIBE_READ_BYTES` of JSON, refused and never cut, for the client to ask for fewer; a
+`before` no entry has is `cursor_out_of_range`, a
+channel the conversation does not have `not_found` (one message), and an entry the contract does
+not know `storage_failed`. An aborted `signal` stops the read.
+
 **Items in progress.** The host gives its writer a run source (`NodeChannelWriter.attach`'s
 `run`: the sessions, whose `subscribeRun` feed tells the writer events and items in the order the
 loop made them), so an agent's channel is in the item form (one `item` entry for each

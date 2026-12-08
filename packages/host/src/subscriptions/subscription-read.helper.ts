@@ -311,7 +311,7 @@ async function takeEntries(params: {
 }
 
 /** The refusal for a cursor the channel does not hold. */
-function cursorOutOfRange(cursor: string): SubscriptionError {
+export function cursorOutOfRange(cursor: string): SubscriptionError {
   return new SubscriptionError({
     reason: 'cursor_out_of_range',
     message: `No entry of this channel has the cursor ${cursor}`,
