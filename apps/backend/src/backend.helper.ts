@@ -19,6 +19,7 @@ import { createReplayDropLog } from './profiles/replay-drop-log.helper.js';
 import type { ProfileSetup } from './profiles/setup.service.js';
 import type { WorkspaceSetup } from './profiles/workspace-setup.service.js';
 import { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
+import { logFormatEvent } from './logging/format-log.helper.js';
 import { LOG_EVENT } from './logging/logging.constants.js';
 import { logStoredChannelsProblem } from './logging/stored-channels-log.helper.js';
 
@@ -65,6 +66,8 @@ export function createBackend(params: {
     profiles,
     fallbackWorkspace: settings.workspaceRoot ?? process.cwd(),
     onProblem: ({ file, message }) => log(`Stored conversation ${file} is left out: ${message}\n`),
+    // `logs` is made below, from these places: it is read when a conversation is first touched.
+    onFormat: (event) => logFormatEvent({ logs, event }),
   });
   // Where an error ends is logged here: stderr, and a file under the home (see `BackendLogs`).
   const logs = createBackendLogs({ home: sheavlyHome(env), places, log });

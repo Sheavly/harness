@@ -175,6 +175,7 @@ describe('the closed list of fields', () => {
       'durationMs',
       'error',
       'extension',
+      'fromVersion',
       'handler',
       'hook',
       'messageId',
@@ -184,6 +185,7 @@ describe('the closed list of fields', () => {
       'seq',
       'sessionId',
       'status',
+      'toVersion',
       'toolCallId',
       'toolName',
     ]);

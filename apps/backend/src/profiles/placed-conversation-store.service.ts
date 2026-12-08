@@ -14,7 +14,8 @@ import type {
 } from '@sheavly/core/store/store.types';
 import { assertChannelName } from '@sheavly/core/store/store.utils';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
-import type { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
+import type { FormatEvent } from '@sheavly/storage/conversation-format/format-upgrade.types';
+import type { UpgradingConversationStore } from '@sheavly/storage/conversation-format/upgrading-store.service';
 import type { ProfileId } from '@sheavly/protocol/profile/profile.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
@@ -23,7 +24,7 @@ import type { Placement } from './profiles.types.js';
 import type { Profiles } from './profiles.service.js';
 
 /** Where one conversation lives: its placement, and the store of that folder under that profile. */
-type Home = { placement: Placement; store: FileConversationStore };
+type Home = { placement: Placement; store: UpgradingConversationStore };
 
 /**
  * The backend's conversations, kept wherever each belongs: under the profile it runs on, in the
@@ -39,24 +40,41 @@ export class PlacedConversationStore implements ConversationStore {
   readonly #profiles: Profiles;
   readonly #fallbackWorkspace: string;
   readonly #onProblem: Parameters<Profiles['conversationsFor']>[0]['onProblem'];
+  readonly #onFormat: ((event: FormatEvent) => void) | undefined;
   /** Each conversation's home, as a promise so two callers asking at once share one lookup. */
   readonly #homes = new Map<ConversationId, Promise<Home | undefined>>();
 
-  /** `fallbackWorkspace` is the folder a start that names none works in: the backend's own. */
+  /**
+   * `fallbackWorkspace` is the folder a start that names none works in: the backend's own.
+   * `onFormat` is told of each upgrade of a stored conversation's form and each conversation
+   * refused for it, by the store that holds it.
+   */
   constructor(params: {
     profiles: Profiles;
     fallbackWorkspace: string;
     onProblem: Parameters<Profiles['conversationsFor']>[0]['onProblem'];
+    onFormat?: (event: FormatEvent) => void;
   }) {
     this.#profiles = params.profiles;
     this.#fallbackWorkspace = params.fallbackWorkspace;
     this.#onProblem = params.onProblem;
+    this.#onFormat = params.onFormat;
+  }
+
+  /** What a call to `Profiles` needs to tell the stores' problems and format events. */
+  get #told() {
+    return {
+      onProblem: this.#onProblem,
+      ...(this.#onFormat && { onFormat: this.#onFormat }),
+    };
   }
 
   /**
    * Places conversation `id` and remembers it: the folder and profile it asked for, else the
    * backend's folder and the profile that folder is bound to or the default (see `Profiles.place`).
    * Rejects with what `place` rejects with. Nothing of the conversation is written before this.
+   * The new conversation is made current here too (nothing is stored for it, so it is at once), so
+   * the check of its stored form is not paid by its first write.
    */
   async decide(params: {
     id: ConversationId;
@@ -68,8 +86,9 @@ export class PlacedConversationStore implements ConversationStore {
       profile: asked.profile,
       fallbackWorkspace: this.#fallbackWorkspace,
     });
-    const store = await this.#profiles.conversationsFor({ placement, onProblem: this.#onProblem });
+    const store = await this.#profiles.conversationsFor({ placement, ...this.#told });
 
+    await store.ensureCurrent(id);
     this.#homes.set(id, Promise.resolve({ placement, store }));
 
     return placement;
@@ -274,7 +293,7 @@ export class PlacedConversationStore implements ConversationStore {
 
   /** Every kept conversation of every profile and folder, oldest first. */
   async list(): Promise<StoredConversation[]> {
-    const every = await this.#profiles.everyStore({ onProblem: this.#onProblem });
+    const every = await this.#profiles.everyStore(this.#told);
     const lists = await Promise.all(every.map(({ store }) => store.list()));
 
     return lists.flat().sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
@@ -356,9 +375,7 @@ export class PlacedConversationStore implements ConversationStore {
 
   /** Looks through every profile and folder for a kept conversation `id`. */
   async #find(id: ConversationId): Promise<Home | undefined> {
-    for (const { placement, store } of await this.#profiles.everyStore({
-      onProblem: this.#onProblem,
-    })) {
+    for (const { placement, store } of await this.#profiles.everyStore(this.#told)) {
       // One index read per folder, not a listing of it: asked once for each of thousands of ids.
       if (await store.get(id)) return { placement, store };
     }

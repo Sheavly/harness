@@ -97,6 +97,8 @@ export const READERS_OF_THE_OLD_FORMS = {
     'src/conversation-store/conversation-index.helper.ts',
     'src/conversation-store/rename-index.helper.ts',
     'src/profile-store/profile-store.service.ts',
+    // The decorated store serves both readers of the old stream, as the raw store does.
+    'src/conversation-format/upgrading-store.service.ts',
   ],
   // The runtime's migration of a conversation stored before the channels, the restore's fallback
   // for one with no tree, and the one session helper that notes a stored entry's message for it.

@@ -1,4 +1,5 @@
 import { now } from '@sheavly/core/clock/clock.helper';
+import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, ConversationStore, NewChannel } from '@sheavly/core/store/store.types';
 import { PreChannelError } from '@sheavly/runtime/errors/pre-channel.errors';
@@ -19,6 +20,7 @@ import type {
   StoredChannelsProblem,
 } from './conversations.types.js';
 import { tellProblem, thrownName } from './conversations.utils.js';
+import { refusedForFormat } from './format-refusal.helper.js';
 
 /**
  * Gives a conversation stored before the channel layout its channels, as the first step of
@@ -93,6 +95,10 @@ export async function migratePreChannelConversation(params: {
       ({ created } = await store.createChannels({ id, channels }));
     }
   } catch (caughtError) {
+    // A conversation refused for the form it is stored in is not opened at all, and what it says is
+    // for the caller: it is not a migration that failed.
+    if (caughtError instanceof ConversationFormatError) throw refusedForFormat(caughtError);
+
     // Whatever it was, the conversation still opens as it was: the problem is the record.
     const reason = failureReasonOf(caughtError);
 

@@ -15,6 +15,8 @@ export const LOG_EVENT = {
   MIGRATING_PRE_CHANNEL: 'conversation.migrating_pre_channel',
   PRE_CHANNEL_MIGRATED: 'conversation.pre_channel_migrated',
   FAILURE_LOG_FAILED: 'conversation.failure_log_failed',
+  FORMAT_UPGRADED: 'conversation.format_upgraded',
+  FORMAT_REFUSED: 'conversation.format_refused',
 } as const;
 
 /** @public Read as text by the log-event catalogue suite, never imported. */
@@ -43,4 +45,8 @@ export const LOG_EVENT_MEANING = {
     'A reopen gave a conversation stored before the channel layout its channels (fields: conversationId, count how many channels were created, durationMs, code the counts the builders found as kind:count pairs: window_joined, unjoined_prompts, lost_nodes and each warning); counts only, never stored text.',
   FAILURE_LOG_FAILED:
     'The failure of a run (run_failed, hook_failed or a tool error) could not be written to the log.jsonl of the conversation; the run went on, and this is told once for the conversation, with a closed code (fields: conversationId, code write_failed), never the entry or the error text.',
+  FORMAT_UPGRADED:
+    'A stored conversation was brought to the stored form this program reads, step by step, before it was first read or written (fields: conversationId, fromVersion and toVersion the format versions it had and has, count how many steps ran, durationMs); counts only, never stored text.',
+  FORMAT_REFUSED:
+    'A stored conversation was not opened because of the form it is stored in, and nothing of it was changed, so this is told in the server log, not in a log of the conversation: its version is newer than this program reads, its format.json cannot be read, or an upgrade step failed or failed its check (fields: conversationId, reason the closed reason newer_version, unreadable_version_file, upgrade_failed or step_check_failed); never a path or stored text.',
 } satisfies Record<keyof typeof LOG_EVENT, string>;

@@ -8,7 +8,8 @@ import { createDefaultRegistry } from '@sheavly/providers/registry/default-regis
 import type { AdapterRegistry } from '@sheavly/providers/registry/registry.service';
 import { workspaceKey } from '@sheavly/storage/config-store/config-store.utils';
 import { StorageFileError } from '@sheavly/storage/errors/storage.errors';
-import type { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
+import type { FormatEvent } from '@sheavly/storage/conversation-format/format-upgrade.types';
+import type { UpgradingConversationStore } from '@sheavly/storage/conversation-format/upgrading-store.service';
 import { sheavlyHome } from '@sheavly/storage/home/home.helper';
 import type { FileProblem } from '@sheavly/storage/listing/listing.types';
 import { ProfileRegistry } from '@sheavly/storage/profile-registry/profile-registry.service';
@@ -158,16 +159,23 @@ export class Profiles {
 
   /**
    * The conversations of the placement's workspace under its profile, the store they are kept in.
-   * `onProblem` hears of each stored conversation that can't be used (see `FileConversationStore`).
+   * `onProblem` hears of each stored conversation that can't be used, and `onFormat` of each
+   * upgrade of a conversation's stored form and each conversation refused for it (see
+   * `openConversationStore`).
    */
   async conversationsFor(params: {
     placement: Placement;
     onProblem: (problem: FileProblem) => void;
-  }): Promise<FileConversationStore> {
-    const { placement, onProblem } = params;
+    onFormat?: (event: FormatEvent) => void;
+  }): Promise<UpgradingConversationStore> {
+    const { placement, onProblem, onFormat } = params;
     const profile = await this.#registry.open(placement.profile);
 
-    return profile.conversations({ realPath: placement.workspace, onProblem });
+    return profile.conversations({
+      realPath: placement.workspace,
+      onProblem,
+      ...(onFormat && { onFormat }),
+    });
   }
 
   /**
@@ -177,17 +185,21 @@ export class Profiles {
    */
   async everyStore(params: {
     onProblem: (problem: FileProblem) => void;
-  }): Promise<{ placement: Placement; store: FileConversationStore }[]> {
-    const { onProblem } = params;
+    onFormat?: (event: FormatEvent) => void;
+  }): Promise<{ placement: Placement; store: UpgradingConversationStore }[]> {
+    const { onProblem, onFormat } = params;
     const { profiles, problems } = await this.#registry.list();
-    const found: { placement: Placement; store: FileConversationStore }[] = [];
+    const found: { placement: Placement; store: UpgradingConversationStore }[] = [];
 
     for (const problem of problems) onProblem(problem);
 
     for (const { id } of profiles) {
       const open = await this.#registry.open(id);
 
-      for (const { root, store } of await open.workspaces({ onProblem })) {
+      for (const { root, store } of await open.workspaces({
+        onProblem,
+        ...(onFormat && { onFormat }),
+      })) {
         found.push({ placement: { workspace: root, profile: id }, store });
       }
     }
