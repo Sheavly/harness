@@ -469,6 +469,35 @@
         }
       }
     },
+    "/conversations/{id}/history": {
+      "query": {
+        "operationId": "queryHistoryPage",
+        "summary": "A page of the entries just before a cursor on a node’s channel or the tree’s, oldest first, for a client that replayed only the end of a long history and loads the rest as asked",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/HistoryPageQuery" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/HistoryPage" } }
+            }
+          },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      }
+    },
     "/stored-conversations": {
       "query": {
         "operationId": "queryStoredConversations",
@@ -3934,6 +3963,33 @@
           { "$ref": "#/components/schemas/UsageSnapshot" },
           { "$ref": "#/components/schemas/ViewsSnapshot" }
         ]
+      },
+      "HistoryPageQuery": {
+        "type": "object",
+        "properties": {
+          "channel": { "$ref": "#/components/schemas/ChannelName" },
+          "before": { "$ref": "#/components/schemas/SequenceCursor" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 1000 }
+        },
+        "required": ["channel", "before", "limit"]
+      },
+      "HistoryPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                { "$ref": "#/components/schemas/ChannelEntry" },
+                { "$ref": "#/components/schemas/TreeChannelEntry" },
+                { "$ref": "#/components/schemas/UsageChannelEntry" },
+                { "$ref": "#/components/schemas/ViewsChannelEntry" }
+              ]
+            }
+          }
+        },
+        "required": ["entries"]
       },
       "MessageNodeRequest": {
         "type": "object",

@@ -19,6 +19,10 @@ import {
   promptSentSchema,
 } from '../node-command/node-command.validator.js';
 import {
+  historyPageQuerySchema,
+  historyPageSchema,
+} from '../subscription/history-page.validator.js';
+import {
   subscribeFrameSchema,
   subscribeRequestSchema,
 } from '../subscription/subscription.validator.js';
@@ -215,6 +219,15 @@ export const API_ROUTES = {
     summary:
       'What the conversation has used: the total of every model call, and each node’s own, with the cursor to follow the usage channel from',
     response: { status: 200, schema: usageSnapshotSchema },
+  },
+  queryHistoryPage: {
+    effect: 'read',
+    method: 'query',
+    path: '/conversations/{id}/history',
+    summary:
+      'A page of the entries just before a cursor on a node’s channel or the tree’s, oldest first, for a client that replayed only the end of a long history and loads the rest as asked',
+    body: historyPageQuerySchema,
+    response: { status: 200, schema: historyPageSchema },
   },
 
   queryStoredConversations: {

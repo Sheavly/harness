@@ -637,6 +637,22 @@ way out (the client leaving, a refusal, a read that fails). A request that makes
 an approval refused at once, so a read-only sidebar or a notification is not mistaken for one that
 answers.
 
+**Earlier history** is not a subscription. A client that read only the end of a long history (a
+tail, because all of it is over what one request reads) reads the entries before it with
+`QUERY /conversations/{id}/history` (`queryHistoryPage`): `{ channel, before, limit }`, the
+channel a node's or the tree's, `before` the sequence cursor of an entry the client already holds
+and `limit` from 1 to `MAX_TAIL`, answered `{ entries }`: the `limit` entries just before that one,
+oldest first, fewer when the channel begins sooner and none before its first. Its next page is
+asked before the first cursor of this one, so the history is read backwards in bounded pieces, and
+a request over what one request may read is refused `bad_request`, never cut, for the client to ask
+for fewer. It follows nothing: a stored page, with no marker, no end and nothing held once it is
+answered; while it is read it counts as one of the conversation's connections and against the
+bytes its subscriptions share, so a server that has none to spare answers `429`. Only a
+channel that numbers its entries has places to count back from, so the output of a command or a
+service (cursors that are bytes, which `tail` and a cursor already serve) is `bad_request`, while
+an agent's channel and the conversation's own (the tree, usage, views) are served;
+`cursor_out_of_range` is a `before` no entry has.
+
 Every route the model adds is private: it needs the bearer token like every route that does not
 say `public` (the route table in [the contract](contract.md#what-a-server-accepts-and-answers)
 marks the two that are).
