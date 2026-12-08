@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FORMAT_VERSION } from '@sheavly/storage/conversation-format/format-chain.utils';
+import { FORMAT_VERSION } from '@sheavly/storage/conversation-format/format-steps.helper';
 import { ReplayNotFoundError } from '../../errors/replay.errors.js';
 import { useTempFolders } from '../../testing/temp-folders.fake.js';
 import { replayFolder } from '../replay-target.helper.js';

@@ -18,7 +18,7 @@ Start from what the run stored. Everything a conversation did is on disk, so rea
     credentials.json             SECRET: never read, print or paste it
     workspaces/<workspace-key>/conversations/<conversation-id>/
       index.json                 id, title, modelId, mode, workspace, profile, status, startedAt, updatedAt
-      format.json                { "version": n }: the form the conversation's files are in; none means version 0 (the form before versions), and a new conversation has none yet
+      format.json                { "version": n }: the form the conversation's files are in; a conversation the stream to channels step converted has { "version": 1 }; none means the detector places it by its files (a stream and no channel is version 0; channels, or a new conversation, version 1), and a new conversation has none yet
       stream.jsonl               only a conversation of an earlier release has one: its combined stream, read for the migration and never written (a new conversation has none)
       history.jsonl              the model's history, per session
       log.jsonl                  the conversation's log: failed runs, hooks and tool calls (written as the run feed's events arrive) and what the backend logged (a failed request or background run)

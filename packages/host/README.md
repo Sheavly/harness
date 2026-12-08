@@ -351,6 +351,12 @@ stays damaged is announced again on each reopen. A `reopen`
 of a conversation that is still being closed waits for the close to finish its writes.
 `Harness.nodeChannels` is the writer, which `close` waits for.
 
+In the backend the store the host gets already runs the format chain, whose first step is this
+migration, at the conversation's first access; the host's own call below then finds the channels
+(`has_channels`). While `migrateStored` migrates a conversation, `FormatWatch` carries the chain's
+progress and its finished upgrade from the store (which the host cannot import) to the migrate slot,
+so `migrationProgress` and the command's counts still work.
+
 A conversation stored before the channel layout has a stream and a history and no channels, and
 `reopen` gives it its channels first of all (`migratePreChannelConversation`), before it reads the
 tree, the write order or the node numbers, so it goes on from the migrated set: a new main agent

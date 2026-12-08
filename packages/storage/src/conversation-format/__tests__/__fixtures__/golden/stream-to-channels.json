@@ -1,0 +1,414 @@
+[
+  {
+    "channel": "tree",
+    "entries": [
+      { "cursor": "s0", "at": 1000, "order": 0, "channel": "tree", "type": "opened" },
+      {
+        "cursor": "s1",
+        "at": 1000,
+        "order": 1,
+        "channel": "tree",
+        "type": "node_opened",
+        "node": {
+          "id": "a1",
+          "kind": "agent",
+          "title": "Main",
+          "state": "running",
+          "startedAt": 1000,
+          "sessionId": "session-main",
+          "modelId": "<id 0>",
+          "effort": "medium"
+        }
+      },
+      {
+        "cursor": "s2",
+        "at": 1030,
+        "order": 49152,
+        "channel": "tree",
+        "type": "node_opened",
+        "node": {
+          "id": "a2",
+          "kind": "agent",
+          "title": "Child",
+          "state": "running",
+          "startedAt": 1030,
+          "parent": "a1",
+          "spawnedBy": "call_1",
+          "sessionId": "session-child"
+        }
+      },
+      {
+        "cursor": "s3",
+        "at": 9000,
+        "order": 98304,
+        "channel": "tree",
+        "type": "node_closed",
+        "node": {
+          "id": "a2",
+          "kind": "agent",
+          "title": "Child",
+          "state": "completed",
+          "startedAt": 1030,
+          "parent": "a1",
+          "endedAt": 9000,
+          "spawnedBy": "call_1",
+          "sessionId": "session-child",
+          "lastOutcome": "completed"
+        }
+      },
+      {
+        "cursor": "s4",
+        "at": 1090,
+        "order": 147456,
+        "channel": "tree",
+        "type": "node_opened",
+        "node": {
+          "id": "c3",
+          "kind": "command",
+          "title": "build",
+          "state": "running",
+          "startedAt": 1090,
+          "parent": "a1",
+          "spawnedBy": "call_2",
+          "command": "make",
+          "description": "build",
+          "output": "",
+          "outputLog": { "ref": "<id 1>", "bytes": 0, "status": "capturing" }
+        }
+      },
+      {
+        "cursor": "s5",
+        "at": 1100,
+        "order": 163840,
+        "channel": "tree",
+        "type": "node_closed",
+        "node": {
+          "id": "c3",
+          "kind": "command",
+          "title": "build",
+          "state": "completed",
+          "startedAt": 1090,
+          "parent": "a1",
+          "endedAt": 1100,
+          "spawnedBy": "call_2",
+          "command": "make",
+          "description": "build",
+          "output": "built",
+          "outputLog": { "ref": "<id 1>", "bytes": 5, "status": "complete" },
+          "exitCode": 0
+        }
+      },
+      {
+        "cursor": "s6",
+        "at": 1140,
+        "order": 229376,
+        "channel": "tree",
+        "type": "prompt_started",
+        "messageId": "<id 2>",
+        "text": "second prompt",
+        "queued": []
+      },
+      {
+        "cursor": "s7",
+        "at": 9000,
+        "order": 294912,
+        "channel": "tree",
+        "type": "node_closed",
+        "node": {
+          "id": "a1",
+          "kind": "agent",
+          "title": "Main",
+          "state": "completed",
+          "startedAt": 1000,
+          "endedAt": 9000,
+          "sessionId": "session-main",
+          "modelId": "<id 0>",
+          "effort": "medium",
+          "lastOutcome": "completed"
+        }
+      }
+    ]
+  },
+  {
+    "channel": "a1",
+    "entries": [
+      {
+        "cursor": "s0",
+        "at": 1000,
+        "order": 4096,
+        "channel": "a1",
+        "type": "opened",
+        "node": {
+          "id": "a1",
+          "kind": "agent",
+          "title": "Main",
+          "state": "running",
+          "startedAt": 1000,
+          "sessionId": "session-main",
+          "modelId": "<id 0>",
+          "effort": "medium"
+        },
+        "format": 1
+      },
+      {
+        "cursor": "s1",
+        "at": 1010,
+        "order": 20480,
+        "channel": "a1",
+        "type": "run_started",
+        "cause": "prompt",
+        "messageId": "<id 3>",
+        "text": "first prompt"
+      },
+      {
+        "cursor": "s2",
+        "at": 1010,
+        "order": 20481,
+        "channel": "a1",
+        "type": "item",
+        "item": { "kind": "message", "id": "<id 4>", "text": "Hello", "reason": "completed" },
+        "messageId": "<id 3>"
+      },
+      {
+        "cursor": "s3",
+        "at": 1070,
+        "order": 118784,
+        "channel": "a1",
+        "type": "event",
+        "event": { "seq": 2, "type": "turn_end", "turn": 0, "stopReason": "end_turn" },
+        "messageId": "<id 3>"
+      },
+      {
+        "cursor": "s4",
+        "at": 1080,
+        "order": 135168,
+        "channel": "a1",
+        "type": "item",
+        "item": {
+          "kind": "tool_call",
+          "id": "<id 5>",
+          "name": "start_agent",
+          "description": "starting",
+          "turn": 1,
+          "input": {},
+          "reason": "completed",
+          "callId": "call_1",
+          "task": {
+            "info": {
+              "id": "task_0",
+              "agentSessionId": "session-child",
+              "command": "child",
+              "description": "child",
+              "kind": "agent",
+              "status": "running",
+              "startedAt": 1090,
+              "output": "",
+              "callId": "call_1"
+            },
+            "nodeId": "a2",
+            "durationMs": 1
+          }
+        },
+        "messageId": "<id 3>"
+      },
+      {
+        "cursor": "s5",
+        "at": 1110,
+        "order": 184320,
+        "channel": "a1",
+        "type": "item",
+        "item": { "kind": "message", "id": "<id 6>", "text": "run one", "reason": "completed" },
+        "messageId": "<id 3>"
+      },
+      {
+        "cursor": "s6",
+        "at": 1120,
+        "order": 200704,
+        "channel": "a1",
+        "type": "event",
+        "event": {
+          "seq": 5,
+          "type": "done",
+          "reason": "completed",
+          "session": { "id": "session-main", "rootId": "session-main", "depth": 1 }
+        },
+        "messageId": "<id 3>"
+      },
+      {
+        "cursor": "s7",
+        "at": 1130,
+        "order": 217088,
+        "channel": "a1",
+        "type": "updated",
+        "node": {
+          "id": "a1",
+          "kind": "agent",
+          "title": "Main",
+          "state": "idle",
+          "startedAt": 1000,
+          "sessionId": "session-main",
+          "modelId": "<id 0>",
+          "effort": "medium",
+          "lastOutcome": "completed"
+        }
+      },
+      {
+        "cursor": "s8",
+        "at": 1150,
+        "order": 249856,
+        "channel": "a1",
+        "type": "updated",
+        "node": {
+          "id": "a1",
+          "kind": "agent",
+          "title": "Main",
+          "state": "running",
+          "startedAt": 1000,
+          "sessionId": "session-main",
+          "modelId": "<id 0>",
+          "effort": "medium"
+        }
+      },
+      {
+        "cursor": "s9",
+        "at": 1160,
+        "order": 266240,
+        "channel": "a1",
+        "type": "run_started",
+        "cause": "prompt",
+        "messageId": "<id 2>",
+        "text": "second prompt"
+      },
+      {
+        "cursor": "s10",
+        "at": 1160,
+        "order": 266241,
+        "channel": "a1",
+        "type": "item",
+        "item": { "kind": "message", "id": "<id 7>", "text": "Bye", "reason": "completed" },
+        "messageId": "<id 2>"
+      },
+      {
+        "cursor": "s11",
+        "at": 1170,
+        "order": 282624,
+        "channel": "a1",
+        "type": "event",
+        "event": {
+          "seq": 7,
+          "type": "done",
+          "reason": "completed",
+          "session": { "id": "session-main", "rootId": "session-main", "depth": 1 }
+        },
+        "messageId": "<id 2>"
+      },
+      {
+        "cursor": "s12",
+        "at": 9000,
+        "order": 299008,
+        "channel": "a1",
+        "type": "closed",
+        "state": "completed",
+        "outcome": "completed"
+      }
+    ]
+  },
+  {
+    "channel": "a2",
+    "entries": [
+      {
+        "cursor": "s0",
+        "at": 1030,
+        "order": 57344,
+        "channel": "a2",
+        "type": "opened",
+        "node": {
+          "id": "a2",
+          "kind": "agent",
+          "title": "Child",
+          "state": "running",
+          "startedAt": 1030,
+          "parent": "a1",
+          "spawnedBy": "call_1",
+          "sessionId": "session-child"
+        },
+        "spawnedAt": { "cursor": "s3", "channel": "a1" },
+        "format": 1
+      },
+      {
+        "cursor": "s1",
+        "at": 1040,
+        "order": 73728,
+        "channel": "a2",
+        "type": "item",
+        "item": { "kind": "message", "id": "<id 8>", "text": "child work", "reason": "completed" },
+        "messageId": "<id 3>"
+      },
+      {
+        "cursor": "s2",
+        "at": 1050,
+        "order": 90112,
+        "channel": "a2",
+        "type": "event",
+        "event": {
+          "seq": 1,
+          "type": "done",
+          "reason": "completed",
+          "session": {
+            "id": "session-child",
+            "parentId": "session-main",
+            "startedByCall": "call_1",
+            "rootId": "session-main",
+            "depth": 2
+          }
+        },
+        "messageId": "<id 3>"
+      },
+      {
+        "cursor": "s3",
+        "at": 9000,
+        "order": 106496,
+        "channel": "a2",
+        "type": "closed",
+        "state": "completed",
+        "outcome": "completed"
+      }
+    ]
+  },
+  {
+    "channel": "c3",
+    "entries": [
+      {
+        "cursor": "b0",
+        "at": 1090,
+        "order": 159744,
+        "channel": "c3",
+        "type": "opened",
+        "node": {
+          "id": "c3",
+          "kind": "command",
+          "title": "build",
+          "state": "running",
+          "startedAt": 1090,
+          "parent": "a1",
+          "spawnedBy": "call_2",
+          "command": "make",
+          "description": "build",
+          "output": "",
+          "outputLog": { "ref": "<id 1>", "bytes": 0, "status": "capturing" }
+        },
+        "spawnedAt": { "cursor": "s4", "channel": "a1" }
+      },
+      {
+        "cursor": "b5",
+        "at": 1100,
+        "order": 176128,
+        "channel": "c3",
+        "type": "closed",
+        "state": "completed",
+        "exitCode": 0,
+        "output": { "status": "complete" }
+      }
+    ]
+  }
+]

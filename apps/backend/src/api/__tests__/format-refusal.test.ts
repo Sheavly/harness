@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FORMAT_VERSION } from '@sheavly/storage/conversation-format/format-steps.helper';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { testBackend } from '../../testing/backend.fake.js';
 import { locatedConversation } from '../../testing/pre-channel-conversation.fake.js';
@@ -69,7 +70,7 @@ describe('a stored conversation refused for its form', () => {
     expect(reopened.status).toBe(507);
     expect(answer.code).toBe('storage_failed');
     expect(answer.message).toBe(
-      `Conversation ${id} is stored in format 5, newer than the format 0 this program reads: update the program to open it. It was not changed`,
+      `Conversation ${id} is stored in format 5, newer than the format ${String(FORMAT_VERSION)} this program reads: update the program to open it. It was not changed`,
     );
     expect(answer.message).not.toContain('/');
     expect(await hashesOf(conversation)).toEqual(before);

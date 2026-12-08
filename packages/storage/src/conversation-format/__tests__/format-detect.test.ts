@@ -14,17 +14,37 @@ const evidenceOf = (...names: string[]): FormatEvidence => ({ names: new Set(nam
 const has = (name: string) => (evidence: FormatEvidence) => evidence.names.has(name);
 
 describe('the detector of an unversioned conversation', () => {
-  it('has no rule yet, so every form that is stored today is version 0', () => {
-    expect(DETECTION_RULES).toEqual([]);
+  it('has one rule: a stream and no channel is version 0, every other form is the latest', () => {
+    expect(DETECTION_RULES.map(({ version }) => version)).toEqual([0]);
 
-    for (const evidence of [
-      evidenceOf(),
-      evidenceOf('history.json'),
-      evidenceOf('stream.jsonl', 'index.json'),
-      evidenceOf('index.json', 'channels', 'channels/main.jsonl'),
-      evidenceOf('index.json', 'channels', 'channels/tree.jsonl'),
-    ]) {
-      expect(detectFormat({ evidence, latest: 0 })).toBe(0);
+    const cases: [string, FormatEvidence, number][] = [
+      ['a new empty conversation', evidenceOf('index.json'), 1],
+      ['nothing at all', evidenceOf(), 1],
+      ['the oldest history alone', evidenceOf('index.json', 'history.json'), 1],
+      ['a stream only', evidenceOf('index.json', 'stream.jsonl'), 0],
+      ['a stream and an empty channels folder', evidenceOf('stream.jsonl', 'channels'), 0],
+      ['a stream and the oldest history', evidenceOf('stream.jsonl', 'history.json'), 0],
+      ['a stream and its history', evidenceOf('stream.jsonl', 'history.jsonl', 'index.json'), 0],
+      [
+        'a stream with its channels (a migrated one)',
+        evidenceOf('stream.jsonl', 'channels', 'channels/tree.jsonl'),
+        1,
+      ],
+      [
+        'channels with no tree and no stream',
+        evidenceOf('index.json', 'channels', 'channels/main.jsonl'),
+        1,
+      ],
+      ['a tree', evidenceOf('index.json', 'channels', 'channels/tree.jsonl'), 1],
+      [
+        'a stream and a stray file in channels (no log)',
+        evidenceOf('stream.jsonl', 'channels', 'channels/tree.full'),
+        0,
+      ],
+    ];
+
+    for (const [label, evidence, version] of cases) {
+      expect(detectFormat({ evidence, latest: 1 }), label).toBe(version);
     }
   });
 

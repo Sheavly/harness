@@ -6,6 +6,7 @@ import type {
   StoredConversation,
 } from '@sheavly/protocol/store/store.types';
 import type { StoredChannelsProblem, StoredListFilters } from './conversations.types.js';
+import type { FormatWatch } from './format-watch.service.js';
 import { listStoredConversations } from './stored-conversation.helper.js';
 import { requireStore } from './lifecycle.helper.js';
 import { migrateStoredConversation, migrationStatusOf } from './migrate-stored.helper.js';
@@ -22,17 +23,21 @@ export class StoredOperations {
   readonly #store: ConversationStore | undefined;
   readonly #isLive: (id: ConversationId) => boolean;
   readonly #onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
+  readonly #watch: FormatWatch | undefined;
 
   constructor(params: {
     access: StoredAccess;
     store: ConversationStore | undefined;
     isLive: (id: ConversationId) => boolean;
     onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
+    /** What the app tells of the upgrades its store runs, so a migration can follow one. */
+    watch?: FormatWatch | undefined;
   }) {
     this.#access = params.access;
     this.#store = params.store;
     this.#isLive = params.isLive;
     this.#onProblem = params.onProblem;
+    this.#watch = params.watch;
   }
 
   /** The stored conversations, oldest first, `interrupted` for one marked open that is not live here. */
@@ -68,6 +73,7 @@ export class StoredOperations {
       id,
       isLive: () => this.#isLive(id),
       onProblem: this.#onProblem,
+      watch: this.#watch,
     });
   }
 

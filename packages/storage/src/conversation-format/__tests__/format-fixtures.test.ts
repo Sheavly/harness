@@ -13,8 +13,7 @@ import {
 } from '../../testing/format-fixture.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FileConversationStore } from '../../conversation-store/conversation-store.service.js';
-import { FORMAT_STEPS } from '../format-chain.constants.js';
-import { FORMAT_VERSION } from '../format-chain.utils.js';
+import { FORMAT_STEPS, FORMAT_VERSION } from '../format-steps.helper.js';
 import { FormatRunner } from '../format-runner.service.js';
 
 const temp = useTempFolder('format-fixtures-');
@@ -26,6 +25,17 @@ const temp = useTempFolder('format-fixtures-');
  */
 const PINNED = new Map([
   ['v0/current-form', 'db1a23e0ad50f1a5f883ba6244c878c16df1e780b54c42ce45029da5c4a5ffe0'],
+  ['v0/stream-only', '287d9fea7c122176851f280363d23a65e3e9e3daf73d431d66953c4383114cb9'],
+]);
+
+/**
+ * The version the detector places each fixture at, by `v<n>/<name>`, when it has no version file.
+ * A fixture holds the form it stands for, and a conversation already in the form the program reads
+ * starts at the latest version: `current-form` has channels, so the stream step has nothing to do.
+ */
+const STARTS = new Map([
+  ['v0/current-form', 1],
+  ['v0/stream-only', 0],
 ]);
 
 /** What a step leaves in a conversation's folder while it runs: none may be left behind. */
@@ -58,10 +68,12 @@ describe.each(listFixtures())('the fixture v$version/$name', (fixture) => {
   it('runs through the chain to the version this program reads', async () => {
     const { id, runner } = await open();
 
+    const from = STARTS.get(`v${String(fixture.version)}/${fixture.name}`);
+
     expect(await runner.makeCurrent(id)).toMatchObject({
-      from: fixture.version,
+      from,
       to: FORMAT_VERSION,
-      steps: FORMAT_VERSION - fixture.version,
+      steps: FORMAT_VERSION - (from ?? NaN),
     });
   });
 
@@ -76,7 +88,9 @@ describe.each(listFixtures())('the fixture v$version/$name', (fixture) => {
       await lineCount(path.join(folder, 'history.jsonl')),
     );
 
-    for (const name of await readdir(path.join(folder, 'agents'))) {
+    const agents = path.join(folder, 'agents');
+
+    for (const name of existsSync(agents) ? await readdir(agents) : []) {
       const session = sessionIdSchema.parse(name.replace('.history.jsonl', ''));
 
       expect((await collect(store.history({ id, session }).read())).length).toBe(
@@ -111,7 +125,7 @@ describe.each(listFixtures())('the fixture v$version/$name', (fixture) => {
     expect(await snapshotOf(folder)).toEqual(settled);
   });
 
-  it.runIf(FORMAT_VERSION === fixture.version)(
+  it.runIf(FORMAT_VERSION === STARTS.get(`v${String(fixture.version)}/${fixture.name}`))(
     'is not written at all by the run, when it is already in the form this program reads',
     async () => {
       const { id, runner, folder } = await open();

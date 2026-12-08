@@ -1,6 +1,6 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
-import type { FormatVersion, FormatStep } from '@sheavly/core/store/format.types';
+import type { FormatVersion, FormatStep, StepProgress } from '@sheavly/core/store/format.types';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import {
@@ -9,7 +9,10 @@ import {
 } from '../conversation-store/conversation-store.utils.js';
 import { StorageFileError } from '../errors/storage.errors.js';
 import { conversationFilesOf } from './conversation-files.helper.js';
-import { DETECTION_RULES, FORMAT_STEPS } from './format-chain.constants.js';
+import { FailedUpgradeMemory } from './failed-upgrade-memory.service.js';
+import { DETECTION_RULES } from './format-chain.constants.js';
+import { readUpgradeEvidence } from './upgrade-evidence.helper.js';
+import { FORMAT_STEPS } from './format-steps.helper.js';
 import { detectFormat } from './format-detect.utils.js';
 import { readFormatEvidence } from './format-evidence.helper.js';
 import { chainProblems, formatVersionOf } from './format-chain.utils.js';
@@ -47,6 +50,7 @@ export class FormatRunner {
   readonly #onProgress: ((progress: FormatProgress) => void) | undefined;
   readonly #rules: readonly DetectionRule[];
   readonly #readFolder: ReadFolder | undefined;
+  readonly #failures = new FailedUpgradeMemory();
 
   /**
    * `conversations` is the folder the conversations are kept in, one folder each, named by id.
@@ -90,7 +94,10 @@ export class FormatRunner {
    * `ConversationFormatError`: `newer_version` before anything is read but the version, so a
    * newer conversation is never touched; `unreadable_version_file` for a version file that cannot
    * be used; `upgrade_failed` or `step_check_failed` for a step, which leaves the conversation at
-   * the version it had. Any other `StoreError` is a listing that failed.
+   * the version it had, and is answered again the same way, without the step run, while the
+   * files the steps read are unchanged (see `FailedUpgradeMemory`). A step that has nothing to do
+   * yet (`FormatStep.applies`) stops the chain with `current: false` and writes nothing. Any other
+   * `StoreError` is a listing that failed.
    */
   async makeCurrent(id: ConversationId): Promise<FormatUpgrade> {
     const folder = conversationFolder({ conversations: this.#conversations, id });
@@ -98,9 +105,69 @@ export class FormatRunner {
 
     if (from > this.#latest) throw newerVersion({ id, found: from, latest: this.#latest });
 
-    for (const step of this.#steps.slice(from)) await this.#apply({ id, folder, step });
+    for (const step of this.#steps.slice(from)) {
+      if (!(await this.#attempt({ id, folder, step }))) {
+        return { from, to: step.from, steps: step.from - from, current: false };
+      }
+    }
 
-    return { from, to: this.#latest, steps: this.#latest - from };
+    return { from, to: this.#latest, steps: this.#latest - from, current: true };
+  }
+
+  /** Forgets the failed upgrade remembered for conversation `id`, as when it is deleted. */
+  forget(id: ConversationId): void {
+    this.#failures.forget(id);
+  }
+
+  /**
+   * One step, answering `false` when it has nothing to do yet (nothing was written) and `true`
+   * when it ran and moved the version. A step that failed is remembered with what its files looked
+   * like before it ran, and answered with the same refusal while they look the same (see
+   * `FailedUpgradeMemory`), so a damaged conversation is not read again at every access.
+   */
+  async #attempt(running: Running): Promise<boolean> {
+    const { id, folder } = running;
+    const evidence = await this.#evidenceOf({ id, folder });
+    const remembered = this.#failures.recall({ id, evidence });
+
+    if (remembered) throw remembered;
+
+    try {
+      return await this.#applyIfDue(running);
+    } catch (caughtError) {
+      if (caughtError instanceof ConversationFormatError) {
+        this.#failures.remember({ id, evidence, error: caughtError });
+      }
+
+      throw caughtError;
+    }
+  }
+
+  async #evidenceOf(params: { id: ConversationId; folder: string }): Promise<string> {
+    try {
+      return await readUpgradeEvidence(params.folder);
+    } catch (caughtError) {
+      throw asStoreError(caughtError);
+    }
+  }
+
+  /** Asks a step that has `applies` whether it does, and applies it only when it does. */
+  async #applyIfDue(running: Running): Promise<boolean> {
+    const { id, folder, step } = running;
+
+    if (step.applies) {
+      try {
+        if (!(await step.applies(conversationFilesOf({ id, folder, store: this.#store })))) {
+          return false;
+        }
+      } catch (caughtError) {
+        throw upgradeFailed({ running, caughtError });
+      }
+    }
+
+    await this.#apply(running);
+
+    return true;
   }
 
   /** The version in the file, else the form the detector judges the conversation to be in. */
@@ -158,11 +225,12 @@ export class FormatRunner {
   async #runAndCheck(running: Running): Promise<boolean> {
     const { id, folder, step } = running;
     const files = conversationFilesOf({ id, folder, store: this.#store });
-    const tell = (done: number) => this.#onProgress?.({ id, from: step.from, to: step.to, done });
+    const tell = (progress: StepProgress) =>
+      this.#onProgress?.({ id, from: step.from, to: step.to, ...progress });
 
     try {
       await this.#reach({ point: 'before_run', step });
-      tell(0);
+      tell({ done: 0 });
       await step.run({ files, context: { id, progress: tell } });
       await this.#reach({ point: 'before_verify', step });
 

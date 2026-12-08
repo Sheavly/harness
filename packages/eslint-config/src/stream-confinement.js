@@ -99,11 +99,17 @@ export const READERS_OF_THE_OLD_FORMS = {
     'src/profile-store/profile-store.service.ts',
     // The decorated store serves both readers of the old stream, as the raw store does.
     'src/conversation-format/upgrading-store.service.ts',
+    // The files a format step reaches include the stream and the history for the migration to
+    // channels (`ConversationFiles.streamForMigration`).
+    'src/conversation-format/conversation-files.helper.ts',
   ],
   // The runtime's migration of a conversation stored before the channels, the restore's fallback
   // for one with no tree, and the one session helper that notes a stored entry's message for it.
   'packages/runtime': [
     'src/migration/pre-channel/**',
+    // The format step that runs that migration as the chain's first step reads the stream through
+    // the port; it goes with the migration.
+    'src/format-steps/stream-to-channels/**',
     'src/sessions/stored-log.helper.ts',
     'src/sessions/channel-restore.helper.ts',
     'src/sessions/message-contexts.service.ts',

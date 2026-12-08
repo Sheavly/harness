@@ -30,8 +30,11 @@ async function originalsOf(conversation: string): Promise<Record<string, string>
     const file = path.join(entry.parentPath, entry.name);
     const relative = path.relative(conversation, file);
 
-    // The conversation's log is the app's record of the migration, which it adds to.
-    if (!entry.isFile() || relative.startsWith('channels') || relative === 'log.jsonl') continue;
+    // The conversation's log is the app's record of the migration, which it adds to, and
+    // `format.json` is what the format chain stamps after the channels.
+    const added = ['log.jsonl', 'format.json'].includes(relative);
+
+    if (!entry.isFile() || relative.startsWith('channels') || added) continue;
 
     found[relative] = createHash('sha256')
       .update(await readFile(file))
@@ -58,8 +61,11 @@ describe.each(FORMS)('POST /stored-conversations/:id/migrate for $form', ({ olde
     expect(await originalsOf(world.conversation)).toEqual(before);
     expect(await readdir(path.join(world.conversation, 'channels'))).not.toEqual([]);
     expect(await readFile(path.join(world.conversation, 'log.jsonl'), 'utf8')).toContain(
-      'conversation.pre_channel_migrated',
+      'conversation.format_upgraded',
     );
+    expect(
+      JSON.parse(await readFile(path.join(world.conversation, 'format.json'), 'utf8')),
+    ).toEqual({ version: 1 });
     expect((await backend.client.call('listConversations', {})).conversations).toEqual([]);
     expect(await backend.client.call('migrateStoredConversation', { id })).toEqual({
       outcome: 'has_channels',

@@ -15,7 +15,8 @@ import { UpgradingConversationStore } from './upgrading-store.service.js';
  * `FileConversationStore` is private to the format chain, and lint refuses its import elsewhere.
  *
  * `onProblem` and `limits` are the raw store's. `onFormat` is told of each upgrade that ran and
- * each conversation refused for its form, as counts and a closed reason; it must not throw.
+ * each conversation refused for its form, as counts and a closed reason, and of how far a step
+ * that is running is (`progress`); it must not throw.
  */
 export function openConversationStore(params: {
   folder: string;
@@ -28,6 +29,7 @@ export function openConversationStore(params: {
   const runner = new FormatRunner({
     store,
     conversations: path.join(assertSafeRoot(folder), CONVERSATIONS_FOLDER),
+    ...(onFormat && { onProgress: (progress) => onFormat({ kind: 'progress', ...progress }) }),
   });
 
   return new UpgradingConversationStore({ store, runner, ...(onFormat && { onFormat }) });

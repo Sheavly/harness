@@ -99,7 +99,7 @@ export function testSteps(
           newChannel({ channel, entries: logOf({ channel, count: 2 }) }),
         );
 
-        context.progress(created ? 1 : 0);
+        context.progress({ done: created ? 1 : 0 });
       },
       verify: async (files) => (await files.channels()).includes(addedChannel()),
     },

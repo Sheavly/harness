@@ -502,9 +502,10 @@ Every conversation carries a version of the form its files are in, and one modul
 one version into the next: `conversation-format/`. The version is a small `format.json` beside
 `index.json` (`{ "version": n }`), not a field of it: the index is the wire type of the stored
 listing, and its keeper rewrites the whole file from its own record, which would drop a field it
-does not know. A conversation with no `format.json` is of version 0, today's form in all the
-shapes that were tolerated before versions; nothing is written for it until a step has to run, so
-an existing conversation is read as it always was.
+does not know. A conversation with no `format.json` is placed by what its folder holds
+(`DETECTION_RULES`): one stored as a stream (a `stream.jsonl` and no channel) is version 0, and
+every other (any that has channels, a new empty one) is version 1, the latest. Nothing is written
+for it until a step has to run, so an existing conversation is read as it always was.
 
 - **One way to a store.** `openConversationStore` is how application code gets a conversation
   store: the raw `FileConversationStore` behind it is decorated (`UpgradingConversationStore`) so
@@ -522,11 +523,19 @@ an existing conversation is read as it always was.
   the runner refuses a chain that is not). A `FormatStep` goes from `n` to `n + 1`, touches one
   conversation only through `ConversationFiles` (named files of its folder, read as streamed JSON
   lines and replaced whole by a staged write and one rename, plus the store's own channel creation),
-  and is idempotent: it may be cut short anywhere and is run again from the start.
+  and is idempotent: it may be cut short anywhere and is run again from the start. The chain has
+  one step, `stream-to-channels` (0 to 1, in the runtime's `format-steps/`): it gives a conversation
+  stored as a stream its channels and tree through `createChannels`, the one rename that makes the
+  set. Besides the files it reads the conversation's index, its stream and its user messages through
+  the port, which is the store's legacy-aware reader, so a step holds no copy of the stream schema yet.
+  A converted conversation's `format.json` is `{ "version": 1 }`, written after the channels; one
+  cut short between the two has its channels and no file, and the detector reads it as version 1
+  (it has channels), so the step does not run again and nothing is written for it.
 - **The order that keeps the version behind the data.** The runner reads the version (or asks the
   pure detector, `detectFormat`, for a conversation with no file, from the names its folder holds),
   refuses one newer than the steps lead to before it touches anything, and for each step runs it,
-  checks its result (`verify`), and only then writes the version file, atomically. A conversation cut
+  checks its result (`verify`), and only then writes the version file, atomically (a step that
+  does not apply is neither run nor stamped). A conversation cut
   short at any point is therefore at the version it had, or at the step's target with the step's work
   whole; the crash tests (`format-crash.test.ts`) die and fail at each of those points and at the
   version write, and a second run writes nothing. When the detector's evidence is ambiguous it
@@ -536,8 +545,21 @@ an existing conversation is read as it always was.
   result fails its check are each a `ConversationFormatError` (`@sheavly/core`, a `StoreError`) with
   a closed reason (`newer_version`, `unreadable_version_file`, `upgrade_failed`,
   `step_check_failed`) and one line that names the conversation by id and holds no path and nothing
-  stored. The conversation is left exactly as it was, and a refusal is not remembered: the next call
-  looks again.
+  stored. The conversation is left exactly as it was. A refusal for the version is not remembered:
+  the next call looks again. A failed step (`upgrade_failed`, `step_check_failed`) is remembered by
+  the runner (`FailedUpgradeMemory`) with the size and modification time of the files a step reads
+  (the index, the stream, the history), taken before the step ran: while those are unchanged, for at
+  most a minute, the same refusal is answered at once and the stream is not read again, so a UI that
+  polls a damaged conversation does not re-read it at every poll; a repaired or replaced file is tried
+  at the next call. The memory keeps at most `MAX_REMEMBERED_FAILED_UPGRADES` conversations (the
+  oldest goes first) and `delete` forgets the conversation.
+- **A step with nothing to do yet.** A step may have `applies`, asked before `run`: `false` (the
+  stream step says it for a conversation with no readable index entry or a stream with no entry)
+  stops the chain there, writes no version file and tells nothing as upgraded. The conversation stays
+  at the version it had and is not remembered as current, so the next access asks again, at the cost
+  of the detector's listing and the step's cheap check. The call that asked proceeds as it would on
+  the raw store: the conversation opens with its stream and no channels, and is converted at the
+  access after its index is back.
 - **Frozen fixtures.** Each form is kept as a committed conversation folder
   (`__tests__/__fixtures__/v<n>/<name>/`, never regenerated, its hash pinned) that the matrix test
   runs through the chain: it reads whole under the current strict schemas, leaves no marker or

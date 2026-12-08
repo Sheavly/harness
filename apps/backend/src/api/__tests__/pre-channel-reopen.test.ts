@@ -103,19 +103,20 @@ describe.each(FORMS)('reopening a conversation stored by $form', ({ oldest }) =>
     }
   });
 
-  it('logs that it migrated, with counts only, once', async () => {
+  it('logs that the format chain upgraded it, with counts only, once', async () => {
     const { backend } = await reopening.reopened({ oldest });
 
     await vi.waitFor(() => {
       const lines = backend.logged.filter((line) => line.includes('conversation.'));
 
-      expect(lines.some((line) => line.includes('conversation.migrating_pre_channel'))).toBe(true);
-      expect(
-        lines.filter((line) => line.includes('conversation.pre_channel_migrated')),
-      ).toHaveLength(1);
+      expect(lines.filter((line) => line.includes('conversation.format_upgraded'))).toHaveLength(1);
     });
-    // Only the oldest form's runs name no message, so only there is a prompt joined by its time.
-    expect(backend.logged.join('\n')).toContain(`window_joined:${oldest ? '1' : '0'}`);
-    expect(backend.logged.join('\n')).not.toContain('Inspect the project');
+    // The chain made the channels before the host's own migration looked, which found them: it
+    // logs nothing of its own for this conversation.
+    const logged = backend.logged.join('\n');
+
+    expect(logged).not.toContain('conversation.migrating_pre_channel');
+    expect(logged).not.toContain('conversation.pre_channel_migrated');
+    expect(logged).not.toContain('Inspect the project');
   });
 });

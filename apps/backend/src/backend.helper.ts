@@ -1,5 +1,6 @@
 import type { Environment } from '@sheavly/core/environment/environment.types';
 import { Conversations } from '@sheavly/host/conversations/conversations.service';
+import { FormatWatch } from '@sheavly/host/conversations/format-watch.service';
 import type { AdapterRegistry } from '@sheavly/providers/registry/registry.service';
 import { sheavlyHome } from '@sheavly/storage/home/home.helper';
 import { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
@@ -20,6 +21,7 @@ import type { ProfileSetup } from './profiles/setup.service.js';
 import type { WorkspaceSetup } from './profiles/workspace-setup.service.js';
 import { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import { logFormatEvent } from './logging/format-log.helper.js';
+import { tellFormatWatch } from './profiles/format-watch.helper.js';
 import { LOG_EVENT } from './logging/logging.constants.js';
 import { logStoredChannelsProblem } from './logging/stored-channels-log.helper.js';
 
@@ -62,12 +64,18 @@ export function createBackend(params: {
   });
   const trustStore = trustStoreFor(env);
   const permissionStore = permissionStoreFor(env);
+  // The host does not depend on the store that runs the format chain, so the store's reports reach
+  // the host's migration through this: it follows a conversation's upgrade while it migrates it.
+  const formatWatch = new FormatWatch();
   const places = new PlacedConversationStore({
     profiles,
     fallbackWorkspace: settings.workspaceRoot ?? process.cwd(),
     onProblem: ({ file, message }) => log(`Stored conversation ${file} is left out: ${message}\n`),
     // `logs` is made below, from these places: it is read when a conversation is first touched.
-    onFormat: (event) => logFormatEvent({ logs, event }),
+    onFormat: (event) => {
+      tellFormatWatch({ watch: formatWatch, event });
+      logFormatEvent({ logs, event });
+    },
   });
   // Where an error ends is logged here: stderr, and a file under the home (see `BackendLogs`).
   const logs = createBackendLogs({ home: sheavlyHome(env), places, log });
@@ -104,6 +112,7 @@ export function createBackend(params: {
     }),
     conversations: new Conversations({
       store: places,
+      formatWatch,
       onPromptFailure: ({ id, error }) =>
         logs.conversation(id).error(LOG_EVENT.PROMPT_FAILED, { error }),
       onStoredChannelsProblem: (problem) => logStoredChannelsProblem({ logs, problem }),

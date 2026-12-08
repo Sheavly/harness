@@ -29,7 +29,12 @@ describe('a runner with no steps', () => {
     const world = await openFormatWorld({ root: temp.path(), steps: [] });
     const before = await snapshotOf(temp.path());
 
-    expect(await world.runner.makeCurrent(world.id)).toEqual({ from: 0, to: 0, steps: 0 });
+    expect(await world.runner.makeCurrent(world.id)).toEqual({
+      from: 0,
+      to: 0,
+      steps: 0,
+      current: true,
+    });
     expect(await snapshotOf(temp.path())).toEqual(before);
   });
 
@@ -47,7 +52,12 @@ describe('a runner with steps', () => {
     const { steps, ran } = countedSteps();
     const world = await openFormatWorld({ root: temp.path(), steps });
 
-    expect(await world.runner.makeCurrent(world.id)).toEqual({ from: 0, to: 3, steps: 3 });
+    expect(await world.runner.makeCurrent(world.id)).toEqual({
+      from: 0,
+      to: 3,
+      steps: 3,
+      current: true,
+    });
     expect(ran).toEqual(['notes-versioned', 'channel-added', 'notes-done']);
     expect(await notesIn(world.folder)).toEqual(
       plainNotes().map((line) => ({ ...line, v: 1, done: true })),
@@ -112,7 +122,12 @@ describe('a runner with steps', () => {
 
     const before = await snapshotOf(temp.path());
 
-    expect(await world.runner.makeCurrent(world.id)).toEqual({ from: 3, to: 3, steps: 0 });
+    expect(await world.runner.makeCurrent(world.id)).toEqual({
+      from: 3,
+      to: 3,
+      steps: 0,
+      current: true,
+    });
     expect(ran).toEqual([]);
     expect(await snapshotOf(temp.path())).toEqual(before);
   });
@@ -124,7 +139,12 @@ describe('a runner with steps', () => {
     await writeFile(world.formatFile, '{"version":2}');
     await writeFile(path.join(world.folder, NOTES), `${JSON.stringify({ text: 'one', v: 1 })}\n`);
 
-    expect(await world.runner.makeCurrent(world.id)).toEqual({ from: 2, to: 3, steps: 1 });
+    expect(await world.runner.makeCurrent(world.id)).toEqual({
+      from: 2,
+      to: 3,
+      steps: 1,
+      current: true,
+    });
     expect(ran).toEqual(['notes-done']);
     expect(await notesIn(world.folder)).toEqual([{ text: 'one', v: 1, done: true }]);
   });
@@ -141,7 +161,12 @@ describe('a runner with steps', () => {
 
     await writeFile(path.join(world.folder, NOTES), `${JSON.stringify({ text: 'one', v: 1 })}\n`);
 
-    expect(await runner.makeCurrent(world.id)).toEqual({ from: 2, to: 3, steps: 1 });
+    expect(await runner.makeCurrent(world.id)).toEqual({
+      from: 2,
+      to: 3,
+      steps: 1,
+      current: true,
+    });
     expect(ran).toEqual(['notes-done']);
   });
 
@@ -212,7 +237,12 @@ describe('a conversation the runner refuses', () => {
 
     const restarted = await openFormatWorld({ root: temp.path(), steps: testSteps(), seed: false });
 
-    expect(await restarted.runner.makeCurrent(world.id)).toEqual({ from: 1, to: 3, steps: 2 });
+    expect(await restarted.runner.makeCurrent(world.id)).toEqual({
+      from: 1,
+      to: 3,
+      steps: 2,
+      current: true,
+    });
   });
 
   it('does not move the version for a step whose result fails its own check', async () => {
