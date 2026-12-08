@@ -8,11 +8,13 @@ import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { TreeChannelEntry, TreeView } from '@sheavly/protocol/tree/tree.types';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
+import { RefusedError } from '../errors/client.errors.js';
 import { foldTreeEntry } from '../tree/tree-fold.utils.js';
 import { MAX_LINEAGE_CHANNELS } from './attach.constants.js';
 import type {
   AttachedEntry,
   AttachedSource,
+  EarlierCursors,
   HeardFrame,
   Lineage,
   Truncation,
@@ -42,8 +44,11 @@ export function lineageOf(tree: TreeView): Lineage {
   };
 }
 
-/** The entry `frame` is, or none: a frame of another type, or one that is not the channel's entry. */
-function entryOf(frame: SubscribeFrame): AttachedSource | undefined {
+/**
+ * The entry `frame` is, of the tree or of a node's channel, or none: a frame of another type, an
+ * entry of another channel family (usage, views) or one that is not the channel's entry.
+ */
+export function entryOf(frame: SubscribeFrame): AttachedSource | undefined {
   if (frame.channel === TREE_CHANNEL_NAME) {
     const entry = treeChannelEntrySchema.safeParse(frame);
 
@@ -130,6 +135,35 @@ export function withoutCompletedItems(params: {
     (heard) => heard.kind !== 'live' || !completed.has(heard.frame.event.itemId),
   );
 }
+
+/**
+ * Where each channel of `entries` can be read on from, towards its start: the cursor of the first
+ * entry it has, for a channel with entries before it (its entries are numbered from 0).
+ */
+export function earlierCursorsOf(entries: readonly AttachedSource[]): EarlierCursors {
+  const firstOf = new Map<string, string>();
+
+  for (const { channel, cursor } of entries) {
+    const first = firstOf.get(channel);
+
+    if (cursorKind(cursor) !== 'sequence') continue;
+
+    if (first === undefined || cursorNumber(cursor) < cursorNumber(first)) {
+      firstOf.set(channel, cursor);
+    }
+  }
+
+  return new Map([...firstOf].filter(([, cursor]) => cursorNumber(cursor) > 0));
+}
+
+/**
+ * Whether the server refused a request for reading more history than one request may. The host
+ * uses `bad_request` for other refusals too (a tail or a page over the limit, a wrong cursor kind,
+ * an invalid request), but the client builds a well-formed request itself, so another `bad_request`
+ * fails the smaller request as well and is thrown from it: nothing is hidden.
+ */
+export const isOverReadBound = (error: unknown) =>
+  error instanceof RefusedError && error.code === 'bad_request';
 
 /**
  * Whether `entries` (a tail of each channel) leave out earlier ones, and how many: each channel's

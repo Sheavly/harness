@@ -258,12 +258,28 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   `lost` ones, but a main agent the registry has dropped from the tree is not replayed); then one
   request for the tree and each of those agents' channels `from: start` or, when the server refuses
   that as over what a request reads (`bad_request`), `tail:1000` (`MAX_TAIL`) of each, with the tree
-  folded from the snapshot already read. The host uses `bad_request` for other refusals too, but the
-  client builds a well-formed request itself, so another `bad_request` fails the tail request as
-  well and is thrown from it: nothing is hidden. A tail may reach tree entries at or before the
+  folded from the snapshot already read. A tail that is refused the same way (a conversation of
+  large entries) is asked again with a quarter as many entries (1000, 250, 62, 15, 3, 1). The host
+  uses `bad_request` for other refusals too, but the client builds a well-formed request itself, so
+  another `bad_request` fails every tail and the last refusal is thrown: nothing is hidden. A tail may reach tree entries at or before the
   snapshot's cursor: they are replayed but not folded over the snapshot, so no intermediate tree
   shows a node the snapshot has closed as open. It resolves once every channel's `replayed` marker has arrived, with
-  `{ replay, tree, truncated, notShown?, earlierMainAgents, live }`.
+  `{ replay, tree, truncated, notShown?, earlierMainAgents, earlier, live }`.
+  - **`earlier`** is where to read on from for what a tail left out: for each channel that has
+    entries before the first the replay holds, the cursor of that first entry (empty for a whole
+    history). `loadEarlier({ client, id, earlier, tree, limit?, signal })` (`attach/`) reads the
+    page before each of them with `QUERY /conversations/{id}/history` (`queryHistoryPage`,
+    `EARLIER_PAGE_ENTRIES` = 200 entries a channel unless given), and answers
+    `{ entries, earlier }`: the entries in the order they happened, each with `tree` (the tree the
+    reader holds) around it, and the cursors for the next call, empty once all is loaded. Channels
+    go at different paces (a busy one's page reaches back a short while, a quiet one's a long one),
+    so a call keeps only what no later call can undercut: nothing older than the newest first entry
+    of a channel that still has earlier ones. A channel's cursor goes back only by what was kept, and
+    an entry left out is read again next time, so what a call brings is all older than the call
+    before it, and every entry comes once. A page
+    the server refuses as over what a request reads (`bad_request`) is asked again with a quarter
+    as many entries, down to one, whose refusal is thrown with any other; nothing is changed on
+    the server, so a call that failed is made again with the same `earlier`.
   - **The replay** is every entry of all those channels that arrives before the LAST channel's
     marker, whichever channel it is of (the channels' histories are read at different moments, so an
     entry told after its own channel's marker can be older than one replayed from another), then

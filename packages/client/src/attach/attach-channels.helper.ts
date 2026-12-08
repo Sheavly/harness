@@ -10,12 +10,14 @@ import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import { treeSnapshotSchema } from '@sheavly/protocol/tree/tree.validator';
 import type { createClient } from '../client/client.helper.js';
 import { subscribeChannels } from '../client/subscribe.helper.js';
-import { AnswerError, ChannelFailedError, RefusedError } from '../errors/client.errors.js';
+import { AnswerError, ChannelFailedError } from '../errors/client.errors.js';
 import { ReplayCollector } from './attach-replay.service.js';
 import type { Attached, AttachedEvent, HeardFrame, Lineage } from './attach.types.js';
 import {
+  earlierCursorsOf,
   foldEntry,
   heardOf,
+  isOverReadBound,
   lineageOf,
   mergeReplayed,
   truncationOf,
@@ -164,18 +166,10 @@ async function attachFrom(params: {
     replay,
     tree,
     earlierMainAgents: lineage.earlier,
+    earlier: earlierCursorsOf(collector.replayed),
     live: liveEvents({ held, frames, tree }),
   };
 }
-
-/**
- * Whether the server refused a request for reading more history than one request may. The host
- * uses `bad_request` for other refusals too (a tail over the limit, a wrong cursor kind, an invalid
- * request), but the client builds a well-formed request itself, so another `bad_request` fails the
- * tail request as well and is thrown from it: nothing is hidden.
- */
-const isOverReadBound = (error: unknown) =>
-  error instanceof RefusedError && error.code === 'bad_request';
 
 /**
  * Reads a running conversation from its start, in three steps and at most three requests. It asks
@@ -201,7 +195,8 @@ const isOverReadBound = (error: unknown) =>
  * A connection that drops resumes from each channel's cursor (`subscribeChannels`), in the replay
  * as in `live`; a marker the resumed connection sends again is not told twice, and one that had not
  * arrived is the resumed connection's. A history over what a request may read (the server refuses
- * it `bad_request`) is read again from `tail:MAX_TAIL` of the tree and each channel, the tree folded
+ * it `bad_request`) is read again from `tail:MAX_TAIL` of the tree and each channel (a quarter as
+ * many each time that is refused too, down to 1; see `attachFromSmallerTails`), the tree folded
  * from the snapshot already read: the result is `truncated`, with `notShown` the entries before the
  * tails. A tail may reach tree entries at or before the snapshot's cursor: those are replayed but
  * not folded again, so no intermediate tree shows a node the snapshot has closed as open. A conversation of more main agents than a request may name gets the newest ones;
@@ -229,13 +224,40 @@ export async function attachChannels(params: {
     if (!isOverReadBound(caughtError)) throw caughtError;
   }
 
-  return attachFrom({
-    client,
-    id,
-    lineage,
-    from: `tail:${String(MAX_TAIL)}`,
-    seed: snapshot.tree,
-    settledAt: snapshot.cursor,
-    signal,
-  });
+  return attachFromSmallerTails({ client, id, lineage, snapshot, signal });
+}
+
+/**
+ * Reads the tails of `lineage`'s channels, the longest first, and asks again with a quarter as many
+ * entries each time the server says that is still more than a request may read (a conversation of
+ * large entries holds more in 1000 of them than in all the budget). The refusal of the shortest
+ * tail is thrown, as is any other refusal at once.
+ */
+async function attachFromSmallerTails(params: {
+  client: Client;
+  id: ConversationId;
+  lineage: Lineage;
+  snapshot: { tree: TreeView; cursor: string };
+  signal: AbortSignal;
+}): Promise<Attached> {
+  const { client, id, lineage, snapshot, signal } = params;
+  let tail = MAX_TAIL;
+
+  for (;;) {
+    try {
+      return await attachFrom({
+        client,
+        id,
+        lineage,
+        from: `tail:${String(tail)}`,
+        seed: snapshot.tree,
+        settledAt: snapshot.cursor,
+        signal,
+      });
+    } catch (caughtError) {
+      if (!isOverReadBound(caughtError) || tail <= 1) throw caughtError;
+    }
+
+    tail = Math.max(1, Math.floor(tail / 4));
+  }
 }

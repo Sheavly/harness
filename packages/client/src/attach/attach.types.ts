@@ -46,8 +46,17 @@ export type Attached = Truncation & {
   replay: AttachedEntry[];
   tree: TreeView;
   earlierMainAgents: number;
+  /** Where to read on from to load what the replay leaves out (`loadEarlier`); empty for a whole history. */
+  earlier: EarlierCursors;
   live: AsyncGenerator<AttachedEvent>;
 };
+
+/**
+ * What a client holds of the history of each channel it replayed from a tail: the cursor of the
+ * first entry it has, for a channel that has entries before it. The page before it is what
+ * `loadEarlier` reads, and the cursor it gives back is the one the next page is read before.
+ */
+export type EarlierCursors = ReadonlyMap<string, string>;
 
 /** The main agents a request names, oldest first, and how many older ones it leaves out. */
 export type Lineage = { nodes: NodeId[]; earlier: number };

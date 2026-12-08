@@ -148,21 +148,20 @@ describe('attachChannels, what it refuses', () => {
   });
 });
 
+/** A request refused as over what one request may read. */
+const TOO_LARGE = { refuse: { status: 400, code: 'bad_request' } } as const;
+
+/** What a tail of the tree and the main agent answers: they start at the tree's entry 3 and the agent's entry 2. */
+const tailsAnswered = () => [
+  treeEntry({ n: 3, type: 'storage_failed', fields: { error: 'disk' } }),
+  agentUpdated({ name: 'main', n: 2 }),
+  ...markers({ tree: 's3', main: 's2' }),
+  ...BOTH_ENDED,
+];
+
 describe('attachChannels, a history over what a request may read', () => {
   it('reads the last entries of each channel instead, seeded by the snapshot, and says some are not shown', async () => {
-    const world = served({
-      connections: [
-        MAIN_SNAPSHOT,
-        { refuse: { status: 400, code: 'bad_request' } },
-        [
-          // The tails start at the tree's entry 3 and the main agent's entry 2.
-          treeEntry({ n: 3, type: 'storage_failed', fields: { error: 'disk' } }),
-          agentUpdated({ name: 'main', n: 2 }),
-          ...markers({ tree: 's3', main: 's2' }),
-          ...BOTH_ENDED,
-        ],
-      ],
-    });
+    const world = served({ connections: [MAIN_SNAPSHOT, TOO_LARGE, tailsAnswered()] });
     const attached = await attachedVia({ world });
 
     expect(world.asked()).toEqual([
@@ -181,8 +180,41 @@ describe('attachChannels, a history over what a request may read', () => {
       },
     ]);
     expect(attached.truncated && attached.notShown).toBe(5);
+    // What `loadEarlier` reads on from: the first entry each channel gave.
+    expect(Object.fromEntries(attached.earlier)).toEqual({ tree: 's3', main: 's2' });
     expect(attached.tree.nodes.map(({ id }) => id)).toEqual([MAIN_NODE.id]);
     expect(attached.replay.map(briefEntry)).toEqual(['main:s2', 'tree:s3']);
+  });
+
+  it('asks for a quarter as many entries when the tails are over what a request may read too', async () => {
+    const world = served({ connections: [MAIN_SNAPSHOT, TOO_LARGE, TOO_LARGE, tailsAnswered()] });
+    const attached = await attachedVia({ world });
+
+    expect(world.asked().map(({ subscriptions }) => subscriptions[0]?.from)).toEqual([
+      'snapshot',
+      'start',
+      'tail:1000',
+      'tail:250',
+    ]);
+    expect(attached.truncated).toBe(true);
+  });
+
+  it('throws the refusal of the shortest tail when even one entry is too much', async () => {
+    const world = served({
+      connections: [MAIN_SNAPSHOT, ...Array.from({ length: 7 }, () => TOO_LARGE)],
+    });
+
+    await expect(attachedVia({ world })).rejects.toMatchObject({ code: 'bad_request' });
+    expect(world.asked().map(({ subscriptions }) => subscriptions[0]?.from)).toEqual([
+      'snapshot',
+      'start',
+      'tail:1000',
+      'tail:250',
+      'tail:62',
+      'tail:15',
+      'tail:3',
+      'tail:1',
+    ]);
   });
 
   it('does not say a thing is missing when the tails reach the first entries', async () => {
