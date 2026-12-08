@@ -59,11 +59,9 @@ describe('inspectImage', () => {
     expect(inspectImage(pngHeader({ width: MAX_IMAGE_DIMENSION + 1, height: 10 }))).toBeUndefined();
   });
 
-  it('refuses an image with more pixels than one may have, though each side fits', () => {
-    const wide = { width: MAX_IMAGE_DIMENSION, height: MAX_IMAGE_DIMENSION };
-
-    expect(inspectImage(pngHeader(wide))).toBeUndefined();
-    expect(inspectImage(pngHeader({ width: 10_001, height: 10_001 }))).toBeUndefined();
+  it('refuses a side past 8000 pixels, the most a model API takes, in either direction', () => {
+    expect(inspectImage(pngHeader({ width: 1_200, height: 8_001 }))).toBeUndefined();
+    expect(inspectImage(pngHeader({ width: 8_001, height: 1_200 }))).toBeUndefined();
     expect(inspectImage(pngHeader({ width: 8_000, height: 8_000 }))).toMatchObject({
       width: 8_000,
     });

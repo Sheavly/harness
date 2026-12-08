@@ -1,4 +1,4 @@
-import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from './attachment.constants.js';
+import { MAX_IMAGE_DIMENSION } from './attachment.constants.js';
 import type { ImageInfo } from './attachment.types.js';
 import {
   GIF_SIGNATURES,
@@ -38,12 +38,11 @@ function textAt(params: { bytes: Buffer; at: number; length: number }): string {
   return bytes.toString('latin1', at, at + length);
 }
 
-/** `undefined` for a size that is zero, or past what one side or the whole image may state. */
+/** `undefined` for a size that is zero, or past what one side may state. */
 function inRange(size: Size): Size | undefined {
-  const { width, height } = size;
   const fits = (side: number) => side >= 1 && side <= MAX_IMAGE_DIMENSION;
 
-  return fits(width) && fits(height) && width * height <= MAX_IMAGE_PIXELS ? size : undefined;
+  return fits(size.width) && fits(size.height) ? size : undefined;
 }
 
 function pngSize(bytes: Buffer): Size | undefined {

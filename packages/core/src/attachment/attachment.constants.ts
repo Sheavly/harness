@@ -4,9 +4,12 @@
  */
 export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 
-/** The largest width or height an image may state, and the most pixels it may have, in all. */
-export const MAX_IMAGE_DIMENSION = 32_768;
-export const MAX_IMAGE_PIXELS = 100_000_000;
+/**
+ * The largest width or height an image may state. It is the strictest limit of the model APIs
+ * (Anthropic refuses an image with a side over 8000 pixels, and then refuses every later request
+ * that carries it), so a larger image is refused when it is kept, never stored to break the chat.
+ */
+export const MAX_IMAGE_DIMENSION = 8_000;
 
 /** A type's name: `<owner>.<name>`, lowercase, like every contribution. */
 export const ATTACHMENT_TYPE_NAME_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
