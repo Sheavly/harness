@@ -148,11 +148,11 @@ function webpSize(bytes: Buffer): Size | undefined {
 }
 
 /**
- * What the bytes say they are: a PNG, JPEG, GIF or WebP, and its size in pixels, read from the
- * file's own header. `undefined` for anything else, or a header that is cut short or states no
- * usable size. It never trusts a name or a declared type, and never decodes the image.
+ * What the bytes say they are, like `inspectImage`, but for any size the header states, however
+ * large: for a caller with a limit of its own (a model API's) to compare against. `undefined` for
+ * anything that is not one of the four formats, a header cut short, or a side of zero.
  */
-export function inspectImage(bytes: Uint8Array): ImageInfo | undefined {
+export function readImageHeader(bytes: Uint8Array): ImageInfo | undefined {
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const formats = [
     { mediaType: 'image/png', size: pngSize },
@@ -163,10 +163,21 @@ export function inspectImage(bytes: Uint8Array): ImageInfo | undefined {
 
   for (const { mediaType, size } of formats) {
     const found = size(buffer);
-    const fitting = found && inRange(found);
 
-    if (fitting) return { mediaType, ...fitting };
+    if (found && found.width >= 1 && found.height >= 1) return { mediaType, ...found };
   }
 
   return undefined;
+}
+
+/**
+ * What the bytes say they are: a PNG, JPEG, GIF or WebP, and its size in pixels, read from the
+ * file's own header. `undefined` for anything else, or a header that is cut short or states no
+ * usable size (a side of zero, or past `MAX_IMAGE_DIMENSION`). It never trusts a name or a
+ * declared type, and never decodes the image.
+ */
+export function inspectImage(bytes: Uint8Array): ImageInfo | undefined {
+  const info = readImageHeader(bytes);
+
+  return info && inRange(info) ? info : undefined;
 }

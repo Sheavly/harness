@@ -9,9 +9,25 @@ import {
   webpLosslessHeader,
   webpLossyHeader,
 } from '../../testing/images.fake.js';
-import { inspectImage } from '../inspect-image.utils.js';
+import { inspectImage, readImageHeader } from '../inspect-image.utils.js';
 
 const size = { width: 1280, height: 800 };
+
+describe('readImageHeader', () => {
+  it('states a size past the harness limit, for a caller comparing it to its own', () => {
+    expect(readImageHeader(pngHeader({ width: 1_200, height: 9_000 }))).toEqual({
+      mediaType: 'image/png',
+      width: 1_200,
+      height: 9_000,
+    });
+    expect(inspectImage(pngHeader({ width: 1_200, height: 9_000 }))).toBeUndefined();
+  });
+
+  it('still refuses what is not an image, and a side of zero', () => {
+    expect(readImageHeader(Buffer.from('<svg/>'))).toBeUndefined();
+    expect(readImageHeader(pngHeader({ width: 0, height: 10 }))).toBeUndefined();
+  });
+});
 
 describe('inspectImage', () => {
   it('reads the type and the size of a real image from its own bytes', () => {
