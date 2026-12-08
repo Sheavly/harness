@@ -3,6 +3,7 @@
 import { SERVER_INTERNAL_MODULES } from '../server-modules.js';
 import { RAW_STORE_SELECTORS } from '../raw-store-confinement.js';
 import { OLD_STREAM_DYNAMIC_IMPORTS } from '../stream-confinement.js';
+import { SAFE_TEXT_SYNTAX_RULES } from './safe-text-syntax.js';
 
 const PARAMS_OBJECT_MESSAGE =
   'Functions with more than one input take a single `params` object, destructured on the first line: `function f(params: { a: A; b: B }) { const { a, b } = params; }`.';
@@ -74,6 +75,7 @@ const INSTRUCTION_SOURCE_MODULE = '/(^|\\u002F)instruction-source\\.(helper|type
 const SSE_READER_MODULE = '/(^|\\u002F)sse\\.utils(\\.js)?$/';
 
 export const SYNTAX_RULES = {
+  ...SAFE_TEXT_SYNTAX_RULES,
   // The import half of the old stream's confinement (`stream-confinement.js`, which says where it
   // applies and who is exempt) for `import('…')` and `import('…').T`, which `no-restricted-imports`
   // does not see. It is a rule of its own because `no-restricted-syntax` is set by several folders

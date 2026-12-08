@@ -763,6 +763,62 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   the press found. `interrupt.helper.ts` is the one `files:` exception; `no-adhoc-ctrl-c.test.js`
   pins where the rule is on and off. It matches a literal `'SIGINT'` only, so a signal name held in
   a variable, and the screen's raw `ctrl+c` key (which is not a signal), are left to review.
+- **The terminal's `SafeText`** (`harness/no-safe-text-cast`, `harness/no-trusted-safe-text`, `harness/no-view-ink-text`, `harness/no-view-ink-input`, `harness/no-view-output` and `harness/no-view-imports`, the terminal app's source only,
+  enabled by `safeTextConfinement`, a list of config blocks the app spreads into its config; each
+  is a rule of its own, so a folder that sets its own `no-restricted-*` options does not drop them).
+  The type (`apps/terminal/src/render/terminal-text.types.ts`) refuses a raw string where a view
+  draws text; these rules hold what a type cannot. (1) A cast (`as`, `<T>x`, `as unknown as T`)
+  to a type that holds a `SafeText` reference anywhere (`SafeText`, `SafeText[]`,
+  `SafeText | undefined`, `readonly SafeText[]`, `Array<SafeText>`, `Record<string, SafeText>`,
+  `[SafeText]`, `SafeText & {}`, `{ text: SafeText }`, `t.SafeText`) is refused in every file but
+  the producer, `apps/terminal/src/render/terminal-text.utils.ts`; `x satisfies SafeText` and
+  `x as string` are allowed. Importing the type under another local name (`import type {
+SafeText as S }`, `import { type SafeText as S }`) is refused too, as the alias would hide the
+  cast from the rule. (2) The name `trustedSafeText` as an identifier (an import under any
+  alias, a call, `ns.trustedSafeText`), an import or export specifier written as a string, a
+  computed member (`ns['trustedSafeText']`) or a re-export is refused everywhere but the producer and `apps/terminal/src/views/code-rows.utils.ts`, which
+  styles escaped code. (3) In `apps/terminal/src/views/`, Ink's `Text` is imported (or re-exported,
+  under any alias) only by `view-text.component.tsx`, the primitive that takes `SafeText`, and by
+  the five files that draw a `<Text>` of text this module escaped: `view-link`, `view-runs`,
+  `view-painted`, `view-frame` (the header) and `divider`; tests and fakes of the views are
+  exempt. Any other view gives `ViewText`, `ViewRow` or `ViewPaintedRow` a `SafeText`. (4) A file of
+  `views/`, tests and fakes included, imports no input hook (`useInput`, `useFocus`,
+  `useFocusManager`, `usePaste`, `useStdin`, `useApp`), nor Ink whole (`import * as ink`, a default
+  import, `export * from 'ink'`, `import('ink')`, a default import of a subpath such as
+  `ink/build/components`), which would hide them; the message tells both what to do (name
+  the hooks' absence, import the names you draw with from `ink` itself): the catalogue is inert
+  until terminal interaction exists. (5) A file of `views/`, tests and fakes included, writes
+  nowhere but into the frame it returns: no `process.stdout` or `process.stderr` (a member, a
+  computed key written as a string or as a template literal without placeholders, an import of
+  `node:process`), no `console` member, no `process` or `console` taken as a value (`const p =
+process`, which also refuses a destructuring of `process`; an assignment, an argument, a spread
+  argument, an object property value, an array element, a branch of `?:`, `||`, `&&` or `??`), no
+  `globalThis.console` or `globalThis.process`, and no import of `node:console`. Left to review:
+  a stream a view is handed from elsewhere, `Reflect.get(globalThis, 'process')`, a computed key
+  that is not a literal, `new Function` and `eval`. A parameter or a variable named `console`
+  is read as the global (a false positive: rename it). (6) The source of `views/` (tests
+  and fakes are exempt: they render with `renderToString` and set the terminal's capabilities)
+  imports only `Box` and `Text` from Ink (`Text` is also confined by clause 3), and only
+  `visibleWidth` from `@earendil-works/pi-tui`; any other name, the library taken whole
+  (`import * as`, a default import, `export *`, `import()`) or a subpath of it is refused, and
+  Ink taken whole is refused here as well as by clause 4. It also refuses a host element created
+  by its tag, `createElement('ink-text')` or `<ink-text>` (a string or template that starts
+  `ink-`); a tag held in a variable is left to review. It also refuses a load by a route the
+  lists do not read: `require(...)` of anything, `import x = require(...)` and `createRequire`
+  (imported, called or taken as a member); `process.getBuiltinModule` and `module.require` are
+  left to review. The lists are in `packages/eslint-config/src/safe-text-confinement.js`,
+  so a new exception is a reviewed edit there. `safe-text-syntax.test.js` pins each selector (what
+  it refuses, what it passes) and `safe-text-confinement.test.js` lints the real terminal config,
+  warming its typed program once, for each clause in an allowed file, a refused one, a test, a
+  file outside `views/` in the folders that set their own restrictions, and the other
+  workspaces. Not covered, and left to review: a cast through an alias of the type made by a
+  declaration (`type Escaped = SafeText; raw as Escaped`), a generic call that casts (`id<SafeText>(raw)`: a
+  selector sees the type argument but cannot tell it from `new Map<string, SafeText>()`), the
+  name `trustedSafeText` reached by a destructured computed key or held in a string that is then
+  used as a key, a value typed `any` or reached by `as never`, a
+  component that renders an unescaped string by a route no selector sees (a string handed to
+  `<Text>` in a file on the list, `String.raw`, a `ReactNode` built elsewhere, an `ink-text` tag
+  held in a variable), and a relative import of an Ink file by path.
 - **Is inside** (`harness/no-dotdot-prefix`, every file): no `relative.startsWith('..')`, which
   also matches a folder named `..x/`. Use `isInside` (`@sheavly/workspace`'s
   `workspace/workspace.utils`), or compare `relative === '..' || relative.startsWith(`..${path.sep}`)`.

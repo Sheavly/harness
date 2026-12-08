@@ -186,8 +186,14 @@ that.
 - **`SafeText`** (`render/terminal-text.types.ts`) is a branded string: text whose control
   characters are already visible codes. `plainTerminalText` makes it (`trustedSafeText`, in the
   same file, for a highlighter's styled row), and `ViewText`, `ViewRow` and `ViewPaintedRow` accept
-  nothing else, so a raw string does not compile there. It is a type: a cast, or a component's own
-  Ink `<Text>`, is not stopped by it.
+  nothing else, so a raw string does not compile there. The type is backed by lint
+  (`harness/no-safe-text-cast`, `harness/no-trusted-safe-text`, `harness/no-view-ink-text`,
+  `harness/no-view-ink-input`, `harness/no-view-output`, `harness/no-view-imports`, in
+  `docs/views.md`): the cast and `trustedSafeText` stay in the producer file (and `codeRows`), only
+  six files of `views/` import Ink's `Text`, no view reads input or writes to `process.stdout`,
+  `process.stderr` or `console`, and a view's source imports only `Box` and `Text` from Ink and
+  `visibleWidth` from the UI library. A route no rule sees (a cast through an alias, a value typed
+  `any`) is review's.
 - **Lookalike characters:** the views' escaping also shows the characters that draw blank or look
   like another (Hangul fillers, the Braille blank, private-use and unassigned code points, most
   variation selectors) as codes, turns other space separators into a space, and keeps at most two
@@ -200,7 +206,8 @@ that.
   when even those do not fit; they never scroll. **Logs** draw the last 20 lines, a count above
   for the rest. Every component bounds what it draws.
 - **Interaction is inert:** buttons, forms, choices and confirmations are drawn from their data
-  and take no input (input is #686).
+  and take no input until terminal interaction exists (`harness/no-view-ink-input` keeps the
+  input hooks out of `views/`).
 
 Run the conformance kit against the terminal's catalogue (every fixture, no override) with
 `npx vitest run --config ../../vitest.config.ts src/views/__tests__/conformance-ink.test.tsx` from

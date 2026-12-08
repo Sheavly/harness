@@ -3,6 +3,7 @@ import {
   baseConfig,
   connectBackendConfinement,
   replayConfinement,
+  safeTextConfinement,
   transcriptFeedConfinement,
 } from '@sheavly/eslint-config';
 
@@ -62,6 +63,9 @@ export default defineConfig([
   // The chat and the TUI read the transcript feed, never the stream: the terminal has no
   // reader of the old stream, and none may be added.
   transcriptFeedConfinement,
+  // Every string a view draws is `SafeText`: the cast and `trustedSafeText` stay in the producer
+  // (and `codeRows`), a view draws in Ink's `<Text>` only from a short list, and no view reads input.
+  ...safeTextConfinement,
   // Replay reads stored channels and nothing else: no network, process, backend or model. Last,
   // so no block above or after can weaken it.
   replayConfinement,

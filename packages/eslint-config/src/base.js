@@ -27,6 +27,9 @@ export { replayConfinement } from './replay-confinement.js';
 export { connectBackendConfinement } from './connect-backend-confinement.js';
 // The terminal app's rule that the chat and the TUI read the transcript feed, not the stream.
 export { transcriptFeedConfinement } from './transcript-feed-confinement.js';
+// The terminal app's rule that every string a view draws is `SafeText`, made in one file, and that
+// a view draws no Ink `<Text>` of its own (but for a short list) and reads no input.
+export { safeTextConfinement } from './safe-text-confinement.js';
 // The launcher's rule that systemd's programs are run only behind `SystemTools`, created in cli.ts.
 export { systemdConfinement } from './systemd-confinement.js';
 // The launcher's rule that only src/cli.ts imports the module that starts a server in the process.

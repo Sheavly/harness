@@ -48,9 +48,10 @@ It does not guarantee more than that:
 
 - It cannot protect against a component that hands Ink a raw string in a `<Text>` of its own.
   `ViewText`, `ViewRow` and `ViewPaintedRow` take `SafeText` (below), so a raw string does not
-  compile there, but the type does not stop a component from using `<Text>` directly, or a cast
-  to `SafeText` (`ViewLink`, `InlineRuns`, the frame header and the divider draw in a `<Text>` of
-  their own, from text this module escaped).
+  compile there, and lint keeps the rest in line (see "What lint confines" below): only six files
+  of `views/` import Ink's `Text` (`ViewLink`, `InlineRuns`, the frame header and the divider draw
+  in a `<Text>` of their own, from text this module escaped), and a cast to `SafeText` is written
+  in the producer file only. What lint cannot see is the residual, and review's.
 - It does not tell two extensions apart that choose the same name, and the name `harness` is not
   reserved (#720): `⬡ extension harness` is the defence in depth.
 - It does not bound the height of a view: each component bounds its own rows (table below), and a
@@ -103,7 +104,41 @@ every part is already safe or styling the terminal wrote (today: a highlighted c
 string built from `SafeText` parts (which is a `string` again), is a compile error there: a
 component escapes the finished text once, with `terminalBlock`. Props from the wire stay `string`
 (wire data is untrusted) and become `SafeText` only by escaping. `safe-text.types.test.ts` checks
-the refusal. A type cannot stop `'x' as SafeText`; the cast belongs in the producer file only.
+the refusal. A type cannot stop `'x' as SafeText`; lint does (next section).
+
+### What lint confines
+
+Six rules (`harness/no-safe-text-cast`, `harness/no-trusted-safe-text`, `harness/no-view-ink-text`,
+`harness/no-view-ink-input`, `harness/no-view-output` and `harness/no-view-imports`, listed in
+`packages/eslint-config/src/safe-text-confinement.js` and described in
+`packages/eslint-config/docs/rules.md`) hold what the type cannot:
+
+- a cast to `SafeText` (`as`, `<SafeText>x`, `as unknown as SafeText`, `as SafeText[]`) is written
+  only in `render/terminal-text.utils.ts`;
+- `trustedSafeText` is named only there and in `views/code-rows.utils.ts`, which styles escaped
+  code;
+- a file of `views/` imports Ink's `Text` (under any alias, or by re-export) only if it is one of
+  `view-text` (the primitive), `view-link`, `view-runs`, `view-painted`, `view-frame` or `divider`;
+  tests and fakes are exempt. Any other view draws text through `ViewText`, `ViewRow` or
+  `ViewPaintedRow`, so adding a component does not add a raw `<Text>`;
+- no file of `views/` imports an input hook (`useInput`, `useFocus`, `useFocusManager`, `usePaste`,
+  `useStdin`, `useApp`) or Ink whole (a namespace, a default import, `export *`, `import('ink')`);
+- no file of `views/` writes to `process.stdout`, `process.stderr` or `console`, or takes
+  `process` or `console` as a value (`const p = process`, an argument, a property, a branch of
+  `?:`): a view is drawn into the frame it returns. Tests and fakes are held to it too;
+- the source of `views/` imports only `Box` and `Text` from Ink and only `visibleWidth` from
+  `@earendil-works/pi-tui` (the names its files use today), and creates no host element by its tag
+  (`createElement('ink-text')`, `<ink-text>`), and loads nothing by `require(...)`,
+  `import x = require(...)` or `createRequire`. Tests and fakes are exempt from these lists: they
+  render with `renderToString` and set the terminal's capabilities (`setCapabilities`). A link's
+  OSC 8 is made by `linkedLabel` in `links/`, outside `views/`.
+
+A new exception to any list is a reviewed edit of that file. Importing `SafeText` under another
+name (`import type { SafeText as S }`) is refused. Not seen, and left to review: a cast through an
+alias made by a declaration (`type E = SafeText`), `id<SafeText>(x)`, a value typed `any`,
+`new Function`, `eval`, `Reflect.get(globalThis, 'process')`, an `ink-text` tag held in a variable, and an unescaped
+string that reaches Ink by a route the selectors do not read (including a string handed to the
+`<Text>` of a file on the list).
 
 The only escapes the catalogue writes are its own: SGR styling (never under `NO_COLOR`) and
 OSC 8 links. `conformance-ink-leaks.test.tsx` draws the injection fixtures with colour forced on,
@@ -228,8 +263,14 @@ A column holding a component (a progress bar, a link) is measured by a guess of 
 ## Interaction is inert
 
 `button`, `form`, `choice` and `confirm` are drawn from their wire data only. They register no
-input (`useInput`, `useFocus` and `usePaste` are not used: `inert.test.ts` checks it), take no
-focus and send nothing. Nothing can be pressed, typed or confirmed: input is #686.
+input (`useInput`, `useFocus`, `useFocusManager`, `usePaste`, `useStdin` and `useApp` are not
+imported: `harness/no-view-ink-input` refuses them in `views/`). `inert.test.ts` backs the rule
+with a text search: it reads every `.ts` and `.tsx` file of `views/` outside `__tests__/` and
+fails when one has any of the six names in its text (a comment or a string counts), fails when
+its list differs from the rule's, and allows only `Box`, `Text`, `Static`, `Newline`, `Spacer`
+and `renderToString` in a braced `import { … } from 'ink'` (it does not read a default or
+namespace import: the rule refuses those). The views take no focus and send nothing. Nothing can be pressed, typed or confirmed until
+terminal interaction exists.
 
 ## Plain text for `classic` and `plain`
 
@@ -284,6 +325,6 @@ columns: its label is 125 cells, which no row holds, and Ink would break it insi
   the library's measure. `cutLine` measures with the library and is never wider than its columns;
   conjuncts are not escaped, as that would mangle ordinary Hindi.
 - Text and stack views are as tall as their content (see Height).
-- `SafeText` is a type: it cannot stop a cast, or a component that uses Ink's `<Text>` with a raw
-  string of its own.
+- `SafeText` is a type and lint rules, not a proof: a cast through an alias of the type, a
+  value typed `any`, or a raw string in the `<Text>` of a file on the list is review's.
 - The name `harness` is not reserved for extensions (#720).
