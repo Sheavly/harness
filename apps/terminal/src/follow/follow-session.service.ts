@@ -94,7 +94,12 @@ export class FollowSession {
     this.#run = undefined;
     this.#hearing.finishRun();
 
-    if (cause !== 'prompt') return;
+    if (cause !== 'prompt') {
+      if (cause !== undefined) this.#hooks.onWakeEnd();
+
+      return;
+    }
+
     this.#write('\n');
     this.#hooks.onTurnEnd(outcome);
   }

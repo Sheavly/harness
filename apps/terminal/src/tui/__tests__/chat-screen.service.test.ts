@@ -74,6 +74,7 @@ function openScreen(renderer: 'classic' | 'react', palette?: Palette) {
 
   return {
     screen,
+    view,
     terminal,
     sent,
     answers,
@@ -115,7 +116,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     const { screen, text } = open();
 
     screen.write('one\n\ntwo\n');
-    expect(text()).toContain('one\n\ntwo');
+    expect(text()).toContain('  one\n\n  two');
   });
 
   it('draws a reply’s Markdown once its block is complete, and its raw text until then', () => {
@@ -184,7 +185,8 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
 
     // The half-typed fence shows only as the live text until its line is complete.
     expect(seen.at(-1)?.match(/── ts ──/g)).toHaveLength(1);
-    expect(seen.at(-1)).toContain('  const a = 1;\nafter');
+    // The code is never marked; the first prose of the reply is, so it is after the code here.
+    expect(seen.at(-1)).toContain('  const a = 1;\n▎ after');
     expect(seen.at(-1)).not.toContain('```\n');
   });
 
@@ -197,7 +199,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
 
     screen.reply.write('then **two**');
     screen.write('\n\n⏺ a step\n');
-    expect(text()).toContain('then two\n\n⏺ a step');
+    expect(text()).toContain('▎ then two\n\n  ⏺ a step');
   });
 
   it('draws a reply left open when the screen stops', () => {
@@ -555,7 +557,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     screen.write('before\n');
     await type('\u000f');
 
-    expect(text()).toContain('before\n\na diff\nof two lines\n');
+    expect(text()).toContain('  before\n\n  a diff\n  of two lines\n');
   });
 
   it('shows a notice apart from the conversation’s text', () => {
@@ -580,6 +582,23 @@ describe('ChatScreen (react, NO_COLOR)', () => {
 
     screen.reply.write('Use `npm test`, not ~~npm run~~.\n\n');
     expect(text()).toContain('Use `npm test`, not ~~npm run~~.');
+  });
+
+  it('keeps the agent’s marker and the harness’s indent, with no escape code at all', () => {
+    vi.stubEnv('NO_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const { screen, view } = openScreen('react');
+
+    screen.reply.write('Words of the agent.\n\n');
+    screen.write('⏺ a step\n');
+
+    const drawn = renderToString(createElement(ReactScreen, view?.snapshot as never));
+
+    expect(drawn).not.toContain('\u001b');
+    expect(drawn).toContain('▎ Words of the agent.\n\n  ⏺ a step');
   });
 
   it('keeps a heading’s level and delimits a code block by a rule and an indent', () => {

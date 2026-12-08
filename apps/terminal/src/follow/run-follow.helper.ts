@@ -9,6 +9,7 @@ import { createChatLook } from '../render/chat-look.utils.js';
 import { Renderer } from '../render/render.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
 import { ScrollbackTerminal } from '../tui/scrollback-terminal.service.js';
+import { harnessColumns } from '../tui/view.utils.js';
 import { FIRST_STATUS, LEAVE_SIGNALS, LOST_FEED_EXIT_CODE } from './follow.constants.js';
 import type { FollowTarget } from './follow.types.js';
 import { parseFollowArgs } from './follow-args.utils.js';
@@ -48,13 +49,14 @@ export async function showSubAgent(params: {
   const session = new FollowSession({
     renderer: new Renderer(
       screen.write,
-      createChatLook({ palette, columns: () => view.columns }),
+      createChatLook({ palette, columns: () => harnessColumns(view.columns) }),
       screen.reply,
     ),
     write: screen.write,
     hooks: {
       onEcho: (text) => screen.echo(text),
       onTurnEnd: (outcome) => screen.endTurn(outcome),
+      onWakeEnd: () => screen.endRun(),
       onStatus: (patch) => screen.setStatus(patch),
       onNotice: (text) => screen.notice(text),
     },

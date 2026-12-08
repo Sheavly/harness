@@ -1,3 +1,12 @@
+/**
+ * The columns everything the harness says is drawn in from the left: the conversation (the user's
+ * `›` message and the agent's words) is at column 0. A look and a list are cut to the width less this.
+ */
+export const HARNESS_INDENT_COLUMNS = 2;
+
+/** The columns a harness line that wraps hangs in from where its text starts. */
+export const HARNESS_HANG_COLUMNS = 2;
+
 /** A second Ctrl+C within this long of the first, with nothing running, quits. */
 export const QUIT_WINDOW_MS = 1500;
 

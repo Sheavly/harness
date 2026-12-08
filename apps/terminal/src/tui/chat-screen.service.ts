@@ -112,6 +112,11 @@ export class ChatScreen {
     this.#sink.endTurn(outcome);
   }
 
+  /** A run the backend started itself ended: a reply that ends it is closed with its blank row. */
+  endRun(): void {
+    this.#sink.endRun();
+  }
+
   /** Changes what the status line says. */
   setStatus(patch: Partial<StatusInfo>): void {
     this.#info = { ...this.#info, ...patch };

@@ -9,6 +9,7 @@ import { Renderer } from '../../render/render.service.js';
 import { defaultPalette } from '../../theme/palette.utils.js';
 import { TranscriptSink } from '../../tui/transcript-sink.service.js';
 import { FollowSession } from '../follow-session.service.js';
+import { sinkFollowHooks } from '../testing/follow-hooks.fake.js';
 
 /** The rows as text, without styling. */
 const plain = (rows: string[]) => stripVTControlCharacters(rows.join('\n'));
@@ -79,12 +80,7 @@ function followRows(items: ChatItem[]): string[] {
   const session = new FollowSession({
     renderer: new Renderer(sink.write, createChatLook({ palette: defaultPalette }), sink.reply),
     write: sink.write,
-    hooks: {
-      onEcho: (text) => sink.echo(text),
-      onTurnEnd: (outcome) => sink.endTurn(outcome),
-      onStatus: () => undefined,
-      onNotice: (text) => sink.notice(text),
-    },
+    hooks: sinkFollowHooks(sink),
   });
 
   for (const item of items) session.hear(item);

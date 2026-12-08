@@ -19,6 +19,7 @@ import { ReactView } from '../react-screen/react-view.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
 import { createClassicView } from './classic-view.helper.js';
 import { ChatScreen } from './chat-screen.service.js';
+import { harnessColumns } from './view.utils.js';
 import type { Leave, RunState } from '../chat/chat.types.js';
 import type { ApprovalAnswer, ScreenChat, StatusInfo } from './tui.types.js';
 
@@ -100,7 +101,7 @@ export async function startScreenChat(params: {
   });
   const renderer = new Renderer(
     screen.write,
-    createChatLook({ palette, columns: () => view.columns }),
+    createChatLook({ palette, columns: () => harnessColumns(view.columns) }),
     screen.reply,
   );
   let leave: (how: Leave) => void = () => undefined;
@@ -111,7 +112,7 @@ export async function startScreenChat(params: {
     conversation,
     renderer,
     write: screen.write,
-    columns: () => view.columns,
+    columns: () => harnessColumns(view.columns),
     palette,
     linkFile: createFileLinker({ root: details.workspace, env: process.env }),
     onSend: (text) => {
@@ -134,6 +135,8 @@ export async function startScreenChat(params: {
     onThinking: (thinking) => screen.setStatus({ thinking }),
     onRunState: (run) => screen.setStatus(statusOfRun(run)),
     onBusy: (busy) => {
+      // A run the backend started itself closes no turn; its reply gets its blank row here.
+      if (!busy) screen.endRun();
       screen.setStatus({ state: busy ? 'working' : 'ready', ...(busy ? {} : { thinking: false }) });
 
       // A replayed run's end is the past: the status is refreshed once, after the replay.

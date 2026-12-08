@@ -158,6 +158,26 @@ export class ItemDrawing {
   #toolCompleted(item: ToolItem): void {
     this.#started.delete(item.id);
     this.#sink.endTool(item.id);
+
+    const { callId, task } = item;
+    // A step that launched a sub-agent a row already waits for is that row, which says its task.
+    const launched =
+      task && callId !== undefined
+        ? this.#sink.cards.launched({ callId, taskId: shownTaskId(task.info.id) })
+        : undefined;
+
+    if (launched !== undefined) {
+      this.#sink.activity(launched);
+
+      return;
+    }
+
+    this.#drawTool(item);
+    // A sub-agent's start card that waited for this step, and found no task, is drawn after it.
+    if (callId !== undefined) this.#sink.activity(this.#sink.cards.release(callId));
+  }
+
+  #drawTool(item: ToolItem): void {
     this.#sink.activity(
       this.#look.toolStarted({
         description: toolTitle(item.description),

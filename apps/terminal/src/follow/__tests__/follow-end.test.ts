@@ -132,6 +132,7 @@ describe('nothing is drawn after the leave', () => {
       hooks: {
         onEcho: write,
         onTurnEnd: () => undefined,
+        onWakeEnd: () => undefined,
         onStatus: () => undefined,
         onNotice: write,
       },

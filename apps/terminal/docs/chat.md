@@ -113,7 +113,17 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     sub-agent of the main agent is held until the main agent shows that call, with what comes about
     that sub-agent after it, in order. A card with no call, one of a deeper sub-agent and one whose
     call was shown already are drawn at once. At most 50 items wait, the oldest giving way, and the
-    run's end lets all go. A message sent to a sub-agent is not drawn: no channel carries it.
+    run's end lets all go. A message sent to a sub-agent is not drawn: no channel carries it. The
+    chat look waits one step more for the start card of a sub-agent the main agent launched: for
+    the call to complete, since `start_agent` returns its background task at once, so the card
+    and the call are drawn as one row ("A sub-agent started in the background is two rows"
+    below). A call that completes with no task lets the card go after it, and a call drawn before
+    its card came leaves nothing to wait for. That layer holds the cards in the order they came, so
+    a call id a provider repeats still gets every card drawn once; it holds only the start card of
+    a direct sub-agent (depth 2), since a deeper one names a call of another agent's session that
+    this feed never shows, so that card is drawn at once, in order. It holds at most 1000 start
+    cards (`MAX_TRACKED_ITEMS`, where the placer above holds 50): the card that arrives past that
+    is drawn at once, and none is ever dropped.
   - **A node of a kind the terminal does not know** (`<extension>.<name>`, such as `lint.check`) is
     a task row, drawn from the common fields and the `text` fallback and never from `data`: when it
     starts, when its title, status text or `text` changes, and when it ends. The row is
@@ -382,19 +392,76 @@ skip.`, then shorter sentences as the width narrows, the narrowest ending with `
   their widths. A heading inside a list or a quote is not rewritten and shows as plain text. A table wider than the terminal wraps inside its cells, breaking a word that is longer
   than its column; when the columns can't fit at all, it shows as its wrapped source. The demo,
   the workbook and line mode keep the reply as written.
-- **The conversation reads as a conversation.** Each message you send is shown after a `›`, then
-  the reply, with a blank line between it and the steps around it. A step is one
-  dim line (`⏺ Run the tests  $ npm test`) and its result under it (`⎿ ✓ … · 0.3s`, in red when
+- **The conversation reads as a conversation.** Column 0 is the conversation: each message you
+  send is shown after a `›`, and the agent's words after a marker (`▎`, the one constant
+  `AGENT_MARK`: bold, in the terminal's own colour, so no accent colour and nothing that
+  `NO_COLOR` removes). The marker starts the first line of prose of each reply and of its
+  continuation after a step interrupted it; the rest of the reply is not indented (a code block keeps its
+  two-space gutter, and a block that is interrupted and carried on is not marked again, so
+  copying a reply or code stays clean), and prose is wrapped two columns narrower so the marked
+  line is no wider than the screen. Only a paragraph or a heading takes it, so the first thing
+  the agent says after your message never reads as harness output: a heading (`#`s, or a title
+  over `===` or `---`) is one row, so the marker cannot misalign anything, and a heading that wraps
+  continues at column 0 like prose. A reply that opens with a table, a list, a quote, a rule or a
+  code block has no marker on that block (its rows must stay aligned with each other), and the
+  marker goes on the next paragraph or heading after it; a reply made only of those has no
+  marker, and a heading in the middle of a reply is not marked. With no styling (`NO_COLOR`,
+  `SHEAVLY_PLAIN`) a heading keeps its `#`s after the marker (`▎ # Release notes`), so a copy
+  carries the same text as a paragraph's and a level is still told by how many there are. The
+  block's kind is read from its source (its first line and the one under it), not from the
+  rendered rows. `▎` is East Asian Ambiguous width:
+  drawn one column wide in common terminals and two in some CJK-locale ones, where the marked
+  row is one column wider than the screen (the arithmetic assumes one).
+  **Exactly one blank row sits between a reply and whatever follows it, and one before a reply
+  that follows something else**: a step, a notice, the next reply after a step that interrupted
+  it, a row that comes in a later run (a background task that finished), and the status line when
+  the run ends. The transcript sink owns it (the `Renderer`'s own gap is the same row and is not
+  added to): a reply that ends with a blank line, a trailing newline or a code block is not
+  doubled. The blank under the last reply of a run is written when the run ends, into the
+  transcript and not the status line, so it is drawn once, never lost or doubled on a redraw.
+  Every run that ends with a reply gets it: one you started, the first one, a queued message's,
+  one that failed with the reply as its last row, the run a finished background task woke (it is
+  not a message of yours, so it closes no turn and carries no end mark), a run attached to or
+  replayed on `--resume`, and a followed sub-agent's runs, woken or not. A run's end under a
+  message's turn carries the turn's end mark for a terminal that reads OSC 133. A run that ends
+  with a step or a notice (including the line that says a `/stop` stopped it, which has the one
+  blank above it) gets no blank of its own. The next message you send then opens with that row
+  instead of adding its own, so the space before your `›` is the same one blank as before.
+  Everything the harness says is moved in two columns, so what the model said and what the
+  harness did are told apart at a glance. A step is one
+  dim line (`  ⏺ Run the tests  $ npm test`) and its result under it (`⎿ ✓ … · 0.3s`, in red when
   it failed, and `✗ exit 9 · 443 chars · 0.3s` for a command that exited non-zero: see
   "A command that did not succeed" below); the loop's bookkeeping (event counts, stop reasons, sub-agent ids) is left out.
-  **One indentation scheme** draws every kind of step: a step line starts at column 0 (a tool's
-  `⏺`, a sub-agent's `◆`, a finished task's `✓`, an extension's `⬡`), and what it says about
-  itself hangs under it with a `⎿` at column 2 (a tool's result, "running in background", a
+  **One indentation scheme** draws every kind of step: a step line starts at column 2 (a tool's
+  `⏺`, a sub-agent's `◆`, a finished task's `✓`, an extension's `⬡`; so do the `＋ … added context`
+  notices, warnings, errors, steer lines, connection lines and the lines that say a run was
+  stopped or hit a limit), and what it says about
+  itself hangs under it with a `⎿` at column 4 (a tool's result, "running in background", a
   finished task's last line, a sub-agent's status). What sits under a detail (the
-  `▸` of a change, a failure or an output, and an output's rows) starts at column 4, under the
+  `▸` of a change, a failure or an output, and an output's rows) starts at column 6, under the
   detail's text. A sub-agent deeper in the tree moves its lines two columns in for each level: a
-  direct sub-agent of the main agent is at column 0, its own sub-agents at 2, and so on. The plain
-  log keeps its own, older indentation.
+  direct sub-agent of the main agent is at column 2, its own sub-agents at 4, and so on. The
+  `/output`, `/errors` and `/changes` listings (and Ctrl+O's expansion) are harness text too, and
+  are drawn at column 2, cut to the width less two. The screen does this in one place (the
+  transcript sink, `HARNESS_INDENT_COLUMNS`) and hands the look the width less two
+  (`harnessColumns`), and cuts any harness row still wider with `…`, so no harness row is wider
+  than the screen at any width (at one column it may be only `…`; the marker's row is the
+  exception above). The plain log, the plain
+  line chat and `SHEAVLY_PLAIN=1` have no marker and keep their own, older indentation, byte for
+  byte.
+  **A sub-agent started in the background is two rows, not four.** `◆ Sleep 10 seconds · running as t1`
+  stands for its start and for the step that launched it, and `◆ Sleep 10 seconds · completed t1 · 11.5s`
+  with the task's last line (`⎿ done`) under it for its end and its task's finish (both rows
+  carry the task's id, so sub-agents with one title can be told apart). The rows are
+  paired by ids the feed carries: the card names the call that started it (`spawnedBy`), the
+  launching step names that call and its task, and the task's finish names the task. A start
+  card waits for its step and a `completed` card for its task's finish (a task finishing first is
+  drawn at once, and the card then says nothing more); whatever is still waiting when the run
+  ends is drawn as the feed told it. Nothing the person could not get otherwise is left out:
+  a sub-agent that failed or was interrupted, and a task that did not finish with exit 0, keep
+  their own rows (`◆ worker failed`, `✗ t1 failed · exit 1 …`) in the error colour and words, and
+  a step that launched something no card waits for (a background command) keeps its step and its
+  `↻ running in background` row. The plain log keeps all four.
   Output-limit recovery continues seamlessly, without an activity line, warning or reply break.
   The backend still emits structured recovery notices for other UIs to render as they choose.
   Exhausting an explicitly configured recovery limit warns that the reply is incomplete; a context-limit warning instead asks

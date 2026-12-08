@@ -1,5 +1,6 @@
 import { closesFence, openingFence } from './fence-lines.utils.js';
 import type { CodeFenceDrawing } from './markdown.types.js';
+import { startsWithMarkableRow } from './paragraph-block.utils.js';
 
 /** A code fence being read: what closes it, how far its lines were indented, how it is drawn. */
 type OpenFence = { marker: string; indent: number; info: string; drawing: CodeFenceDrawing };
@@ -31,17 +32,25 @@ export class MarkdownStream {
    * and reading `pending` after every piece never joins the line again.
    */
   #partial = '';
+  readonly #mark: string | undefined;
+  /** Whether the next line of prose starts the reply, or its continuation after an interruption. */
+  #markNext = true;
 
   /**
-   * `render` turns one complete block of Markdown into lines, at the screen's width.
-   * `drawFence` starts the drawing of a code block, given the text after its opening marker.
+   * `render` turns one complete block of Markdown into lines, at the screen's width (less the
+   * marker's when there is one). `drawFence` starts the drawing of a code block, given the text
+   * after its opening marker. `mark`, when given, is what starts the first line of prose of a
+   * reply, and of its continuation after `pause`, followed by a space; a code fence's lines, a
+   * table, list, quote, heading or rule never get it, and no other line is indented.
    */
   constructor(params: {
     render: (markdown: string) => string[];
     drawFence: (info: string) => CodeFenceDrawing;
+    mark?: string;
   }) {
     this.#render = params.render;
     this.#drawFence = params.drawFence;
+    this.#mark = params.mark;
   }
 
   /**
@@ -119,6 +128,8 @@ export class MarkdownStream {
     this.#fence = undefined;
     this.#paused = undefined;
     this.#partial = '';
+    // Whatever comes next is a new reply, or the reply carrying on after something else.
+    this.#markNext = true;
 
     if (rendered.length === 0) return '';
 
@@ -128,7 +139,24 @@ export class MarkdownStream {
   #flushBlock(): string[] {
     const lines = this.#partial === '' ? this.#block : [...this.#block, this.#partial];
 
-    return lines.length === 0 ? [] : this.#render(lines.join('\n'));
+    return lines.length === 0 ? [] : this.#marked(lines);
+  }
+
+  /**
+   * The rendered `source` block, with the marker on its first row that shows something when one is
+   * due and the block opens with a paragraph. A table, list, quote, heading, rule or code is never
+   * marked, since its first row would sit apart from its other rows: the marker waits for the
+   * next paragraph, and a reply with none has no marker.
+   */
+  #marked(source: string[]): string[] {
+    const lines = this.#render(source.join('\n'));
+    const first = lines.findIndex((line) => line !== '');
+
+    if (this.#mark === undefined || !this.#markNext || first === -1) return lines;
+    if (!startsWithMarkableRow(source)) return lines;
+    this.#markNext = false;
+
+    return lines.map((line, index) => (index === first ? `${this.#mark} ${line}` : line));
   }
 
   #flushFence(fence: OpenFence): string[] {
@@ -175,7 +203,7 @@ export class MarkdownStream {
   #endBlock(): string {
     if (this.#block.length === 0) return '';
 
-    const lines = this.#render(this.#block.join('\n'));
+    const lines = this.#marked(this.#block);
 
     this.#block = [];
 

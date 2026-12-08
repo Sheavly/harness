@@ -8,7 +8,10 @@ import { DEFAULT_LOOK_COLUMNS } from './render.constants.js';
 import type { Look } from './render.types.js';
 import { resultRow } from './result-row.utils.js';
 
-/** A sub-agent's indent less its first level: the chat draws a direct sub-agent at column 0. */
+/**
+ * A sub-agent's indent less its first level: a direct sub-agent's lines are drawn flush with a
+ * step's (the screen moves every line of the look in by `HARNESS_INDENT_COLUMNS`).
+ */
 const nested = (indent: string) => indent.slice(2);
 
 /** Everything the chat look says except how it shows a file change, a failure or an output. */
@@ -121,6 +124,16 @@ function stepsOf(params: {
       `${nested(indent)}  ${paint.text.secondary(`⎿ ${title}: ${status}`)}\n`,
     subAgentEnded: ({ indent, title, state }) =>
       `${nested(indent)}${paint.identity.agent('◆')} ${title} ${state === 'completed' ? paint.status.success(state) : paint.status.warning(state)}\n`,
+    subAgentRows: {
+      running: ({ indent, title, taskId }) =>
+        `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary(`· running as ${taskId}`)}\n`,
+      // The task's id is on both rows, so sub-agents with one title can be told apart.
+      finished: ({ indent, title, taskId, elapsed, output }) => {
+        const head = `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary('·')} ${paint.status.success('completed')} ${paint.text.secondary(`${taskId} · ${elapsed}`)}\n`;
+
+        return output ? `${head}${nested(indent)}  ${paint.text.secondary(`⎿ ${output}`)}\n` : head;
+      },
+    },
     // The kind is the small label, so a title cannot pass for a built-in's.
     extensionNode: ({ kind, title, state, status, preview }) => {
       const colour = {
@@ -145,8 +158,9 @@ function stepsOf(params: {
  * the log look prints, are left out; a problem (a failure, a limit) is shown in colour. A file
  * change, and a failure with more to say than its line, is one collapsed line each; `/changes`,
  * `/errors` and Ctrl+O show them in full. A command's last lines and a search's first matches sit
- * under their step, cut to `columns` (the terminal's width now); `/output` shows the rest. Coloured
- * by `palette`, the default theme's if none.
+ * under their step, cut to `columns`; `/output` shows the rest. Its lines start at column 0 here:
+ * the screen draws them two columns in, so it gives `columns` as the terminal's width less that
+ * (`harnessColumns`). Coloured by `palette`, the default theme's if none.
  */
 export function createChatLook(params: { palette?: Palette; columns?: () => number } = {}): Look {
   const { palette = defaultPalette, columns = () => DEFAULT_LOOK_COLUMNS } = params;

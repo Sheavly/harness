@@ -12,11 +12,17 @@ import { hangingRows } from './hanging.utils.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 import {
   ECHO_MAX_LINES,
+  HARNESS_INDENT_COLUMNS,
   QUEUE_LINE_MAX,
   QUEUE_SHOWN_ROWS,
   REASON_HANG,
   RUNNING_TOOL_MAX,
 } from './tui.constants.js';
+
+/** The width a look or a list is drawn to when the screen moves it in by `HARNESS_INDENT_COLUMNS`. */
+export function harnessColumns(columns: number): number {
+  return Math.max(columns - HARNESS_INDENT_COLUMNS, 1);
+}
 
 /**
  * A message the user sent, as the conversation shows it: a blank line, the text after a `›`, and

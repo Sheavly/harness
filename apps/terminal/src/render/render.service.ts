@@ -19,7 +19,7 @@ import {
 } from './render.utils.js';
 import { taskCompletedLine } from './task-completed.utils.js';
 import { restartText } from './restart-notice.utils.js';
-import { cardLine } from './sub-agent.utils.js';
+import { SubAgentRows } from './sub-agent-rows.service.js';
 import { drawToolResult } from './tool-result.helper.js';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
@@ -56,6 +56,8 @@ export class Renderer {
   #lineOpen = false;
   /** Draws a channel in the item form: its items, as they happen. */
   readonly #items: ItemDrawing;
+  /** The cards of sub-agents, and the ends of their tasks: two rows each in a look that has them. */
+  readonly #agents: SubAgentRows;
 
   /**
    * `look` is how it reads: the complete plain log by default, or `chatLook` for a person.
@@ -66,6 +68,7 @@ export class Renderer {
     private readonly look: Look = logLook,
     private readonly reply: ReplySink = { write, end: () => undefined },
   ) {
+    this.#agents = new SubAgentRows(look);
     this.#items = new ItemDrawing({
       look,
       changes: this.changes,
@@ -78,6 +81,7 @@ export class Renderer {
         startTool: (tool) => (this.#running = [...this.#running, tool]),
         endTool: (id) => this.#endRunningTool(id),
         latest: (expandable) => (this.#latest = expandable),
+        cards: this.#agents,
       },
     });
   }
@@ -110,6 +114,7 @@ export class Renderer {
     if (this.#running.length > 0) this.#running = [];
     this.#items.forget();
     this.#showHeldSteps();
+    this.#activity(this.#agents.flush());
   }
 
   /**
@@ -129,7 +134,7 @@ export class Renderer {
         this.#omitted(item);
         break;
       case 'agent':
-        this.#activity(cardLine({ look: this.look, item }));
+        this.#activity(this.#agents.card(item));
         break;
       case 'extension_node':
         this.#activity(this.look.extensionNode(extensionNodeRow(item.node)));
@@ -202,15 +207,10 @@ export class Renderer {
         this.#running = this.#running.filter(({ id }) => id !== event.call.id);
         this.#showHeldSteps(event.call.id);
         this.#toolResult(event);
+        this.#activity(this.#agents.release(event.call.id));
         break;
       case 'task_running':
-        this.#showHeldSteps(event.call.id);
-        this.#activity(
-          this.look.taskRunning({
-            label: this.#label(event.description),
-            id: shownTaskId(event.task.id),
-          }),
-        );
+        this.#taskRunning(event);
         break;
       case 'task_completed':
         this.#taskCompleted(event);
@@ -380,7 +380,27 @@ export class Renderer {
     for (const text of lines) this.#activity(text);
   }
 
+  /** A step started background work: a sub-agent waiting for it has its row, which stands for the step. */
+  #taskRunning(event: EventOf<'task_running'>): void {
+    const id = shownTaskId(event.task.id);
+    const launched = this.#agents.launched({ callId: event.call.id, taskId: id });
+
+    if (launched !== undefined) {
+      this.#held = this.#held.filter((step) => step.id !== event.call.id);
+      this.#activity(launched);
+
+      return;
+    }
+
+    this.#showHeldSteps(event.call.id);
+    this.#activity(this.look.taskRunning({ label: this.#label(event.description), id }));
+  }
+
   #taskCompleted({ task }: EventOf<'task_completed'>): void {
-    this.#activity(taskCompletedLine({ look: this.look, task, at: now() }));
+    const at = now();
+    const { text, consumed } = this.#agents.taskFinished({ task, at });
+
+    this.#activity(text);
+    if (!consumed) this.#activity(taskCompletedLine({ look: this.look, task, at }));
   }
 }

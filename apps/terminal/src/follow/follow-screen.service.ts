@@ -106,6 +106,11 @@ export class FollowScreen {
     this.#view.requestRender();
   }
 
+  /** A run the followed agent did not start for a message ended: a reply that ends it is closed. */
+  endRun(): void {
+    this.#sink.endRun();
+  }
+
   /** Ctrl+C and Ctrl+D leave; any other key is left alone and goes nowhere. */
   #key(data: string): { consume: true } | undefined {
     if (!matchesKey(data, 'ctrl+c') && !matchesKey(data, 'ctrl+d')) return undefined;

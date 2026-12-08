@@ -33,3 +33,6 @@ export const EXTENSION_NODE_PREVIEW_MAX = 120;
  * from its completed item when that comes.
  */
 export const MAX_TRACKED_ITEMS = 1000;
+
+/** The depth of a sub-agent the main agent (depth 1) started: the only one whose launching call the chat sees. */
+export const DIRECT_SUB_AGENT_DEPTH = 2;

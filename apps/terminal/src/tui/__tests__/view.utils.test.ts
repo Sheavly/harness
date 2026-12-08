@@ -9,7 +9,16 @@ import { THEMES } from '../../theme/theme.constants.js';
 import { ApprovalPrompt } from '../approval-prompt.service.js';
 import type { StatusInfo } from '../tui.types.js';
 import { statusText } from '../status-segments.utils.js';
-import { approvalText, queueText, runningToolsText } from '../view.utils.js';
+import { approvalText, harnessColumns, queueText, runningToolsText } from '../view.utils.js';
+
+describe('harnessColumns', () => {
+  it('is the width less the harness’s indent, and never below one column', () => {
+    expect(harnessColumns(80)).toBe(78);
+    expect(harnessColumns(20)).toBe(18);
+    expect(harnessColumns(2)).toBe(1);
+    expect(harnessColumns(0)).toBe(1);
+  });
+});
 
 const plain = (text: string) => stripVTControlCharacters(text);
 const statusOf = (info: StatusInfo) => statusText({ info });

@@ -4,6 +4,19 @@
  */
 export const FENCE_GAP = '  ';
 
+/**
+ * The marker that starts the agent's words in the chat: its first line of each reply block, and
+ * of each continuation after a step interrupted it, at column 0. One glyph in one place, none of
+ * the step marks (`⏺ ◆ ✓ ✗ › ⎿ ▸`); drawn bold with no accent colour. It is East Asian Ambiguous
+ * width: narrow in common terminals, double-wide in some CJK ones. The width arithmetic assumes
+ * one column for it (and one for the space, `AGENT_MARK_COLUMNS`), so where a terminal draws it
+ * wide the marked row is one column wider than the screen.
+ */
+export const AGENT_MARK = '▎';
+
+/** The columns the marker and the space after it take: a reply is rendered this much narrower. */
+export const AGENT_MARK_COLUMNS = 2;
+
 /** What ends a code line that is cut at the width. */
 export const FENCE_CUT_MARK = '…';
 
@@ -46,6 +59,13 @@ export const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 
 /** The `#`s a setext underline stands for. */
 export const SETEXT_MARKS: Record<string, string> = { '=': '#', '-': '##' };
+
+/** A thematic break (a rule): three or more of `-`, `*` or `_`, spaces between them allowed. */
+export const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+
+/** The line under a table's header: cells of dashes (and colons) between pipes, at least one pipe. */
+export const TABLE_DELIMITER =
+  /^ {0,3}(?=[^|]*\|)\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 /** A line that can be a setext title: plain paragraph text, not a quote, list, heading, table, fence or HTML. */
 export const SETEXT_TITLE = /^ {0,3}(?![>#|<]|[-*+](?:[ \t]|$)|\d+[.)](?:[ \t]|$)|`{3}|~{3})\S/;
