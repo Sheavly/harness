@@ -104,6 +104,46 @@ export const KV_STACKED_LABEL_END = ':';
 /** What stands for the items of a list or `kv` that are not drawn. */
 export const MORE_ITEMS_MARK = 'more items';
 
+/** Most rows of a table drawn as a grid, and most drawn as records (each takes a row per column); the rest is told as a count. */
+export const TABLE_ROWS = 20;
+export const TABLE_RECORDS = 10;
+
+/** The blank cells between the columns of a table grid. */
+export const TABLE_GAP_CELLS = 2;
+
+/**
+ * The cells a table column keeps before the grid gives up on it: a column hides, lowest priority
+ * first, when it would have to be narrower (a column whose text is shorter keeps that width).
+ */
+export const TABLE_MIN_COLUMN_CELLS = 8;
+
+/** The cells a column holding a component is given when the grid measures it: the runtime hands it drawn, so its text is not known. */
+export const TABLE_COMPONENT_CELLS = 24;
+
+/** The cells a tone's mark and the space after it take in front of a text. */
+export const TONE_MARK_CELLS = 2;
+
+/** What stands for a cell with nothing in it. */
+export const TABLE_EMPTY_CELL = '—';
+
+/** How a cell is set in its column box, by the column's `align`. */
+export const TABLE_JUSTIFY = { start: 'flex-start', end: 'flex-end', center: 'center' } as const;
+
+/** What marks the column a table is sorted by, by direction, in the text of its header. */
+export const SORT_MARKS = { asc: '▲', desc: '▼' } as const;
+
+/** The priority a grid never gives up a column of, however narrow the row. */
+export const TABLE_KEPT_PRIORITY = 1;
+
+/** The priority of a column that names none: the runtime keeps it on a narrow surface, so it is kept here too. */
+export const TABLE_DEFAULT_PRIORITY = 1;
+
+/** Most lines of a log drawn, the last ones; the earlier ones are told as a count. */
+export const LOG_TAIL_ROWS = 20;
+
+/** What leads the note of the log lines that are not drawn. */
+export const EARLIER_LINES_MARK = '▸';
+
 /** What stands for an image that is not drawn. */
 export const IMAGE_MARK = '▨';
 

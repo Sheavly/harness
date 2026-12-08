@@ -3,9 +3,11 @@ import type { ViewComponent } from '@sheavly/protocol/view/view.types';
 import { KvView } from '../kv.component.js';
 import { LinkView } from '../link.component.js';
 import { ListView } from '../list.component.js';
+import { LogView } from '../log.component.js';
 import { ProgressView } from '../progress.component.js';
 import { SectionView } from '../section.component.js';
 import { StackView } from '../stack.component.js';
+import { TableView } from '../table.component.js';
 import { TextView } from '../text.component.js';
 import { widthClassOf } from '../width-class.utils.js';
 import { drawRaw, drawRows } from './draw-view.fake.js';
@@ -42,6 +44,10 @@ function treeNode(params: {
       return createElement(ListView, { component }, ...children(component.items));
     case 'kv':
       return createElement(KvView, { component, context });
+    case 'table':
+      return createElement(TableView, { component, context });
+    case 'log':
+      return createElement(LogView, { component });
     case 'text':
       return createElement(TextView, { component });
     case 'progress':

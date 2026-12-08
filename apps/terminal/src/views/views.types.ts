@@ -1,8 +1,40 @@
-import type { ViewComponentOf, ViewTone } from '@sheavly/protocol/view/view.types';
+import type { ReactNode } from 'react';
+import type { ViewComponent, ViewComponentOf, ViewTone } from '@sheavly/protocol/view/view.types';
+import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import type { AnsiColor } from '../theme/theme.types.js';
 
 /** One labelled value of a `kv`. */
 export type KvItem = ViewComponentOf<'kv'>['items'][number];
+
+/** The parts of a table the drawing reads. */
+export type TableData = ViewComponentOf<'table'>;
+export type ViewTableColumn = TableData['columns'][number];
+export type TableRow = TableData['rows'][number];
+
+/** One cell as the drawing holds it: one escaped row of text, or a component the runtime drew. */
+export type TableCellContent =
+  { kind: 'text'; text: string } | { kind: 'component'; component: ViewComponent };
+
+/**
+ * How a table is laid out in the room it has: a grid of the columns that fit, their widths and
+ * how many columns were left out; or, where not even the most important columns fit, one record
+ * per row. `rows` are the rows drawn.
+ */
+export type TableLayout =
+  | {
+      kind: 'grid';
+      columns: readonly ViewTableColumn[];
+      widths: readonly number[];
+      hidden: number;
+      rows: readonly TableRow[];
+    }
+  | { kind: 'records'; columns: readonly ViewTableColumn[]; rows: readonly TableRow[] };
+
+/** What a renderer is handed besides its component: the width class and the runtime's drawing of a component. */
+export type ViewRenderContext = {
+  widthClass: WidthClass;
+  render(component: ViewComponent): ReactNode;
+};
 
 /** How a tone is drawn: its text mark (always), and the colour when colour is allowed. */
 export type ToneStyle = { mark: string; color?: AnsiColor };
