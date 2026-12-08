@@ -2,7 +2,9 @@ import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.
 import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import { safeName } from '@sheavly/core/attachment/attachment.utils';
 import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
+import { pastImageSide } from '@sheavly/core/attachment/inspect-image.utils';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
+import type { NativeLimits } from '@sheavly/core/provider/provider.types';
 import type {
   InlineAttachment,
   StoredAttachment,
@@ -34,6 +36,23 @@ function refusalOf(params: { error: unknown; types: AttachmentTypes }): Attachme
     case 'unavailable':
       return { reason: 'unavailable' };
   }
+}
+
+/**
+ * The refusal for an image with a side past what the model in use takes, when its API states a
+ * limit: such an image would be refused by the API on every turn, so it is not kept at all.
+ */
+function imageTooLarge(params: {
+  file: InlineAttachment;
+  limits: NativeLimits | undefined;
+}): AttachmentRefusal | undefined {
+  const maxSide = params.limits?.maxImageSide;
+
+  if (maxSide === undefined || !pastImageSide({ data: params.file.data, maxSide })) {
+    return undefined;
+  }
+
+  return { reason: 'image_too_large', maxSide };
 }
 
 /** The file's name made safe for the model, when it has one: a hook's file is not checked yet. */
@@ -88,9 +107,11 @@ export async function keepToolAttachments(params: {
   message: ToolMessage;
   inline: readonly InlineAttachment[] | undefined;
   attachments: RunAttachments | undefined;
+  /** What the model in use refuses of a file, read at the call: its limit applies to each image. */
+  limits?: NativeLimits | undefined;
   signal: AbortSignal;
 }): Promise<ToolMessage> {
-  const { message, inline: returned = [], attachments, signal } = params;
+  const { message, inline: returned = [], attachments, limits, signal } = params;
 
   if (returned.length === 0) return message;
 
@@ -114,6 +135,13 @@ export async function keepToolAttachments(params: {
 
     if (!checked.success) {
       notes.push(note({ reason: 'invalid_attachment' }));
+      continue;
+    }
+
+    const tooLarge = imageTooLarge({ file: checked.data, limits });
+
+    if (tooLarge) {
+      notes.push(note(tooLarge));
       continue;
     }
 

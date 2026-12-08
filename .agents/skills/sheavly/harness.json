@@ -180,6 +180,7 @@
     "harness/no-unescaped-model-text",
     "harness/params-object",
     "harness/permission-store-root",
+    "harness/provider-states-native-limits",
     "harness/pure-imports",
     "harness/server-through-finder",
     "harness/system-prompt-review"
@@ -247,6 +248,7 @@
     "harness/no-raw-serial-queue": "principles.md",
     "harness/params-object": "file-kinds.md",
     "harness/permission-store-root": "principles.md",
+    "harness/provider-states-native-limits": "extending.md",
     "harness/pure-imports": "file-kinds.md",
     "harness/system-prompt-review": "principles.md"
   }

@@ -1,5 +1,9 @@
 import type { StreamEvent } from '@sheavly/core/message/message.types';
-import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
+import type {
+  NativeLimits,
+  Provider,
+  ProviderRequest,
+} from '@sheavly/core/provider/provider.types';
 import { ProviderSwitchError } from '../errors/providers.errors.js';
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
 
@@ -114,6 +118,9 @@ export class ProviderSwitch implements Provider {
       get native() {
         return provider.native;
       },
+      get nativeLimits() {
+        return provider.nativeLimits;
+      },
     };
   }
 
@@ -125,6 +132,11 @@ export class ProviderSwitch implements Provider {
   /** The active provider's native media types, read live like the window. */
   get native(): readonly string[] | undefined {
     return this.activeName ? this.providers.get(this.activeName)?.native : undefined;
+  }
+
+  /** The active provider's file limits, read live like its native types. */
+  get nativeLimits(): NativeLimits | undefined {
+    return this.activeName ? this.providers.get(this.activeName)?.nativeLimits : undefined;
   }
 
   stream(request: ProviderRequest): AsyncIterable<StreamEvent> {

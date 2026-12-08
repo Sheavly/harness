@@ -37,6 +37,7 @@ export function selectedProvider(params: {
       // The sub-agent stays on this model, so it is told this model's window.
       contextWindow: pinned.contextWindow,
       native: pinned.native,
+      nativeLimits: pinned.nativeLimits,
     },
   };
 }

@@ -1,4 +1,4 @@
-import { MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS } from './attachment.constants.js';
+import { IMAGE_HEADER_CHARS, MAX_IMAGE_DIMENSION } from './attachment.constants.js';
 import type { ImageInfo } from './attachment.types.js';
 import {
   GIF_SIGNATURES,
@@ -38,12 +38,11 @@ function textAt(params: { bytes: Buffer; at: number; length: number }): string {
   return bytes.toString('latin1', at, at + length);
 }
 
-/** `undefined` for a size that is zero, or past what one side or the whole image may state. */
+/** `undefined` for a size that is zero, or past what one side may state. */
 function inRange(size: Size): Size | undefined {
-  const { width, height } = size;
   const fits = (side: number) => side >= 1 && side <= MAX_IMAGE_DIMENSION;
 
-  return fits(width) && fits(height) && width * height <= MAX_IMAGE_PIXELS ? size : undefined;
+  return fits(size.width) && fits(size.height) ? size : undefined;
 }
 
 function pngSize(bytes: Buffer): Size | undefined {
@@ -149,11 +148,11 @@ function webpSize(bytes: Buffer): Size | undefined {
 }
 
 /**
- * What the bytes say they are: a PNG, JPEG, GIF or WebP, and its size in pixels, read from the
- * file's own header. `undefined` for anything else, or a header that is cut short or states no
- * usable size. It never trusts a name or a declared type, and never decodes the image.
+ * What the bytes say they are, like `inspectImage`, but for any size the header states, however
+ * large: for a caller with a limit of its own (a model API's) to compare against. `undefined` for
+ * anything that is not one of the four formats, a header cut short, or a side of zero.
  */
-export function inspectImage(bytes: Uint8Array): ImageInfo | undefined {
+export function readImageHeader(bytes: Uint8Array): ImageInfo | undefined {
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const formats = [
     { mediaType: 'image/png', size: pngSize },
@@ -164,10 +163,36 @@ export function inspectImage(bytes: Uint8Array): ImageInfo | undefined {
 
   for (const { mediaType, size } of formats) {
     const found = size(buffer);
-    const fitting = found && inRange(found);
 
-    if (fitting) return { mediaType, ...fitting };
+    if (found && found.width >= 1 && found.height >= 1) return { mediaType, ...found };
   }
 
   return undefined;
+}
+
+/** `readImageHeader` for base64 data, decoded only as far as a header can reach. */
+function readBase64ImageHeader(data: string): ImageInfo | undefined {
+  return readImageHeader(Buffer.from(data.slice(0, IMAGE_HEADER_CHARS), 'base64'));
+}
+
+/**
+ * Whether base64 image data states a side over `maxSide` in its own header. An image whose header
+ * cannot be read is not past it: the API decides about what this cannot tell.
+ */
+export function pastImageSide(params: { data: string; maxSide: number }): boolean {
+  const info = readBase64ImageHeader(params.data);
+
+  return info !== undefined && Math.max(info.width, info.height) > params.maxSide;
+}
+
+/**
+ * What the bytes say they are: a PNG, JPEG, GIF or WebP, and its size in pixels, read from the
+ * file's own header. `undefined` for anything else, or a header that is cut short or states no
+ * usable size (a side of zero, or past `MAX_IMAGE_DIMENSION`). It never trusts a name or a
+ * declared type, and never decodes the image.
+ */
+export function inspectImage(bytes: Uint8Array): ImageInfo | undefined {
+  const info = readImageHeader(bytes);
+
+  return info && inRange(info) ? info : undefined;
 }

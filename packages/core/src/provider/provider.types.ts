@@ -67,4 +67,17 @@ export type Provider = {
    * adapter cannot map fails. A wrapper around a provider must pass it on.
    */
   readonly native?: readonly string[] | undefined;
+  /**
+   * What the model's API refuses of a file sent as it is, when it states a limit. The loop reads
+   * it before each model call and when it keeps a tool's files, like `native`, so a provider that
+   * can change model answers for the one its next call goes to. Absent, or a limit left out,
+   * means the API states none. A wrapper around a provider must pass it on.
+   */
+  readonly nativeLimits?: NativeLimits | undefined;
+};
+
+/** The limits of a model API on the files it takes as they are. */
+export type NativeLimits = {
+  /** The most pixels on one side of an image: past it the API refuses the request, every time. */
+  readonly maxImageSide?: number | undefined;
 };

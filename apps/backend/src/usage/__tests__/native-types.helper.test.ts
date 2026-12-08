@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import { modelSchema } from '@sheavly/protocol/model/model.validator';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
+import { withContextWindow } from '../context-window.helper.js';
 import { withModelNative } from '../native-types.helper.js';
 import { pricedProvider } from '../priced-provider.helper.js';
 
@@ -75,5 +76,18 @@ describe('withModelNative', () => {
 
     expect(wrapped.contextWindow).toBe(42);
     expect(wrapped.native).toEqual([]);
+  });
+
+  it('keeps the file limits of the API through every wrapper, so the loop can read them', () => {
+    const inner: Provider = { ...adapter(['image/png']), nativeLimits: { maxImageSide: 8_000 } };
+    const wrapped = withContextWindow({
+      provider: pricedProvider({
+        provider: withModelNative({ provider: inner, model: modelWith() }),
+        model: modelWith(),
+      }),
+      model: modelWith(),
+    });
+
+    expect(wrapped.nativeLimits).toEqual({ maxImageSide: 8_000 });
   });
 });

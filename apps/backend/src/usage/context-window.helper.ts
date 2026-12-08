@@ -23,5 +23,8 @@ export function withContextWindow(params: {
     get native() {
       return provider.native;
     },
+    get nativeLimits() {
+      return provider.nativeLimits;
+    },
   };
 }

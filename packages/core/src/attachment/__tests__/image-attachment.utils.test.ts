@@ -36,6 +36,16 @@ describe('the image attachment type', () => {
     expect(failure.message).toContain('image/png');
   });
 
+  it('refuses a tall screenshot past 8000 pixels, and tells the sender the limit and the fix', () => {
+    const failure = refusal(() =>
+      type.inspect({ bytes: pngHeader({ width: 1_200, height: 9_000 }), mediaType: 'image/png' }),
+    );
+
+    expect(failure.reason).toBe('invalid_attachment');
+    expect(failure.message).toContain('8000 pixels');
+    expect(failure.message).toContain('resize or crop');
+  });
+
   it('refuses bytes that are not an image', () => {
     const failure = refusal(() =>
       type.inspect({ bytes: Buffer.from('<svg/>'), mediaType: 'image/png' }),

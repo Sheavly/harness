@@ -5,6 +5,7 @@ import type { HarnessNotice } from '@sheavly/protocol/notice/notice.types';
 import { IMAGE_FIXTURES } from '../../testing/images.constants.js';
 import {
   callsOf,
+  pngOfSize,
   resultOf,
   screenshotHistory,
   userWith,
@@ -60,6 +61,13 @@ describe('Messages API: what the adapter says it takes', () => {
 
     expect(provider.native).toEqual(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
   });
+
+  it('states the most pixels on a side of an image its API takes, for the loop to read', () => {
+    const { provider } = send({ histories: [] });
+
+    expect(provider.nativeLimits).toEqual({ maxImageSide: 8_000 });
+    expect(Object.isFrozen(provider.nativeLimits)).toBe(true);
+  });
 });
 
 describe('Messages API: images in a user message', () => {
@@ -99,6 +107,19 @@ describe('Messages API: images in a user message', () => {
     ]);
   });
 
+  it('names an image with a side over 8000 pixels in the text, so a stored one cannot break the chat', async () => {
+    const tall = pngOfSize({ width: 1_200, height: 9_000 });
+    const [first] = await sentMessages([userWith({ content: 'see', attachments: [tall] })]);
+
+    expect(first?.content).toEqual([
+      {
+        type: 'text',
+        text: 'see\n[File not shown: "shot.png" (image/png). Its width or height is more pixels than the model\'s API takes. Resize or crop it, then attach it again.]',
+      },
+    ]);
+    expect(JSON.stringify(first)).not.toContain(tall.data);
+  });
+
   it('sends no image block when the message holds none: a provider without native types gets text', async () => {
     const [first] = await sentMessages([{ role: 'user', content: 'see\n[image: 1x1 png]' }]);
 
@@ -130,6 +151,22 @@ describe('Messages API: images in a tool result', () => {
         },
       ],
     });
+  });
+
+  it('names a tall screenshot in the tool result text and still sends its other images', async () => {
+    const tall = pngOfSize({ width: 1_200, height: 9_000 });
+    const messages = await sentMessages(
+      turn(resultOf({ id: 'c1', content: 'shot taken', attachments: [tall, jpeg] })),
+    );
+    const [result] = messages.at(-1)?.content ?? [];
+
+    expect(result?.content).toEqual([
+      {
+        type: 'text',
+        text: 'shot taken\n[File not shown: "shot.png" (image/png). Its width or height is more pixels than the model\'s API takes. Resize or crop it, then attach it again.]',
+      },
+      image(jpeg),
+    ]);
   });
 
   it('keeps a tool result without a file as the plain string it always was', async () => {

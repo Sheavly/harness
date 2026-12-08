@@ -13,6 +13,19 @@ export function userWith(params: {
   return { role: 'user', ...params };
 }
 
+/**
+ * Test-only: the PNG fixture with `width` and `height` written into its header. The bytes after it
+ * are not a picture of that size, which is all a check that reads only the header needs.
+ */
+export function pngOfSize(size: { width: number; height: number }): ResolvedAttachment {
+  const bytes = Buffer.from(IMAGE_FIXTURES.png.data, 'base64');
+
+  bytes.writeUInt32BE(size.width, 16);
+  bytes.writeUInt32BE(size.height, 20);
+
+  return { ...IMAGE_FIXTURES.png, data: bytes.toString('base64') };
+}
+
 /** Test-only: an assistant turn that calls each of `calls` (id and tool name), with no text. */
 export function callsOf(...calls: { id: string; name: string }[]): ProviderMessage {
   return {

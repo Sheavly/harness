@@ -219,6 +219,12 @@ export function baseConfig(params) {
       ignores: testFiles,
       rules: { 'harness/no-direct-task-start': 'error' },
     },
+    // --- A provider that states its native types states their limits, or passes the wrapped ones on ---
+    {
+      files: SOURCE_FILES,
+      ignores: testFiles,
+      rules: { 'harness/provider-states-native-limits': 'error' },
+    },
     // --- Free text of a task or session reaches the model through `escapedLine`, not as it is ---
     ...(isApp
       ? []

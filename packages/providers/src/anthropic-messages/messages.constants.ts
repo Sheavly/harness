@@ -11,15 +11,18 @@ export const MESSAGES_API = 'Anthropic Messages API';
  * (platform.claude.com/docs/en/build-with-claude/vision) on 2026-12-03: JPEG, PNG, GIF and WebP as
  * `base64` sources. One image may be up to 10 MB base64-encoded on the Claude API but 5 MB on
  * Amazon Bedrock and Claude on Google Cloud, and this adapter serves Bedrock and Azure too, so it
- * keeps to the lower 5 MB (5_242_880 characters). The guide also gives 100 images per request for
- * 200k-context models, a 32 MB request and per-image pixel limits, which the adapter does not
- * enforce: the loop's own budget (20 MiB raw per call, about 27 MiB base64) stays under the
+ * keeps to the lower 5 MB (5_242_880 characters). An image with a side over 8000 pixels is refused,
+ * and the API then refuses every later request of the conversation that carries it, so it is
+ * named in text. The guide also gives 100 images per request for 200k-context models, a 32 MB
+ * request and 2000 pixels a side when a request holds more than 20 images, which the adapter does
+ * not enforce: the loop's own budget (20 MiB raw per call, about 27 MiB base64) stays under the
  * request size, see `docs/backends.md`.
  */
 export const MESSAGES_FILE_RULE = {
   api: MESSAGES_API,
   types: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
   maxDataChars: 5_242_880,
+  maxImageSide: 8_000,
 } as const;
 
 /** The fewest thinking tokens the API accepts for extended thinking. */

@@ -164,6 +164,8 @@ export type ToolStart = {
   tasks?: TaskRegistry | undefined;
   /** Where the files a tool returns are kept; without it they are dropped with a note. */
   attachments?: RunAttachments | undefined;
+  /** Read when a tool's files are kept, for what the model in use refuses of an image. */
+  provider: Pick<Provider, 'nativeLimits'>;
   /** The run's session, passed on to tools (`context.session`). */
   session: SessionRef;
   signal: AbortSignal;
