@@ -42,6 +42,10 @@ export function conversationFilesOf(params: {
     createChannels: async (channels) => store.createChannels({ id, channels }),
     addChannel: async (channel) => store.addChannel({ id, channel }),
     migrateChannels: () => store.migrateChannels(id),
+    conversation: async () => store.get(id),
+    streamForMigration: (reading) =>
+      store.streamForMigration({ id, onSkipped: reading?.onSkipped }),
+    userMessagesForMigration: () => store.userMessagesForMigration(id),
   };
 }
 

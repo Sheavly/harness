@@ -34,7 +34,12 @@ describe('a conversation with no version file, when no rule places it', () => {
     const { folders, readFolder } = countingLister();
     const world = await openFormatWorld({ root: temp.path(), steps: [], rules: [], readFolder });
 
-    expect(await world.runner.makeCurrent(world.id)).toEqual({ from: 0, to: 0, steps: 0 });
+    expect(await world.runner.makeCurrent(world.id)).toEqual({
+      from: 0,
+      to: 0,
+      steps: 0,
+      current: true,
+    });
     expect(folders).toEqual([]);
   });
 

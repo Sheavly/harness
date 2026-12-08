@@ -12,6 +12,9 @@ import type { BackendLogs } from './logging.types.js';
 export function logFormatEvent(params: { logs: BackendLogs; event: FormatEvent }): void {
   const { logs, event } = params;
 
+  // How far a step is belongs to whoever asked for the upgrade, never to a log line per channel.
+  if (event.kind === 'progress') return;
+
   if (event.kind === 'upgraded') {
     logs.conversation(event.id).info(LOG_EVENT.FORMAT_UPGRADED, {
       fromVersion: event.from,

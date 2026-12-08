@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FormatStep } from '@sheavly/core/store/format.types';
 import { testSteps } from '../../testing/format-steps.fake.js';
-import { FORMAT_STEPS } from '../format-chain.constants.js';
-import { chainProblems, FORMAT_VERSION, formatVersionOf } from '../format-chain.utils.js';
+import { FORMAT_STEPS, FORMAT_VERSION } from '../format-steps.helper.js';
+import { chainProblems, formatVersionOf } from '../format-chain.utils.js';
 
 const [one, two, three] = testSteps();
 
@@ -17,9 +17,11 @@ describe('the shipped chain', () => {
     expect(FORMAT_VERSION).toBe(formatVersionOf(FORMAT_STEPS));
   });
 
-  it('has no step yet: the form conversations have is version 0', () => {
-    expect(FORMAT_STEPS).toEqual([]);
-    expect(FORMAT_VERSION).toBe(0);
+  it('has one step, stream to channels: the form conversations have is version 1', () => {
+    expect(FORMAT_STEPS.map(({ name, from, to }) => ({ name, from, to }))).toEqual([
+      { name: 'stream-to-channels', from: 0, to: 1 },
+    ]);
+    expect(FORMAT_VERSION).toBe(1);
   });
 });
 

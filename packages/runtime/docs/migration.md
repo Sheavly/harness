@@ -257,6 +257,19 @@ the form `ConversationStore.createChannels` takes. It is pure: it reads through 
 is given and writes nothing, so the originals are never touched. The caller (the host's reopen)
 creates the set, and says on its own that it did.
 
+The same build is the first step of the storage format chain, `StreamToChannelsStep`
+(`format-steps/stream-to-channels/`, version 0 to 1): a conversation with a stream and no channel is
+given its channels at its first access, and its `format.json` is then `{ "version": 1 }`, written after
+the channels. The step wraps the live builder (freeze on demand). The two pins guard different things:
+the hash covers only the files of the step folder, not the builder it wraps, so a change to the builder
+does not move it; the golden output of the step on the `v0/stream-only` fixture is the guard for the
+builder, and fails when what the builder writes changes. The change that next touches the builder copies
+it into the step folder first and updates the pins. The host's reopen and `migrateStored` stay and find
+the channels already there. A conversation with no readable index entry (a partial restore, or an index
+damaged for now) or a stream with no entry is not converted and not stamped: the step's `applies` says
+so, the conversation stays at version 0 and opens as it was stored, and it is asked again at each access
+(a read of the index and of one stream line) until the index is back.
+
 ```ts
 const { channels, report } = await PreChannelBuilder.build({
   conversation, // the index entry: its title and model stand in for a session with no snapshot

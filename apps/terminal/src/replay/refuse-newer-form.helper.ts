@@ -1,4 +1,4 @@
-import { FORMAT_VERSION } from '@sheavly/storage/conversation-format/format-chain.utils';
+import { FORMAT_VERSION } from '@sheavly/storage/conversation-format/format-steps.helper';
 import { readFormatVersion } from '@sheavly/storage/conversation-format/format-version.helper';
 import { StorageFileError } from '@sheavly/storage/errors/storage.errors';
 import { ReplayNotFoundError } from '../errors/replay.errors.js';

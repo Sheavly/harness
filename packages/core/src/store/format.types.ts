@@ -1,5 +1,5 @@
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { ChannelMigrations, NewChannel } from './store.types.js';
+import type { ChannelMigrations, ConversationStore, NewChannel } from './store.types.js';
 
 /**
  * The version of the form a conversation is stored in, a whole number from 0. Version 0 is the
@@ -50,13 +50,31 @@ export type ConversationFiles = {
   addChannel(channel: NewChannel): Promise<{ created: boolean }>;
   /** `ConversationStore.migrateChannels` for this conversation. */
   migrateChannels(): ChannelMigrations;
+  /** The conversation's index entry, none when it has none: what a step needs of its title and model. */
+  conversation(): ReturnType<ConversationStore['get']>;
+  /**
+   * `ConversationStore.streamForMigration` for this conversation: the entries of its `stream.jsonl`
+   * as the store's legacy-aware reader yields them, which a step must not read by its own schema
+   * until it holds a frozen copy of that one.
+   */
+  streamForMigration(params?: {
+    onSkipped?: ((label: string) => void) | undefined;
+  }): ReturnType<ConversationStore['streamForMigration']>;
+  /** `ConversationStore.userMessagesForMigration` for this conversation. */
+  userMessagesForMigration(): ReturnType<ConversationStore['userMessagesForMigration']>;
 };
+
+/**
+ * How far a step is, as counts: `done` units of work (entries, channels) of `total` when the step
+ * knows it, never content.
+ */
+export type StepProgress = { done: number; total?: number | undefined };
 
 /** What a step is told about the run it is part of: the conversation, and a way to report counts. */
 export type StepContext = {
   readonly id: ConversationId;
-  /** Tells how many units of work (entries, channels) are done so far: a count, never content. */
-  progress(done: number): void;
+  /** Tells how far the step is, as counts. */
+  progress(progress: StepProgress): void;
 };
 
 /**
@@ -66,12 +84,20 @@ export type StepContext = {
  * it is the new form; the runner moves the conversation's version only after `run` has finished
  * and `verify` agrees, so the stored version is never ahead of the data. A step holds its own copy
  * of every schema it reads and writes and imports nothing that changes with the code.
+ *
+ * `applies`, when a step has it, is asked before `run` and says whether there is anything for the
+ * step to do now. `false` means the conversation is not in the form the step moves yet (a stream
+ * whose index is missing, say): the runner does not run the step, writes no version file, and
+ * stops the chain there, leaving the conversation at the version it had so that the next access
+ * asks again. It must be cheap, since it is asked at every access until it says `true`, and it
+ * reads no more than it needs to decide. A step without it always applies.
  */
 export type FormatStep = {
   /** A stable name for the step, used in reports: a plain identifier, never changed. */
   readonly name: string;
   readonly from: FormatVersion;
   readonly to: FormatVersion;
+  applies?(files: ConversationFiles): Promise<boolean>;
   run(params: { files: ConversationFiles; context: StepContext }): Promise<void>;
   verify(files: ConversationFiles): Promise<boolean>;
 };

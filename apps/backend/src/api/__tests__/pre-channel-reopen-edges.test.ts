@@ -2,9 +2,7 @@ import { readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { attachChannels } from '@sheavly/client/attach/attach-channels.helper';
-import { ranPrompt, replyText } from '../../testing/channel-run.fake.js';
 import { useReopenedPreChannel } from '../../testing/reopened-pre-channel.fake.js';
-import { FRESH_ANSWER } from '../../testing/testing.constants.js';
 
 // What a reopen does when the conversation cannot be given its channels, and that the transcript of
 // a migrated conversation is read by the same client code as a conversation kept with channels.
@@ -15,68 +13,45 @@ const reopening = useReopenedPreChannel();
 const PRIVATE = 'PRIVATE-STORED-TEXT';
 
 describe('reopening a conversation whose history cannot be read for the migration', () => {
-  async function reopenedWithBrokenHistory() {
-    return reopening.reopened({
-      oldest: true,
-      beforeReopen: async (folder) => {
-        await writeFile(path.join(folder, 'history.json'), `${PRIVATE} [`);
-      },
-    });
+  /** An unopened conversation whose history is broken, and the backend that will open it. */
+  async function unopenedWithBrokenHistory() {
+    const { world, backend } = await reopening.unopened({ oldest: true });
+
+    await writeFile(path.join(world.conversation, 'history.json'), `${PRIVATE} [`);
+
+    return { world, backend };
   }
 
-  it('reopens it as it was: no channel of the earlier life, a main agent that answers', async () => {
-    const { backend, world, status, tree, nodes } = await reopenedWithBrokenHistory();
-
-    expect(status).toBe(200);
-    // What the stream held: the main agent, and the sub-agent it started, which has ended.
-    expect(tree.nodes.map((node) => node.kind)).toEqual(['agent', 'agent']);
-    expect(nodes.main).toMatchObject({ id: world.nodes.main, state: 'idle', title: 'Main' });
-    expect(nodes.child).toMatchObject({
-      id: world.nodes.child,
-      parent: world.nodes.main,
-      state: 'completed',
-      title: 'Reader',
-      sessionId: world.agentSession,
+  it('is refused by the format chain, which cannot give it channels: storage_failed, and nothing is written', async () => {
+    const { backend, world } = await unopenedWithBrokenHistory();
+    const before = await readdir(world.conversation);
+    const reopened = await backend.call(`/stored-conversations/${world.id}/reopen`, {
+      method: 'POST',
     });
-    expect(await readdir(path.join(world.conversation, 'channels'))).not.toContain('a2');
+    const body = JSON.stringify(await reopened.json());
 
-    const answered = await ranPrompt({ client: backend.client, id: world.id, text: 'And now?' });
-
-    expect(replyText(answered)).toBe(FRESH_ANSWER);
-    expect(nodes.main).toBeDefined();
+    expect(reopened.status).toBe(507);
+    expect(body).toContain('storage_failed');
+    expect(body).toContain('stays at format 0 and was not opened');
+    expect(body).not.toContain(PRIVATE);
+    expect((await readdir(world.conversation)).toSorted()).toEqual(before.toSorted());
   });
 
-  it('reports it as a kind, a reason and counts, never what the history holds', async () => {
-    const { backend } = await reopenedWithBrokenHistory();
+  it('is refused again at the next open, with the same answer, and the server log has a reason and no stored text', async () => {
+    const { backend, world } = await unopenedWithBrokenHistory();
+    const call = () => backend.call(`/stored-conversations/${world.id}/reopen`, { method: 'POST' });
 
-    await vi.waitFor(() => {
-      expect(backend.logged.join('\n')).toContain('pre_channel_failed');
-    });
+    expect((await call()).status).toBe(507);
+    expect((await call()).status).toBe(507);
+
+    await vi.waitFor(() => expect(backend.logged.join('\n')).toContain('format_refused'));
 
     const logged = backend.logged.join('\n');
 
-    expect(logged).toContain('history_unreadable');
+    // Told once for the two opens: a UI that polls a refused conversation must not flood the log.
+    expect(logged.split('format_refused')).toHaveLength(2);
     expect(logged).not.toContain(PRIVATE);
     expect(logged).not.toContain('history.json');
-  });
-
-  it('does not try it again at the next open: the failed reopen wrote channels of its own', async () => {
-    const { backend, world } = await reopenedWithBrokenHistory();
-    const logLines = (text: string) => backend.logged.filter((line) => line.includes(text));
-
-    await vi.waitFor(() => expect(logLines('pre_channel_failed')).toHaveLength(1));
-    await backend.conversations.close(world.id);
-
-    const again = await backend.call(`/stored-conversations/${world.id}/reopen`, {
-      method: 'POST',
-    });
-    const tree = await backend.client.call('getTree', { id: world.id });
-
-    expect(again.status).toBe(200);
-    expect(await readdir(path.join(world.conversation, 'channels'))).toContain('tree.jsonl');
-    expect(tree.nodes.map((node) => node.kind)).toContain('agent');
-    expect(logLines('pre_channel_failed')).toHaveLength(1);
-    expect(logLines('conversation.migrating_pre_channel')).toHaveLength(1);
   });
 });
 

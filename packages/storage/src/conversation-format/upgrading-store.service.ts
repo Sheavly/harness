@@ -195,13 +195,15 @@ export class UpgradingConversationStore implements ConversationStore {
       // still finds the conversation current and does not start an upgrade over it.
       this.#current.delete(id);
       this.#refusals.forget(id);
+      this.#runner.forget(id);
     }
   }
 
   /**
    * Resolves when conversation `id` is current, starting its upgrade when none is under way.
    * Rejects with a `ConversationFormatError` (see `FormatRunner.makeCurrent`); a refusal is not
-   * remembered, so the next call looks again.
+   * remembered here, so the next call looks again: a failed step is answered from the runner's
+   * memory only while the files it read are unchanged.
    *
    * Not `async`, and it returns the waiter's own promise: a caller's wait must end in the order
    * the calls were made (see `#wait`), and an `async` wrapper would add hops a later caller on a
@@ -242,17 +244,27 @@ export class UpgradingConversationStore implements ConversationStore {
 
   #startUpgrade(id: ConversationId): void {
     const upgrade = this.#upgrade(id).then(
-      () => this.#becomeCurrent(id),
+      (current) => this.#settle({ id, current }),
       (caughtError: unknown) => this.#refuse({ id, caughtError }),
     );
 
     this.#upgrades.set(id, upgrade);
   }
 
-  #becomeCurrent(id: ConversationId): void {
+  /**
+   * Lets the waiters go on. A conversation a step had nothing to do for yet (`current` false) is
+   * not remembered as current, so its next call asks again; its waiters proceed as they would on
+   * the raw store, the conversation being as it was stored.
+   */
+  #settle(params: { id: ConversationId; current: boolean }): void {
+    const { id, current } = params;
+
     this.#upgrades.delete(id);
-    this.#current.add(id);
-    this.#refusals.forget(id);
+
+    if (current) {
+      this.#current.add(id);
+      this.#refusals.forget(id);
+    }
 
     for (const waiter of this.#waiting.get(id) ?? []) waiter.resolve(undefined);
 
@@ -276,15 +288,17 @@ export class UpgradingConversationStore implements ConversationStore {
    * told once for each reason until the conversation becomes current or is deleted: a refused
    * conversation is asked for at every call, and a UI that polls one must not flood the log.
    */
-  async #upgrade(id: ConversationId): Promise<void> {
+  async #upgrade(id: ConversationId): Promise<boolean> {
     const started = now();
 
     try {
-      const { from, to, steps } = await this.#runner.makeCurrent(id);
+      const { from, to, steps, current } = await this.#runner.makeCurrent(id);
 
       if (steps > 0) {
         this.#onFormat?.({ kind: 'upgraded', id, from, to, steps, durationMs: now() - started });
       }
+
+      return current;
     } catch (caughtError) {
       if (
         caughtError instanceof ConversationFormatError &&

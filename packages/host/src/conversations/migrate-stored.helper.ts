@@ -2,7 +2,8 @@ import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { MigrateStoredResponse, MigrationStatus } from '@sheavly/protocol/store/store.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
-import type { StoredChannelsProblem } from './conversations.types.js';
+import type { PreChannelMigration, StoredChannelsProblem } from './conversations.types.js';
+import type { FormatWatch } from './format-watch.service.js';
 import { migratePreChannelConversation } from './pre-channel-migration.helper.js';
 import type { StoredAccess } from './stored-access.service.js';
 
@@ -15,6 +16,13 @@ import type { StoredAccess } from './stored-access.service.js';
  * host keeps no such conversation. A failure is answered with its closed reason and told to
  * `onProblem` as the reopen's is; it leaves no channels, so a later migration or reopen tries again
  * (a failed reopen writes its own channels instead).
+ *
+ * A store that runs the format chain makes the conversation current on the first call that reads
+ * it, which is inside this migration: the channels then exist when the migration looks, and what it
+ * finds is `has_channels`. With `watch` (what the app tells of that store's upgrades) the migration
+ * follows the upgrade of `id`: its counts are the progress, and an upgrade that finished while the
+ * migration ran is the migration, answered `migrated`. A conversation an earlier call already
+ * upgraded is `has_channels`, as one the reopen migrated always was.
  */
 export async function migrateStoredConversation(params: {
   store: ConversationStore;
@@ -22,19 +30,38 @@ export async function migrateStoredConversation(params: {
   id: ConversationId;
   isLive: () => boolean;
   onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
+  watch?: FormatWatch | undefined;
 }): Promise<MigrateStoredResponse> {
-  const { store, stored, id, isLive, onProblem } = params;
+  const { store, stored, id, isLive, onProblem, watch } = params;
   const migration = await stored.migrate({
     id,
     isLive,
     migrate: async (progress) => {
-      const result = await migratePreChannelConversation({ store, id, onProblem, progress });
+      const following = watch?.follow({
+        id,
+        onProgress: ({ done, total }) => {
+          progress.done = done;
+
+          if (total === undefined) return;
+
+          progress.total = total;
+          progress.phase = 'writing';
+        },
+      });
+      let result: PreChannelMigration;
+      let upgraded: boolean;
+
+      try {
+        result = await migratePreChannelConversation({ store, id, onProblem, progress });
+      } finally {
+        upgraded = following?.stop() ?? false;
+      }
 
       // A conversation with nothing to migrate is also one that is not there: told apart only now,
       // by reading its one index, so a call for a conversation that has channels reads none.
       if (result.outcome === 'nothing_to_migrate') await requireStored({ store, id });
 
-      return result;
+      return upgraded && result.outcome === 'has_channels' ? { outcome: 'migrated' } : result;
     },
   });
 

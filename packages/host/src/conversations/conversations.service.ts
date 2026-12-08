@@ -7,6 +7,7 @@ import { snapshotOfChannel } from '../subscriptions/conversation-snapshot.helper
 import { refuseSeededAttachments } from './attachments.helper.js';
 import { detailsOf } from './details.helper.js';
 import { skillsOf } from './skills.helper.js';
+import type { FormatWatch } from './format-watch.service.js';
 import type { ConversationKeeper } from './keeper.service.js';
 import { StoredAccess } from './stored-access.service.js';
 import { StoredOperations } from './stored-operations.service.js';
@@ -106,6 +107,11 @@ export class Conversations {
     onStoredChannelsProblem?: (problem: StoredChannelsProblem) => void;
     /** How long a node's cancel waits for its process to exit; for tests, else the runtime's wait. */
     cancelWaitMs?: number;
+    /**
+     * Where the app tells of the upgrades its store runs (see `FormatWatch`): `migrateStored`
+     * follows the upgrade of its conversation, so its progress and its answer are the upgrade's.
+     */
+    formatWatch?: FormatWatch;
   }) {
     this.#cancelWaitMs = params.cancelWaitMs;
     this.#create = params.create;
@@ -122,6 +128,7 @@ export class Conversations {
       store: params.store,
       isLive: (id) => this.#live.has(id),
       onProblem: params.onStoredChannelsProblem,
+      watch: params.formatWatch,
     });
     this.#subscriptions = new SubscriptionHub({ store: params.store });
     this.#inputs = new ConversationInputs({

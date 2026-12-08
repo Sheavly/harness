@@ -74,6 +74,6 @@ export class GatedRunner extends ObservedRunner {
     this.calls += 1;
     await this.#gate.promise;
 
-    return { from: 0, to: 0, steps: 0 };
+    return { from: 0, to: 0, steps: 0, current: true };
   }
 }

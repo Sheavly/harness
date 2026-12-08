@@ -1,13 +1,10 @@
 import type { FormatStep, FormatVersion } from '@sheavly/core/store/format.types';
-import { FORMAT_STEPS, STEP_NAME } from './format-chain.constants.js';
+import { STEP_NAME } from './format-chain.constants.js';
 
 /** The version `steps` lead to: their last target, 0 for none. */
 export function formatVersionOf(steps: readonly FormatStep[]): FormatVersion {
   return steps.at(-1)?.to ?? 0;
 }
-
-/** The version this code reads, derived from the last step so it can never disagree with them. */
-export const FORMAT_VERSION: FormatVersion = formatVersionOf(FORMAT_STEPS);
 
 /**
  * What is wrong with `steps` as a chain, as sentences that name the step by its place: the first
