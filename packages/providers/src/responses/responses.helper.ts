@@ -28,6 +28,8 @@ export function createResponsesProvider(config: ResponsesProviderConfig): Provid
 
   return {
     native: RESPONSES_FILE_RULE.types,
+    // The guide states no limit on a side of an image.
+    nativeLimits: undefined,
     async *stream({
       instructions,
       messages,

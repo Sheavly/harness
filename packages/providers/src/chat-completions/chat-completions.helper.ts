@@ -22,6 +22,8 @@ export function createChatCompletionsProvider(config: ChatProviderConfig): Provi
 
   return {
     native: CHAT_FILE_RULE.types,
+    // The guide states no limit on a side of an image.
+    nativeLimits: undefined,
     async *stream(request) {
       const url = new URL(endpoint.url);
 
