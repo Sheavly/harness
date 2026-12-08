@@ -1,7 +1,13 @@
 import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
-import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
+import type {
+  AttachmentStore,
+  ImageFit,
+  RunAttachments,
+} from '@sheavly/core/attachment/attachment.types';
 import { safeName } from '@sheavly/core/attachment/attachment.utils';
-import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
+import { imageFitOf } from '@sheavly/core/attachment/fit-image.helper';
+import { ingestAttachments } from '@sheavly/core/attachment/ingest.helper';
 import { pastImageSide } from '@sheavly/core/attachment/inspect-image.utils';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import type { NativeLimits } from '@sheavly/core/provider/provider.types';
@@ -53,6 +59,23 @@ function imageTooLarge(params: {
   }
 
   return { reason: 'image_too_large', maxSide };
+}
+
+/**
+ * How a tool's image is made to fit the model in use: with a fitter for its media type the ingest
+ * fits it (and refuses it if it cannot); without one, an image past the limit is refused here, with
+ * the limit named.
+ */
+function fitOrRefuse(params: {
+  file: InlineAttachment;
+  fitters: AttachmentFitters | undefined;
+  limits: NativeLimits | undefined;
+}): { fit: ImageFit | undefined; tooLarge: AttachmentRefusal | undefined } {
+  const { file, fitters, limits } = params;
+  const fit = imageFitOf({ fitters, limits });
+  const fitted = fit?.fitters.find(file.mediaType) !== undefined;
+
+  return { fit, tooLarge: fitted ? undefined : imageTooLarge({ file, limits }) };
 }
 
 /** The file's name made safe for the model, when it has one: a hook's file is not checked yet. */
@@ -138,7 +161,11 @@ export async function keepToolAttachments(params: {
       continue;
     }
 
-    const tooLarge = imageTooLarge({ file: checked.data, limits });
+    const { fit, tooLarge } = fitOrRefuse({
+      file: checked.data,
+      fitters: attachments.fitters,
+      limits,
+    });
 
     if (tooLarge) {
       notes.push(note(tooLarge));
@@ -146,7 +173,9 @@ export async function keepToolAttachments(params: {
     }
 
     try {
-      kept.push(await ingestAttachment({ types, store, input: checked.data, signal }));
+      kept.push(
+        ...(await ingestAttachments({ types, store, inputs: [checked.data], fit, signal })),
+      );
     } catch (caughtError) {
       // The abort is not the file's fault: no note, and the call keeps none of its files.
       if (signal.aborted) {
