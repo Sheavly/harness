@@ -77,9 +77,10 @@ export function createBackend(params: {
   // Likewise for search: one chain per backend order, so a rate limit is remembered by all.
   const searchChains = new SearchChains();
   // ONE worker pool for the whole process, shared by the readers of every format that is parsed in
-  // worker threads (PDFs and workbooks), so the workers that parse hostile files are at most the
-  // pool's few whatever the mix of formats and however many conversations run: a workbook and a PDF
-  // queue behind each other. One reader per format, over that pool. `shared.close` closes the pool,
+  // worker threads (PDFs and workbooks) and by the image scaler, so the workers that handle hostile
+  // files are at most the pool's few whatever the mix of formats and however many conversations
+  // run: a workbook, a PDF and an image queue behind each other. One reader per format, over that
+  // pool. `shared.close` closes the pool,
   // which stops the workers still running, when the server stops.
   const workerPool = new WorkerPool({
     ...WORKER_POOL_DEFAULTS,
@@ -119,6 +120,7 @@ export function createBackend(params: {
           searchChains,
           pdfReader,
           spreadsheetReader,
+          workerPool,
           log,
           logs,
         }),

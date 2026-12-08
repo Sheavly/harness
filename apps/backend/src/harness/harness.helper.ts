@@ -12,6 +12,7 @@ import { runServices } from '@sheavly/host/run-services/run-services.helper';
 import { runSession } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import { sheavlyHome } from '@sheavly/storage/home/home.helper';
+import { createImageScaleExtension } from '@sheavly/image-scale/image-scale/image-scale.helper';
 import { createPdfExtension } from '@sheavly/pdf/pdf/pdf.helper';
 import { createSpreadsheetExtension } from '@sheavly/spreadsheet/spreadsheet/spreadsheet.helper';
 import { createTextFilesExtension } from '@sheavly/text-files/text-files/text-files.helper';
@@ -102,6 +103,7 @@ export async function createBackendHarness(
     fileLocks = new KeyedLocks(),
     pdfReader,
     spreadsheetReader,
+    workerPool,
     ...harnessOptions
   } = options;
   const allExtensions = [
@@ -125,6 +127,9 @@ export async function createBackendHarness(
     // Excel workbooks (.xlsx), for every run: read in worker threads too, over the same shared pool
     // as the PDFs when the backend passes its reader (so the bound on workers is one for both).
     createSpreadsheetExtension({ reader: spreadsheetReader }),
+    // The scaler for an image past what the model in use takes, for every run, in the same shared
+    // pool when the backend passes it (so the bound on workers is one for every format).
+    createImageScaleExtension({ pool: workerPool }),
     createCodingExtension({
       workspaceRoot,
       scratchRoot,

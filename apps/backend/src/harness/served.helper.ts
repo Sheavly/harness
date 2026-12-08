@@ -9,6 +9,7 @@ import type { PermissionStore } from '@sheavly/storage/permission-store/permissi
 import type { TrustStore } from '@sheavly/coding/trust/trust.service';
 import type { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import type { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
+import type { WorkerPool } from '@sheavly/worker-pool/worker-pool/worker-pool.service';
 import type { createSpreadsheetReader } from '@sheavly/spreadsheet/spreadsheet/spreadsheet.helper';
 import { findSkills } from '@sheavly/coding/skills/skills.helper';
 import { harnessConversation } from './conversation.helper.js';
@@ -67,6 +68,8 @@ export async function servedConversation(params: {
   pdfReader: ReturnType<typeof createPdfReader>;
   /** The process's one spreadsheet reader, over the same worker pool as `pdfReader`: one bound on workers for both. */
   spreadsheetReader: ReturnType<typeof createSpreadsheetReader>;
+  /** The pool the two readers run in, which the image scaler shares: one bound on workers for every format. */
+  workerPool: WorkerPool;
   log: (text: string) => void;
   /** Where an error that ends without a caller is logged, under this conversation's id. */
   logs: BackendLogs;
@@ -83,6 +86,7 @@ export async function servedConversation(params: {
     searchChains,
     pdfReader,
     spreadsheetReader,
+    workerPool,
     log,
     logs,
   } = params;
@@ -138,6 +142,7 @@ export async function servedConversation(params: {
     fileLocks,
     pdfReader,
     spreadsheetReader,
+    workerPool,
     permissions,
     title: 'Conversation',
     trustStore,

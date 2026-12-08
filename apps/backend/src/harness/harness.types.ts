@@ -19,6 +19,7 @@ import type { IgnoredSettingReport, ModelChoice } from '@sheavly/protocol/server
 import type { ProjectTrust } from '@sheavly/coding/project-hooks/project-hooks.types';
 import type { KeyedLocks } from '@sheavly/runtime/locks/keyed-locks.service';
 import type { createPdfReader } from '@sheavly/pdf/pdf/pdf.helper';
+import type { WorkerPool } from '@sheavly/worker-pool/worker-pool/worker-pool.service';
 import type { createSpreadsheetReader } from '@sheavly/spreadsheet/spreadsheet/spreadsheet.helper';
 import type { SkillRoots } from '@sheavly/coding/skills/skills.types';
 import type { TrustStore } from '@sheavly/coding/trust/trust.service';
@@ -138,6 +139,13 @@ export type BackendHarnessOptions = Pick<
    * (its own workers, closed when the run ends), which is for a test or a single run.
    */
   spreadsheetReader?: ReturnType<typeof createSpreadsheetReader> | undefined;
+  /**
+   * The process's one `WorkerPool`, the same the PDF and spreadsheet readers run in, which the
+   * image scaler runs its decoder in, so an image past the model's limit shares the bound on
+   * workers with every other format. The app that made it closes it; this run never does. Default:
+   * a pool of this run's own, closed when the run ends, which is for a test or a single run.
+   */
+  workerPool?: WorkerPool | undefined;
   /**
    * Hears of an extension's `deactivate` that threw, at the end of the session or when another
    * extension failed to activate. The run goes on, so a failure is told, never thrown.
