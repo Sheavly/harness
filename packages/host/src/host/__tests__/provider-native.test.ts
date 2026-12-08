@@ -31,6 +31,21 @@ describe('the harness’s provider wrapper keeps what it does not change', () =>
     expect(tapped.provider.native).toBeUndefined();
   });
 
+  it('passes the file limits of the API through, live, when it taps every model call', () => {
+    const state: { limits: Provider['nativeLimits'] } = { limits: { maxImageSide: 8_000 } };
+    const provider: Provider = {
+      ...scriptedProvider([]),
+      get nativeLimits() {
+        return state.limits;
+      },
+    };
+    const tapped = createHarness({ provider, title: 'chat', onModelCall: () => undefined });
+
+    expect(tapped.provider.nativeLimits).toEqual({ maxImageSide: 8_000 });
+    state.limits = undefined;
+    expect(tapped.provider.nativeLimits).toBeUndefined();
+  });
+
   it('is the provider itself when nothing taps it', () => {
     const { provider } = switching();
 

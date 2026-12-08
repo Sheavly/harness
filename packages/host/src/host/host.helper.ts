@@ -50,6 +50,9 @@ export function createHarness(options: HarnessOptions): Harness {
         get native() {
           return options.provider.native;
         },
+        get nativeLimits() {
+          return options.provider.nativeLimits;
+        },
       }
     : options.provider;
   const sessions = new SessionRegistry({
