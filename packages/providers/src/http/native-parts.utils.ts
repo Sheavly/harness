@@ -2,9 +2,25 @@ import type {
   ProviderMessage,
   ResolvedAttachment,
 } from '@sheavly/core/attachment/attachment.types';
+import { readImageHeader } from '@sheavly/core/attachment/inspect-image.utils';
 import { ModelApiError } from '../errors/providers.errors.js';
 import type { FileSplit, NativeFileRule } from './native-files.types.js';
+import { IMAGE_HEADER_CHARS } from './http.constants.js';
 import { renderUnsentFile } from './unsent-file.prompt.js';
+
+/**
+ * Whether an image states a side over `maxSide` in its own header. An image whose header cannot be
+ * read is not past it: the API decides about what this cannot tell.
+ */
+function pastSideLimit(params: { file: ResolvedAttachment; maxSide: number | undefined }): boolean {
+  const { file, maxSide } = params;
+
+  if (maxSide === undefined) return false;
+
+  const info = readImageHeader(Buffer.from(file.data.slice(0, IMAGE_HEADER_CHARS), 'base64'));
+
+  return info !== undefined && Math.max(info.width, info.height) > maxSide;
+}
 
 /**
  * Splits the files a message carries into the ones to send as they are and the lines that name the
@@ -37,6 +53,8 @@ export function splitNativeFiles(params: {
       split.lines.push(renderUnsentFile({ file, reason: 'tool_error' }));
     } else if (file.data.length > rule.maxDataChars) {
       split.lines.push(renderUnsentFile({ file, reason: 'too_large' }));
+    } else if (pastSideLimit({ file, maxSide: rule.maxImageSide })) {
+      split.lines.push(renderUnsentFile({ file, reason: 'too_many_pixels' }));
     } else {
       split.send.push(file);
     }

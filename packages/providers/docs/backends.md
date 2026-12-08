@@ -487,9 +487,10 @@ a per-protocol limit read by `presentMessages` and is not built.
 
 Not enforced, so the API may refuse the request:
 
-- Anthropic's per-image pixel limits (8000 px per side, 2000 px when a request has more than 20
-  images) and its 100 images per request. Core's inspect allows up to 32,768 px per side, so such
-  an image may be refused by the API.
+- Anthropic's 2000 px per side when a request has more than 20 images, and its 100 images per
+  request. Core's inspect refuses an image with a side over 8000 px (Anthropic's limit for one
+  image) when it is kept, so a tool that returns one gets a note and the image never enters
+  history; the smaller limits above can still make the API refuse a request.
 - An image the adapter refuses as too large (past the size column above) still counts against
   core's 20 MiB budget before the adapter names it in text, so it can push older sendable images
   out of the budget.

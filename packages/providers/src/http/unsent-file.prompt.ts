@@ -24,5 +24,9 @@ export function renderUnsentFile(params: {
     return `[File not shown: ${describedFile(file)}. The tool reported an error, so only its text is given.]`;
   }
 
+  if (reason === 'too_many_pixels') {
+    return `[File not shown: ${describedFile(file)}. Its width or height is more pixels than the model's API takes. Resize or crop it, then attach it again.]`;
+  }
+
   return `[File not shown: ${describedFile(file)}. It is too large for the model's API.]`;
 }

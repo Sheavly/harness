@@ -5,7 +5,7 @@ import { chatMessages } from '../../chat-completions/input.utils.js';
 import { ModelApiError } from '../../errors/providers.errors.js';
 import { toInputItems } from '../../responses/input.utils.js';
 import { IMAGE_FIXTURES } from '../../testing/images.constants.js';
-import { resultOf, userWith } from '../../testing/images.fake.js';
+import { pngOfSize, resultOf, userWith } from '../../testing/images.fake.js';
 import { splitNativeFiles } from '../native-parts.utils.js';
 
 const rule = { api: 'Test API', types: ['image/png'], maxDataChars: 8 };
@@ -85,6 +85,41 @@ describe('splitNativeFiles', () => {
     expect(split.lines).toEqual([
       '[File not shown: "shot.png" (image/png). It is too large for the model\'s API.]',
     ]);
+  });
+
+  it('names an image with a side past the rule in text, in either direction, and sends the rest', () => {
+    const sideRule = { ...rule, maxDataChars: 1_000, maxImageSide: 8_000 };
+    const tall = pngOfSize({ width: 1_200, height: 8_001 });
+    const wide = pngOfSize({ width: 8_001, height: 1_200 });
+    const limit = pngOfSize({ width: 8_000, height: 8_000 });
+    const split = splitNativeFiles({
+      message: userWith({ content: 'x', attachments: [tall, wide, limit] }),
+      rule: sideRule,
+    });
+
+    expect(split.send).toEqual([limit]);
+    expect(split.lines).toHaveLength(2);
+    expect(split.lines[0]).toContain("more pixels than the model's API takes");
+    expect(split.lines[0]).toContain('Resize or crop');
+  });
+
+  it('sends an image it cannot read the size of, and any image when the rule has no side limit', () => {
+    const sideRule = { ...rule, maxImageSide: 8_000 };
+    const tall = { ...pngOfSize({ width: 1, height: 20_000 }), data: 'AAAA' };
+
+    expect(
+      splitNativeFiles({ message: userWith({ content: 'x', attachments: [tall] }), rule: sideRule })
+        .send,
+    ).toEqual([tall]);
+    expect(
+      splitNativeFiles({
+        message: userWith({
+          content: 'x',
+          attachments: [pngOfSize({ width: 1, height: 20_000 })],
+        }),
+        rule: { ...rule, maxDataChars: 1_000 },
+      }).lines,
+    ).toEqual([]);
   });
 
   it('sends no file of a tool error and names each in text', () => {

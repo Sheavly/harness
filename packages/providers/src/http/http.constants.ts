@@ -78,3 +78,6 @@ export const MODEL_TLS_GROUPS = 'X25519:X25519MLKEM768:P-256:P-384:P-521';
 
 /** The code Node gives a TLS context whose group list names a group this OpenSSL doesn't know. */
 export const UNKNOWN_TLS_GROUP_CODE = 'ERR_CRYPTO_OPERATION_FAILED';
+
+/** Base64 characters read to find an image's size: its header, which can follow a long EXIF block. */
+export const IMAGE_HEADER_CHARS = 1_048_576;
