@@ -361,6 +361,13 @@ throw e; logger.warn(…)` is fine). A function inside the catch is its own scop
   the shared config's ignores. A registry typed `any`, cast to another shape, assigned to a
   structural type that re-declares `start` or extended through a mixin is left to review, and so
   is whether reads of the shared registry pass the caller's session.
+- **A provider states its file limits** (`harness/provider-states-native-limits`, source files
+  except tests and fakes): an object literal or class that defines `stream` and `native` also
+  defines `nativeLimits`. An adapter states the limits of its API (`{ maxImageSide }`, or
+  `undefined` when it has none); a wrapper passes the wrapped provider's on, live, like `native`,
+  so the loop reads the limit of the model in use. An object literal with a spread element is
+  not checked, since the spread may carry it. A provider built by a function that copies another,
+  or a member under a computed key, is left to review.
 - **Free text is escaped for the model** (`harness/no-unescaped-model-text`, type-aware, source
   files of packages, not apps): a template literal piece, a `+` or `+=` operand, or an element of
   an array given to `.join(...)`, that prints `title`, `command`, `description`, `error`,
