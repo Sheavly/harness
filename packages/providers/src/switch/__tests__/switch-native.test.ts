@@ -39,6 +39,25 @@ describe('ProviderSwitch: the media types a model takes', () => {
     expect(providers.native).toEqual([]);
   });
 
+  it('reports the file limits of whichever provider is active, live, and of a pinned one', () => {
+    const limited = (maxImageSide: number): Provider => ({
+      ...named(['image/png']),
+      nativeLimits: { maxImageSide },
+    });
+    const providers = new ProviderSwitch()
+      .add('a', limited(8_000))
+      .add('b', limited(2_000))
+      .add('c', named(['image/png']));
+
+    expect(providers.nativeLimits).toEqual({ maxImageSide: 8_000 });
+    providers.use('b');
+    expect(providers.nativeLimits).toEqual({ maxImageSide: 2_000 });
+    providers.use('c');
+    expect(providers.nativeLimits).toBeUndefined();
+    providers.setEffort({ name: 'a', effort: 'high' });
+    expect(providers.pinned('a').nativeLimits).toEqual({ maxImageSide: 8_000 });
+  });
+
   it('passes the list of a pinned provider on, with or without an effort set', () => {
     const providers = new ProviderSwitch()
       .add('a', named(['image/png']))

@@ -61,6 +61,12 @@ describe('Messages API: what the adapter says it takes', () => {
 
     expect(provider.native).toEqual(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
   });
+
+  it('states the most pixels on a side of an image its API takes, for the loop to read', () => {
+    const { provider } = send({ histories: [] });
+
+    expect(provider.nativeLimits).toEqual({ maxImageSide: 8_000 });
+  });
 });
 
 describe('Messages API: images in a user message', () => {

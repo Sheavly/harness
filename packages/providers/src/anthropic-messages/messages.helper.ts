@@ -30,6 +30,7 @@ export function createMessagesProvider(config: MessagesProviderConfig): Provider
 
   return {
     native: MESSAGES_FILE_RULE.types,
+    nativeLimits: { maxImageSide: MESSAGES_FILE_RULE.maxImageSide },
     async *stream({ instructions, messages, notices, tools, signal, effort, temperature }) {
       // Effort enables adaptive thinking; preserve its signed blocks across tool calls as well.
       const reasoningSource =
