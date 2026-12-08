@@ -22,10 +22,8 @@ export function ViewLink(props: { target: ViewLinkTarget; label?: string }) {
   const cleanLabel = label === undefined ? '' : terminalLine(limitChars({ text: label }));
   const showsDestination = cleanLabel !== '' && cleanLabel !== destination;
   const shownLabel = showsDestination ? cleanLabel : destination;
-  const openable = openableUrl(target);
-  // A URL the shown destination cuts is not made a link: what the reader checks is what it opens.
-  const url =
-    openable !== undefined && limitChars({ text: openable }) === openable ? openable : undefined;
+  // `openableUrl` refuses a URL the shown destination would cut: what the reader checks is what it opens.
+  const url = openableUrl(target);
   const first = url === undefined ? shownLabel : linkedLabel({ label: shownLabel, url });
 
   return (

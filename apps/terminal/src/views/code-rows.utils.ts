@@ -4,6 +4,7 @@ import { createCodePaint } from '../markdown/markdown-theme.utils.js';
 import type { SafeText } from '../render/terminal-text.types.js';
 import { trustedSafeText } from '../render/terminal-text.utils.js';
 import type { Palette } from '../theme/theme.types.js';
+import { showLookalikes } from './safe-lines.utils.js';
 import {
   CODE_HIGHLIGHT_MARK,
   CODE_NUMBER_RULE,
@@ -28,12 +29,14 @@ type CodeParams = {
 function firstLines(text: string): { lines: string[]; total: number } {
   const all = text.slice(0, MAX_CODE_CHARS).replace(/\r\n?/g, '\n').split('\n');
 
-  return { lines: all.slice(0, CODE_ROWS), total: all.length };
+  // The views' lookalike layer runs before the chat's escape and the highlighter, so what it
+  // shows as a code is plain text to them and their colour codes are never escaped.
+  return { lines: all.slice(0, CODE_ROWS).map(showLookalikes), total: all.length };
 }
 
 /**
  * The code as rows: a column marking highlighted lines, the line number, a rule, then the
- * highlighted, escaped code, each row cut with `…` to the width (a wrapped line to a few
+ * highlighted code (each line through the views' lookalike layer, then the chat's escape), each row cut with `…` to the width (a wrapped line to a few
  * rows' worth, which Ink then wraps). The highlighter's own colour codes are the only escapes in
  * a row; under `NO_COLOR` there are none. Only the lines drawn are read, so a long text costs
  * no more than a short one. `more` counts the lines not drawn.

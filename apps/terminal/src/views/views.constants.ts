@@ -21,14 +21,14 @@ export const CUT_MARK = '…';
 /** What a lone surrogate (half of a character) is drawn as. */
 export const LONE_SURROGATE_MARK = '\uFFFD';
 
+/** A space separator (`\p{Zs}`): drawn as one ASCII space where a view shows lookalike characters. */
+export const SPACE_SEPARATOR = /\p{Zs}/u;
+
 /** How many columns a tab takes where a row must be one line of single cells. */
 export const TAB_SPACES = 4;
 
 /** The cells the frame's gutter takes from every body row: Ink's left border and its padding. */
 export const FRAME_GUTTER_CELLS = 1 + GUTTER_PADDING;
-
-/** Most characters of one string a view draws; more is cut with `…` before any work on it (the protocol's inline text limit). */
-export const MAX_DRAWN_CHARS = 4000;
 
 /** Most runs of inline text drawn. */
 export const MAX_DRAWN_RUNS = 64;

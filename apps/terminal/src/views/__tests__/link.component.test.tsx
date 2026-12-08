@@ -117,6 +117,45 @@ describe('LinkView', () => {
     expect(raw).toContain('\\u0007');
   });
 
+  it.each([
+    ['a Hangul filler', 'https://example.com/\u3164'],
+    ['a Braille blank', 'https://example.com/a\u2800b'],
+    ['a grapheme joiner', 'https://example.com/a\u034Fb'],
+    ['a private-use character', 'https://example.com/\uE000'],
+    ['an unassigned character', 'https://example.com/\u0378'],
+    ['a variation selector', 'https://example.com/a\uFE00'],
+    ['a no-break space', 'https://example.com/\u00A0x'],
+    ['three combining marks', `https://example.com/a${'\u0301'.repeat(3)}`],
+    ['a lone high surrogate', 'https://example.com/a\uD800b'],
+    ['a lone low surrogate', 'https://example.com/a\uDC00'],
+    ['an object replacement character', 'https://example.com/a\uFFFCb'],
+  ])('does not open a URL with %s, which its visible destination would hide', (_name, url) => {
+    terminalWithLinks(true);
+
+    const raw = drawRaw({
+      node: <LinkView component={{ type: 'link', to: urlTarget(url), label: 'go' }} />,
+      columns: 120,
+    });
+
+    expect(openableUrl(urlTarget(url))).toBeUndefined();
+    expect(raw).not.toContain('\u001b]8');
+  });
+
+  it('refuses a URL over 4000 characters in openableUrl itself, and opens one of exactly 4000', () => {
+    const exact = `https://example.com/${'a'.repeat(3980)}`;
+    const long = `https://example.com/${'a'.repeat(3994)}`;
+
+    expect(long).toHaveLength(4014);
+    expect(openableUrl(urlTarget(long))).toBeUndefined();
+    expect(openableUrl(urlTarget(exact))).toBe(exact);
+  });
+
+  it('still opens a URL of ordinary international text', () => {
+    for (const url of ['https://example.com/caf\u00E9', 'https://example.com/e\u0301\u0302']) {
+      expect(openableUrl(urlTarget(url))).toBe(url);
+    }
+  });
+
   it('keeps both label and destination whole at narrow widths', () => {
     const rows = drawLink({ to: URL_TARGET, label: 'The documentation', columns: 20 });
     const text = rows.join('').replace(/\s/g, '');

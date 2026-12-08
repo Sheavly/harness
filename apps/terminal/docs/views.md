@@ -65,6 +65,35 @@ and lone surrogates are drawn as visible `\u…` codes and never sent. A string 
 maximum first (`limitChars`, 4000 characters, 64 runs), so a hostile view costs what a drawn one
 costs.
 
+The views' primitives go further than `plainTerminalText`, which the chat also uses and which is
+unchanged: they also make visible the characters that draw blank or look like another, so a view
+cannot pad a row with what looks empty. Per class:
+
+| Characters                                                                                                                                              | Drawn as                                            | Why                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Hangul fillers `U+115F` `U+1160` `U+3164` `U+FFA0`, Braille blank `U+2800`, grapheme joiner `U+034F`, Khmer inherent vowels `U+17B4/5`                  | a code (`\u3164`)                                   | they draw nothing and are not space: only a code shows them                                       |
+| private-use (`\p{Co}`) and unassigned (`\p{Cn}`) code points, variation selectors but `U+FE0E` and `U+FE0F` (`U+FE00-D`, `U+180B-D/F`, `U+E0100-E01EF`) | a code (`\ue000`; `\u{f0000}` past the first plane) | a font may draw anything or nothing; a selector changes what the character before it looks like   |
+| every space separator but the ASCII space (`\p{Zs}`: `U+00A0`, `U+1680`, `U+2000-200A`, `U+202F`, `U+205F`, `U+3000`)                                   | one space, in a block, a line and rows alike        | it is only blank, and a view may draw blank: the same as `terminalLine` always did                |
+| more than two combining characters in a row (`\p{M}`, Hangul vowel and final jamo, emoji skin tones)                                                    | the first two, then one `…`                         | one base with 3,000 marks is one cell wide and a screenful tall; coding each would be wider still |
+
+`U+FE0E` and `U+FE0F` stay because they choose text or emoji presentation (`❤️` is drawn as the
+emoji); a zero-width joiner is `\p{Cf}`, which `plainTerminalText` already shows as `\u200d`, so a
+ZWJ family is drawn as its parts. Ordinary accents (`é` as `e` and `U+0301`), Devanagari, Thai and
+Arabic marks up to two a base are drawn as written. `cutLine` therefore never returns more than a
+base and two marks for a cell (one base and 3,000 marks at 10 columns is `a`, two marks and `…`,
+4 characters, where it was 3,001). The class is defined once, in `links/links.constants.ts`
+(`INVISIBLE_CHARACTER`, `COMBINING_CHARACTER`, `MAX_MARKS_PER_BASE`): `openableUrl` refuses a URL
+that holds one of those characters, half of a surrogate pair, `U+FFFC`, or a run of marks longer
+than a view draws, or that is longer than 4000 characters (`MAX_DRAWN_CHARS`, the length a view
+draws whole), so the destination a reader sees is the one that opens.
+
+The `code` view uses the same layer before the chat's own functions: each code line passes
+`showLookalikes` (the views' layer, as a string) and then `escapeCodeLine` and the highlighter, which
+are the chat's and unchanged, so a character the layer shows as a code is plain text to the
+highlighter and its colour codes are never escaped. The title, the attachment note and the
+`… more lines` note go through `terminalBlock`; the language is only read by the highlighter and
+never drawn.
+
 The result is typed. `SafeText` (`render/terminal-text.types.ts`) is a branded string, text whose
 control characters are already visible codes. `plainTerminalText` (`render/terminal-text.utils.ts`)
 is what makes it, and the only other maker is `trustedSafeText` in the same file, for text whose
@@ -79,7 +108,14 @@ the refusal. A type cannot stop `'x' as SafeText`; the cast belongs in the produ
 The only escapes the catalogue writes are its own: SGR styling (never under `NO_COLOR`) and
 OSC 8 links. `conformance-ink-leaks.test.tsx` draws the injection fixtures with colour forced on,
 removes those two shapes from the raw frame and expects no control, bidi or zero-width character
-left.
+left. A second oracle, `views/testing/lookalike-characters.fake.ts` (written by ranges of its own,
+not from the escaping's definition), also expects no blank-drawing or lookalike character and no
+run of more than two combining marks, in the frames and in the URL of any OSC 8 link. The same
+test poisons every text of each injection fixture with one hostile string for each class above
+(including 300 emoji skin tones and 300 Hangul vowels) and draws them all; it adds a `code` fixture
+of its own, as the kit has none. `code-lookalikes.component.test.tsx` draws each class in a code
+line, the title, the language and the attachment note at 20, 40 and 80 columns, with colour and
+without.
 
 ## Tones
 
@@ -144,6 +180,48 @@ the terminal draws (constants in `views.constants.ts`).
 | section, list nesting | depth 8                 | indentation stops after 4 levels (`MAX_INDENT_LEVELS`): deeper content is drawn flat |
 | frame title           | none below 4000         | about 2 rows, cut with `…`                                                           |
 
+### Height
+
+A text, stack, list, section or `kv` has no row cap: the views are drawn at their natural height,
+and the only bound on how tall one is comes from the protocol's size bound for a view
+(`MAX_VIEW_BYTES`, 49,152 bytes of JSON). Measured at 20 columns (18 for the body) by drawing a
+stack of the most 4,000-character texts that fit the bound, through the real frame and Ink's
+`renderToString` (a throwaway test run once, not kept): texts of `x` give 2,688 rows in 12 texts
+(61 to 165 ms), and texts of nothing but line breaks give 24,012 rows in 6 texts (257 ms), which is
+the worst case found, as a line break costs one byte and a row. A drawn row is bounded in width
+and in cost, but the rows are not bounded in number. Where a height cap belongs is the placement
+of views on a surface (#684), which is not part of the catalogue: it knows the screen, and may
+clip, scroll or collapse a view; a cap in a component would cut a view the surface could have
+placed whole.
+
+What a section or a list item sets its content in is taken from the width that content measures:
+the environment below `NestedLevel` has that many columns fewer (a section's `INDENT_CELLS`, a
+list item's marker width, nothing past `MAX_INDENT_LEVELS`), so a table, `kv`, log, code row or
+progress bar inside them is laid out for what is left of the screen. A `confirm` child, a stacked
+`kv` value, the value column of a `kv` and a component in a table cell measure the same way.
+
+Below 7 columns a framed row can be wider than the screen. The frame's own gutter is 2 cells
+(Ink's border and its padding), so a body has `columns - 2` cells, and what is not cut to the
+room it has (a `kv`, a progress, a component cell, a table's last cells) is not kept to it.
+Measured at 1 to 10 columns, the widest body row (gutter included) against the screen:
+
+| Component                                               | Wider than the screen at | Widest row then                                             |
+| ------------------------------------------------------- | ------------------------ | ----------------------------------------------------------- |
+| text (wrapped by Ink)                                   | 1 and 2 columns          | not wrapped: the whole line                                 |
+| progress                                                | 1 and 2 columns          | 31 and 32 cells                                             |
+| `kv` (stacked)                                          | 1 to 4 columns           | `columns` + 11; `columns` + 20 with a progress as its value |
+| table, as a grid or as records, and its component cells | 1 to 6 columns           | `columns` + 1                                               |
+| code, divider, log                                      | never                    | the screen                                                  |
+
+From 7 columns up no row measured was wider than the screen for a view drawn at the top level or
+inside one section or list. Deeper nesting is measured by `nested-width.component.test.tsx` from
+20 columns (every depth, 0 to 20), and at 7, 10 and 15 columns for one level only: below 20 the
+indent of nested sections and lists (an ordered list's marker is 3 cells a level) leaves a view too
+few cells. A probe with six simple leaves (text, divider, progress, `kv`, code, a two-column
+table) found rows wider than the screen at 7 and 8 columns from two levels of nesting, at 10 from
+three levels of ordered lists or four of sections or unordered lists, at 12 from three levels of
+ordered lists, and at 15 only from four levels of ordered lists (a table, 16 cells); none at 20.
+
 A column holding a component (a progress bar, a link) is measured by a guess of 24 cells
 (`TABLE_COMPONENT_CELLS`), as the runtime hands it drawn; a text cell is measured exactly.
 
@@ -189,6 +267,23 @@ columns: its label is 125 cells, which no row holds, and Ink would break it insi
 - A table cell holding a component is measured by a guess of 24 cells.
 - A log line is cut to one row, never wrapped.
 - Interactive components are inert (input is #686).
+- A link's destination is shown as written: a lookalike or international host (`аpple.com` with a
+  Cyrillic `а`, or its `xn--` form) and a name that imitates an owner are not detected; reserving
+  names is tracked with the `harness` name (#720). Only the characters above, which draw nothing
+  or draw as another character in the same cell, are made visible.
+- The cap of two combining marks a base also cuts legitimate text that stacks three or more on
+  one base. Measured: the Tibetan `ཧཱུྃ་བྷྲཱུྃ` is drawn as `ཧཱུ…་བྷྲ…` and a Thai `ก` with a vowel and
+  two tone marks as `กิ่…`; the Hebrew, Devanagari, Arabic and Khmer samples tried (`שָׁלוֹם`,
+  `हिन्दी`, `مُحَمَّد`, `ក្រុង`) were drawn whole. A URL with three marks in a row is not opened.
+  This is accepted: one base with 3,000 marks is one cell wide and a screenful tall, and no cap
+  that stops it can tell it from stacked text.
+- Ink and the terminal UI library (pi-tui) measure some strings differently: a lone regional
+  indicator (`🇺`) and a Devanagari conjunct (consonant, virama, consonant: `क्ष`). Ink wraps by
+  its own measure, so a row can be wider than the layout expects by the library's. Measured in a
+  20-column box: `'🇺 '.repeat(20)` and `'क्ष '.repeat(20)` each came out as two rows of 29 cells by
+  the library's measure. `cutLine` measures with the library and is never wider than its columns;
+  conjuncts are not escaped, as that would mangle ordinary Hindi.
+- Text and stack views are as tall as their content (see Height).
 - `SafeText` is a type: it cannot stop a cast, or a component that uses Ink's `<Text>` with a raw
   string of its own.
 - The name `harness` is not reserved for extensions (#720).

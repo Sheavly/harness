@@ -1,10 +1,6 @@
 import type { ViewInline } from '@sheavly/protocol/view/view.types';
-import {
-  CUT_MARK,
-  FRAME_GUTTER_CELLS,
-  MAX_DRAWN_CHARS,
-  MAX_DRAWN_RUNS,
-} from './views.constants.js';
+import { MAX_DRAWN_CHARS } from '../links/links.constants.js';
+import { CUT_MARK, FRAME_GUTTER_CELLS, MAX_DRAWN_RUNS } from './views.constants.js';
 
 /** The columns a body row has inside the frame: what is left of the screen after the gutter (one at the least). */
 export function bodyColumns(columns: number): number {

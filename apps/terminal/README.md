@@ -188,6 +188,10 @@ that.
   same file, for a highlighter's styled row), and `ViewText`, `ViewRow` and `ViewPaintedRow` accept
   nothing else, so a raw string does not compile there. It is a type: a cast, or a component's own
   Ink `<Text>`, is not stopped by it.
+- **Lookalike characters:** the views' escaping also shows the characters that draw blank or look
+  like another (Hangul fillers, the Braille blank, private-use and unassigned code points, most
+  variation selectors) as codes, turns other space separators into a space, and keeps at most two
+  combining marks a base (`docs/views.md`). The chat's text is not changed by it.
 - **Tones** carry a mark (`✓ ⚠ ✗ ℹ ▸ ·`), so none depends on colour (`NO_COLOR`, the colourblind
   theme).
 - **Links** show their destination next to the label, always; OSC 8 only for a URL that passes the
