@@ -14,6 +14,13 @@ export const MAX_IMAGE_DIMENSION = 8_000;
 /** Base64 characters read to find an image's size: its header, which can follow a long EXIF block. */
 export const IMAGE_HEADER_CHARS = 1_048_576;
 
+/**
+ * The most files one fitted image may become (tiles of a very tall page). A message holds at most
+ * 20 files, and many images in one request lower what some APIs take of each, so a fitter is
+ * held to a few.
+ */
+export const MAX_FITTED_FILES = 8;
+
 /** A type's name: `<owner>.<name>`, lowercase, like every contribution. */
 export const ATTACHMENT_TYPE_NAME_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 

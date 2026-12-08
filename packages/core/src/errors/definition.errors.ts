@@ -1,10 +1,11 @@
 /** What can be defined wrong, and how the error names it. */
-type Definable = 'tool' | 'hook' | 'attachment type';
+type Definable = 'tool' | 'hook' | 'attachment type' | 'attachment fitter';
 
 /**
- * A tool, hook or attachment type is defined wrong (`defineTool`, `defineHook`, `AttachmentTypes`):
- * a reserved input field, a hook that handles nothing, two attachment types for one media type.
- * Thrown when the definition is made, so it fails at startup, not mid-run.
+ * A tool, hook, attachment type or attachment fitter is defined wrong (`defineTool`, `defineHook`,
+ * `AttachmentTypes`, `AttachmentFitters`): a reserved input field, a hook that handles nothing, two
+ * attachment types for one media type. Thrown when the definition is made, so it fails at startup,
+ * not mid-run.
  */
 export class DefinitionError extends Error {
   override name = 'DefinitionError';

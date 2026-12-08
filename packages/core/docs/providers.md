@@ -121,6 +121,14 @@ and when the loop keeps a tool's files, so the model in use decides: a tool imag
 refused with a note that names the limit, and an image already in history is named in text instead
 of sent. Left out, the API states no limit. A wrapper passes it on, like `native`.
 
+Where a run has a fitter for the media type (an `AttachmentFitter` an extension contributes, held
+in `RunAttachments.fitters`), `ingestAttachments({ fit: { fitters, maxImageSide } })` makes an
+image past the limit fit instead of refusing it: the fitter scales it, or cuts a very tall one into
+tiles, and every file it returns is inspected and stored like an upload, with what was done kept as
+the fact `fitted`. The core decodes nothing: the fitter is extension code and is held to the limit
+it was given (a result still past it, more than `MAX_FITTED_FILES` files, or a failure refuses the
+image, with a message that says what the sender can do). With no fitter, nothing changes.
+
 A message in history holds an attachment as a reference to the conversation's attachment store,
 never the bytes. Right before each call, after every hook that edits the view has run, the loop
 presents each one (`presentMessages`, `@sheavly/core/attachment/present.helper`; the loop is its
