@@ -60,6 +60,7 @@ flowchart BT
     agents["@sheavly/agents"]
     attachments["@sheavly/attachments"]
     coding["@sheavly/coding"]
+    image_scale["@sheavly/image-scale"]
     pdf["@sheavly/pdf"]
     spreadsheet["@sheavly/spreadsheet"]
     text_files["@sheavly/text-files"]
@@ -76,6 +77,7 @@ flowchart BT
   backend --> attachments
   backend --> coding
   backend --> host
+  backend --> image_scale
   backend --> pdf
   backend --> providers
   backend --> spreadsheet
@@ -93,6 +95,8 @@ flowchart BT
   host --> extension
   host --> loop
   host --> tools
+  image_scale --> extension
+  image_scale --> worker_pool
   logger --> runtime
   loop --> runtime
   pdf --> extension
