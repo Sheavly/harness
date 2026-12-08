@@ -76,6 +76,41 @@ describe('ingestAttachments with a fitter: an image past what the model takes', 
     expect(store.size).toBe(0);
   });
 
+  it('refuses a set that no message could hold, before anything is stored', async () => {
+    const store = new MemoryAttachments();
+    const inputs = Array.from({ length: 4 }, () => tall);
+
+    // Four images of eight tiles are 32 files, more than the 20 a message holds.
+    await expect(ingestAttachments({ types, store, inputs, fit: fit(8) })).rejects.toMatchObject({
+      reason: 'invalid_attachment',
+      message: expect.stringContaining('more than a message may hold') as string,
+    });
+    expect(store.size).toBe(0);
+  });
+
+  it('keeps as many files as a message may hold', async () => {
+    const store = new MemoryAttachments();
+    const inputs = Array.from({ length: 5 }, () => tall);
+    const stored = await ingestAttachments({ types, store, inputs, fit: fit(4) });
+
+    expect(stored).toHaveLength(20);
+  });
+
+  it('does not count what a message holds when there is no fit: the caller bounds its inputs', async () => {
+    const store = new MemoryAttachments();
+    const small = {
+      mediaType: 'image/png',
+      data: pngHeader({ width: 1, height: 1 }).toString('base64'),
+    };
+    const stored = await ingestAttachments({
+      types,
+      store,
+      inputs: Array.from({ length: 21 }, () => small),
+    });
+
+    expect(stored).toHaveLength(21);
+  });
+
   it('keeps nothing when the quota runs out between the tiles', async () => {
     const store = new MemoryAttachments(2);
 

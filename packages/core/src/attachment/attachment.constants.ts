@@ -21,6 +21,13 @@ export const IMAGE_HEADER_CHARS = 1_048_576;
  */
 export const MAX_FITTED_FILES = 8;
 
+/**
+ * How long a fitter may take for one image. It is stopped after this long (its signal aborts and
+ * the image is refused), and a fitter that ignores its signal is not waited for, so one image
+ * cannot hold an upload or a tool call hostage.
+ */
+export const FIT_TIMEOUT_MS = 30_000;
+
 /** A type's name: `<owner>.<name>`, lowercase, like every contribution. */
 export const ATTACHMENT_TYPE_NAME_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 

@@ -1,6 +1,8 @@
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_INLINE_ATTACHMENT_BASE64_CHARS,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
 } from '@sheavly/protocol/attachment/attachment.constants';
 import type {
   AttachmentFacts,
@@ -148,6 +150,21 @@ function keptWithAccount(params: { facts: AttachmentFacts; account: string }): A
   return merged.success ? merged.data : params.facts;
 }
 
+/** Refuses a set of files that no message could hold: too many files, or more bytes than allowed. */
+function assertWithinMessage(checked: readonly Checked[]): void {
+  const bytes = checked.reduce(
+    (sum, item) => sum + ('put' in item ? item.put.bytes.byteLength : 0),
+    0,
+  );
+
+  if (checked.length > MAX_ATTACHMENTS_PER_MESSAGE || bytes > MAX_MESSAGE_ATTACHMENT_BYTES) {
+    throw new AttachmentError({
+      reason: 'invalid_attachment',
+      message: `Fitting the images makes ${checked.length} files and ${bytes} bytes, more than a message may hold (${MAX_ATTACHMENTS_PER_MESSAGE} files, ${MAX_MESSAGE_ATTACHMENT_BYTES} bytes). Send fewer or smaller images.`,
+    });
+  }
+}
+
 /**
  * Keeps the files of `checked` in order and returns what a message holds for each. `created`
  * collects the references this call made, as it goes, so the caller can take them back.
@@ -211,6 +228,10 @@ export async function ingestAttachments(params: {
 
   for (const input of inputs) {
     checked.push(...(await checkInput({ types, store, input, fit, signal })));
+
+    // A fitter makes an input several files: the message is held to what one may hold as they come,
+    // before the next image is decoded and before anything is stored.
+    if (fit) assertWithinMessage(checked);
   }
 
   const created: AttachmentRef[] = [];
