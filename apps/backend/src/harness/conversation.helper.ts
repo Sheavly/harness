@@ -80,6 +80,7 @@ export function harnessConversation(params: {
   const attachments: RunAttachments = {
     types: harness.attachmentTypes,
     store: harness.attachmentStore,
+    fitters: harness.attachmentFitters,
   };
 
   return {

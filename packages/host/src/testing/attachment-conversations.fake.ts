@@ -3,7 +3,9 @@ import type {
   AttachmentType,
   RunAttachments,
 } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
 import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
+import type { NativeLimits } from '@sheavly/core/provider/provider.types';
 import { imageAttachmentType } from '@sheavly/core/attachment/image-attachment.utils';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
@@ -146,6 +148,10 @@ type AttachmentParams = {
   types?: readonly AttachmentType[];
   /** Model calls (1-based) that wait until `release(n)`. */
   held?: number[];
+  /** What makes an image past the model's limit fit, as an extension would contribute it. */
+  fitters?: AttachmentFitters;
+  /** What the model's API refuses of an image; read live, so a test may switch it. */
+  limits?: () => NativeLimits | undefined;
   /** A conversation built without attachments, as an app that keeps none builds one. */
   without?: boolean;
   /** Told when a prompt the conversation ran itself fails. */
@@ -177,6 +183,9 @@ export function attachmentConversations(params: AttachmentParams = {}) {
       const harness = createHarness({
         title: 'Chat',
         provider: {
+          get nativeLimits() {
+            return params.limits?.();
+          },
           stream: (request) => {
             sent.push(request.messages);
             prompts.push(request.messages.findLast((m) => m.role === 'user')?.content ?? '');
@@ -190,6 +199,7 @@ export function attachmentConversations(params: AttachmentParams = {}) {
       const attachments: RunAttachments = {
         types,
         store: params.storeFor?.({ id, kept }) ?? kept,
+        ...(params.fitters && { fitters: params.fitters }),
       };
 
       runs.set(id, attachments);

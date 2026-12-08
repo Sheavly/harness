@@ -1,5 +1,6 @@
 import { createAgentsExtension } from '@sheavly/agents/agents/agents.helper';
 import { createAttachmentsExtension } from '@sheavly/attachments/attachments/attachments.helper';
+import { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { createCodingExtension } from '@sheavly/coding/extension/coding-extension.helper';
 import { importConfinedFile } from '@sheavly/coding/files/file-import.helper';
@@ -220,6 +221,9 @@ export async function createBackendHarness(
 
   attachmentAccess.setTypes(attachmentTypes);
 
+  // The run's fitters, from the same merge: they make an image past the model's limit fit.
+  const attachmentFitters = new AttachmentFitters(contributions.attachmentFitters);
+
   try {
     // Refused loudly (naming the extension) when an extension replaces the base and the app passed
     // its own: the run never starts, like any extension that failed.
@@ -245,6 +249,7 @@ export async function createBackendHarness(
     fileLocks,
     workingRoots,
     attachmentTypes,
+    attachmentFitters,
     attachmentStore,
     // Only what activated and what its manifest declared: the host checked both before the merge.
     actions: new ExtensionActions({ actions: contributions.actions, active }),

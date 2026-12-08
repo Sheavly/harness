@@ -1,10 +1,20 @@
 import type { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
-import type { AttachmentStore, RunAttachments } from '@sheavly/core/attachment/attachment.types';
+import type { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
+import type {
+  AttachmentStore,
+  ImageFit,
+  RunAttachments,
+} from '@sheavly/core/attachment/attachment.types';
 import { safeName } from '@sheavly/core/attachment/attachment.utils';
-import { ingestAttachment } from '@sheavly/core/attachment/ingest.helper';
+import { imageFitOf } from '@sheavly/core/attachment/fit-image.helper';
+import { ingestAttachments } from '@sheavly/core/attachment/ingest.helper';
 import { pastImageSide } from '@sheavly/core/attachment/inspect-image.utils';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import type { NativeLimits } from '@sheavly/core/provider/provider.types';
+import {
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+} from '@sheavly/protocol/attachment/attachment.constants';
 import type {
   InlineAttachment,
   StoredAttachment,
@@ -53,6 +63,61 @@ function imageTooLarge(params: {
   }
 
   return { reason: 'image_too_large', maxSide };
+}
+
+/**
+ * How a tool's image is made to fit the model in use: with a fitter for its media type the ingest
+ * fits it (and refuses it if it cannot); without one, an image past the limit is refused here, with
+ * the limit named.
+ */
+function fitOrRefuse(params: {
+  file: InlineAttachment;
+  fitters: AttachmentFitters | undefined;
+  limits: NativeLimits | undefined;
+}): { fit: ImageFit | undefined; tooLarge: AttachmentRefusal | undefined } {
+  const { file, fitters, limits } = params;
+  const fit = imageFitOf({ fitters, limits });
+  const fitted = fit?.fitters.find(file.mediaType) !== undefined;
+
+  return { fit, tooLarge: fitted ? undefined : imageTooLarge({ file, limits }) };
+}
+
+/** What became of one file of a tool result: the files kept for it, a refusal, or the abort. */
+type KeptOne = { stored: StoredAttachment[] } | { refusal: AttachmentRefusal } | { aborted: true };
+
+/**
+ * Keeps one file of a tool result, as the files a fitter makes of it when it is an image past the
+ * limit. A fitter may make several files of one, so what the result already keeps and what this
+ * adds are held to what a message holds: past it the new files are deleted again and the file is
+ * refused as the conversation's quota is (the files kept so far are untouched).
+ */
+async function keepOne(params: {
+  types: AttachmentTypes;
+  store: AttachmentStore;
+  file: InlineAttachment;
+  fit: ImageFit | undefined;
+  kept: readonly StoredAttachment[];
+  signal: AbortSignal;
+}): Promise<KeptOne> {
+  const { types, store, file, fit, kept, signal } = params;
+
+  try {
+    const stored = await ingestAttachments({ types, store, inputs: [file], fit, signal });
+    const all = [...kept, ...stored];
+    const bytes = all.reduce((sum, each) => sum + each.bytes, 0);
+
+    if (all.length <= MAX_ATTACHMENTS_PER_MESSAGE && bytes <= MAX_MESSAGE_ATTACHMENT_BYTES) {
+      return { stored };
+    }
+
+    await deleteKept({ store, kept: stored });
+
+    return { refusal: { reason: 'quota_exceeded' } };
+  } catch (caughtError) {
+    if (signal.aborted) return { aborted: true };
+
+    return { refusal: refusalOf({ error: caughtError, types }) };
+  }
 }
 
 /** The file's name made safe for the model, when it has one: a hook's file is not checked yet. */
@@ -138,24 +203,30 @@ export async function keepToolAttachments(params: {
       continue;
     }
 
-    const tooLarge = imageTooLarge({ file: checked.data, limits });
+    const { fit, tooLarge } = fitOrRefuse({
+      file: checked.data,
+      fitters: attachments.fitters,
+      limits,
+    });
 
     if (tooLarge) {
       notes.push(note(tooLarge));
       continue;
     }
 
-    try {
-      kept.push(await ingestAttachment({ types, store, input: checked.data, signal }));
-    } catch (caughtError) {
-      // The abort is not the file's fault: no note, and the call keeps none of its files.
-      if (signal.aborted) {
-        await deleteKept({ store, kept });
+    const outcome = await keepOne({ types, store, file: checked.data, fit, kept, signal });
 
-        return withNotes({ message, notes });
-      }
+    // The abort is not the file's fault: no note, and the call keeps none of its files.
+    if ('aborted' in outcome) {
+      await deleteKept({ store, kept });
 
-      notes.push(note(refusalOf({ error: caughtError, types })));
+      return withNotes({ message, notes });
+    }
+
+    if ('refusal' in outcome) {
+      notes.push(note(outcome.refusal));
+    } else {
+      kept.push(...outcome.stored);
     }
   }
 

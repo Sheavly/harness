@@ -58,8 +58,17 @@ another extension's) stops the run at startup, with the extension named in the e
 (`AttachmentTypesError`, or the extension host's own refusal), after the extensions that activated
 are stopped, never on the first upload.
 
+An extension may also contribute an attachment fitter (`attachmentFitters`; see the extension
+package's contributions guide): what makes an image past what the model in use takes
+(`Provider.nativeLimits.maxImageSide`) fit, scaled or cut into tiles. The harness builds one
+`AttachmentFitters` registry from the merged contributions (`harness.attachmentFitters`), and every
+conversation's `RunAttachments` carries it as `fitters`, so a prompt's files, an upload and a tool's
+images are fitted the same way, with the limit read from the model in use at the call. An upload
+answers with one file, so an image a fitter would cut into several is refused there, with the
+reason to send it in a prompt. With no fitter, an image past the limit is refused as before.
+
 `harnessConversation` pairs that registry with the conversation's own store
-(`RunAttachments { types, store }`): the host's `ConversationStorage.attachments`, which is
+(`RunAttachments { types, store, fitters }`): the host's `ConversationStorage.attachments`, which is
 `conversationStore.attachments(id)`, so a placed conversation keeps its files under its own profile
 and folder (`PlacedConversationStore.attachments`) and deleting the conversation deletes them. A
 host that keeps nothing holds them in memory with the conversation. The pair goes to

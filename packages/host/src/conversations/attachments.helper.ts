@@ -1,4 +1,5 @@
 import type { AttachmentStore, LeftoverFile } from '@sheavly/core/attachment/attachment.types';
+import { imageFitOf } from '@sheavly/core/attachment/fit-image.helper';
 import { ingestAttachments } from '@sheavly/core/attachment/ingest.helper';
 import { recordOf } from '@sheavly/core/attachment/store-record.helper';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
@@ -107,6 +108,8 @@ export async function ingestPromptAttachments(params: {
     types: attachments.types,
     store: attachments.store,
     inputs,
+    // Read now, from the provider the next call goes to: a model switch changes the limit.
+    fit: imageFitOf({ fitters: attachments.fitters, limits: live.harness.provider.nativeLimits }),
     signal,
     onLeftover,
   });

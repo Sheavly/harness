@@ -1,4 +1,5 @@
 import type { LeftoverFile } from '@sheavly/core/attachment/attachment.types';
+import { imageFitOf } from '@sheavly/core/attachment/fit-image.helper';
 import { ingestAttachmentBytes } from '@sheavly/core/attachment/ingest.helper';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
@@ -37,7 +38,7 @@ export async function ingestUploaded(params: {
   onLeftover: (leftovers: readonly LeftoverFile[]) => void;
 }): Promise<StoredAttachment> {
   const { live, file, bytes, signal, ready, onLeftover } = params;
-  const { types, store } = requireAttachments(live);
+  const { types, store, fitters } = requireAttachments(live);
 
   types.require(file.mediaType);
   await ready();
@@ -46,6 +47,8 @@ export async function ingestUploaded(params: {
     types,
     store,
     file: { bytes, mediaType: file.mediaType, name: file.name },
+    // Read now, from the provider the next call goes to: a model switch changes the limit.
+    fit: imageFitOf({ fitters, limits: live.harness.provider.nativeLimits }),
     signal,
     onLeftover,
   });

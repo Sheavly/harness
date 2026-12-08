@@ -256,10 +256,26 @@ export async function ingestAttachmentBytes(params: {
   types: AttachmentTypes;
   store: AttachmentStore;
   file: AttachmentBytes;
+  /**
+   * Makes an image past what the model in use takes fit. An upload answers with one file, so an
+   * image a fitter would cut into tiles is refused here, saying to send it in a prompt.
+   */
+  fit?: ImageFit | undefined;
   signal?: AbortSignal | undefined;
   onLeftover?: ((leftovers: readonly LeftoverFile[]) => void) | undefined;
 }): Promise<StoredAttachment> {
-  const { types, store, file, signal, onLeftover } = params;
+  const { types, store, file: uploaded, fit, signal, onLeftover } = params;
+  const fitted = await fitImage({ fit, file: uploaded, signal });
+  const [file, ...tiles] = fitted.files;
+
+  if (!file || tiles.length > 0) {
+    throw new AttachmentError({
+      reason: 'invalid_attachment',
+      message:
+        'The image is too long to be one file the model takes. Send it in a prompt, where it can be split into several images, or crop it.',
+    });
+  }
+
   const { mediaType, name } = file;
 
   signal?.throwIfAborted();
@@ -275,7 +291,7 @@ export async function ingestAttachmentBytes(params: {
     });
   }
 
-  const checked = checkedBytes({ types, file });
+  const checked = checkedBytes({ types, file, account: fitted.account });
   const created: AttachmentRef[] = [];
 
   try {

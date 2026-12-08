@@ -8,7 +8,9 @@ import {
   mediaTypeSchema,
 } from '@sheavly/protocol/attachment/attachment.validator';
 import { AttachmentError } from '../errors/attachment.errors.js';
+import type { NativeLimits } from '../provider/provider.types.js';
 import { escapedLine } from '../text/text.utils.js';
+import type { AttachmentFitters } from './attachment-fitters.service.js';
 import { FIT_TIMEOUT_MS, MAX_FITTED_FILES } from './attachment.constants.js';
 import type {
   AttachmentBytes,
@@ -140,6 +142,21 @@ async function fitWithin(params: {
   );
 
   return Promise.race([fitting, stopped]);
+}
+
+/**
+ * What an ingest fits images with: the run's fitters and the limit of the model in use, read at
+ * the call so a model switch applies. `undefined` (nothing is fitted, an image past the limit is
+ * refused as before) when the run has no fitters or the model states no limit.
+ */
+export function imageFitOf(params: {
+  fitters: AttachmentFitters | undefined;
+  limits: NativeLimits | undefined;
+}): ImageFit | undefined {
+  const { fitters, limits } = params;
+  const maxImageSide = limits?.maxImageSide;
+
+  return fitters && maxImageSide !== undefined ? { fitters, maxImageSide } : undefined;
 }
 
 /**

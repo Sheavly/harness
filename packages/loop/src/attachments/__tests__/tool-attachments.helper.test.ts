@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
 import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
 import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
@@ -8,7 +9,7 @@ import type { InlineAttachment } from '@sheavly/protocol/attachment/attachment.t
 import type { ToolMessage } from '@sheavly/protocol/message/message.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { pngFile } from '../../testing/attachments.constants.js';
-import { csvFile, runAttachments } from '../../testing/attachments.fake.js';
+import { csvFile, runAttachments, tilingFitters } from '../../testing/attachments.fake.js';
 import { keepToolAttachments } from '../tool-attachments.helper.js';
 
 const message: ToolMessage = {
@@ -109,6 +110,76 @@ describe('keepToolAttachments: a tool result with files', () => {
     const kept = await keep({ inline: [{ ...pngFile, data: header.toString('base64') }] });
 
     expect(kept.attachments).toHaveLength(1);
+  });
+
+  it('keeps a tall image as the tiles a fitter makes of it, and says what was done in its facts', async () => {
+    const header = Buffer.from(pngFile.data, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(9_000, 20);
+
+    const store = new MemoryAttachments();
+    const tall = { ...pngFile, name: 'page.png', data: header.toString('base64') };
+    const kept = await keepToolAttachments({
+      message,
+      inline: [tall],
+      attachments: runAttachments(store, tilingFitters(3)),
+      limits: { maxImageSide: 2_000 },
+      signal,
+    });
+
+    expect(kept.content).toBe('made');
+    expect(kept.attachments?.map((file) => file.name)).toEqual([
+      'page.png-1.png',
+      'page.png-2.png',
+      'page.png-3.png',
+    ]);
+    expect(kept.attachments?.[0]?.facts).toMatchObject({ fitted: 'split into 3 images' });
+    expect(store.size).toBe(3);
+  });
+
+  it('keeps no more files for one result than a message may hold, and leaves none of the rest stored', async () => {
+    const header = Buffer.from(pngFile.data, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(9_000, 20);
+
+    const store = new MemoryAttachments();
+    const tall = (name: string) => ({
+      ...pngFile,
+      name,
+      data: header.toString('base64'),
+    });
+    // Three images of eight tiles are 24 files: the first two fit (16), the third would make 24.
+    const kept = await keepToolAttachments({
+      message,
+      inline: [tall('a.png'), tall('b.png'), tall('c.png')],
+      attachments: runAttachments(store, tilingFitters(8)),
+      limits: { maxImageSide: 2_000 },
+      signal,
+    });
+
+    expect(kept.attachments).toHaveLength(16);
+    expect(kept.content).toContain('The file 3 (named "c.png") was not kept');
+    expect(store.size).toBe(16);
+  });
+
+  it('still refuses a tall image with the limit named when the run has no fitter for it', async () => {
+    const header = Buffer.from(pngFile.data, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(9_000, 20);
+
+    const kept = await keepToolAttachments({
+      message,
+      inline: [{ ...pngFile, data: header.toString('base64') }],
+      attachments: runAttachments(new MemoryAttachments(), new AttachmentFitters([])),
+      limits: { maxImageSide: 2_000 },
+      signal,
+    });
+
+    expect(kept.content).toContain('longer than 2000 pixels');
+    expect(kept).not.toHaveProperty('attachments');
   });
 
   it('is the same message when the tool returned no files', async () => {

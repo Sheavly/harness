@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
 import { AttachmentTypes } from '@sheavly/core/attachment/attachment-types.service';
 import type {
   AttachmentStore,
@@ -11,6 +12,7 @@ import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import type { InlineAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import { PNG_BASE64 } from './attachments.constants.js';
 
 export const csvFile = (text: string, name = 'sales.csv'): InlineAttachment => ({
   mediaType: 'text/csv',
@@ -35,8 +37,36 @@ function csvType(): AttachmentType {
 }
 
 /** The types of a run that takes images and CSV, and a store of its own (or `store`). */
-export function runAttachments(store: AttachmentStore = new MemoryAttachments()): RunAttachments {
-  return { types: new AttachmentTypes([imageAttachmentType(), csvType()]), store };
+export function runAttachments(
+  store: AttachmentStore = new MemoryAttachments(),
+  fitters?: AttachmentFitters,
+): RunAttachments {
+  return {
+    types: new AttachmentTypes([imageAttachmentType(), csvType()]),
+    store,
+    ...(fitters && { fitters }),
+  };
+}
+
+/** Fitters holding one that cuts any PNG into `tiles` 1x1 PNGs, as an extension's would. */
+export function tilingFitters(tiles: number): AttachmentFitters {
+  const png = Buffer.from(PNG_BASE64, 'base64');
+
+  return new AttachmentFitters([
+    {
+      name: 'fake.tiles',
+      mediaTypes: ['image/png'],
+      fit: ({ file }) =>
+        Promise.resolve({
+          files: Array.from({ length: tiles }, (_, index) => ({
+            bytes: png,
+            mediaType: 'image/png',
+            name: `${file.name ?? 'image'}-${index + 1}.png`,
+          })),
+          account: `split into ${tiles} images`,
+        }),
+    },
+  ]);
 }
 
 /** The call to `shoot` that `shootTurn` makes. */
