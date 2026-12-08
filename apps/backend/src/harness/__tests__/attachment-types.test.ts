@@ -11,6 +11,7 @@ import {
   fakeAttachmentType,
 } from '@sheavly/extension/testing/extension.fake';
 import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
+import { realImage } from '@sheavly/image-scale/testing/images.fake';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { say } from '@sheavly/host/testing/conversations.fake';
@@ -41,12 +42,16 @@ const sheet = (): Extension => {
   });
 };
 
-/** An extension that contributes a fitter for PNG, as an image library's extension would. */
-const scaler = (name: string, fitterName: string): Extension =>
+/**
+ * An extension that contributes a fitter for `mediaType`, as a third party's would. GIF by default:
+ * the first-party scaler takes PNG, JPEG and WebP in every run, so a third party's fitter for one of
+ * those collides with it.
+ */
+const scaler = (name: string, fitterName: string, mediaType = 'image/gif'): Extension =>
   defineExtension({
     manifest: manifestOf({ name, attachmentFitters: [fitterName] }),
     activate: () => ({
-      attachmentFitters: [fakeAttachmentFitter({ name: fitterName, mediaTypes: ['image/png'] })],
+      attachmentFitters: [fakeAttachmentFitter({ name: fitterName, mediaTypes: [mediaType] })],
     }),
   });
 
@@ -62,10 +67,20 @@ afterEach(async () => {
 });
 
 /** The backend harness over the test's folder, with `extensions` added as an embedding app does. */
-function harnessWith(extensions: Extension[], attachmentStore?: AttachmentStore) {
+function harnessWith(
+  extensions: Extension[],
+  attachmentStore?: AttachmentStore,
+  maxImageSide?: number,
+) {
+  const replying = scriptedProvider([say('ok')]);
+
   return createBackendHarness({
     attachmentStore,
-    provider: scriptedProvider([say('ok')]),
+    // A model whose API states the longest side it takes, as Anthropic's does; none states none.
+    provider: {
+      stream: (request) => replying.stream(request),
+      ...(maxImageSide !== undefined && { nativeLimits: { maxImageSide } }),
+    },
     title: 'Test',
     workspaceRoot: path.join(base, 'project'),
     trustStore: new TrustStore({
@@ -74,6 +89,19 @@ function harnessWith(extensions: Extension[], attachmentStore?: AttachmentStore)
     env: {},
     permissions: askingPermissions(),
     extensions,
+  });
+}
+
+/** Conversations that all run on `harness`, as the served backend runs them. */
+function conversationsOn(harness: Awaited<ReturnType<typeof harnessWith>>) {
+  return new Conversations({
+    create: async ({ id, messages }) =>
+      harnessConversation({
+        harness,
+        messages,
+        logger: silentLogs().conversation(id),
+        run: twoModelRun(),
+      }),
   });
 }
 
@@ -262,26 +290,21 @@ describe('the attachment types of a backend run', () => {
     expect(runAttachmentTypes([twice]).find(SHEET_TYPE)).toBe(twice);
   });
 
-  it('are, beside them, the fitters its extensions contribute, built once for the harness and none by default', async () => {
-    const withScaler = await harnessWith([scaler('scale', 'scale.sharp')]);
+  it('are, beside them, the fitters its extensions contribute: the first-party scaler in every run, and a third party’s', async () => {
+    const withThirdParty = await harnessWith([scaler('scale', 'scale.sharp')]);
     const without = await harnessWith([]);
 
-    expect(withScaler.attachmentFitters.find('image/png')?.name).toBe('scale.sharp');
-    expect(withScaler.attachmentFitters.find('image/jpeg')).toBeUndefined();
-    expect(without.attachmentFitters.find('image/png')).toBeUndefined();
+    expect(without.attachmentFitters.find('image/png')?.name).toBe('image-scale.sharp');
+    expect(without.attachmentFitters.find('image/jpeg')?.name).toBe('image-scale.sharp');
+    expect(without.attachmentFitters.find('image/webp')?.name).toBe('image-scale.sharp');
+    expect(without.attachmentFitters.find('image/gif')).toBeUndefined();
+    expect(withThirdParty.attachmentFitters.find('image/gif')?.name).toBe('scale.sharp');
+    expect(withThirdParty.attachmentFitters.find('image/png')?.name).toBe('image-scale.sharp');
   });
 
   it('reach every conversation’s run with the harness’s fitters, so a wrapper that drops them fails here', async () => {
     const harness = await harnessWith([scaler('scale', 'scale.sharp')]);
-    const conversations = new Conversations({
-      create: async ({ id, messages }) =>
-        harnessConversation({
-          harness,
-          messages,
-          logger: silentLogs().conversation(id),
-          run: twoModelRun(),
-        }),
-    });
+    const conversations = conversationsOn(harness);
     const id = await conversations.start();
     const attachments = conversations.get(id).attachments;
 
@@ -289,13 +312,52 @@ describe('the attachment types of a backend run', () => {
     // fitting images: the conversation's run is held to carry the harness's registry itself.
     expect(attachments?.fitters).toBe(harness.attachmentFitters);
     expect(attachments?.types).toBe(harness.attachmentTypes);
+
+    await conversations.closeAll();
+  });
+
+  it('make a prompt’s image past the model’s limit fit, as tiles, with the real scaler in the real harness', async () => {
+    const conversations = conversationsOn(await harnessWith([], undefined, 2_000));
+    const id = await conversations.start();
+    const live = conversations.get(id);
+    const tall = await realImage({ width: 1_280, height: 6_000 });
+    const answer = await conversations.submit({
+      id,
+      prompt: {
+        text: 'a page',
+        attachments: [
+          { mediaType: 'image/png', name: 'page.png', data: Buffer.from(tall).toString('base64') },
+        ],
+      },
+    });
+
+    await until(() => live.conversation.state === 'idle');
+
+    const [user] = conversations.messages(id);
+    const files = user?.role === 'user' ? (user.attachments ?? []) : [];
+
+    // Cut into tiles that each fit, in order, named after the page, with what was done in the facts.
+    expect(answer.status).toBe('started');
+    expect(files.length).toBeGreaterThan(2);
+    expect(files.map(({ name }) => name)).toEqual(files.map((_, index) => `page-${index + 1}.png`));
+    expect(files.every(({ facts }) => Number(facts?.height) <= 2_000)).toBe(true);
+    expect(files[0]?.facts).toMatchObject({
+      fitted: expect.stringContaining('split into') as string,
+    });
+
     await conversations.closeAll();
   });
 
   it('fail the run at startup, naming both extensions, when two bring a fitter for one media type', async () => {
     await expect(
       harnessWith([scaler('scale', 'scale.sharp'), scaler('tiles', 'tiles.sharp')]),
-    ).rejects.toThrow(/image\/png.*scale.*tiles/);
+    ).rejects.toThrow(/image\/gif.*scale.*tiles|image\/gif.*tiles.*scale/);
+  });
+
+  it('fail the run at startup when a third party brings a fitter for a media type the first-party scaler takes', async () => {
+    await expect(harnessWith([scaler('other', 'other.png', 'image/png')])).rejects.toThrow(
+      /image\/png.*image-scale.*other|image\/png.*other.*image-scale/,
+    );
   });
 
   it('fail the run at startup, naming both extensions, when two bring one media type', async () => {

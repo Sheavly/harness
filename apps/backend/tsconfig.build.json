@@ -21,6 +21,9 @@
       "path": "../../extensions/coding/tsconfig.build.json"
     },
     {
+      "path": "../../extensions/image-scale/tsconfig.build.json"
+    },
+    {
       "path": "../../extensions/pdf/tsconfig.build.json"
     },
     {

@@ -1,0 +1,6 @@
+{
+  "$schema": "../../packages/extension/sheavly.schema.json",
+  "name": "image-scale",
+  "dependsOn": [],
+  "attachmentFitters": ["image-scale.sharp"]
+}
