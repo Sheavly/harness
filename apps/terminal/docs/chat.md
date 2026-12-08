@@ -730,16 +730,44 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   file off, or every one. The staged files are sent with the next message you send, including one
   the backend queues behind a run; once it is sent, exactly those files are cleared, and a file
   you stage while the send is still in flight stays staged for the next message. A message the
-  backend refuses keeps them all. A file must be a regular file of 1 byte to 2 MB (a link to one
-  is followed), and all the staged files of one message together at most 3 MB and 20 files, the
-  limits holding across `/attach` commands, even ones that overlap (the ones that fit are staged,
-  the rest refused). The file is read from one open handle: it is checked and read there, and
-  never more than the limit and one byte are read, so a file that grows while being read, or a
-  special file (a pipe, a device) that claims a small size, is refused, not read whole. Its type
-  comes from its extension (the same table the workbook uses: images, PDF, text, CSV, JSON,
-  `.xlsx`); an unknown extension, a missing file, a directory or one too large is refused with
-  why, and nothing is staged. Names and paths are printed with control characters (escapes,
-  bidi overrides, newlines) shown as `\u…` escapes.
+  backend refuses keeps them all. A file must be a regular file of 1 byte up to 32 MiB (a link to
+  one is followed), and a message takes at most 20 files. A file up to 2 MB travels inside the
+  message, and all of those together may hold 3 MB; a larger file is **uploaded** to the
+  conversation when it is staged and the message names it by reference, so size is no reason to
+  refuse it until it passes what the backend accepts. The backend checks an uploaded file as it
+  does any attachment, and one it refuses (not what its type says, over its quota) is printed with
+  its reason against the path you typed, and nothing is staged. An uploaded file that is then
+  detached stays with the conversation until it is deleted. The limits hold across `/attach`
+  commands, even ones that overlap (the ones that fit are staged, the rest refused). The file is
+  read from one open handle: it is checked and read there, and never more than the limit and one
+  byte are read, so a file that grows while being read, or a special file (a pipe, a device) that
+  claims a small size, is refused, not read whole. Its type comes from its extension (the same
+  table the workbook uses: images, PDF, text, CSV, JSON, `.xlsx`); an unknown extension, a missing
+  file, a directory or one too large is refused with why, and nothing is staged. Names and paths
+  are printed with control characters (escapes, bidi overrides, newlines) shown as `\u…` escapes.
+  A model whose limit on an image's size is lower is not a reason to refuse it either: the
+  backend fits an image to the model in use (scaling it, or cutting a very tall one into tiles).
+- `/paste` stages what is on your clipboard, however large: files you copied (in a file manager)
+  as `/attach` stages them, else the image (a screenshot), which is uploaded under a name made from
+  the time (`clipboard-20260312-153045-123.png`; PNG, JPEG, GIF and WebP are taken, by what the
+  bytes are, not by what the clipboard says). It prints what was staged, with the same warning
+  `/attach` gives for a model that cannot see images, and, when it stages nothing, why in one
+  line: an empty clipboard, an image in a format that is not sent, a clipboard that cannot be read
+  here, each ending with `/attach <path>`, which works everywhere. An image over what the backend
+  accepts (32 MiB) is refused by its size before any of it is sent. Files named by the clipboard
+  are taken only by absolute path (another application named them, so a relative path or a `~` is
+  refused, not read from the chat's folder or home). **Ctrl+C or `/stop` cancels an upload still
+  going** (it is said, and nothing is staged), as it stops a run.
+
+  A terminal can only paste text, so a paste (`Ctrl+Shift+V`) of an image does nothing by itself;
+  `/paste` reads the clipboard itself, through the terminal library's native helper: macOS,
+  Windows, and Linux under X11, where it needs the `DISPLAY` of the terminal window. A chat run
+  inside tmux often has no `DISPLAY`, or a stale one: the chat says so when it finds none, and
+  `tmux set-environment DISPLAY "$DISPLAY"`, run from a shell in the terminal window, gives it
+  back. **`Ctrl+V` does the same as `/paste`**, whatever is typed in the editor (which it leaves
+  as it is) and even while an approval waits, and so does a paste of no text, which a terminal may
+  send for an image-only clipboard and the editor would drop without a word. Where `Ctrl+V` is
+  the terminal's own paste, use `/paste`.
   **A model that cannot see images is told, never blocked.** The chat reads which media types the
   model in use takes (`model.native` of the conversation's details) and, when you stage an image
   it cannot see, prints one line, such as `⚠ DeepSeek V4 Flash can't see images: shot.png will
@@ -752,6 +780,7 @@ reach it as a placeholder. /model to switch.` The file is still staged and sent:
   client sent. A notice in a replayed history (resuming or attaching to a conversation) is not
   printed again: it was told when the prompt ran. A server that does not say what its model sees is not warned about. Files the model
   reads as text (PDF, spreadsheets, text) are never named. The staged files are not in the status line.
+
 - `/<skill>` anywhere in a message runs that [skill](../../../extensions/coding/docs/skills.md)
   with the message, at the start (`/git submit`), in the middle or at the end
   (`review this, then /git`), including `disable-model-invocation` skills. A message that starts

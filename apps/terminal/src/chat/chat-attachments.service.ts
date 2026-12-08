@@ -1,24 +1,35 @@
 import { homedir } from 'node:os';
+import path from 'node:path';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { ModelId } from '@sheavly/protocol/model/model.types';
 import type { ModelInUse } from '@sheavly/protocol/server/server.types';
+import type { UploadFile } from '@sheavly/client/client/client.types';
+import { now } from '@sheavly/core/clock/clock.helper';
 import {
   detachedLine,
+  nothingToPasteLine,
   notSeenNotice,
+  pasteUnavailableLine,
   refusedLine,
   stagedLine,
   stagedList,
   unseenImagesWarning,
 } from '../attachments/attachment-messages.utils.js';
 import { unseenImageNames } from '../attachments/model-sees.utils.js';
-import type { SentFiles, StagedFile } from '../attachments/attachments.types.js';
+import type { SentFiles, StagedFile, StageOutcome } from '../attachments/attachments.types.js';
 import { StagedAttachments } from '../attachments/staged-attachments.service.js';
-import type { ChatConversation } from './chat.types.js';
+import { UploadCancelledError } from '../errors/upload.errors.js';
+import { clipboardImageName } from '../clipboard/clipboard-name.utils.js';
+import { ClipboardReader } from '../clipboard/clipboard-reader.service.js';
+import { clipboardSource } from '../clipboard/clipboard-source.helper.js';
+import type { ChatConversation, ChatInput } from './chat.types.js';
 import { expandHome } from './chat.utils.js';
 
 /**
- * The chat's staged files and what it says about them (`/attach`, `/attachments`, `/detach`).
+ * The chat's staged files and what it says about them (`/attach`, `/paste`, `/attachments`,
+ * `/detach`). A file over what the prompt's body takes, or an image from the clipboard, is
+ * uploaded to the conversation and staged as a reference, so size is no reason to refuse it.
  * Staging never blocks: a file the model in use cannot see (an image to a text-only model) is
  * still staged and sent, and the user is told once per file when it is staged, and again when a
  * switch lands on a model that cannot see what is staged. What the model sees is read from the
@@ -26,8 +37,12 @@ import { expandHome } from './chat.utils.js';
  */
 export class ChatAttachments {
   readonly #staged = new StagedAttachments();
-  readonly #conversation: Pick<ChatConversation, 'details'>;
+  readonly #conversation: Pick<ChatConversation, 'details' | 'upload'>;
   readonly #cwd: string;
+  readonly #clipboard: ClipboardReader;
+  readonly #now: () => number;
+  /** The uploads in flight, which `cancelUploads` aborts. */
+  readonly #uploads = new Set<AbortController>();
   /** The model the user was last warned about, so landing on it again says nothing twice. */
   #warnedModel: ModelId | undefined;
   /** The files named in the warnings for `#warnedModel`, by name. */
@@ -35,9 +50,34 @@ export class ChatAttachments {
   /** For a message sent, the names the user was warned about: a model switch forgets them. */
   readonly #warnedFor = new Map<MessageId, Set<string>>();
 
-  constructor(params: { conversation: Pick<ChatConversation, 'details'>; cwd: string }) {
+  constructor(params: {
+    conversation: Pick<ChatConversation, 'details' | 'upload'>;
+    cwd: string;
+    /** What `/paste` reads: this session's clipboard unless a test says. */
+    clipboard?: ClipboardReader;
+    /** The time a pasted image is named by, in epoch milliseconds: the core's clock unless a test says. */
+    now?: () => number;
+  }) {
     this.#conversation = params.conversation;
     this.#cwd = params.cwd;
+    this.#clipboard = params.clipboard ?? new ClipboardReader(clipboardSource());
+    this.#now = params.now ?? now;
+  }
+
+  /** Runs one of the attachment commands, and returns what it prints. */
+  async run(
+    input: Extract<ChatInput, { kind: 'attach' | 'paste' | 'attachments' | 'detach' }>,
+  ): Promise<string> {
+    switch (input.kind) {
+      case 'attach':
+        return this.attach(input.paths);
+      case 'paste':
+        return this.paste();
+      case 'attachments':
+        return this.list();
+      case 'detach':
+        return this.detach(input.name);
+    }
   }
 
   /** What the next message carries, and which staged files that is (see `clearSent`). */
@@ -84,7 +124,87 @@ export class ChatAttachments {
     const outcomes = await this.#staged.stage({
       cwd: this.#cwd,
       paths: paths.map((typed) => expandHome({ typed, home })),
+      upload: this.#upload,
     });
+
+    return this.#said(outcomes);
+  }
+
+  /**
+   * Stages what the clipboard holds: files that were copied, as `/attach` does, else its image,
+   * uploaded under a name made from the time. What it cannot do is said in a line that names
+   * `/attach`, never nothing.
+   */
+  async paste(): Promise<string> {
+    const read = await this.#clipboard.read();
+
+    if (read.kind === 'files') return this.#pasteFiles(read.paths);
+
+    if (read.kind === 'nothing') return nothingToPasteLine();
+
+    if (read.kind === 'unavailable') return pasteUnavailableLine(read.reason);
+
+    const { mediaType, bytes } = read;
+    const outcome = await this.#staged.stageUpload({
+      name: clipboardImageName({ mediaType, at: this.#now() }),
+      mediaType,
+      bytes,
+      upload: this.#upload,
+    });
+
+    return this.#said([outcome]);
+  }
+
+  /**
+   * Stages the files the clipboard names as `/attach` would. Another application named them, so a
+   * path that is not absolute (one that `/attach` would read from this folder or from `~`) is
+   * refused, not guessed at.
+   */
+  async #pasteFiles(paths: readonly string[]): Promise<string> {
+    const refused = paths
+      .filter((named) => !path.isAbsolute(named))
+      .map((named) =>
+        refusedLine({ path: named, reason: 'the clipboard named a path that is not absolute' }),
+      );
+    const absolute = paths.filter((named) => path.isAbsolute(named));
+
+    if (absolute.length === 0) return refused.join('\n');
+
+    return [...refused, await this.attach(absolute)].join('\n');
+  }
+
+  /**
+   * Cancels the uploads going on (Ctrl+C, `/stop`); whether there were any. A file whose upload
+   * is cancelled is not staged, and the line for it says so.
+   */
+  cancelUploads(): boolean {
+    const going = this.#uploads.size > 0;
+
+    for (const upload of this.#uploads) upload.abort();
+
+    return going;
+  }
+
+  /** Uploads `file` to the conversation, which the staged files may be sent by; it can be cancelled. */
+  readonly #upload = async (file: UploadFile) => {
+    const upload = new AbortController();
+
+    this.#uploads.add(upload);
+
+    try {
+      return await this.#conversation.upload({ file, signal: upload.signal });
+    } catch (caughtError) {
+      // An abort is what the user asked for, however the request reports it.
+      if (upload.signal.aborted) throw new UploadCancelledError();
+
+      throw caughtError;
+    } finally {
+      this.#uploads.delete(upload);
+    }
+  };
+
+  /** The lines to print for `outcomes`: each file staged or refused, and one warning at most. */
+  async #said(outcomes: readonly StageOutcome[]): Promise<string> {
     const added = outcomes.flatMap((outcome) => (outcome.kind === 'staged' ? [outcome.file] : []));
     const lines = outcomes.map((outcome) =>
       outcome.kind === 'staged' ? stagedLine(outcome.file) : refusedLine(outcome),

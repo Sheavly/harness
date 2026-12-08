@@ -1,10 +1,16 @@
-import type { AttachmentInput } from '@sheavly/protocol/attachment/attachment.types';
+import type { UploadFile } from '@sheavly/client/client/client.types';
+import type {
+  AttachmentInput,
+  StoredAttachment,
+} from '@sheavly/protocol/attachment/attachment.types';
+import { attachmentRefSchema } from '@sheavly/protocol/attachment/attachment.validator';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
 import type { PromptSent } from '@sheavly/protocol/node-command/node-command.types';
 import type { ModelChoice } from '@sheavly/protocol/server/server.types';
 import type { ChatItem } from '../../transcript/transcript.types.js';
+import type { ClipboardReader } from '../../clipboard/clipboard-reader.service.js';
 import { Renderer } from '../../render/render.service.js';
 import type { Look, RunningTool } from '../../render/render.types.js';
 import { ChatSession } from '../chat-session.service.js';
@@ -43,10 +49,14 @@ export function fakeChatConversation(
     answer?: (line: { text: string; messageId: MessageId }) => Promise<PromptSent>;
     /** The media types each model takes natively (`[]`: sees no file); none listed: not reported. */
     native?: Partial<Record<ModelId, string[]>>;
+    /** What the backend answers an upload with, given the signal that cancels it; it keeps every file by default. */
+    upload?: (file: UploadFile, signal?: AbortSignal) => Promise<StoredAttachment>;
   } = {},
 ) {
   const native = params.native ?? {};
   const submitted: string[] = [];
+  /** The files uploaded, in the order sent. */
+  const uploaded: UploadFile[] = [];
   /** The attachments each submit carried, in the order sent. */
   const files: AttachmentInput[][] = [];
   const ids: MessageId[] = [];
@@ -66,6 +76,11 @@ export function fakeChatConversation(
       ids.push(messageId);
 
       return answer({ text, messageId });
+    },
+    upload: ({ file, signal }) => {
+      uploaded.push(file);
+
+      return (params.upload ?? keptUpload)(file, signal);
     },
     stop: () => {
       stops += 1;
@@ -105,7 +120,26 @@ export function fakeChatConversation(
     },
   };
 
-  return { conversation, submitted, files, ids, queuesSet, stops: () => stops, model: () => model };
+  return {
+    conversation,
+    submitted,
+    files,
+    uploaded,
+    ids,
+    queuesSet,
+    stops: () => stops,
+    model: () => model,
+  };
+}
+
+/** Test-only: the record a backend answers for a file it keeps. */
+function keptUpload(file: UploadFile): Promise<StoredAttachment> {
+  return Promise.resolve({
+    attachment: attachmentRefSchema.parse(crypto.randomUUID()),
+    mediaType: file.mediaType,
+    name: file.name ?? 'file',
+    bytes: file.bytes.byteLength,
+  });
 }
 
 /**
@@ -114,7 +148,14 @@ export function fakeChatConversation(
  * says another. `items` builds what the feed hands it.
  */
 export function recordingChat(
-  params: { fake?: ReturnType<typeof fakeChatConversation>; look?: Look; cwd?: string } = {},
+  params: {
+    fake?: ReturnType<typeof fakeChatConversation>;
+    look?: Look;
+    cwd?: string;
+    /** What `/paste` reads, and the time it names an image by. */
+    clipboard?: ClipboardReader;
+    now?: () => number;
+  } = {},
 ) {
   const fake = params.fake ?? fakeChatConversation();
   const written: string[] = [];
@@ -129,6 +170,10 @@ export function recordingChat(
     renderer,
     write: (out) => written.push(out),
     ...(params.cwd && { cwd: params.cwd }),
+    attachments: {
+      ...(params.clipboard && { clipboard: params.clipboard }),
+      ...(params.now && { now: params.now }),
+    },
     onQueue: (queue) => queues.push(queue),
     onBusy: (busy) => told.push(busy ? 'busy' : 'ready'),
     onSend: (text) => told.push(`send ${text}`),

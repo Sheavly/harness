@@ -9,7 +9,7 @@ import type { Palette } from '../theme/theme.types.js';
 import type { ChatView } from './chat-view.types.js';
 import { createClassicView } from './classic-view.helper.js';
 import { ApprovalPrompt } from './approval-prompt.service.js';
-import { QUIT_WINDOW_MS } from './tui.constants.js';
+import { EMPTY_BRACKETED_PASTE, QUIT_WINDOW_MS } from './tui.constants.js';
 import { TranscriptSink } from './transcript-sink.service.js';
 import type { ApprovalAnswer, ApprovalOutcome, StatusInfo } from './tui.types.js';
 import { approvalText, queueText } from './view.utils.js';
@@ -24,6 +24,8 @@ type KeyResult = { consume: true } | undefined;
  *
  * It draws and reads keys; what a line, a stop or an answer does is the caller's (`ChatScreen`'s
  * callbacks). Text comes in through `write`, as the `Renderer` writes it.
+ *
+ * Ctrl+V, and a paste of no text, stage what is on the clipboard (`/paste`), whatever else is going on.
  *
  * Keys, by what the user is doing: with an approval waiting and the editor empty, ↑↓ or 1-4
  * choose, Enter confirms the chosen one and Esc skips. Nothing is chosen at first, so Enter never
@@ -186,6 +188,14 @@ export class ChatScreen {
 
     if (matchesKey(data, 'ctrl+o')) {
       this.#sink.block(this.#callbacks.onExpand());
+
+      return { consume: true };
+    }
+
+    // A terminal pastes text only, so an image on the clipboard is read by the chat itself: on
+    // Ctrl+V, and on the empty paste some terminals send for it. The editor's text is left as it is.
+    if (matchesKey(data, 'ctrl+v') || data === EMPTY_BRACKETED_PASTE) {
+      this.#callbacks.onSubmit('/paste');
 
       return { consume: true };
     }

@@ -37,6 +37,15 @@ describe('parseChatInput: the attachment commands', () => {
     expect(parseChatInput('/attach   ')).toMatchObject({ kind: 'usage' });
   });
 
+  it('reads /paste with no argument, and says what it takes when given one, never sending it as a message', () => {
+    expect(parseChatInput('/paste')).toEqual({ kind: 'paste' });
+    expect(parseChatInput('  /paste  ')).toEqual({ kind: 'paste' });
+    expect(parseChatInput('/paste shot.png')).toMatchObject({
+      kind: 'usage',
+      message: expect.stringContaining('clipboard') as string,
+    });
+  });
+
   it('reads /attachments with no argument and /detach with at most one name', () => {
     expect(parseChatInput('/attachments')).toEqual({ kind: 'attachments' });
     expect(parseChatInput('/attachments x')).toMatchObject({ kind: 'usage' });

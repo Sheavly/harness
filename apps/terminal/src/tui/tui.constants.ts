@@ -7,6 +7,13 @@ export const HARNESS_INDENT_COLUMNS = 2;
 /** The columns a harness line that wraps hangs in from where its text starts. */
 export const HARNESS_HANG_COLUMNS = 2;
 
+/**
+ * What the terminal library hands the screen for a bracketed paste of nothing: the paste markers
+ * around no text. A terminal can only paste text, and one with an image on the clipboard and no
+ * text may send exactly this, which the editor would drop without a word.
+ */
+export const EMPTY_BRACKETED_PASTE = '\u001b[200~\u001b[201~';
+
 /** A second Ctrl+C within this long of the first, with nothing running, quits. */
 export const QUIT_WINDOW_MS = 1500;
 

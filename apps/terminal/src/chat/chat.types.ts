@@ -60,6 +60,8 @@ export type ChatInput =
   | { kind: 'output'; target: string | undefined }
   /** `/attach <path> [more paths]` stages files for the next message. */
   | { kind: 'attach'; paths: string[] }
+  /** `/paste` stages the image or the files on the clipboard for the next message. */
+  | { kind: 'paste' }
   /** `/attachments` lists the staged files. */
   | { kind: 'attachments' }
   /** `/detach [name]` takes off one staged file, or all of them. */
@@ -71,7 +73,7 @@ export type ChatInput =
 /** What the chat needs of a conversation: a `RemoteConversation`, or a stand-in for a test. */
 export type ChatConversation = Pick<
   RemoteConversation,
-  'submit' | 'skills' | 'details' | 'useModel' | 'setQueue' | 'stop'
+  'submit' | 'skills' | 'details' | 'useModel' | 'setQueue' | 'stop' | 'upload'
 >;
 
 /**

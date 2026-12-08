@@ -26,6 +26,7 @@ import { hearQueueNotice } from './chat-notice.helper.js';
 import { EarlierCommand } from './earlier-command.service.js';
 import { OwedMessages } from './owed-messages.service.js';
 import { ChatAttachments } from './chat-attachments.service.js';
+import type { ClipboardReader } from '../clipboard/clipboard-reader.service.js';
 
 /**
  * The chat's logic, apart from how a person types to it or sees it: lines go in (`submit`), the
@@ -35,7 +36,7 @@ import { ChatAttachments } from './chat-attachments.service.js';
  * feed's items through `hear`. A UI decides what a key does (Ctrl+C is `stop`) and what to show;
  * this only does it.
  *
- * The chat's commands (`/help`, `/model`, `/attach`, `/attachments`, `/detach`, `/stop`, `/exit`,
+ * The chat's commands (`/help`, `/model`, `/attach`, `/paste`, `/attachments`, `/detach`, `/stop`, `/exit`,
  * `/close`) and skills (`/<name>`) are read here, so every
  * UI that has a text box treats them the same.
  */
@@ -103,11 +104,14 @@ export class ChatSession {
     palette?: Palette;
     /** The folder `/attach` reads relative paths from: the terminal's own unless a test says. */
     cwd?: string;
+    /** What `/paste` reads and the clock it names an image by: this session's own unless a test says. */
+    attachments?: { clipboard?: ClipboardReader; now?: () => number };
   }) {
     this.#conversation = params.conversation;
     this.#attachments = new ChatAttachments({
       conversation: params.conversation,
       cwd: params.cwd ?? process.cwd(),
+      ...params.attachments,
     });
     this.#write = params.write;
     this.earlier = new EarlierCommand(params.renderer);
@@ -196,14 +200,16 @@ export class ChatSession {
   }
 
   /**
-   * Stops the main run going, the user's or the backend's own; its history stays valid. Lines
-   * waiting stay in the backend's queue and run after it: stopping a prompt is not leaving. This
-   * is what Ctrl+C does while a run goes and what `/stop` does.
+   * Stops the main run going, the user's or the backend's own; its history stays valid, and an
+   * upload in flight (`/paste`, `/attach`) is cancelled with it. Lines waiting stay in the
+   * backend's queue and run after it: stopping a prompt is not leaving. This is what Ctrl+C does
+   * while a run goes and what `/stop` does.
    */
   stop(): StopResult {
     const run = this.#run;
+    const cancelled = this.#attachments.cancelUploads();
 
-    if (!run) return 'idle';
+    if (!run) return cancelled ? 'stopped' : 'idle';
     if (run.stopAsked) return 'stopping';
     run.stopAsked = true;
     this.#conversation
@@ -304,13 +310,10 @@ export class ChatSession {
         await this.#printCommand(() => this.#modelCommand(parsed.name));
         break;
       case 'attach':
-        await this.#printCommand(() => this.#attachments.attach(parsed.paths));
-        break;
+      case 'paste':
       case 'attachments':
-        this.#print(this.#attachments.list());
-        break;
       case 'detach':
-        this.#print(this.#attachments.detach(parsed.name));
+        await this.#printCommand(() => this.#attachments.run(parsed));
         break;
       case 'effort':
         await this.#printCommand(() =>
