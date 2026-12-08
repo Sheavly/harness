@@ -58,6 +58,25 @@ describe('keepToolAttachments: a tool result with files', () => {
     expect(store.size).toBe(2);
   });
 
+  it('refuses a tall screenshot, tells the tool call how to fix it, and keeps its other files', async () => {
+    const header = Buffer.from(pngFile.data, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(9_000, 20);
+
+    const tall = { ...pngFile, name: 'page.png', data: header.toString('base64') };
+    const store = new MemoryAttachments();
+    const kept = await keep({ inline: [tall, csvFile('a,b')], store });
+
+    expect(kept.content).toContain(
+      '[The file 1 (named "page.png") was not kept: its data is not a valid file of the media type it states.',
+    );
+    expect(kept.content).toContain('scale it to at most 4000 pixels on its longest side');
+    expect(kept.attachments).toHaveLength(1);
+    expect(kept.attachments?.[0]).toMatchObject({ mediaType: 'text/csv' });
+    expect(store.size).toBe(1);
+  });
+
   it('is the same message when the tool returned no files', async () => {
     expect(await keep({ inline: undefined })).toBe(message);
     expect(await keep({ inline: [] })).toBe(message);
@@ -188,7 +207,7 @@ describe('keepToolAttachments: files the run cannot keep', () => {
     expect(kept.attachments?.[0]).toMatchObject({ mediaType: 'text/csv' });
     expect(kept.attachments?.some((file) => file.attachment === stored.attachment)).toBe(false);
     expect(kept.content).toContain(
-      '[The file 1 was not kept: its data is not a valid file of the media type it states.]',
+      '[The file 1 was not kept: its data is not a valid file of the media type it states.',
     );
   });
 

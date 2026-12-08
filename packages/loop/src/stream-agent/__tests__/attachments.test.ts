@@ -268,7 +268,7 @@ describe('the files a tool returns', () => {
 
     expect(tool).not.toHaveProperty('attachments');
     expect(tool?.content).toContain(
-      '[The file 1 was not kept: its data is not a valid file of the media type it states.]',
+      '[The file 1 was not kept: its data is not a valid file of the media type it states.',
     );
   });
 
