@@ -1,0 +1,38 @@
+{
+  "name": "@sheavly/image-scale",
+  "version": "0.0.0",
+  "description": "Attachment fitter that scales an oversized image, or cuts a very tall one into tiles, in an isolated worker thread.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b tsconfig.build.json",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "prepack": "npm run build"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "sheavly": {
+    "domain": "generic"
+  },
+  "private": true,
+  "exports": {
+    "./*.helper": {
+      "@sheavly/source": "./src/*.helper.ts",
+      "default": "./dist/*.helper.js"
+    },
+    "./testing/*": {
+      "@sheavly/source": "./src/testing/*.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "sheavly.json"
+  ],
+  "dependencies": {
+    "@sheavly/core": "^0.0.0",
+    "@sheavly/extension": "^0.0.0",
+    "@sheavly/worker-pool": "^0.0.0",
+    "sharp": "0.35.6"
+  }
+}
