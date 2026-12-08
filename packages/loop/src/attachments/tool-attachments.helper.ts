@@ -11,6 +11,10 @@ import { ingestAttachments } from '@sheavly/core/attachment/ingest.helper';
 import { pastImageSide } from '@sheavly/core/attachment/inspect-image.utils';
 import { AttachmentError } from '@sheavly/core/errors/attachment.errors';
 import type { NativeLimits } from '@sheavly/core/provider/provider.types';
+import {
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+} from '@sheavly/protocol/attachment/attachment.constants';
 import type {
   InlineAttachment,
   StoredAttachment,
@@ -76,6 +80,44 @@ function fitOrRefuse(params: {
   const fitted = fit?.fitters.find(file.mediaType) !== undefined;
 
   return { fit, tooLarge: fitted ? undefined : imageTooLarge({ file, limits }) };
+}
+
+/** What became of one file of a tool result: the files kept for it, a refusal, or the abort. */
+type KeptOne = { stored: StoredAttachment[] } | { refusal: AttachmentRefusal } | { aborted: true };
+
+/**
+ * Keeps one file of a tool result, as the files a fitter makes of it when it is an image past the
+ * limit. A fitter may make several files of one, so what the result already keeps and what this
+ * adds are held to what a message holds: past it the new files are deleted again and the file is
+ * refused as the conversation's quota is (the files kept so far are untouched).
+ */
+async function keepOne(params: {
+  types: AttachmentTypes;
+  store: AttachmentStore;
+  file: InlineAttachment;
+  fit: ImageFit | undefined;
+  kept: readonly StoredAttachment[];
+  signal: AbortSignal;
+}): Promise<KeptOne> {
+  const { types, store, file, fit, kept, signal } = params;
+
+  try {
+    const stored = await ingestAttachments({ types, store, inputs: [file], fit, signal });
+    const all = [...kept, ...stored];
+    const bytes = all.reduce((sum, each) => sum + each.bytes, 0);
+
+    if (all.length <= MAX_ATTACHMENTS_PER_MESSAGE && bytes <= MAX_MESSAGE_ATTACHMENT_BYTES) {
+      return { stored };
+    }
+
+    await deleteKept({ store, kept: stored });
+
+    return { refusal: { reason: 'quota_exceeded' } };
+  } catch (caughtError) {
+    if (signal.aborted) return { aborted: true };
+
+    return { refusal: refusalOf({ error: caughtError, types }) };
+  }
 }
 
 /** The file's name made safe for the model, when it has one: a hook's file is not checked yet. */
@@ -172,19 +214,19 @@ export async function keepToolAttachments(params: {
       continue;
     }
 
-    try {
-      kept.push(
-        ...(await ingestAttachments({ types, store, inputs: [checked.data], fit, signal })),
-      );
-    } catch (caughtError) {
-      // The abort is not the file's fault: no note, and the call keeps none of its files.
-      if (signal.aborted) {
-        await deleteKept({ store, kept });
+    const outcome = await keepOne({ types, store, file: checked.data, fit, kept, signal });
 
-        return withNotes({ message, notes });
-      }
+    // The abort is not the file's fault: no note, and the call keeps none of its files.
+    if ('aborted' in outcome) {
+      await deleteKept({ store, kept });
 
-      notes.push(note(refusalOf({ error: caughtError, types })));
+      return withNotes({ message, notes });
+    }
+
+    if ('refusal' in outcome) {
+      notes.push(note(outcome.refusal));
+    } else {
+      kept.push(...outcome.stored);
     }
   }
 

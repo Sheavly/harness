@@ -138,6 +138,32 @@ describe('keepToolAttachments: a tool result with files', () => {
     expect(store.size).toBe(3);
   });
 
+  it('keeps no more files for one result than a message may hold, and leaves none of the rest stored', async () => {
+    const header = Buffer.from(pngFile.data, 'base64');
+
+    header.writeUInt32BE(1_200, 16);
+    header.writeUInt32BE(9_000, 20);
+
+    const store = new MemoryAttachments();
+    const tall = (name: string) => ({
+      ...pngFile,
+      name,
+      data: header.toString('base64'),
+    });
+    // Three images of eight tiles are 24 files: the first two fit (16), the third would make 24.
+    const kept = await keepToolAttachments({
+      message,
+      inline: [tall('a.png'), tall('b.png'), tall('c.png')],
+      attachments: runAttachments(store, tilingFitters(8)),
+      limits: { maxImageSide: 2_000 },
+      signal,
+    });
+
+    expect(kept.attachments).toHaveLength(16);
+    expect(kept.content).toContain('The file 3 (named "c.png") was not kept');
+    expect(store.size).toBe(16);
+  });
+
   it('still refuses a tall image with the limit named when the run has no fitter for it', async () => {
     const header = Buffer.from(pngFile.data, 'base64');
 
