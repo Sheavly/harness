@@ -27,6 +27,17 @@ describe('FailureLog', () => {
     expect(log.failures).toEqual([]);
   });
 
+  it('keeps a short or empty message when asked to always keep it', () => {
+    const log = new FailureLog();
+
+    expect(log.keep({ title, content: 'exit 3', always: true })).toMatchObject({
+      number: 1,
+      summary: 'exit 3',
+      moreLines: 0,
+    });
+    expect(log.keep({ title, content: '', always: true })?.number).toBe(2);
+  });
+
   it('keeps a one-line message the step had to cut, with no more lines to count', () => {
     const log = new FailureLog();
     const long = `error: ${'x'.repeat(200)}`;

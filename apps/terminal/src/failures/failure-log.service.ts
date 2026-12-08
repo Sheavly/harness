@@ -18,15 +18,16 @@ export class FailureLog {
 
   /**
    * Keeps a failed step's message as the next numbered failure, and returns it. A message that
-   * is one line and fits the line shown has nothing more to say: `undefined`, nothing kept.
+   * is one line and fits the line shown has nothing more to say: `undefined`, nothing kept,
+   * unless `always` is set (a command that did not end well is listed whatever its text).
    */
-  keep(params: { title: string; content: string }): Failure | undefined {
+  keep(params: { title: string; content: string; always?: boolean }): Failure | undefined {
     const content = stripVTControlCharacters(params.content).trimEnd();
     const lines = content.split('\n').filter((line) => line.trim() !== '');
     const [first = ''] = lines;
     const moreLines = lines.length - 1;
 
-    if (moreLines <= 0 && first.length <= FIRST_LINE_MAX) return undefined;
+    if (!params.always && moreLines <= 0 && first.length <= FIRST_LINE_MAX) return undefined;
 
     const failure = {
       number: this.#failures.length + 1,

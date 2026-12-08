@@ -56,6 +56,7 @@ describe('what a followed sub-agent says is drawn as the chat draws it', () => {
   it('draws no colour with NO_COLOR set, even to an empty value, and some without it', async () => {
     const styled = await drawn({ reply: '**bold** reply' });
 
+    // The repo treats an empty NO_COLOR as set; no-color.org says it must be non-empty to count.
     vi.stubEnv('NO_COLOR', '');
 
     const plain = await drawn({ reply: '**bold** reply' });

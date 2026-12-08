@@ -56,18 +56,60 @@ describe('renderMarkdown', () => {
     ]);
   });
 
-  it('indents the code of a fence and keeps its borders', () => {
+  it('draws a fence as a rule with its language and the indented code, with no fence lines', () => {
     expect(plain({ markdown: '```ts\nconst a = 1;\n```' })).toEqual([
-      '```ts',
+      '── ts ──────────────────────────',
       '  const a = 1;',
-      '```',
     ]);
+    expect(plain({ markdown: '```\nplain\n```' })).toEqual([
+      '────────────────────────────────',
+      '  plain',
+    ]);
+  });
+
+  it('draws a fence nested in a list as a block too, with no ``` line in either mode', () => {
+    const markdown = '- a\n\n  ```ts\n  const a = 1;\n  ```\n\nafter';
+
+    for (const lines of [
+      plain({ markdown }),
+      renderMarkdown({ markdown, width: 40, plain: true }),
+    ]) {
+      expect(lines.join('\n')).not.toContain('```');
+      expect(lines.join('\n')).not.toContain('\u0000');
+      expect(lines.join('\n')).toContain('── ts ──');
+      expect(lines.join('\n')).toContain('const a = 1;');
+    }
+  });
+
+  it('shows a NUL in the text as its code and never drops the line: a NUL is the theme’s end-of-block marker', () => {
+    const markdown = 'a\u0000b\n\n```\u0000\ncode\u0000x\n```';
+
+    for (const plainMode of [false, true]) {
+      const lines = renderMarkdown({ markdown, width: 40, plain: plainMode }).map((line) =>
+        stripVTControlCharacters(line),
+      );
+
+      expect(lines.join('\n')).not.toContain('\u0000');
+      expect(lines).toContain('a\\u0000b');
+      expect(lines).toContain('  code\\u0000x');
+      expect(lines.some((line) => line.startsWith('── \\u0000'))).toBe(true);
+    }
+  });
+
+  it('keeps a code block’s blank lines, and draws two blocks one after the other', () => {
+    const lines = plain({ markdown: '```sh\na\n\nb\n```\n\n```py\nc\n```' });
+
+    expect(lines.filter((line) => line.startsWith('──'))).toHaveLength(2);
+    expect(lines).toContain('  a');
+    expect(lines).toContain('  b');
   });
 
   it('colours the code of a fence nested in a list', () => {
     const lines = renderMarkdown({ markdown: '- a\n\n  ```ts\n  const a = 1;\n  ```', width: 40 });
 
-    expect(lines.some((line) => line.includes('\u001b[36m\u001b[1mconst'))).toBe(true);
+    // Bold only: cyan is kept for what can be acted on.
+    expect(lines.some((line) => line.includes('\u001b[1mconst'))).toBe(true);
+    expect(lines.some((line) => line.includes('\u001b[36m'))).toBe(false);
   });
 
   it('adds no escape codes when plain, and writes out inline code and strike-through', () => {
@@ -75,7 +117,7 @@ describe('renderMarkdown', () => {
     const lines = renderMarkdown({ markdown, width: 60, plain: true });
 
     expect(lines.join('\n')).toBe(
-      'Title\n\nSome bold `code` ~~gone~~ a (https://x.dev)\n\n│ quote',
+      '# Title\n\nSome bold `code` ~~gone~~ a (https://x.dev)\n\n│ quote',
     );
     expect(lines.join('\n')).toBe(stripVTControlCharacters(lines.join('\n')));
   });

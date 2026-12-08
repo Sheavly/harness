@@ -127,11 +127,12 @@ describe('nothing is drawn after the leave', () => {
     const write = (text: string) => void writes.push(text);
     const controller = new AbortController();
     const session = new FollowSession({
-      renderer: new Renderer(write, createChatLook(defaultPalette)),
+      renderer: new Renderer(write, createChatLook({ palette: defaultPalette })),
       write,
       hooks: {
         onEcho: write,
         onTurnEnd: () => undefined,
+        onWakeEnd: () => undefined,
         onStatus: () => undefined,
         onNotice: write,
       },

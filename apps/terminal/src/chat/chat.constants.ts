@@ -11,8 +11,10 @@ lists them and /detach [name] takes one, or all, off. A model that can't see ima
 A long history is shown from its end only: /earlier draws the entries before what is shown, a page at a time.
 File changes show as one collapsed line. /changes lists the files this chat changed; /changes <file>,
 /changes #<n> or /changes all shows their diffs. A failed step with more to say than its first line
-is collapsed too: /errors lists them and /errors #<n> shows one in full. Ctrl+O expands the latest
-collapsed line, whether a change or a failure.
+is collapsed too: /errors lists them and /errors #<n> shows one in full. A command shows its last
+lines and a search its first matches under the step; /output lists the ones that were cut and
+/output #<n> shows one in full. Ctrl+O expands the latest collapsed line, whether a change, a
+failure or an output.
 Tab after / lists the skills (and these commands); type more to narrow them.
 /<skill> anywhere in a message runs that skill with the message, e.g. "/git submit" or "review this /review".
 /exit, /quit or Ctrl+D (on an empty line) leaves the chat: the conversation, its tasks and the lines
@@ -57,6 +59,7 @@ export const CHAT_COMMANDS = [
   '/exit',
   '/help',
   '/model',
+  '/output',
   '/quit',
   '/stop',
 ];

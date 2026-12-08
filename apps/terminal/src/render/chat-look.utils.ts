@@ -1,11 +1,25 @@
 import { collapsedChange } from '../changes/changes-text.utils.js';
 import { collapsedFailure } from '../failures/failures-text.utils.js';
+import { collapsedStepOutput } from '../outputs/step-output-text.utils.js';
+import { bold } from './style.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
+import { DEFAULT_LOOK_COLUMNS } from './render.constants.js';
 import type { Look } from './render.types.js';
+import { resultRow } from './result-row.utils.js';
 
-/** Everything the chat look says except how it shows a file change or a failure. */
-function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
+/**
+ * A sub-agent's indent less its first level: a direct sub-agent's lines are drawn flush with a
+ * step's (the screen moves every line of the look in by `HARNESS_INDENT_COLUMNS`).
+ */
+const nested = (indent: string) => indent.slice(2);
+
+/** Everything the chat look says except how it shows a file change, a failure or an output. */
+function stepsOf(params: {
+  palette: Palette;
+  columns: () => number;
+}): Omit<Look, 'fileChange' | 'failure' | 'output'> {
+  const { palette, columns } = params;
   const { paint } = palette;
 
   return {
@@ -17,20 +31,26 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
       return lineOpen ? '\n\n' : '\n';
     },
     pairSteps: true,
+    previewsOutput: true,
+    marksFailedCommands: true,
     toolStarted: ({ description, command }) =>
-      `${paint.text.accent('⏺')} ${description}${command ? paint.text.secondary(`  $ ${command}`) : ''}\n`,
+      `${bold('⏺')} ${description}${command ? paint.text.secondary(`  $ ${command}`) : ''}\n`,
     parallel: () => '',
     toolResult: ({ ok, label, detail, seconds }) => {
-      if (!ok) {
-        return `  ${paint.text.secondary('⎿')} ${paint.status.error(`✗ ${label}${detail}`)} ${paint.text.secondary(`· ${seconds}`)}\n`;
-      }
+      const time = paint.text.secondary(`· ${seconds}`);
+      const mark = ok ? paint.status.success('✓') : paint.status.error('✗');
+      const text = ok ? `${label}${detail}` : paint.status.error(`${label}${detail}`);
 
-      return `  ${paint.text.secondary('⎿')} ${paint.status.success('✓')} ${label}${detail} ${paint.text.secondary(`· ${seconds}`)}\n`;
+      return resultRow({
+        lead: `  ${paint.text.secondary('⎿')} ${mark} `,
+        text: `${text} ${time}`,
+        columns: columns(),
+      });
     },
     tooLarge: ({ tool, eventType }) =>
       `  ${paint.text.secondary('⎿')} ${paint.status.warning(`⚠ ${tool === undefined ? `a ${eventType} event` : `the result of ${tool}`} was too large to show`)}\n`,
     taskRunning: ({ label, id }) =>
-      `  ${paint.text.secondary('↻')} ${label}running in background as ${id}\n`,
+      `  ${paint.text.secondary('⎿ ↻')} ${label}running in background as ${id}\n`,
     taskCompleted: ({ ok, id, status, exit, elapsed, command, output }) => {
       const mark = ok ? paint.status.success('✓') : paint.status.error('✗');
       const head = `${mark} ${id} ${status}${exit} ${paint.text.secondary(`· ${elapsed} · $ ${command}`)}\n`;
@@ -73,7 +93,8 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
         `… The model provider is not responding, retrying (${connection.attempt}/${connection.retries})\n`,
       );
     },
-    extensionEvent: ({ extension, text }) => paint.text.secondary(`⬡ ${extension}: ${text}\n`),
+    extensionEvent: ({ extension, text }) =>
+      `${paint.identity.extension('⬡')} ${paint.text.secondary(`${extension}: ${text}`)}\n`,
     turnEnd: () => '',
     awaitingTasks: (count) =>
       paint.text.secondary(`… waiting for ${count} background task(s) · Ctrl+C to stop\n`),
@@ -95,16 +116,29 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
 
       return '';
     },
+    // `indent` is two columns per level with the main agent's children at one level; a direct
+    // sub-agent's lines sit at column 0 like any step, and each level deeper is two more.
     subAgentStarted: ({ indent, title }) =>
-      `${indent}${paint.text.accent('◆')} ${title} ${paint.text.secondary('started')}\n`,
+      `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary('started')}\n`,
     subAgentStatus: ({ indent, title, status }) =>
-      `${indent}  ${paint.text.secondary(`◇ ${title}: ${status}`)}\n`,
+      `${nested(indent)}  ${paint.text.secondary(`⎿ ${title}: ${status}`)}\n`,
     subAgentEnded: ({ indent, title, state }) =>
-      `${indent}${paint.text.accent('◆')} ${title} ${state === 'completed' ? paint.status.success(state) : paint.status.warning(state)}\n`,
+      `${nested(indent)}${paint.identity.agent('◆')} ${title} ${state === 'completed' ? paint.status.success(state) : paint.status.warning(state)}\n`,
+    subAgentRows: {
+      running: ({ indent, title, taskId }) =>
+        `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary(`· running as ${taskId}`)}\n`,
+      // The task's id is on both rows, so sub-agents with one title can be told apart.
+      finished: ({ indent, title, taskId, elapsed, output }) => {
+        const head = `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary('·')} ${paint.status.success('completed')} ${paint.text.secondary(`${taskId} · ${elapsed}`)}\n`;
+
+        return output ? `${head}${nested(indent)}  ${paint.text.secondary(`⎿ ${output}`)}\n` : head;
+      },
+    },
     // The kind is the small label, so a title cannot pass for a built-in's.
     extensionNode: ({ kind, title, state, status, preview }) => {
       const colour = {
-        running: paint.text.accent,
+        // Working is not an outcome: it takes no colour, so no state shares one with a meaning.
+        running: (text: string) => text,
         idle: paint.text.secondary,
         completed: paint.status.success,
         failed: paint.status.error,
@@ -113,7 +147,7 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
       }[state];
       const detail = [status, preview].filter((part) => part !== '').join(' · ');
 
-      return `${paint.text.accent('⬡')} ${title} ${paint.text.secondary(`[${kind}]`)} ${colour(state)}${detail === '' ? '' : paint.text.secondary(` · ${detail}`)}\n`;
+      return `${paint.identity.extension('⬡')} ${title} ${paint.text.secondary(`[${kind}]`)} ${colour(state)}${detail === '' ? '' : paint.text.secondary(` · ${detail}`)}\n`;
     },
   };
 }
@@ -123,12 +157,18 @@ function stepsOf(palette: Palette): Omit<Look, 'fileChange' | 'failure'> {
  * around it kept small and dim, one line per step. Counts, ids and the loop's bookkeeping, which
  * the log look prints, are left out; a problem (a failure, a limit) is shown in colour. A file
  * change, and a failure with more to say than its line, is one collapsed line each; `/changes`,
- * `/errors` and Ctrl+O show them in full. Coloured by `palette`, the default theme's if none.
+ * `/errors` and Ctrl+O show them in full. A command's last lines and a search's first matches sit
+ * under their step, cut to `columns`; `/output` shows the rest. Its lines start at column 0 here:
+ * the screen draws them two columns in, so it gives `columns` as the terminal's width less that
+ * (`harnessColumns`). Coloured by `palette`, the default theme's if none.
  */
-export function createChatLook(palette: Palette = defaultPalette): Look {
+export function createChatLook(params: { palette?: Palette; columns?: () => number } = {}): Look {
+  const { palette = defaultPalette, columns = () => DEFAULT_LOOK_COLUMNS } = params;
+
   return {
-    ...stepsOf(palette),
+    ...stepsOf({ palette, columns }),
     fileChange: (edit) => collapsedChange({ edit, palette }),
     failure: (failure) => collapsedFailure({ failure, palette }),
+    output: (preview) => collapsedStepOutput({ preview, columns: columns(), palette }),
   };
 }

@@ -24,7 +24,8 @@ describe.each([
     hear(toolDone({ n: 1, callId: 'c1', description: SPLIT }));
 
     expect(out()).toContain(`⏺ ${FLAT}  $ c1\n`);
-    expect(lines(out())).toHaveLength(2);
+    // The title, its result, and the output row the chat look draws under it.
+    expect(lines(out())).toHaveLength(look() === logLook ? 2 : 3);
   });
 
   it('draws the event path’s started tool on one line', () => {
@@ -34,7 +35,7 @@ describe.each([
     for (const event of [started, batchOf(started), result]) renderer.event(event);
 
     expect(out()).toContain(`⏺ ${FLAT}  $ c1\n`);
-    expect(lines(out())).toHaveLength(2);
+    expect(lines(out())).toHaveLength(look() === logLook ? 2 : 3);
   });
 });
 

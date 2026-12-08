@@ -72,7 +72,9 @@ describe('ChatSession: a run in the item form shows what the same run shows as e
       items.items.done(),
     );
 
-    expect(events.screen()).toBe('Let me build.\n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n\n');
+    expect(events.screen()).toBe(
+      'Let me build.\n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n\n',
+    );
     expect(items.screen()).toBe(events.screen());
   });
 
@@ -89,7 +91,7 @@ describe('ChatSession: a run in the item form shows what the same run shows as e
       items.done(),
     );
 
-    expect(screen()).toBe('Building. \n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n\nBuilt.\n');
+    expect(screen()).toBe('Building. \n\n⏺ Build  $ c1\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n\nBuilt.\n');
   });
 
   it('tells the UI the tools running from the items, and never starts or ends a run itself', () => {
@@ -125,18 +127,23 @@ describe('ChatSession: a sub-agent’s card held for a tool item’s call', () =
   const helper = (items: ReturnType<typeof scene>['items']) =>
     items.card('started', { node: 'worker', title: 'Helper', spawnedBy: 'c1' });
 
-  it.each([
-    ['starts', toolStarted({ n: 1, callId: 'c1', description: 'Start a helper' })],
-    ['completes', toolDone({ n: 1, callId: 'c1', description: 'Start a helper' })],
-  ])('is let go when the item of its call %s', (_name, item) => {
+  it('is let go when the item of its call completes without a task', () => {
     const { hear, run, items, output } = scene();
 
     hear(run, helper(items));
     expect(output()).not.toContain('Helper');
 
-    hear(item);
+    hear(toolDone({ n: 1, callId: 'c1', description: 'Start a helper' }));
 
     expect(output()).toContain('Helper');
+  });
+
+  it('is kept by the chat look past the start of its call, which may launch the sub-agent’s task', () => {
+    const { hear, run, items, output } = scene();
+
+    hear(run, helper(items), toolStarted({ n: 1, callId: 'c1', description: 'Start a helper' }));
+
+    expect(output()).not.toContain('Helper');
   });
 
   it('draws the card after the tool the item drew', () => {

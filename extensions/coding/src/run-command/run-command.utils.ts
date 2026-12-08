@@ -1,4 +1,10 @@
 import { MAX_OUTPUT_CHARS } from '@sheavly/process/process/process.constants';
+import type { OutputRef } from '@sheavly/protocol/output/output.types';
+import {
+  MAX_EXIT_CODE,
+  TOOL_OUTCOME_KIND,
+} from '@sheavly/protocol/tool-outcome/tool-outcome.constants';
+import type { ToolOutcomeArtifact } from '@sheavly/protocol/tool-outcome/tool-outcome.types';
 import type {
   ProcessResult,
   ScriptParams,
@@ -54,6 +60,30 @@ export function safeSteps(steps: ScriptParams['steps']): ScriptParams['steps'] {
 
   // `steps` is never empty, so neither is the result.
   return [first ?? steps[0], ...rest];
+}
+
+/**
+ * How a finished foreground command ended, from the process's own result and the reference the
+ * result text names: never from the output, which a command controls.
+ */
+export function commandOutcome(params: {
+  result: ProcessResult;
+  outputRef: OutputRef | undefined;
+}): ToolOutcomeArtifact {
+  const { result, outputRef } = params;
+  const base = { kind: TOOL_OUTCOME_KIND, ...(outputRef && { outputRef }) } as const;
+
+  if (result.timedOut) return { ...base, status: 'timed_out' };
+  const { exitCode } = result;
+
+  if (exitCode === null || !isExitCode(exitCode)) return { ...base, status: 'no_exit_code' };
+
+  return { ...base, status: 'exited', exitCode };
+}
+
+/** Whether `code` is one the outcome schema accepts: a whole number from 0 to `MAX_EXIT_CODE`. */
+function isExitCode(code: number): boolean {
+  return Number.isSafeInteger(code) && code >= 0 && code <= MAX_EXIT_CODE;
 }
 
 /** The tool result for a finished foreground command. */

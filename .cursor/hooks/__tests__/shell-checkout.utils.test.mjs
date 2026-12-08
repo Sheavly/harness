@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hideGitEnvDuringSuite, spawnGit } from '../../../scripts/__tests__/temp-repo.utils.mjs';
 import { commandsInCheckout } from '../shell-checkout.utils.mjs';
 import { shellGuardFailure } from '../shell-guard-stop.utils.mjs';
 
@@ -11,6 +11,9 @@ let project;
 let worktree;
 let nested;
 let alias;
+
+// The code under test runs git with this process's environment, as a hook does.
+hideGitEnvDuringSuite();
 
 beforeAll(() => {
   base = mkdtempSync(path.join(os.tmpdir(), 'shell-checkout-'));
@@ -35,7 +38,7 @@ beforeAll(() => {
     ],
     ['worktree', 'add', '--quiet', '--detach', worktree, 'HEAD'],
   ]) {
-    const result = spawnSync('git', args, { cwd: project, encoding: 'utf8' });
+    const result = spawnGit(args, { cwd: project, encoding: 'utf8' });
 
     expect(result.status, result.stderr).toBe(0);
   }
@@ -43,7 +46,9 @@ beforeAll(() => {
   symlinkSync(project, alias);
 });
 
-afterAll(() => rmSync(base, { recursive: true, force: true }));
+afterAll(() => {
+  rmSync(base, { recursive: true, force: true });
+});
 
 const finding = (fields = {}) => ({
   command: 'node scripts/bootstrap-worktree.mjs /new/worktree',

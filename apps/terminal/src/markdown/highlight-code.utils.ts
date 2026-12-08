@@ -1,18 +1,34 @@
+import { plainTerminalText } from '../render/terminal-text.utils.js';
 import { languageFor } from './code-languages.utils.js';
-import { NUMBER_PATTERN, WORD_PATTERN } from './markdown.constants.js';
-import type { CodeLanguage, CodePaint, HighlightedLine, HighlightState } from './markdown.types.js';
-
-type CodeToken = {
-  style: keyof CodePaint | 'plain';
-  length: number;
-  /** Where the text after this token starts: open when the token ran off the end of a line. */
-  state: HighlightState;
-};
+import { HIGHLIGHT_BLOCK_MAX, HIGHLIGHT_LINE_MAX } from './highlight.constants.js';
+import { CODE_TAB } from './markdown.constants.js';
+import type {
+  CodeEmit,
+  CodeLanguage,
+  CodePaint,
+  CodeStyle,
+  HighlightedLine,
+  HighlightState,
+} from './markdown.types.js';
+import { scanCss } from './scan-css.utils.js';
+import { scanGeneric } from './scan-generic.utils.js';
+import { scanScript } from './scan-script.utils.js';
 
 /**
- * Paints one line of code and says where the next one starts, so a comment or a string that
- * goes on over several lines keeps its colour. It reads tokens, not grammar: good enough to tell
- * keywords, strings, numbers and comments apart, and it never changes the text.
+ * Code text as it is drawn: a control character, an escape, a C1 or bidi control is shown as its
+ * `\u…` code, a lone surrogate is replaced, a tab is two spaces. Highlighting reads this text,
+ * never the raw one, so no token can carry a terminal sequence; escaping twice changes nothing.
+ */
+export function escapeCodeLine(line: string): string {
+  return plainTerminalText(line.toWellFormed()).replaceAll('\t', CODE_TAB);
+}
+
+/**
+ * Paints one line of code and says where the next one starts, so a comment, a string or a template
+ * that goes on over several lines keeps its colour. The line is escaped first (`escapeCodeLine`),
+ * and only its first `HIGHLIGHT_LINE_MAX` units are read: the rest is drawn as it is. It reads
+ * tokens, not grammar: good enough to tell keywords, strings, numbers, comments and the like
+ * apart, and it never changes the text.
  */
 export function highlightLine(params: {
   line: string;
@@ -20,27 +36,26 @@ export function highlightLine(params: {
   state: HighlightState;
   paint: CodePaint;
 }): HighlightedLine {
-  const { line, language, paint } = params;
-  let state = params.state;
-  let at = 0;
-  let text = '';
+  const { language, state, paint } = params;
+  const escaped = escapeCodeLine(params.line);
+  const cut = readableLength(escaped);
+  const painter = createPainter(paint);
+  const after = scanLine({
+    line: escaped.slice(0, cut),
+    language,
+    state,
+    emit: painter.emit,
+  });
 
-  while (at < line.length) {
-    const token =
-      state === undefined
-        ? readCode({ line, at, language })
-        : readUntil({ line, at, from: at, state, carries: true });
-    const piece = line.slice(at, at + token.length);
+  painter.emit('plain', escaped.slice(cut));
 
-    text += token.style === 'plain' ? piece : paint[token.style](piece);
-    at += token.length;
-    state = token.state;
-  }
-
-  return { text, state };
+  return { text: painter.finish(), state: after };
 }
 
-/** The lines of `code` painted as `lang`; untagged or unknown languages stay as written. */
+/**
+ * The lines of `code` painted as `lang`, escaped; untagged or unknown languages are only escaped.
+ * Lines past the first `HIGHLIGHT_BLOCK_MAX` characters of the block are not read for colour.
+ */
 export function highlightCode(params: {
   code: string;
   lang: string | undefined;
@@ -48,124 +63,70 @@ export function highlightCode(params: {
 }): string[] {
   const { code, lang, paint } = params;
   const language = languageFor(lang);
-  const lines = code.split('\n');
-
-  if (language === undefined) return lines;
-
   let state: HighlightState;
-  const painted: string[] = [];
+  let seen = 0;
 
-  for (const line of lines) {
+  return code.split('\n').map((line) => {
+    seen += line.length;
+
+    if (language === undefined || seen > HIGHLIGHT_BLOCK_MAX) return escapeCodeLine(line);
+
     const highlighted = highlightLine({ line, language, state, paint });
 
-    painted.push(highlighted.text);
     state = highlighted.state;
-  }
 
-  return painted;
+    return highlighted.text;
+  });
 }
 
-/** The token that starts at `at`, outside any comment or string carried from an earlier line. */
-function readCode(params: { line: string; at: number; language: CodeLanguage }): CodeToken {
-  const { line, at, language } = params;
-
-  if (startsLineComment({ line, at, marker: language.lineComment })) {
-    return { style: 'comment', length: line.length - at, state: undefined };
-  }
-
-  if (language.blockComments && line.startsWith('/*', at)) {
-    return readUntil({
-      line,
-      at,
-      from: at + 2,
-      state: { style: 'comment', end: '*/' },
-      carries: true,
-    });
-  }
-
-  const opener = language.strings.find((marker) => line.startsWith(marker, at));
-
-  if (opener !== undefined) {
-    return readUntil({
-      line,
-      at,
-      from: at + opener.length,
-      state: { style: 'string', end: opener },
-      carries: language.multilineStrings.includes(opener),
-    });
-  }
-
-  return readWord({ line, at, language });
-}
-
-/** A marker counts as a comment unless it is glued to a word, `:` or `$` (`https://`, `$#`). */
-function startsLineComment(params: {
+function scanLine(params: {
   line: string;
-  at: number;
-  marker: string | undefined;
-}): boolean {
-  const { line, at, marker } = params;
+  language: CodeLanguage;
+  state: HighlightState;
+  emit: CodeEmit;
+}): HighlightState {
+  if (params.language.family === 'script') return scanScript(params);
+  if (params.language.family === 'css') return scanCss(params);
 
-  return marker !== undefined && line.startsWith(marker, at) && !/[\w:$]/.test(line.charAt(at - 1));
+  return scanGeneric(params);
 }
 
-/**
- * The text from `at` up to where `state` ends, or to the end of the line. `carries` says whether
- * an unfinished one goes on to the next line: a single-line string stops at the end of its line.
- */
-function readUntil(params: {
-  line: string;
-  at: number;
-  from: number;
-  state: NonNullable<HighlightState>;
-  carries: boolean;
-}): CodeToken {
-  const { line, at, from, state, carries } = params;
-  const stop = findEnd({ line, from, state });
+/** How much of `line` is read: `HIGHLIGHT_LINE_MAX` units, less one that would split a surrogate pair. */
+function readableLength(line: string): number {
+  if (line.length <= HIGHLIGHT_LINE_MAX) return line.length;
 
-  if (stop === undefined) {
-    return { style: state.style, length: line.length - at, state: carries ? state : undefined };
-  }
+  const last = line.charCodeAt(HIGHLIGHT_LINE_MAX - 1);
+  const splitsPair = last >= 0xd800 && last <= 0xdbff;
 
-  return { style: state.style, length: stop - at, state: undefined };
+  return splitsPair ? HIGHLIGHT_LINE_MAX - 1 : HIGHLIGHT_LINE_MAX;
 }
 
-/** Where `state` ends in `line` from `from` on, past its closing text; strings skip `\` escapes. */
-function findEnd(params: {
-  line: string;
-  from: number;
-  state: NonNullable<HighlightState>;
-}): number | undefined {
-  const { line, from, state } = params;
+/** Collects what a scan gives, painting each styled piece; neighbours of one class join into one. */
+function createPainter(paint: CodePaint): { emit: CodeEmit; finish: () => string } {
+  let text = '';
+  let run = '';
+  let style: CodeStyle = 'plain';
 
-  if (state.style === 'comment') {
-    const found = line.indexOf(state.end, from);
-
-    return found < 0 ? undefined : found + state.end.length;
-  }
-
-  for (let index = from; index < line.length; index++) {
-    if (line.charAt(index) === '\\') index++;
-    else if (line.startsWith(state.end, index)) return index + state.end.length;
-  }
-
-  return undefined;
-}
-
-function readWord(params: { line: string; at: number; language: CodeLanguage }): CodeToken {
-  const { line, at, language } = params;
-  const rest = line.slice(at);
-  const number = NUMBER_PATTERN.exec(rest)?.[0];
-
-  if (number !== undefined) return { style: 'number', length: number.length, state: undefined };
-
-  const word = WORD_PATTERN.exec(rest)?.[0];
-
-  if (word === undefined) return { style: 'plain', length: 1, state: undefined };
+  const flush = () => {
+    if (run !== '') text += style === 'plain' ? run : paint[style](run);
+    run = '';
+  };
 
   return {
-    style: language.keywords.has(word) ? 'keyword' : 'plain',
-    length: word.length,
-    state: undefined,
+    emit: (next, piece) => {
+      if (piece === '') return;
+
+      if (next !== style) {
+        flush();
+        style = next;
+      }
+
+      run += piece;
+    },
+    finish: () => {
+      flush();
+
+      return text;
+    },
   };
 }

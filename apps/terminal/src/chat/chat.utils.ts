@@ -95,6 +95,7 @@ export function parseChatInput(line: string): ChatInput {
   if (command === '/effort') return { kind: 'effort', name: rest[0] };
   if (command === '/changes') return { kind: 'changes', target: rest.join(' ') || undefined };
   if (command === '/errors') return { kind: 'errors', target: rest.join(' ') || undefined };
+  if (command === '/output') return { kind: 'output', target: rest.join(' ') || undefined };
 
   return { kind: 'prompt', text };
 }

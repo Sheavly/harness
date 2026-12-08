@@ -276,7 +276,7 @@ describe('Renderer: themes', () => {
   }
 
   it('colours a step’s outcome by the theme: success and failure are never red and green together', () => {
-    const colorblind = createChatLook(createPalette(THEMES.colorblind));
+    const colorblind = createChatLook({ palette: createPalette(THEMES.colorblind) });
 
     expect(written({ look: createChatLook(), event: step(false) })).toContain('\u001b[32m✓');
     expect(written({ look: createChatLook(), event: step(true) })).toContain('\u001b[31m✗');
@@ -285,7 +285,7 @@ describe('Renderer: themes', () => {
   });
 
   it('says the same words in every theme: colour is never the only sign', () => {
-    const colorblind = createChatLook(createPalette(THEMES.colorblind));
+    const colorblind = createChatLook({ palette: createPalette(THEMES.colorblind) });
     const plain = (look: ReturnType<typeof createChatLook>) =>
       stripVTControlCharacters(written({ look, event: step(false) }));
 

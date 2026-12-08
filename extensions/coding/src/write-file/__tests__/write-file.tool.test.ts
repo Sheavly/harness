@@ -43,7 +43,7 @@ describe('write_file', () => {
   it('creates a file, with missing folders, and reports before: null', async () => {
     const result = await write('src/new/a.ts', 'export const a = 1;\n');
 
-    expect(result).toMatchObject({ isError: false, content: 'Created src/new/a.ts (0 → 2 lines)' });
+    expect(result).toMatchObject({ isError: false, content: 'Created src/new/a.ts (0 → 1 lines)' });
     expect(result.artifacts).toEqual([
       { kind: 'file_change', path: 'src/new/a.ts', before: null, after: 'export const a = 1;\n' },
     ]);

@@ -109,6 +109,13 @@ last stage and every stderr print. If storage cannot start a capture the command
 result says the full output is not being stored; a storage failure mid-capture marks the log
 incomplete, never complete. Without it only the preview exists, as before.
 
+A foreground `run_command` result also carries one `tool_outcome` artifact
+(`@sheavly/protocol/tool-outcome/tool-outcome.validator`) for a UI: `exited` with the exit code,
+`timed_out`, or `no_exit_code`, and the `outputRef` the result text names when the output was
+stored. The harness builds it from the process's result (`commandOutcome`), never from what the
+command printed, and the text the model reads is the same as without it (`[exit code N]` and the
+`Full output:` lines). A background start has no outcome to report, so it carries none.
+
 The coding guidance is a section the extension contributes (`instructions: [{ name: 'coding',
 text: CODING_INSTRUCTIONS }]`, under the `system-prompt:extend` grant), not something an app
 composes. The run's system prompt is the generic core, then the sections of the extensions in

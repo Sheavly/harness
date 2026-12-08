@@ -1,0 +1,51 @@
+/**
+ * What an approval whose preview does not fit says, longest first: the first that fits the width is
+ * drawn, so the words are whole, never cut mid-word. The last ones, for the narrowest screens,
+ * end with `…` and keep what Esc does.
+ */
+export const APPROVAL_UNFIT_HINTS = [
+  'Preview does not fit. Enlarge terminal or Esc to skip.',
+  'Preview does not fit. Esc to skip.',
+  'Does not fit. Esc to skip.',
+  'No fit. Esc skips.',
+  'No fit. Esc…',
+  'Esc skips…',
+  'Esc…',
+  '…',
+] as const;
+
+/** The control sequence introducer; a resize moves the cursor and erases rows with it. */
+export const CSI = '\u001b[';
+
+/** Forces the resize rescue off (`0`) or on (`1`), whatever the terminal is detected to be. */
+export const RESIZE_RESCUE_VARIABLE = 'SHEAVLY_RESIZE_RESCUE';
+
+/**
+ * Environment variables that, when set and not empty, say the terminal reflows its rows when it
+ * is resized (a row wider than the new width becomes more rows). Only there is the rescue safe: a
+ * terminal that clips instead would lose history rows to it. Each is set by that terminal alone.
+ */
+export const RESIZE_REFLOW_VARIABLES = [
+  // tmux reflows the lines it wraps when a pane or client is resized.
+  'TMUX',
+  // kitty reflows wrapped lines on resize.
+  'KITTY_WINDOW_ID',
+  // VTE (GNOME Terminal, Tilix, Terminator, …) reflows wrapped lines on resize.
+  'VTE_VERSION',
+  // Alacritty reflows wrapped lines on resize.
+  'ALACRITTY_WINDOW_ID',
+  // WezTerm reflows wrapped lines on resize.
+  'WEZTERM_PANE',
+] as const;
+
+/** The `TERM_PROGRAM` values of terminals that reflow on resize; the variable says nothing else. */
+export const RESIZE_REFLOW_TERM_PROGRAMS = [
+  // iTerm2 reflows wrapped lines on resize.
+  'iTerm.app',
+] as const;
+
+/** Erases the cursor's row and moves up one: one step of erasing a block of rows upward. */
+export const ERASE_ROW_AND_UP = '\u001b[2K\u001b[1A';
+
+/** The working indicator's spinner, one frame after another; reduced motion shows `●` instead. */
+export const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];

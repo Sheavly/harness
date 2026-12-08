@@ -105,12 +105,19 @@ export function toolNameLine(name: string): string {
   return modelLine({ text: name, max: TOOL_NAME_LINE_MAX });
 }
 
-/** The shell command of a `run_command` or `start_service` call, to show next to it. */
-export function commandOf(call: ToolCall): string | undefined {
+/** The shell command of a `run_command` or `start_service` call exactly as the model wrote it. */
+export function commandInput(call: ToolCall): string | undefined {
   const input = z.object({ command: z.string() }).safeParse(call.input);
   const runsCommand = COMMAND_TOOL_NAMES.some((tool) => tool === call.name);
 
-  return runsCommand && input.success ? commandLine(input.data.command) : undefined;
+  return runsCommand && input.success ? input.data.command : undefined;
+}
+
+/** The shell command of a `run_command` or `start_service` call, to show next to it. */
+export function commandOf(call: ToolCall): string | undefined {
+  const command = commandInput(call);
+
+  return command === undefined ? undefined : commandLine(command);
 }
 
 /** "read src/a.ts" for a whole file; "read src/a.ts lines 10–40 (of 900)" for part of one. */

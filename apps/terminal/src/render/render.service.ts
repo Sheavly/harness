@@ -3,14 +3,15 @@ import { plainTerminalText } from './terminal-text.utils.js';
 import { ChangeLog } from '../changes/change-log.service.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
 import { FailureLog } from '../failures/failure-log.service.js';
-import { extensionNodeRow } from './extension-node.utils.js';
+import { StepOutputLog } from '../outputs/step-output-log.service.js';
+import { ApprovalWaits } from './approval-waits.service.js';
+import { extensionEventFields, extensionNodeRow } from './extension-node.utils.js';
 import { ItemDrawing } from './item-drawing.service.js';
 import { logLook } from './log-look.utils.js';
 import type { Expandable, Look, ReplySink, RunningTool, Section, Write } from './render.types.js';
 import { noticeLine } from './notice-line.utils.js';
 import {
   commandOf,
-  oneLine,
   shownTaskId,
   terminalConnection,
   toolNameLine,
@@ -18,9 +19,8 @@ import {
 } from './render.utils.js';
 import { taskCompletedLine } from './task-completed.utils.js';
 import { restartText } from './restart-notice.utils.js';
-import { cardLine } from './sub-agent.utils.js';
+import { SubAgentRows } from './sub-agent-rows.service.js';
 import { drawToolResult } from './tool-result.helper.js';
-import { MAX_EXTENSION_TEXT_CHARS } from '@sheavly/protocol/extension/extension.constants';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
@@ -40,6 +40,10 @@ export class Renderer {
   readonly changes = new ChangeLog();
   /** Every failed step that had more to say than its line, for a screen to show in full. */
   readonly failures = new FailureLog();
+  /** Every command's or search's output the preview left lines out of, for a screen to show in full. */
+  readonly outputs = new StepOutputLog();
+  /** How long the user took to answer each call's approval, which a step's time leaves out. */
+  readonly approvalWaits = new ApprovalWaits();
   #latest: Expandable | undefined;
   // Replaced, never changed in place, so a caller sees a change by the array not being the same.
   #running: readonly RunningTool[] = [];
@@ -52,6 +56,8 @@ export class Renderer {
   #lineOpen = false;
   /** Draws a channel in the item form: its items, as they happen. */
   readonly #items: ItemDrawing;
+  /** The cards of sub-agents, and the ends of their tasks: two rows each in a look that has them. */
+  readonly #agents: SubAgentRows;
 
   /**
    * `look` is how it reads: the complete plain log by default, or `chatLook` for a person.
@@ -62,16 +68,20 @@ export class Renderer {
     private readonly look: Look = logLook,
     private readonly reply: ReplySink = { write, end: () => undefined },
   ) {
+    this.#agents = new SubAgentRows(look);
     this.#items = new ItemDrawing({
       look,
       changes: this.changes,
       failures: this.failures,
+      outputs: this.outputs,
+      waits: this.approvalWaits,
       sink: {
         reply: (text) => this.#reply(text),
         activity: (text) => this.#activity(text),
         startTool: (tool) => (this.#running = [...this.#running, tool]),
         endTool: (id) => this.#endRunningTool(id),
         latest: (expandable) => (this.#latest = expandable),
+        cards: this.#agents,
       },
     });
   }
@@ -104,6 +114,7 @@ export class Renderer {
     if (this.#running.length > 0) this.#running = [];
     this.#items.forget();
     this.#showHeldSteps();
+    this.#activity(this.#agents.flush());
   }
 
   /**
@@ -123,7 +134,7 @@ export class Renderer {
         this.#omitted(item);
         break;
       case 'agent':
-        this.#activity(cardLine({ look: this.look, item }));
+        this.#activity(this.#agents.card(item));
         break;
       case 'extension_node':
         this.#activity(this.look.extensionNode(extensionNodeRow(item.node)));
@@ -196,15 +207,10 @@ export class Renderer {
         this.#running = this.#running.filter(({ id }) => id !== event.call.id);
         this.#showHeldSteps(event.call.id);
         this.#toolResult(event);
+        this.#activity(this.#agents.release(event.call.id));
         break;
       case 'task_running':
-        this.#showHeldSteps(event.call.id);
-        this.#activity(
-          this.look.taskRunning({
-            label: this.#label(event.description),
-            id: shownTaskId(event.task.id),
-          }),
-        );
+        this.#taskRunning(event);
         break;
       case 'task_completed':
         this.#taskCompleted(event);
@@ -287,12 +293,7 @@ export class Renderer {
    * know still shows its text. One line, so it cannot imitate other output.
    */
   #extensionEvent(params: { extension: string; text: string }): void {
-    this.#activity(
-      this.look.extensionEvent({
-        extension: plainTerminalText(params.extension),
-        text: plainTerminalText(oneLine({ text: params.text, max: MAX_EXTENSION_TEXT_CHARS })),
-      }),
-    );
+    this.#activity(this.look.extensionEvent(extensionEventFields(params)));
   }
 
   /** The model's reply, as it streams: a section of its own, apart from what the run did. */
@@ -371,13 +372,35 @@ export class Renderer {
       label: this.#label(event.description),
       changes: this.changes,
       failures: this.failures,
+      outputs: this.outputs,
+      waits: this.approvalWaits,
     });
 
     if (latest) this.#latest = latest;
     for (const text of lines) this.#activity(text);
   }
 
+  /** A step started background work: a sub-agent waiting for it has its row, which stands for the step. */
+  #taskRunning(event: EventOf<'task_running'>): void {
+    const id = shownTaskId(event.task.id);
+    const launched = this.#agents.launched({ callId: event.call.id, taskId: id });
+
+    if (launched !== undefined) {
+      this.#held = this.#held.filter((step) => step.id !== event.call.id);
+      this.#activity(launched);
+
+      return;
+    }
+
+    this.#showHeldSteps(event.call.id);
+    this.#activity(this.look.taskRunning({ label: this.#label(event.description), id }));
+  }
+
   #taskCompleted({ task }: EventOf<'task_completed'>): void {
-    this.#activity(taskCompletedLine({ look: this.look, task, at: now() }));
+    const at = now();
+    const { text, consumed } = this.#agents.taskFinished({ task, at });
+
+    this.#activity(text);
+    if (!consumed) this.#activity(taskCompletedLine({ look: this.look, task, at }));
   }
 }

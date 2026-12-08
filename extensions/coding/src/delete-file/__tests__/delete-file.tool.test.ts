@@ -88,7 +88,7 @@ describe('delete_file', () => {
 
     const result = await remove('existing.ts');
 
-    expect(result).toMatchObject({ isError: false, content: 'Deleted existing.ts (3 → 0 lines)' });
+    expect(result).toMatchObject({ isError: false, content: 'Deleted existing.ts (2 → 0 lines)' });
     expect(result.artifacts).toEqual([
       { kind: 'file_change', path: 'existing.ts', before: 'old\ntext\n', after: null },
     ]);

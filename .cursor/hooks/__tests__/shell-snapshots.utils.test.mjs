@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawnGit } from '../../../scripts/__tests__/temp-repo.utils.mjs';
 import { liveSnapshots, SNAPSHOT_TTL_MS, snapshotBefore } from '../shell-snapshots.utils.mjs';
 import { runHook } from './run-hook.utils.mjs';
 
@@ -51,7 +51,7 @@ describe('a command that crashed before its after-hook', () => {
       ['add', '.'],
       [...identity, 'commit', '-qm', 'x'],
     ]) {
-      spawnSync('git', args, { cwd: repo });
+      spawnGit(args, { cwd: repo });
     }
   });
 

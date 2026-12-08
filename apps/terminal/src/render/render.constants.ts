@@ -1,6 +1,12 @@
 /** Ctrl+C under `npx tsx` reaches node twice; a second SIGINT this soon is the same keypress. */
 export const SAME_KEYPRESS_MS = 500;
 
+/** The width a look cuts a step's output rows to when it is not told the terminal's. */
+export const DEFAULT_LOOK_COLUMNS = 80;
+
+/** The columns a step result's marks take (`  ⎿ ✓ `), so a wrapped row hangs under its text. */
+export const RESULT_HANG = 6;
+
 /** The longest a one-line summary of a message is before it is cut with an ellipsis. */
 export const FIRST_LINE_MAX = 100;
 
@@ -27,3 +33,6 @@ export const EXTENSION_NODE_PREVIEW_MAX = 120;
  * from its completed item when that comes.
  */
 export const MAX_TRACKED_ITEMS = 1000;
+
+/** The depth of a sub-agent the main agent (depth 1) started: the only one whose launching call the chat sees. */
+export const DIRECT_SUB_AGENT_DEPTH = 2;

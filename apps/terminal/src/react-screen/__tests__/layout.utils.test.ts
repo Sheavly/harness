@@ -2,6 +2,7 @@ import { CURSOR_MARKER, stripTerminalSequences, visibleWidth } from '@earendil-w
 import { describe, expect, it } from 'vitest';
 import { defaultPalette } from '../../theme/palette.utils.js';
 import { editorFrame, liveLayout, transcriptRows } from '../layout.utils.js';
+import { APPROVAL_UNFIT_HINTS } from '../react-screen.constants.js';
 import type { ReactScreenProps } from '../react-screen.types.js';
 
 function frame(patch: Partial<ReactScreenProps> = {}): ReactScreenProps {
@@ -96,6 +97,40 @@ describe('liveLayout', () => {
     expect(footerRows(layout).length).toBeLessThan(5);
   });
 
+  it('says that the approval does not fit, and that Esc skips, at every width from 10 to 120 and 1 to 5 rows', () => {
+    const approval = 'command\nconcerns\nchoice\nhint\nmore\nmore';
+
+    for (let columns = 10; columns <= 120; columns++) {
+      for (let rows = 1; rows <= 5; rows++) {
+        const layout = liveLayout(frame({ columns, rows, approval }));
+        const hint = layout.statusNotice ?? layout.lines.find((row) => row.includes('Esc')) ?? '';
+        const at = `${columns} columns, ${rows} rows`;
+
+        expect(layout.approvalFits, at).toBe(false);
+        // A whole hint from the list, never a cut one, and it fits the width.
+        expect(APPROVAL_UNFIT_HINTS as readonly string[], at).toContain(hint);
+        expect(visibleWidth(hint), at).toBeLessThanOrEqual(columns);
+        // At two rows or fewer the status line gives way to it; above that it is under the status line.
+        expect(layout.statusNotice !== undefined, at).toBe(rows <= 2);
+        if (columns >= 18) expect(hint, at).toMatch(/fit.*Esc/);
+        if (columns >= 54) expect(hint, at).toContain('Esc to skip.');
+      }
+    }
+  });
+
+  it('keeps Esc to skip at 40 columns, where a cut would have lost it', () => {
+    const layout = liveLayout(frame({ columns: 40, approval: 'a\nb\nc\nd\ne\nf', rows: 6 }));
+
+    expect(layout.lines.join('\n')).toContain('Preview does not fit. Esc to skip.');
+  });
+
+  it('says nothing about fit when the approval fits', () => {
+    const layout = liveLayout(frame({ approval: 'command\nchoice', rows: 12 }));
+
+    expect(layout.statusNotice).toBeUndefined();
+    expect(layout.approvalFits).toBe(true);
+  });
+
   it('never lets the reply displace a waiting approval or the editor', () => {
     const layout = liveLayout(
       frame({ live: 'one\ntwo\nthree', approval: 'command\nchoice', rows: 9 }),
@@ -110,6 +145,71 @@ describe('liveLayout', () => {
   it('draws nothing above the status line when there is no unfinished reply', () => {
     expect(liveLayout(frame()).tail).toEqual([]);
   });
+
+  it('draws every queued message on its own row under the status line, before the editor', () => {
+    const queue = ['⏳ 2 queued', '  "one"', '  "two"'].join('\n');
+    const layout = liveLayout(frame({ queue }));
+
+    expect(layout.lines).toEqual([
+      '⏳ 2 queued',
+      '  "one"',
+      '  "two"',
+      'border',
+      'input',
+      'border',
+    ]);
+    expect(footerRows(layout)[layout.cursor?.y ?? 0]).toBe('input');
+  });
+
+  it('cuts a queue row wider than the screen with …, never mid-word without a sign', () => {
+    const layout = liveLayout(
+      frame({ columns: 20, queue: `⏳ 1 queued\n  "${'word '.repeat(20)}"` }),
+    );
+    const row = layout.lines[1] ?? '';
+
+    expect(visibleWidth(row)).toBeLessThanOrEqual(20);
+    expect(stripTerminalSequences(row).endsWith('…')).toBe(true);
+  });
+
+  it('keeps the count row and ends with … when the queue does not fit, never taking the editor’s rows', () => {
+    const queue = ['⏳ 9 queued', '  "a"', '  "b"', '  "c"', '  … 6 more'].join('\n');
+    // 24 rows leave room; at 7 the capacity is 5: editor 3, so two rows are left for the queue.
+    const layout = liveLayout(frame({ queue, rows: 7 }));
+
+    expect(layout.lines).toEqual(['⏳ 9 queued', '…', 'border', 'input', 'border']);
+    expect(layout.lines.slice(-3)).toEqual(['border', 'input', 'border']);
+  });
+
+  it('shows only the count row when one row is left', () => {
+    const queue = ['⏳ 9 queued', '  "a"'].join('\n');
+
+    expect(liveLayout(frame({ queue, rows: 6 })).lines).toEqual([
+      '⏳ 9 queued',
+      'border',
+      'input',
+      'border',
+    ]);
+  });
+
+  it.each([60, 80, 120])(
+    'never exceeds its capacity with a queue, an approval and a reply at %i columns',
+    (columns) => {
+      for (let rows = 2; rows <= 30; rows++) {
+        const layout = liveLayout(
+          frame({
+            columns,
+            rows,
+            live: 'reply\n'.repeat(40),
+            queue: ['⏳ 9 queued', '  "a"', '  "b"', '  "c"', '  … 6 more'].join('\n'),
+            approval: 'question\nchoice one\nchoice two\nhint',
+          }),
+        );
+
+        // The status line is one row, and the terminal keeps one for the cursor to rest on.
+        expect(footerRows(layout).length).toBeLessThan(rows);
+      }
+    },
+  );
 
   it.each([2, 3, 4, 5, 6, 8, 10, 24])('bounds the footer at %i rows', (rows) => {
     const layout = liveLayout(

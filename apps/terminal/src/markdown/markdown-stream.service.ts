@@ -1,5 +1,6 @@
-import { CLOSING_FENCE, OPENING_FENCE } from './markdown.constants.js';
+import { closesFence, openingFence } from './fence-lines.utils.js';
 import type { CodeFenceDrawing } from './markdown.types.js';
+import { startsWithMarkableRow } from './paragraph-block.utils.js';
 
 /** A code fence being read: what closes it, how far its lines were indented, how it is drawn. */
 type OpenFence = { marker: string; indent: number; info: string; drawing: CodeFenceDrawing };
@@ -26,32 +27,57 @@ export class MarkdownStream {
   #block: string[] = [];
   #fence: OpenFence | undefined;
   #paused: PausedFence | undefined;
+  /**
+   * The unfinished line, grown with `+=`: V8 keeps that as a rope, so a piece costs its own length
+   * and reading `pending` after every piece never joins the line again.
+   */
   #partial = '';
+  readonly #mark: string | undefined;
+  /** Whether the next line of prose starts the reply, or its continuation after an interruption. */
+  #markNext = true;
 
   /**
-   * `render` turns one complete block of Markdown into lines, at the screen's width.
-   * `drawFence` starts the drawing of a code block, given the text after its opening marker.
+   * `render` turns one complete block of Markdown into lines, at the screen's width (less the
+   * marker's when there is one). `drawFence` starts the drawing of a code block, given the text
+   * after its opening marker. `mark`, when given, is what starts the first line of prose of a
+   * reply, and of its continuation after `pause`, followed by a space; a code fence's lines, a
+   * table, list, quote, heading or rule never get it, and no other line is indented.
    */
   constructor(params: {
     render: (markdown: string) => string[];
     drawFence: (info: string) => CodeFenceDrawing;
+    mark?: string;
   }) {
     this.#render = params.render;
     this.#drawFence = params.drawFence;
+    this.#mark = params.mark;
   }
 
-  /** The raw text of what is being written and isn't drawn yet: a block, or a line of code. */
+  /**
+   * The raw text of what is being written and isn't drawn yet: a block, or, inside a fence, only
+   * the line being written (every finished line of code is already drawn).
+   */
   get pending(): string {
-    if (this.#fence !== undefined) return this.#partial;
+    if (this.#partial === '') return this.#block.join('\n');
+    if (this.#block.length === 0) return this.#partial;
 
-    const lines = this.#partial === '' ? this.#block : [...this.#block, this.#partial];
-
-    return lines.join('\n');
+    // Concatenated, not joined with the line in an array: the line can be a megabyte long.
+    return `${this.#block.join('\n')}\n${this.#partial}`;
   }
 
-  /** Adds `text`; returns the lines of the blocks it completed, ready to print. */
+  /**
+   * Adds `text`; returns the lines of the blocks it completed, ready to print. Text with no
+   * newline only costs its own length: a line of any length is not read again per piece.
+   */
   push(text: string): string {
     const resumed = text === '' ? '' : this.#resumeFence();
+
+    if (!text.includes('\n')) {
+      this.#partial += text;
+
+      return resumed;
+    }
+
     const pieces = (this.#partial + text).replaceAll('\r\n', '\n').split('\n');
 
     this.#partial = pieces.pop() ?? '';
@@ -102,6 +128,8 @@ export class MarkdownStream {
     this.#fence = undefined;
     this.#paused = undefined;
     this.#partial = '';
+    // Whatever comes next is a new reply, or the reply carrying on after something else.
+    this.#markNext = true;
 
     if (rendered.length === 0) return '';
 
@@ -111,7 +139,24 @@ export class MarkdownStream {
   #flushBlock(): string[] {
     const lines = this.#partial === '' ? this.#block : [...this.#block, this.#partial];
 
-    return lines.length === 0 ? [] : this.#render(lines.join('\n'));
+    return lines.length === 0 ? [] : this.#marked(lines);
+  }
+
+  /**
+   * The rendered `source` block, with the marker on its first row that shows something when one is
+   * due and the block opens with a paragraph. A table, list, quote, heading, rule or code is never
+   * marked, since its first row would sit apart from its other rows: the marker waits for the
+   * next paragraph, and a reply with none has no marker.
+   */
+  #marked(source: string[]): string[] {
+    const lines = this.#render(source.join('\n'));
+    const first = lines.findIndex((line) => line !== '');
+
+    if (this.#mark === undefined || !this.#markNext || first === -1) return lines;
+    if (!startsWithMarkableRow(source)) return lines;
+    this.#markNext = false;
+
+    return lines.map((line, index) => (index === first ? `${this.#mark} ${line}` : line));
   }
 
   #flushFence(fence: OpenFence): string[] {
@@ -158,7 +203,7 @@ export class MarkdownStream {
   #endBlock(): string {
     if (this.#block.length === 0) return '';
 
-    const lines = this.#render(this.#block.join('\n'));
+    const lines = this.#marked(this.#block);
 
     this.#block = [];
 
@@ -167,32 +212,6 @@ export class MarkdownStream {
 }
 
 const asText = (lines: string[]): string => lines.map((line) => `${line}\n`).join('');
-
-/**
- * Reads a line that opens a fence. A backtick fence can't have a backtick in its info text,
- * which is what tells it from a line of inline code that starts with three of them.
- */
-function openingFence(line: string): { marker: string; indent: number; info: string } | undefined {
-  const match = OPENING_FENCE.exec(line);
-
-  if (match === null) return undefined;
-
-  const [, indent = '', marker = '', info = ''] = match;
-
-  if (marker.startsWith('`') && info.includes('`')) return undefined;
-
-  return { marker, indent: indent.length, info };
-}
-
-/** A closing fence uses the opening one's character, at least as many times, and nothing else. */
-function closesFence(params: { line: string; marker: string }): boolean {
-  const { line, marker } = params;
-  const closing = CLOSING_FENCE.exec(line)?.[1];
-
-  return (
-    closing !== undefined && closing.startsWith(marker[0] ?? '') && closing.length >= marker.length
-  );
-}
 
 /** The code of a line, without the indent its fence had (as much of it as the line has). */
 function dedent(params: { line: string; fence: OpenFence }): string {

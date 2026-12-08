@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isolatedGitEnv } from './temp-repo.utils.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const read = (file) => readFileSync(path.join(REPO_ROOT, file), 'utf8');
@@ -161,6 +162,7 @@ describe('the quality gate', () => {
     const tests = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
+      env: isolatedGitEnv(),
     })
       .split('\n')
       // Git's index includes unstaged deletions; only existing tests can contain manifest checks.

@@ -8,6 +8,8 @@ import type { TaskId } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { FileEdit } from '../changes/changes.types.js';
 import type { Failure } from '../failures/failures.types.js';
+import type { DrawnStepPreview } from '../outputs/outputs.types.js';
+import type { ChatItem } from '../transcript/transcript.types.js';
 
 /** The loop events whose line depends on nothing but the event (see `noticeLine`). */
 export type NoticeEvent = Extract<
@@ -49,10 +51,23 @@ export type ItemSink = {
   startTool: (tool: RunningTool) => void;
   endTool: (id: RunningTool['id']) => void;
   latest: (expandable: Expandable) => void;
+  /** The cards of the sub-agents that wait for the step that launched them. */
+  cards: {
+    /**
+     * The step `callId` launched the background task `taskId`: the rows that stand for it and the
+     * sub-agent it started, or `undefined` when it started none that is waiting for them.
+     */
+    launched: (params: { callId: CallId; taskId: TaskId }) => string | undefined;
+    /** The step `callId` launched no task: the start card of a sub-agent it waited for, as it is. */
+    release: (callId: CallId) => string;
+  };
 };
 
+/** A sub-agent's card as the transcript feed tells it. */
+export type AgentCard = Extract<ChatItem, { type: 'agent' }>;
+
 /** What the latest collapsed line under a step stands for, which Ctrl+O expands. */
-export type Expandable = 'change' | 'failure';
+export type Expandable = 'change' | 'failure' | 'output';
 
 /** What a finished tool call is drawn as, and which collapsed line (if any) is newly the latest. */
 export type ToolResultLines = { lines: string[]; latest: Expandable | undefined };
@@ -100,6 +115,17 @@ export type Look = {
    * the wrong title. A log read by a script keeps the start order (false).
    */
   pairSteps: boolean;
+  /**
+   * Whether a step's output is drawn under its result (`output`). A log read by a script has no
+   * such rows, and so keeps no output to expand.
+   */
+  previewsOutput: boolean;
+  /**
+   * Whether a command that exited non-zero or timed out is drawn as a failure (the error mark and
+   * how it ended in words, and an entry in the failure log), from the outcome its result carries.
+   * A log read by a script keeps its line as it was (false).
+   */
+  marksFailedCommands: boolean;
   toolStarted: (params: { description: string; command: string | undefined }) => string;
   parallel: (count: number) => string;
   toolResult: (params: { ok: boolean; label: string; detail: string; seconds: string }) => string;
@@ -112,6 +138,8 @@ export type Look = {
   fileChange: (edit: FileEdit) => string;
   /** A failed step's message that says more than its line, under its result, as `fileChange`. */
   failure: (failure: Failure) => string;
+  /** A command's last lines or a search's first matches, under its result; `/output` shows the rest. */
+  output: (preview: DrawnStepPreview) => string;
   taskRunning: (params: { label: string; id: TaskId }) => string;
   taskCompleted: (params: {
     ok: boolean;
@@ -156,6 +184,16 @@ export type Look = {
   subAgentStarted: (params: SubAgent & { depth: number; parent?: string; root?: string }) => string;
   subAgentStatus: (params: SubAgent & { status: string }) => string;
   subAgentEnded: (params: SubAgent & { state: string }) => string;
+  /**
+   * When a look has it, a sub-agent the main agent launched in the background is two rows in place
+   * of four: `running` stands for its start and the step that launched it, `finished` for its end
+   * and its task's. The log has none (it keeps every row), and neither is used for a sub-agent that
+   * failed or was interrupted: those keep their own rows.
+   */
+  subAgentRows?: {
+    running: (params: SubAgent & { taskId: TaskId }) => string;
+    finished: (params: SubAgent & { taskId: TaskId; elapsed: string; output: string }) => string;
+  };
   /** A node of a kind the terminal does not know, as a task row. */
   extensionNode: (row: ExtensionNodeRow) => string;
 };

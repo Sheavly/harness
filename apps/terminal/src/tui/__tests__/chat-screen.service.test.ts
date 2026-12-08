@@ -74,6 +74,7 @@ function openScreen(renderer: 'classic' | 'react', palette?: Palette) {
 
   return {
     screen,
+    view,
     terminal,
     sent,
     answers,
@@ -115,7 +116,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     const { screen, text } = open();
 
     screen.write('one\n\ntwo\n');
-    expect(text()).toContain('one\n\ntwo');
+    expect(text()).toContain('  one\n\n  two');
   });
 
   it('draws a reply’s Markdown once its block is complete, and its raw text until then', () => {
@@ -144,11 +145,49 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     const { screen, text } = open();
 
     screen.reply.write('```ts\nconst a = 1;\nconst b');
-    expect(text()).toContain('```ts\n  const a = 1;');
+    expect(text()).toContain('── ts ──');
+    expect(text()).toContain('const a = 1;');
     expect(text()).toContain('const b');
 
     screen.reply.write(' = 2;\n```\n');
-    expect(text()).toContain('  const a = 1;\n  const b = 2;\n```');
+    expect(text()).toContain('── ts ──────────────────────────\n  const a = 1;\n  const b = 2;');
+    expect(text()).not.toContain('```');
+  });
+
+  it('draws a long code block line by line as it arrives, unnumbered, with no repaint at the ninth line', () => {
+    const { screen, text } = open();
+    const lines = Array.from({ length: 12 }, (_, index) => `const v${index + 1} = ${index + 1};`);
+
+    screen.reply.write(`\`\`\`ts\n${lines.slice(0, 2).join('\n')}\n`);
+    expect(text()).toContain('  const v1 = 1;\n  const v2 = 2;');
+
+    screen.reply.write(`${lines.slice(2, 8).join('\n')}\n`);
+    expect(text()).toContain('  const v8 = 8;');
+
+    screen.reply.write(`${lines[8]}\n`);
+    expect(text()).toContain('  const v1 = 1;\n  const v2 = 2;');
+    expect(text()).toContain('  const v9 = 9;');
+
+    screen.reply.write(`${lines[9]}\nconst v11`);
+    expect(text()).toContain('  const v10 = 10;');
+    expect(text()).toContain('const v11');
+    expect(text()).not.toMatch(/\d {2}const v\d/);
+  });
+
+  it('draws a code block whose fence arrives in pieces once, with no raw fence at any point', () => {
+    const { screen, text } = open();
+    const seen: string[] = [];
+
+    for (const piece of ['``', '`t', 's\nconst a', ' = 1;\n``', '`\nafter\n\n']) {
+      screen.reply.write(piece);
+      seen.push(text());
+    }
+
+    // The half-typed fence shows only as the live text until its line is complete.
+    expect(seen.at(-1)?.match(/── ts ──/g)).toHaveLength(1);
+    // The code is never marked; the first prose of the reply is, so it is after the code here.
+    expect(seen.at(-1)).toContain('  const a = 1;\n▎ after');
+    expect(seen.at(-1)).not.toContain('```\n');
   });
 
   it('draws what is left of a reply when it ends, or when something else is written', () => {
@@ -160,7 +199,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
 
     screen.reply.write('then **two**');
     screen.write('\n\n⏺ a step\n');
-    expect(text()).toContain('then two\n\n⏺ a step');
+    expect(text()).toContain('▎ then two\n\n  ⏺ a step');
   });
 
   it('draws a reply left open when the screen stops', () => {
@@ -205,9 +244,11 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     screen.setQueue(['one', 'two']);
     screen.setStatus({ state: 'working', model: 'Deep', mode: 'always_ask' });
 
-    expect(text()).toContain('2 queued: "one", "two"');
+    expect(text()).toContain('2 queued');
+    expect(text()).toContain('"one"');
+    expect(text()).toContain('"two"');
     expect(text()).toContain('working');
-    expect(text()).toContain('Deep · mode: always_ask');
+    expect(text()).toContain('Deep · context ? · mode: always_ask');
   });
 
   describe('an approval', () => {
@@ -222,7 +263,8 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
       await type(ENTER);
       expect(answers).toEqual([]);
       expect(text()).toContain('Allow for this session');
-      expect(text()).toContain('not saved');
+      // The hint wraps under its label at this width.
+      expect(text()).toMatch(/not\s+saved/);
       await type('2');
       await type(ENTER);
 
@@ -234,7 +276,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
 
       screen.ask(request('a1'));
 
-      expect(text()).toContain('Run npm test a1?');
+      expect(text()).toContain('Run this command?\n  $ npm test a1');
       expect(text()).toContain('1. Run it once');
       expect(text()).toContain('4. Skip, and say what to do instead');
       expect(text()).toContain('● waiting for you');
@@ -367,7 +409,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
       await type(ENTER);
 
       expect(answers).toHaveLength(1);
-      expect(text()).toContain('Run npm test a2?');
+      expect(text()).toContain('Run this command?\n  $ npm test a2');
       expect(text()).not.toContain('→');
     });
 
@@ -377,7 +419,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
       screen.ask(request('a1'));
       screen.forget(approvalIdSchema.parse('a1'));
 
-      expect(text()).not.toContain('Run npm test');
+      expect(text()).not.toContain('Run this command?');
       expect(screen.asking).toBe(false);
     });
   });
@@ -515,7 +557,7 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
     screen.write('before\n');
     await type('\u000f');
 
-    expect(text()).toContain('before\n\na diff\nof two lines\n');
+    expect(text()).toContain('  before\n\n  a diff\n  of two lines\n');
   });
 
   it('shows a notice apart from the conversation’s text', () => {
@@ -540,6 +582,39 @@ describe('ChatScreen (react, NO_COLOR)', () => {
 
     screen.reply.write('Use `npm test`, not ~~npm run~~.\n\n');
     expect(text()).toContain('Use `npm test`, not ~~npm run~~.');
+  });
+
+  it('keeps the agent’s marker and the harness’s indent, with no escape code at all', () => {
+    vi.stubEnv('NO_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const { screen, view } = openScreen('react');
+
+    screen.reply.write('Words of the agent.\n\n');
+    screen.write('⏺ a step\n');
+
+    const drawn = renderToString(createElement(ReactScreen, view?.snapshot as never));
+
+    expect(drawn).not.toContain('\u001b');
+    expect(drawn).toContain('▎ Words of the agent.\n\n  ⏺ a step');
+  });
+
+  it('keeps a heading’s level and delimits a code block by a rule and an indent', () => {
+    vi.stubEnv('NO_COLOR', '1');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const { screen, text } = openScreen('react');
+
+    screen.reply.write('# Title\n\n## Section\n\n```ts\nconst a = 1;\n```\n\nbody\n\n');
+
+    expect(text()).toContain('# Title');
+    expect(text()).toContain('## Section');
+    expect(text()).toContain('── ts ──────────────────────────\n  const a = 1;');
+    expect(text()).not.toContain('```');
   });
 });
 

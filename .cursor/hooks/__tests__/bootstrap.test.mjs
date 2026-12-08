@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -6,6 +5,7 @@ import {
   createTempRepo,
   removeTempRepos,
   REPO_ROOT,
+  spawnGit,
 } from '../../../scripts/__tests__/temp-repo.utils.mjs';
 import { runHook } from './run-hook.utils.mjs';
 
@@ -19,7 +19,7 @@ beforeEach(() => {
     recursive: true,
     filter: (file) => path.basename(file) !== '__tests__',
   });
-  expect(spawnSync('git', ['init', '-q', '-b', '162-bootstrap'], { cwd: root }).status).toBe(0);
+  expect(spawnGit(['init', '-q', '-b', '162-bootstrap'], { cwd: root }).status).toBe(0);
 });
 
 afterEach(removeTempRepos);

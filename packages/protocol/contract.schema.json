@@ -1160,6 +1160,41 @@
       "required": ["kind"],
       "additionalProperties": {}
     },
+    "ToolOutcomeArtifact": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "tool_outcome" },
+            "outputRef": { "$ref": "#/$defs/ModelId" },
+            "status": { "type": "string", "const": "exited" },
+            "exitCode": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+          },
+          "required": ["kind", "status", "exitCode"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "tool_outcome" },
+            "outputRef": { "$ref": "#/$defs/ModelId" },
+            "status": { "type": "string", "const": "timed_out" }
+          },
+          "required": ["kind", "status"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "tool_outcome" },
+            "outputRef": { "$ref": "#/$defs/ModelId" },
+            "status": { "type": "string", "const": "no_exit_code" }
+          },
+          "required": ["kind", "status"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "Message": {
       "oneOf": [
         {

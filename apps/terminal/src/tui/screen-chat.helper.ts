@@ -13,11 +13,13 @@ import type { AskedApproval } from '../client/client.types.js';
 import type { RemoteConversation } from '../client/conversation.service.js';
 import { configureHyperlinks, createFileLinker } from '../links/links.helper.js';
 import { createChatLook } from '../render/chat-look.utils.js';
+import type { ApprovalWaits } from '../render/approval-waits.service.js';
 import { Renderer } from '../render/render.service.js';
 import { ReactView } from '../react-screen/react-view.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
 import { createClassicView } from './classic-view.helper.js';
 import { ChatScreen } from './chat-screen.service.js';
+import { harnessColumns } from './view.utils.js';
 import type { Leave, RunState } from '../chat/chat.types.js';
 import type { ApprovalAnswer, ScreenChat, StatusInfo } from './tui.types.js';
 
@@ -89,11 +91,19 @@ export async function startScreenChat(params: {
 
       return session.stop();
     },
-    onAnswer: (answer) => void answerApproval({ conversation, screen, answer }),
+    onAnswer: (answer) => {
+      // The user's wait ends when the answer leaves, not when the tree tells it is resolved.
+      renderer.approvalWaits.settled(answer.id);
+      void answerApproval({ conversation, screen, answer });
+    },
     onQuit: () => leave('detach'),
     onExpand: () => session.describeLatest(),
   });
-  const renderer = new Renderer(screen.write, createChatLook(palette), screen.reply);
+  const renderer = new Renderer(
+    screen.write,
+    createChatLook({ palette, columns: () => harnessColumns(view.columns) }),
+    screen.reply,
+  );
   let leave: (how: Leave) => void = () => undefined;
   const finished = new Promise<Leave>((resolve) => (leave = resolve));
   // What a resumed conversation's replay turns off: nothing in it is news.
@@ -102,7 +112,7 @@ export async function startScreenChat(params: {
     conversation,
     renderer,
     write: screen.write,
-    columns: () => view.columns,
+    columns: () => harnessColumns(view.columns),
     palette,
     linkFile: createFileLinker({ root: details.workspace, env: process.env }),
     onSend: (text) => {
@@ -125,6 +135,8 @@ export async function startScreenChat(params: {
     onThinking: (thinking) => screen.setStatus({ thinking }),
     onRunState: (run) => screen.setStatus(statusOfRun(run)),
     onBusy: (busy) => {
+      // A run the backend started itself closes no turn; its reply gets its blank row here.
+      if (!busy) screen.endRun();
       screen.setStatus({ state: busy ? 'working' : 'ready', ...(busy ? {} : { thinking: false }) });
 
       // A replayed run's end is the past: the status is refreshed once, after the replay.
@@ -136,8 +148,8 @@ export async function startScreenChat(params: {
   // The approvals come from the conversation's tree.
   const watchApprovals = async (): Promise<void> => {
     const { ended } = await conversation.watchApprovals({
-      onApproval: (asked) => askApproval({ asked, screen, bell }),
-      onGone: (id) => forgetApproval({ id, screen, bell }),
+      onApproval: (asked) => askApproval({ asked, screen, bell, waits: renderer.approvalWaits }),
+      onGone: (id) => forgetApproval({ id, screen, bell, waits: renderer.approvalWaits }),
       signal: watching.signal,
     });
 
@@ -269,17 +281,25 @@ function askApproval(params: {
   asked: AskedApproval;
   screen: ChatScreen;
   bell: TerminalBell;
+  waits: ApprovalWaits;
 }): void {
-  const { asked, screen, bell } = params;
+  const { asked, screen, bell, waits } = params;
 
+  waits.asked({ id: asked.request.id, callId: asked.request.callId });
   screen.ask(asked.request, asked.asker);
   bell.requestApproval(asked.request.id);
 }
 
 /** An approval that no longer waits (answered here or elsewhere, or given up) disappears. */
-function forgetApproval(params: { id: ApprovalId; screen: ChatScreen; bell: TerminalBell }): void {
-  const { id, screen, bell } = params;
+function forgetApproval(params: {
+  id: ApprovalId;
+  screen: ChatScreen;
+  bell: TerminalBell;
+  waits: ApprovalWaits;
+}): void {
+  const { id, screen, bell, waits } = params;
 
+  waits.settled(id);
   screen.forget(id);
   bell.forgetApproval(id);
 }

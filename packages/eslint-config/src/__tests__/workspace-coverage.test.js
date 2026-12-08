@@ -286,6 +286,7 @@ it('gets the harness rules from the shared config alone', () => {
       'harness/imports',
       'harness/no-raw-error',
       'harness/no-silent-catch',
+      'harness/git-test-env',
     ]),
   );
 });

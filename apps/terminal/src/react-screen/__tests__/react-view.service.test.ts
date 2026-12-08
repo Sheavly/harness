@@ -7,7 +7,7 @@ import { createPalette } from '../../theme/palette.utils.js';
 import { THEMES } from '../../theme/theme.constants.js';
 import { ChatScreen } from '../../tui/chat-screen.service.js';
 import type { StatusInfo } from '../../tui/tui.types.js';
-import { statusText } from '../../tui/view.utils.js';
+import { statusText } from '../../tui/status-segments.utils.js';
 import { approvalIdSchema } from '@sheavly/protocol/approval/approval.validator';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { createElement } from 'react';
@@ -434,6 +434,17 @@ describe('ReactView', () => {
       expect(view.snapshot.history[0]?.text).toBe('error');
       expect(view.snapshot.live).toBe('live');
       expect(view.snapshot.editor.lines.join('')).not.toContain('\u001b');
+      expect(view.snapshot.noColor).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('hands the footer its colours when NO_COLOR is not set', () => {
+    vi.stubEnv('NO_COLOR', undefined);
+
+    try {
+      expect(open().view.snapshot.noColor).toBe(false);
     } finally {
       vi.unstubAllEnvs();
     }

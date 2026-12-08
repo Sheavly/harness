@@ -1,64 +1,76 @@
 import { Text, useAnimation } from 'ink';
 import { now } from '@sheavly/core/clock/clock.helper';
-import { backgroundText, runningToolsText, stateColor, statusLabel } from '../tui/view.utils.js';
+import { STATUS_LINE_SEPARATOR } from '../tui/status.constants.js';
+import { fitStatus, statusSegments } from '../tui/status-segments.utils.js';
+import type { StatusTone } from '../tui/tui.types.js';
+import type { Theme } from '../theme/theme.types.js';
+import { SPINNER_FRAMES } from './react-screen.constants.js';
 import type { ActivityProps } from './react-screen.types.js';
-import { usageText } from '../usage/usage.utils.js';
-import { plainTerminalText } from '../render/terminal-text.utils.js';
 
-/** Real state takes priority over motion; cancellation is always visible while working. */
+/**
+ * The props that colour a tone in the theme; the `plain` tone takes the terminal's own colour, and
+ * so does every tone when `noColor` is set (the markers stay, so the state reads without colour).
+ */
+function colorProps(params: { tone: StatusTone; colors: Theme; noColor: boolean }): {
+  color?: string;
+} {
+  const { tone, colors, noColor } = params;
+
+  if (tone === 'plain' || noColor) return {};
+
+  const byTone = {
+    success: colors.status.success,
+    warning: colors.status.warning,
+    secondary: colors.text.secondary,
+    danger: colors.status.error,
+  };
+
+  return { color: byTone[tone] };
+}
+
+/**
+ * The status line: real state takes priority over motion, and what does not fit the width is
+ * dropped whole, lowest priority first, with a single `…` (`fitStatus`), never cut through a word.
+ * At a width where even the state and the permission mode do not fit, they shrink, the mode last.
+ */
 export function Activity(props: ActivityProps) {
-  const {
-    state,
-    model,
-    modelEffort,
-    workingBranch,
-    mode,
-    tasks,
-    tools = [],
-    colors,
-    reducedMotion = false,
-  } = props;
-  const secondary = colors.text.secondary;
+  const { state, colors, columns, reducedMotion = false, noColor = false } = props;
   // Reduced motion still ticks once a second so elapsed times do not freeze.
   const { frame, time } = useAnimation({
     interval: reducedMotion ? 1000 : 100,
     isActive: state === 'working',
   });
-  const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
   const working = state === 'working';
-  const label = statusLabel({
-    state,
-    thinking: props.thinking,
-    awaitedTasks: props.awaitedTasks,
-    queued: props.queued,
-  });
-  const icon = working && !reducedMotion ? frames[frame % frames.length] : '●';
+  const icon =
+    working && !reducedMotion ? (SPINNER_FRAMES[frame % SPINNER_FRAMES.length] ?? '●') : '●';
   // Read on every tick: tool elapsed times advance even without the spinner.
-  const running = working ? runningToolsText({ tools, at: now() }) : undefined;
+  const all = statusSegments({
+    info: props,
+    icon,
+    work: working ? { elapsedSeconds: Math.floor(time / 1000), at: now() } : undefined,
+  });
+  const { segments, marker } = fitStatus({ segments: all, columns });
 
   return (
+    // The line already fits `columns`; truncating is only a backstop for a width that changed under it.
     <Text wrap="truncate-end">
-      <Text color={stateColor({ state, colors })}>
-        {icon} {label}
-      </Text>
-      {working && (
-        <Text color={secondary}>
-          {' '}
-          · {Math.floor(time / 1000)}s · Ctrl+C to {mode === 'read-only' ? 'leave' : 'stop'}
+      {segments.map(({ parts }, index) => (
+        <Text key={index}>
+          {index > 0 && (
+            <Text {...colorProps({ tone: 'secondary', colors, noColor })}>
+              {STATUS_LINE_SEPARATOR}
+            </Text>
+          )}
+          {parts.map(({ text, tone }, at) => (
+            <Text key={at} {...colorProps({ tone, colors, noColor })}>
+              {text}
+            </Text>
+          ))}
         </Text>
+      ))}
+      {marker !== '' && (
+        <Text {...colorProps({ tone: 'secondary', colors, noColor })}>{marker}</Text>
       )}
-      {running && <Text color={secondary}> · {running}</Text>}
-      <Text color={secondary}>
-        {' '}
-        · {plainTerminalText(model)}
-        {modelEffort ? ` · ${modelEffort}` : ''}
-        {workingBranch ? ` · ⎇ ${plainTerminalText(workingBranch)}` : ''} · mode:{' '}
-      </Text>
-      <Text {...(mode === 'allow_all' ? { color: colors.status.error } : {})}>{mode}</Text>
-      <Text color={secondary}>
-        {backgroundText({ tasks, agents: props.agents ?? 0, services: props.services ?? 0 })}
-      </Text>
-      <Text color={secondary}> · {usageText({ context: props.context, usage: props.usage })}</Text>
     </Text>
   );
 }

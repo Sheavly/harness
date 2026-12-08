@@ -58,7 +58,8 @@ export async function streamLines(params: {
     await handle.close();
   }
 
-  // A last line with no break after it still counts as a line.
+  // A stream cannot hold the text for `splitLines`, so it counts the same rule line by line: a
+  // last line with no break after it counts, and a final break starts no line.
   if (current !== '') finishLine();
 
   return { window, total, endsWithNewline, hash: hash.digest('hex') };

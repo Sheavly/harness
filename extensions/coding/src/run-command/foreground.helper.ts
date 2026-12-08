@@ -4,8 +4,8 @@ import type { OutputLog } from '@sheavly/protocol/output/output.types';
 import type { ProcessRunner } from '@sheavly/process/process/process.service';
 import type { ScriptParams } from '@sheavly/process/process/process.types';
 import { closeCapture, startCapture } from './capture.helper.js';
-import type { Capture } from './run-command.types.js';
-import { formatResult } from './run-command.utils.js';
+import type { Capture, ForegroundResult } from './run-command.types.js';
+import { commandOutcome, formatResult } from './run-command.utils.js';
 
 /**
  * Runs a command to its end and returns its result with the output reference. The capture is
@@ -17,7 +17,7 @@ export async function runForeground(params: {
   script: ScriptParams;
   processes: ProcessRunner;
   outputs: OutputCapture | undefined;
-}): Promise<string> {
+}): Promise<ForegroundResult> {
   const { command, script, processes, outputs } = params;
   const capture = await startCapture(outputs);
   const writer = capture && 'writer' in capture ? capture.writer : undefined;
@@ -29,11 +29,14 @@ export async function runForeground(params: {
     });
     const log = writer && (await closeCapture(writer));
 
-    return formatResult({
+    const content = formatResult({
       command,
       result,
       outputLines: finishedOutputLines({ capture, log, preview: result.output }),
     });
+
+    // `log` exists only when a capture started, and then the result text names its reference.
+    return { content, artifacts: [commandOutcome({ result, outputRef: log?.ref })] };
   } catch (caughtError) {
     const log = writer && (await closeCapture(writer));
 

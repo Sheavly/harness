@@ -1,3 +1,4 @@
+import { visibleWidth } from '@earendil-works/pi-tui';
 import { describe, expect, it } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
 import type { ApprovalOption, ApprovalRequest } from '@sheavly/protocol/approval/approval.types';
@@ -7,7 +8,17 @@ import { createPalette } from '../../theme/palette.utils.js';
 import { THEMES } from '../../theme/theme.constants.js';
 import { ApprovalPrompt } from '../approval-prompt.service.js';
 import type { StatusInfo } from '../tui.types.js';
-import { approvalText, queueText, runningToolsText, statusText } from '../view.utils.js';
+import { statusText } from '../status-segments.utils.js';
+import { approvalText, harnessColumns, queueText, runningToolsText } from '../view.utils.js';
+
+describe('harnessColumns', () => {
+  it('is the width less the harness’s indent, and never below one column', () => {
+    expect(harnessColumns(80)).toBe(78);
+    expect(harnessColumns(20)).toBe(18);
+    expect(harnessColumns(2)).toBe(1);
+    expect(harnessColumns(0)).toBe(1);
+  });
+});
 
 const plain = (text: string) => stripVTControlCharacters(text);
 const statusOf = (info: StatusInfo) => statusText({ info });
@@ -60,12 +71,15 @@ describe('approvalText', () => {
     prompt.ask(request('a1'), { title: 'Update ESLint rules' });
     const text = plain(approvalText({ prompt }));
 
-    expect(text).toContain('Update ESLint rules (sub-agent) wants to run git push origin main?');
+    expect(text).toContain('Update ESLint rules (sub-agent) wants to run this command?');
+    expect(text).toContain('  $ git push origin main');
 
     prompt.forget(approvalIdSchema.parse('a1'));
     prompt.ask(request('a2'));
     expect(prompt.currentAgent).toBeUndefined();
-    expect(plain(approvalText({ prompt }))).toContain('Run git push origin main?');
+    expect(plain(approvalText({ prompt }))).toContain(
+      'Run this command?\n  $ git push origin main',
+    );
   });
 
   it('escapes control and bidi characters in a sub-agent title, in both phases', () => {
@@ -102,9 +116,11 @@ describe('approvalText', () => {
     prompt.ask(request('a1'));
     const text = plain(approvalText({ prompt }));
 
-    expect(text).toContain('Run git push origin main?');
-    expect(text).toContain('git push origin main: is not allowed yet');
-    expect(text).toContain('../other: reaches outside the workspace');
+    // The question is its own row, so its `?` is not read as part of the command.
+    expect(text).toContain('Run this command?\n  $ git push origin main\n  is not allowed yet\n');
+    expect(text).toContain('  ../other: reaches outside the workspace');
+    expect(text).not.toContain('runs as:');
+    expect(text.match(/git push origin main/g)).toHaveLength(1);
     expect(text).toContain('1. Run it once');
     expect(text).toContain('2. Always allow');
     expect(text).toContain('3. Skip');
@@ -180,19 +196,152 @@ describe('approvalText', () => {
   });
 });
 
+describe('approvalText at a width', () => {
+  const asked = (patch: Partial<ApprovalRequest> = {}) => {
+    const prompt = new ApprovalPrompt();
+
+    prompt.ask({ ...request('a1'), ...patch });
+
+    return prompt;
+  };
+  const rowsAt = (params: { prompt: ApprovalPrompt; columns: number }) =>
+    plain(approvalText(params)).split('\n');
+
+  it('is the same text as before when it is not given a width', () => {
+    const prompt = asked();
+
+    // A width that is wide enough for every row changes nothing either.
+    expect(approvalText({ prompt })).toBe(approvalText({ prompt, columns: 500 }));
+  });
+
+  it('keeps a choice on one row when it fits', () => {
+    const rows = rowsAt({ prompt: asked(), columns: 120 });
+
+    expect(rows).toContain('  1. Run it once  asks again next time');
+    expect(rows.filter((row) => /^\s*\d\./.test(row))).toHaveLength(4);
+  });
+
+  it('puts the hint of a choice that does not fit on its own row, under the label', () => {
+    const rows = rowsAt({ prompt: asked(), columns: 60 });
+    const at = rows.indexOf('  2. Always allow');
+
+    expect(at).toBeGreaterThan(0);
+    // 5 columns: the mark, the number and its dot, under where the label starts.
+    expect(rows[at + 1]).toBe('     runs it, and keeps it allowed in this folder');
+  });
+
+  it('hangs a wrapped line under its label and its hint, never flush left, and never wider than the screen', () => {
+    const wide = asked({
+      keeps: ['touch /workspace/file', 'git push *', 'npm run test *', 'ls -la src'],
+    });
+
+    for (const columns of [60, 40, 30]) {
+      const rows = rowsAt({ prompt: wide, columns });
+      const from = rows.findIndex((row) => row.startsWith('  1. '));
+      const choices = rows.slice(
+        from,
+        rows.findIndex((row) => row.startsWith('↑↓')),
+      );
+
+      for (const row of rows) expect(visibleWidth(row)).toBeLessThanOrEqual(columns);
+
+      for (const row of choices.filter((choice) => !/^[→ ] \d\. /.test(choice))) {
+        expect(row.startsWith('     ')).toBe(true);
+      }
+    }
+  });
+
+  it('hangs a wrapped reason two columns under where it starts', () => {
+    const rows = rowsAt({
+      prompt: asked({
+        command: 'git push origin main && git push origin dev',
+        concerns: [{ argument: 'git push origin dev', reason: 'reaches outside the workspace' }],
+      }),
+      columns: 24,
+    });
+    const from = rows.findIndex((row) => row.startsWith('  runs as: git push'));
+
+    expect(from).toBeGreaterThan(0);
+    expect(rows[from + 1]?.startsWith('    ')).toBe(true);
+    expect(rows[from + 1]?.startsWith('     ')).toBe(false);
+  });
+
+  it('wraps a 10 KB command and shows the word split of a quoted one, preselecting nothing', () => {
+    const long = `rm "${'a b'.repeat(3400)}"`;
+    const prompt = asked({
+      command: long,
+      concerns: [{ argument: `rm ${'a b'.repeat(3400)}`, reason: 'is not allowed yet' }],
+    });
+    const rows = rowsAt({ prompt, columns: 40 });
+
+    for (const row of rows) expect(visibleWidth(row)).toBeLessThanOrEqual(40);
+    expect(rows.some((row) => row.includes('runs as: rm '))).toBe(true);
+    expect(rows.join('').includes('→')).toBe(false);
+    expect(prompt.confirm()).toEqual({ kind: 'none' });
+  });
+
+  it('measures wide characters as the terminal draws them', () => {
+    const prompt = asked({ command: '日本語'.repeat(20) });
+    const rows = rowsAt({ prompt, columns: 30 });
+
+    for (const row of rows) expect(visibleWidth(row)).toBeLessThanOrEqual(30);
+  });
+
+  it('keeps every safety property: nothing preselected, controls shown, the choices numbered', () => {
+    const prompt = asked({
+      concerns: [{ argument: '\u001b[2J', reason: 'evil\u202e' }],
+    });
+    const raw = approvalText({ prompt, columns: 40 });
+    const text = plain(raw);
+
+    expect(text).not.toContain('→');
+    expect(prompt.confirm()).toEqual({ kind: 'none' });
+    expect(text).toContain('\\u001b[2J');
+    expect(raw).not.toContain('\u202e');
+    expect(text).toContain('1-4 to choose');
+    for (const number of [1, 2, 3, 4]) expect(text).toContain(`${number}. `);
+  });
+
+  it('marks the picked choice on the first row of a wrapped one only', () => {
+    const prompt = asked();
+
+    prompt.move(1);
+    prompt.move(1);
+
+    const marked = rowsAt({ prompt, columns: 30 }).filter((row) => row.includes('→'));
+
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContain('2. Always allow');
+  });
+});
+
 describe('queueText', () => {
   it('is empty when nothing waits', () => {
     expect(queueText({ queue: [] })).toBe('');
   });
 
-  it('counts the lines waiting and shows each, cutting a long one', () => {
-    const long = 'x'.repeat(60);
-    const text = plain(queueText({ queue: ['one', long] }));
+  it('counts the lines waiting and shows each on a row of its own', () => {
+    expect(plain(queueText({ queue: ['one', 'two'] }))).toBe('⏳ 2 queued\n  "one"\n  "two"');
+  });
 
-    expect(text).toContain('2 queued');
-    expect(text).toContain('"one"');
-    expect(text).toContain(`"${'x'.repeat(39)}…"`);
-    expect(text).not.toContain('x'.repeat(41));
+  it('shows the first QUEUE_SHOWN_ROWS and counts the rest', () => {
+    const text = plain(queueText({ queue: ['a', 'b', 'c', 'd', 'e'] }));
+
+    expect(text).toBe('⏳ 5 queued\n  "a"\n  "b"\n  "c"\n  … 2 more');
+    expect(plain(queueText({ queue: ['a', 'b', 'c'] }))).not.toContain('more');
+  });
+
+  it('keeps a message that holds line breaks on its one row, and escapes its controls', () => {
+    const rows = plain(queueText({ queue: ['first\nsecond\u001b[2J\u202e'] })).split('\n');
+
+    expect(rows).toEqual(['⏳ 1 queued', '  "first second\\u001b[2J\\u202e"']);
+  });
+
+  it('keeps a long message on one row, for the width to cut with an ellipsis', () => {
+    const rows = plain(queueText({ queue: ['x'.repeat(500)] })).split('\n');
+
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toContain('…');
   });
 });
 
@@ -266,7 +415,7 @@ describe('statusText', () => {
 
   it('names the model and the permission mode', () => {
     expect(plain(statusOf({ state: 'ready', model: 'Deep', mode: 'always_ask', tasks: 0 }))).toBe(
-      '● ready · Deep · mode: always_ask · context ?',
+      '● ready · Deep · context ? · mode: always_ask',
     );
   });
 
@@ -274,7 +423,7 @@ describe('statusText', () => {
     const base = { state: 'ready', model: 'Deep', mode: 'ask', tasks: 0 } as const;
 
     expect(plain(statusOf({ ...base, workingBranch: '238-agent-working-root' }))).toBe(
-      '● ready · Deep · ⎇ 238-agent-working-root · mode: ask · context ?',
+      '● ready · Deep · context ? · mode: ask · ⎇ 238-agent-working-root',
     );
     expect(plain(statusOf(base))).not.toContain('⎇');
   });

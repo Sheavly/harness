@@ -1,17 +1,13 @@
 import type { FileRead, ShownLines } from './read-file.types.js';
 import type { ToolArtifact } from '@sheavly/protocol/event/event.types';
+import { splitLines } from '../files/files.utils.js';
 import { pastEndPrompt, shownLinesPrompt } from './read-file.prompt.js';
 
 /** A text file as lines, without the final empty "line" a trailing newline leaves. */
 type Lines = { lines: string[]; endsWithNewline: boolean };
 
 function toLines(text: string): Lines {
-  const lines = text.split('\n');
-  const endsWithNewline = lines.at(-1) === '';
-
-  if (endsWithNewline) lines.pop();
-
-  return { lines, endsWithNewline };
+  return { lines: splitLines(text), endsWithNewline: text.endsWith('\n') };
 }
 
 /** The 1-based, inclusive range to show, clamped into the file; `notes` say what was adjusted. */

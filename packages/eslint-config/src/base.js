@@ -152,6 +152,9 @@ export function baseConfig(params) {
         'harness/no-silent-catch': 'error',
         // Typed errors only: no `new Error(...)`, so callers catch by class, not by message.
         'harness/no-raw-error': 'error',
+        // A test that spawns git gives it an environment with no GIT_ variable (it reads test and
+        // fake files by path and skips the rest).
+        'harness/git-test-env': 'error',
         // "Is inside" checks that a folder named `..x/` can't fool.
         'harness/no-dotdot-prefix': 'error',
         // One clock (`now()`, through Luxon), so time can be fixed in a test.

@@ -29,7 +29,7 @@ describe('Renderer: a batch of tool calls, in the chat look', () => {
     const [startB, resultB] = step('b', 'Check B');
 
     expect(chatted([startA, startB, batchOf(startA, startB), resultA, resultB])).toBe(
-      '⏺ Check A  $ a\n  ⎿ ✓ 2 chars · 0.3s\n⏺ Check B  $ b\n  ⎿ ✓ 2 chars · 0.3s\n',
+      '⏺ Check A  $ a\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n⏺ Check B  $ b\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n',
     );
   });
 
@@ -38,7 +38,7 @@ describe('Renderer: a batch of tool calls, in the chat look', () => {
     const [startB, resultB] = step('b', 'Fast');
 
     expect(chatted([startA, startB, batchOf(startA, startB), resultB])).toBe(
-      '⏺ Fast  $ b\n  ⎿ ✓ 2 chars · 0.3s\n',
+      '⏺ Fast  $ b\n  ⎿ ✓ 2 chars · 0.3s\n    ok\n',
     );
   });
 

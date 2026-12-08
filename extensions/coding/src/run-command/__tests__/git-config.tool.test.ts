@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runTool } from '@sheavly/core/tool/tool.helper';
 import { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
 import { approveEverything } from '@sheavly/runtime/testing/approvals.fake';
+import { isolatedGitEnv } from '@sheavly/runtime/testing/git-env.fake';
 import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake';
 import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
@@ -24,11 +25,10 @@ const signal = new AbortController().signal;
 const callId = callIdSchema.parse('1');
 const PROGRAMS = ['fsmonitor', 'external', 'textconv', 'filter'];
 const marker = (name: string) => path.join(temp.base, `ran-${name}`);
-// Plain git, without the safe config run_command gives through the env: run under the harness,
-// the test inherits it, and the threat this file proves would be switched off.
-const plainEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_CONFIG')),
-);
+// Plain git, without any GIT_ variable: the safe config run_command gives through GIT_CONFIG_*
+// would switch the threat this file proves off, and a GIT_DIR or GIT_INDEX_FILE from a hook or a
+// rebase would point git at the repo that runs the test instead of the temporary one.
+const plainEnv = isolatedGitEnv();
 const git = (...args: string[]) =>
   execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
     cwd: temp.root,
@@ -111,8 +111,8 @@ describe('run_command in a repo without commits', () => {
   const fresh = useTempWorkspace({ prefix: 'run-command-git-new-', files: { 'b.txt': 'b\n' } });
 
   it('runs git status and git diff --stat (no HEAD to read attributes from)', async () => {
-    execFileSync('git', ['init', '-q'], { cwd: fresh.root });
-    execFileSync('git', ['add', 'b.txt'], { cwd: fresh.root });
+    execFileSync('git', ['init', '-q'], { cwd: fresh.root, env: plainEnv });
+    execFileSync('git', ['add', 'b.txt'], { cwd: fresh.root, env: plainEnv });
 
     const tool = createRunCommandTool({
       processes: testProcesses(),

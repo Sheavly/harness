@@ -1,9 +1,17 @@
+import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { usageFigures } from '@sheavly/client/testing/frames.fake';
-import { usageText } from '../usage.utils.js';
-import { statusText } from '../../tui/view.utils.js';
+import { usageParts } from '../usage.utils.js';
+import { statusText } from '../../tui/status-segments.utils.js';
 
-describe('usageText', () => {
+/** The parts as the status line joins them. */
+function usageText(params: Parameters<typeof usageParts>[0]): string {
+  const { context, cache, cost } = usageParts(params);
+
+  return [context, cache, cost].filter((part) => part !== undefined).join(' · ');
+}
+
+describe('usageParts', () => {
   const empty = usageFigures(0);
   const context = { used: 12_756, window: 1_000_000 };
 
@@ -61,19 +69,36 @@ describe('usageText', () => {
     );
   });
 
+  it('gives the cache figure apart from the context fill, for a line that keeps them apart', () => {
+    const priced = { ...empty, calls: 1, estimatedCostUsd: 0.5 };
+
+    expect(usageParts({ context: { ...context, cached: 10_000 }, usage: priced })).toEqual({
+      context: 'context 12.8k / 1M (1%)',
+      cache: 'cache 10.0k',
+      cost: '~$0.5000',
+    });
+    expect(usageParts({ context, usage: undefined })).toEqual({
+      context: 'context 12.8k / 1M (1%)',
+      cache: undefined,
+      cost: undefined,
+    });
+  });
+
   it('uses the same context metrics in the classic status line', () => {
     expect(
-      statusText({
-        info: {
-          state: 'ready',
-          model: 'Fast',
-          mode: 'ask',
-          tasks: 0,
-          context,
-          usage: { ...empty, calls: 1 },
-        },
-      }),
-    ).toContain('context 12.8k / 1M (1%) · ~$0.0000');
+      stripVTControlCharacters(
+        statusText({
+          info: {
+            state: 'ready',
+            model: 'Fast',
+            mode: 'ask',
+            tasks: 0,
+            context,
+            usage: { ...empty, calls: 1 },
+          },
+        }),
+      ),
+    ).toContain('context 12.8k / 1M (1%) · mode: ask · ~$0.0000');
   });
 
   it.each([

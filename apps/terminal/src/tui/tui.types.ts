@@ -38,6 +38,24 @@ export type ScreenChat = {
   pending: () => PendingWork;
 };
 
+/** What a piece of the status line is drawn in; a screen maps each to its theme's colour. */
+export type StatusTone = 'success' | 'warning' | 'secondary' | 'danger' | 'plain';
+
+/** A run of text in one tone: the unit a screen draws. */
+export type StatusPart = { text: string; tone: StatusTone };
+
+/**
+ * One item of the status line: whole or not shown, with how much it matters (`STATUS_PRIORITY`).
+ * A `must` item may list `shorter` forms, longest first, that it shrinks to when nothing else fits.
+ */
+export type StatusSegment = { priority: number; parts: StatusPart[]; shorter?: StatusPart[][] };
+
+/** The segments a status line shows and what ends it: `marker` is empty when nothing was left out. */
+export type FittedStatus = { segments: StatusSegment[]; marker: string };
+
+/** What the line shows while a prompt runs: how long, and the tools running at `at`. */
+export type StatusWork = { elapsedSeconds: number; at: number };
+
 /** What the line under the conversation says. */
 export type StatusInfo = {
   /**

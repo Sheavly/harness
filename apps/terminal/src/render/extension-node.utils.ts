@@ -1,6 +1,8 @@
+import { MAX_EXTENSION_TEXT_CHARS } from '@sheavly/protocol/extension/extension.constants';
 import type { ExtensionNodeCard } from '../transcript/transcript.types.js';
 import { EXTENSION_NODE_FIELD_MAX, EXTENSION_NODE_PREVIEW_MAX } from './render.constants.js';
 import type { ExtensionNodeRow } from './render.types.js';
+import { oneLine } from './render.utils.js';
 import { plainTerminalText } from './terminal-text.utils.js';
 
 /**
@@ -28,6 +30,20 @@ export function extensionLine(params: { text: string; max: number }): string {
   }
 
   return `${line}…`;
+}
+
+/**
+ * What an extension's event says as the look draws it: its name and its text, each one escaped
+ * line (the text cut at the cap an event holds), so it cannot imitate other output.
+ */
+export function extensionEventFields(params: { extension: string; text: string }): {
+  extension: string;
+  text: string;
+} {
+  return {
+    extension: plainTerminalText(params.extension),
+    text: plainTerminalText(oneLine({ text: params.text, max: MAX_EXTENSION_TEXT_CHARS })),
+  };
 }
 
 /**

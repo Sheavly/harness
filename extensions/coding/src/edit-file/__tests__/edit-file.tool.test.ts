@@ -72,7 +72,7 @@ describe('edit_file', () => {
     const result = await edit({ path: 'app.ts', oldText: 'const b = 2;', newText: 'const b = 3;' });
     const after = 'const a = 1;\nconst b = 3;\nconst a2 = 1;\n';
 
-    expect(result).toMatchObject({ isError: false, content: 'Edited app.ts (4 → 4 lines)' });
+    expect(result).toMatchObject({ isError: false, content: 'Edited app.ts (3 → 3 lines)' });
     expect(result.artifacts).toEqual([{ kind: 'file_change', path: 'app.ts', before: APP, after }]);
     expect(await onDisk()).toBe(after);
   });
@@ -86,7 +86,7 @@ describe('edit_file', () => {
 
     const all = await edit({ path: 'app.ts', oldText: '= 1;', newText: '= 9;', replaceAll: true });
 
-    expect(all.content).toBe('Edited app.ts (4 → 4 lines), 2 replacements');
+    expect(all.content).toBe('Edited app.ts (3 → 3 lines), 2 replacements');
     expect(await onDisk()).toBe('const a = 9;\nconst b = 2;\nconst a2 = 9;\n');
   });
 

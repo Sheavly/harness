@@ -1,3 +1,5 @@
+import { listRow, squeezeToLine } from '../render/list-row.utils.js';
+import { DEFAULT_LOOK_COLUMNS } from '../render/render.constants.js';
 import { bold } from '../render/style.utils.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
@@ -24,14 +26,16 @@ export function collapsedFailure(params: { failure: Failure; palette?: Palette }
 export function failuresText(params: {
   failures: readonly Failure[];
   target: string | undefined;
+  /** The width a list entry is cut to; the look's default if none. */
+  columns?: number;
   /** The colours it is drawn in; the default theme's if none. */
   palette?: Palette;
 }): string {
-  const { failures, target, palette = defaultPalette } = params;
+  const { failures, target, columns = DEFAULT_LOOK_COLUMNS, palette = defaultPalette } = params;
 
   if (failures.length === 0) return NO_FAILURES_TEXT;
 
-  if (target === undefined) return failureList({ failures, palette });
+  if (target === undefined) return failureList({ failures, columns, palette });
 
   const number = /^#?(\d+)$/.exec(target)?.[1];
 
@@ -46,12 +50,19 @@ export function failuresText(params: {
   return failureDetail({ failure, palette });
 }
 
-function failureList(params: { failures: readonly Failure[]; palette: Palette }): string {
-  const { failures, palette } = params;
+function failureList(params: {
+  failures: readonly Failure[];
+  columns: number;
+  palette: Palette;
+}): string {
+  const { failures, columns, palette } = params;
   const { text, status } = palette.paint;
-  const rows = failures.map(
-    ({ number, title, summary }) =>
-      `  ${text.secondary(`#${number}`)}  ${plainTerminalText(title)}: ${status.error(plainTerminalText(summary))}`,
+  const rows = failures.map(({ number, title, summary }) =>
+    listRow({
+      lead: `  ${text.secondary(`#${number}`)}  `,
+      body: `${squeezeToLine(title)}: ${status.error(squeezeToLine(summary))}`,
+      columns,
+    }),
   );
 
   return [

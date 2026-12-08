@@ -42,6 +42,11 @@ describe('parseChatInput', () => {
     expect(parseChatInput(' /errors  #2 ')).toEqual({ kind: 'errors', target: '#2' });
   });
 
+  it('reads /output with or without which output to show', () => {
+    expect(parseChatInput('/output')).toEqual({ kind: 'output', target: undefined });
+    expect(parseChatInput(' /output  #2 ')).toEqual({ kind: 'output', target: '#2' });
+  });
+
   it('reads /model with or without a name, and not with more than one', () => {
     expect(parseChatInput('/model')).toEqual({ kind: 'model', name: undefined });
     expect(parseChatInput('/model  claude ')).toEqual({ kind: 'model', name: 'claude' });
@@ -145,6 +150,7 @@ describe('completeChatLine', () => {
         '/exit',
         '/help',
         '/model',
+        '/output',
         '/quit',
         '/stop',
         '/git',

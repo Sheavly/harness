@@ -12,6 +12,8 @@ export type FollowHooks = {
   onEcho: (text: string) => void;
   /** A run the followed agent made came to its end. */
   onTurnEnd: (outcome: TurnOutcome) => void;
+  /** A run the agent was woken for (not a message) came to its end. */
+  onWakeEnd: () => void;
   /** The line under the transcript changes: the running tools, whether the model thinks. */
   onStatus: (patch: Partial<StatusInfo>) => void;
   /** A line the screen says itself, apart from the agent's text. */

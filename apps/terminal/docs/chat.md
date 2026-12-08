@@ -113,7 +113,17 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     sub-agent of the main agent is held until the main agent shows that call, with what comes about
     that sub-agent after it, in order. A card with no call, one of a deeper sub-agent and one whose
     call was shown already are drawn at once. At most 50 items wait, the oldest giving way, and the
-    run's end lets all go. A message sent to a sub-agent is not drawn: no channel carries it.
+    run's end lets all go. A message sent to a sub-agent is not drawn: no channel carries it. The
+    chat look waits one step more for the start card of a sub-agent the main agent launched: for
+    the call to complete, since `start_agent` returns its background task at once, so the card
+    and the call are drawn as one row ("A sub-agent started in the background is two rows"
+    below). A call that completes with no task lets the card go after it, and a call drawn before
+    its card came leaves nothing to wait for. That layer holds the cards in the order they came, so
+    a call id a provider repeats still gets every card drawn once; it holds only the start card of
+    a direct sub-agent (depth 2), since a deeper one names a call of another agent's session that
+    this feed never shows, so that card is drawn at once, in order. It holds at most 1000 start
+    cards (`MAX_TRACKED_ITEMS`, where the placer above holds 50): the card that arrives past that
+    is drawn at once, and none is ever dropped.
   - **A node of a kind the terminal does not know** (`<extension>.<name>`, such as `lint.check`) is
     a task row, drawn from the common fields and the `text` fallback and never from `data`: when it
     starts, when its title, status text or `text` changes, and when it ends. The row is
@@ -161,7 +171,7 @@ start it in (the default workspace), and calls the real API, so it costs money. 
   (`⠹ working · 41s · Ctrl+C to stop · ⏺ Run the tests 12s`), counting up with the spinner; with
   several tools at once it says how many and times the oldest. It follows the loop's
   `tool_call_started` and `tool_result` events (or a tool item's start and completion, in the item
-  form) and is cut from the end first, so the stop hint stays. A printed `⏺` line is in the scrollback and is never rewritten: only the footer is live.
+  form) and is cut from the end first (see the order below). A printed `⏺` line is in the scrollback and is never rewritten: only the footer is live.
   While the main session's provider signals reasoning (`reasoning_activity`), the Ink footer and
   the classic status line say `thinking...` instead of `working`, without printing any reasoning.
   A provider with no signal keeps `working`, a sub-agent's reasoning is ignored, and `waiting for
@@ -175,9 +185,33 @@ you` keeps its own words.
   look into), and `✓ Reconnected` ends either. The plain log (demo, workbook, replay) also gives
   the provider's error text, as one plain line.
   The classic screen shows no step, and neither does the plain line chat. The editor and approval state machine are shared with the previous renderer, selected with
-  `SHEAVLY_TUI=classic`. `NO_COLOR` removes styling from React's conversation and editor. No alternate
+  `SHEAVLY_TUI=classic`. `NO_COLOR` removes styling from React's conversation, editor and live footer (the status line keeps its words and markers, `● ready`, `⠹ working`); the variable counts as set even when empty (no-color.org says it must be non-empty, the repo does not follow that). No alternate
   screen or mouse capture is used. Static history is not replayed on resize: the terminal owns
-  its reflow, while the footer is laid out again at the new size.
+  its reflow, while the footer is laid out again at the new size. When the terminal narrows, one
+  that reflows wraps each footer row wider than the new width into more rows than Ink counts to
+  erase, which left copies of the footer above the new one. The view therefore moves the caret
+  over the rows the reflow added (or, with no caret, as in an approval, erases the reflowed
+  footer itself) before Ink erases (`react-screen/reflow.utils.ts`). It never moves over more
+  rows than the footer itself occupies at the new width, so it cannot reach history above the
+  footer, but it assumes the terminal reflows, and one that clips instead would lose the rows the
+  reflow would have added. It therefore runs only where the terminal is known to reflow: `TMUX`,
+  `KITTY_WINDOW_ID`, `VTE_VERSION` (GNOME Terminal and other VTE terminals), `ALACRITTY_WINDOW_ID`,
+  `WEZTERM_PANE` set, or `TERM_PROGRAM=iTerm.app`. `SHEAVLY_RESIZE_RESCUE=1` forces it on and
+  `SHEAVLY_RESIZE_RESCUE=0` off; any other value (`true`, ` 1`, an empty or garbage text) is
+  ignored, as if unset, and the allowlist above decides. Anywhere else Ink alone handles a
+  resize, as before (and may leave copies of the footer in the scrollback on a terminal that
+  reflows). Only tmux was checked in a real terminal; the others are listed from how those
+  terminals are documented to behave.
+  Limit: a footer so tall that the reflow pushes its top rows into the scrollback leaves part of
+  the old footer there, out of any cursor's reach. The visible screen is clean, and no history
+  row was lost or shown twice in the cases below. Seen in tmux with 30 rows: an idle footer
+  taken 80 → 50 → 80 → 20 → 120 → 5 → 80 columns left no extra copy until the 5-column step; after
+  it, and back at 80, leftover rule and status rows stay between the old footer and the live one
+  (at 5 columns the reflowed footer is about 67 rows, taller than the screen). With an approval
+  open, narrowing to 20 columns leaves partial copies of the approval prompt (its title, status
+  line, hint and wrapped command rows) in the scrollback above the live one. An editor holding
+  about ten wrapped lines, narrowed from 80 to 20 columns, was once seen to leave copies of the
+  footer; a later check did not run that case again, so it is unconfirmed.
   The root development command explicitly loads the terminal's JSX config; its backend subprocess
   resolves its own workspace config rather than inheriting the terminal's `tsx` config path.
   The hardware caret is committed with the current editor frame, including wide characters and
@@ -229,15 +263,52 @@ you` keeps its own words.
   or host) shows it as an extra first choice (`128k`; a size that is not a whole number of
   thousands by its exact count), and keeps it unless changed. It is what
   the agent is told it has, for cost, not a limit on the provider (see the backend's model API).
-  At narrow widths the trailing statistics may be clipped; activity and the stop hint come first.
+  The status line is built from segments, each with a priority, and fits the screen's width by
+  dropping whole segments, never by cutting through a word: when anything is dropped the line ends
+  with one ` …`. The segments come in this order of importance and the line shows them in it:
+  the state word and spinner (never dropped), the elapsed time, the stop hint and the running
+  step (while a step runs: the hint reads before the step, so a long step name never pushes it
+  out), `mode: allow all`, the model, the context fill (its own short segment,
+  `context 4.4k / 200k (2%)`), the permission mode (when it is not `allow all`), the cache figure
+  and the cost (one segment, `cache 0 · ~$0.4200`; the cache alone when no cost is known), the
+  effort, what runs in the background and the branch. `mode: allow all` (in the error colour,
+  since it asks about nothing) is a safety signal and is never dropped. The line stops at the
+  first segment that does not fit and drops everything after it, so a lower item never shows
+  while a higher one is missing: the context fill is kept over the cost, and the permission mode
+  over the cost. How much fits depends on the width and on the length of the model's name and of
+  the step, so no width is promised. The `…` at the end says something went. The line never
+  exceeds the width: when even the state word and `mode: allow all` do not fit, they shrink in
+  this order, each time ending with `…`: the state word to its icon (`● · mode: allow all …`),
+  then `mode: allow all` to `allow all`, then the state goes and `allow all` stands alone, then
+  `allow all` becomes `ALL!` (red, the shortest form that still reads as everything allowed).
+  `ALL!` is 4 columns wide, and from 4 columns up it is always shown whole: where the `…` after
+  it no longer fits, the `…` is left out, because the safety signal wins over the marker. Below
+  4 columns what is left is cut with `…` (`AL…`, `A…`, `…`): there is no form of `ALL!` that
+  fits, so no `!` shows. The classic screen fits the same way (it has no spinner, time, stop hint
+  or step).
 - **A failed model run is not a completed reply.** A failed run ends with the main session's
   `done` carrying reason `failed`, after `run_failed`, and the chat reports the message as failed.
   A stopped message is reported `interrupted`, and a run still going when the conversation's
   feed is lost for good is `failed`. Partial text stays visible and the chat remains
   available; the original exception is in the backend log.
+- **The approval shows the command once, as typed, and says what the parser made of it only
+  when that differs.** The question (`Run this command?`, or `<agent> (sub-agent) wants to run
+this command?`) is its own row, so its `?` is not read as part of the command. The command
+  follows on rows of its own, as typed with its quotes (`  $ node -e "…"`), wrapped under its
+  start. Under it, each concern about the command (its argument is the parsed argv of a step)
+  says why the request is asked: its reason alone only when the typed line has nothing that
+  affects how it is split (single ASCII spaces, no quote, backslash, `$`, parentheses, braces,
+  `; & | < >`, `* ? [`, `~`, `#`, or a word starting with `=`) and so is its parsed form, and
+  `runs as: <the parsed words>` with the reason under it in every other case. A concern that is
+  not about the command (the folder it runs in, a cut command) is `<argument>: <reason>` on one
+  row, as before. Both are escaped as below.
 - **A complete approval preview must fit.** If the React footer cannot show the command,
   concerns and permission hints together, confirmation is disabled. Enlarge the terminal to
-  review it or press `Esc` to skip; a clipped preview never grants permission.
+  review it or press `Esc` to skip; a clipped preview never grants permission. The row that says
+  so is cut by whole words, never mid-word: `Preview does not fit. Enlarge terminal or Esc to
+skip.`, then shorter sentences as the width narrows, the narrowest ending with `…` and keeping
+  `Esc`. With two rows or fewer there is no row under the status line, so the message takes the
+  place of the status line until the terminal is taller or the approval is skipped.
   Commands, concerns and grant hints render controls and direction overrides as visible escapes,
   not executable terminal sequences. Literal backslashes are escaped too, so `\n` text is distinct
   from an actual newline. The original backend request is never modified.
@@ -251,19 +322,146 @@ you` keeps its own words.
   blank line, because a later line can change how the ones above it look. Until then its raw text
   shows in the live area. A fenced code block is the exception: its lines are drawn as they
   arrive, so a long one doesn't wait for its closing fence, and only the line being written shows
-  raw. Code tagged `ts`, `js`, `json`, `sh`, `python`, `go` or `rust` (and their usual
-  aliases) is coloured: keywords (bold, in the accent colour), strings and numbers (their own
-  roles), and comments (secondary, italic).
-  The colouring reads tokens, not grammar, so it can be wrong on unusual syntax; other languages
-  stay plain. No part of the code is told apart by colour alone. With `NO_COLOR` (React screen)
-  no styling is added, and inline code and strike-through are written out between backticks and
-  `~~`. A table wider than the terminal wraps inside its cells, breaking a word that is longer
+  raw. A code block is drawn as a block, not as the text that wrote it: a dim rule with the
+  language (`── ts ──────────`, up to 32 columns and never wider than the screen, the language
+  cut at 20 or shorter on a narrow screen, left out where no column is left, and shown as
+  visible `\u…` codes if it holds control characters) where the opening
+  fence was, then each line of code indented by two plain spaces (`  const a = 1;`). The
+  gutter is spaces, not a frame glyph, by the owner's choice: text copied from the terminal
+  carries nothing but the spaces before the code. The cost is that under
+  `NO_COLOR`, where nothing is dim, the rule line above the block is the block's only frame
+  (`FENCE_GAP` in `markdown/markdown.constants.ts` is the one place to change the spaces).
+  **Code blocks in replies have no line numbers**, whatever their length, and nothing is held
+  back: every line of code is drawn, with its gutter, highlighted by the language and cut at the
+  width, the moment the line is complete, and only the line still being written shows raw in the
+  live area. Line numbers are kept where the range is known and real: a file read (the
+  `read_file` preview and `/output`, below). A line wider than the screen
+  leaves is cut with `…` (by display width: never through an escape code, a surrogate pair or a
+  wide character, and any style the cut leaves open is closed), never wrapped under the indent, so
+  a block is never wider than the terminal. A tab is drawn as two spaces. There is no closing
+  rule or fence: the block ends where the indent does, and a closing rule would cost a row and be
+  wrong where a tool call pauses a block, which is drawn closed and reopened by the next text
+  (with a new rule). No raw fence line (the three backticks) is
+  ever printed, with colour or without it. A fence arriving in pieces is drawn once. A fence
+  nested in a list or a quote is drawn by the Markdown library (its rule, its indent, its
+  wrapping; no gutter), with the same colouring and escaping.
+  Every line of code is escaped (controls, escape codes, C1 and bidirectional controls are shown
+  as `\u…` codes, a lone surrogate is replaced), whatever its language, before it is read for
+  colour, so the colour codes are the only escape codes in what is drawn.
+  Code tagged `ts` or `typescript`, `tsx`, `js`, `javascript`, `jsx`, `mjs`, `cjs` or `node`,
+  `css`, `scss` or `less`, `json` or `jsonc`, `sh`, `python`, `go` or `rust` (and their usual
+  aliases) is coloured; others stay plain. TypeScript and JavaScript are read the most closely:
+  keywords of both (bold), strings with their escapes, template literals with nested `${}` over
+  several lines, regular expressions (told from a division by the token before the `/`), numbers
+  (hex, binary, octal, bigint, separators, exponents), comments (line, block, JSDoc), decorators,
+  optional chaining and `??` (plain code), JSX and TSX tags with their attributes, string and
+  `{}` values and children text (not read as code). A type is underlined where the reader can
+  tell: the name after `class`, `extends`, and in TypeScript `type`, `interface`, `enum`,
+  `namespace` and `implements`; a built-in type name (`string`, `number`, `unknown`...) after `:`,
+  `|`, `&`, `<` or `as`; and any capitalised name with a lower-case letter (`Promise`, not
+  `MAX_DELAY`) that is not a property after a dot. Not read: the type after a `,` in a generic
+  list (`Record<string, number>` underlines `Record` only), one-letter type parameters (`T`), a
+  JSX tag where a comparison is possible (`a <b` is a comparison; a TSX generic arrow `<T,>`
+  is read as a tag). CSS reads selectors (class, id, element, pseudo class and element,
+  attribute), properties, values, numbers with their unit, hex colours, at-rules, custom
+  properties and `var()`, `!important`, strings, `url()` and comments. SCSS and Less are best
+  effort: nesting and `&`, `$var` and `@var`, and `//` comments are read; interpolation, maps,
+  mixins and guards are only coloured where they look like CSS. JSON is strict (no comments;
+  `jsonc` has them) and shows a key apart from a string value.
+  The colouring reads tokens, not grammar, so it can be wrong on unusual syntax. Nothing is
+  reformatted: only how the code is drawn changes. No part of the code is told apart by colour
+  alone: keywords, tags and at-rules are bold, comments italic, types and CSS selectors
+  underlined, strings and regular expressions are told by their quotes and slashes, numbers by
+  their digits, and decorators, variables and properties by their `@`, `$`, `--` or the `:`
+  after them. Reading is bounded: at most 2,000 characters of a line are read for colour and
+  at most 50,000 of a block (lines past that are drawn plain and still escaped); a code block's
+  row keeps no more than 2,000 characters of a line, and the rest is not drawn (a row is cut to
+  the screen's width anyway). Every scanner step takes at least one character, the work on a
+  line is linear in its length (a test counts the characters examined, including CSS with a `(`
+  that never closes), and a template or JSX nesting deeper than 12 levels is not followed. With
+  `NO_COLOR` (React screen) no styling is added, the gutter, the numbers and the `…` are plain
+  text, and inline code and strike-through are written out between backticks and `~~`, and a heading keeps its `#`s (`# Title`, `## Section`: a level is told by how many there
+  are, where bold and underline are gone); a one-line setext heading (`Title` over `=====` or
+  `-----`) becomes `# Title` or `## Title`, and one that is part of a longer paragraph, a list or
+  a quote stays as the library draws it. Fences are read as CommonMark does: a backtick fence's
+  info text holds no backtick (so ` ```a``` b ` is inline code), and a fence closes with its
+  own marker, at least as long, and nothing after it but spaces. A NUL in the text is shown as
+  `\u0000`: the library's own end-of-block marker is a NUL, which is how a code block's closing
+  fence is left out. Bold and italic stay unmarked there: the library
+  draws a table's header and a quote's text with the same styles, and a marker would break
+  their widths. A heading inside a list or a quote is not rewritten and shows as plain text. A table wider than the terminal wraps inside its cells, breaking a word that is longer
   than its column; when the columns can't fit at all, it shows as its wrapped source. The demo,
   the workbook and line mode keep the reply as written.
-- **The conversation reads as a conversation.** Each message you send is shown after a `›`, then
-  the reply, with a blank line between it and the steps around it. A step is one
-  dim line (`⏺ Run the tests  $ npm test`) and its result under it (`⎿ ✓ … · 0.3s`, in red when
-  it failed); the loop's bookkeeping (event counts, stop reasons, sub-agent ids) is left out.
+- **The conversation reads as a conversation.** Column 0 is the conversation: each message you
+  send is shown after a `›`, and the agent's words after a marker (`▎`, the one constant
+  `AGENT_MARK`: bold, in the terminal's own colour, so no accent colour and nothing that
+  `NO_COLOR` removes). The marker starts the first line of prose of each reply and of its
+  continuation after a step interrupted it; the rest of the reply is not indented (a code block keeps its
+  two-space gutter, and a block that is interrupted and carried on is not marked again, so
+  copying a reply or code stays clean), and prose is wrapped two columns narrower so the marked
+  line is no wider than the screen. Only a paragraph or a heading takes it, so the first thing
+  the agent says after your message never reads as harness output: a heading (`#`s, or a title
+  over `===` or `---`) is one row, so the marker cannot misalign anything, and a heading that wraps
+  continues at column 0 like prose. A reply that opens with a table, a list, a quote, a rule or a
+  code block has no marker on that block (its rows must stay aligned with each other), and the
+  marker goes on the next paragraph or heading after it; a reply made only of those has no
+  marker, and a heading in the middle of a reply is not marked. With no styling (`NO_COLOR`,
+  `SHEAVLY_PLAIN`) a heading keeps its `#`s after the marker (`▎ # Release notes`), so a copy
+  carries the same text as a paragraph's and a level is still told by how many there are. The
+  block's kind is read from its source (its first line and the one under it), not from the
+  rendered rows. `▎` is East Asian Ambiguous width:
+  drawn one column wide in common terminals and two in some CJK-locale ones, where the marked
+  row is one column wider than the screen (the arithmetic assumes one).
+  **Exactly one blank row sits between a reply and whatever follows it, and one before a reply
+  that follows something else**: a step, a notice, the next reply after a step that interrupted
+  it, a row that comes in a later run (a background task that finished), and the status line when
+  the run ends. The transcript sink owns it (the `Renderer`'s own gap is the same row and is not
+  added to): a reply that ends with a blank line, a trailing newline or a code block is not
+  doubled. The blank under the last reply of a run is written when the run ends, into the
+  transcript and not the status line, so it is drawn once, never lost or doubled on a redraw.
+  Every run that ends with a reply gets it: one you started, the first one, a queued message's,
+  one that failed with the reply as its last row, the run a finished background task woke (it is
+  not a message of yours, so it closes no turn and carries no end mark), a run attached to or
+  replayed on `--resume`, and a followed sub-agent's runs, woken or not. A run's end under a
+  message's turn carries the turn's end mark for a terminal that reads OSC 133. A run that ends
+  with a step or a notice (including the line that says a `/stop` stopped it, which has the one
+  blank above it) gets no blank of its own. The next message you send then opens with that row
+  instead of adding its own, so the space before your `›` is the same one blank as before.
+  Everything the harness says is moved in two columns, so what the model said and what the
+  harness did are told apart at a glance. A step is one
+  dim line (`  ⏺ Run the tests  $ npm test`) and its result under it (`⎿ ✓ … · 0.3s`, in red when
+  it failed, and `✗ exit 9 · 443 chars · 0.3s` for a command that exited non-zero: see
+  "A command that did not succeed" below); the loop's bookkeeping (event counts, stop reasons, sub-agent ids) is left out.
+  **One indentation scheme** draws every kind of step: a step line starts at column 2 (a tool's
+  `⏺`, a sub-agent's `◆`, a finished task's `✓`, an extension's `⬡`; so do the `＋ … added context`
+  notices, warnings, errors, steer lines, connection lines and the lines that say a run was
+  stopped or hit a limit), and what it says about
+  itself hangs under it with a `⎿` at column 4 (a tool's result, "running in background", a
+  finished task's last line, a sub-agent's status). What sits under a detail (the
+  `▸` of a change, a failure or an output, and an output's rows) starts at column 6, under the
+  detail's text. A sub-agent deeper in the tree moves its lines two columns in for each level: a
+  direct sub-agent of the main agent is at column 2, its own sub-agents at 4, and so on. The
+  `/output`, `/errors` and `/changes` listings (and Ctrl+O's expansion) are harness text too, and
+  are drawn at column 2, cut to the width less two. The screen does this in one place (the
+  transcript sink, `HARNESS_INDENT_COLUMNS`) and hands the look the width less two
+  (`harnessColumns`), and cuts any harness row still wider with `…`, so no harness row is wider
+  than the screen at any width (at one column it may be only `…`; the marker's row is the
+  exception above). The plain log, the plain
+  line chat and `SHEAVLY_PLAIN=1` have no marker and keep their own, older indentation, byte for
+  byte.
+  **A sub-agent started in the background is two rows, not four.** `◆ Sleep 10 seconds · running as t1`
+  stands for its start and for the step that launched it, and `◆ Sleep 10 seconds · completed t1 · 11.5s`
+  with the task's last line (`⎿ done`) under it for its end and its task's finish (both rows
+  carry the task's id, so sub-agents with one title can be told apart). The rows are
+  paired by ids the feed carries: the card names the call that started it (`spawnedBy`), the
+  launching step names that call and its task, and the task's finish names the task. A start
+  card waits for its step and a `completed` card for its task's finish (a task finishing first is
+  drawn at once, and the card then says nothing more); whatever is still waiting when the run
+  ends is drawn as the feed told it. Nothing the person could not get otherwise is left out:
+  a sub-agent that failed or was interrupted, and a task that did not finish with exit 0, keep
+  their own rows (`◆ worker failed`, `✗ t1 failed · exit 1 …`) in the error colour and words, and
+  a step that launched something no card waits for (a background command) keeps its step and its
+  `↻ running in background` row. The plain log keeps all four.
   Output-limit recovery continues seamlessly, without an activity line, warning or reply break.
   The backend still emits structured recovery notices for other UIs to render as they choose.
   Exhausting an explicitly configured recovery limit warns that the reply is incomplete; a context-limit warning instead asks
@@ -271,15 +469,22 @@ you` keeps its own words.
   demo and the workbook keep the complete plain log, which their saved runs and checks read.
 - **Colours are roles, and a theme says which colour each one is.** Nothing in the chat asks for
   "red" or "cyan": it asks for `text.secondary` (what can be skipped: ids, hints, borders),
-  `text.accent` (what marks a place: a step, a link, the chosen option), `status.success`,
-  `status.error`, `status.warning`, `diff.added`, `diff.removed`, `code.string` or `code.number`.
-  A theme is data, one terminal colour per role, in `theme/theme.constants.ts`; the colours are
+  `text.accent` (what can be acted on: a link, the option about to be chosen in an approval or a
+  menu), `status.success`, `status.error`, `status.warning`, `diff.added`, `diff.removed`,
+  `code.string`, `code.number`, `code.inline` (a name in a reply's prose that is code) or
+  `identity.agent` and `identity.extension` (who a step belongs to: the `◆` of a sub-agent, the
+  `⬡` of an extension). Each meaning has its own role, so **cyan means one thing, what you can
+  act on**; a tool step's `⏺`, the `›` of your message and a code keyword are only bold, and a
+  running extension is the word `running`, not a colour. A theme is data, one terminal colour per role, in `theme/theme.constants.ts`; the colours are
   the terminal's own named ones (never hex), so the user's terminal theme still decides how they
   look. `SHEAVLY_THEME` picks one when the screen starts:
-  - `default`: the colours the chat always had (green, red, yellow, cyan, gray).
+  - `default`: green, red and yellow for how things went, cyan for what can be acted on, gray for
+    what can be skipped, magenta for a sub-agent, blue for an extension, yellow for inline code.
   - `colorblind`: for red-green colour blindness. Success and added are bright blue, error and
     removed are yellow, warning is magenta, and strings and numbers in code are bright blue and
-    magenta, so no pair that has to be told apart is red against green.
+    magenta, so no pair that has to be told apart is red against green. Inline code is bright
+    blue; a sub-agent's `◆` is magenta and an extension's `⬡` blue, which here repeat the colours
+    of warning and success, so their glyphs and words (`completed`, `✓`) carry the difference.
 
   A name that is no theme stops the chat with the ones there are, instead of picking one for you.
   Colour is never the only sign: a result carries `✓` or `✗`, a diff line `+` or `-`, a limit `⚠`,
@@ -302,7 +507,7 @@ you` keeps its own words.
     shows the file's total, from before its first change to after its last; `/changes all` shows
     every file's total.
   - Ctrl+O shows the newest collapsed line in full, whatever else is on screen: the latest
-    change's diff, or the latest failure's message if that came after it.
+    change's diff, or the latest failure's message or step output if that came after it.
 
   A diff has two lines of context, a line number, and `+`/`-` in green and red; the stretch
   between two changes folds into `⋯ N unchanged lines`, a new file is all `+` and a deleted one
@@ -322,13 +527,121 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
 
 - **A failed step shows its first line, and the rest when you ask.** A tool that failed prints
   `✗` and the first line of its message, cut at 100 characters. When the message says more (more
-  lines, or a first line that was cut), a collapsed `▸ 12 more lines · /errors 2` goes under it.
-  As with changes, it is shown again below, never expanded in place. `/errors` lists the failures
+  lines, or a first line that was cut), a collapsed `▸ 12 more lines · /errors 2` goes under it
+  (the count is the lines the message holds beyond the first; `full message` when only the first
+  line was cut). Every marker of this kind is true: it appears only when rows were left out of
+  what the entry holds, never when the rows shown are all of it. As with changes, it is shown again below, never expanded in place. `/errors` lists the failures
   kept, numbered from 1, each with its step and first line; `/errors #2` (or `2`) shows that one's
   whole message without escape codes. A message over 100 lines shows its first 30 and last 70,
   where a command says what it ran and what went wrong, and counts the lines between. A failure
   that is one short line has nothing more to show and keeps no number. The plain log and the plain
   line chat print failures as before; the line chat has `/errors` too, as text.
+
+- **A command that did not succeed shows how it ended, not a check.**
+  A foreground `run_command` result carries an outcome artifact the harness wrote
+  (`@sheavly/protocol/tool-outcome`, read with `readToolOutcome`), never parsed from what the
+  command printed: a command that prints `[exit code 0]` and exits 9 still shows exit 9. The
+  outcome is trusted as much as the tool that returned it: any tool, an extension's included,
+  may return a `tool_outcome`, and the first valid one in the result is used (an exit 0 first
+  hides a later exit 5). An invalid one (an exit code that is NaN, a float, negative or above 4294967295) is ignored, and the result is drawn as before, with a check mark. A
+  non-zero exit or a timeout draws the result with `✗` in the error colour and the status in
+  words, so colour is not the only sign: `✗ exit 9 · 443 chars · 0.3s`, `✗ timed out · 443 chars ·
+0.3s`, and `✗ no exit code · …` for a command a signal ended (the process had no code). The char
+  count (of the whole text) and the preview rows of what it printed stay under it; exit 0 keeps the `✓`.
+  The two lines the harness writes first in the result, `$ <command>` and `[exit code 9]` (or
+  `[timed out]`), are not printed again under a failed command, in the rows or in `/errors`: the
+  step's title above already says what ran and the row how it ended. They are dropped only when
+  the result has the outcome, starts with exactly the echo of the call's own command (which may
+  span lines) and the status line the outcome's ending is written as, so a command that prints
+  `[exit code 0]` or `$ x` itself never loses a line; a result without an outcome, and a
+  successful command (whose preview keeps both lines), are drawn as before. The failure is
+  also kept like any other, whatever the command printed, even nothing: `/errors` lists it with
+  its step and `exit 9` (or `timed out`, `no exit code`) as the first line, and
+  `/errors #<n>` shows `exit 9` and what the command printed (the output tail, as the model read
+  it, without its reference line and the two lines above), numbered with the other failures. The
+  entry holds what the rows under the step hold, so nothing points at it: the rows carry their
+  own `▸ 2 earlier lines · /output 5` when the tail cut some, and the number is in the `/errors`
+  list. A result stored before the outcome existed has none and is drawn as it always was, with
+  the check. The plain log and the plain line chat keep their one `✓`/`✗` line from the tool's own
+  error flag only, so the same run prints byte for byte what it did.
+
+- **A step's time leaves out the time you spent answering its approval.** The loop's
+  `durationMs` of a tool call runs from its start to its result, so it counts the wait for an
+  approval, and the stream carries no stamp for when the tool began to run. The chat measures
+  that wait itself, on its own clock, from when it showed the approval to when your answer left
+  (or the approval was gone: answered elsewhere, skipped, or the call given up), and draws
+  `durationMs` less that wait (never below `0.0s`): a command you took 10 s to approve and that ran
+  for 0.2 s shows `0.2s`. A call that needed no approval, or that a grant let run at once, shows
+  its time as it is. Limit: the wait is the chat's, so it is a little longer than the backend's by
+  the delivery of the approval, and an approval already waiting when the chat attached counts from
+  the attach. The plain log, the demo, the workbook and a follower, which never ask the user,
+  draw `durationMs` as it is. A backend that stamped the start of the run (an additive field of
+  the `tool_call_started` event) would make this exact for every reader.
+
+- **A command shows what it printed, a search what it found, and a file read its first lines, a few lines each.** Under the
+  result of a shell command (`run_command`, `start_service`) the chat prints the last 4 lines of
+  its output, dim and indented; when there are more, a marker above them says how many earlier
+  lines were left out (`▸ 8 earlier lines · /output 2`). Under a `grep` it prints how many matches
+  it found and in how many files (`12 matches in 4 files`, or `100+` when the tool cut its
+  results), then the first 3 as `path:line`, dim, and the matched line after it
+  (`src/retry.ts:12  const delay = base * 2 ** n;`: one row, trimmed, cut with `…`, read for colour
+  by the extension of its path: `.ts .mts .cts .tsx .js .jsx .mjs .cjs .css .scss .less .json`;
+  any other path shows the text plain) and `▸ 9 more matches · /output 3` (a search for files or
+  counts shows paths or `path (count)`). The matched text is shown only when the `grep` artifact
+  carries it (`GrepMatch.text` does; a stored run without it shows `path:line` alone). Under a
+  `read_file` the chat prints the first 4 lines it read (`PREVIEW_READ_LINES`; `0` turns the
+  preview off), each behind its real line number, dim, and two spaces (`  12  const a = 1;`, from
+  the range the tool says it read), read for colour by the extension of its path, cut with `…` to
+  the width, blank lines and indentation kept, and `▸ 8 more lines · /output 2` when the read
+  covered more. A shell command's output is never read as code: it is not guessed from its text.
+  At 60 columns the read preview costs five rows under a one-line step, which may be more than a
+  reader who only wants to know a file was read needs; one constant turns it off. The one-line summary (`✓ 1960 chars · 8.2s`) stays. The
+  rows are taken from what the tool returned to the model (the stored output, which the tool may
+  already have cut), without the `Full output: output_ref=…` line (and the notes under it) the
+  harness writes under a shell command's result for the model. When the result carries an outcome
+  with an `outputRef`, exactly the line naming that id is removed, with the notes under it, only as
+  the exact end of the result and only when the notes are the ones the harness writes for the
+  state the line names: a line with another id, or any line when the outcome has no `outputRef`,
+  is kept, so nothing a command prints can be taken for it. A result stored before the outcome
+  existed has no such id, so it is recognised by its text: only in the result of `run_command` or
+  `start_service`, only as the exact end of the result, with the same notes rule. Any other tool
+  (a file read, a search) keeps every line it returned, and so does a line that starts the same
+  earlier, differs in case, parentheses or spacing, ends in `\r` or is followed by a blank line.
+  The `/output` text drops it too; the `N chars` count still counts the whole result, the
+  reference line the preview hides included, so it is a little larger than what the rows show. Limit, for results stored
+  before the outcome existed only: a command that printed a line shaped exactly like the
+  harness's as its LAST line has that one line hidden from the preview and `/output` (the model
+  still sees the whole result). Rows have escape codes dropped, every other control character shown as a visible
+  `\uXXXX` code, a progress bar that redraws itself with `\r` reduced to its last state, runs of
+  blank lines collapsed, and each row cut with `…` to the terminal's width. A search's rows are
+  one line each whatever a file name holds: line breaks, tabs and other whitespace become a
+  space, and other controls their `\uXXXX` code, so a path cannot start a row of its own. A
+  match's text and a file's lines are one row each too, and every control character in them, an
+  escape code included, is shown as its `\uXXXX` code before the text is read for colour (`/output`
+  shows a kept file read with escape codes dropped). The `▸` marker is cut to the width as well. A search
+  whose data is not the shape the tool declares (a stored run, a changed tool) shows only the
+  summary line. A command that printed nothing, and any other tool, shows no rows. When rows were left out the whole output is kept,
+  numbered from 1 in the order the steps ended, and shown with:
+  - `/output` lists the outputs kept (at most the newest 50, each its newest 200,000 characters, counted before escape codes are dropped and starting at a
+    line, so a very long output keeps slightly less),
+    each with its step and number of lines. `/errors` and `/changes` list the same way: one entry
+    is one row, never wider than the terminal: a multi-line title (a command with line breaks)
+    squeezed to one line, each tab or other white space one space, and cut with `…`. On a narrow
+    terminal the title is cut first, then the padding and the rest of the lead, and last the line
+    count, so the number and the count stay as long as they can; under 4 columns the row is a
+    single `…`. The full text is behind `/output #<n>`, `/errors #<n>` or `/changes #<n>`.
+  - `/output #2` (or `2`) shows one: its first 30 lines and last 90, and counts the lines between.
+    A file read is shown with the same gutter, real line numbers and colour as its preview (read
+    over the whole file, so a comment that opens in the lines left out still colours the rest),
+    without the tool's note and keeping its blank lines. A search's and a command's output are
+    shown as text.
+  - Ctrl+O shows the newest collapsed line in full: the latest output if it came after the latest
+    change or failure.
+
+  As with changes, an output is shown again below, never expanded in place. The plain log (demo,
+  workbook, replay) and the plain line chat do not draw these rows (their text is read by saved
+  runs and checks), so they keep no output to expand: the line chat's `/output` says there is
+  none. `SHEAVLY_TUI=classic` draws the same rows as the React screen.
 
 - **Links open, and a terminal can jump between your messages.** Two terminal features, both
   invisible where unsupported:
@@ -357,7 +670,10 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   it as your direction). `↑↓` or the displayed option numbers choose, `Enter` confirms, `Esc` skips. Nothing is chosen
   when the question appears, so an `Enter` meant for something else never runs a command; and as
   soon as you type into the editor, every key is the editor's and the question waits. Several
-  questions wait in order, `+N more waiting` says how many. With a plain line chat there is no one
+  questions wait in order, `+N more waiting` says how many. A line that does not fit the screen
+  wraps with a hanging indent: a choice's label under its own start (after the number), and its
+  hint, when it does not fit beside the label, on a dim row of its own under the label; a wrapped
+  reason sits two columns further in than where it starts. With a plain line chat there is no one
   to ask, so such a command is refused and the model told why.
 - **Always allow shows the command being approved.** Its hint lists base-command grants, such
   as `touch *`, `git diff *`, `npm run test *` or `npx eslint *`, including every entry for a chain.
@@ -377,7 +693,11 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   it started itself to deliver finished background work), keeps it in the conversation's
   first-in, first-out queue, outside the history and summaries. The chat keeps no queue of its
   own: it shows the backend's, from the transcript feed (the queue's changes, a line that started
-  or was refused), as `⏳ N queued`. The backend starts
+  or was refused), as a `⏳ N queued` row and one row under it for each of the first three
+  messages (`  "also update the README"`, one line each, a line break becoming a space, cut with `…`
+  at the width of the screen), then `  … N more` for the rest. The rows share the footer with the
+  approval and the editor, which win: when little room is left the queue keeps its count row, and
+  ends with `…` when a message row was left out. The backend starts
   a queued line itself once the model has finished its turn, without waiting for background tasks
   or sub-agents (those keep running and their results are kept for the next prompt). While the
   agent waits on `await_tasks`, the line stays queued while the grouped tasks run (the status line

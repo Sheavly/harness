@@ -16,7 +16,15 @@ function paintersOf(theme: Theme): Painters {
       warning: painter(theme.status.warning),
     },
     diff: { added: painter(theme.diff.added), removed: painter(theme.diff.removed) },
-    code: { string: painter(theme.code.string), number: painter(theme.code.number) },
+    code: {
+      string: painter(theme.code.string),
+      number: painter(theme.code.number),
+      inline: painter(theme.code.inline),
+    },
+    identity: {
+      agent: painter(theme.identity.agent),
+      extension: painter(theme.identity.extension),
+    },
   };
 }
 

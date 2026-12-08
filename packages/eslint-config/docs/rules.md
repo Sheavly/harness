@@ -317,6 +317,31 @@ is split by responsibility only when it does several jobs, not to fit a number. 
 - **Typed errors only** (`harness/no-raw-error`): source never builds a plain `Error`; it throws
   a class from its area's errors (each workspace's `src/errors/`, `.cursor/hooks/hooks.errors.mjs`). Tests, fakes and `scripts/` are
   exempt. The classes are listed in [the overview](../../../docs/overview.md#errors).
+- **Git in tests** (`harness/git-test-env`, every workspace plus `.cursor/hooks/` and `scripts/`;
+  it reads only test and fake files, by path: `__tests__/`, `testing/`, `*.test.*`, `*.fake.*`,
+  `.mjs` helpers in `__tests__/` included): a call of `execFile`, `execFileSync`, `spawn`,
+  `spawnSync`, `exec` or `execSync` from `node:child_process` or `child_process` (imported by name
+  under any alias, through a namespace import, aliased by `const run = spawn`, or promisified with
+  `promisify`) whose command is `'git'` (for `exec`/`execSync`, a string or template starting
+  `git `) must pass options with an `env` that is not the process environment: `process.env`
+  (also `process['env']`, `globalThis.process.env`, `global.process.env`), `undefined`, an object
+  spreading it, or `Object.assign` with it as a source. TypeScript wrappers (`as T`, `!`,
+  `satisfies T`, `<T>x`, parentheses) are looked through on the command, the options and the
+  `env`, and a simple same-file `const` is followed (`const env = process.env`,
+  `const opts = { env: process.env }`; a `const` bound to `isolatedGitEnv()` passes).
+  `env: isolatedGitEnv()` (`@sheavly/runtime/testing/git-env.fake`), `spawnGit` in the root
+  tests, or any other expression passes. Why: a git hook or `git rebase --exec` exports
+  `GIT_DIR`, so a test that spawns git with the inherited environment runs `init`, `commit` and
+  `worktree add` against the real repository. Limits (left to review): options or an `env` that
+  is a `let`, a parameter, an import or a call result (trusted: it passes); `require`, a
+  destructured namespace member, `import cp = require()`, a dynamic `import()`, `cp['spawnSync']`
+  and a function handed on under another name; `execa`, `cross-spawn` and other libraries; a
+  command held in a variable or constant, `/usr/bin/git`, `sh -c 'git ...'`,
+  `exec('cd x && git init')` and any other shell string. With two arguments
+  (`execFile('git', x)`) the second is taken as the argument list, so no options: reported. Git run
+  indirectly (the `run_command` tool, `testProcesses`) has no rule: `testProcesses` strips `GIT_*`
+  itself. Production code (`apps/terminal/src/workbook/*.helper.ts`) inherits the environment on
+  purpose and is not read. Cases: `packages/eslint-config/src/__tests__/git-test-env.test.js`.
 - **Logging** (source except tests and fakes; the guide is `.agents/skills/sheavly/logging.md`).
   A log call is a call of `debug`, `info`, `warn` or `error` on a receiver named like a logger
   (`logger`, `log`, `logs`, `this.#logger`, `logs.conversation(id)`, `*Logger`); a logger held
