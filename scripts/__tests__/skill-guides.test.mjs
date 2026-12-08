@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { harnessPlugin } from '../../packages/eslint-config/src/plugin.js';
 import { skillGuideProblems } from '../skill-guides.mjs';
-import { createTempRepo, REPO_ROOT, removeTempRepos } from './temp-repo.utils.mjs';
-import { spawnSync } from 'node:child_process';
+import { createTempRepo, REPO_ROOT, removeTempRepos, spawnGit } from './temp-repo.utils.mjs';
 
 afterEach(removeTempRepos);
 
@@ -206,7 +205,7 @@ describe('completeness, read from the code', () => {
 
 describe("this repo's skill guides", () => {
   it('has none unlinked, unmapped or stale, and every workspace, rule and hook is covered', () => {
-    const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+    const files = spawnGit(['ls-files', '--cached', '--others', '--exclude-standard'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
     })

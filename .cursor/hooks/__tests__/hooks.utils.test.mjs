@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { hideGitEnvDuringSuite, spawnGit } from '../../../scripts/__tests__/temp-repo.utils.mjs';
 import { formatTurboReport, hookNow, PROJECT_ROOT, repoRoot, sameRepo } from '../hooks.utils.mjs';
 import { formatEslintReport } from '../lint-report.utils.mjs';
 
@@ -82,6 +82,10 @@ describe('formatTurboReport', () => {
 describe('repoRoot', () => {
   const made = [];
 
+  // `repoRoot` and `sameRepo` run git with this process's environment, as a hook does; the
+  // repo that runs the tests must not leak in through a `GIT_DIR` a rebase or hook exported.
+  hideGitEnvDuringSuite();
+
   afterEach(() => {
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
@@ -98,7 +102,7 @@ describe('repoRoot', () => {
   it('is the top folder of the checkout a folder is in, from the top or from below it', () => {
     const dir = folder();
 
-    spawnSync('git', ['init', '-q'], { cwd: dir });
+    spawnGit(['init', '-q'], { cwd: dir });
     mkdirSync(path.join(dir, 'packages', 'loop'), { recursive: true });
 
     expect(repoRoot(dir)).toBe(dir);
@@ -109,15 +113,12 @@ describe('repoRoot', () => {
     const main = folder();
     const worktree = path.join(folder(), 'wt');
 
-    spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: main });
-    spawnSync(
-      'git',
+    spawnGit(['init', '-q', '-b', 'main'], { cwd: main });
+    spawnGit(
       ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x'],
-      {
-        cwd: main,
-      },
+      { cwd: main },
     );
-    spawnSync('git', ['worktree', 'add', '-q', '-b', '13-other', worktree], { cwd: main });
+    spawnGit(['worktree', 'add', '-q', '-b', '13-other', worktree], { cwd: main });
 
     expect(repoRoot(worktree)).toBe(realpathSync(worktree));
     expect(repoRoot(main)).toBe(main);
@@ -132,9 +133,8 @@ describe('repoRoot', () => {
     const initRepo = () => {
       const dir = folder();
 
-      spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
-      spawnSync(
-        'git',
+      spawnGit(['init', '-q', '-b', 'main'], { cwd: dir });
+      spawnGit(
         ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x'],
         { cwd: dir },
       );
@@ -146,7 +146,7 @@ describe('repoRoot', () => {
       const main = initRepo();
       const worktree = path.join(folder(), 'wt');
 
-      spawnSync('git', ['worktree', 'add', '-q', '-b', '13-other', worktree], { cwd: main });
+      spawnGit(['worktree', 'add', '-q', '-b', '13-other', worktree], { cwd: main });
       mkdirSync(path.join(main, 'packages', 'loop'), { recursive: true });
 
       expect(sameRepo(main, worktree)).toBe(true);

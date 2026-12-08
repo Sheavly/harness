@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -12,6 +11,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hideGitEnvDuringSuite, spawnGit } from '../../../scripts/__tests__/temp-repo.utils.mjs';
 import { DENIED_CASES } from '../shell-guard-cases.utils.mjs';
 import { shellGuardFailure } from '../shell-guard-stop.utils.mjs';
 import { changedFiles, isSanctionedWriter, snapshotProject } from '../shell-writes.utils.mjs';
@@ -57,13 +57,16 @@ function runShell(params) {
   };
 }
 
+// The code under test runs git with this process's environment, as a hook does.
+hideGitEnvDuringSuite();
+
 beforeEach(() => {
   repo = mkdtempSync(path.join(os.tmpdir(), 'shell-writes-repo-'));
   stateDir = mkdtempSync(path.join(os.tmpdir(), 'shell-writes-state-'));
-  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+  spawnGit(['init', '-q', '-b', 'main'], { cwd: repo });
   writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
-  spawnSync('git', ['add', '.'], { cwd: repo });
-  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], {
+  spawnGit(['add', '.'], { cwd: repo });
+  spawnGit(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'], {
     cwd: repo,
   });
 });
@@ -309,8 +312,8 @@ describe('a shell workaround', () => {
       path.join(casesDir, 'shell-guard-cases.utils.mjs'),
       `export const DENIED_CASES = ${JSON.stringify([...DENIED_CASES, 'tee a.ts'])};\n`,
     );
-    spawnSync('git', ['add', '.'], { cwd: repo });
-    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'cases'], {
+    spawnGit(['add', '.'], { cwd: repo });
+    spawnGit(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'cases'], {
       cwd: repo,
     });
 

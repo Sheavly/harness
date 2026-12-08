@@ -1,6 +1,7 @@
 // Test-only: runs a hook script the way Cursor does, JSON on stdin and JSON back on stdout.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { isolatedGitEnv } from '../../../scripts/__tests__/temp-repo.utils.mjs';
 
 const HOOKS = path.resolve(import.meta.dirname, '..');
 // Each case spawns a fresh node that recompiles the hook's modules; a shared compile cache (keyed
@@ -17,8 +18,9 @@ export function runHook(params) {
     cwd,
     input: JSON.stringify(input),
     encoding: 'utf8',
+    // No GIT_ variable: the hook's git must see its `cwd`, not the repo that runs the tests.
     env: {
-      ...process.env,
+      ...isolatedGitEnv(),
       NODE_COMPILE_CACHE: COMPILE_CACHE,
       SHEAVLY_HOOK_STATE_DIR: stateDir,
       ...(now === undefined ? {} : { SHEAVLY_TEST_HOOK_NOW: String(now) }),

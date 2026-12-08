@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { findLayoutProblems } from '../check-layout.mjs';
-import { createTempRepo, REPO_ROOT, removeTempRepos } from './temp-repo.utils.mjs';
+import { createTempRepo, isolatedGitEnv, REPO_ROOT, removeTempRepos } from './temp-repo.utils.mjs';
 
 afterEach(removeTempRepos);
 
@@ -398,6 +398,8 @@ describe("this repo's layout", () => {
     const run = spawnSync(process.execPath, ['scripts/check-layout.mjs'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
+      // The script runs `git ls-files`: under a hook's GIT_DIR it would read another repository.
+      env: isolatedGitEnv(),
     });
 
     expect(run.stderr).toBe('');

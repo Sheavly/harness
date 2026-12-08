@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawnGit } from '../../../scripts/__tests__/temp-repo.utils.mjs';
 import { runHook as runHookIn } from './run-hook.utils.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
@@ -12,7 +12,7 @@ let repo = '';
 let others = [];
 
 function git(...args) {
-  spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+  spawnGit(args, { cwd: repo, encoding: 'utf8' });
 }
 
 /** A commit scope in `dir`: a package folder with a `package.json`, as the guard reads them. */
@@ -43,7 +43,7 @@ function unrelatedRepo(params) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'hook-unrelated-'));
 
   others.push(dir);
-  spawnSync('git', ['init', '-q', '-b', branch], { cwd: dir, encoding: 'utf8' });
+  spawnGit(['init', '-q', '-b', branch], { cwd: dir, encoding: 'utf8' });
 
   for (const scope of scopes) addPackage(dir, scope);
 
