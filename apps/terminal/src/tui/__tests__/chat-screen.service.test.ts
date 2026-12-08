@@ -1,21 +1,15 @@
-import { PassThrough } from 'node:stream';
 import { createElement } from 'react';
 import { renderToString } from 'ink';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { stripTerminalSequences, TuiMainScreen } from '@earendil-works/pi-tui';
 import type { ApprovalOption, ApprovalRequest } from '@sheavly/protocol/approval/approval.types';
 import { approvalIdSchema } from '@sheavly/protocol/approval/approval.validator';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
-import { fakeTerminal } from '../../testing/terminal.fake.js';
 import { QUIT_WINDOW_MS } from '../tui.constants.js';
 import { createPalette } from '../../theme/palette.utils.js';
 import { THEMES } from '../../theme/theme.constants.js';
-import type { Palette } from '../../theme/theme.types.js';
-import { ChatScreen } from '../chat-screen.service.js';
-import type { ApprovalAnswer } from '../tui.types.js';
-import { ReactView } from '../../react-screen/react-view.service.js';
 import { ReactScreen } from '../../react-screen/react-screen.component.js';
+import { openScreen } from '../testing/chat-screen.fake.js';
 
 const ALL: ApprovalOption[] = ['approve', 'always_allow', 'skip', 'skip_with_message'];
 const ENTER = '\r';
@@ -34,72 +28,8 @@ const request = (id: string): ApprovalRequest => ({
   options: ALL,
 });
 
-function openScreen(renderer: 'classic' | 'react', palette?: Palette) {
-  const terminal = fakeTerminal();
-  const tui = new TuiMainScreen(terminal);
-  const sent: string[] = [];
-  const answers: ApprovalAnswer[] = [];
-  let quit = 0;
-  let stopResult: 'stopped' | 'stopping' | 'idle' = 'idle';
-  let stops = 0;
-  const view =
-    renderer === 'react'
-      ? new ReactView({
-          terminal,
-          stdout: new PassThrough(),
-          status: { state: 'ready', model: 'Fast', mode: 'ask', tasks: 0 },
-          commands: ChatScreen.commands,
-          cwd: process.cwd(),
-          ...(palette && { palette }),
-        })
-      : undefined;
-  const screen = new ChatScreen({
-    ...(view ? { view } : { tui, ...(palette && { palette }) }),
-    status: { state: 'ready', model: 'Fast', mode: 'ask', tasks: 0 },
-    commands: ChatScreen.commands,
-    cwd: process.cwd(),
-    onSubmit: (line) => sent.push(line),
-    onStop: () => {
-      stops += 1;
-
-      return stopResult;
-    },
-    onAnswer: (answer) => answers.push(answer),
-    onQuit: () => (quit += 1),
-    onExpand: () => 'a diff\nof two lines',
-  });
-
-  screen.start();
-  onTestFinished(() => screen.stop());
-
-  return {
-    screen,
-    view,
-    terminal,
-    sent,
-    answers,
-    quits: () => quit,
-    stops: () => stops,
-    running: (result: 'stopped' | 'stopping' | 'idle') => (stopResult = result),
-    /** What the classic screen shows now, escape codes kept. */
-    raw: () => tui.render(80).join('\n'),
-    /** What the screen shows now, as text: the lines of every part, without styling. */
-    text: () =>
-      view
-        ? stripTerminalSequences(renderToString(createElement(ReactScreen, view.snapshot)))
-        : tui
-            .render(80)
-            .map((line) => stripTerminalSequences(line).trimEnd())
-            .join('\n'),
-    type: async (data: string) => {
-      terminal.type(data);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    },
-  };
-}
-
 describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
-  const open = () => openScreen(renderer);
+  const open = () => openScreen({ renderer });
 
   it('shows the conversation’s text as lines, and the line being written under them', async () => {
     const { screen, text } = open();
@@ -571,26 +501,26 @@ describe.each(['classic', 'react'] as const)('ChatScreen (%s)', (renderer) => {
   });
 });
 
+/** A React screen with NO_COLOR set, which is unset again when the test ends. */
+function openWithoutColour() {
+  vi.stubEnv('NO_COLOR', '1');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+
+  return openScreen({ renderer: 'react' });
+}
+
 describe('ChatScreen (react, NO_COLOR)', () => {
   it('writes out the inline code and strike-through that styling would have shown', () => {
-    vi.stubEnv('NO_COLOR', '1');
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
-
-    const { screen, text } = openScreen('react');
+    const { screen, text } = openWithoutColour();
 
     screen.reply.write('Use `npm test`, not ~~npm run~~.\n\n');
     expect(text()).toContain('Use `npm test`, not ~~npm run~~.');
   });
 
   it('keeps the agent’s marker and the harness’s indent, with no escape code at all', () => {
-    vi.stubEnv('NO_COLOR', '1');
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
-
-    const { screen, view } = openScreen('react');
+    const { screen, view } = openWithoutColour();
 
     screen.reply.write('Words of the agent.\n\n');
     screen.write('⏺ a step\n');
@@ -602,12 +532,7 @@ describe('ChatScreen (react, NO_COLOR)', () => {
   });
 
   it('keeps a heading’s level and delimits a code block by a rule and an indent', () => {
-    vi.stubEnv('NO_COLOR', '1');
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
-
-    const { screen, text } = openScreen('react');
+    const { screen, text } = openWithoutColour();
 
     screen.reply.write('# Title\n\n## Section\n\n```ts\nconst a = 1;\n```\n\nbody\n\n');
 
@@ -620,7 +545,10 @@ describe('ChatScreen (react, NO_COLOR)', () => {
 
 describe('ChatScreen: themes', () => {
   it('draws its status line and a reply’s code in the palette it is given', () => {
-    const { screen, raw } = openScreen('classic', createPalette(THEMES.colorblind));
+    const { screen, raw } = openScreen({
+      renderer: 'classic',
+      palette: createPalette(THEMES.colorblind),
+    });
 
     screen.reply.write('```ts\nconst a = "b";\n```\n');
 
@@ -630,7 +558,7 @@ describe('ChatScreen: themes', () => {
   });
 
   it('keeps the default theme when it is given none', () => {
-    const { screen, raw } = openScreen('classic');
+    const { screen, raw } = openScreen({ renderer: 'classic' });
 
     screen.reply.write('```ts\nconst a = "b";\n```\n');
 

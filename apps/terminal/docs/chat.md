@@ -764,7 +764,10 @@ kept`. A file whose first change lost its text has no net change to show: `/chan
   Windows, and Linux under X11, where it needs the `DISPLAY` of the terminal window. A chat run
   inside tmux often has no `DISPLAY`, or a stale one: the chat says so when it finds none, and
   `tmux set-environment DISPLAY "$DISPLAY"`, run from a shell in the terminal window, gives it
-  back.
+  back. **`Ctrl+V` does the same as `/paste`**, whatever is typed in the editor (which it leaves
+  as it is) and even while an approval waits, and so does a paste of no text, which a terminal may
+  send for an image-only clipboard and the editor would drop without a word. Where `Ctrl+V` is
+  the terminal's own paste, use `/paste`.
   **A model that cannot see images is told, never blocked.** The chat reads which media types the
   model in use takes (`model.native` of the conversation's details) and, when you stage an image
   it cannot see, prints one line, such as `⚠ DeepSeek V4 Flash can't see images: shot.png will
