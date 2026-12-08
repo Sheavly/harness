@@ -1373,6 +1373,24 @@ conformance kit passes through `minimalReactCatalogue` (containers composed from
 client in its source. See
 [the package's docs](../packages/ui-react/docs/binding-guide.md).
 
+**As built (#683).** The terminal's catalogue is in `apps/terminal/src/views/`: `terminalCatalogue`
+(`defineReactCatalogue` of the 16 core components, one `*.component.tsx` each) and `terminalFrame`
+(the §8.3 frame: a header built from the runtime's attribution and never from the view, the owner
+whole and the title cut, every body row behind a gutter). `terminalViews({ runtime, columns, palette,
+noColor })` builds the provider tree around them, and a `ViewEnvironment` gives every view the
+screen's columns, palette and `NO_COLOR`. The runtime's width class decides structure, the columns
+cutting. Every string passes the escaping primitives; tones carry a mark so none is told by colour
+alone; links show their destination; a table gives up columns by priority and falls back to
+records; a log draws its last 20 lines; `button`, `form`, `choice` and `confirm` are drawn inert
+(input is #686). The `classic` and `plain` modes use the runtime's text renderer through
+`textOfViews(runtime)`, with the frame labels and no styling. The conformance kit passes through the
+Ink catalogue with no override (`runConformance({ name: 'terminal-ink', … })` over Ink's own
+`renderToString({ columns })`, not `ink-testing-library`, whose width is fixed at 100) and through
+the text path. Nothing in the chat produces views yet: #684 wires both. Gaps: `format` is not
+applied, collapsible sections are drawn open, images are alt text only, and the frame cannot protect
+against a component that draws a raw string. See
+[the terminal's views](../apps/terminal/docs/views.md).
+
 Why a package and not a client subpath: the client is a transport that only apps may depend on;
 a React binding that both apps share must be a package; making it depend on a structural runtime
 keeps it transport-free and testable with fakes.

@@ -13,8 +13,7 @@ import { COLLAPSIBLE_MARK, INDENT_CELLS, SECTION_LEVEL_MARK } from './views.cons
 /**
  * The `section` component: a title row, bold and led by its level as `#` marks (`##` when it names
  * none), which read without colour; its children below it, set in two cells. A collapsible section
- * has `▾` before its title and is drawn open: an inert terminal cannot fold it until input
- * arrives (#686). Its `actions` (at most 4) are drawn as inert buttons under the title, set in
+ * has `▾` before its title and is drawn open: an inert terminal cannot fold it. Its `actions` (at most 4) are drawn as inert buttons under the title, set in
  * with the children, wrapping onto further rows where they do not fit.
  */
 export function SectionView(props: {

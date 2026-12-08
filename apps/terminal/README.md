@@ -81,6 +81,7 @@ by default and validated by the backend; when connecting to an existing backend,
 | `outputs/`      | What a command printed, what a search found (with the matched text) and the first lines of a file read, a few lines under the step (`stepPreview`) and the whole kept to show (`StepOutputLog`): `/output`, Ctrl+O; the model-facing `Full output: output_ref=…` line is removed by the id the result's outcome names (a result stored before it is recognised by its text)                                                                                                                                                                                                                                                                                                                                               |
 | `marks/`        | OSC 133 turn markers: what stands for one through Ink, and the stdout that restores them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `links/`        | OSC 8 hyperlinks: the `SHEAVLY_HYPERLINKS` setting and file links                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `views/`        | The 16 core components of the view catalogue drawn with Ink (`terminalCatalogue`), inside the attribution frame (`terminalFrame`); `textOfViews`, the same views as plain text for `classic` and `plain` ([views](docs/views.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `theme/`        | The colour of each role (`status.error`, `diff.added`...) per theme, and the `Palette` that paints them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `bell/`         | Opt-in terminal alerts for reply completion, approvals and long-running tools (`TerminalBell`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `usage/`        | The status line's usage parts (`usageParts`): the main agent's context against its window and the estimated USD cost, from what the backend counts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -169,6 +170,40 @@ terminal. The renderer never switches on the event's `kind`, so a kind it has ne
 its fallback like any other, and `data` is never printed. The workbook's `step` describes it by
 kind and the first line of its text.
 
+## Views
+
+The terminal draws all 16 core components of the view catalogue (`views/`, [views](docs/views.md)):
+`terminalCatalogue` for Ink, and `textOfViews` for the `classic` and `plain` modes, which are not
+React and write the runtime's text renderer's output (each view under its `⬡ owner — title` label,
+no styling). Nothing in the chat produces views yet, so neither is wired into a screen: #684 does
+that.
+
+- **The frame.** Every view is drawn inside `terminalFrame`: a header built from the owner the
+  runtime computed (never from the view), the owner whole and never cut, the title cut, and every
+  body row behind a gutter, so an extension cannot pass its text for the harness's. It cannot
+  protect against a component that draws a raw string; every string the catalogue draws goes
+  through the escaping primitives, and a test draws the injection fixtures in colour and expects
+  no stray control character.
+- **Tones** carry a mark (`✓ ⚠ ✗ ℹ ▸ ·`), so none depends on colour (`NO_COLOR`, the colourblind
+  theme).
+- **Links** show their destination next to the label, always; OSC 8 only for a URL that passes the
+  protocol's check.
+- **Tables** keep a grid and give up columns by priority (never priority 1), with a record layout
+  when even those do not fit; they never scroll. **Logs** draw the last 20 lines, a count above
+  for the rest. Every component bounds what it draws.
+- **Interaction is inert:** buttons, forms, choices and confirmations are drawn from their data
+  and take no input (input is #686).
+
+Run the conformance kit against the terminal's catalogue (every fixture, no override) with
+`npx vitest run --config ../../vitest.config.ts src/views/__tests__/conformance-ink.test.tsx` from
+this folder; `conformance-plain.test.ts` does the same for the plain text.
+
+Known gaps: a column's `format` is not applied; a collapsible section is drawn open; an image is its
+alt text and attachment id, never fetched; code `highlight` ranges count the displayed line numbers
+from `startLine`; a table cell holding a component is measured by a guess of 24 cells; a log line is
+cut to one row; interactive components are inert; the name `harness` is not reserved for
+extensions (#720).
+
 ## Docs
 
 Model failures show the reported cause and originating message ID instead of a generic error.
@@ -176,6 +211,8 @@ Kept conversations have a private `log.jsonl` for correlating failures with stor
 see [chat diagnostics](docs/chat.md#chat-diagnostics). Restart a backend after updating its source.
 
 - [The chat](docs/chat.md): one conversation across prompts, and how to stop or end it.
+- [Views](docs/views.md): how each core component is drawn, the bounds, the frame's guarantees, the
+  escaping rule and the known gaps.
 - [The demo](docs/demo.md): its settings, and how the terminal reaches its backend.
 - [The workbook](docs/workbook.md): stored prompts, saved runs, checks, and the `workbook/` folder.
 - [Replay](docs/replay.md): a stored conversation's channels drawn or summarized, the flags, the

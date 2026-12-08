@@ -1,7 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import { Box, renderToString, Text } from 'ink';
 import { createElement, Fragment, type ReactNode } from 'react';
-import { UiRuntimeProvider } from '@sheavly/ui-react/provider/provider.helper';
 import type { ViewFrameRender } from '@sheavly/ui-react/provider/provider.types';
 import { Surface } from '@sheavly/ui-react/surface/surface.helper';
 import type { Catalogue, WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
@@ -13,7 +12,7 @@ import {
 } from '@sheavly/ui-runtime/testing/conformance-adapter.fake';
 import { defaultPalette } from '../../theme/palette.utils.js';
 import type { Palette } from '../../theme/theme.types.js';
-import { ViewEnvironment } from '../view-environment.component.js';
+import { terminalViews } from '../terminal-views.helper.js';
 import { terminalFrame } from '../view-frame.component.js';
 
 /** The columns a width class is laid out in, so the runtime's class and Ink's layout agree. */
@@ -72,11 +71,30 @@ function frameWithBareStrings(frame: ViewFrameRender): ViewFrameRender {
  * would hide a leaked escape, so a test of injection must read the raw frame too.
  */
 export function mountInkWith(params: InkMountParams): (fixture: Fixture) => Mounted {
+  const raw = mountInkRawWith(params);
+
+  return (fixture) => {
+    const mounted = raw(fixture);
+
+    return {
+      visibleText: () => stripVTControlCharacters(mounted.visibleText()),
+      unmount: () => {
+        mounted.unmount();
+      },
+    };
+  };
+}
+
+/**
+ * The same mount with the frame as Ink writes it, ANSI included (`visibleText()` is not
+ * stripped): what a test of injection reads, as stripping would hide an escape that leaked.
+ */
+export function mountInkRawWith(params: InkMountParams): (fixture: Fixture) => Mounted {
   return (fixture) => {
     const runtime = fixtureRuntime({ fixture, catalogue: params.catalogue });
 
     return {
-      visibleText: () => stripVTControlCharacters(drawnRaw({ ...params, fixture, runtime })),
+      visibleText: () => drawnRaw({ ...params, fixture, runtime }),
       unmount: () => {
         runtime.close();
       },
@@ -91,19 +109,19 @@ function drawnRaw(
   const { catalogue, fixture, runtime, palette = defaultPalette, noColor = false } = params;
   const { frame = terminalFrame, bareStrings = false } = params;
   const columns = params.columns?.(fixture) ?? columnsOfWidthClass(fixture.widthClass);
-  const tree = createElement(
-    ViewEnvironment,
-    { columns, palette, noColor },
-    createElement(
-      UiRuntimeProvider,
-      { runtime, catalogue, frame: bareStrings ? frameWithBareStrings(frame) : frame },
-      createElement(
-        Box,
-        { flexDirection: 'column' },
-        ...screenNodes({ fixture, runtime, catalogue }),
-      ),
+  const tree = terminalViews({
+    runtime,
+    catalogue,
+    frame: bareStrings ? frameWithBareStrings(frame) : frame,
+    columns,
+    palette,
+    noColor,
+    children: createElement(
+      Box,
+      { flexDirection: 'column' },
+      ...screenNodes({ fixture, runtime, catalogue }),
     ),
-  );
+  });
 
   return renderToString(tree, { columns });
 }

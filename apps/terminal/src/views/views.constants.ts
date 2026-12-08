@@ -195,5 +195,8 @@ export const FIELD_PLACEHOLDER_OPEN = '(placeholder: ';
 export const FIELD_HINT_SEPARATOR = ' · ';
 export const FIELD_INDENT_CELLS = 2;
 
+/** What a view whose component threw is drawn as, inside its frame: nothing the view held. */
+export const VIEW_FAILED_TEXT = '⚠ this view failed to draw';
+
 /** What stands for an image that is not drawn. */
 export const IMAGE_MARK = '▨';
