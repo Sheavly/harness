@@ -1,5 +1,6 @@
 import type { ViewField } from '@sheavly/protocol/view/view.types';
 import { fieldHints, fieldTitle, toggleBox, valueBox } from './form-field.utils.js';
+import { terminalBlock } from './safe-lines.utils.js';
 import { limitChars } from './view-bounds.utils.js';
 import { ViewOptions } from './view-options.component.js';
 import { ViewRow } from './view-row.component.js';
@@ -51,7 +52,11 @@ export function FormField(props: { field: ViewField }) {
       <Control field={field} />
       {hints !== undefined && <ViewRow indent={FIELD_INDENT_CELLS} text={hints} dim />}
       {field.help !== undefined && field.help !== '' && (
-        <ViewRow indent={FIELD_INDENT_CELLS} text={limitChars({ text: field.help })} dim />
+        <ViewRow
+          indent={FIELD_INDENT_CELLS}
+          text={terminalBlock(limitChars({ text: field.help }))}
+          dim
+        />
       )}
     </>
   );

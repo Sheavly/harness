@@ -1,5 +1,6 @@
 import { Box } from 'ink';
 import { Fragment } from 'react';
+import { terminalBlock } from './safe-lines.utils.js';
 import { TableCell } from './table-cell.component.js';
 import { cellOf, headerText } from './table-layout.utils.js';
 import { TableRowActions } from './table-row-actions.component.js';
@@ -36,7 +37,9 @@ export function TableGrid(props: {
         ))}
       </Box>
       <ViewText
-        text={widths.map((width) => DIVIDER_MARK.repeat(width)).join(' '.repeat(TABLE_GAP_CELLS))}
+        text={terminalBlock(
+          widths.map((width) => DIVIDER_MARK.repeat(width)).join(' '.repeat(TABLE_GAP_CELLS)),
+        )}
         wrap="truncate"
         dim
       />

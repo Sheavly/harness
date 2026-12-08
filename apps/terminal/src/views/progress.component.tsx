@@ -1,5 +1,6 @@
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import { barCells, barOfProgress, progressFraction, progressNumber } from './progress-bar.utils.js';
+import { terminalBlock } from './safe-lines.utils.js';
 import { bodyColumns, inlineWords } from './view-bounds.utils.js';
 import { useViewEnvironment } from './view-environment.component.js';
 import { ViewText } from './view-text.component.js';
@@ -21,7 +22,7 @@ export function ProgressView(props: { component: ViewComponentOf<'progress'> }) 
 
   return (
     <ViewText
-      text={`${bar} ${progressNumber(value)}${named} (${state})`}
+      text={terminalBlock(`${bar} ${progressNumber(value)}${named} (${state})`)}
       tone={PROGRESS_STATE_TONES[state]}
     />
   );

@@ -1,4 +1,5 @@
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
+import { terminalBlock } from './safe-lines.utils.js';
 import { limitChars } from './view-bounds.utils.js';
 import { InlineRuns } from './view-runs.component.js';
 import { ViewText } from './view-text.component.js';
@@ -18,7 +19,7 @@ export function TextView(props: { component: ViewComponentOf<'text'> }) {
   };
 
   if (typeof content === 'string') {
-    return <ViewText text={limitChars({ text: content })} {...style} />;
+    return <ViewText text={terminalBlock(limitChars({ text: content }))} {...style} />;
   }
 
   return <InlineRuns runs={content} {...style} />;

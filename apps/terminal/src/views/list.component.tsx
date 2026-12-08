@@ -3,17 +3,19 @@ import { Box } from 'ink';
 import { Children, type ReactNode } from 'react';
 import { MAX_LIST_ITEMS } from '@sheavly/protocol/view/component.constants';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
+import type { SafeText } from '../render/terminal-text.types.js';
+import { terminalBlock } from './safe-lines.utils.js';
 import { NestedLevel } from './view-nesting.component.js';
 import { ViewText } from './view-text.component.js';
 import { LIST_BULLET, MORE_ITEMS_MARK } from './views.constants.js';
 
 /** The marker of item `at` (from 0): its number, right-aligned to the widest, or a bullet; then a space. */
-function markerOf(params: { ordered: boolean; at: number; count: number }): string {
+function markerOf(params: { ordered: boolean; at: number; count: number }): SafeText {
   const { ordered, at, count } = params;
 
-  if (!ordered) return `${LIST_BULLET} `;
+  if (!ordered) return terminalBlock(`${LIST_BULLET} `);
 
-  return `${String(at + 1).padStart(String(count).length)}. `;
+  return terminalBlock(`${String(at + 1).padStart(String(count).length)}. `);
 }
 
 /**
@@ -40,7 +42,7 @@ export function ListView(props: { component: ViewComponentOf<'list'>; children?:
         </NestedLevel>
       ))}
       {all.length > items.length && (
-        <ViewText text={`… ${all.length - items.length} ${MORE_ITEMS_MARK}`} dim />
+        <ViewText text={terminalBlock(`… ${all.length - items.length} ${MORE_ITEMS_MARK}`)} dim />
       )}
     </Box>
   );

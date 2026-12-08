@@ -1,5 +1,6 @@
 import type { ViewField } from '@sheavly/protocol/view/view.types';
-import { terminalLine } from './safe-lines.utils.js';
+import type { SafeText } from '../render/terminal-text.types.js';
+import { terminalBlock, terminalLine } from './safe-lines.utils.js';
 import { limitChars } from './view-bounds.utils.js';
 import {
   FIELD_EMPTY_VALUE,
@@ -17,10 +18,12 @@ function kindWords(field: ViewField): string {
 }
 
 /** The label of a field and, in brackets, what it is: its kind and `required` where it is. */
-export function fieldTitle(field: ViewField): string {
+export function fieldTitle(field: ViewField): SafeText {
   const required = 'required' in field && field.required ? ', required' : '';
 
-  return `${terminalLine(limitChars({ text: field.label }))} (${kindWords(field)}${required})`;
+  return terminalBlock(
+    `${terminalLine(limitChars({ text: field.label }))} (${kindWords(field)}${required})`,
+  );
 }
 
 const present = (parts: readonly (string | undefined)[]) =>
@@ -50,10 +53,10 @@ function numberHints(field: NumberField): string[] {
 }
 
 /** What a field asks of its value as one row of words: its limits, its format, its pattern's message; `undefined` when it asks nothing. */
-export function fieldHints(field: ViewField): string | undefined {
+export function fieldHints(field: ViewField): SafeText | undefined {
   const hints = hintsOf(field);
 
-  return hints.length === 0 ? undefined : hints.join(FIELD_HINT_SEPARATOR);
+  return hints.length === 0 ? undefined : terminalBlock(hints.join(FIELD_HINT_SEPARATOR));
 }
 
 function hintsOf(field: ViewField): string[] {
@@ -74,21 +77,21 @@ function hintsOf(field: ViewField): string[] {
 }
 
 /** The value box of a text or number field: its default in brackets, else its placeholder named as one, else `(empty)`. */
-export function valueBox(field: TextField | NumberField): string {
+export function valueBox(field: TextField | NumberField): SafeText {
   if (field.default !== undefined) {
-    return `[ ${terminalLine(limitChars({ text: String(field.default) }))} ]`;
+    return terminalBlock(`[ ${terminalLine(limitChars({ text: String(field.default) }))} ]`);
   }
 
   if (field.kind === 'text' && field.placeholder !== undefined) {
     const placeholder = terminalLine(limitChars({ text: field.placeholder }));
 
-    return `[ ${FIELD_PLACEHOLDER_OPEN}${placeholder}) ]`;
+    return terminalBlock(`[ ${FIELD_PLACEHOLDER_OPEN}${placeholder}) ]`);
   }
 
-  return `[ ${FIELD_EMPTY_VALUE} ]`;
+  return terminalBlock(`[ ${FIELD_EMPTY_VALUE} ]`);
 }
 
 /** A toggle's box with its words: `[x] on` or `[ ] off`. */
-export function toggleBox(field: Extract<ViewField, { kind: 'toggle' }>): string {
-  return field.default === true ? TOGGLE_BOXES.on : TOGGLE_BOXES.off;
+export function toggleBox(field: Extract<ViewField, { kind: 'toggle' }>): SafeText {
+  return terminalBlock(field.default === true ? TOGGLE_BOXES.on : TOGGLE_BOXES.off);
 }

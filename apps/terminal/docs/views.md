@@ -46,9 +46,11 @@ leave without it. `terminalFrame` draws
 
 It does not guarantee more than that:
 
-- It cannot protect against a component that draws a raw string. Every string the catalogue draws
-  goes through `ViewText` and the escaping primitives (below); a component that handed Ink a raw
-  string would bypass that. Nothing but convention and review keeps a component to them.
+- It cannot protect against a component that hands Ink a raw string in a `<Text>` of its own.
+  `ViewText`, `ViewRow` and `ViewPaintedRow` take `SafeText` (below), so a raw string does not
+  compile there, but the type does not stop a component from using `<Text>` directly, or a cast
+  to `SafeText` (`ViewLink`, `InlineRuns`, the frame header and the divider draw in a `<Text>` of
+  their own, from text this module escaped).
 - It does not tell two extensions apart that choose the same name, and the name `harness` is not
   reserved (#720): `⬡ extension harness` is the defence in depth.
 - It does not bound the height of a view: each component bounds its own rows (table below), and a
@@ -61,7 +63,20 @@ draws goes through the primitives in `safe-lines.utils.ts` (`terminalLine`, `ter
 on `plainTerminalText`): control characters, escape sequences, bidi controls, zero-width characters
 and lone surrogates are drawn as visible `\u…` codes and never sent. A string is cut to a
 maximum first (`limitChars`, 4000 characters, 64 runs), so a hostile view costs what a drawn one
-costs. The only escapes the catalogue writes are its own: SGR styling (never under `NO_COLOR`) and
+costs.
+
+The result is typed. `SafeText` (`render/terminal-text.types.ts`) is a branded string, text whose
+control characters are already visible codes. `plainTerminalText` (`render/terminal-text.utils.ts`)
+is what makes it, and the only other maker is `trustedSafeText` in the same file, for text whose
+every part is already safe or styling the terminal wrote (today: a highlighted code row, in
+`codeRows`). `terminalBlock`, `terminalLine`, `terminalRows` and `cutLine` return `SafeText`, and
+`ViewText`, `ViewRow` and `ViewPaintedRow` accept nothing else, so a raw string, and a template
+string built from `SafeText` parts (which is a `string` again), is a compile error there: a
+component escapes the finished text once, with `terminalBlock`. Props from the wire stay `string`
+(wire data is untrusted) and become `SafeText` only by escaping. `safe-text.types.test.ts` checks
+the refusal. A type cannot stop `'x' as SafeText`; the cast belongs in the producer file only.
+
+The only escapes the catalogue writes are its own: SGR styling (never under `NO_COLOR`) and
 OSC 8 links. `conformance-ink-leaks.test.tsx` draws the injection fixtures with colour forced on,
 removes those two shapes from the raw frame and expects no control, bidi or zero-width character
 left.
@@ -174,6 +189,6 @@ columns: its label is 125 cells, which no row holds, and Ink would break it insi
 - A table cell holding a component is measured by a guess of 24 cells.
 - A log line is cut to one row, never wrapped.
 - Interactive components are inert (input is #686).
-- The frame cannot protect against a component that draws a raw string of its own; convention
-  and review keep the components to the escaping primitives.
+- `SafeText` is a type: it cannot stop a cast, or a component that uses Ink's `<Text>` with a raw
+  string of its own.
 - The name `harness` is not reserved for extensions (#720).

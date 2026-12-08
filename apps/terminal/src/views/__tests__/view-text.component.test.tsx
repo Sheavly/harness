@@ -5,6 +5,7 @@ import { TONES } from '@sheavly/protocol/view/view.constants';
 import type { ViewTone } from '@sheavly/protocol/view/view.types';
 import { createPalette } from '../../theme/palette.utils.js';
 import { THEMES } from '../../theme/theme.constants.js';
+import { terminalBlock } from '../safe-lines.utils.js';
 import { ViewEnvironment } from '../view-environment.component.js';
 import { ViewText } from '../view-text.component.js';
 
@@ -14,7 +15,7 @@ function drawn(params: { tone: ViewTone; theme: 'default' | 'colorblind'; noColo
   return stripVTControlCharacters(
     renderToString(
       <ViewEnvironment columns={40} palette={createPalette(THEMES[theme])} noColor={noColor}>
-        <ViewText text="same words" tone={tone} />
+        <ViewText text={terminalBlock('same words')} tone={tone} />
       </ViewEnvironment>,
       { columns: 40 },
     ),
@@ -40,10 +41,10 @@ describe('ViewText tones', () => {
     expect(drawn({ tone: 'neutral', theme: 'default', noColor: true })).toBe('same words');
   });
 
-  it('escapes what it draws, lone surrogates included', () => {
+  it('draws what terminalBlock made of hostile text, lone surrogates included', () => {
     const text = renderToString(
       <ViewEnvironment columns={40} palette={createPalette(THEMES.default)} noColor>
-        <ViewText text={'a\u001bb \uD800 c\u202Ed'} />
+        <ViewText text={terminalBlock('a\u001bb \uD800 c\u202Ed')} />
       </ViewEnvironment>,
       { columns: 40 },
     );

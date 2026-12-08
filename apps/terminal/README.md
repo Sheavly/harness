@@ -180,10 +180,14 @@ that.
 
 - **The frame.** Every view is drawn inside `terminalFrame`: a header built from the owner the
   runtime computed (never from the view), the owner whole and never cut, the title cut, and every
-  body row behind a gutter, so an extension cannot pass its text for the harness's. It cannot
-  protect against a component that draws a raw string; every string the catalogue draws goes
-  through the escaping primitives, and a test draws the injection fixtures in colour and expects
-  no stray control character.
+  body row behind a gutter, so an extension cannot pass its text for the harness's. Every string
+  the catalogue draws goes through the escaping primitives, and a test draws the injection fixtures
+  in colour and expects no stray control character.
+- **`SafeText`** (`render/terminal-text.types.ts`) is a branded string: text whose control
+  characters are already visible codes. `plainTerminalText` makes it (`trustedSafeText`, in the
+  same file, for a highlighter's styled row), and `ViewText`, `ViewRow` and `ViewPaintedRow` accept
+  nothing else, so a raw string does not compile there. It is a type: a cast, or a component's own
+  Ink `<Text>`, is not stopped by it.
 - **Tones** carry a mark (`✓ ⚠ ✗ ℹ ▸ ·`), so none depends on colour (`NO_COLOR`, the colourblind
   theme).
 - **Links** show their destination next to the label, always; OSC 8 only for a URL that passes the

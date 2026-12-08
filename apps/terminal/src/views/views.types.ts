@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ViewComponent, ViewComponentOf, ViewTone } from '@sheavly/protocol/view/view.types';
 import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { SafeText } from '../render/terminal-text.types.js';
 import type { AnsiColor } from '../theme/theme.types.js';
 
 /** One labelled value of a `kv`. */
@@ -13,7 +14,7 @@ export type TableRow = TableData['rows'][number];
 
 /** One cell as the drawing holds it: one escaped row of text, or a component the runtime drew. */
 export type TableCellContent =
-  { kind: 'text'; text: string } | { kind: 'component'; component: ViewComponent };
+  { kind: 'text'; text: SafeText } | { kind: 'component'; component: ViewComponent };
 
 /**
  * How a table is laid out in the room it has: a grid of the columns that fit, their widths and
@@ -43,11 +44,11 @@ export type ButtonSpec = { label: string; style?: ViewComponentOf<'button'>['sty
 export type ToneStyle = { mark: string; color?: AnsiColor };
 
 /**
- * What `ViewText` draws: one string of a view, escaped there (every string passes
- * `terminalBlock`), in a tone with its mark in front, or cut to the row.
+ * What `ViewText` draws: one `SafeText` of a view (a raw string does not compile; it was made
+ * by `terminalBlock`, `terminalLine` or `cutLine`), in a tone with its mark in front.
  */
 export type ViewTextProps = {
-  text: string;
+  text: SafeText;
   tone?: ViewTone;
   bold?: boolean;
   dim?: boolean;

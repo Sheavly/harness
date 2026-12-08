@@ -1,18 +1,19 @@
 import type { ViewOption } from '@sheavly/protocol/view/view.types';
-import { terminalLine } from './safe-lines.utils.js';
+import type { SafeText } from '../render/terminal-text.types.js';
+import { terminalBlock, terminalLine } from './safe-lines.utils.js';
 import { inlineWords, limitChars } from './view-bounds.utils.js';
 import { ViewRow } from './view-row.component.js';
 import { OPTION_BOXES, OPTION_ROWS, TONE_MARKS } from './views.constants.js';
 
 /** One option as a row: its box, the tone's mark, the label, and ` — description` when it has one. */
-function optionText(params: { option: ViewOption; box: string }): string {
+function optionText(params: { option: ViewOption; box: string }): SafeText {
   const { option, box } = params;
   const mark = TONE_MARKS[option.tone ?? 'neutral'];
   const label = terminalLine(limitChars({ text: option.label }));
   const description =
     option.description === undefined ? '' : ` — ${terminalLine(inlineWords(option.description))}`;
 
-  return `${box} ${mark === '' ? '' : `${mark} `}${label}${description}`;
+  return terminalBlock(`${box} ${mark === '' ? '' : `${mark} `}${label}${description}`);
 }
 
 /**
@@ -44,7 +45,11 @@ export function ViewOptions(props: {
         />
       ))}
       {left > 0 && (
-        <ViewRow indent={indent} text={`… ${left} more ${left === 1 ? 'option' : 'options'}`} dim />
+        <ViewRow
+          indent={indent}
+          text={terminalBlock(`… ${left} more ${left === 1 ? 'option' : 'options'}`)}
+          dim
+        />
       )}
     </>
   );

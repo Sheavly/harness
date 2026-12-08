@@ -1,6 +1,7 @@
 import { Box } from 'ink';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import { FormField } from './form-field.component.js';
+import { terminalBlock } from './safe-lines.utils.js';
 import { inlineWords } from './view-bounds.utils.js';
 import { ViewButtons } from './view-buttons.component.js';
 import { ViewRow } from './view-row.component.js';
@@ -16,8 +17,8 @@ export function FormView(props: { component: ViewComponentOf<'form'> }) {
 
   return (
     <Box flexDirection="column">
-      {title !== undefined && <ViewRow text={inlineWords(title)} bold />}
-      {description !== undefined && <ViewRow text={inlineWords(description)} dim />}
+      {title !== undefined && <ViewRow text={terminalBlock(inlineWords(title))} bold />}
+      {description !== undefined && <ViewRow text={terminalBlock(inlineWords(description))} dim />}
       {fields.map((field) => (
         <FormField key={field.name} field={field} />
       ))}

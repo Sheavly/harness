@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { getCapabilities, hyperlink, setCapabilityOverrides } from '@earendil-works/pi-tui';
 import type { Environment } from '@sheavly/core/environment/environment.types';
 import type { LinkFile } from '../changes/changes.types.js';
+import type { SafeText } from '../render/terminal-text.types.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 
 /**
@@ -21,7 +22,7 @@ export function configureHyperlinks(env: Environment): void {
  * has escaped the label and checked the url (a view's link goes through `openableUrl`): neither
  * is touched here, and a url with a control character would end the link early.
  */
-export function linkedLabel(params: { label: string; url: string }): string {
+export function linkedLabel(params: { label: SafeText; url: string }): string {
   return getCapabilities().hyperlinks ? hyperlink(params.label, params.url) : params.label;
 }
 

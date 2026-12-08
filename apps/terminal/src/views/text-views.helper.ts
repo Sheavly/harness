@@ -1,5 +1,6 @@
 import type { UiRuntime } from '@sheavly/ui-runtime/runtime/runtime.types';
 import { renderTextUi } from '@sheavly/ui-runtime/text/text-ui.utils';
+import type { SafeText } from '../render/terminal-text.types.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 
 /**
@@ -9,6 +10,6 @@ import { plainTerminalText } from '../render/terminal-text.utils.js';
  * it again so what is written is escaped by the terminal's own rule too, and it keeps the line
  * breaks. No screen calls it yet: nothing in the chat produces views.
  */
-export function textOfViews(runtime: UiRuntime): string {
+export function textOfViews(runtime: UiRuntime): SafeText {
   return plainTerminalText(renderTextUi(runtime));
 }

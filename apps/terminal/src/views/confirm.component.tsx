@@ -2,6 +2,7 @@ import { Box } from 'ink';
 import type { ReactNode } from 'react';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import { DEFAULT_CANCEL_LABEL } from '@sheavly/protocol/view/view-text.constants';
+import { terminalBlock } from './safe-lines.utils.js';
 import { inlineWords } from './view-bounds.utils.js';
 import { ViewButtons } from './view-buttons.component.js';
 import { NarrowedEnvironment } from './view-environment.component.js';
@@ -25,8 +26,8 @@ export function ConfirmView(props: {
 
   return (
     <Box flexDirection="column">
-      <ViewRow text={inlineWords(title)} tone={tone} bold />
-      <ViewRow text={inlineWords(message)} />
+      <ViewRow text={terminalBlock(inlineWords(title))} tone={tone} bold />
+      <ViewRow text={terminalBlock(inlineWords(message))} />
       <Box flexDirection="column" paddingLeft={INDENT_CELLS}>
         <NarrowedEnvironment by={INDENT_CELLS}>{props.children}</NarrowedEnvironment>
       </Box>

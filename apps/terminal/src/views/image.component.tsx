@@ -1,6 +1,6 @@
 import { Box } from 'ink';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
-import { terminalLine } from './safe-lines.utils.js';
+import { terminalBlock, terminalLine } from './safe-lines.utils.js';
 import { limitChars } from './view-bounds.utils.js';
 import { ViewText } from './view-text.component.js';
 import { IMAGE_MARK } from './views.constants.js';
@@ -16,8 +16,10 @@ export function ImageView(props: { component: ViewComponentOf<'image'> }) {
 
   return (
     <Box flexDirection="column">
-      <ViewText text={`${IMAGE_MARK} [image: ${terminalLine(limitChars({ text: alt }))}]`} />
-      <ViewText text={`image not shown${sized} · attachment:${attachment}`} dim />
+      <ViewText
+        text={terminalBlock(`${IMAGE_MARK} [image: ${terminalLine(limitChars({ text: alt }))}]`)}
+      />
+      <ViewText text={terminalBlock(`image not shown${sized} · attachment:${attachment}`)} dim />
     </Box>
   );
 }

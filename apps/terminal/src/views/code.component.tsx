@@ -1,6 +1,7 @@
 import { Box } from 'ink';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import { codeRows } from './code-rows.utils.js';
+import { terminalBlock } from './safe-lines.utils.js';
 import { bodyColumns, inlineWords } from './view-bounds.utils.js';
 import { useViewEnvironment } from './view-environment.component.js';
 import { ViewPaintedRow } from './view-painted.component.js';
@@ -14,13 +15,14 @@ import { ViewText } from './view-text.component.js';
 export function CodeView(props: { component: ViewComponentOf<'code'> }) {
   const { text, language, title, startLine = 1, highlight = [], wrap = false } = props.component;
   const { columns, palette, noColor } = useViewEnvironment();
-  const heading = title === undefined ? undefined : <ViewText text={inlineWords(title)} dim />;
+  const heading =
+    title === undefined ? undefined : <ViewText text={terminalBlock(inlineWords(title))} dim />;
 
   if (typeof text !== 'string') {
     return (
       <Box flexDirection="column">
         {heading}
-        <ViewText text={`[code in attachment:${text.attachment}, not shown]`} dim />
+        <ViewText text={terminalBlock(`[code in attachment:${text.attachment}, not shown]`)} dim />
       </Box>
     );
   }
@@ -42,7 +44,7 @@ export function CodeView(props: { component: ViewComponentOf<'code'> }) {
       {rows.map((row, at) => (
         <ViewPaintedRow key={at} row={row} wrap={wrap} />
       ))}
-      {more > 0 && <ViewText text={`… ${String(more)} more lines not shown`} dim />}
+      {more > 0 && <ViewText text={terminalBlock(`… ${String(more)} more lines not shown`)} dim />}
     </Box>
   );
 }

@@ -1,5 +1,6 @@
 import { Box } from 'ink';
-import { cutLine } from './safe-lines.utils.js';
+import type { SafeText } from '../render/terminal-text.types.js';
+import { cutLine, terminalBlock } from './safe-lines.utils.js';
 import { bodyColumns, limitChars } from './view-bounds.utils.js';
 import { useViewEnvironment } from './view-environment.component.js';
 import { ViewText } from './view-text.component.js';
@@ -13,7 +14,7 @@ import {
 import type { ButtonSpec } from './views.types.js';
 
 /** A button as text: `[ label ]`, the style's mark in front of the label (`[ ✗ label ]`), the label bounded, escaped and cut so the whole button fits `columns`. */
-function buttonText(params: { button: ButtonSpec; columns: number }): string {
+function buttonText(params: { button: ButtonSpec; columns: number }): SafeText {
   const { button, columns } = params;
   const mark = BUTTON_STYLE_MARKS[button.style ?? 'default'];
   const label = cutLine({
@@ -21,7 +22,7 @@ function buttonText(params: { button: ButtonSpec; columns: number }): string {
     columns: columns - BUTTON_FRAME_CELLS,
   });
 
-  return `${BUTTON_OPEN}${mark === '' ? '' : `${mark} `}${label}${BUTTON_CLOSE}`;
+  return terminalBlock(`${BUTTON_OPEN}${mark === '' ? '' : `${mark} `}${label}${BUTTON_CLOSE}`);
 }
 
 /**

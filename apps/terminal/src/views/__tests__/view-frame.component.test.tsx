@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { attributionOf } from '@sheavly/ui-runtime/attribution/attribution.utils';
 import { createPalette, defaultPalette } from '../../theme/palette.utils.js';
 import { THEMES } from '../../theme/theme.constants.js';
+import { terminalBlock } from '../safe-lines.utils.js';
 import { ViewEnvironment } from '../view-environment.component.js';
 import { terminalFrame } from '../view-frame.component.js';
 import { ViewText } from '../view-text.component.js';
@@ -27,7 +28,7 @@ function rowsOf(params: Drawn): string[] {
   });
   const drawn = renderToString(
     <ViewEnvironment columns={columns} palette={defaultPalette} noColor={false}>
-      {terminalFrame({ attribution, children: <ViewText text={body} /> })}
+      {terminalFrame({ attribution, children: <ViewText text={terminalBlock(body)} /> })}
     </ViewEnvironment>,
     { columns },
   );
@@ -138,7 +139,7 @@ describe('a view that tries to pass for the harness', () => {
         <ViewEnvironment columns={80} palette={defaultPalette} noColor={false}>
           {terminalFrame({
             attribution: { ownerKind: 'extension', owner: hostile, title: hostile, label: hostile },
-            children: <ViewText text="x" />,
+            children: <ViewText text={terminalBlock('x')} />,
           })}
         </ViewEnvironment>,
         { columns: 80 },

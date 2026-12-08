@@ -1,5 +1,6 @@
 import { Box } from 'ink';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
+import { terminalBlock } from './safe-lines.utils.js';
 import { inlineWords } from './view-bounds.utils.js';
 import { ViewOptions } from './view-options.component.js';
 import { ViewRow } from './view-row.component.js';
@@ -24,9 +25,9 @@ export function ChoiceView(props: { component: ViewComponentOf<'choice'> }) {
 
   return (
     <Box flexDirection="column">
-      {prompt !== undefined && <ViewRow text={inlineWords(prompt)} bold />}
+      {prompt !== undefined && <ViewRow text={terminalBlock(inlineWords(prompt))} bold />}
       <ViewOptions options={options} mode={multiple === undefined ? 'single' : 'multiple'} />
-      {multiple !== undefined && <ViewRow text={multipleHint(multiple)} dim />}
+      {multiple !== undefined && <ViewRow text={terminalBlock(multipleHint(multiple))} dim />}
     </Box>
   );
 }

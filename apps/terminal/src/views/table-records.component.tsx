@@ -2,7 +2,7 @@ import { visibleWidth } from '@earendil-works/pi-tui';
 import { Box } from 'ink';
 import { TableCell } from './table-cell.component.js';
 import { cellOf } from './table-layout.utils.js';
-import { cutLine } from './safe-lines.utils.js';
+import { cutLine, terminalBlock } from './safe-lines.utils.js';
 import { TableRowActions } from './table-row-actions.component.js';
 import { limitChars } from './view-bounds.utils.js';
 import { INDENT_CELLS, KV_STACKED_LABEL_END } from './views.constants.js';
@@ -20,9 +20,10 @@ export function TableRecords(props: {
 }) {
   const { layout, width, context } = props;
   const [first, ...others] = layout.columns;
-  const labels = others.map(
-    ({ label }) =>
+  const labels = others.map(({ label }) =>
+    terminalBlock(
       `${cutLine({ text: limitChars({ text: label }), columns: width })}${KV_STACKED_LABEL_END}`,
+    ),
   );
   const inner = Math.max(width - INDENT_CELLS, 1);
   const labelWidth = Math.min(Math.max(1, ...labels.map(visibleWidth)), Math.floor(inner / 2));
@@ -42,7 +43,7 @@ export function TableRecords(props: {
             {others.map((column, at) => (
               <Box key={column.key} paddingLeft={INDENT_CELLS} columnGap={1}>
                 <TableCell
-                  cell={{ kind: 'text', text: labels[at] ?? '' }}
+                  cell={{ kind: 'text', text: labels[at] ?? terminalBlock('') }}
                   width={labelWidth}
                   context={context}
                   dim

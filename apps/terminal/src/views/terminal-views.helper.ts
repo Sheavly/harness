@@ -4,6 +4,7 @@ import type { ViewErrorReport, ViewFrameRender } from '@sheavly/ui-react/provide
 import type { Catalogue } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import type { UiRuntime } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { Palette } from '../theme/theme.types.js';
+import { terminalBlock } from './safe-lines.utils.js';
 import { terminalCatalogue } from './terminal-catalogue.utils.js';
 import { ViewEnvironment } from './view-environment.component.js';
 import { terminalFrame } from './view-frame.component.js';
@@ -41,7 +42,7 @@ export function terminalViews(params: {
         runtime,
         catalogue,
         frame,
-        failed: createElement(ViewText, { text: VIEW_FAILED_TEXT, dim: true }),
+        failed: createElement(ViewText, { text: terminalBlock(VIEW_FAILED_TEXT), dim: true }),
         onViewError,
       },
       children,

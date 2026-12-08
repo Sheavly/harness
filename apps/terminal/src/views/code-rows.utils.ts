@@ -1,6 +1,8 @@
 import { fenceRow } from '../markdown/code-gutter.utils.js';
 import { escapeCodeLine, highlightCode } from '../markdown/highlight-code.utils.js';
 import { createCodePaint } from '../markdown/markdown-theme.utils.js';
+import type { SafeText } from '../render/terminal-text.types.js';
+import { trustedSafeText } from '../render/terminal-text.utils.js';
 import type { Palette } from '../theme/theme.types.js';
 import {
   CODE_HIGHLIGHT_MARK,
@@ -36,7 +38,7 @@ function firstLines(text: string): { lines: string[]; total: number } {
  * a row; under `NO_COLOR` there are none. Only the lines drawn are read, so a long text costs
  * no more than a short one. `more` counts the lines not drawn.
  */
-export function codeRows(params: CodeParams): { rows: string[]; more: number } {
+export function codeRows(params: CodeParams): { rows: SafeText[]; more: number } {
   const { text, language, startLine, highlight, columns, wrap, palette, noColor } = params;
   const { lines, total } = firstLines(text);
   const code = noColor
@@ -49,7 +51,9 @@ export function codeRows(params: CodeParams): { rows: string[]; more: number } {
     const marked = highlight.some(({ from, to }) => from <= number && number <= to);
     const gutter = `${marked ? CODE_HIGHLIGHT_MARK : ' '}${String(number).padStart(numberWidth)}${CODE_NUMBER_RULE} `;
 
-    return fenceRow({ gutter, code: line, width });
+    // The gutter is digits and marks this module wrote and the code is the highlighter's output
+    // (escaped, with only its own colour codes), so the whole row is safe.
+    return trustedSafeText(fenceRow({ gutter, code: line, width }));
   });
 
   return { rows, more: total - lines.length };

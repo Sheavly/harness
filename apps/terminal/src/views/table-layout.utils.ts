@@ -1,7 +1,8 @@
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { MAX_TABLE_COLUMNS } from '@sheavly/protocol/view/component.constants';
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
-import { cutLine, terminalLine } from './safe-lines.utils.js';
+import type { SafeText } from '../render/terminal-text.types.js';
+import { cutLine, terminalBlock, terminalLine } from './safe-lines.utils.js';
 import { inlineWords, limitChars } from './view-bounds.utils.js';
 import {
   SORT_MARKS,
@@ -31,14 +32,16 @@ export function cellOf(params: { row: TableRow; key: string }): TableCellContent
   const { row, key } = params;
   const cell = Object.hasOwn(row.cells, key) ? row.cells[key] : undefined;
 
-  if (cell === undefined || cell === null) return { kind: 'text', text: TABLE_EMPTY_CELL };
+  if (cell === undefined || cell === null) {
+    return { kind: 'text', text: terminalBlock(TABLE_EMPTY_CELL) };
+  }
 
   if (typeof cell === 'string') {
     return { kind: 'text', text: terminalLine(limitChars({ text: cell })) };
   }
 
   if (typeof cell === 'number' || typeof cell === 'boolean') {
-    return { kind: 'text', text: String(cell) };
+    return { kind: 'text', text: terminalBlock(String(cell)) };
   }
 
   if (Array.isArray(cell)) return { kind: 'text', text: terminalLine(inlineWords(cell)) };
@@ -57,14 +60,14 @@ export function headerText(params: {
   table: TableData;
   column: ViewTableColumn;
   columns: number;
-}): string {
+}): SafeText {
   const { table, column, columns } = params;
   const mark = sortMarkOf({ table, column });
   const label = limitChars({ text: column.label });
 
   if (mark === undefined) return cutLine({ text: label, columns });
 
-  return `${cutLine({ text: label, columns: columns - 2 })} ${mark}`;
+  return terminalBlock(`${cutLine({ text: label, columns: columns - 2 })} ${mark}`);
 }
 
 /** What a component in a cell is guessed to need: a text its own words (and a tone's mark); the rest, drawn by the runtime, a fixed share that wraps inside the column if it is too much. */

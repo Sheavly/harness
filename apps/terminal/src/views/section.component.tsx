@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { MAX_SECTION_ACTIONS } from '@sheavly/protocol/view/component.constants';
 import { DEFAULT_SECTION_LEVEL } from '@sheavly/protocol/view/view-text.constants';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
-import { terminalLine } from './safe-lines.utils.js';
+import { terminalBlock, terminalLine } from './safe-lines.utils.js';
 import { inlineWords } from './view-bounds.utils.js';
 import { ViewButtons } from './view-buttons.component.js';
 import { NestedLevel } from './view-nesting.component.js';
@@ -26,7 +26,7 @@ export function SectionView(props: {
   return (
     <Box flexDirection="column">
       <ViewText
-        text={collapsible === undefined ? heading : `${COLLAPSIBLE_MARK} ${heading}`}
+        text={terminalBlock(collapsible === undefined ? heading : `${COLLAPSIBLE_MARK} ${heading}`)}
         bold
       />
       <NestedLevel cells={INDENT_CELLS}>

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { ViewComponent, ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import { drawnKvItems, kvColumns, kvLabelLine } from './kv-layout.utils.js';
-import { cutLine } from './safe-lines.utils.js';
+import { cutLine, terminalBlock } from './safe-lines.utils.js';
 import { bodyColumns, limitChars } from './view-bounds.utils.js';
 import { NarrowedEnvironment, useViewEnvironment } from './view-environment.component.js';
 import { InlineRuns } from './view-runs.component.js';
@@ -17,7 +17,9 @@ type KvContext = { widthClass: WidthClass; render(component: ViewComponent): Rea
 function valueOf(params: { item: KvItem; context: KvContext }): ReactNode {
   const { value } = params.item;
 
-  if (typeof value === 'string') return <ViewText text={limitChars({ text: value })} />;
+  if (typeof value === 'string') {
+    return <ViewText text={terminalBlock(limitChars({ text: value }))} />;
+  }
 
   if (Array.isArray(value)) return <InlineRuns runs={value} />;
 
@@ -72,7 +74,10 @@ export function KvView(props: { component: ViewComponentOf<'kv'>; context: KvCon
         ),
       )}
       {component.items.length > items.length && (
-        <ViewText text={`… ${component.items.length - items.length} ${MORE_ITEMS_MARK}`} dim />
+        <ViewText
+          text={terminalBlock(`… ${component.items.length - items.length} ${MORE_ITEMS_MARK}`)}
+          dim
+        />
       )}
     </Box>
   );
