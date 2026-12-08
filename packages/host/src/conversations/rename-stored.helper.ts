@@ -1,7 +1,9 @@
+import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
+import { refusedForFormat } from './format-refusal.helper.js';
 
 /**
  * Throws `conversation_live` when `isBusy` says conversation `id` is live, being reopened or being
@@ -32,6 +34,8 @@ export async function renameStoredConversation(params: {
   try {
     await store.rename({ id, title });
   } catch (caughtError) {
+    if (caughtError instanceof ConversationFormatError) throw refusedForFormat(caughtError);
+
     if (!(caughtError instanceof StoreError)) throw caughtError;
 
     if (caughtError.reason === 'not_found') {

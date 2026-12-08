@@ -1,8 +1,12 @@
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { profileIdSchema } from '@sheavly/protocol/profile/profile.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
+import { FormatRunner } from '@sheavly/storage/conversation-format/format-runner.service';
+import { openConversationStore } from '@sheavly/storage/conversation-format/open-conversation-store.helper';
+import { UpgradingConversationStore } from '@sheavly/storage/conversation-format/upgrading-store.service';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
 import { indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
@@ -20,9 +24,9 @@ const updated: ChannelEntry = { channel: 'main', type: 'updated', cursor: 's1', 
 /** One profile with one folder, whose conversations are kept in `store`: nothing else to find. */
 class OneFolder extends Profiles {
   readonly #placement: Placement;
-  readonly #store: FileConversationStore;
+  readonly #store: UpgradingConversationStore;
 
-  constructor(params: { home: string; store: FileConversationStore }) {
+  constructor(params: { home: string; store: UpgradingConversationStore }) {
     super({ env: { SHEAVLY_HOME: params.home } });
     this.#placement = { workspace: path.join(params.home, 'work'), profile: PROFILE };
     this.#store = params.store;
@@ -32,7 +36,7 @@ class OneFolder extends Profiles {
     return this.#placement;
   }
 
-  override async conversationsFor(): Promise<FileConversationStore> {
+  override async conversationsFor(): Promise<UpgradingConversationStore> {
     return this.#store;
   }
 
@@ -41,7 +45,7 @@ class OneFolder extends Profiles {
   }
 }
 
-function placedOver(store: FileConversationStore) {
+function placedOver(store: UpgradingConversationStore) {
   return new PlacedConversationStore({
     profiles: new OneFolder({ home: path.join(folders.base, 'home'), store }),
     fallbackWorkspace: folders.app,
@@ -50,7 +54,7 @@ function placedOver(store: FileConversationStore) {
 }
 
 const kept = () =>
-  new FileConversationStore({
+  openConversationStore({
     folder: path.join(folders.base, 'kept'),
     onProblem: () => undefined,
   });
@@ -86,9 +90,11 @@ class Unlistable extends FileConversationStore {
 
 describe('one conversation’s index through the placed store', () => {
   it('is found, or not found, without listing any folder of any profile', async () => {
-    const files = new Unlistable({
-      folder: path.join(folders.base, 'unlistable'),
-      onProblem: () => undefined,
+    const folder = path.join(folders.base, 'unlistable');
+    const raw = new Unlistable({ folder, onProblem: () => undefined });
+    const files = new UpgradingConversationStore({
+      store: raw,
+      runner: new FormatRunner({ store: raw, conversations: path.join(folder, 'conversations') }),
     });
     const placed = placedOver(files);
     const other = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000dd');
@@ -147,6 +153,19 @@ describe('a conversation’s channels through the placed store', () => {
     expect(() => placed.channel({ id: ID, channel: '../escape' })).toThrow(
       /node id or is the tree/,
     );
+  });
+
+  it('are made current when the conversation is placed, before anything of it is written', async () => {
+    const conversation = path.join(folders.base, 'kept', 'conversations', ID);
+
+    await mkdir(conversation, { recursive: true });
+    await writeFile(path.join(conversation, 'format.json'), '{"version":9}');
+
+    await expect(placedOver(kept()).decide({ id: ID, asked: {} })).rejects.toMatchObject({
+      name: 'ConversationFormatError',
+      format: 'newer_version',
+    });
+    expect(await readdir(conversation)).toEqual(['format.json']);
   });
 
   it('read as nothing for a conversation nobody placed or kept, and refuse a write to it', async () => {

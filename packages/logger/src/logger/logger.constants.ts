@@ -58,6 +58,8 @@ export const LOG_FIELD = {
   status: LOG_FIELD_KIND.COUNT,
   durationMs: LOG_FIELD_KIND.COUNT,
   count: LOG_FIELD_KIND.COUNT,
+  fromVersion: LOG_FIELD_KIND.COUNT,
+  toVersion: LOG_FIELD_KIND.COUNT,
 } as const;
 
 /** What replaces text that looks like a secret or identity data. */

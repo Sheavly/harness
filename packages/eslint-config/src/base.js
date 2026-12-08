@@ -16,6 +16,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { DEFAULT_MAX_LINES, FILE_KIND_POLICIES, globsOfKind, TEST_FOLDER } from './file-kinds.js';
 import { harnessPlugin } from './plugin.js';
+import { rawStoreConfinementFor } from './raw-store-confinement.js';
 import { READABILITY_RULES } from './readability.js';
 import { streamConfinementFor } from './stream-confinement.js';
 import { TYPESCRIPT_RULES } from './typescript.js';
@@ -319,6 +320,12 @@ export function baseConfig(params) {
       ...confinement,
       ignores: [...ignores, ...testFiles],
     }))(streamConfinementFor(workspaceOf(tsconfigRootDir))),
+    // --- The raw conversation store is private to the format chain; a store is opened with
+    // `openConversationStore`, so every conversation is made current before it is read or written ---
+    (({ ignores, ...confinement }) => ({
+      ...confinement,
+      ignores: [...ignores, ...testFiles],
+    }))(rawStoreConfinementFor(workspaceOf(tsconfigRootDir))),
     // --- A file changed whole goes through LockedChange, not a bare in-process queue ---
     {
       files: SOURCE_FILES,

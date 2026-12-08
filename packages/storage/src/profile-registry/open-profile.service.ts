@@ -3,7 +3,9 @@ import type { Model, ModelId } from '@sheavly/protocol/model/model.types';
 import type { ProfileId } from '@sheavly/protocol/profile/profile.types';
 import { workspaceKey } from '../config-store/config-store.utils.js';
 import { workspaceKeySchema } from '../config-store/config-store.validator.js';
-import { FileConversationStore } from '../conversation-store/conversation-store.service.js';
+import { openConversationStore } from '../conversation-format/open-conversation-store.helper.js';
+import type { FormatEvent } from '../conversation-format/format-upgrade.types.js';
+import type { UpgradingConversationStore } from '../conversation-format/upgrading-store.service.js';
 import { CredentialStore } from '../credential-store/credential-store.service.js';
 import type { Secrets } from '../credential-store/credential-store.types.js';
 import { RegistryError } from '../errors/registry.errors.js';
@@ -39,9 +41,9 @@ export class OpenProfile {
   readonly #models: ModelStore;
   readonly #credentials: CredentialStore;
   /** One store per workspace, so every conversation in it shares its streams' write queues. */
-  readonly #conversations = new Map<string, FileConversationStore>();
+  readonly #conversations = new Map<string, UpgradingConversationStore>();
   /** Stores being created, so concurrent callers for one workspace share the one creation. */
-  readonly #opening = new Map<string, Promise<FileConversationStore>>();
+  readonly #opening = new Map<string, Promise<UpgradingConversationStore>>();
 
   constructor(params: { id: ProfileId; profiles: ProfileStore }) {
     const { id, profiles } = params;
@@ -59,13 +61,16 @@ export class OpenProfile {
    * profile: `workspaces/<workspace-key>/conversations/`. The same store every time for one
    * workspace. The folder is named by a hash of the path, so `workspace.json` beside it says which
    * path it is, for a person who looks. `onProblem` is told about each conversation the listing
-   * cannot use (see `FileConversationStore`).
+   * cannot use, and `onFormat` of each upgrade of a conversation's stored form and each refusal
+   * (see `openConversationStore`). The store made first for a workspace keeps the callbacks it
+   * was made with.
    */
   async conversations(params: {
     realPath: string;
     onProblem: (problem: FileProblem) => void;
-  }): Promise<FileConversationStore> {
-    const { realPath, onProblem } = params;
+    onFormat?: (event: FormatEvent) => void;
+  }): Promise<UpgradingConversationStore> {
+    const { realPath, onProblem, onFormat } = params;
     const key = workspaceKey({ realPath });
     const known = this.#conversations.get(key);
 
@@ -74,7 +79,8 @@ export class OpenProfile {
     // One creation per workspace at a time: two callers must never build two stores over one
     // folder, since each would count its own quota and live captures.
     const opening =
-      this.#opening.get(key) ?? this.#createConversations({ key, realPath, onProblem });
+      this.#opening.get(key) ??
+      this.#createConversations({ key, realPath, onProblem, ...(onFormat && { onFormat }) });
 
     this.#opening.set(key, opening);
 
@@ -89,8 +95,9 @@ export class OpenProfile {
     key: ReturnType<typeof workspaceKey>;
     realPath: string;
     onProblem: (problem: FileProblem) => void;
-  }): Promise<FileConversationStore> {
-    const { key, realPath, onProblem } = params;
+    onFormat?: (event: FormatEvent) => void;
+  }): Promise<UpgradingConversationStore> {
+    const { key, realPath, onProblem, onFormat } = params;
 
     await this.#assertProfile();
 
@@ -99,7 +106,9 @@ export class OpenProfile {
       name: key,
       shape: workspaceKeySchema,
     });
-    const store = this.#conversations.get(key) ?? new FileConversationStore({ folder, onProblem });
+    const store =
+      this.#conversations.get(key) ??
+      openConversationStore({ folder, onProblem, ...(onFormat && { onFormat }) });
 
     await writeJsonFile({ file: path.join(folder, WORKSPACE_FILE), value: { root: realPath } });
     this.#conversations.set(key, store);
@@ -115,10 +124,11 @@ export class OpenProfile {
    */
   async workspaces(params: {
     onProblem: (problem: FileProblem) => void;
-  }): Promise<{ root: string; store: FileConversationStore }[]> {
-    const { onProblem } = params;
+    onFormat?: (event: FormatEvent) => void;
+  }): Promise<{ root: string; store: UpgradingConversationStore }[]> {
+    const { onProblem, onFormat } = params;
     const parent = path.join(this.#folder, WORKSPACES_FOLDER);
-    const found: { root: string; store: FileConversationStore }[] = [];
+    const found: { root: string; store: UpgradingConversationStore }[] = [];
 
     for (const key of await listFolderNames({ folder: parent })) {
       const folder = path.join(parent, key);
@@ -127,7 +137,8 @@ export class OpenProfile {
       if (root === undefined) continue;
 
       const store =
-        this.#conversations.get(key) ?? new FileConversationStore({ folder, onProblem });
+        this.#conversations.get(key) ??
+        openConversationStore({ folder, onProblem, ...(onFormat && { onFormat }) });
 
       this.#conversations.set(key, store);
       found.push({ root, store });

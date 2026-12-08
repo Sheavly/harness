@@ -1,0 +1,3 @@
+{"channel":"main","type":"opened","cursor":"s0","at":1000,"node":{"id":"main","title":"Chat"}}
+{"channel":"main","type":"updated","cursor":"s1","at":1200,"node":{"id":"main","title":"Chat"}}
+{"channel":"main","type":"closed","cursor":"s2","at":1800,"node":{"id":"main","title":"Chat"}}

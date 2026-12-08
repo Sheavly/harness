@@ -496,6 +496,58 @@ queue and never erase each other, and a write is atomic and private like the oth
 removed with the conversation. A write that arrives after `delete` still recreates the folder, as
 the other files do; that is tracked in #241.
 
+## The format of a stored conversation
+
+Every conversation carries a version of the form its files are in, and one module owns what turns
+one version into the next: `conversation-format/`. The version is a small `format.json` beside
+`index.json` (`{ "version": n }`), not a field of it: the index is the wire type of the stored
+listing, and its keeper rewrites the whole file from its own record, which would drop a field it
+does not know. A conversation with no `format.json` is of version 0, today's form in all the
+shapes that were tolerated before versions; nothing is written for it until a step has to run, so
+an existing conversation is read as it always was.
+
+- **One way to a store.** `openConversationStore` is how application code gets a conversation
+  store: the raw `FileConversationStore` behind it is decorated (`UpgradingConversationStore`) so
+  every conversation is made current before any call that reads or writes it (`history`, `channel`,
+  `channels`, `migrateChannels`, `createChannels`, `addChannel`, `shell`, `queue`, `outputs`,
+  `attachments`, `legacyStream`, `streamForMigration`, `userMessagesForMigration`, `writeIndex`,
+  `rename`); `delete` waits for an upgrade under way and then deletes, whether or not that upgrade
+  worked; `list`, `get` and `logSink` pass through, since a listing must not upgrade every
+  conversation it names. Handles that are given at once (`channel()`, `history()`, `shell()` …) wrap
+  each call, as the backend's placed store does. One upgrade runs per conversation at a time:
+  callers that arrive meanwhile share it. `harness/no-raw-conversation-store` fails an import of the
+  raw store anywhere else.
+- **The steps.** `FORMAT_STEPS` is the ordered list; `FORMAT_VERSION` is derived from the last
+  step, so it cannot disagree with them (`chainProblems` checks the chain is contiguous from 0, and
+  the runner refuses a chain that is not). A `FormatStep` goes from `n` to `n + 1`, touches one
+  conversation only through `ConversationFiles` (named files of its folder, read as streamed JSON
+  lines and replaced whole by a staged write and one rename, plus the store's own channel creation),
+  and is idempotent: it may be cut short anywhere and is run again from the start.
+- **The order that keeps the version behind the data.** The runner reads the version (or asks the
+  pure detector, `detectFormat`, for a conversation with no file, from the names its folder holds),
+  refuses one newer than the steps lead to before it touches anything, and for each step runs it,
+  checks its result (`verify`), and only then writes the version file, atomically. A conversation cut
+  short at any point is therefore at the version it had, or at the step's target with the step's work
+  whole; the crash tests (`format-crash.test.ts`) die and fail at each of those points and at the
+  version write, and a second run writes nothing. When the detector's evidence is ambiguous it
+  answers the lower version and the steps run again, which is safe because each is idempotent.
+- **Refusals.** A version newer than the code, a version file that cannot be read (not
+  `{ "version": <whole number> }`, over its size cap, not JSON), a step that throws and a step whose
+  result fails its check are each a `ConversationFormatError` (`@sheavly/core`, a `StoreError`) with
+  a closed reason (`newer_version`, `unreadable_version_file`, `upgrade_failed`,
+  `step_check_failed`) and one line that names the conversation by id and holds no path and nothing
+  stored. The conversation is left exactly as it was, and a refusal is not remembered: the next call
+  looks again.
+- **Frozen fixtures.** Each form is kept as a committed conversation folder
+  (`__tests__/__fixtures__/v<n>/<name>/`, never regenerated, its hash pinned) that the matrix test
+  runs through the chain: it reads whole under the current strict schemas, leaves no marker or
+  staging file and is not written by a second run.
+
+New conversations are not stamped at their first write yet: with no step, version 0 and no file
+mean the same thing, and the first write of a conversation is not one place (a history append can
+come before its index). The stamp belongs with the first step, which makes the version a fact a
+new conversation has.
+
 ## What lives here
 
 Everything the harness keeps for the user, under one root an app passes in (`~/.sheavly`): their
