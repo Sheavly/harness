@@ -17,6 +17,15 @@ export function configureHyperlinks(env: Environment): void {
 }
 
 /**
+ * `label` as a link to `url` when the terminal opens links, else the label as it is. The caller
+ * has escaped the label and checked the url (a view's link goes through `openableUrl`): neither
+ * is touched here, and a url with a control character would end the link early.
+ */
+export function linkedLabel(params: { label: string; url: string }): string {
+  return getCapabilities().hyperlinks ? hyperlink(params.label, params.url) : params.label;
+}
+
+/**
  * Shows a path under `root` as a link to its file, when the terminal opens links. Over SSH a
  * `file://` link would name a path on the machine the terminal is on, not the one the files are
  * on, so the path stays text there.

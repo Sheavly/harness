@@ -1,0 +1,56 @@
+import { fenceRow } from '../markdown/code-gutter.utils.js';
+import { escapeCodeLine, highlightCode } from '../markdown/highlight-code.utils.js';
+import { createCodePaint } from '../markdown/markdown-theme.utils.js';
+import type { Palette } from '../theme/theme.types.js';
+import {
+  CODE_HIGHLIGHT_MARK,
+  CODE_NUMBER_RULE,
+  CODE_ROWS,
+  CODE_WRAP_ROWS,
+  MAX_CODE_CHARS,
+} from './views.constants.js';
+
+type CodeParams = {
+  text: string;
+  language: string | undefined;
+  startLine: number;
+  highlight: readonly { from: number; to: number }[];
+  /** The columns a row may take; a wrapped line may take `CODE_WRAP_ROWS` of them. */
+  columns: number;
+  wrap: boolean;
+  palette: Palette;
+  noColor: boolean;
+};
+
+/** The code's first `CODE_ROWS` lines, line breaks normalised, and how many lines it has in all. */
+function firstLines(text: string): { lines: string[]; total: number } {
+  const all = text.slice(0, MAX_CODE_CHARS).replace(/\r\n?/g, '\n').split('\n');
+
+  return { lines: all.slice(0, CODE_ROWS), total: all.length };
+}
+
+/**
+ * The code as rows: a column marking highlighted lines, the line number, a rule, then the
+ * highlighted, escaped code, each row cut with `…` to the width (a wrapped line to a few
+ * rows' worth, which Ink then wraps). The highlighter's own colour codes are the only escapes in
+ * a row; under `NO_COLOR` there are none. Only the lines drawn are read, so a long text costs
+ * no more than a short one. `more` counts the lines not drawn.
+ */
+export function codeRows(params: CodeParams): { rows: string[]; more: number } {
+  const { text, language, startLine, highlight, columns, wrap, palette, noColor } = params;
+  const { lines, total } = firstLines(text);
+  const code = noColor
+    ? lines.map(escapeCodeLine)
+    : highlightCode({ code: lines.join('\n'), lang: language, paint: createCodePaint(palette) });
+  const numberWidth = String(startLine + lines.length - 1).length;
+  const width = wrap ? columns * CODE_WRAP_ROWS : columns;
+  const rows = code.map((line, at) => {
+    const number = startLine + at;
+    const marked = highlight.some(({ from, to }) => from <= number && number <= to);
+    const gutter = `${marked ? CODE_HIGHLIGHT_MARK : ' '}${String(number).padStart(numberWidth)}${CODE_NUMBER_RULE} `;
+
+    return fenceRow({ gutter, code: line, width });
+  });
+
+  return { rows, more: total - lines.length };
+}

@@ -24,6 +24,53 @@ export const LONE_SURROGATE_MARK = '\uFFFD';
 /** How many columns a tab takes where a row must be one line of single cells. */
 export const TAB_SPACES = 4;
 
+/** The cells the frame's gutter takes from every body row: Ink's left border and its padding. */
+export const FRAME_GUTTER_CELLS = 1 + GUTTER_PADDING;
+
+/** Most characters of one string a view draws; more is cut with `…` before any work on it (the protocol's inline text limit). */
+export const MAX_DRAWN_CHARS = 4000;
+
+/** Most runs of inline text drawn. */
+export const MAX_DRAWN_RUNS = 64;
+
+/** Most rows of code drawn; the rest is told as a count. */
+export const CODE_ROWS = 40;
+
+/** Most characters of code read; the protocol's limit for text kept inline. */
+export const MAX_CODE_CHARS = 48_000;
+
+/** How many rows of the screen a wrapped line of code may take, at most. */
+export const CODE_WRAP_ROWS = 3;
+
+/** What stands between a code row's line number and its code. */
+export const CODE_NUMBER_RULE = '│';
+
+/** What marks a highlighted line of code, in the column before its number. */
+export const CODE_HIGHLIGHT_MARK = '▌';
+
+/** The rule of a divider. */
+export const DIVIDER_MARK = '─';
+
+/** The bar of a progress: a filled cell, an empty one and a cell of an unknown amount. */
+export const BAR_FULL = '█';
+export const BAR_EMPTY = '░';
+export const BAR_UNKNOWN = '▒';
+
+/** The bar's width in cells, within what a row has room for. */
+export const BAR_MIN_CELLS = 4;
+export const BAR_MAX_CELLS = 20;
+
+/** The tone a progress is drawn in by its state, so its state shows as a mark and a colour besides its word. */
+export const PROGRESS_STATE_TONES = {
+  running: 'neutral',
+  paused: 'warning',
+  done: 'success',
+  failed: 'danger',
+} as const;
+
+/** What stands for an image that is not drawn. */
+export const IMAGE_MARK = '▨';
+
 /**
  * The text each tone carries, so no tone is told from another by its colour alone (`NO_COLOR`, the
  * colourblind theme, a monochrome terminal). `info` has no colour of its own in the theme, so its
