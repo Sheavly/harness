@@ -111,6 +111,7 @@ flowchart BT
   terminal --> client
   terminal --> coding
   terminal --> storage
+  terminal --> ui_react
   text_files --> extension
   tools --> runtime
   ui --> protocol

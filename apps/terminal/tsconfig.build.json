@@ -30,6 +30,12 @@
       "path": "../../packages/storage/tsconfig.build.json"
     },
     {
+      "path": "../../packages/ui-react/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/ui-runtime/tsconfig.build.json"
+    },
+    {
       "path": "../../packages/workspace/tsconfig.build.json"
     }
   ],
