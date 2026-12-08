@@ -18,13 +18,21 @@ export function failAtSet(step: ChannelSetStep, channel?: string): ChannelSetSte
 
 /**
  * Test-only: a hook that, when the staged logs are about to be checked, cuts the last line off the
- * staged log of `main` in conversation folder `conversation`, as a write that lost it would.
+ * staged log of `channel` (`main` unless named) in conversation folder `conversation`, as a write
+ * that lost it would. It looks in the staging folder of a channel set unless `staging` names the
+ * add's.
  */
-export function truncateAtVerify(conversation: string): ChannelSetStepHook {
+export function truncateAtVerify(params: {
+  conversation: string;
+  channel?: string;
+  staging?: string;
+}): ChannelSetStepHook {
+  const { conversation, channel = 'main', staging = CHANNEL_STAGING_FOLDER } = params;
+
   return async (reached) => {
     if (reached.step !== 'verify') return;
 
-    const file = path.join(conversation, CHANNEL_STAGING_FOLDER, 'main.jsonl');
+    const file = path.join(conversation, staging, `${channel}.jsonl`);
     const lines = (await readFile(file, 'utf8')).split('\n').filter((line) => line !== '');
 
     await writeTextFile({ file, text: `${lines.slice(0, -1).join('\n')}\n` });

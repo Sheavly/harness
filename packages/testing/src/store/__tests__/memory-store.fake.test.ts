@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import { MemoryConversationStore } from '../memory-store.fake.js';
+import { describeChannelAdds } from '../channel-add-contract.fake.js';
 import { describeChannelLog } from '../channel-contract.fake.js';
 import { describeChannelLimits } from '../channel-limits-contract.fake.js';
 import { describeChannelMigrations } from '../channel-migration-contract.fake.js';
@@ -37,6 +38,11 @@ describeChannelMigrations({
 });
 
 describeChannelSets({
+  name: 'MemoryConversationStore',
+  make: (limits) => new MemoryConversationStore({ limits }),
+});
+
+describeChannelAdds({
   name: 'MemoryConversationStore',
   make: (limits) => new MemoryConversationStore({ limits }),
 });

@@ -11,11 +11,12 @@ import {
 import { indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { writeTextFile } from '../../json-file/json-file.helper.js';
 import { makePrivateFolder } from '../../jsonl-file/new-file.helper.js';
+import { fileStoreIn, readAll } from '../../testing/channel-files.fake.js';
 import { filesOf, openConversation, snapshotOf } from '../../testing/channel-migration.fake.js';
 import type { ChannelSetStepHook } from '../channel-set.types.js';
 import { failAtSet, truncateAtVerify } from '../../testing/channel-set.fake.js';
 import { expectPrivate, useTempFolder } from '../../testing/temp-folder.fake.js';
-import { FileConversationStore } from '../conversation-store.service.js';
+import type { FileConversationStore } from '../conversation-store.service.js';
 
 const temp = useTempFolder('channel-set-');
 const folder = () => path.join(temp.path(), 'conversations', first);
@@ -24,11 +25,7 @@ const folder = () => path.join(temp.path(), 'conversations', first);
 async function storedConversation(
   limits: ConstructorParameters<typeof FileConversationStore>[0]['limits'] = {},
 ) {
-  const store = new FileConversationStore({
-    folder: temp.path(),
-    onProblem: () => undefined,
-    limits,
-  });
+  const store = fileStoreIn({ folder: temp.path(), limits });
 
   await store.writeIndex(indexOf(first, 10));
   await writeTextFile({ file: path.join(folder(), 'stream.jsonl'), text: '{"seq":0}\n' });
@@ -54,19 +51,6 @@ function realSet(): { entries: Record<string, ChannelEntry[]>; set: () => NewCha
     set: () =>
       Object.entries(entries).map(([channel, each]) => newChannel({ channel, entries: each })),
   };
-}
-
-async function readAll(params: {
-  store: FileConversationStore;
-  channel: string;
-}): Promise<ChannelEntry[]> {
-  const all: ChannelEntry[] = [];
-
-  for await (const entry of params.store.channel({ id: first, channel: params.channel }).read()) {
-    all.push(entry);
-  }
-
-  return all;
 }
 
 describe('creating the channels of a conversation on disk', () => {
@@ -133,7 +117,7 @@ describe('creating the channels of a conversation on disk', () => {
     const before = await snapshotOf(folder());
 
     for (const step of [
-      truncateAtVerify(folder()),
+      truncateAtVerify({ conversation: folder() }),
       failAtSet('commit'),
       failAtSet('write', 'main'),
     ]) {

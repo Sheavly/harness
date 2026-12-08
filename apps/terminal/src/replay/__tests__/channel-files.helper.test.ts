@@ -48,6 +48,7 @@ describe('listChannelFiles', () => {
         'channels/Bad Name.jsonl',
         'channels/.jsonl',
         'channels.importing/a9.jsonl',
+        'channels.adding/a7.jsonl',
         'channels.before-items/a8.jsonl',
         'channels.migrating.json',
         'channels.unreadable.json',

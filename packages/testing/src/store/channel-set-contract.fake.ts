@@ -49,6 +49,25 @@ export async function createLongerMain(store: ConversationStore): Promise<{ crea
   });
 }
 
+/** Test-only: logs a store must refuse whole, and why: a gap, no `opened` entry, no entry. */
+export const badLogs = () => [
+  { problem: 'a gap', entries: [OPENED, UPDATED_AGAIN], reason: 'out_of_order' },
+  { problem: 'no opened entry', entries: [UPDATED], reason: 'out_of_order' },
+  { problem: 'no entry', entries: [], reason: 'invalid' },
+];
+
+/** Test-only: an empty store from `make` that holds conversation `first` and its limits. */
+export async function storeWithIndex(params: {
+  make: (limits: Partial<ChannelLimits>) => ConversationStore;
+  limits: Partial<ChannelLimits>;
+}): Promise<ConversationStore> {
+  const store = params.make(params.limits);
+
+  await store.writeIndex(indexOf(first, 10));
+
+  return store;
+}
+
 const MAIN = (): ChannelEntry[] => [OPENED, UPDATED, UPDATED_AGAIN];
 const SIDE = (): ChannelEntry[] => logOf({ channel: 't1', count: 2 });
 
@@ -77,13 +96,7 @@ export function describeChannelSets(params: {
   make: (limits: Partial<ChannelLimits>) => ConversationStore;
 }) {
   const { name, make } = params;
-  const kept = async (limits: Partial<ChannelLimits> = {}) => {
-    const store = make(limits);
-
-    await store.writeIndex(indexOf(first, 10));
-
-    return store;
-  };
+  const kept = async (limits: Partial<ChannelLimits> = {}) => storeWithIndex({ make, limits });
   const createBoth = async (store: ConversationStore) =>
     store.createChannels({
       id: first,
@@ -184,11 +197,7 @@ export function describeChannelSets(params: {
       expect(await createBoth(store)).toEqual({ created: true });
     });
 
-    it.each([
-      { problem: 'a gap', entries: [OPENED, UPDATED_AGAIN], reason: 'out_of_order' },
-      { problem: 'no opened entry', entries: [UPDATED], reason: 'out_of_order' },
-      { problem: 'no entry', entries: [], reason: 'invalid' },
-    ])('creates nothing for a log with $problem', async ({ entries, reason }) => {
+    it.each(badLogs())('creates nothing for a log with $problem', async ({ entries, reason }) => {
       const store = await kept();
 
       await expect(

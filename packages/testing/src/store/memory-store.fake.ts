@@ -68,16 +68,29 @@ export class MemoryConversationStore implements ConversationStore {
     id: ConversationId;
     channels: readonly NewChannel[];
   }): Promise<{ created: boolean }> {
-    this.#assertWritable();
-
-    if (!this.#index.has(params.id)) {
-      throw new StoreError({
-        reason: 'not_found',
-        message: `No stored conversation ${params.id}: it was deleted, or never kept`,
-      });
-    }
+    this.#assertWritableAndStored(params.id);
 
     return this.#channels.createSet(params);
+  }
+
+  async addChannel(params: {
+    id: ConversationId;
+    channel: NewChannel;
+  }): Promise<{ created: boolean }> {
+    this.#assertWritableAndStored(params.id);
+
+    return this.#channels.addOne(params);
+  }
+
+  #assertWritableAndStored(id: ConversationId): void {
+    this.#assertWritable();
+
+    if (!this.#index.has(id)) {
+      throw new StoreError({
+        reason: 'not_found',
+        message: `No stored conversation ${id}: it was deleted, or never kept`,
+      });
+    }
   }
 
   legacyStream(id: ConversationId): LegacyStream {

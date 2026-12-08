@@ -8,7 +8,7 @@ import { channelNamesIn } from './channel-migration.helper.js';
 import { ChannelMigration } from './channel-migration.service.js';
 import type { MigrationStepHook } from './channel-migration.types.js';
 import { ChannelQuota } from './channel-quota.service.js';
-import { createChannelSet } from './channel-set.helper.js';
+import { addChannelLog, createChannelSet } from './channel-set.helper.js';
 import type { ChannelSetStepHook } from './channel-set.types.js';
 import {
   CHANNEL_FULL_SUFFIX,
@@ -80,6 +80,35 @@ export class ConversationChannels {
         // after a failure: one after the commit leaves the set in place. The `tree` channel itself
         // is forgotten when this slot ends, and waiting for its queue from inside it would never end.
         await this.#forgetBesides('tree');
+      }
+    });
+
+    return result;
+  }
+
+  /**
+   * Adds `channel` when it has no log (`addChannelLog`), and says whether it did. It runs on that
+   * channel's own queue, after the appends already queued there and before any behind it, and
+   * before the slot ends the channel forgets what it kept and the count is made again from disk,
+   * so the new log is read and counted as it is, even when the call failed after it was put in
+   * place. `step` is for a test.
+   */
+  async addOne(params: {
+    channel: NewChannel;
+    step?: ChannelSetStepHook;
+  }): Promise<{ created: boolean }> {
+    let result = { created: false };
+
+    await this.logOf(params.channel.channel).changeFiles(async () => {
+      try {
+        result = await addChannelLog({
+          folder: this.#conversation,
+          channel: params.channel,
+          limits: this.#limits,
+          step: params.step,
+        });
+      } finally {
+        await this.#quota.recount();
       }
     });
 

@@ -104,6 +104,14 @@ export const CHANNEL_ORIGINALS_FOLDER = 'channels.before-items';
 export const CHANNEL_STAGING_FOLDER = 'channels.importing';
 
 /**
+ * Where the one log `addChannel` adds is written, beside `channels`, before it is linked into
+ * place: `channels.adding/<channel>.jsonl`. It is the add's own name, apart from
+ * `CHANNEL_STAGING_FOLDER`, so an add never clears what a cut channel set left and a set never
+ * clears an add's; each run clears only its own. No limit counts it and `channels()` does not list it.
+ */
+export const CHANNEL_ADDING_FOLDER = 'channels.adding';
+
+/**
  * What a migration of the channels leaves in the conversation's folder while it runs, and removes
  * last: which channels it replaces. A conversation found with it was cut short and is redone.
  */
