@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { ViewEnvironmentMissingError } from '../errors/view.errors.js';
 import type { ViewEnvironmentProps, ViewEnvironmentValue } from './view-environment.types.js';
 
@@ -13,6 +13,23 @@ export function ViewEnvironment(props: ViewEnvironmentProps) {
   const value = useMemo(() => ({ columns, palette, noColor }), [columns, palette, noColor]);
 
   return <EnvironmentContext.Provider value={value}>{children}</EnvironmentContext.Provider>;
+}
+
+/**
+ * Draws `children` in the environment of the view above with `by` columns fewer: the cells a
+ * container sets them in, so what measures the width sees what is left of its box.
+ *
+ * @throws ViewEnvironmentMissingError when no `ViewEnvironment` is above.
+ */
+export function NarrowedEnvironment(props: { by: number; children?: ReactNode }) {
+  const environment = useViewEnvironment();
+  const { by } = props;
+  const value = useMemo(
+    () => ({ ...environment, columns: Math.max(environment.columns - by, 0) }),
+    [environment, by],
+  );
+
+  return <EnvironmentContext.Provider value={value}>{props.children}</EnvironmentContext.Provider>;
 }
 
 /**

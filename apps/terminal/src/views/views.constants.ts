@@ -68,6 +68,42 @@ export const PROGRESS_STATE_TONES = {
   failed: 'danger',
 } as const;
 
+/** The blank rows between the children of a stack, by its `gap` (a stack with none says `normal`). */
+export const STACK_GAP_ROWS = { none: 0, small: 0, normal: 1 } as const;
+
+/**
+ * The cells a section's children are set in from their parent. A list item is set in by the width
+ * of its own marker (`•` and a space, or its number, a dot and a space) instead. Either way
+ * `NestedLevel` takes the cells from the columns its children measure as it draws them, so the
+ * indent and the width left for what is inside it are one number.
+ */
+export const INDENT_CELLS = 2;
+
+/**
+ * How many levels of sections and lists indent; one nested deeper is drawn flat, where its parent
+ * ends, so a tree of any depth leaves the width for its text (a list past it loses its markers).
+ */
+export const MAX_INDENT_LEVELS = 4;
+
+/** The heading mark of a section, repeated by its level, and the mark of one a reader could fold. */
+export const SECTION_LEVEL_MARK = '#';
+export const COLLAPSIBLE_MARK = '▾';
+
+/** The marker of an item of an unordered list. */
+export const LIST_BULLET = '•';
+
+/** The widest a `kv` label column is, by width class (it is as wide as its widest label, up to this). */
+export const KV_LABEL_MAX_CELLS = { medium: 20, wide: 32 } as const;
+
+/** The cells between a `kv` label column and its values, by width class. */
+export const KV_GAP_CELLS = { medium: 2, wide: 3 } as const;
+
+/** What ends the label of a `kv` item that is stacked above its value. */
+export const KV_STACKED_LABEL_END = ':';
+
+/** What stands for the items of a list or `kv` that are not drawn. */
+export const MORE_ITEMS_MARK = 'more items';
+
 /** What stands for an image that is not drawn. */
 export const IMAGE_MARK = '▨';
 

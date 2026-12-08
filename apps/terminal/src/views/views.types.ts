@@ -1,5 +1,8 @@
-import type { ViewTone } from '@sheavly/protocol/view/view.types';
+import type { ViewComponentOf, ViewTone } from '@sheavly/protocol/view/view.types';
 import type { AnsiColor } from '../theme/theme.types.js';
+
+/** One labelled value of a `kv`. */
+export type KvItem = ViewComponentOf<'kv'>['items'][number];
 
 /** How a tone is drawn: its text mark (always), and the colour when colour is allowed. */
 export type ToneStyle = { mark: string; color?: AnsiColor };
