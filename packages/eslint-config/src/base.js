@@ -25,8 +25,9 @@ import { TYPESCRIPT_RULES } from './typescript.js';
 export { replayConfinement } from './replay-confinement.js';
 // The terminal app's rule that the code starting its own backend never reads the discovery file.
 export { connectBackendConfinement } from './connect-backend-confinement.js';
-// The terminal app's rule that the chat and the TUI read the transcript feed, not the stream.
-export { transcriptFeedConfinement } from './transcript-feed-confinement.js';
+// The terminal app's rules that the chat and the TUI read the transcript feed, not the stream, and
+// that views reach a screen through the views feed, not the client's `watchViews`.
+export { transcriptFeedConfinement, viewsFeedConfinement } from './transcript-feed-confinement.js';
 // The terminal app's rule that every string a view draws is `SafeText`, made in one file, and that
 // a view draws no Ink `<Text>` of its own (but for a short list) and reads no input.
 export { safeTextConfinement } from './safe-text-confinement.js';
