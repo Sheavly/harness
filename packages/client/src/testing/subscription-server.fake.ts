@@ -12,6 +12,11 @@ async function* sends(frames: SentFrames): AsyncGenerator<SubscribeFrame> {
   for (const item of frames) {
     if (item instanceof Error) throw item;
 
+    if (item instanceof Promise) {
+      await item;
+      continue;
+    }
+
     yield item;
   }
 }

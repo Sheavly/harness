@@ -28,7 +28,7 @@ without one (the contract marks them `public`; every other route needs the token
 | `POST /conversations/:id/yield`                                               | `200 { accepted }`: the running prompt ends at its completion point, background work left running; false when idle or stopping                                                                                                                                                                                                                                                                                                       |
 | `GET /conversations/:id/queue`                                                | `{ queued }`: the lines waiting to start; kept across a restart, outside history, and never started by reopening                                                                                                                                                                                                                                                                                                                     |
 | `PUT /conversations/:id/queue`, `{ queued }`                                  | `204`: replaces the waiting lines whole; they start in their new order. A line kept keeps its id; the ids of the lines left out arrive as `dropped` on the `queue_changed` it makes                                                                                                                                                                                                                                                  |
-| `QUERY /conversations/:id/subscribe`, `{ subscriptions, approvals? }`         | channels (a node's, or the tree's or usage's), as SSE: the stored history each position asks for, then what is stored next ([following channels](#following-channels))                                                                                                                                                                                                                                                               |
+| `QUERY /conversations/:id/subscribe`, `{ subscriptions, approvals? }`         | channels (a node's, or the conversation's tree, usage or views), as SSE: the stored history each position asks for, then what is stored next ([following channels](#following-channels))                                                                                                                                                                                                                                             |
 | `GET /conversations/:id/tree`                                                 | the tree as it stands: every node, ended ones included, every approval waiting, and the cursor to follow the tree channel from ([the tree](#the-tree))                                                                                                                                                                                                                                                                               |
 | `GET /conversations/:id/usage`                                                | what the conversation has used: the total of every model call and each node's own, with the cursor to follow the usage channel from ([usage](#usage))                                                                                                                                                                                                                                                                                |
 | `POST /conversations/:id/stop`                                                | `204`: the running prompt stops; history stays valid                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -472,9 +472,9 @@ when it stops, stops its prompts, tasks and processes.
 
 `QUERY /conversations/:id/subscribe` follows the channels the server keeps for a
 conversation, one log per node (the main agent's, each sub-agent's, a command's, a
-service's) and the conversation's own channels, its tree and its usage, as the
+service's) and the conversation's own channels, its tree, its usage and its views, as the
 [wire model](../../../packages/protocol/docs/wire-model.md) describes them. The body is
-`{ subscriptions: [{ channel, from }] }`: `channel` is a node's id, or `tree` or `usage`, and `from`
+`{ subscriptions: [{ channel, from }] }`: `channel` is a node's id, or `tree`, `usage` or `views`, and `from`
 is `start`, `now`, `tail:<n>` (the last `n` entries of an agent's channel, the last `n` bytes of a
 command's output), a cursor the client was given (what follows it) or, for the conversation's own
 channels only, `snapshot`.
@@ -493,9 +493,9 @@ channel's last cursor and sends them again as `from` when it reconnects.
 - **`entry`**: an entry of a channel: `opened`, an agent's `updated` (the node as it is now), its
   completed items and its loop events (see below), a command's `output` (see below) and `closed`; on the tree channel, what
   it holds (`node_opened`, `approval_requested`, `queue_changed`, …).
-- **`snapshot`**: for `from: snapshot` on the tree channel or the usage channel, its view as it
-  stands (the tree, or the usage), first, with the cursor of the entry it covers up to; the entries
-  after that cursor follow as `entry` frames.
+- **`snapshot`**: for `from: snapshot` on the tree, usage or views channel, its view as it
+  stands (the tree, the usage, or the views), first, with the cursor of the entry it covers up to;
+  the entries after that cursor follow as `entry` frames.
 - **`head`**: a channel asked from `now` opens with where it stands, the cursor of its newest entry,
   so a client that hears nothing before the connection drops can still resume after it.
 - **`replayed`**: where the replay of a channel ended. A channel asked from `start`, a cursor or a
@@ -524,7 +524,8 @@ channel's last cursor and sends them again as `from` when it reconnects.
   ends its channels with their `closed` entries, which the client reads like any other.
 
 What it serves is the channels the conversation stores: an agent's, a command's or a service's
-(which carries its output between its `opened` and `closed` entries, see below) and the tree's. A
+(which carries its output between its `opened` and `closed` entries, see below) and the tree's,
+usage's and views'. A
 channel the conversation does not have is `not_found`: another
 conversation's node, an unknown id, and the tree of a conversation that keeps none are all one
 `404` with one message, so a request learns nothing about channels it cannot reach.
@@ -853,6 +854,43 @@ when the usage channel could not be stored (a stored channel that a reopen could
 write that failed): usage that stopped being written would stand still while the conversation went
 on, so it is refused rather than served as if it were current. A subscription to it is refused as
 any other is (below).
+
+## Views
+
+The views an extension or the harness puts in a conversation (see the
+[wire model](../../../packages/protocol/docs/wire-model.md#the-views-channel)) are read from the
+`views` channel only: there is no `GET` for them. A client asks for it like any channel of the
+conversation:
+
+```bash
+curl -N -X QUERY "$URL/conversations/$ID/subscribe" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"subscriptions":[{"channel":"views","from":"snapshot"}]}'
+# event: snapshot  { "type": "snapshot", "channel": "views", "cursor": "s3", "views": [ … ] }
+# event: entry     { "type": "view_put", "channel": "views", "cursor": "s4", … }
+```
+
+- **From the snapshot.** `from: snapshot` first sends the views as they stand, each once, with the
+  `cursor` of the entry the snapshot covers up to; a conversation with none sends `views: []`. The
+  entries after that cursor follow as `entry` frames: `view_put` (a view as a whole), `view_patch`
+  (changes to one) and `view_removed`. A patch is written when its coalescing window ends, and a
+  snapshot writes what is owed first, so the snapshot never lags the entries.
+- **The cursor.** The entries are numbered, `s<n>`, and a client that lost its connection asks
+  again with `from: <the last cursor it heard>` and is sent what follows it, none missed and none
+  sent twice. A cursor past the end of the channel is `422` (`cursor_out_of_range`): ask again from
+  `snapshot`, which replaces what the client holds. A client of the views asks from `snapshot` or
+  a sequence cursor, the two forms this section describes. A byte offset (`b<n>`) is not a valid
+  request for this channel, as is a `tail` over 1,000 entries. Other forms the request accepts
+  (`start`, `now`, `tail:<n>`) are not described here.
+- **Across a restart.** The channel is stored (`channels/views.jsonl`). A reopened conversation
+  serves the views from its files, and goes on with the numbering after them. The channel ends
+  `failed` for a client when its conversation closes: ask again once it is reopened.
+- **Who may read it.** The route needs the token like every route, and a conversation that is not
+  live (or closed), or whose host keeps nothing, is `404` (`not_found`), as for every channel.
+
+`watchViews` in `@sheavly/client` does all of this: it starts from the snapshot, resumes after a
+dropped connection, asks again from the snapshot when it must, and keeps `views()` as the
+registry stands.
 
 ## Several UIs on one conversation
 

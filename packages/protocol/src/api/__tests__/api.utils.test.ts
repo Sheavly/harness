@@ -87,6 +87,49 @@ describe('openApiDocument', () => {
     });
   });
 
+  it('names the conversation’s tree, usage and views channels in the channel stream’s summary, which the document carries', () => {
+    const operation = openApiDocument().paths['/conversations/{id}/subscribe']?.query;
+
+    for (const channel of ['tree', 'usage', 'views']) {
+      expect(API_ROUTES.streamChannels.summary).toContain(`its ${channel}`);
+    }
+
+    expect(operation).toMatchObject({ summary: API_ROUTES.streamChannels.summary });
+  });
+
+  it('lists the views channel’s entries and snapshot among the subscribe frames, under the channel name `views`', () => {
+    const { schemas } = openApiDocument().components;
+    const frame = JSON.stringify(schemas.SubscribeFrame);
+    const entry = JSON.stringify(schemas.ViewsChannelEntry);
+    const snapshot = JSON.stringify(schemas.ViewsSnapshot);
+
+    expect(frame).toContain('#/components/schemas/ViewsChannelEntry');
+    expect(frame).toContain('#/components/schemas/ViewsSnapshot');
+    expect(snapshot).toContain('"channel":{"type":"string","const":"views"}');
+    expect(entry).toContain('"channel":{"type":"string","const":"views"}');
+
+    for (const type of ['opened', 'view_put', 'view_patch', 'view_removed']) {
+      expect(entry).toContain(`"type":{"type":"string","const":"${type}"}`);
+    }
+  });
+
+  it('takes the views channel by the subscribe route, whose body and frames are the generic ones', () => {
+    expect(
+      API_ROUTES.streamChannels.body.safeParse({
+        subscriptions: [{ channel: 'views', from: 'snapshot' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      API_ROUTES.streamChannels.response.stream.safeParse({
+        channel: 'views',
+        cursor: 's0',
+        at: 1,
+        type: 'snapshot',
+        views: [],
+      }).success,
+    ).toBe(true);
+  });
+
   it('offers no header parameter on any operation: the channel stream’s frames have no id, a client resumes by its request body', () => {
     const operationSchema = z.object({
       parameters: z.array(z.object({ in: z.string() })).default([]),
