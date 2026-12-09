@@ -17,12 +17,13 @@ describe('the shipped chain', () => {
     expect(FORMAT_VERSION).toBe(formatVersionOf(FORMAT_STEPS));
   });
 
-  it('has two steps, stream to channels and the tree for channels: the form conversations have is version 2', () => {
+  it('has three steps, stream to channels, the tree for channels and the item model for agent channels: the form conversations have is version 3', () => {
     expect(FORMAT_STEPS.map(({ name, from, to }) => ({ name, from, to }))).toEqual([
       { name: 'stream-to-channels', from: 0, to: 1 },
       { name: 'tree-for-channels', from: 1, to: 2 },
+      { name: 'item-model-for-agent-channels', from: 2, to: 3 },
     ]);
-    expect(FORMAT_VERSION).toBe(2);
+    expect(FORMAT_VERSION).toBe(3);
   });
 });
 

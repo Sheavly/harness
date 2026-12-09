@@ -70,7 +70,7 @@ describe('the chain and the old path on a conversation with channels and a strea
     expect(await withoutTree({ workspace: chain, id })).toEqual(untouched);
   });
 
-  it('give the tree the pristine conversation had: restores equal, the old path with no format.json and the chain with version 2', async () => {
+  it('give the tree the pristine conversation had: restores equal, the old path with no format.json and the chain with version 3', async () => {
     const { id, pristine, oldPath, chain } = await treelessWorld();
 
     await migrateBothWays({ id, oldPath, chain });
@@ -84,7 +84,7 @@ describe('the chain and the old path on a conversation with channels and a strea
     const written = await bytesOf(folderOf({ workspace: chain, id }));
 
     expect(await bytesOf(folderOf({ workspace: oldPath, id }))).not.toHaveProperty('format.json');
-    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 2 });
+    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 3 });
   });
 
   it('change nothing in a second run, leave no staging folder, and the host then finds the conversation has its channels', async () => {
@@ -100,13 +100,18 @@ describe('the chain and the old path on a conversation with channels and a strea
 });
 
 describe('a conversation that already has its tree', () => {
-  it('is not touched by the chain: nothing is written, not even a version file', async () => {
+  it('is not changed by the chain but for its version file: it reads as version 2, and only the last step, which finds its agent channels in the item form, writes it', async () => {
     const { id, pristine } = await treelessWorld();
     const before = await bytesOf(pristine);
+    const version = path.join('conversations', id, 'format.json');
 
+    expect(before).not.toHaveProperty(version);
     expect(await chainStore({ workspace: pristine }).channels(id)).toContain('tree');
-    expect(await bytesOf(pristine)).toEqual(before);
-    expect(before).not.toHaveProperty(path.join('conversations', id, 'format.json'));
+
+    const after = await bytesOf(pristine);
+
+    expect(JSON.parse(after[version] ?? '')).toEqual({ version: 3 });
+    expect({ ...after, [version]: '' }).toEqual({ ...before, [version]: '' });
   });
 });
 

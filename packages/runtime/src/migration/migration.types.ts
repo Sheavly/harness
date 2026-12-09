@@ -1,13 +1,28 @@
 import type {
   ChannelEntry,
+  ChannelMigrations,
   ChannelReplacement,
   ChannelStat,
   UnreadableRecord,
 } from '@sheavly/core/store/store.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { ItemId } from '@sheavly/protocol/item/item.types';
+import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { ChannelPosition } from '../nodes/nodes.types.js';
 import type { DROP_REASONS, UNMAPPED_REASONS, UNREADABLE_REASONS } from './migration.constants.js';
+
+/**
+ * What `AgentChannelMigration` needs of a store: the channels of a conversation, the log of each
+ * to read from its start, and the replacement. `ConversationStore` is one; so is a conversation's
+ * files as a format step has them.
+ */
+export type ChannelMigrationStore = {
+  channel(params: { id: ConversationId; channel: string }): {
+    read(from: 'start'): AsyncIterable<ChannelEntry>;
+  };
+  channels(id: ConversationId): Promise<string[]>;
+  migrateChannels(id: ConversationId): ChannelMigrations;
+};
 
 export type DropReason = (typeof DROP_REASONS)[number];
 

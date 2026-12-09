@@ -53,10 +53,11 @@ describe('the tree for channels step, the second of the chain', () => {
 
     expect(await world.store.channels(world.id)).not.toContain('tree');
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
+    // The step after it finds the agent channels in the item form and moves the version on.
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 1,
-      to: 2,
-      steps: 1,
+      to: 3,
+      steps: 2,
       current: true,
     });
     expect(await world.store.channels(world.id)).toContain('tree');
@@ -79,20 +80,26 @@ registerStepContract({
   index: 1,
   open: openChannelsWorld,
   root,
-  upgraded: { from: 1, to: 2, steps: 1 },
+  upgraded: { from: 1, to: 3, steps: 2 },
   channel: 'a1',
   added: ['channels/tree.jsonl', 'format.json'],
 });
 
 describe('the conversations the tree step has nothing to do for', () => {
-  it('reads one that has a tree as version 2 with no version file: no step runs and nothing is written', async () => {
+  it('reads one that has a tree as version 2 with no version file: no step runs and only the version file is written', async () => {
     const world = await convertedWithoutVersionFile('has-tree');
+    const before = await snapshotOf(world.folder);
 
-    await expectRunWritesNothing(world);
+    expect(await world.runner.makeCurrent(world.id)).toMatchObject({ from: 2, to: 3, steps: 1 });
+    expect({ ...(await snapshotOf(world.folder)), 'format.json': '' }).toEqual({
+      ...before,
+      'format.json': '',
+    });
     expect(world.progress).toEqual([]);
+    await expectRunWritesNothing(world);
   });
 
-  it('moves one stamped version 1 that already has its tree to 2 without running the step: only the version file is written', async () => {
+  it('moves one stamped version 1 that already has its tree to 3 without running a step: only the version file is written', async () => {
     const world = await convertedWithoutVersionFile('stamped-one');
 
     await writeFile(world.formatFile, '{"version":1}\n');
@@ -101,12 +108,12 @@ describe('the conversations the tree step has nothing to do for', () => {
 
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 1,
-      to: 2,
-      steps: 1,
+      to: 3,
+      steps: 2,
       current: true,
     });
     expect(world.progress).toEqual([]);
-    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 2 });
+    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 3 });
     expect({ ...(await snapshotOf(world.folder)), 'format.json': '' }).toEqual({
       ...before,
       'format.json': '',
@@ -169,8 +176,8 @@ describe('the conversations the tree step has nothing to do for', () => {
   });
 });
 
-describe('a conversation stored as a stream only, which goes through both steps', () => {
-  it('makes its tree once, in the first step: the second runs nothing and writes nothing of its own', async () => {
+describe('a conversation stored as a stream only, which goes through every step', () => {
+  it('makes its tree once, in the first step: the others run nothing and write nothing of their own', async () => {
     const points: string[] = [];
     const world = await openStreamWorld({
       root: root('stream-only'),
@@ -181,8 +188,8 @@ describe('a conversation stored as a stream only, which goes through both steps'
 
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 0,
-      to: 2,
-      steps: 2,
+      to: 3,
+      steps: 3,
       current: true,
     });
     expect(points.filter((point) => point.endsWith(':before_run'))).toEqual([
@@ -191,9 +198,10 @@ describe('a conversation stored as a stream only, which goes through both steps'
     expect(points.filter((point) => point.endsWith(':before_version'))).toEqual([
       'stream-to-channels:before_version',
       'tree-for-channels:before_version',
+      'item-model-for-agent-channels:before_version',
     ]);
     expect(world.progress.every(({ from }) => from === 0)).toBe(true);
-    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 2 });
+    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 3 });
   });
 });
 

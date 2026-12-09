@@ -247,6 +247,107 @@ any other marker is unusable (see the store's design).
   migration, so a channel with one is migrated at the next open.
 - The originals double the disk use of the migrated channels, for as long as the conversation exists.
 
+## The item model step of the format chain
+
+The same migration is the third step of the storage format chain, `ItemModelForAgentChannelsStep`
+(`format-steps/item-model-for-agent-channels/`, version 2 to 3): at a conversation's first access
+the decorated store runs it, and `format.json` is then `{ "version": 3 }`. It wraps the live
+`AgentChannelMigration` (freeze on demand, as the steps before it): the content hash pins the step
+folder, not the migration it wraps, and the golden output of the step on the
+`v2/event-form-agents` fixture is the guard for what the migration writes. The host's reopen
+(`repairStoredChannels`) stays and finds nothing to do (`nothing_to_migrate`) for a conversation the
+chain has made current; it is what converts a conversation the chain has not reached (below).
+
+**An unreadable agent channel does not stop the step.** The migration is partial by design: a
+channel it cannot read (`ChannelUnreadableError`: an entry that is not an entry, a log of another
+channel, a cursor that is not the next one, a first entry that is not `opened`, an `opened` past the
+first, an entry after `closed`; or a read the store failed in the middle of the log) stays in the
+earlier form, is named in the record `channels.unreadable.json` (`UnreadableRecord`: names, sizes
+and modification times, no stored text), and holds back the readable channels linked to it by
+`spawnedAt` (`parent_unreadable`, `linked_unreadable`: not named in the record, since they read
+fine). The conversation opens all the same, because the readers take both forms. Under "a failed
+upgrade refuses to open" a step that threw for it would turn one corrupt agent channel into a
+conversation that cannot be opened, so the step finishes: it converts every channel it can, the
+record names the ones it could not, and the version moves to 3. Version 3 therefore reads "every agent
+channel is in the item form, but for the ones the record names and the ones held back with them". So
+"unreadable" means damaged data in the log, never a limit of the step: an entry the transform does
+not place is dropped and counted, not unreadable.
+
+What the last layer (removing the tolerant readers) must keep until a conversation's earlier-form
+channels are repaired or given up: the readers that take an agent channel with no `format` on its
+`opened` entry (`nodes/item-entry.utils.ts`, the `format` of the channel entry schema being
+optional); the tree builder's read of an agent channel's first entry in either form
+(`ExistingChannelsTree`); the repair of lost channels, which closes a node channel in whichever form
+it is in (`NodeChannelWriter.closeLost`); the earlier-form entries the client and the terminal's
+replay draw (`event`, `event_omitted`, `lastSeq`); and `AgentChannelMigration` with its record, which
+is what converts such a channel when it can be read again. A conversation whose record names no
+channel and whose version is 3 is in the item form throughout, except for the channels held back
+with a named one, so a last layer that wants to drop those readers has to decide first what becomes
+of the named and the held channels (repair them, or say they are lost).
+
+Version 3 does not mean every agent channel is in the item form: `satisfied` is only "a tree exists".
+Unnamed event-form channels of a conversation stuck at version 0 or 1, and of the half form
+(channels, no tree, no stream, read as 3), are converted only by the host's reopen; the tolerant
+readers and that reopen migration must stay until a decision on them. A channel whose first entry
+is damaged or empty is in the same case: the old path does not name it either (it cannot tell it
+from a channel that is no agent's), so it is neither converted nor in the record, and the repair of
+lost channels is what reports a damaged file.
+
+`applies` is true when the marker `channels.migrating.json` exists (a cut-short replacement: the step
+resumes it from `channels.before-items`, as the old path does) or when the conversation has a tree
+and an agent channel whose first entry is `opened` with no `format` that the record does not name
+(the record counts only for a channel whose size and modification time are as the record saw them).
+It reads the first entry of each channel but the conversation's own, through the narrow port
+(`readChannel`), and closes each reader; a first entry that is damaged (not JSON, not an entry) or
+an empty channel is the old path's rule too: not an agent's, left alone, not named, never a
+refusal. A first entry the disk refused to read (a store failure that is not damage) says nothing
+about the channel: it is not due and not satisfied, so nothing is stamped and it is asked again at
+the next access. `satisfied` is true when there is a tree and no head failed to be read: asked only
+after `applies` said no, it means every agent channel is in the item form or the record names the
+rest, and the version moves to 3 with no run and no check. A conversation with no tree is not
+stamped (the detector reads one with no tree and no stream as the latest version, so the step is
+asked only for one stamped 2 with no tree, which is the tree step's to answer). `verify` checks
+what the run changed: each channel it converted starts in the item form, every channel it changed
+(those, and the commands and services whose `spawnedAt` it moved) has its original kept in
+`channels.before-items`, and no replacement is left unfinished; a channel the run left in the
+earlier form is not checked. The step remembers the channels the run converted from `run` to `verify`
+of the same call, for one conversation at a time; a run whose progress callback threw remembers none.
+
+What can still refuse a conversation, as the framework says it (`upgrade_failed`,
+`step_check_failed`): the replacement itself failing (a quota, a failing disk, an invalid log), which
+leaves the conversation in the earlier form, or `unfinished` after the first original was moved, so
+that the next run resumes from the originals; a marker whose originals cannot be found; a result
+that does not pass `verify`. A failure the old path kept with the conversation (`failure` in the
+record, "nothing changed since") is dropped before the step runs: under the chain the framework
+remembers a failed upgrade by what the folder looked like, and the step is given a fresh try. A run
+that still found one (the record could not be rewritten) throws instead of stamping a conversation
+it did not try. Before the chain a failure of the replacement opened the conversation in the earlier
+form; it now refuses until the replacement can run: the same rule as the steps before it, and the one
+behaviour change of this step.
+
+The framework's memory of a failed upgrade keys on the files a step reads (`UPGRADE_EVIDENCE_FILES`:
+the marker, the index, the stream, the histories) and on the channel logs: the sorted names that
+end in `.jsonl`, each with its size and modification time, never the `channels` folder's own time.
+A replacement that fails after it wrote its temporary logs (`channels/<channel>.replace`, which is
+not a log) and removed them again leaves that key as it was, so a persistent failure (a quota) is
+answered from memory and the dry pass is not repeated at each access; a channel changed, added or
+removed is seen at once, and the memory expires after a minute, so a lifted failure is retried.
+
+**A conversation the chain stops for.** A step that does not apply and is not satisfied stops the
+chain for that conversation. One stuck at version 0 or 1 (a stream with no entry, no index) never
+reaches this step, and its agent channels of the earlier form are converted by the old path at the
+host's reopen, which stays until the last layer. That is the decision, not an extension of the
+contract: a step that ran regardless would stamp a version the earlier steps have not reached, and
+the contract's rule that the version is never ahead of the data would need an exception. The last
+layer must not remove the host's reopen migration before it has decided what a stuck conversation
+becomes (convert it by a step that declares it does not depend on the earlier ones, or refuse it
+with a closed reason).
+
+The cost of the step for a conversation already in the item form (every conversation that was
+opened by a release with the old path): one listing, one read of the first entry of each channel but
+the tree and the usage (closed after it), and `format.json` written; no channel is read to its end
+and none is written.
+
 # Building the channels of a conversation stored before the channel layout
 
 A conversation kept before the channel layout has `stream.jsonl` (one global `seq`), `history.jsonl`,
@@ -259,9 +360,9 @@ creates the set, and says on its own that it did.
 
 The same build is the first step of the storage format chain, `StreamToChannelsStep`
 (`format-steps/stream-to-channels/`, version 0 to 1): a conversation with a stream and no channel is
-given its channels at its first access, and its `format.json` is then `{ "version": 2 }` (the step
-makes the tree with the channels, so the second step has nothing to do: see below), written after
-the channels. The step wraps the live builder (freeze on demand). The two pins guard different things:
+given its channels at its first access, and its `format.json` is then `{ "version": 3 }` (the step
+makes the tree and the agent channels in the item form with the channels, so the two steps after
+it have nothing to do: see below), written after the channels. The step wraps the live builder (freeze on demand). The two pins guard different things:
 the hash covers only the files of the step folder, not the builder it wraps, so a change to the builder
 does not move it; the golden output of the step on the `v0/stream-only` fixture is the guard for the
 builder, and fails when what the builder writes changes. The change that next touches the builder copies
@@ -276,17 +377,19 @@ The tree for a conversation that has agent channels and no tree (`ExistingChanne
 to 2), wrapped the same way: the hash pins the step folder, the golden output of the step on the
 `v1/channels-no-tree` fixture pins what the tree builder writes. What the versions mean:
 
-| Version | The conversation                                        | How it is told                                                   |
-| ------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
-| 0       | stored as a stream: a `stream.jsonl` and no channel     | the detector (names only), or a `format.json` of 0 never written |
-| 1       | has channels, a `stream.jsonl` and no `tree` channel    | the detector, or `format.json` `{ "version": 1 }`                |
-| 2       | has a `tree` channel, or has no stream to make one from | the detector, or `format.json` `{ "version": 2 }`                |
+| Version | The conversation                                                                                                                   | How it is told                                                                                                                                             |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0       | stored as a stream: a `stream.jsonl` and no channel                                                                                | the detector (names only), or a `format.json` of 0 never written                                                                                           |
+| 1       | has channels, a `stream.jsonl` and no `tree` channel                                                                               | the detector, or `format.json` `{ "version": 1 }`                                                                                                          |
+| 2       | has a `tree` channel, or has no stream to make one from                                                                            | the detector (a tree), or `format.json` `{ "version": 2 }`                                                                                                 |
+| 3       | every agent channel is in the item form, but for the ones the record of unreadable channels names and the ones held back with them | `format.json` `{ "version": 3 }`, written by the item model step, or by the detector for a conversation with no tree, which is read as 3 and never stamped |
 
 The detector reads folder listings only; whether the stream has an entry is the step's `applies`
 (one line of the stream, only for a conversation that has channels and no tree). A conversation
 with channels, no tree and no `stream.jsonl` is the half form: no step can repair it (there is
-nothing to build a tree from), so it reads as version 2, nothing is written for it and it opens as it
-always did (the host's old path answers `has_channels`). A conversation with a stream file that has no
+nothing to build a tree from), so it reads as the latest version (no rule matches: only a tree is
+version 2), nothing is written for it and it opens as it always did (the host's old path answers
+`has_channels`). A conversation with a stream file that has no
 entry reads as version 1 and is asked again at each access, unstamped. `applies` is true only for the
 exact state (channels, no tree, a stream with an entry). When it is false the step says why through
 `satisfied`: a tree that is already there (the stream step writes one, and so did the old path) means
@@ -302,10 +405,11 @@ Three more cases of the tree step, as real conversations showed them:
 
 - **A conversation stuck at version 1.** One the detector reads as 1 that never converts (a stream
   with no entry or only a torn line, a `channels` folder holding only invalid-named `.jsonl` entries)
-  stays unstamped, and the chain stops there at every access: a step after this one (the item-model
-  step) would never run for it. A step that does not apply and is not satisfied stops the chain for
-  that conversation until its input is repaired, so a later step must not assume the earlier ones ran;
-  each step decides whether it runs regardless.
+  stays unstamped, and the chain stops there at every access: the item model step after this one
+  never runs for it. A step that does not apply and is not satisfied stops the chain for that
+  conversation until its input is repaired, so a later step must not assume the earlier ones ran.
+  The decision for the item model step is in "The item model step of the format chain": the old
+  path stays as the safety net.
 - **A listing that cannot be read.** A `channels` folder that denies listing is not damage in the
   data: the step answers not due (`applies` and `satisfied` both false), stamps nothing and is asked
   again at the next access, and the call that asked proceeds as it would on the raw store. A damaged

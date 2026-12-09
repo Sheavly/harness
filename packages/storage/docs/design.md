@@ -505,9 +505,11 @@ listing, and its keeper rewrites the whole file from its own record, which would
 does not know. A conversation with no `format.json` is placed by what its folder holds
 (`DETECTION_RULES`, names from two listings, no file read): one stored as a stream (a `stream.jsonl`
 and no channel) is version 0, one with channels, a `stream.jsonl` and no `tree` channel is version 1,
-and every other (one with a tree, a new empty one, the half form with channels and neither tree nor
-stream) is version 2, the latest. Nothing is written for it until a step has to run, so an existing
-conversation is read as it always was.
+one with a `tree` channel is version 2, and every other (a new empty one, the half form with
+channels and neither tree nor stream) is version 3, the latest. The detector never reads a channel:
+what an agent channel's first entry says is the item model step's to find out. Nothing is written
+for a conversation at the latest version, and for one at an earlier version only when a step moves
+it, so an existing conversation is read as it always was.
 
 - **One way to a store.** `openConversationStore` is how application code gets a conversation
   store: the raw `FileConversationStore` behind it is decorated (`UpgradingConversationStore`) so
@@ -526,7 +528,7 @@ conversation is read as it always was.
   conversation only through `ConversationFiles` (named files of its folder, read as streamed JSON
   lines and replaced whole by a staged write and one rename, plus the store's own channel creation),
   and is idempotent: it may be cut short anywhere and is run again from the start. The chain has
-  two steps, in the runtime's `format-steps/`. `stream-to-channels` (0 to 1) gives a conversation
+  three steps, in the runtime's `format-steps/`. `stream-to-channels` (0 to 1) gives a conversation
   stored as a stream its channels and tree through `createChannels`, the one rename that makes the
   set. Besides the files it reads the conversation's index, its stream and its user messages through
   the port, which is the store's legacy-aware reader, so a step holds no copy of the stream schema yet.
@@ -534,11 +536,24 @@ conversation is read as it always was.
   tree its tree (`ExistingChannelsTree` through `addChannel`: staged in `channels.adding/` and linked
   only if the channel is not there), reading the stream and the first entry of each channel through the
   port (`legacyStream`, `readChannel`). A conversation converted from a stream has its tree from the
-  first step, so the second finds the work done (`satisfied`) and only the version moves. A converted
-  conversation's `format.json` is `{ "version": 2 }`, written after the channels; one cut short between
-  the two has its channels and tree and no file, and the detector reads it as version 2 (it has a
-  tree), so no step runs again and nothing is written for it. One stamped 1 that has its tree
-  (written by the first step alone) is moved to 2 at its next access with one small file write.
+  first step, so the second finds the work done (`satisfied`) and only the version moves.
+  `item-model-for-agent-channels` (2 to 3) moves the agent channels of a conversation that has a tree
+  to the item form (`AgentChannelMigration` through `migrateChannels`: the marker
+  `channels.migrating.json`, the originals kept in `channels.before-items/`, the record
+  `channels.unreadable.json`). It reads the first entry of each channel through the port
+  (`readChannel`, closed after it) to find an agent channel in the earlier form that the record does not
+  name, or finds the marker of a cut-short replacement and resumes it from the originals. It never
+  refuses a conversation for a channel it cannot read: that channel stays in the earlier form, the
+  record names it, the readable channels linked to it are held back with it, and the version moves
+  (the readers take both forms). A conversation with no tree is not stamped. A conversation that is
+  already in the item form (every conversation the old path has opened) costs one listing and one
+  read of a first entry per channel, and gets its `format.json`. A converted conversation's
+  `format.json` is `{ "version": 3 }`, written after the channels; one cut short before the version
+  write has its channels and tree and no file, and the detector reads it as version 2 (it has a
+  tree), so only the last step is asked, finds the work done and writes the file. One stamped 1 or 2
+  (written by an earlier step alone) is moved on at its next access. A conversation the chain stops for
+  before the last step (an empty stream, no index) keeps its agent channels in the earlier form, and the
+  host's reopen, which still runs the old migration, converts them.
 - **The order that keeps the version behind the data.** The runner reads the version (or asks the
   pure detector, `detectFormat`, for a conversation with no file, from the names its folder holds),
   refuses one newer than the steps lead to before it touches anything, and for each step runs it,
@@ -558,8 +573,9 @@ conversation is read as it always was.
   stored. The conversation is left exactly as it was. A refusal for the version is not remembered:
   the next call looks again. A failed step (`upgrade_failed`, `step_check_failed`) is remembered by
   the runner (`FailedUpgradeMemory`) with the size and modification time of the files a step reads
-  (the index, the stream, the history, and the `channels` folder itself, whose time moves when a
-  channel is added or removed), taken before the step ran: while those are unchanged, for at
+  (the index, the stream, the history, and the channel logs: the sorted `*.jsonl` names with their
+  size and time, never the `channels` folder's own time, which a step's temporary `.replace` log
+  would move at every access), taken before the step ran: while those are unchanged, for at
   most a minute, the same refusal is answered at once and the stream is not read again, so a UI that
   polls a damaged conversation does not re-read it at every poll; a repaired or replaced file is tried
   at the next call. The memory keeps at most `MAX_REMEMBERED_FAILED_UPGRADES` conversations (the

@@ -1,4 +1,3 @@
-import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { transformAgentChannel } from './channel-transform.helper.js';
 import { measureChannel, profileChannels, withFirstEntryMoved } from './channel-passes.helper.js';
@@ -15,6 +14,7 @@ import { DROP_REASONS } from './migration.constants.js';
 import { migrationSourceOf } from './migration-source.helper.js';
 import type {
   ChannelMigrationResult,
+  ChannelMigrationStore,
   ChannelProfile,
   MigrationSource,
   RememberedRuns,
@@ -73,7 +73,7 @@ import {
  * next run redoes it. A failed read of one channel is that channel's `unreadable`, not an error.
  */
 export class AgentChannelMigration {
-  readonly #store: Pick<ConversationStore, 'channel' | 'channels' | 'migrateChannels'>;
+  readonly #store: ChannelMigrationStore;
   readonly #id: ConversationId;
   /** The old-to-new cursors of each channel that was migrated, for the cursors its children name. */
   readonly #maps = new Map<string, ReadonlyMap<string, string>>();
@@ -83,10 +83,7 @@ export class AgentChannelMigration {
   readonly #skipped: string[] = [];
   #named: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
-  constructor(params: {
-    store: Pick<ConversationStore, 'channel' | 'channels' | 'migrateChannels'>;
-    id: ConversationId;
-  }) {
+  constructor(params: { store: ChannelMigrationStore; id: ConversationId }) {
     this.#store = params.store;
     this.#id = params.id;
   }

@@ -1,50 +1,69 @@
 import path from 'node:path';
 import { expect } from 'vitest';
 import type { FormatStep } from '@sheavly/core/store/format.types';
+import { FORMAT_VERSION } from '../conversation-format/format-steps.helper.js';
 import type { FormatHook } from '../conversation-format/format-upgrade.types.js';
 import { readFormatVersion } from '../conversation-format/format-version.helper.js';
 import { listFixtures, placeFixture } from './format-fixture.fake.js';
 import { formatWorldOver } from './format-world-over.fake.js';
 import { streamOnlyPlace } from './stream-only.fake.js';
+import type { StreamReadCountingStore } from './stream-reads.fake.js';
 
-/** Test-only: the committed fixture of a conversation with channels, a stream and no tree. */
-function channelsNoTreeFixture() {
+/** Test-only: the committed fixture `v<version>/<name>`; a test that names none has a mistake. */
+function fixtureNamed(params: { version: number; name: string }) {
   const found = listFixtures().find(
-    ({ version, name }) => version === 1 && name === 'channels-no-tree',
+    ({ version, name }) => version === params.version && name === params.name,
   );
 
-  if (!found) throw new Error('the fixture v1/channels-no-tree is not there');
+  if (!found) throw new Error(`the fixture v${String(params.version)}/${params.name} is not there`);
 
   return found;
 }
 
-/** Test-only: the world's conversation is given its tree at the next access, and stamped version 2. */
+/**
+ * Test-only: the world's conversation is given its tree at the next access, and stamped with the
+ * version the chain ends at.
+ */
 export async function expectTreeGiven(
   world: Pick<Awaited<ReturnType<typeof openChannelsWorld>>, 'id' | 'folder' | 'upgrading'>,
 ): Promise<void> {
   expect(await world.upgrading.channels(world.id)).toContain('tree');
-  expect(await readFormatVersion({ folder: world.folder })).toBe(2);
+  expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
 }
 
 /**
- * Test-only: a world (`formatWorldOver`) on `root`/workspace over a copy of the fixture
- * `v1/channels-no-tree`, put there when `seed` (the default) and left out for a process that
+ * Test-only: a world (`formatWorldOver`) on `root`/workspace over a copy of `fixture`
+ * (`v<version>/<name>`), put there when `seed` (the default) and left out for a process that
  * restarts over what a crash left.
  */
+export async function openFixtureWorld(params: {
+  root: string;
+  fixture: { version: number; name: string };
+  steps?: readonly FormatStep[];
+  hook?: FormatHook;
+  seed?: boolean;
+  /** The raw store, when the test needs its own; it must serve `<root>/workspace`. */
+  store?: StreamReadCountingStore;
+}) {
+  const { root, fixture, steps, hook, store, seed = true } = params;
+  const workspace = path.join(root, 'workspace');
+
+  if (seed) await placeFixture({ fixture: fixtureNamed(fixture), root: workspace });
+
+  return formatWorldOver({
+    placed: streamOnlyPlace({ workspace }),
+    ...(steps && { steps }),
+    ...(hook && { hook }),
+    ...(store && { store }),
+  });
+}
+
+/** Test-only: a world over a copy of the fixture `v1/channels-no-tree`: channels, a stream and no tree. */
 export async function openChannelsWorld(params: {
   root: string;
   steps?: readonly FormatStep[];
   hook?: FormatHook;
   seed?: boolean;
 }) {
-  const { root, steps, hook, seed = true } = params;
-  const workspace = path.join(root, 'workspace');
-
-  if (seed) await placeFixture({ fixture: channelsNoTreeFixture(), root: workspace });
-
-  return formatWorldOver({
-    placed: streamOnlyPlace({ workspace }),
-    ...(steps && { steps }),
-    ...(hook && { hook }),
-  });
+  return openFixtureWorld({ ...params, fixture: { version: 1, name: 'channels-no-tree' } });
 }

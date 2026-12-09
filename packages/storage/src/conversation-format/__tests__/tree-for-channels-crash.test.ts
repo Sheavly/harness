@@ -22,7 +22,8 @@ const scenarios = {
   crashed: () => path.join(temp.path(), 'crashed'),
   clean: () => path.join(temp.path(), 'clean'),
   versionAfter: 2,
-  latest: 2,
+  latest: 3,
+  readsAs: 2,
 };
 
 useFixedClock();
@@ -60,7 +61,7 @@ describe('a tree step that fails while the tree is staged', () => {
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
     expect(await readdir(world.folder)).not.toContain('channels.adding');
 
-    await restartReachesCleanEnd({ scenarios, stored: 2 });
+    await restartReachesCleanEnd({ scenarios, stored: 3 });
   });
 });
 

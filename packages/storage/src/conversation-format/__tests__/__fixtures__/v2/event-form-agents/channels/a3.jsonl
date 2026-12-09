@@ -1,0 +1,2 @@
+{"cursor":"s0","at":1675,"channel":"a3","type":"opened","node":{"id":"a3","kind":"agent","title":"Writer","state":"running","startedAt":1600,"parent":"a1","spawnedBy":"call_1","sessionId":"b8d67704-5d27-4a05-8d6d-13cc1cbdb366"},"spawnedAt":{"channel":"a1","cursor":"s6"}}
+{"cursor":"s1","at":1700,"channel":"a3","type":"event","event":{"seq":0,"call":{"id":"w1","name":"read_file","input":{"path":"a.ts"}},"description":"calling read_file","type":"tool_call_started"}}
