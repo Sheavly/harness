@@ -1,5 +1,6 @@
 import { SINGLE_LINE_PATTERN } from '@sheavly/protocol/node/node.constants';
 import { describe, expect, it } from 'vitest';
+import { MAX_FAILURE_CAUSES } from '../render.constants.js';
 import { describeFailure, plainTerminalText } from '../terminal-text.utils.js';
 
 describe('describeFailure', () => {
@@ -39,6 +40,17 @@ describe('describeFailure', () => {
     first.cause = second;
 
     expect(describeFailure(first)).toBe('first (second)');
+  });
+
+  it('follows only so many causes of a long chain', () => {
+    const chain = Array.from({ length: 500 }).reduce<Error>(
+      (cause, _, at) => new Error(`cause-${String(at)}`, { cause }),
+      new Error('root'),
+    );
+    const said = describeFailure(chain);
+
+    expect(said.split(': ')).toHaveLength(MAX_FAILURE_CAUSES);
+    expect(said).not.toContain('root');
   });
 
   it('shows control characters in a message or a cause as visible codes', () => {

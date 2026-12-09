@@ -10,12 +10,17 @@ import {
   headAt,
 } from '@sheavly/client/testing/frames.fake';
 import type { FakeCall, FakeHandlers, FakeRefusal } from '@sheavly/client/testing/testing.types';
-import { TREE_CHANNEL_NAME, USAGE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
+import {
+  TREE_CHANNEL_NAME,
+  USAGE_CHANNEL_NAME,
+  VIEWS_CHANNEL_NAME,
+} from '@sheavly/protocol/node/node.constants';
 import type { LiveFrame, SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import { subscribeRequestSchema } from '@sheavly/protocol/subscription/subscription.validator';
 import { liveFeed } from './live-feed.fake.js';
 import type { treeFeed } from './tree-feed.fake.js';
 import type { usageFeed } from './usage-feed.fake.js';
+import type { viewsFeed } from './views-feed.fake.js';
 
 /**
  * Test-only: an agent's channel as a backend sends it to a subscriber: from `now`, where the
@@ -168,7 +173,8 @@ export function refusingStartOf(params: {
 
 /**
  * Test-only: what a fake backend's `streamChannels` answers a subscription: the tree channel's
- * frames, the usage channel's (when the backend has one), or the frames of the agent's channel it
+ * frames, the usage channel's and the views channel's (when the backend has one: a backend with
+ * no views channel refuses it `not_found`, as an older one does), or the frames of the agent's channel it
  * names from where it asks (`from`), or `not_found` for a node the backend has no channel for.
  */
 export function routeChannels(params: {
@@ -176,8 +182,9 @@ export function routeChannels(params: {
   tree: ReturnType<typeof treeFeed>;
   nodes: ReturnType<typeof nodeFeeds>;
   usage?: ReturnType<typeof usageFeed>;
+  views?: ReturnType<typeof viewsFeed>;
 }): AsyncGenerator<SubscribeFrame> | FakeRefusal {
-  const { call, tree, nodes, usage } = params;
+  const { call, tree, nodes, usage, views } = params;
   const [subscription] = subscribeRequestSchema.parse(call.body).subscriptions;
 
   if (!subscription || subscription.channel === TREE_CHANNEL_NAME) {
@@ -185,6 +192,8 @@ export function routeChannels(params: {
   }
 
   if (subscription.channel === USAGE_CHANNEL_NAME && usage) return usage.follow();
+
+  if (subscription.channel === VIEWS_CHANNEL_NAME && views) return views.follow(subscription.from);
 
   const feed = nodes.find(subscription.channel);
 

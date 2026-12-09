@@ -16,8 +16,10 @@ import { createChatLook } from '../render/chat-look.utils.js';
 import type { ApprovalWaits } from '../render/approval-waits.service.js';
 import { Renderer } from '../render/render.service.js';
 import { ReactView } from '../react-screen/react-view.service.js';
+import type { ViewsFooter } from '../react-screen/views-footer.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
 import { createClassicView } from './classic-view.helper.js';
+import { closeViewsThen, followViews } from './follow-views.helper.js';
 import { ChatScreen } from './chat-screen.service.js';
 import { harnessColumns } from './view.utils.js';
 import type { Leave, RunState } from '../chat/chat.types.js';
@@ -104,6 +106,8 @@ export async function startScreenChat(params: {
     createChatLook({ palette, columns: () => harnessColumns(view.columns) }),
     screen.reply,
   );
+  // The live views of the Ink screen; the other screens draw none.
+  let views: ViewsFooter | undefined;
   let leave: (how: Leave) => void = () => undefined;
   const finished = new Promise<Leave>((resolve) => (leave = resolve));
   // What a resumed conversation's replay turns off: nothing in it is news.
@@ -136,7 +140,12 @@ export async function startScreenChat(params: {
     onRunState: (run) => screen.setStatus(statusOfRun(run)),
     onBusy: (busy) => {
       // A run the backend started itself closes no turn; its reply gets its blank row here.
-      if (!busy) screen.endRun();
+      if (!busy) {
+        screen.endRun();
+        // After the reply's end, so what a view writes never lands inside it.
+        views?.commitLive();
+      }
+
       screen.setStatus({ state: busy ? 'working' : 'ready', ...(busy ? {} : { thinking: false }) });
 
       // A replayed run's end is the past: the status is refreshed once, after the replay.
@@ -188,6 +197,16 @@ export async function startScreenChat(params: {
   screen.start();
   // Not waited for: the usage is not what the chat needs, so a slow backend delays no prompt.
   void followUsage({ conversation, screen, signal: watching.signal });
+
+  if (view instanceof ReactView) {
+    views = followViews({
+      watch: (watching) => conversation.watchViews(watching),
+      view,
+      write: screen.write,
+      notice: (text) => screen.notice(text),
+    });
+  }
+
   // Lines queued before a restart are shown as waiting and not sent: reopening never runs them.
   session.restoreQueued(await conversation.queue());
   if (firstPrompt) session.submit(firstPrompt);
@@ -201,8 +220,15 @@ export async function startScreenChat(params: {
     // Only this terminal's part ends: the run, the tasks and the lines waiting stay on the backend.
     stop: () => {
       bell.stop();
-      watching.abort();
-      screen.stop();
+
+      // What is live is written first, so the scrollback keeps what the user saw.
+      closeViewsThen({
+        views,
+        then: () => {
+          watching.abort();
+          screen.stop();
+        },
+      });
     },
   };
 }

@@ -82,18 +82,23 @@ export function liveLayout(props: ReactScreenProps): LiveLayout {
   const remaining = Math.max(0, available - beforeEditor.length);
   const tail = rowsOf({ text: props.live, columns });
   const below = queueRows({ text: props.queue, columns, budget: remaining });
-  const tailBudget = Math.max(0, remaining - below.length);
+  // The live views come after the approval, the editor and the queue and before the reply's tail,
+  // which is the least stable of them.
+  const viewBudget = Math.max(0, remaining - below.length);
+  const shownViews = (props.views ?? []).slice(0, viewBudget);
+  const tailBudget = Math.max(0, remaining - below.length - shownViews.length);
   // The unfinished reply sits above the status line: when its block is drawn as Markdown and
   // committed to the scrollback, it prints in the place the raw text held, so nothing moves.
   const shownTail = tailBudget > 0 ? tail.slice(-tailBudget) : [];
   const lines = [...below, ...beforeEditor, ...editorLines];
+  const above = shownTail.length + shownViews.length;
   const cursor =
     editor.cursor && editor.cursor.y < editorLines.length
       ? {
           x: editor.cursor.x,
-          y: shownTail.length + below.length + beforeEditor.length + editor.cursor.y + 1,
+          y: above + below.length + beforeEditor.length + editor.cursor.y + 1,
         }
       : undefined;
 
-  return { tail: shownTail, lines, cursor, approvalFits, statusNotice };
+  return { tail: shownTail, views: shownViews, lines, cursor, approvalFits, statusNotice };
 }

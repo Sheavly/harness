@@ -224,3 +224,43 @@ describe('liveLayout', () => {
     expect(footerRows(layout).length).toBeLessThan(rows);
   });
 });
+
+const viewRows = (count: number) => Array.from({ length: count }, (_, at) => `v${String(at)}`);
+
+describe('liveLayout with live views', () => {
+  it('puts the views between the reply and the status line, and counts them in the caret row', () => {
+    const without = liveLayout(frame({ live: 'reply' }));
+    const layout = liveLayout(frame({ live: 'reply', views: viewRows(3) }));
+
+    expect(layout.views).toEqual(['v0', 'v1', 'v2']);
+    expect(layout.tail).toEqual(['reply']);
+    expect(layout.cursor?.y).toBe((without.cursor?.y ?? 0) + 3);
+  });
+
+  it('gives the views what the queue leaves, and the reply what the views leave', () => {
+    // 6 rows: 4 usable, the editor takes 3, one is left: the queue's count row takes it.
+    const tight = liveLayout(frame({ rows: 6, queue: '1 waiting', views: viewRows(3), live: 'r' }));
+
+    expect(tight.lines[0]).toBe('1 waiting');
+    expect(tight.views).toEqual([]);
+    expect(tight.tail).toEqual([]);
+
+    // 7 rows: two are left, the queue takes one, the views the other, the reply none.
+    const roomy = liveLayout(frame({ rows: 7, queue: '1 waiting', views: viewRows(3), live: 'r' }));
+
+    expect(roomy.views).toEqual(['v0']);
+    expect(roomy.tail).toEqual([]);
+  });
+
+  it('keeps the approval and the editor before the views', () => {
+    const layout = liveLayout(frame({ rows: 8, approval: 'Allow?', views: viewRows(4) }));
+
+    expect(layout.lines).toContain('Allow?');
+    expect(layout.lines.filter((line) => line === 'input')).toHaveLength(1);
+    expect(layout.views.length).toBeLessThan(4);
+  });
+
+  it('draws no views when none are given', () => {
+    expect(liveLayout(frame()).views).toEqual([]);
+  });
+});

@@ -34,5 +34,8 @@ export const EXTENSION_NODE_PREVIEW_MAX = 120;
  */
 export const MAX_TRACKED_ITEMS = 1000;
 
+/** The most causes of a failure that are followed to say it: a longer chain is not shown past it. */
+export const MAX_FAILURE_CAUSES = 8;
+
 /** The depth of a sub-agent the main agent (depth 1) started: the only one whose launching call the chat sees. */
 export const DIRECT_SUB_AGENT_DEPTH = 2;

@@ -223,6 +223,8 @@ export class UiRuntimeService implements UiRuntime {
       }),
       declaredSurface: record.surface,
       ...(record.title !== undefined && { title: record.title }),
+      ...(record.anchor !== undefined && { anchor: { node: record.anchor.node } }),
+      ...(record.ttl !== undefined && { ttl: record.ttl }),
       rev: record.rev,
       placedAt: record.placedAt,
       root,

@@ -1,0 +1,61 @@
+import { now } from '@sheavly/core/clock/clock.helper';
+import { viewFeedOf } from '../client/views-feed.helper.js';
+import type { ViewsWatcher } from '../client/client.types.js';
+import { modelLine } from '../render/render.utils.js';
+import { describeFailure } from '../render/terminal-text.utils.js';
+import type { ReactView } from '../react-screen/react-view.service.js';
+import { ViewsFooter } from '../react-screen/views-footer.service.js';
+import { VIEWS_NOTICE_REASON_MAX } from './tui.constants.js';
+
+/**
+ * Writes what the views have live and stops them (none: nothing to close), then runs `then`
+ * whatever that did: leaving the chat must end its subscriptions and give the terminal back even
+ * when the views fail. A failure of the views is still thrown, after `then`.
+ */
+export function closeViewsThen(params: {
+  views: Pick<ViewsFooter, 'close'> | undefined;
+  then: () => void;
+}): void {
+  try {
+    params.views?.close();
+  } finally {
+    params.then();
+  }
+}
+
+/**
+ * Shows the conversation's transcript views in `view`'s footer while they change and writes each
+ * to the scrollback, through `write`, when it is done (`ViewsFooter`). A backend with no views
+ * channel shows nothing and says nothing; one that cannot be followed, at the start or later, is
+ * said in one `notice` and what is live stays where it is, to be written when it is idle or the
+ * run ends. A view that cannot be drawn is told once in a `notice`, and drawn as one fixed row.
+ * Starts following at once; call `close()` of the result to write what is live and stop.
+ */
+export function followViews(params: {
+  watch: ViewsWatcher;
+  view: ReactView;
+  write: (text: string) => void;
+  notice: (text: string) => void;
+}): ViewsFooter {
+  const { watch, view, write, notice } = params;
+  // A backend may have written the reason: one line, or a newline in it would print rows of its own.
+  const reasonOf = (caughtError: unknown) =>
+    modelLine({ text: describeFailure(caughtError), max: VIEWS_NOTICE_REASON_MAX });
+  const footer = new ViewsFooter({
+    feed: viewFeedOf({
+      watch,
+      onFailure: (caughtError) => notice(`✗ lost the views: ${reasonOf(caughtError)}`),
+    }),
+    now,
+    columns: () => view.columns,
+    palette: view.palette,
+    noColor: () => view.plain,
+    write,
+    redraw: () => view.requestRender(),
+    onDrawFailure: (caughtError) => notice(`✗ a view could not be drawn: ${reasonOf(caughtError)}`),
+  });
+
+  view.setViews(footer);
+
+  return footer;
+}

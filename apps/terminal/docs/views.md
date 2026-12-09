@@ -6,9 +6,12 @@ around every view does and does not guarantee. The drawing lives in `*.component
 per component, and `terminalCatalogue` (`terminal-catalogue.utils.ts`) holds all 16: leaving one
 out does not compile.
 
-Nothing in the chat produces views yet: the screens call these modules from #684 on. What exists
-today is the catalogue, the frame, the environment, a helper that builds the provider tree
-(`terminalViews`), a helper that writes the same views as plain text (`textOfViews`), and tests.
+The Ink chat draws the views of a conversation's transcript surface in its footer
+(`LiveViews`, placed by `react-screen/views-footer.service.ts`) and writes each to the scrollback
+once it is done ([chat](chat.md), "Extension views"). The `classic` and `plain` modes and `follow`
+draw none yet: `textOfViews`, a helper that writes the same views as plain text, is not wired
+into them. What exists is the catalogue, the frame, the environment, a helper that builds the
+provider tree (`terminalViews`), `LiveViews`, `textOfViews`, and tests.
 
 ## The pieces
 
@@ -54,8 +57,10 @@ It does not guarantee more than that:
   in the producer file only. What lint cannot see is the residual, and review's.
 - It does not tell two extensions apart that choose the same name, and the name `harness` is not
   reserved (#720): `⬡ extension harness` is the defence in depth.
-- It does not bound the height of a view: each component bounds its own rows (table below), and a
-  total cap belongs to where #684 places views.
+- It does not bound the height of a view: each component bounds its own rows (table below), and the
+  total cap belongs to where the chat places views: the footer gives live views at most a third of
+  the screen's rows (at least 3), and a view written to the scrollback is cut at 200 rows, each
+  with a last row saying `… N more rows`.
 
 ## The escaping rule
 
@@ -225,9 +230,9 @@ stack of the most 4,000-character texts that fit the bound, through the real fra
 (61 to 165 ms), and texts of nothing but line breaks give 24,012 rows in 6 texts (257 ms), which is
 the worst case found, as a line break costs one byte and a row. A drawn row is bounded in width
 and in cost, but the rows are not bounded in number. Where a height cap belongs is the placement
-of views on a surface (#684), which is not part of the catalogue: it knows the screen, and may
-clip, scroll or collapse a view; a cap in a component would cut a view the surface could have
-placed whole.
+of views on a surface, which is not part of the catalogue: it knows the screen, and may clip,
+scroll or collapse a view; a cap in a component would cut a view the surface could have placed
+whole. The chat's is in the frame's guarantees above.
 
 What a section or a list item sets its content in is taken from the width that content measures:
 the environment below `NestedLevel` has that many columns fewer (a section's `INDENT_CELLS`, a
@@ -277,8 +282,8 @@ terminal interaction exists.
 The `classic` (`SHEAVLY_TUI=classic`) and `plain` (`SHEAVLY_PLAIN=1`) modes are not React. They use
 the runtime's text renderer: `textOfViews(runtime)` is `renderTextUi(runtime)` escaped by
 `plainTerminalText`, each view under its attribution label (`⬡ owner — title`), with no styling, the
-status as one line. Nothing calls it yet; #684 wires it into the screens, as it wires the Ink
-tree. `conformance-plain.test.ts` runs the conformance kit through it.
+status as one line. No screen calls it yet: the chat's `classic` and `plain` modes draw no views.
+`conformance-plain.test.ts` runs the conformance kit through it.
 
 ## The conformance test
 

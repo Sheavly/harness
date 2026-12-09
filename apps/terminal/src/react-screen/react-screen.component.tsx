@@ -5,7 +5,7 @@ import type { ReactScreenProps } from './react-screen.types.js';
 
 /** Native scrollback is append-only. Only the bounded footer participates in redraws. */
 export function ReactScreen(props: ReactScreenProps) {
-  const { tail, lines, cursor, statusNotice } = liveLayout(props);
+  const { tail, views, lines, cursor, statusNotice } = liveLayout(props);
   const { setCursorPosition } = useCursor();
 
   // Ink reads this during its insertion effect; setting it later lags one frame behind typing.
@@ -23,6 +23,11 @@ export function ReactScreen(props: ReactScreenProps) {
       <Box flexDirection="column" width={props.columns}>
         {tail.map((line, index) => (
           <Text key={`tail-${String(index)}`} wrap="truncate-end">
+            {line || ' '}
+          </Text>
+        ))}
+        {views.map((line, index) => (
+          <Text key={`view-${String(index)}`} wrap="truncate-end">
             {line || ' '}
           </Text>
         ))}

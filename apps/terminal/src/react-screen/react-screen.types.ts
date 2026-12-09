@@ -2,8 +2,12 @@ import type { Terminal } from '@earendil-works/pi-tui';
 import type { Palette, Theme } from '../theme/theme.types.js';
 import type { EditorOptions } from '../tui/chat-view.types.js';
 import type { StatusInfo } from '../tui/tui.types.js';
+import type { drawViews } from './draw-views.helper.js';
 
 export type TranscriptLine = { id: number; text: string };
+
+/** How views are drawn into rows; a test passes its own to count the draws or make one fail. */
+export type DrawViews = typeof drawViews;
 
 /**
  * What a `ReactView` is made of: the terminal, the first status and how it draws, and either an
@@ -34,8 +38,25 @@ export type EditorFrame = {
   cursor: { x: number; y: number } | undefined;
 };
 
+/**
+ * The rows of the live views for a screen of this size, drawn through the catalogue. It draws with
+ * Ink, so the view asks it when it builds a frame and never while a component renders.
+ */
+export type ViewsRender = (screen: { columns: number; rows: number }) => string[];
+
+/**
+ * Where a `ReactView` gets the live views' rows. `fit` is called when the view is about to draw,
+ * before it builds the frame, and may change what `rows` answers; `rows` must change nothing else.
+ */
+export type ViewsSource = {
+  rows: ViewsRender;
+  fit: (screen: { columns: number }) => void;
+};
+
 export type ReactScreenProps = {
   history: TranscriptLine[];
+  /** The live views' rows, drawn above the status line after the queue and before the reply's tail. */
+  views?: string[];
   live: string;
   approval: string;
   queue: string;
@@ -53,6 +74,8 @@ export type ReactScreenProps = {
 export type LiveLayout = {
   /** The unfinished reply, drawn above the status line so a committed block prints where it was. */
   tail: string[];
+  /** The live views' rows, between the tail and the status line: what the rows left after the queue allow. */
+  views: string[];
   /** The rows under the status line: queue, approval and editor. */
   lines: string[];
   cursor: { x: number; y: number } | undefined;

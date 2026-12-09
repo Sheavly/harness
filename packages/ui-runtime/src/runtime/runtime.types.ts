@@ -90,6 +90,10 @@ export type ResolvedView = {
   surface: ViewSurface;
   declaredSurface: ViewSurface;
   title?: string;
+  /** The node whose card the writer asked to draw this view with; the runtime only carries it. */
+  anchor?: NonNullable<ViewRecord['anchor']>;
+  /** How long a notification stays, in milliseconds; only a notification has one. The host removes it. */
+  ttl?: number;
   rev: number;
   /** The view's place in the conversation's write order, fixed by its first put. */
   placedAt: number;

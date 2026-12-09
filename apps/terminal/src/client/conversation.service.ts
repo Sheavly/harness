@@ -5,6 +5,8 @@ import { loadEarlier } from '@sheavly/client/attach/load-earlier.helper';
 import { createClient } from '@sheavly/client/client/client.helper';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
 import { watchTree } from '@sheavly/client/tree/watch-tree.helper';
+import type { ViewsFrameEvent } from '@sheavly/client/views/views.types';
+import { watchViews } from '@sheavly/client/views/watch-views.helper';
 import type { UploadFile } from '@sheavly/client/client/client.types';
 import type {
   AttachmentInput,
@@ -28,6 +30,7 @@ import type {
   Background,
   CapturedChannels,
   MainUsage,
+  ViewsWatch,
 } from './client.types.js';
 import { watchTranscript } from './transcript-feed.helper.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
@@ -224,6 +227,26 @@ export class RemoteConversation {
     signal: AbortSignal;
   }): Promise<{ ended: Promise<void> }> {
     return watchMainUsage({ client: this.#client, id: this.id, ...params });
+  }
+
+  /**
+   * Follows the conversation's views (the client's `watchViews`): `onFrame` is told each snapshot
+   * and entry it took, in order, for a UI runtime to fold (`viewFeedOf` wires it). Resolves once
+   * the backend accepted the connection; `ended` resolves when `signal` aborts or the channel ends
+   * and rejects when the views can no longer be followed (a conversation that was closed, too many
+   * resyncs, a stream that was lost). Rejects with `RefusedError` `not_found` when the backend has
+   * no views channel.
+   */
+  watchViews(params: {
+    onFrame: (event: ViewsFrameEvent) => void;
+    signal: AbortSignal;
+  }): Promise<ViewsWatch> {
+    return watchViews({
+      client: this.#client,
+      id: this.id,
+      onChange: () => undefined,
+      ...params,
+    });
   }
 
   details(): Promise<ConversationDetails> {

@@ -989,6 +989,33 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   `replay/` and `client/`. It does not see `import('…')`, `createRequire`, a path in a variable or
   a relative path into another package, and another module that re-exports the stream's types is
   not listed; those stay with review.
+- **The terminal's views through the views feed** (`harness/no-views-watch-import`, enabled by
+  `viewsFeedConfinement`, two config blocks the terminal app spreads into its config): every file of
+  `apps/terminal/src/`, tests and fakes included, may not import the client's views watch
+  (`@sheavly/client/views/watch-views.helper`, or any path that ends in `watch-views.helper` with
+  no extension or a `.js`, `.ts`, `.mjs`, `.mts`, `.cjs` or `.cts` one) but
+  `apps/terminal/src/client/conversation.service.ts`, the one file that makes
+  `RemoteConversation.watchViews`; the views feed (`views-feed.helper.ts`) takes the watch as a
+  parameter and is refused like the rest. It is the convention `packages/client/docs/design.md`
+  states ("a UI draws `runtime.views()` and never the `onFrame` payload") as a rule: a screen shows
+  views through the UI runtime, which validates what the client delivers, degrades what the
+  terminal cannot draw and names each view's owner, so a chat, TUI, follow or react-screen file that
+  took the watch itself would bypass all three. A static import, a type import, an import under
+  another name, a namespace or default import, a re-export (`export { … } from` and
+  `export * from`, so a barrel in the client folder that re-exports the helper is refused),
+  `import('…')` and `require('…')` of a string literal, and `import(…)` or `require(…)` of a
+  template literal whose text ends in the module's name (`` `${base}/watch-views.helper` ``) are
+  refused. It is a `harness/*` rule and not a `no-restricted-imports` block because the chat
+  and TUI folders, the client and replay already set that rule for themselves, and a later block
+  replaces an earlier one's options for the same rule. The client's other views modules
+  (`views.types`, whose `ViewsFrameEvent` the feed and the screens name) are not restricted.
+  `transcript-feed-confinement.test.js` lints the real terminal config and pins the refusal in
+  every folder (chat, TUI, react-screen, follow, views, render, workbook, replay, client, the
+  views feed included) and the allowance in the conversation; `views-feed-syntax.test.js` has the
+  selector's cases. Not covered, and left to review: a watch reached through a barrel that sits
+  outside `apps/terminal/src/` or has another name for the module, a path built at run time from
+  parts that do not end in the module's name (`import(base + name)`), `createRequire`,
+  `process.getBuiltinModule`, and code that takes `ViewsState` from the client another way.
 - **The launcher's systemd programs** (`systemdConfinement`, two config blocks the `sheavly`
   app spreads into its config, not a `harness/*` rule: `no-restricted-imports` and
   `no-restricted-syntax` selectors for `import('…')`, with a message each): `sheavly service` runs

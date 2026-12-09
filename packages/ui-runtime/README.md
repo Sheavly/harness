@@ -49,7 +49,7 @@ const runtime = createUiRuntime({
   widthClass: 'wide',
 });
 
-runtime.views('transcript'); // resolved views, ordered by placedAt
+runtime.views('transcript'); // resolved views, ordered by placedAt, each with its header's anchor and ttl when it has them
 runtime.subscribeView({ ref: { owner, key }, listener }); // only that view's changes
 runtime.close();
 ```

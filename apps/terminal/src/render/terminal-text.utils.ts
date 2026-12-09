@@ -1,3 +1,4 @@
+import { MAX_FAILURE_CAUSES } from './render.constants.js';
 import type { SafeText } from './terminal-text.types.js';
 
 /** A visible representation for one control character, including Unicode format controls. */
@@ -16,7 +17,8 @@ export function visibleControl(character: string): string {
  * What a caught failure says, as plain terminal text (a backend's text is shown, not obeyed): its
  * message, or the value as a string when it is not an Error, then what its causes add, in
  * brackets (`fetch failed (Headers Timeout Error)`). A cause whose words the text already holds
- * adds nothing, and one with no message says its `code`. The one way a failure is printed.
+ * adds nothing, and one with no message says its `code`; no more than `MAX_FAILURE_CAUSES` causes
+ * are followed. The one way a failure is printed.
  */
 export function describeFailure(caughtError: unknown): string {
   const said = caughtError instanceof Error ? caughtError.message : String(caughtError);
@@ -25,7 +27,7 @@ export function describeFailure(caughtError: unknown): string {
 
   for (
     let cause = causeOf(caughtError);
-    cause !== undefined && !seen.has(cause);
+    cause !== undefined && !seen.has(cause) && seen.size <= MAX_FAILURE_CAUSES;
     cause = causeOf(cause)
   ) {
     seen.add(cause);
