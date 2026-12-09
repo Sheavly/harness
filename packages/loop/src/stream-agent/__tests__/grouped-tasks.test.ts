@@ -288,8 +288,12 @@ describe('grouped task delivery in the loop', () => {
 
     tasks.group({ ids: [first.task.id, last.task.id], reason });
     const { provider } = recordingProvider([
-      toolTurn('cancel_task', { id: first.task.id }),
-      say('Waiting for the other review.'),
+      async () => {
+        // The cancel the agent asks for, made through the registry before its next turn.
+        await tasks.cancel(first.task.id);
+
+        return say('Waiting for the other review.');
+      },
       say('One review was cancelled.'),
     ]);
     const events: AgentEvent[] = [];
@@ -352,19 +356,22 @@ describe('grouped task delivery in the loop', () => {
       call: { id: callIdSchema.parse(name), name, input: { description: name, ...input } },
     });
     const { provider } = recordingProvider([
-      // One response with both calls: no turn boundary falls between the cancel and the group.
-      [
-        call('cancel_task', { id }),
-        call('await_tasks', { ids: [id], reason }),
-        { type: 'done', stopReason: 'tool_use' },
-      ],
+      // The cancel and the group fall in one model step: no turn boundary between them.
+      async () => {
+        await tasks.cancel(id);
+
+        return [
+          call('await_tasks', { ids: [id], reason }),
+          { type: 'done', stopReason: 'tool_use' },
+        ];
+      },
       say('Cancelled and grouped.'),
       say('Saw the group.'),
     ]);
     const events = await collect(streamAgent(options(tasks, provider)));
     const results = events.filter((event) => event.type === 'tool_result');
 
-    expect(results).toHaveLength(2);
+    expect(results).toHaveLength(1);
     expect(results.every((event) => !event.message.content.includes('released'))).toBe(true);
     expect(groupedNotices(events)).toHaveLength(1);
     expect(tasks.isReleased(id)).toBe(true);

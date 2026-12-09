@@ -303,27 +303,39 @@ describe('background tasks in the loop', () => {
 
   it('the agent can cancel a task; nothing is left to wait for, so the run ends', async () => {
     tasks = new TaskRegistry();
-    const { provider } = recordingProvider([
+    const { provider: scripted } = recordingProvider([
       [background('c1', 5_000), { type: 'done', stopReason: 'tool_use' }],
       [
         {
           type: 'tool_call',
           call: {
             id: callIdSchema.parse('c2'),
-            name: 'cancel_task',
-            input: { description: 'stop it', id: 't1' },
+            name: 'task_status',
+            input: { description: 'check it' },
           },
         },
         { type: 'done', stopReason: 'tool_use' },
       ],
       say('Stopped.'),
     ]);
+    // The agent's own cancel, as a request through the registry: made during its second turn, whose
+    // tool result is the turn boundary the task is released at.
+    let turn = 0;
+    const provider: Provider = {
+      async *stream(request) {
+        turn += 1;
+
+        if (turn === 2) await tasks.cancel(t1);
+
+        yield* scripted.stream(request);
+      },
+    };
 
     const started = performance.now();
     const events = await collect(streamAgent(options(provider)));
 
     expect(performance.now() - started).toBeLessThan(2_000);
-    // The cancelled task is silent, and released at the turn boundary after its cancel_task result.
+    // The cancelled task is silent, and released at the turn boundary after the turn that cancelled it.
     expect(tasks.isReleased(t1)).toBe(true);
     expect(types(events)).not.toContain('task_completed');
     expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'completed' });

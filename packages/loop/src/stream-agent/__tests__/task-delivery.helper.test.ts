@@ -224,7 +224,7 @@ it('releases the session of a sub-agent cancelled in silence, which no notice na
     backgroundKind: 'agent',
   });
 
-  // `cancel_task` on an ungrouped task: the run stops the session as it ends, and nobody is told.
+  // A `control` cancel on an ungrouped task: the run stops the session as it ends, and nobody is told.
   await tasks.cancel(task.id);
   registry.end({ id: child.id, state: 'interrupted' });
   deliver();
