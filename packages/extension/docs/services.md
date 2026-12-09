@@ -80,7 +80,8 @@ import type { BackgroundTaskScope } from '@sheavly/extension/run-services/run-se
 
 `run-services.utils` holds `INSTRUCTIONS` (`instructions`), `MAIN_SESSION` (`main-session`),
 `APPROVALS` (`approvals`), `SESSION_INFO` (`session-info`), `CHILD_SESSIONS` (`child-sessions`),
-`BACKGROUND_TASKS` (`background-tasks`), `TASK_CONTROL` (`task-control`), `OUTPUT_READER`
+`BACKGROUND_TASKS` (`background-tasks`), `TASK_CONTROL` (`task-control`), `NODES` (`nodes`:
+the nodes under a session, read only, grant `node:read`), `OUTPUT_READER`
 (`output-reader`), `OUTPUT_CAPTURE` (`output-capture`), `ATTACHMENTS` (`attachments`) and `MODEL`
 (`model`). The name is what a
 manifest lists in `services.requires` or `optional`, so it is a contract: a test pins each one.
@@ -89,7 +90,8 @@ The doc comment of each key says which grants apply. A service matches by name, 
 `run-services.types` defines `ApprovalRequester`, `ExtensionApprovalRequest` and
 `SystemPromptView`, and re-exports as types the views the keys carry, which the runtime and core
 define: `SessionInfoView`, `SessionLifecycleUpdate`, `ChildSessionScope`, `RunChildParams`,
-`RunChildResult`, `BackgroundTaskScope`, `TaskStarter`, `TaskControl`, `OutputReader`,
+`RunChildResult`, `BackgroundTaskScope`, `TaskStarter`, `TaskControl`, `NodeInspection`,
+`OutputReader`,
 `OutputCapture`, `AttachmentReader` and `AttachmentTextRead`. They are imported with `import type`, so the package depends on
 `@sheavly/runtime` for types only. The values are still made by `@sheavly/host`. A
 `ScopeDeactivatedError` (`@sheavly/extension/errors/scopes.errors`) is what a scope throws when it

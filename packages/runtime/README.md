@@ -110,6 +110,15 @@ A node and its session or task are looked up both ways, with no scan: `SessionRe
 node that is no session or has no task (a command has no session, the main agent has no task) and for
 one that was released.
 
+`NodeRegistry.list(caller)` shows a caller the nodes under it at any depth and the nodes nobody
+started, no longer only the ones it started itself, so a parent sees its sub-agents' children too;
+a node of another branch still reads as unknown. `NodeReader` (`nodes/`), `new NodeReader({ nodes,
+sessions, tasks })`, reads for a session its own node and everything under it (`list` without
+itself, `subtree` with it at depth 0, `get` one node with its task and report), siblings running
+first and then the most recently active, and nothing else: another branch's node, a released one and
+one that never was read alike. It is what the `nodes` run service answers through (see
+[scoped services](docs/scopes.md#nodes)).
+
 `NodeCommands` (`nodes/`), `new NodeCommands({ sessions, tasks })`, is what a command to a node by
 its id reaches. `target(nodeId)` is the main agent (its session), a sub-agent (its session and its
 task), a command or a service (its task), or `other` (an extension's kind); it throws
