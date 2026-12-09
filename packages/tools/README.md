@@ -33,6 +33,7 @@ const tools = [
 | Module                 | Tools                                                                                                                              |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `tasks/`               | `task_status`, `await_tasks`, `cancel_task`: inspect, group and stop background tasks                                              |
+| `nodes/`               | `nodes`, `inspect`: list the nodes below the calling session as a bounded tree, and look into one                                  |
 | `output/`              | `read_output`, `search_output`: read ranges of, and search, a command's stored complete output                                     |
 | `sub-agent/`           | `start_agent`, `report_status`, `message_agent`: sub-agents, and steering them                                                     |
 | `history/`             | `search_history`, `read_history_entry`: bounded, paginated search and exact reads of the original history, sub-agents included     |
@@ -56,6 +57,19 @@ prompt modules. The child role is in `sub-agent/sub-agent.prompt.ts`; shared ins
 remains available through the existing sub-agent utility. Prompt modules are not package exports.
 
 ## Docs
+
+`nodes` and `inspect` (`createNodeTools(nodes)`, over a `NodeInspection`) show an agent the nodes
+below it: its own children by default, running first and then the most recently active, with
+`depth`, `kind`, `state` and `active_within_minutes` to widen or narrow it. The listing holds at
+most 40 nodes and counts the rest (`+N more not shown`); an idle sub-agent carries how long it has
+been idle and the first line of its last report. `inspect` shows one node: its fields, the task that
+runs it, its report (cut at 4,000 characters, marked) and the end of its output (2,000, with the
+`output_ref` to read the rest). Every title, status, command, error, report and output a node
+supplies is untrusted: a title, status, command and error is one escaped line, and a report and an
+output keep their lines with their tags swapped, as `formatTask` and `read_output` do, between two
+lines of dashes longer than any run in the body, so none can close the envelope it is shown in,
+imitate a notice header or pass a forged line off as the tool's own. An id of another branch, a released
+node and one that never was read alike (`not_found`).
 
 `task_status` returns an immediate snapshot for inspection, not a wait. Running snapshots remind
 the agent to finish independent work and yield without tool calls rather than poll. Required task
