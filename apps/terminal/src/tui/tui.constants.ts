@@ -26,6 +26,9 @@ export const QUEUE_SHOWN_ROWS = 3;
 /** The longest a queued message is kept on its row before the width cuts it: it is one line, then cut to fit. */
 export const QUEUE_LINE_MAX = 200;
 
+/** The longest the reason in a views notice (views lost, a view not drawn) is, before it is escaped: a backend may have written it. */
+export const VIEWS_NOTICE_REASON_MAX = 200;
+
 /** The columns a wrapped line of an approval's reason is indented: two more than the reason itself. */
 export const REASON_HANG = 4;
 

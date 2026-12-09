@@ -47,5 +47,15 @@ export const RESIZE_REFLOW_TERM_PROGRAMS = [
 /** Erases the cursor's row and moves up one: one step of erasing a block of rows upward. */
 export const ERASE_ROW_AND_UP = '\u001b[2K\u001b[1A';
 
+/**
+ * Most rows the scrollback is given by views in one tick of the views footer's timer, blank rows
+ * included: what is over it is told as a count, so a backend that puts and removes views in a loop
+ * cannot flood the scrollback.
+ */
+export const COMMIT_ROWS_PER_TICK = 400;
+
+/** Most views waiting to be written to the scrollback: one over it is counted and dropped, so a flood holds no more memory. */
+export const COMMIT_QUEUE_MAX_VIEWS = 256;
+
 /** The working indicator's spinner, one frame after another; reduced motion shows `●` instead. */
 export const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];

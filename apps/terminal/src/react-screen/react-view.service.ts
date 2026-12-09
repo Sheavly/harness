@@ -15,7 +15,12 @@ import { EditorHost } from './editor-host.service.js';
 import { editorFrame, liveLayout, transcriptRows } from './layout.utils.js';
 import { ReactScreen } from './react-screen.component.js';
 import { reflowRescue, resizeRescueEnabled } from './reflow.utils.js';
-import type { ReactScreenProps, ReactViewParams, TranscriptLine } from './react-screen.types.js';
+import type {
+  ReactScreenProps,
+  ReactViewParams,
+  TranscriptLine,
+  ViewsSource,
+} from './react-screen.types.js';
 
 /** React/Ink owns output; pi supplies only the established editor and keyboard protocol. */
 export class ReactView implements ChatView {
@@ -32,6 +37,7 @@ export class ReactView implements ChatView {
   #live = '';
   #approval = '';
   #queue = '';
+  #views: ViewsSource | undefined;
   #status: StatusInfo;
 
   /** A `readOnly` view builds no editor, so it has nothing to type in and no editor input. */
@@ -136,6 +142,11 @@ export class ReactView implements ChatView {
     this.#status = info;
   }
 
+  /** Sets where the live views' rows come from, asked at each draw; none draws no views. */
+  setViews(source: ViewsSource | undefined): void {
+    this.#views = source;
+  }
+
   get columns(): number {
     return Math.max(1, this.#host.terminal.columns);
   }
@@ -168,6 +179,9 @@ export class ReactView implements ChatView {
       // Static memoizes by array identity, so an appended frame needs a fresh array.
       history: this.#history.slice(),
       live: this.#live,
+      ...(this.#views && {
+        views: this.#views.rows({ columns: Math.max(1, columns), rows: Math.max(2, rows) }),
+      }),
       approval: this.#approval,
       queue: this.#queue,
       status: this.#status,
@@ -181,6 +195,8 @@ export class ReactView implements ChatView {
   }
 
   #draw(): void {
+    // Before the frame is built: fitting the views to the width can change what they answer.
+    this.#views?.fit({ columns: this.columns });
     this.#drawn = this.snapshot;
     this.#instance?.rerender(createElement(ReactScreen, this.#drawn));
   }
