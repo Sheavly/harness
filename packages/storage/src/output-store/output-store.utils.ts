@@ -4,7 +4,7 @@ import { OutputError } from '@sheavly/core/errors/output.errors';
 export function notFound(ref: string): OutputError {
   return new OutputError({
     reason: 'not_found',
-    message: `No stored output ${ref} in this conversation. It may never have existed, or belong to another conversation.`,
+    message: `No stored output ${ref} in this conversation. It may never have existed, belong to another conversation, or have been removed to make room for newer output in a long conversation.`,
   });
 }
 
@@ -29,6 +29,6 @@ export function deleted(): OutputError {
 export function tooManyLogs(maxLogs: number): OutputError {
   return new OutputError({
     reason: 'quota_exceeded',
-    message: `This conversation already stores ${String(maxLogs)} command outputs, the most it keeps.`,
+    message: `This conversation already stores ${String(maxLogs)} command outputs, the most it keeps, and all of them are still being captured.`,
   });
 }

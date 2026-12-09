@@ -46,15 +46,16 @@ describe('a conversation’s stored-output quota', () => {
     expect(await reopened.close()).toMatchObject({ status: 'incomplete' });
   });
 
-  it('refuses a new capture past the most logs, saying so, and still serves the old ones', async () => {
+  it('refuses a new capture past the most logs when every log is still capturing, and keeps them', async () => {
     const outputs = store({ maxLogs: 2 });
     const first = await outputs.create();
-
-    await first.close();
-    await (await outputs.create()).close();
+    const second = await outputs.create();
 
     await expect(outputs.create()).rejects.toMatchObject({ reason: 'quota_exceeded' });
-    expect(await outputs.log(first.log.ref)).toMatchObject({ status: 'complete' });
+    expect(await outputs.log(first.log.ref)).toMatchObject({ status: 'capturing' });
+    expect(await outputs.log(second.log.ref)).toMatchObject({ status: 'capturing' });
+    await first.close();
+    await second.close();
   });
 });
 
@@ -70,6 +71,9 @@ describe('the quota under concurrency and failure', () => {
 
     expect(refused).toHaveLength(7);
     expect(refused.every((error) => error.reason === 'quota_exceeded')).toBe(true);
+    await Promise.all(
+      results.flatMap((result) => (result.status === 'fulfilled' ? [result.value.close()] : [])),
+    );
   });
 
   it('frees the log slot when a capture fails to start, so the failure does not use it up', async () => {

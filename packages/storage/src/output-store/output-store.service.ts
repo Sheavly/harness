@@ -28,6 +28,12 @@ import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
 import { PRIVATE_FILE_MODE, PRIVATE_FOLDER_MODE } from '../json-file/json-file.constants.js';
 import { readJsonFile, writeJsonFile } from '../json-file/json-file.helper.js';
 import { assertSafeRoot, namedPath } from '../safe-path/safe-path.helper.js';
+import { evictOldestLogs } from './output-eviction.helper.js';
+import {
+  EVICTION_BATCH_DIVISOR,
+  LOG_EXTENSION,
+  RECORD_EXTENSION,
+} from './output-store.constants.js';
 import type { OutputStoreLimits } from './output-store.types.js';
 import { deleted, notFound, tooManyLogs, unavailable } from './output-store.utils.js';
 import { measureLogs } from './output-usage.helper.js';
@@ -42,7 +48,8 @@ type Usage = { bytes: number; logs: number };
  * `<ref>.json` the final state, written when the capture ends. A log with no record is one whose
  * process died mid-capture, and is reported `incomplete`. A reference is a UUID, never a path, and
  * the folder is the conversation's, so another conversation's reference is `not_found`. The folder
- * goes with the conversation when it is deleted; nothing else removes a log.
+ * goes with the conversation when it is deleted; the only other thing that removes a log is the
+ * count limit, which evicts the oldest finished ones to make room for a new capture.
  *
  * The conversation's quota (bytes and logs) is measured from disk once, then counted as captures
  * are accepted, so it holds across a reopen. It assumes this store is the only writer of its
@@ -54,7 +61,13 @@ export class FileOutputStore implements OutputStore {
   readonly #limits: OutputStoreLimits;
   /** Captures being started, so a delete can wait for them before it removes the folder. */
   readonly #starting = new Set<Promise<unknown>>();
+  /**
+   * Captures that hold a log slot but are not in `#live` yet: their file may already exist, and
+   * eviction must not take it for a finished log.
+   */
+  readonly #opening = new Set<OutputRef>();
   #usage: Promise<Usage> | undefined;
+  #eviction: Promise<void> = Promise.resolve();
   #retired = false;
 
   /** `limits` is for tests: the protocol's limits are too large to reach in one. */
@@ -71,10 +84,11 @@ export class FileOutputStore implements OutputStore {
   }
 
   /**
-   * Starts a capture. Rejects with `quota_exceeded` when the conversation already holds its most
-   * logs, `unavailable` when storage fails or the conversation was deleted. Bytes are counted
-   * against the conversation's quota as they are accepted, so a log that would pass it ends
-   * `incomplete` with the reason.
+   * Starts a capture. At the most logs the oldest finished ones are evicted first. Rejects with
+   * `quota_exceeded` only when every log is still capturing, and `unavailable` when storage fails
+   * (evicting included) or the conversation was deleted. Bytes are counted against the
+   * conversation's quota as they are accepted, so a log that would pass it ends `incomplete` with
+   * the reason.
    */
   create(): Promise<OutputWriter> {
     const starting = this.#start();
@@ -154,22 +168,53 @@ export class FileOutputStore implements OutputStore {
 
       const usage = await this.#usageOnDisk();
 
+      if (usage.logs >= this.#limits.maxLogs) await this.#evictOldest(usage);
+
       // Checked and taken in one step, so concurrent starts cannot all pass the same check.
       if (usage.logs >= this.#limits.maxLogs) throw tooManyLogs(this.#limits.maxLogs);
       usage.logs += 1;
       reserved = usage;
+      this.#opening.add(ref);
 
       return await this.#open({ ref, usage });
     } catch (caughtError) {
       if (reserved) reserved.logs -= 1;
       if (caughtError instanceof OutputError) throw caughtError;
       throw unavailable(caughtError);
+    } finally {
+      this.#opening.delete(ref);
     }
+  }
+
+  /**
+   * Makes room by removing the oldest finished logs, a batch at a time. Evictions run one after
+   * another so two starts never free the same log twice; running captures are never removed.
+   */
+  #evictOldest(usage: Usage): Promise<void> {
+    const evicting = this.#eviction.then(async () => {
+      // A start queued behind another may find room already made.
+      if (usage.logs < this.#limits.maxLogs) return;
+
+      await evictOldestLogs({
+        folder: this.#folder,
+        isRunning: (ref) => this.#live.has(ref) || this.#opening.has(ref),
+        count: Math.max(1, Math.ceil(this.#limits.maxLogs / EVICTION_BATCH_DIVISOR)),
+        onEvicted: (freed) => {
+          usage.logs -= 1;
+          usage.bytes -= freed.bytes;
+        },
+      });
+    });
+
+    // The chain survives a failed eviction; the caller still sees the failure.
+    this.#eviction = Promise.allSettled([evicting]).then(() => undefined);
+
+    return evicting;
   }
 
   async #open(params: { ref: OutputRef; usage: Usage }): Promise<FileOutputWriter> {
     const { ref, usage } = params;
-    const file = this.#file({ ref, extension: '.log' });
+    const file = this.#file({ ref, extension: LOG_EXTENSION });
 
     await mkdir(this.#folder, { recursive: true, mode: PRIVATE_FOLDER_MODE });
 
@@ -232,7 +277,7 @@ export class FileOutputStore implements OutputStore {
     // Until the record exists a reader must still see the live writer, not a log "without a
     // record". If the write fails the writer stays, so its own reason is what readers get.
     await writeJsonFile({
-      file: this.#file({ ref: log.ref, extension: '.json' }),
+      file: this.#file({ ref: log.ref, extension: RECORD_EXTENSION }),
       value: { status: log.status, ...(log.reason !== undefined && { reason: log.reason }) },
     });
     this.#live.delete(log.ref);
@@ -241,7 +286,7 @@ export class FileOutputStore implements OutputStore {
   async #readRecord(ref: OutputRef): Promise<z.infer<typeof metaSchema> | undefined> {
     try {
       return await readJsonFile({
-        file: this.#file({ ref, extension: '.json' }),
+        file: this.#file({ ref, extension: RECORD_EXTENSION }),
         schema: metaSchema,
         holdsSecrets: true,
       });
@@ -252,7 +297,7 @@ export class FileOutputStore implements OutputStore {
 
   async #size(ref: OutputRef): Promise<number> {
     try {
-      return (await stat(this.#file({ ref, extension: '.log' }))).size;
+      return (await stat(this.#file({ ref, extension: LOG_EXTENSION }))).size;
     } catch (caughtError) {
       if (isMissingPath(caughtError)) throw notFound(ref);
       throw unavailable(caughtError);
@@ -265,7 +310,7 @@ export class FileOutputStore implements OutputStore {
     work: (source: ByteSource) => Promise<T>;
   }): Promise<T> {
     const { ref, work } = params;
-    const file = this.#file({ ref, extension: '.log' });
+    const file = this.#file({ ref, extension: LOG_EXTENSION });
     const handle = await open(file, 'r').catch((caughtError: unknown) => {
       throw isMissingPath(caughtError) ? notFound(ref) : unavailable(caughtError);
     });

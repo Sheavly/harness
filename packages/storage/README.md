@@ -71,13 +71,16 @@ Complete command output (`ConversationStore.outputs(id)`, `FileOutputStore`) is 
 with `<output-ref>.json` written when the capture ends. A reference is a UUID, never a path, and a
 store only opens its own conversation's folder, so another conversation's reference is `not_found`.
 Retention: a log lives as long as its conversation, so it survives a reopen and a summary, and goes
-when the conversation is deleted; nothing else removes it. Deleting a conversation first ends its
-running captures and refuses new ones, so a command still printing cannot recreate the folder.
+when the conversation is deleted, or when the conversation holds its most logs and it is among the
+oldest finished ones (evicted in batches, never one still capturing; its reference is then
+`not_found`). Deleting a conversation first ends its running captures and refuses new ones, so a
+command still printing cannot recreate the folder.
 Capture never blocks the command and holds at most 8 MiB waiting for the disk; a log keeps at most
 128 MiB, and one conversation at most 1 GiB and 5,000 logs, counted from what is already on disk
 when the conversation is reopened. Past a size limit, or after a failed write, the log is marked
 `incomplete` with the reason and later output is dropped, so a partial log is never shown as whole.
-Past the log count a new command still runs, and its result says its full output is not stored.
+At the log count the oldest finished logs make room; only if all are still capturing does a new
+command run with its full output not stored, which its result says.
 Closing a log waits at most 5 seconds for queued writes: a stalled disk marks it `incomplete` (the
 end may be missing) instead of holding the task or a cancel. A log with no final record (the
 process died mid-capture) is reported `incomplete`. Reads are by byte range and search is a literal

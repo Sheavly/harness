@@ -1,6 +1,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
+import { LOG_EXTENSION } from './output-store.constants.js';
 
 /**
  * The bytes and the number of regular `.log` files already in `folder`; none when it does not
@@ -22,7 +23,7 @@ export async function measureLogs(folder: string): Promise<{ bytes: number; logs
   let logs = 0;
 
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.log')) continue;
+    if (!entry.isFile() || !entry.name.endsWith(LOG_EXTENSION)) continue;
 
     try {
       bytes += (await stat(path.join(folder, entry.name))).size;
