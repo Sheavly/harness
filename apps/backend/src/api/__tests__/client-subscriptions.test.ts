@@ -16,6 +16,7 @@ import {
   askUnheardApproval,
 } from '@sheavly/runtime/testing/tree-actions.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
+import { cuttableClient } from '../../testing/cuttable-client.fake.js';
 import { cuttingFetch } from '../../testing/cutting-fetch.fake.js';
 import { useOpenedServers } from '../../testing/opened-servers.fake.js';
 import { servedCommand } from '../../testing/served-command.fake.js';
@@ -33,19 +34,6 @@ const shape = (tree: TreeView) => tree.nodes.map(({ kind, state }) => `${kind} $
 /** The text of the output entries among `entries`, in order. */
 const textOf = (entries: NodeChannelEntry[]) =>
   entries.flatMap((entry) => (entry.type === 'output' ? [entry.text] : [])).join('');
-
-/** A client of the served conversation whose open streams `network.cut()` cuts, and that opens again at once. */
-function cuttableClient(world: Awaited<ReturnType<typeof servedConversation>>) {
-  const network = cuttingFetch();
-  const client = createClient({
-    url: world.url,
-    token: TEST_TOKEN,
-    fetch: network.fetch,
-    reconnect: { wait: () => new Promise((resolve) => setTimeout(resolve, 0)) },
-  });
-
-  return { client, network };
-}
 
 /** Starts reading `node`'s channel through `client`: the entries read so far, and when it has ended. */
 async function readingNode(params: {
