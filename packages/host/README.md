@@ -266,9 +266,18 @@ main session that title, so every place it is shown agrees. `migrateStored(id)` 
 stored before the channel layout its channels, or one that has agent channels and no tree its
 tree, without reopening it (`StoredAccess`, through `StoredOperations`): it runs only the
 pre-channel migration, so no live conversation, agent, history entry or repair is made and the
-index (its `updatedAt`), stream, histories, outputs and existing channels are not touched; the
-only other file written is `format.json` (version 2), by the format chain of the store the backend
-gives the host, when it converts the conversation. It
+index (its `updatedAt`), stream, histories and outputs are not touched; the format chain of the store
+the backend gives the host writes `format.json` (version 3) and also converts the conversation's agent
+channels of the earlier form at that first access, rewriting them in place (keeping the originals in
+`channels.before-items/`, and naming what it could not read in `channels.unreadable.json`), which the
+reopen's own migration then finds done. EVERY conversation gets a `format.json` `{"version":3}` written
+at its first access, whatever the call: a write to every conversation folder, and for one already in the
+item form nothing else changes. A conversation that has channels whose item model step fails is
+answered `failed` (a closed reason), where it was answered `has_channels`. Apart from that the answer
+does not change: only an upgrade that
+gave the conversation its channels or its tree counts as `migrated` (the app tells the host's watch only
+that part, which the backend's `CHANNEL_LAYOUT_VERSION` names), so one that already had them stays
+`has_channels`, and the command's lines are what they were. It
 answers `{ outcome, reason? }` (`migrated`, `has_channels` (it has a tree), `nothing_to_migrate`
 or `failed` with the closed reason the reopen's failure has; a failure leaves no channels, so the
 next call or a reopen tries again) and tells `onStoredChannelsProblem` as a reopen does. It waits

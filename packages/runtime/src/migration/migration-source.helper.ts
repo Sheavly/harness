@@ -1,7 +1,7 @@
-import type { ChannelEntry, ConversationStore } from '@sheavly/core/store/store.types';
+import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { MigrationSource } from './migration.types.js';
+import type { ChannelMigrationStore, MigrationSource } from './migration.types.js';
 
 /**
  * Where conversation `id`'s migration reads and writes. A replacement that was begun and not
@@ -10,7 +10,7 @@ import type { MigrationSource } from './migration.types.js';
  * conversation's own channels (the tree, the usage) are not looked at.
  */
 export async function migrationSourceOf(params: {
-  store: Pick<ConversationStore, 'channel' | 'channels' | 'migrateChannels'>;
+  store: ChannelMigrationStore;
   id: ConversationId;
 }): Promise<MigrationSource> {
   const { store, id } = params;

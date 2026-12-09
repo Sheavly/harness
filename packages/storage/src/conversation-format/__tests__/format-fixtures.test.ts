@@ -27,21 +27,26 @@ const PINNED = new Map([
   ['v0/current-form', 'db1a23e0ad50f1a5f883ba6244c878c16df1e780b54c42ce45029da5c4a5ffe0'],
   ['v0/stream-only', '287d9fea7c122176851f280363d23a65e3e9e3daf73d431d66953c4383114cb9'],
   ['v1/channels-no-tree', 'ceb26e7cc28766a10e3ce7a450bb2274f4018dd16798194bd44f357e098d42a6'],
+  ['v2/event-form-agents', '13b3b5b9a43be6d60f9bcf4e1e596694d65d8f63cb43fdab6dedcb91b298b7b1'],
 ]);
 
 /**
  * The version the detector places each fixture at, by `v<n>/<name>`, when it has no version file.
- * A fixture holds the form it stands for, and a conversation already in the form the program reads
- * starts at the latest version: `current-form` has channels and a tree, so no step has anything to do.
+ * A fixture holds the form it stands for: `current-form` has channels and a tree, so it reads as
+ * version 2 and only the last step looks at it.
  */
 const STARTS = new Map([
   ['v0/current-form', 2],
   ['v0/stream-only', 0],
   ['v1/channels-no-tree', 1],
+  ['v2/event-form-agents', 2],
 ]);
 
-/** What a step leaves in a conversation's folder while it runs: none may be left behind. */
-const LEFTOVER = /(\.replace|\.tmp|\.migrating\.json|\.importing|\.adding|\.before-items)(\/|$)/;
+/**
+ * What a step leaves in a conversation's folder while it runs: none may be left behind. The
+ * originals the item model step keeps (`channels.before-items`) are kept on purpose, not left.
+ */
+const LEFTOVER = /(\.replace|\.tmp|\.migrating\.json|\.importing|\.adding)(\/|$)/;
 
 async function lineCount(file: string): Promise<number> {
   return (await readFile(file, 'utf8')).split('\n').filter(Boolean).length;
@@ -113,7 +118,10 @@ describe.each(listFixtures())('the fixture v$version/$name', (fixture) => {
     await runner.makeCurrent(id);
 
     expect((await filesOf(folder)).filter((name) => LEFTOVER.test(name))).toEqual([]);
-    expect(await readdir(folder)).not.toEqual(expect.arrayContaining(['channels.before-items']));
+    // Only a conversation with agent channels in the earlier form has originals to keep.
+    expect((await readdir(folder)).includes('channels.before-items')).toBe(
+      fixture.name === 'event-form-agents',
+    );
   });
 
   it('is written by a second run not at all', async () => {
@@ -127,15 +135,18 @@ describe.each(listFixtures())('the fixture v$version/$name', (fixture) => {
     expect(await snapshotOf(folder)).toEqual(settled);
   });
 
-  it.runIf(FORMAT_VERSION === STARTS.get(`v${String(fixture.version)}/${fixture.name}`))(
-    'is not written at all by the run, when it is already in the form this program reads',
+  it.runIf(fixture.name === 'current-form')(
+    'is written by the run only as its version file, when it is already in the form this program reads',
     async () => {
       const { id, runner, folder } = await open();
       const before = await snapshotOf(fixture.folder);
 
       await runner.makeCurrent(id);
 
-      expect(await snapshotOf(folder)).toEqual(before);
+      expect({ ...(await snapshotOf(folder)), 'format.json': '' }).toEqual({
+        ...before,
+        'format.json': '',
+      });
     },
   );
 });

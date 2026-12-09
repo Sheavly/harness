@@ -1,11 +1,11 @@
 import {
-  CHANNELS_FOLDER,
+  CHANNEL_MIGRATION_FILE,
   HISTORY_LOG_FILE,
   INDEX_FILE,
   LEGACY_HISTORY_FILE,
   STREAM_FILE,
 } from '../conversation-store/conversation-store.constants.js';
-import { isChannelsWithoutTree, isStreamOnly } from './format-rules.utils.js';
+import { hasTreeChannel, isChannelsWithoutTree, isStreamOnly } from './format-rules.utils.js';
 import type { DetectionRule } from './format-upgrade.types.js';
 
 /**
@@ -14,14 +14,16 @@ import type { DetectionRule } from './format-upgrade.types.js';
  * step adds the rule for the form before it, from what a conversation's folder holds (the names in
  * `FormatEvidence`: which of `history.json`, `stream.jsonl`, `channels/tree.jsonl` it has), and the
  * first line of a channel when the names are not enough. Today's: a stream and no channel is
- * version 0; a stream, channels and no tree is version 1; every other conversation without a
- * version file is version 2 (one with a tree, a new empty one, and the half form: channels with no
- * tree and no stream, which no step can repair), with nothing written for it. The detector reads
- * names only, never the stream.
+ * version 0; a stream, channels and no tree is version 1; a tree is version 2 (its agent channels
+ * may still be in the earlier form, which the item model step finds out by reading each one's
+ * first entry); every other conversation without a version file is the latest version (a new empty
+ * one, and the half form: channels with no tree and no stream, which no step can repair), with
+ * nothing written for it. The detector reads names only, never the stream and never a channel.
  */
 export const DETECTION_RULES: readonly DetectionRule[] = [
   { version: 0, matches: isStreamOnly },
   { version: 1, matches: isChannelsWithoutTree },
+  { version: 2, matches: hasTreeChannel },
 ];
 
 /** How many conversations' refusals the store remembers having told; the oldest goes first. */
@@ -40,14 +42,15 @@ export const FAILED_UPGRADE_MEMORY_MS = 60_000;
 
 /**
  * The files of a conversation's folder that a step may read to convert it (the index, the stream
- * and the two forms of the main history, and the `channels` folder itself, which the tree step
- * reads): a failed upgrade is remembered with their size and modification time, so a repaired or
- * replaced one is tried again at once. The folder's own time moves when a channel is added or
- * removed, which is how an ambiguous pair of channels is repaired; a channel rewritten in place is
- * not seen, and is tried again when the memory expires.
+ * and the two forms of the main history, and the marker of a cut-short item model replacement,
+ * which that step resumes): a failed upgrade is remembered with their size and modification time,
+ * so a repaired or replaced one is tried again at once. The `channels` folder is kept apart
+ * (`CHANNELS_FOLDER`, read as the sorted channel logs with each one's size and modification time,
+ * never the folder's own time: a failed step's temporary logs would move it at every access), so
+ * a channel added, removed or rewritten is seen, which is how an ambiguous pair is repaired.
  */
 export const UPGRADE_EVIDENCE_FILES: readonly string[] = [
-  CHANNELS_FOLDER,
+  CHANNEL_MIGRATION_FILE,
   INDEX_FILE,
   STREAM_FILE,
   HISTORY_LOG_FILE,

@@ -14,18 +14,22 @@ import type { PlacedStreamOnly } from './stream-only.types.js';
 /**
  * Test-only: a raw store on the placed conversation's workspace, a runner over `steps` (the shipped
  * chain when not given) and the decorated store over both. Each call is a process: a store and a
- * runner that have loaded nothing, over one folder.
+ * runner that have loaded nothing, over one folder. `store`, when given, is the raw store of a
+ * test that needs its own (it must serve `placed.workspace`).
  */
 export function formatWorldOver(params: {
   placed: PlacedStreamOnly;
   steps?: readonly FormatStep[];
   hook?: FormatHook;
+  store?: StreamReadCountingStore;
 }) {
   const { placed, steps, hook } = params;
-  const store = new StreamReadCountingStore({
-    folder: placed.workspace,
-    onProblem: () => undefined,
-  });
+  const store =
+    params.store ??
+    new StreamReadCountingStore({
+      folder: placed.workspace,
+      onProblem: () => undefined,
+    });
   const progress: FormatProgress[] = [];
   const runner = new FormatRunner({
     store,

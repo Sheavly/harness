@@ -1,0 +1,6 @@
+{"cursor":"s0","at":1350,"channel":"a2","type":"opened","node":{"id":"a2","kind":"agent","title":"Reader","state":"running","startedAt":1275,"parent":"a1","spawnedBy":"call_1","sessionId":"bdd3778f-d0ad-4a9d-848e-d534a8f43d79"},"spawnedAt":{"channel":"a1","cursor":"s5"}}
+{"cursor":"s1","at":1375,"channel":"a2","type":"event","event":{"seq":0,"type":"text_delta","text":"Child text."}}
+{"cursor":"s2","at":1400,"channel":"a2","type":"event","event":{"seq":1,"call":{"id":"c1","name":"read_file","input":{"path":"a.ts"}},"description":"calling read_file","type":"tool_call_started"}}
+{"cursor":"s3","at":1425,"channel":"a2","type":"event","event":{"seq":2,"type":"turn_end","turn":1,"stopReason":"end_turn"}}
+{"cursor":"s4","at":1450,"channel":"a2","type":"event","event":{"seq":3,"call":{"id":"c1","name":"read_file","input":{"path":"a.ts"}},"description":"calling read_file","type":"tool_result","message":{"role":"tool","toolCallId":"c1","content":"ok","isError":false,"at":1},"durationMs":1}}
+{"cursor":"s5","at":1550,"channel":"a2","type":"closed","state":"completed","outcome":"completed"}

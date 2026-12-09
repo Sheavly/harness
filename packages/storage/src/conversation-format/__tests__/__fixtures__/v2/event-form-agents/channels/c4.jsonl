@@ -1,0 +1,2 @@
+{"cursor":"b0","at":2025,"channel":"c4","type":"opened","node":{"id":"c4","kind":"command","title":"work","state":"running","startedAt":1950,"parent":"a1","spawnedBy":"call_1","command":"npm test","description":"work","output":""},"spawnedAt":{"channel":"a1","cursor":"s14"}}
+{"cursor":"b0","at":2150,"channel":"c4","type":"closed","state":"completed","exitCode":0}

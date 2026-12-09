@@ -2,6 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { StreamToChannelsStep } from '@sheavly/runtime/format-steps/stream-to-channels/stream-to-channels-step.service';
+import { snapshotOf } from '../../testing/channel-migration.fake.js';
 import { collect } from '../../testing/collect.fake.js';
 import { dyingAt } from '../../testing/failing-step.fake.js';
 import { refusalOf } from '../../testing/format-world.fake.js';
@@ -25,12 +26,12 @@ describe('the stream to channels step, the first of the chain', () => {
 
     expect(await world.store.channels(world.id)).toEqual([]);
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
-    // The step wrote the tree with the channels, so the tree step has nothing to do: its work is
-    // already there and the version moves past it.
+    // The step wrote the tree with the channels and the agent channels in the item form, so the
+    // two steps after it have nothing to do: their work is already there and the version moves past them.
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 0,
-      to: 2,
-      steps: 2,
+      to: 3,
+      steps: 3,
       current: true,
     });
 
@@ -45,7 +46,7 @@ describe('the stream to channels step, the first of the chain', () => {
 
     await world.runner.makeCurrent(world.id);
 
-    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 2 });
+    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 3 });
   });
 
   it('reports its counts as the runner’s progress: none done, then the channels written of the total', async () => {
@@ -65,11 +66,27 @@ describe('the stream to channels step, the first of the chain', () => {
     expect(written.at(-1)?.done).toBe(planned?.total);
   });
 
-  it('does nothing for a conversation that has channels, whatever else it holds', async () => {
+  it('does nothing for a conversation that has channels, whatever else it holds: it reads as version 2 and only the version file is written', async () => {
     const world = await openStreamWorld({ root: root('has') });
 
     await world.runner.makeCurrent(world.id);
     await rm(world.formatFile);
+    // What the first run reported is not what the test is about.
+    world.progress.length = 0;
+
+    const before = await snapshotOf(world.folder);
+
+    expect(await world.runner.makeCurrent(world.id)).toEqual({
+      from: 2,
+      to: 3,
+      steps: 1,
+      current: true,
+    });
+    expect(world.progress).toEqual([]);
+    expect({ ...(await snapshotOf(world.folder)), 'format.json': '' }).toEqual({
+      ...before,
+      'format.json': '',
+    });
     await expectRunWritesNothing(world);
   });
 
@@ -85,7 +102,7 @@ registerStepContract({
   index: 0,
   open: openStreamWorld,
   root,
-  upgraded: { from: 0, to: 2, steps: 2 },
+  upgraded: { from: 0, to: 3, steps: 3 },
   channel: 'tree',
   added: ['channels/tree.jsonl', 'format.json'],
 });
@@ -121,13 +138,14 @@ describe('a process that dies while the step runs', () => {
     const restarted = await openStreamWorld({ root: root('dies'), seed: false });
 
     // The channels and the tree are whole, so with no version file the detector reads the form
-    // that has a tree: nothing runs again.
+    // that has a tree: the stream step does not run again, and the version is written.
     expect(await restarted.runner.makeCurrent(restarted.id)).toEqual({
       from: 2,
-      to: 2,
-      steps: 0,
+      to: 3,
+      steps: 1,
       current: true,
     });
+    expect(await readFormatVersion({ folder: restarted.folder })).toBe(3);
     expect(await restarted.store.channels(restarted.id)).toContain('tree');
   });
 });

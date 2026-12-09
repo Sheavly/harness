@@ -21,7 +21,8 @@ const scenarios = {
   crashed: () => path.join(temp.path(), 'crashed'),
   clean: () => path.join(temp.path(), 'clean'),
   versionAfter: 1,
-  latest: 2,
+  latest: 3,
+  readsAs: 2,
 };
 
 /** The shipped step, whose set is cut short by a failure while its second channel is staged. */
@@ -64,6 +65,6 @@ describe('a stream step that fails while its set is staged', () => {
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
     expect((await readdir(world.folder)).filter((name) => name.startsWith('channels'))).toEqual([]);
 
-    await restartReachesCleanEnd({ scenarios, stored: 2 });
+    await restartReachesCleanEnd({ scenarios, stored: 3 });
   });
 });

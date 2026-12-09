@@ -53,6 +53,11 @@ type CrashScenarios = {
   clean: () => string;
   /** The version the step's own version write leaves. */
   versionAfter: number;
+  /**
+   * The version a conversation with the step's work whole and no version file reads as: the
+   * detector's rule for a tree. The steps after it run from there, so it ends with a version file.
+   */
+  readsAs: number;
 };
 
 /** The channels a conversation that is never cut short ends with. */
@@ -66,8 +71,7 @@ async function cleanEnd(scenarios: CrashScenarios) {
 
 /**
  * A new process over what a crash or a failure left: it reaches the clean end and then writes
- * nothing. `stored` is the version file after it: work that is whole with no version file reads as
- * the latest version and the file is not written for it, otherwise the file is written.
+ * nothing. `stored` is the version file after it.
  */
 export async function restartReachesCleanEnd(params: {
   scenarios: CrashScenarios;
@@ -92,19 +96,12 @@ export async function restartReachesCleanEnd(params: {
   return restarted;
 }
 
-/** The version file a restart leaves after a crash that left `expected`, when the chain ends at `latest`. */
-function storedAfter(params: { expected: CrashPoint; latest: number }): number | undefined {
-  const { expected, latest } = params;
-
-  return expected.made && expected.version === undefined ? undefined : latest;
-}
-
 /**
  * Registers the scenarios every step has: a process that dies, and a step that fails, at each
  * point; both leave nothing or a whole step and the next process reaches the clean end.
  */
 export function registerCrashScenarios(scenarios: CrashScenarios & { latest: number }): void {
-  const { step, open, crashed, versionAfter, latest } = scenarios;
+  const { step, open, crashed, versionAfter, latest, readsAs } = scenarios;
   const points = Object.entries(crashPointsOf(versionAfter));
 
   describe(`a process that dies while the ${step} step upgrades a conversation`, () => {
@@ -121,16 +118,13 @@ export function registerCrashScenarios(scenarios: CrashScenarios & { latest: num
         // Both steps start from a conversation with no tree, so it is there when the work is.
         expect((await world.store.channels(world.id)).includes('tree')).toBe(expected.made);
 
-        await restartReachesCleanEnd({
-          scenarios,
-          stored: storedAfter({ expected, latest }),
-        });
+        await restartReachesCleanEnd({ scenarios, stored: latest });
       },
     );
   });
 
   describe(`a conversation the ${step} step made whole before the version moved`, () => {
-    it('is not upgraded again: with no version file it reads as the latest version, and nothing runs', async () => {
+    it('is not upgraded again: with no version file it reads as the version of a tree, and only the steps after run', async () => {
       const death = dyingAt({ point: 'before_version', step });
       const world = await open({ root: crashed(), hook: death.hook });
 
@@ -140,12 +134,12 @@ export function registerCrashScenarios(scenarios: CrashScenarios & { latest: num
       const restarted = await open({ root: crashed(), seed: false });
 
       expect(await restarted.runner.makeCurrent(restarted.id)).toEqual({
-        from: latest,
+        from: readsAs,
         to: latest,
-        steps: 0,
+        steps: latest - readsAs,
         current: true,
       });
-      expect(await readFormatVersion({ folder: restarted.folder })).toBeUndefined();
+      expect(await readFormatVersion({ folder: restarted.folder })).toBe(latest);
       expect(restarted.progress).toEqual([]);
     });
   });
@@ -162,10 +156,7 @@ export function registerCrashScenarios(scenarios: CrashScenarios & { latest: num
         expect((await refusalOf(world.runner.makeCurrent(world.id))).format).toBe('upgrade_failed');
         expect(await readFormatVersion({ folder: world.folder })).toBe(expected.version);
 
-        await restartReachesCleanEnd({
-          scenarios,
-          stored: storedAfter({ expected, latest }),
-        });
+        await restartReachesCleanEnd({ scenarios, stored: latest });
       },
     );
   });

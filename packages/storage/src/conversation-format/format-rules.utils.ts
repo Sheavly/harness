@@ -26,6 +26,16 @@ export function isStreamOnly(evidence: FormatEvidence): boolean {
 }
 
 /**
+ * Whether a conversation with no version file has a tree channel: the form whose agent channels may
+ * still be in the earlier form, which the item model step looks at. Names are all the evidence
+ * reads, so the detector never reads a channel's first entry (the step does). Every earlier rule
+ * is asked first: a stream with channels and a tree (a migrated one) is this form too.
+ */
+export function hasTreeChannel(evidence: FormatEvidence): boolean {
+  return evidence.names.has(`${CHANNELS_FOLDER}/${TREE_CHANNEL_NAME}${CHANNEL_LOG_SUFFIX}`);
+}
+
+/**
  * Whether a conversation with no version file has channels, no tree and a `stream.jsonl`: the form
  * that needs its tree built from the stream. The names say it, and the stream is not read: a
  * `stream.jsonl` with no entry counts here, and the step does not apply to it (it stays at version

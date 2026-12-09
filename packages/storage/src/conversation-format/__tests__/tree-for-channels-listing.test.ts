@@ -70,7 +70,7 @@ describe('a conversation whose channels cannot be listed when the chain asks abo
       expect(await world.store.channels(world.id)).not.toContain('tree');
 
       expect(await world.upgrading.channels(world.id)).toContain('tree');
-      expect(await readFormatVersion({ folder: world.folder })).toBe(2);
+      expect(await readFormatVersion({ folder: world.folder })).toBe(3);
     },
   );
 });
