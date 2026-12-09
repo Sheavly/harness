@@ -25,8 +25,10 @@ export const SEARCH_WINDOW_BYTES = 256 * 1024;
 export const MAX_LOG_BYTES = 128 * 1024 * 1024;
 
 /**
- * The most one conversation's stored output may take, and the most logs it may hold. Past either, a
- * new command still runs but its full output is not stored, and its result says so.
+ * The most one conversation's stored output may take, and the most logs it may hold. Past the byte
+ * limit a log ends incomplete. At the log limit the oldest finished logs are evicted to make room;
+ * only when every log is still capturing does a new command run without its full output stored,
+ * and its result says so.
  */
 export const MAX_CONVERSATION_BYTES = 1024 * 1024 * 1024;
 export const MAX_CONVERSATION_LOGS = 5_000;
