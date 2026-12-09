@@ -5,7 +5,7 @@ The `start_agent`, `report_status` and `message_agent` tools. The session tree, 
 ## Sub-agents
 
 `createSubAgentTool(options)` (`@sheavly/tools/sub-agent/`) is the `start_agent` tool: it starts a
-sub-agent on one task, `{ title, task }`.
+sub-agent on one task, `{ title, task, attachments? }`.
 
 - **A background task.** The sub-agent runs as a task of kind `agent` (finite work, named apart so
   a UI can count it separately from commands and services) in the parent's `TaskRegistry`, so the
@@ -39,7 +39,18 @@ sub-agent on one task, `{ title, task }`.
 - **Approvals.** A sub-agent's tools ask the user through the same approval registry as the main
   session; the request carries the sub-agent's `sessionId`. A UI names the asker from the tree's
   node: see `watchTreeApprovals` in [@sheavly/client](../../client/docs/design.md).
-- **Its own context.** A sub-agent sees only its task, not the parent's conversation.
+- **Its own context.** A sub-agent sees only its task, not the parent's conversation, and the
+  files the parent names. `attachments` is a list of references (at most as many as a message
+  holds) of files of the conversation: the parent reads each as the `attachment=<id>` beside a
+  file it was shown. They are looked up through `options.attachments` (an `AttachmentReader`,
+  `describe`) before any child exists, so the record comes from the store and never from the
+  caller, and they ride on the sub-agent's first message; its own model decides how each is shown
+  (an image as an image if it takes images, else the placeholder), as for any message. A repeated
+  reference is handed once. A reference that is not one of the conversation's files (unknown,
+  malformed or another conversation's: the reader does not tell them apart), a file that cannot be
+  read right now, and a run with no `options.attachments` each refuse the whole call with a
+  message that says what to do, and start nothing. `options.attachments` is passed on to the
+  sub-agents it starts, so a nested one can hand files down.
 - **Scopes.** The tool reaches the run through `options.scopes` (`SubAgentScopes`): `children`
   (a `ChildSessionScope`: `startChild`, `setModel`, `send`, `report`, `onUpdate`, `runChild`),
   `tasks` (a `TaskStarter`, so work still starts through `startWork`), `taskControl` (what the

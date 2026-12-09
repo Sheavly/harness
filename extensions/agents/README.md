@@ -9,7 +9,10 @@ host supplies an output store), `start_agent` with
 or commands. It reads the run's scoped services from the run services
 (`@sheavly/extension/run-services/run-services.utils`) in `activate`, as any extension can, so the host
 must supply them (`runServices`): `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`,
-`TASK_CONTROL`, `NODES`, `MODEL`, `INSTRUCTIONS` and, with an output store, `OUTPUT_READER`. It holds no
+`TASK_CONTROL`, `NODES`, `MODEL`, `INSTRUCTIONS` and, with an output store, `OUTPUT_READER`, and,
+when the app keeps attachments, `ATTACHMENTS`, which lets `start_agent` hand a sub-agent files of
+the conversation by reference (without it a call that names files is refused, saying the run
+keeps none). It holds no
 registry and does not import the loop: `CHILD_SESSIONS` runs a sub-agent's loop. `INSTRUCTIONS`
 is a live view of the system prompt, read when each sub-agent starts, so sub-agents get the
 sections other extensions contribute. Its options are
@@ -24,11 +27,11 @@ sub-agents started afterwards do not get it, sub-agents already running keep wha
 given, and the names are free to share again. `agents`' own output tools are never revoked. Its `sheavly.json` declares the services it requires
 (`session-info`, `child-sessions`, `background-tasks`, `task-control`, `nodes`, `model`,
 `instructions`),
-reads optionally (`output-reader`) and provides (`sub-agents`, with the grant it understands,
-`sub-agent:share`, under `services.grants`), every grant it uses
+reads optionally (`output-reader`, `attachments`) and provides (`sub-agents`, with the grant it
+understands, `sub-agent:share`, under `services.grants`), every grant it uses
 (`session:read`, `sub-agent:create`, `sub-agent:message`, `sub-agent:observe`,
 `sub-agent:report`, `task:start`, `task:read`, `task:cancel`, `task:read-any`,
-`task:cancel-any`, `node:read`, `model:call`, `output:read`: what each allows is in
+`task:cancel-any`, `node:read`, `model:call`, `output:read`, `attachment:read`: what each allows is in
 [scoped run services](../../packages/host/docs/run-services.md)) and every tool it can contribute
 under any option; the host holds it to that.
 
