@@ -349,10 +349,12 @@ export class TaskRegistry {
   /**
    * Stops a task and waits for it to exit. The caller asked for it and knows, so no notice follows
    * (`cancelByUser` is the cancel that is reported). Cancelled group members remain part of their
-   * notice.
+   * notice. `reason` becomes the work's abort reason (`signal.reason`): `TASK_INTERRUPT_REASON`
+   * says the task is stopped to be corrected, not to end, so work that holds something open for the
+   * correction (a sub-agent and its history) can tell it from a plain cancel, which has none.
    */
-  async cancel(id: TaskId): Promise<TaskInfo | undefined> {
-    return this.#stop({ id, silent: true });
+  async cancel(id: TaskId, reason?: string): Promise<TaskInfo | undefined> {
+    return this.#stop(id, true, reason);
   }
 
   /**
@@ -360,7 +362,7 @@ export class TaskRegistry {
    * started it is told: it settles like any finished task, a notice for the owner's next turn.
    */
   async cancelByUser(id: TaskId): Promise<TaskInfo | undefined> {
-    return this.#stop({ id, silent: false });
+    return this.#stop(id, false);
   }
 
   /** Stops everything still running (main run shutdown). */
@@ -393,10 +395,10 @@ export class TaskRegistry {
     return this.#settleWaiters.count;
   }
 
-  async #stop(params: { id: TaskId; silent: boolean }): Promise<TaskInfo | undefined> {
-    const entry = this.#tasks.get(params.id);
+  async #stop(id: TaskId, silent: boolean, reason?: string): Promise<TaskInfo | undefined> {
+    const entry = this.#tasks.get(id);
 
-    return entry && (await stopEntry({ entry, silent: params.silent }));
+    return entry && (await stopEntry({ entry, silent, reason }));
   }
 
   #entry(id: TaskId): Entry {
