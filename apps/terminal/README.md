@@ -168,15 +168,19 @@ fallback, squeezed onto one line and escaped as plain terminal text, so control 
 escape sequences from third-party code are shown as visible `\u…` codes and never reach the
 terminal. The renderer never switches on the event's `kind`, so a kind it has never heard of shows
 its fallback like any other, and `data` is never printed. The workbook's `step` describes it by
-kind and the first line of its text.
+kind and the first line of its text. The views an extension puts in the conversation are drawn
+separately (see Views); the `⬡` line stays as it is.
 
 ## Views
 
 The terminal draws all 16 core components of the view catalogue (`views/`, [views](docs/views.md)):
 `terminalCatalogue` for Ink, and `textOfViews` for the `classic` and `plain` modes, which are not
 React and write the runtime's text renderer's output (each view under its `⬡ owner — title` label,
-no styling). Nothing in the chat produces views yet, so neither is wired into a screen: #684 does
-that.
+no styling). The Ink chat follows the conversation's views and draws the ones on the transcript
+surface live in its footer, then writes each once to the scrollback when it is removed, idle for
+10 s, or the run ends, with `(updated N times)` when it changed (`src/react-screen/views-footer.service.ts`,
+[chat](docs/chat.md)). `textOfViews` is not wired into the `classic` and `plain` modes, and
+status, panel, notification and anchored views are placed on the transcript like any other.
 
 - **The frame.** Every view is drawn inside `terminalFrame`: a header built from the owner the
   runtime computed (never from the view), the owner whole and never cut, the title cut, and every

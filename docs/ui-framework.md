@@ -1386,7 +1386,9 @@ records; a log draws its last 20 lines; `button`, `form`, `choice` and `confirm`
 `textOfViews(runtime)`, with the frame labels and no styling. The conformance kit passes through the
 Ink catalogue with no override (`runConformance({ name: 'terminal-ink', … })` over Ink's own
 `renderToString({ columns })`, not `ink-testing-library`, whose width is fixed at 100) and through
-the text path. Nothing in the chat produces views yet: #684 wires both. Gaps: `format` is not
+the text path. The Ink chat draws the transcript views of a conversation live in its footer and
+writes each once to the scrollback; the `classic` and `plain` modes draw none, so the text path is
+not wired into a screen. Gaps: `format` is not
 applied, collapsible sections are drawn open, images are alt text only, and the frame cannot protect
 against a component that draws a raw string. See
 [the terminal's views](../apps/terminal/docs/views.md).

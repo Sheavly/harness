@@ -165,6 +165,60 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     ends; a log read from the store, which never saw them start, draws none. A sub-agent's card held
     for a call is let go when the item of that call starts or completes; an item with no call id
     cannot be matched, so its card waits for the run's end.
+- **Extension views** (the Ink screen only). A view an extension puts in the conversation's views
+  channel is drawn through the view catalogue (`views`, [views](views.md)), in its attribution
+  frame (`⬡ <extension> — <title>`), and never from its own strings. The chat follows the channel
+  next to the usage and shows the views of the transcript surface:
+  - **Live.** A view that is live is drawn in the footer, above the status line and under the
+    reply being written; the approval, the editor and the queue keep their rows first. It changes in place as the
+    extension updates it, redrawn at most every 100 ms (the updates in between are drawn together).
+    The footer gives the views at most a third of the screen's rows and at least 3
+    (`footerViewRows`); a view taller than that is cut from the bottom, and the last row says
+    `… N more rows`, with `and M more views` when views past those rows were not drawn (the views
+    are drawn in order only until the rows are filled, and each is drawn again only when it
+    changes). While a view is live the footer keeps the most rows it has taken, never more than
+    the views are given, so it does not jump as the view changes. A view that cannot be drawn is
+    one row, `⬡ <extension>: view could not be drawn`, in the footer and in the scrollback, and
+    the first such failure of the chat is one line, `✗ a view could not be drawn: <reason>`.
+  - **Written to the scrollback.** A view is written once, whole (up to 200 rows, then
+    `… N more rows`), in the transcript where it happened, and leaves the footer, when
+    - the extension removes it (any reason: closed, expired, the owner stopped, the conversation
+      closed),
+    - it has not changed for 10 s (`VIEW_IDLE_MS`, counted by this terminal's clock from when it
+      last saw the view change, or first saw it: a view that was quiet for hours before this
+      terminal attached is written 10 s after the attach, below the history),
+    - the run ends, or
+    - the chat is left.
+
+    A written view that changes again is live again and is written again by the next of these,
+    once for each revision, never twice for the same one. A reply that is streaming is not ended
+    by it: the view is written between two parts of the reply. A view that changed since it was
+    first drawn or last written ends with a dim `(updated N times)` (`(updated 1 time)` for one).
+    A view leaves the footer at once and is written on the next tick of the same 100 ms timer
+    that redraws, at most 400 rows in one tick (`COMMIT_ROWS_PER_TICK`): views past that in one
+    tick are not written, and one line, `… N views not shown`, says how many. A flood of views
+    put and removed therefore costs the scrollback a bounded number of rows, not one block each.
+
+  - **Two terminals** on one conversation show the same live views and, for a view removed by the
+    extension, write the same text. Writing a quiet view and writing at the end of a run are each
+    terminal's own, so two terminals can write a view that changes at that moment at different
+    revisions.
+  - **The `⬡ <extension>: <text>` line** of an `extension_event` is drawn as before; it is not the
+    view.
+  - **What is not drawn yet.** The `classic` screen, `SHEAVLY_PLAIN=1` and `follow` draw no views.
+    The chat announces none of the optional surfaces (status, panel, notification) to the views
+    runtime, so a view for one of them is placed on the transcript like any other: live in the
+    footer, then written to the scrollback. A view anchored to a node is placed the same way, not
+    under the node's card.
+  - **When the views cannot be followed.** A backend without a views channel shows no views and
+    says nothing. A views feed that is lost, at the start or later (the conversation closed, too
+    many resyncs, a lost stream), is one line, `✗ lost the views: <reason>`, once for the chat: the
+    reason is the backend's own words, so it is cut to 200 characters, its line breaks and tabs
+    become spaces and its control characters are shown as codes. What is live stays in
+    the footer, to be written when it is quiet for 10 s, when the run ends or when the chat is
+    left. No more views arrive after a loss, whatever happens to the screen (a resize across a
+    width class makes a new runtime on the same feed, which stays empty and says nothing more); the
+    chat is left and opened again to follow the views again.
 - **React and Ink draw the screen.** Completed lines are committed once with Ink's static output;
   the bounded live footer shows activity, elapsed time and `Ctrl+C to stop` while working.
   While a tool runs it also names the step and how long that step has run
