@@ -107,6 +107,11 @@ export class SessionRegistry {
     return this.#sessions.nodeIdOf(id);
   }
 
+  /** The session that is the node `nodeId`, the way back of `nodeIdOf`: none for a node that is no session, or a released one. */
+  sessionIdOf(nodeId: NodeId): SessionId | undefined {
+    return this.#sessions.sessionOfNode(nodeId);
+  }
+
   /** What a `TaskRegistry` needs to share these nodes: `new TaskRegistry(sessions.nodeOwners)`. */
   get nodeOwners(): NodeOwners {
     return { nodes: this.nodes, nodeIdOf: (id) => this.nodeIdOf(id) };

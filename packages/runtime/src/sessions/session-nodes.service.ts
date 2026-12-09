@@ -43,6 +43,11 @@ export class SessionNodes {
     return this.#nodeOf.get(id);
   }
 
+  /** The session that is the node `nodeId`, the way back of `nodeIdOf`; none for a node that is no session or was released. */
+  sessionOfNode(nodeId: NodeId): SessionId | undefined {
+    return this.#sessionOf.get(nodeId);
+  }
+
   get(id: SessionId): SessionInfo | undefined {
     const nodeId = this.#nodeOf.get(id);
     const node = nodeId === undefined ? undefined : this.registry.get(nodeId);
