@@ -50,6 +50,11 @@ export const RUN_SERVICE_GRANTS = {
     cancel: 'task:cancel-any',
     group: 'task:cancel-any',
   },
+  nodes: {
+    list: 'node:read',
+    subtree: 'node:read',
+    get: 'node:read',
+  },
   model: {
     stream: 'model:call',
   },

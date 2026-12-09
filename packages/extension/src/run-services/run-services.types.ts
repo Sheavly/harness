@@ -49,6 +49,7 @@ export type ApprovalRequester = {
  */
 export type SystemPromptView = { readonly text: string };
 
+export type { NodeInspection } from '@sheavly/runtime/nodes/node-reader.types';
 export type {
   ChildSessionScope,
   RunChildParams,
