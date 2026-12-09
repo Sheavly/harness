@@ -54,9 +54,11 @@ const expected = [
   {
     name: 'message_agent',
     description:
-      'Send a message to a sub-agent you started, while it keeps working: new instructions, a ' +
-      'narrower focus, an answer it needs. It sees the message at its next step. Address it by ' +
-      'the session id start_agent returned.',
+      'Send a message to a sub-agent you started. While it works, it sees the message at its next ' +
+      'step: new instructions, a narrower focus, an answer it needs. If it is idle (its report was ' +
+      'delivered and it stayed open), the message is the prompt of its next run: it goes on from ' +
+      'everything it already read and did, so use it for a follow-up on the same part of the work ' +
+      'instead of starting a new sub-agent. Address it by the session id start_agent returned.',
     parameters: {
       session: "The sub-agent's session id, from start_agent",
       message: 'What to tell it',

@@ -274,7 +274,7 @@ describe('message_agent: steering a running sub-agent', () => {
         signal: new AbortController().signal,
         context: { callId, description: 'd', session: main },
       }),
-    ).rejects.toThrow('was released');
+    ).rejects.toThrow('closed or released');
   });
 
   it('refuses a message while the sub-agent still holds all it may, which the loop shows the model as a tool error', async () => {

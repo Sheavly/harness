@@ -4,14 +4,25 @@ import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { attributeValue } from '@sheavly/core/text/text.utils';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { MessageAgentOptions } from './message-agent.types.js';
-import { messageAgentPrompts } from './message-agent.prompt.js';
+import {
+  messageAgentPrompts,
+  releasedAgentPrompt,
+  sentToIdlePrompt,
+  sentToRunningPrompt,
+} from './message-agent.prompt.js';
+import { continueIdleAgent } from './sub-agent-continue.helper.js';
 
 /**
  * `message_agent`: steers a running sub-agent without stopping it. The message waits in the
  * sub-agent's inbox and is added to its conversation at its next model call. Only the session
- * that started a sub-agent (or one above it) may message it; the registry refuses others.
+ * that started a sub-agent (or one above it) may message it; the registry refuses others. A
+ * sub-agent that is idle, its report delivered, is continued by its starter's message, which is
+ * the prompt of its next run on the history it already has; a message from above the starter
+ * waits in its inbox until then.
  */
-export function createMessageAgentTool({ sessions, children }: MessageAgentOptions) {
+export function createMessageAgentTool(options: MessageAgentOptions) {
+  const { sessions, children } = options;
+
   return defineTool({
     name: 'message_agent',
     description: messageAgentPrompts.description,
@@ -28,18 +39,34 @@ export function createMessageAgentTool({ sessions, children }: MessageAgentOptio
       }
 
       if (sessions.isReleased(id)) {
-        throw new ToolCallError({
-          reason: 'not_found',
-          message: `Sub-agent session ${id} already finished and its report was delivered, so it was released and cannot be messaged. Start a new sub-agent for more work`,
-        });
+        throw new ToolCallError({ reason: 'not_found', message: releasedAgentPrompt(id) });
       }
 
-      children.send({ id, content: message, from: context.session.id });
+      const sender = context.session.id;
       const target = sessions.get(id);
-
       // The title is written by whoever started the sub-agent (an extension names its own), and it
       // sits inside quotes: one line, no tag, and no quote that could end the quoted title early.
-      return `Sent to sub-agent "${attributeValue(target?.title ?? id)}" (session ${id}). It sees the message at its next step.`;
+      const title = attributeValue(target?.title ?? id);
+
+      if (target?.state === 'idle') {
+        const continued = continueIdleAgent({
+          options,
+          id,
+          title,
+          message,
+          sender,
+          starter: target && 'parentId' in target ? target.parentId : undefined,
+          call: { callId: context.callId, description: context.description },
+        });
+
+        if (continued !== undefined) return continued;
+      }
+
+      children.send({ id, content: message, from: sender });
+
+      return target?.state === 'idle'
+        ? sentToIdlePrompt({ title, sessionId: id })
+        : sentToRunningPrompt({ title, sessionId: id });
     },
   });
 }

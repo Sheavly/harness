@@ -6,9 +6,12 @@ import type { Tool } from '@sheavly/core/tool/tool.types';
 import type { ChildSessionScope } from '@sheavly/runtime/sessions/session-scope.types';
 import type { TaskControl, TaskStarter } from '@sheavly/runtime/tasks/task-scope.types';
 import type { SessionLookup } from './message-agent.types.js';
+import type { AgentResumes } from './sub-agent-resumes.service.js';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ModelSelection } from '@sheavly/protocol/model/model.types';
+import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
+import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 
 /**
  * What the sub-agent tool starts, runs and steers through, as scopes an extension holds:
@@ -65,4 +68,28 @@ export type SubAgentOptions = {
    * sub-agents it starts; none keeps nothing.
    */
   keepHistory?: (params: { session: SessionId; messages: readonly HistoryMessage[] }) => void;
+  /**
+   * Where the sub-agents started through these options are remembered so that `message_agent`
+   * can continue one that stayed idle; pass the same object to `createMessageAgentTool`. Passed
+   * on to the sub-agents they start. None: a sub-agent cannot be continued after its run.
+   */
+  resumes?: AgentResumes;
+};
+
+/**
+ * What a sub-agent that stays idle after a run needs to take another one: who started it, and a
+ * way to start that run. `start` is made by `start_agent` over what the sub-agent was started
+ * with (its tools, hooks, provider and the history of its runs so far), so `message_agent`
+ * holds none of that, only the call that continues it.
+ */
+export type ResumableAgent = {
+  /** The session that started the sub-agent: the only one that continues it. */
+  parent: SessionId;
+  /** Starts the sub-agent's next run, as a task of `sessionId`, with `message` as its prompt. */
+  start: (params: {
+    message: string;
+    callId: CallId;
+    description: string;
+    sessionId: SessionId;
+  }) => TaskInfo;
 };
