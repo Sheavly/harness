@@ -1,4 +1,5 @@
 import { MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { describe, expect, it } from 'vitest';
 import { NodeRegistry } from '../node-registry.service.js';
@@ -68,17 +69,32 @@ describe('a node registry', () => {
 });
 
 describe('ownership', () => {
-  it('shows a caller what it started and what nobody did, and no one else’s', () => {
+  it('shows a caller everything under it and what nobody started, and no one else’s', () => {
     const { registry, main, sub, command, loose } = tree();
     const below = registry.open({ kind: 'command', parent: sub.id, title: 'below' });
 
     expect(registry.list(sub.id).map((node) => node.id)).toEqual([main.id, loose.id, below.id]);
+    // Its own children and theirs: a node two levels down is visible to the main agent too.
     expect(registry.list(main.id).map((node) => node.id)).toEqual([
       main.id,
       sub.id,
       command.id,
       loose.id,
+      below.id,
     ]);
+  });
+
+  it('hides a branch from a node that is not above it', () => {
+    const { registry, main, sub, command, loose } = tree();
+    const deep = registry.open({ kind: 'agent', parent: sub.id, title: 'deep' });
+    const deeper = registry.open({ kind: 'command', parent: deep.id, title: 'deeper' });
+    const visible = (caller: NodeId) => registry.list(caller).map((node) => node.id);
+
+    expect(visible(sub.id)).toEqual([main.id, loose.id, deep.id, deeper.id]);
+    // A sibling's branch is unknown to a command, and a node below does not see the ones above it:
+    // each sees only the nodes nobody started (the root and the loose service) and its own.
+    expect(visible(command.id)).toEqual([main.id, loose.id]);
+    expect(visible(deep.id)).toEqual([main.id, loose.id, deeper.id]);
   });
 
   it('shows the host, which names no caller, every node', () => {
