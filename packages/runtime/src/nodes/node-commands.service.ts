@@ -1,6 +1,5 @@
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
-import type { TaskId } from '@sheavly/protocol/task/task.types';
 import { NodeCommandError } from '../errors/node-commands.errors.js';
 import type { SessionRegistry } from '../sessions/sessions.service.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
@@ -180,14 +179,14 @@ export class NodeCommands {
 
     // A node that is no agent is the node of the task that runs it (a command, a service, or work
     // of a kind an extension contributed); one restored with no task has nothing to cancel.
-    const taskId = this.#taskOf(node.id);
+    const taskId = this.#tasks.taskIdOf(node.id);
 
     return taskId === undefined ? { kind: 'other', nodeKind: node.kind } : { kind: 'work', taskId };
   }
 
   #agentTarget(node: NodeRecord): NodeTarget {
-    const sessionId = this.#sessionOf(node.id);
-    const taskId = this.#taskOf(node.id);
+    const sessionId = this.#sessions.sessionIdOf(node.id);
+    const taskId = this.#tasks.taskIdOf(node.id);
 
     if (sessionId === undefined) return { kind: 'other', nodeKind: node.kind };
 
@@ -197,16 +196,5 @@ export class NodeCommands {
     return taskId === undefined
       ? { kind: 'other', nodeKind: node.kind }
       : { kind: 'sub-agent', sessionId, taskId };
-  }
-
-  /** The session that is the agent node `nodeId`: the registry knows a session's node, not the way back. */
-  #sessionOf(nodeId: NodeId): SessionId | undefined {
-    return this.#sessions.list().find((session) => this.#sessions.nodeIdOf(session.id) === nodeId)
-      ?.id;
-  }
-
-  /** The task that runs the node `nodeId`: a task shares its sub-agent's node, or has its own. */
-  #taskOf(nodeId: NodeId): TaskId | undefined {
-    return this.#tasks.list().find((task) => this.#tasks.nodeIdOf(task.id) === nodeId)?.id;
   }
 }

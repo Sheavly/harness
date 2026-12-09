@@ -11,7 +11,6 @@ import type {
   TaskDelivery,
   TaskObserver,
   TaskResult,
-  TaskUpdate,
 } from './tasks.types.js';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
@@ -24,6 +23,7 @@ import { assertGroupMember, unknownTaskError } from './group-member.helper.js';
 import { ReleasedAgents } from './released-agents.service.js';
 import { SettleWaiters } from './settle-waiters.service.js';
 import { groupedPendingOf, hasPendingFiniteWork, runningTasksOf } from './running-tasks.helper.js';
+import { notifyObservers } from './task-notify.helper.js';
 import { runTask } from './task-run.helper.js';
 import { stopEntry } from './task-stop.helper.js';
 import { isIssued, runningInfo, settledStatus } from './tasks.utils.js';
@@ -39,6 +39,8 @@ import { isFiniteKind } from './work.utils.js';
  */
 export class TaskRegistry {
   #tasks = new Map<TaskId, Entry>();
+  /** The way back from a node to its task, kept with `#tasks` so no lookup scans them. */
+  readonly #taskOfNode = new Map<NodeId, TaskId>();
   #nextId = 1;
   /** Notices in the order they became ready, not the order tasks started. */
   #ready: Delivery[] = [];
@@ -102,7 +104,8 @@ export class TaskRegistry {
       settle: (ended) => this.#settle({ entry, ...ended }),
     });
     this.#tasks.set(id, entry);
-    this.#notify({ entry, type: 'task_started' });
+    this.#taskOfNode.set(entry.nodeId, id);
+    notifyObservers({ observers: this.#observers, entry, type: 'task_started' });
 
     return { ...info };
   }
@@ -276,6 +279,10 @@ export class TaskRegistry {
       this.#releasedAgents.add({ agent: entry.info.agentSessionId, owner: entry.sessionId });
     }
 
+    // One task per node (`openTaskNode` never gives a node to a second task), but a reverse entry
+    // is dropped only when it is this task's, so a later task on the node keeps its own.
+    if (this.#taskOfNode.get(entry.nodeId) === id) this.#taskOfNode.delete(entry.nodeId);
+
     return this.#tasks.delete(id);
   }
 
@@ -288,13 +295,25 @@ export class TaskRegistry {
   }
 
   /**
+   * The task that runs the node `nodeId`, the way back of `nodeIdOf`: a task shares its sub-agent's
+   * node, or has its own. None for a node with no task (a main agent, one restored with none), for
+   * a task that was released, and for a node that was released with its session before its task.
+   */
+  taskIdOf(nodeId: NodeId): TaskId | undefined {
+    if (!this.nodes.get(nodeId)) return undefined;
+
+    return this.#taskOfNode.get(nodeId);
+  }
+
+  /**
    * Follows the complete output of the command or service `nodeId` is, as it is stored: `listener`
    * gets each chunk from now on (`OutputWriter.follow`). Returns the stop, or none when the node is
    * no task of this registry with a capture: it is no command, kept no output, or was released. A
    * task that has ended told all it had before it did, so a follower of one has nothing more coming.
    */
   followOutput(params: { nodeId: NodeId; listener: (chunk: StoredChunk) => void }) {
-    const entry = [...this.#tasks.values()].find((each) => each.nodeId === params.nodeId);
+    const taskId = this.#taskOfNode.get(params.nodeId);
+    const entry = taskId === undefined ? undefined : this.#tasks.get(taskId);
 
     return entry?.capture?.follow(params.listener);
   }
@@ -441,19 +460,7 @@ export class TaskRegistry {
       this.#ready.push(entry.delivery);
     }
 
-    this.#notify({ entry, type: 'task_ended' });
+    notifyObservers({ observers: this.#observers, entry, type: 'task_ended' });
     this.#settleWaiters.wake();
-  }
-
-  #notify(params: { entry: Entry; type: TaskUpdate['type'] }) {
-    const { entry, type } = params;
-
-    for (const observer of this.#observers) {
-      observer({
-        update: { type, task: { ...entry.info } },
-        ...(entry.sessionId && { sessionId: entry.sessionId }),
-        nodeId: entry.nodeId,
-      });
-    }
   }
 }
