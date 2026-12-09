@@ -87,6 +87,16 @@ describe('openApiDocument', () => {
     });
   });
 
+  it('names the conversation’s tree, usage and views channels in the channel stream’s summary, which the document carries', () => {
+    const operation = openApiDocument().paths['/conversations/{id}/subscribe']?.query;
+
+    for (const channel of ['tree', 'usage', 'views']) {
+      expect(API_ROUTES.streamChannels.summary).toContain(`its ${channel}`);
+    }
+
+    expect(operation).toMatchObject({ summary: API_ROUTES.streamChannels.summary });
+  });
+
   it('lists the views channel’s entries and snapshot among the subscribe frames, under the channel name `views`', () => {
     const { schemas } = openApiDocument().components;
     const frame = JSON.stringify(schemas.SubscribeFrame);
