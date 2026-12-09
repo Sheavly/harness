@@ -6,11 +6,13 @@ import {
   CHILD_SESSIONS,
   INSTRUCTIONS,
   MODEL,
+  NODES,
   OUTPUT_READER,
   SESSION_INFO,
   TASK_CONTROL,
 } from '@sheavly/extension/run-services/run-services.utils';
 import { createHistoryTools } from '@sheavly/tools/history/history.tool';
+import { createNodeTools } from '@sheavly/tools/nodes/nodes.tool';
 import { createMessageAgentTool } from '@sheavly/tools/sub-agent/message-agent.tool';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { createOutputTools } from '@sheavly/tools/output/output.tool';
@@ -22,9 +24,10 @@ import { createConsumerScope, createSubAgentScope, SUB_AGENTS } from './agents.u
 const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
 
 /**
- * The extension for sub-agents and the background work around them: the task tools, `read_output`
- * and `search_output` (when the host supplies `OUTPUT_READER`), `start_agent` with
- * `message_agent`, and the history tools (with `logOf`). Generic: nothing here knows about files
+ * The extension for sub-agents and the background work around them: the task tools, `nodes` and
+ * `inspect` (the nodes below the calling session), `read_output` and `search_output` (when the
+ * host supplies `OUTPUT_READER`), `start_agent` with `message_agent`, and the history tools (with
+ * `logOf`). Generic: nothing here knows about files
  * or commands.
  *
  * It reads the run's scoped services from the host in `activate` (session info, child sessions,
@@ -46,6 +49,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       const children = services.get(CHILD_SESSIONS);
       const tasks = services.get(BACKGROUND_TASKS);
       const taskControl = services.get(TASK_CONTROL);
+      const nodes = services.get(NODES);
       const provider = services.get(MODEL);
       const prompt = services.get(INSTRUCTIONS);
       const outputs = services.find(OUTPUT_READER);
@@ -67,6 +71,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
         tools: [
           ...outputTools,
           ...createTaskTools(taskControl),
+          ...createNodeTools(nodes),
           createSubAgentTool({
             scopes: { sessions, children, tasks, taskControl },
             provider,

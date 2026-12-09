@@ -103,6 +103,8 @@ describe('createBackendHarness: what a backend run includes', () => {
       'task_status',
       'cancel_task',
       'await_tasks',
+      'nodes',
+      'inspect',
       'start_agent',
       'message_agent',
       'web_fetch',

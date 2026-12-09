@@ -7,6 +7,7 @@
       "child-sessions",
       "background-tasks",
       "task-control",
+      "nodes",
       "model",
       "instructions"
     ],
@@ -25,6 +26,7 @@
     "task:cancel",
     "task:read-any",
     "task:cancel-any",
+    "node:read",
     "model:call",
     "output:read"
   ],
@@ -34,6 +36,8 @@
     "task_status",
     "cancel_task",
     "await_tasks",
+    "nodes",
+    "inspect",
     "start_agent",
     "message_agent",
     "search_history",
