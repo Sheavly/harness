@@ -28,7 +28,7 @@ import { raceAbort, readableText, textOf } from './text-form.helper.js';
 
 /** How the model gets one attachment: as it is, as text that used part of the budget, or named. */
 type Presentation =
-  | { kind: 'native'; file: ResolvedAttachment; bytes: number }
+  | { kind: 'native'; file: ResolvedAttachment; bytes: number; caption: string }
   | { kind: 'text'; text: string; used: number }
   | { kind: 'named'; text: string };
 
@@ -63,6 +63,9 @@ async function nativeFile(params: {
   return {
     kind: 'native',
     bytes: record.bytes,
+    // The file itself carries no text, so without this line the model could never name it: a tool
+    // (`read_attachment`, `start_agent`) takes the reference, which is only ever printed here.
+    caption: namedLine(record),
     file: {
       mediaType: record.mediaType,
       ...(name !== '' && { name }),
@@ -216,6 +219,7 @@ async function presentMessage(params: {
 
     if (shown.kind === 'native') {
       files.push(shown.file);
+      lines.push(shown.caption);
       usedNative.bytes += shown.bytes;
       usedNative.count += 1;
       continue;

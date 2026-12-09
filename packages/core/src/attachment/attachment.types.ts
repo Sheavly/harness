@@ -150,11 +150,27 @@ export type AttachmentTextRead =
   | { status: 'unavailable' };
 
 /**
+ * What `describe` gives for one reference: the store's record of the file (its reference, media
+ * type, name, size and facts, never its bytes), or why there is none. As everywhere, an unknown
+ * reference, a malformed one and another conversation's are all `not_found`.
+ */
+export type AttachmentDescription =
+  | { status: 'found'; attachment: StoredAttachment }
+  | { status: 'not_found' }
+  | { status: 'unavailable' };
+
+/**
  * What an extension may do with the run's attachments: read the text form of one file of this
- * conversation, and ask whether the run takes a media type. It never gives bytes, a record or a
- * store, and a reference of another conversation is `not_found`.
+ * conversation, describe one, and ask whether the run takes a media type. It never gives bytes or
+ * a store, and a reference of another conversation is `not_found`.
  */
 export type AttachmentReader = {
+  /**
+   * The store's record of the file `attachment` names, checked to be the one asked for, so a
+   * message can carry it (`start_agent` hands a sub-agent files this way). Rejects with the abort
+   * reason when `signal` aborts; every other failure is an answer, never a rejection.
+   */
+  describe(params: { attachment: string; signal: AbortSignal }): Promise<AttachmentDescription>;
   /**
    * The characters `offset` to `offset + length` of the attachment's text form (the text the model
    * is shown, cleaned and counted as in a message; `length` is held to

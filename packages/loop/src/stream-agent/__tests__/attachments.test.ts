@@ -126,13 +126,14 @@ describe('a user message with attachments reaches the provider resolved', () => 
 
   it('as bytes for a type the provider declares, never as a reference', async () => {
     const run = runAttachments();
-    const { history } = await userWith(run, [pngFile]);
+    const { history, attachments } = await userWith(run, [pngFile]);
     const { provider, requests } = capture({ turns: [answer], native: () => ['image/png'] });
     const stored = await runAgent({ provider, tools: [], messages: history, attachments: run });
     const [sent] = requests[0]?.messages ?? [];
 
+    // The reference is in the text beside the bytes, so the model can name the file to a tool.
     expect(sent).toMatchObject({
-      content: 'look',
+      content: `look\n[image: 1x1 png] attachment=${attachments[0]?.attachment}`,
       attachments: [{ mediaType: 'image/png', name: 'shot.png', data: PNG_BASE64 }],
     });
     expect(sent?.role === 'user' && sent.attachments?.[0]).not.toHaveProperty('attachment');
