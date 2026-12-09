@@ -2,13 +2,14 @@
 
 Sub-agents, the background task tools, command output reading and history search, as one extension that other extensions share their tools with.
 
-`createAgentsExtension` adds the task tools (`task_status`, `await_tasks`, `cancel_task`),
-`read_output` and `search_output` (when the host supplies an output store), `start_agent` with
+`createAgentsExtension` adds the task tools (`task_status`, `await_tasks`, `cancel_task`), `nodes`
+and `inspect` (the nodes below the calling session), `read_output` and `search_output` (when the
+host supplies an output store), `start_agent` with
 `message_agent` and the history tools (with `logOf`). It is generic: nothing here knows about files
 or commands. It reads the run's scoped services from the run services
 (`@sheavly/extension/run-services/run-services.utils`) in `activate`, as any extension can, so the host
 must supply them (`runServices`): `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`,
-`TASK_CONTROL`, `MODEL`, `INSTRUCTIONS` and, with an output store, `OUTPUT_READER`. It holds no
+`TASK_CONTROL`, `NODES`, `MODEL`, `INSTRUCTIONS` and, with an output store, `OUTPUT_READER`. It holds no
 registry and does not import the loop: `CHILD_SESSIONS` runs a sub-agent's loop. `INSTRUCTIONS`
 is a live view of the system prompt, read when each sub-agent starts, so sub-agents get the
 sections other extensions contribute. Its options are
@@ -21,12 +22,13 @@ service; without the grant `share` throws an `ExtensionUndeclaredError`, and aft
 scope is disarmed (it failed after sharing, was rolled back, stopped, or `agents` stopped):
 sub-agents started afterwards do not get it, sub-agents already running keep what they were
 given, and the names are free to share again. `agents`' own output tools are never revoked. Its `sheavly.json` declares the services it requires
-(`session-info`, `child-sessions`, `background-tasks`, `task-control`, `model`, `instructions`),
+(`session-info`, `child-sessions`, `background-tasks`, `task-control`, `nodes`, `model`,
+`instructions`),
 reads optionally (`output-reader`) and provides (`sub-agents`, with the grant it understands,
 `sub-agent:share`, under `services.grants`), every grant it uses
 (`session:read`, `sub-agent:create`, `sub-agent:message`, `sub-agent:observe`,
 `sub-agent:report`, `task:start`, `task:read`, `task:cancel`, `task:read-any`,
-`task:cancel-any`, `model:call`, `output:read`: what each allows is in
+`task:cancel-any`, `node:read`, `model:call`, `output:read`: what each allows is in
 [scoped run services](../../packages/host/docs/run-services.md)) and every tool it can contribute
 under any option; the host holds it to that.
 

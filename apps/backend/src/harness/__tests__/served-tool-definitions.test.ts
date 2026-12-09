@@ -212,6 +212,8 @@ function checkDefinitions(params: {
   if (depth === 1) expected.push('search_history', 'read_history_entry');
   // `attachments` shares nothing with sub-agents, so only the main run reads and attaches files.
   if (depth === 1) expected.push('read_attachment', 'attach_file');
+  // `agents` gives only the main run the tools that read the nodes below it, for now.
+  if (depth === 1) expected.push('nodes', 'inspect');
   if (depth > 1) expected.push('report_status');
   if (depth < 3) expected.push('start_agent', 'message_agent');
 

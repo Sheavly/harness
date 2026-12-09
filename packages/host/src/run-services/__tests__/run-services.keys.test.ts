@@ -15,6 +15,7 @@ const PINNED_NAMES = [
   'instructions',
   'main-session',
   'model',
+  'nodes',
   'output-capture',
   'output-reader',
   'session-info',

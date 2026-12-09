@@ -18,12 +18,19 @@ import type { SubAgentScope } from '../agents.types.js';
 import { SUB_AGENTS } from '../agents.utils.js';
 
 describe('the agents extension', () => {
-  it('contributes the task tools, start_agent and message_agent from the run services', async () => {
+  it('contributes the task and node tools, start_agent and message_agent from the run services', async () => {
     const { names, result } = await activate({});
 
     expect(result.failed).toEqual([]);
     expect(names).toEqual(
-      expect.arrayContaining(['task_status', 'cancel_task', 'start_agent', 'message_agent']),
+      expect.arrayContaining([
+        'task_status',
+        'cancel_task',
+        'nodes',
+        'inspect',
+        'start_agent',
+        'message_agent',
+      ]),
     );
   });
 
@@ -249,6 +256,7 @@ describe('the agents extension', () => {
           'child-sessions',
           'background-tasks',
           'task-control',
+          'nodes',
           'model',
           'instructions',
         ],

@@ -8,6 +8,7 @@ import {
   INSTRUCTIONS,
   MAIN_SESSION,
   MODEL,
+  NODES,
   OUTPUT_CAPTURE,
   OUTPUT_READER,
   SESSION_INFO,
@@ -80,6 +81,7 @@ describe('runServices', () => {
     ]);
     expect(grants.get(BACKGROUND_TASKS.name)).toEqual(['task:start', 'task:read', 'task:cancel']);
     expect(grants.get(TASK_CONTROL.name)).toEqual(['task:read-any', 'task:cancel-any']);
+    expect(grants.get(NODES.name)).toEqual(['node:read']);
     expect(grants.get(OUTPUT_READER.name)).toEqual(['output:read']);
     expect(grants.get(OUTPUT_CAPTURE.name)).toEqual(['output:capture']);
     expect(grants.get(MODEL.name)).toEqual(['model:call']);
@@ -103,7 +105,7 @@ describe('runServices', () => {
     }
 
     expect(names).toContain(ATTACHMENTS.name);
-    expect(names).toHaveLength(11);
+    expect(names).toHaveLength(12);
   });
 
   it('refuses to hand a scoped service to the app: only an extension can read it', () => {

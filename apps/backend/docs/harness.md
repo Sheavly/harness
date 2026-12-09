@@ -152,6 +152,7 @@ keys are exported by `@sheavly/extension/run-services/run-services.utils`:
 | `INSTRUCTIONS`, `MAIN_SESSION`                   | The system prompt (a live read-only view) and the run's main session                         |
 | `SESSION_INFO`, `CHILD_SESSIONS`                 | Read-only session metadata; the sub-agents the extension started                             |
 | `BACKGROUND_TASKS`, `TASK_CONTROL`               | The tasks the extension started; any task of the calling session                             |
+| `NODES`                                          | The nodes under the calling session at any depth, read only (`node:read`)                    |
 | `MODEL`                                          | The run's provider, for model calls                                                          |
 | `APPROVALS`                                      | Where a tool asks the user for approval (`request` and `canAsk` only)                        |
 | `OUTPUT_READER`, `OUTPUT_CAPTURE` (with a store) | Reading EVERY command's complete output (may hold secrets); creating a capture (`find` them) |

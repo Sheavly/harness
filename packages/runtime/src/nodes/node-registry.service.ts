@@ -94,10 +94,10 @@ export class NodeRegistry {
     return node && copyOfNode(node);
   }
 
-  /** Every node, or with a `caller` only what it started and what nobody did. */
+  /** Every node, or with a `caller` only the nodes under it, at any depth, and what nobody started. */
   list(caller?: NodeId): NodeRecord[] {
     return [...this.#nodes.values()]
-      .filter((node) => isVisibleTo({ node, caller }))
+      .filter((node) => isVisibleTo({ node, caller, nodes: this.#nodes }))
       .map(copyOfNode);
   }
 

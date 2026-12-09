@@ -46,6 +46,21 @@ the calling session, whatever started it. Its `sessionId` is always required, be
 session: the `-any` verbs trust the `sessionId` passed, so `task:*-any` lets an extension name any
 session of the run.
 
+## Nodes
+
+| Type             | Service | Grants checked                                      | What it omits                                          |
+| ---------------- | ------- | --------------------------------------------------- | ------------------------------------------------------ |
+| `NodeInspection` | `nodes` | `node:read` (`list`, `subtree`, `get`), all of them | every write, `release`, the registries, other branches |
+
+`NodeInspection` is what the `nodes` and `inspect` tools read through, and `NodeReader`
+(`nodes/node-reader.service`) is the one implementation. Every call names the session it is about,
+and answers for that session's own node and everything under it, at any depth: `list` the nodes
+below it (without its own), `subtree` with it at depth 0, and `get` one node with the task that
+runs it and its whole report. Siblings read running first, then the most recently active. A node of
+another branch, a released one and one that never was read alike, as nothing. This is the
+visibility `NodeRegistry.list(caller)` has too: the nodes under the caller at any depth, and the
+nodes nobody started, where it once showed only the nodes the caller started itself.
+
 ## Starting work
 
 `startWork({ tasks, work })` takes a `TaskStarter` (`{ start(work: WorkDefinition) }`), which both

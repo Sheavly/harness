@@ -62,6 +62,7 @@ for `ExtensionHostOptions.services`. Every extension then reads it in `activate`
 | `CHILD_SESSIONS`           | The sub-agents the extension started, and only those                               |
 | `BACKGROUND_TASKS`         | The background tasks the extension started, and only those                         |
 | `TASK_CONTROL`             | Reading and cancelling any task of a given session, whatever started it            |
+| `NODES`                    | Reading the nodes under a given session at any depth, and nothing else; read only  |
 | `OUTPUT_READER`            | Reading the complete command output; not provided when the app has no output store |
 | `OUTPUT_CAPTURE`           | Starting an output capture; not provided when the app has no output store          |
 | `ATTACHMENTS`              | The text of the conversation's files; not provided without an `attachmentAccess`   |

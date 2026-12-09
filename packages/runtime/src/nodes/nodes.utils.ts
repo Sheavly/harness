@@ -162,13 +162,25 @@ export function isOpenState(state: NodeState): boolean {
 }
 
 /**
- * Whether `caller` may see `node`: the node it started, one nobody started, or any node when the
- * caller names no one (the host's own reads). Another node's children read as unknown.
+ * Whether `caller` may see `node`: any node under it, at any depth, one nobody started, or any node
+ * when the caller names no one (the host's own reads). A node under another branch reads as
+ * unknown. `nodes` is the registry's own map, for the walk up from `node`.
  */
-export function isVisibleTo(params: { node: NodeRecord; caller: NodeId | undefined }): boolean {
-  const { node, caller } = params;
+export function isVisibleTo(params: {
+  node: NodeRecord;
+  caller: NodeId | undefined;
+  nodes: ReadonlyMap<NodeId, NodeRecord>;
+}): boolean {
+  const { node, caller, nodes } = params;
 
-  return caller === undefined || node.parent === undefined || node.parent === caller;
+  if (caller === undefined || node.parent === undefined) return true;
+
+  // A parent is always added before its children, so the walk ends at a root.
+  for (let up: NodeId | undefined = node.parent; up !== undefined; up = nodes.get(up)?.parent) {
+    if (up === caller) return true;
+  }
+
+  return false;
 }
 
 /** `id` and every node under it, from the registry's own map, `id` first. */

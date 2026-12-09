@@ -10,18 +10,21 @@ import {
   INSTRUCTIONS,
   MAIN_SESSION,
   MODEL,
+  NODES,
   OUTPUT_CAPTURE,
   OUTPUT_READER,
   SESSION_INFO,
   TASK_CONTROL,
 } from '@sheavly/extension/run-services/run-services.utils';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
+import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
 import type { Harness } from '../host/host.types.js';
 import { ApprovalsScope } from './approvals.service.js';
 import { AttachmentReaderScope } from './attachment-reader.service.js';
 import { BackgroundTasksScope } from './background-tasks.service.js';
 import { ChildSessionsScope } from './child-sessions.service.js';
 import { ModelScope } from './model.service.js';
+import { NodesScope } from './nodes.service.js';
 import { OutputCaptureScope, OutputReaderScope } from './output-scopes.service.js';
 import type { AttachmentAccess, RunLoop } from './run-services.types.js';
 import { scopedService } from './scoped-service.helper.js';
@@ -32,7 +35,7 @@ import { TaskControlScope } from './task-control.service.js';
  * The run services as `ExtensionHostOptions.services`, for every extension to read without a
  * dependency. Every one that can act on the run is built per extension and checks the grants its
  * manifest declares: `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`, `TASK_CONTROL`,
- * `OUTPUT_READER`, `OUTPUT_CAPTURE`, `ATTACHMENTS`, `MODEL` and `APPROVALS`. The output pair
+ * `NODES`, `OUTPUT_READER`, `OUTPUT_CAPTURE`, `ATTACHMENTS`, `MODEL` and `APPROVALS`. The output pair
  * reads as not provided (`find` answers `undefined`) when the app has no output store, and
  * `ATTACHMENTS` when it gives no `attachmentAccess`, though their grants stay known. `INSTRUCTIONS` (a read-only view that composes the prompt at each read) and
  * `MAIN_SESSION` need no grant. `runSession` is the
@@ -58,6 +61,7 @@ export function runServices(params: {
 }): HostService[] {
   const { harness, outputs, runSession, attachments, attachmentAccess } = params;
   const { sessions, tasks, mainSession, approvals } = harness;
+  const reader = new NodeReader({ nodes: harness.nodes, sessions, tasks });
   // The sub-agents each extension's child-sessions scope started, which its own background-tasks
   // scope may pair a task with (`StartTask.agentSessionId`): the harness's sub-agent tool starts a
   // child and its task through the one extension, and no extension can name another's child.
@@ -106,6 +110,11 @@ export function runServices(params: {
       key: TASK_CONTROL,
       service: 'task-control',
       build: (guard) => new TaskControlScope({ guard, tasks }),
+    }),
+    scopedService({
+      key: NODES,
+      service: 'nodes',
+      build: (guard) => new NodesScope({ guard, reader }),
     }),
     scopedService({
       key: MODEL,
