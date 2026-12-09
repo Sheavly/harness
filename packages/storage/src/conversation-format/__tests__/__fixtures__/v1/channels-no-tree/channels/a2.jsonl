@@ -1,0 +1,4 @@
+{"cursor":"s0","at":1030,"order":57344,"channel":"a2","type":"opened","node":{"id":"a2","kind":"agent","title":"Child","state":"running","startedAt":1030,"parent":"a1","spawnedBy":"call_1","sessionId":"session-child"},"spawnedAt":{"cursor":"s3","channel":"a1"},"format":1}
+{"cursor":"s1","at":1040,"order":73728,"channel":"a2","type":"item","item":{"kind":"message","id":"c008d705-cf98-4e26-b2ab-73d264dcdd53","text":"child work","reason":"completed"},"messageId":"11111111-1111-4111-8111-111111111111"}
+{"cursor":"s2","at":1050,"order":90112,"channel":"a2","type":"event","event":{"seq":1,"type":"done","reason":"completed","session":{"id":"session-child","parentId":"session-main","startedByCall":"call_1","rootId":"session-main","depth":2}},"messageId":"11111111-1111-4111-8111-111111111111"}
+{"cursor":"s3","at":9000,"order":106496,"channel":"a2","type":"closed","state":"completed","outcome":"completed"}

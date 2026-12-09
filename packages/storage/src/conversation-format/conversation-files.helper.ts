@@ -39,6 +39,8 @@ export function conversationFilesOf(params: {
     readJsonLines: (name) => readLines(() => fileOf(name)),
     replaceJsonLines: async ({ name, values }) => replaceLines({ file: fileOf(name), values }),
     channels: async () => store.channels(id),
+    readChannel: (channel) => store.channel({ id, channel }).read('start'),
+    legacyStream: () => store.legacyStream(id),
     createChannels: async (channels) => store.createChannels({ id, channels }),
     addChannel: async (channel) => store.addChannel({ id, channel }),
     migrateChannels: () => store.migrateChannels(id),

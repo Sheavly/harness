@@ -26,16 +26,18 @@ const temp = useTempFolder('format-fixtures-');
 const PINNED = new Map([
   ['v0/current-form', 'db1a23e0ad50f1a5f883ba6244c878c16df1e780b54c42ce45029da5c4a5ffe0'],
   ['v0/stream-only', '287d9fea7c122176851f280363d23a65e3e9e3daf73d431d66953c4383114cb9'],
+  ['v1/channels-no-tree', 'ceb26e7cc28766a10e3ce7a450bb2274f4018dd16798194bd44f357e098d42a6'],
 ]);
 
 /**
  * The version the detector places each fixture at, by `v<n>/<name>`, when it has no version file.
  * A fixture holds the form it stands for, and a conversation already in the form the program reads
- * starts at the latest version: `current-form` has channels, so the stream step has nothing to do.
+ * starts at the latest version: `current-form` has channels and a tree, so no step has anything to do.
  */
 const STARTS = new Map([
-  ['v0/current-form', 1],
+  ['v0/current-form', 2],
   ['v0/stream-only', 0],
+  ['v1/channels-no-tree', 1],
 ]);
 
 /** What a step leaves in a conversation's folder while it runs: none may be left behind. */

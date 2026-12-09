@@ -1,3 +1,4 @@
+import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import {
   CHANNEL_LOG_SUFFIX,
   CHANNELS_FOLDER,
@@ -22,4 +23,20 @@ function hasChannelLog({ names }: FormatEvidence): boolean {
  */
 export function isStreamOnly(evidence: FormatEvidence): boolean {
   return evidence.names.has(STREAM_FILE) && !hasChannelLog(evidence);
+}
+
+/**
+ * Whether a conversation with no version file has channels, no tree and a `stream.jsonl`: the form
+ * that needs its tree built from the stream. The names say it, and the stream is not read: a
+ * `stream.jsonl` with no entry counts here, and the step does not apply to it (it stays at version
+ * 1 and is asked again at each access, which costs a listing and one read). A conversation with
+ * channels and no stream file is the half form no step can repair (nothing to build a tree from):
+ * it is not this form, so it reads as the latest version and the step is never asked.
+ */
+export function isChannelsWithoutTree(evidence: FormatEvidence): boolean {
+  return (
+    evidence.names.has(STREAM_FILE) &&
+    hasChannelLog(evidence) &&
+    !evidence.names.has(`${CHANNELS_FOLDER}/${TREE_CHANNEL_NAME}${CHANNEL_LOG_SUFFIX}`)
+  );
 }

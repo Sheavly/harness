@@ -151,23 +151,43 @@ export class FormatRunner {
     }
   }
 
-  /** Asks a step that has `applies` whether it does, and applies it only when it does. */
+  /**
+   * Asks a step that has `applies` whether it does, and applies it only when it does. A step that
+   * does not apply but says its work is already there (`FormatStep.satisfied`) has the version moved
+   * with no run and no check, as after a run; one whose input is missing is left, and the chain
+   * stops.
+   */
   async #applyIfDue(running: Running): Promise<boolean> {
-    const { id, folder, step } = running;
+    const { step } = running;
 
-    if (step.applies) {
-      try {
-        if (!(await step.applies(conversationFilesOf({ id, folder, store: this.#store })))) {
-          return false;
-        }
-      } catch (caughtError) {
-        throw upgradeFailed({ running, caughtError });
+    if (step.applies && !(await this.#asked({ running, question: 'applies' }))) {
+      if (!step.satisfied || !(await this.#asked({ running, question: 'satisfied' }))) {
+        return false;
       }
+
+      await this.#moveVersion(running);
+
+      return true;
     }
 
     await this.#apply(running);
 
     return true;
+  }
+
+  /** One of a step's questions about the conversation's files; a question that throws fails the step. */
+  async #asked(params: { running: Running; question: 'applies' | 'satisfied' }): Promise<boolean> {
+    const { running, question } = params;
+    const { id, folder, step } = running;
+
+    try {
+      // Called as a member of the step, which may use `this`.
+      return (
+        (await step[question]?.(conversationFilesOf({ id, folder, store: this.#store }))) === true
+      );
+    } catch (caughtError) {
+      throw upgradeFailed({ running, caughtError });
+    }
   }
 
   /** The version in the file, else the form the detector judges the conversation to be in. */
@@ -203,7 +223,7 @@ export class FormatRunner {
 
   /** One step: its work, its check, then the version file; each failure is told as what it was. */
   async #apply(running: Running): Promise<void> {
-    const { id, folder, step } = running;
+    const { id, step } = running;
 
     if (!(await this.#runAndCheck(running))) {
       throw new ConversationFormatError({
@@ -211,6 +231,13 @@ export class FormatRunner {
         message: `Conversation ${id} could not be upgraded from format ${String(step.from)} to ${String(step.to)}: the result did not pass its check, so it stays at format ${String(step.from)} and was not opened`,
       });
     }
+
+    await this.#moveVersion(running);
+  }
+
+  /** Moves the version file to the step's target; the work it stands for is whole by now. */
+  async #moveVersion(running: Running): Promise<void> {
+    const { folder, step } = running;
 
     try {
       await this.#reach({ point: 'before_version', step });

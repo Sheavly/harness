@@ -12,8 +12,9 @@ import { ReadCountingStore } from './read-counting-store.service.js';
  * Restores one stored conversation both ways (from its stream, and from its channels), compares what
  * a registry shows of each and reports it: equal or different, the fields that differ and counts,
  * never what the conversation says. `workspace` is a COPY of a workspace folder, holding
- * `conversations/<id>` (the copy of one conversation's folder); nothing in it is written. Refuses a
- * folder under the user's `~/.sheavly` or `SHEAVLY_HOME`, where real conversations live, and a copy
+ * `conversations/<id>` (the copy of one conversation's folder); nothing of the conversation is
+ * changed, but a restore may write the channel readers' `.idx` caches beside a long channel's log
+ * (a cache the log always rebuilds). Refuses a folder under the user's `~/.sheavly` or `SHEAVLY_HOME`, where real conversations live, and a copy
  * that holds a symbolic link (`confinedCopy`).
  */
 export async function compareStoredRestores(params: {

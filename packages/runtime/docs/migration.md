@@ -259,7 +259,8 @@ creates the set, and says on its own that it did.
 
 The same build is the first step of the storage format chain, `StreamToChannelsStep`
 (`format-steps/stream-to-channels/`, version 0 to 1): a conversation with a stream and no channel is
-given its channels at its first access, and its `format.json` is then `{ "version": 1 }`, written after
+given its channels at its first access, and its `format.json` is then `{ "version": 2 }` (the step
+makes the tree with the channels, so the second step has nothing to do: see below), written after
 the channels. The step wraps the live builder (freeze on demand). The two pins guard different things:
 the hash covers only the files of the step folder, not the builder it wraps, so a change to the builder
 does not move it; the golden output of the step on the `v0/stream-only` fixture is the guard for the
@@ -269,6 +270,51 @@ the channels already there. A conversation with no readable index entry (a parti
 damaged for now) or a stream with no entry is not converted and not stamped: the step's `applies` says
 so, the conversation stays at version 0 and opens as it was stored, and it is asked again at each access
 (a read of the index and of one stream line) until the index is back.
+
+The tree for a conversation that has agent channels and no tree (`ExistingChannelsTree`, written with
+`addChannel`) is the second step, `TreeForChannelsStep` (`format-steps/tree-for-channels/`, version 1
+to 2), wrapped the same way: the hash pins the step folder, the golden output of the step on the
+`v1/channels-no-tree` fixture pins what the tree builder writes. What the versions mean:
+
+| Version | The conversation                                        | How it is told                                                   |
+| ------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
+| 0       | stored as a stream: a `stream.jsonl` and no channel     | the detector (names only), or a `format.json` of 0 never written |
+| 1       | has channels, a `stream.jsonl` and no `tree` channel    | the detector, or `format.json` `{ "version": 1 }`                |
+| 2       | has a `tree` channel, or has no stream to make one from | the detector, or `format.json` `{ "version": 2 }`                |
+
+The detector reads folder listings only; whether the stream has an entry is the step's `applies`
+(one line of the stream, only for a conversation that has channels and no tree). A conversation
+with channels, no tree and no `stream.jsonl` is the half form: no step can repair it (there is
+nothing to build a tree from), so it reads as version 2, nothing is written for it and it opens as it
+always did (the host's old path answers `has_channels`). A conversation with a stream file that has no
+entry reads as version 1 and is asked again at each access, unstamped. `applies` is true only for the
+exact state (channels, no tree, a stream with an entry). When it is false the step says why through
+`satisfied`: a tree that is already there (the stream step writes one, and so did the old path) means
+the work is done and the runner moves the version to 2 without running or checking the step; a
+missing index or an empty stream means the input is missing and nothing is stamped. The host's old
+path (`migratePreChannelConversation`) stays and finds nothing to do (`has_channels`). A conversation
+whose tree cannot be made (two channels that fit one life of a session: `ambiguous_channels`, or a
+stream with a gap) used to report `pre_channel_failed` and reopen through the stream fallback; the
+chain refuses it as `upgrade_failed` (`storage_failed`, naming the conversation and the versions)
+until it is repaired, and answers the refusal from memory while the folder is unchanged.
+
+Three more cases of the tree step, as real conversations showed them:
+
+- **A conversation stuck at version 1.** One the detector reads as 1 that never converts (a stream
+  with no entry or only a torn line, a `channels` folder holding only invalid-named `.jsonl` entries)
+  stays unstamped, and the chain stops there at every access: a step after this one (the item-model
+  step) would never run for it. A step that does not apply and is not satisfied stops the chain for
+  that conversation until its input is repaired, so a later step must not assume the earlier ones ran;
+  each step decides whether it runs regardless.
+- **A listing that cannot be read.** A `channels` folder that denies listing is not damage in the
+  data: the step answers not due (`applies` and `satisfied` both false), stamps nothing and is asked
+  again at the next access, and the call that asked proceeds as it would on the raw store. A damaged
+  first stream entry (not JSON, the wrong shape, the wrong `seq`) is data and still refuses.
+- **A stream line today's schema does not accept.** The tree is built from the strict stream reader,
+  so a line that fails today's stream schema (an `event.notice` shape, an unknown event type) refuses
+  the rebuild as `upgrade_failed`, even though a real conversation with such a line had a tree on disk
+  when it was written. Such a conversation keeps working only while it keeps its tree: the step does
+  nothing for one that has it, and one that loses it is refused until the stream is repaired.
 
 ```ts
 const { channels, report } = await PreChannelBuilder.build({
