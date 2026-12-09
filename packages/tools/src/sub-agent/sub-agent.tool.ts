@@ -8,7 +8,7 @@ import { MAX_REFERENCE_CHARS } from './sub-agent.constants.js';
 import { launcherFor } from './sub-agent-launch.helper.js';
 import { createTaskTools } from '../tasks/tasks.tool.js';
 import { createReportStatusTool } from './report-status.tool.js';
-import { createMessageAgentTool } from './message-agent.tool.js';
+import { createControlTool } from '../control/control.tool.js';
 import { subAgentDescription, subAgentPrompts, startedSubAgentPrompt } from './sub-agent.prompt.js';
 import type { SubAgentOptions } from './sub-agent.types.js';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
@@ -52,25 +52,24 @@ function pinProvider(params: {
  */
 function toolsFor(params: { own: SubAgentOptions; nested: SubAgentOptions; child: SessionRef }) {
   const { own, nested, child } = params;
-  const { children, sessions, taskControl } = own.scopes;
+  const { children, sessions, taskControl, nodes } = own.scopes;
   const canNest = child.depth < MAX_SESSION_DEPTH;
+  const control = createControlTool({
+    nodes,
+    sessions,
+    children,
+    taskControl,
+    ...(own.resumes && { resumes: own.resumes }),
+  });
 
   return [
     ...own.tools,
     createReportStatusTool({ children }),
-    // Background-capable tools need inspection, grouping and cancellation even at the depth cap.
-    ...(canNest || own.withTaskTools ? createTaskTools(taskControl) : []),
-    ...(canNest
-      ? [
-          createSubAgentTool(nested),
-          createMessageAgentTool({
-            sessions,
-            children,
-            taskControl,
-            ...(own.resumes && { resumes: own.resumes }),
-          }),
-        ]
+    // Background-capable tools need inspection, grouping and control even at the depth cap.
+    ...(canNest || own.withTaskTools
+      ? [...createTaskTools({ tasks: taskControl, nodes }), control]
       : []),
+    ...(canNest ? [createSubAgentTool(nested)] : []),
   ];
 }
 
@@ -144,18 +143,23 @@ export function createSubAgentTool(options: SubAgentOptions) {
         sessionId: context.session.id,
       });
 
-      // Once the first run completes the sub-agent stays idle, and `message_agent` continues it
-      // through this; an entry of a session that was released is not kept.
+      // Once the first run completes the sub-agent stays idle, and `control` continues it through
+      // this; an entry of a session that was released is not kept.
       options.resumes?.forgetReleased((id) => wiring.sessions.isReleased(id));
       options.resumes?.remember({
         id: child.id,
         agent: { parent: context.session.id, start: launch },
       });
 
+      // The id `control` takes: the node the sub-agent's session is, one level below the caller.
+      const node = wiring.nodes
+        .list({ sessionId: context.session.id, filter: { depth: 1 } })
+        .find((each) => each.node.sessionId === child.id);
+
       return startedSubAgentPrompt({
         title,
         taskId: started.id,
-        sessionId: child.id,
+        nodeId: node?.node.id,
         depth: child.depth,
       });
     },

@@ -5,7 +5,7 @@ export const awaitTasksPrompts = {
     'Returns immediately; it does not block this call or poll. Then finish independent work and end your turn without tool calls. ' +
     'Give your future self enough context to use the results after a summary: explain what decision or next step depends on them. ' +
     'Do not use a generic reason such as "waiting for results". Inspect task_status only for requested updates or diagnosis.',
-  ids: 'Task ids to group; each must exist and not already belong to a group.',
+  ids: 'Task ids (e.g. t1) or node ids (e.g. c3, from start_agent or nodes) to group; each must exist and not already belong to a group.',
   reason:
     'Required context for your future self after a summary: why these results belong together and what to do with them. ' +
     'Explain the dependent decision or next step, not merely "waiting for results".',

@@ -70,7 +70,7 @@ It requires approval for `node` in its generated workspace; a refusal is a block
 evidence that completion delivery works. The check does not grant command permissions itself.
 
 `start-service` checks that a long-running process is started with `start_service`, not as a
-finite background command, and stopped with `cancel_task` without status polling. It needs approval
+finite background command, and stopped with `control` (action `cancel`) without status polling. It needs approval
 for `node` like `background-completion`. It shows the model chose the right tool, not that a service
 outlives a prompt; the loop and tool tests cover the policy.
 

@@ -83,14 +83,7 @@ async function delegate(params: { parentTool: Tool; parentDepth: 1 | 2; callName
 
 describe('a sub-agent run checks tool names like any run', () => {
   // The sub-agent of a main session is at depth 2, below the cap: it gets all of these.
-  it.each([
-    'report_status',
-    'task_status',
-    'cancel_task',
-    'await_tasks',
-    'start_agent',
-    'message_agent',
-  ])(
+  it.each(['report_status', 'task_status', 'await_tasks', 'start_agent', 'control'])(
     'fails the sub-agent before its first model call when a parent tool is named %s',
     async (name) => {
       const { childCalls, finished } = await delegate({
@@ -113,8 +106,8 @@ describe('a sub-agent run checks tool names like any run', () => {
   );
 
   // At the depth cap (3) the sub-agent gets neither the task tools (without `withTaskTools`) nor
-  // `start_agent` and `message_agent`, so a parent tool of that name is the only one.
-  it.each(['task_status', 'start_agent', 'message_agent'])(
+  // `start_agent` and `control`, so a parent tool of that name is the only one.
+  it.each(['task_status', 'start_agent', 'control'])(
     'runs a parent tool named %s for a sub-agent at the depth cap, which does not add its own',
     async (name) => {
       const ran: string[] = [];

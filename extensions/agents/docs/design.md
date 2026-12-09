@@ -12,7 +12,7 @@ the composed instructions and the optional output reader reach `activate` as sco
 is injected into this extension that a third-party extension could not read the same way, and
 what each can do for it is what its `sheavly.json` `grants` list: `session:read`,
 `sub-agent:create|message|observe|report`, `task:start|read|cancel` (the tasks it started),
-`task:read-any|cancel-any` (any task of the calling session, which is what the task tools do),
+`task:read-any|cancel-any` (any task of the calling session, which is what the task tools and `control`'s cancel and interrupt do),
 `model:call` and `output:read`. The extension never holds a registry or the loop:
 `child-sessions` builds the session and passes the run's full registries to the loop itself, keeps
 the sub-agent's history and stops the sub-agent's own tasks when it ends. Another extension's

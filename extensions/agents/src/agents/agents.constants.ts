@@ -8,8 +8,7 @@ export const SUB_AGENT_SHARE_GRANT = 'sub-agent:share';
 export const OWN_SUB_AGENT_TOOLS: readonly string[] = [
   'report_status',
   'task_status',
-  'cancel_task',
   'await_tasks',
   'start_agent',
-  'message_agent',
+  'control',
 ];

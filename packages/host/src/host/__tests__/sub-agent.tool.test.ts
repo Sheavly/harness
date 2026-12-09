@@ -379,7 +379,7 @@ describe('start_agent', () => {
 
     expect(seenTools[0]).toEqual([
       'await_tasks',
-      'cancel_task',
+      'control',
       'report_status',
       'shell',
       'task_status',

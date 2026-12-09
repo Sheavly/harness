@@ -73,7 +73,7 @@ export class NodeCommands {
 
   /**
    * Cancels a command, a service, work of an extension's kind or a sub-agent with the kill the
-   * agents' `cancel_task` has, and waits until it has exited, for at most `cancelWaitMs`
+   * agents' `control` cancel has, and waits until it has exited, for at most `cancelWaitMs`
    * (`NODE_CANCEL_WAIT_MS`). `ended` says whether it had by then: a process that cannot be killed
    * never ends its task, and the answer is then that the kill was sent (`ended: false`). Unlike an
    * agent's own cancel, this one is reported: the agent that started the task is told it was

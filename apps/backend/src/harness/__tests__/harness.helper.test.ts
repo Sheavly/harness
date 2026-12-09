@@ -101,12 +101,11 @@ describe('createBackendHarness: what a backend run includes', () => {
     // attachments (for every run), coding.
     expect(harness.tools.map((tool) => tool.name)).toEqual([
       'task_status',
-      'cancel_task',
       'await_tasks',
       'nodes',
       'inspect',
       'start_agent',
-      'message_agent',
+      'control',
       'web_fetch',
       'web_search',
       'read_attachment',
@@ -194,7 +193,7 @@ describe('createBackendHarness: what a backend run includes', () => {
       'run_command',
       'start_service',
       'task_status',
-      'cancel_task',
+      'control',
       'await_tasks',
     ];
 

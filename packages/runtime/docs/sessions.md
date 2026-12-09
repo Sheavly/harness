@@ -1,6 +1,6 @@
 # Sessions
 
-Every run is a **session** with an id. The main session is the one the UI starts; a **sub-agent** is a nested agent loop started by a session, as a tool call. Every sub-agent is linked to the session that started it, and through it to the main session, so none can float on its own or get lost. The `start_agent`, `report_status` and `message_agent` tools are in [@sheavly/tools](../../tools/docs/sub-agents.md).
+Every run is a **session** with an id. The main session is the one the UI starts; a **sub-agent** is a nested agent loop started by a session, as a tool call. Every sub-agent is linked to the session that started it, and through it to the main session, so none can float on its own or get lost. The `start_agent`, `report_status` and `control` tools are in [@sheavly/tools](../../tools/docs/sub-agents.md).
 
 ## Message correlation
 
@@ -143,13 +143,15 @@ parent steers a running sub-agent ("research dogs", then "focus specifically on 
   (400,000) characters together, until the loop takes them; past either, while others wait, `send`
   throws `inbox_full` and queues nothing, and emits no `session_message`. A message sent to an empty
   inbox is always queued, however long.
-- **The tool:** `message_agent({ session, message })` (`createMessageAgentTool`) sends from the
-  calling session. `start_agent` returns the sub-agent's session id for it. Sub-agents below the
-  depth cap get the tool too, for their own sub-agents. To an idle sub-agent (its run completed,
-  its report delivered) the starter's message is the prompt of its next run (see "Continuing an
-  idle sub-agent" in `@sheavly/tools`' sub-agents doc). `SessionRegistry.closeAgent(id)` closes it:
-  ends it and every idle session under it as completed, then releases them, and answers false and
-  changes nothing while one is running.
+- **The tool:** `control({ id, action: 'message', text })` sends from the calling session. `id` is
+  the sub-agent's node id, which `start_agent` answers (`(node cN, depth D)`) and `nodes` lists.
+  Sub-agents below the depth cap get the tool too, for their own sub-agents. To an idle sub-agent
+  (its run completed or was interrupted for a correction, and the report delivered) the starter's
+  message is the prompt of its next run (see "Continuing an idle sub-agent" in `@sheavly/tools`'
+  sub-agents doc). `control`'s `close` goes through `ChildSessionScope.close`, which calls
+  `SessionRegistry.closeAgent(id)`: it ends the sub-agent and every idle session under it as
+  completed, then releases them, and answers false and changes nothing while one is running. A
+  run that failed, hit a limit or was cancelled ends its session instead of staying idle.
 - **Delivery:** at the start of each turn, after finished tasks are reported, the loop takes the
   inbox and adds each message to history as a user message. A message from a parent says so, so
   the sub-agent knows it's an update to its task. Each one is a `message_received` event in that
@@ -160,7 +162,7 @@ parent steers a running sub-agent ("research dogs", then "focus specifically on 
   one more turn if a message arrived meanwhile.
 
 For the user steering a sub-agent through the main session: the user messages the main session,
-which decides whether to pass it on with `message_agent`. That keeps the main session in charge
+which decides whether to pass it on with `control`. That keeps the main session in charge
 of its sub-agents. A host could also call `sessions.send` with `from: 'user'` directly.
 
 ## Extension notices and events

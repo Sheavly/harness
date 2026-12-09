@@ -42,8 +42,9 @@ runner itself. It then composes:
 | `read_attachment`                                     | `@sheavly/attachments` | Pages through the text of a file of this conversation (the rest of a cut file), in every run; text only, never bytes                                                  |
 | `attach_file`                                         | `@sheavly/attachments` | Brings one file of the workspace in as an attachment (a screenshot), with the confinement of `read_file`; a kind the run's types do not take is refused               |
 | `run_command`                                         | `@sheavly/coding`      | Commands, piped and chained without a shell; the user is asked before any they have not allowed                                                                       |
-| `task_status`, `cancel_task`, `await_tasks`           | `@sheavly/tools`       | Inspect or cancel background work, or group its completions with a reason                                                                                             |
-| `start_agent`, `message_agent`                        | `@sheavly/tools`       | Sub-agents get file tools, `read_skill`, the run's task registry (scoped to their session) and `run_command`, plus the shared hooks                                   |
+| `task_status`, `await_tasks`                          | `@sheavly/tools`       | Inspect background work, or group its completions with a reason                                                                                                       |
+| `control`                                             | `@sheavly/tools`       | Cancel a command, service or sub-agent by its node id; message, interrupt or close a sub-agent                                                                        |
+| `start_agent`                                         | `@sheavly/tools`       | Sub-agents get file tools, `read_skill`, the run's task registry (scoped to their session) and `run_command`, plus the shared hooks                                   |
 | The AGENTS.md hook                                    | `@sheavly/coding`      | First, so the project's rules apply from the first call                                                                                                               |
 | The skills hook                                       | `@sheavly/coding`      | Lists the [skills](../../../extensions/coding/docs/skills.md), the user's too (`~`)                                                                                   |
 | The `.sheavly/` hooks                                 | `@sheavly/coding`      | Only in a trusted workspace (`--trust`); `projectTrust` says why not                                                                                                  |
@@ -108,7 +109,7 @@ type has checked the bytes. Sub-agents do not get these two tools: `attachments`
 with them.
 
 Sub-agents receive the same file tools, including `glob`, `grep` and `delete_file`, and enabled web
-tools as the main agent. Their `task_status`, `cancel_task` and `await_tasks` operate on their own
+tools as the main agent. Their `task_status`, `control` and `await_tasks` operate on their own
 task registry, including at the nesting limit; only further delegation is disabled there.
 Sub-agents run commands on their own task registries with the same workspace permissions and
 approvals as the parent. They receive the same hooks, including `.sheavly/` hooks only when the

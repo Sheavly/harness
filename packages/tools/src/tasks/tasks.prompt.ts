@@ -6,11 +6,6 @@ export const taskStatusPrompts = {
   id: 'Task id, e.g. t1. Omit to list all tasks.',
 };
 
-export const cancelTaskPrompts = {
-  description: 'Stop a running background task (kills its process and everything it started).',
-  id: 'Task id, e.g. t1',
-};
-
 /** Receives an already formatted factual snapshot; only running snapshots need guidance. */
 export function taskStatusResponse(params: { content: string; running: boolean }): string {
   const { content, running } = params;

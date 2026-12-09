@@ -679,7 +679,7 @@ curl -X POST "$URL/conversations/$ID/nodes/$NODE/messages" -H "Authorization: Be
 ```
 
 - **Cancel** answers `200` with `{ "ended": boolean }`. A command or a service is killed and a
-  sub-agent stopped, as the agents' `cancel_task` does, and the request waits until the process has
+  sub-agent stopped, as the agents' `control` (action `cancel`) does, and the request waits until the process has
   exited, **for at most 10 seconds**. `ended: true` says it had exited. `ended: false` says the
   kill was sent and the process had not exited in time, so it may still run: a process that cannot
   be killed (one that left its process group and holds its output open) never ends its task; the
@@ -688,7 +688,7 @@ curl -X POST "$URL/conversations/$ID/nodes/$NODE/messages" -H "Authorization: Be
   and with no prompt running that does nothing. A kind nothing can cancel (an extension's) is
   `400 bad_request`. The agent that started a command or a sub-agent the user cancelled **is told**:
   it gets the ordinary notice of a finished task with the status `cancelled`, for its next turn
-  (see the wire model's "Commands"); its own `cancel_task` is not reported.
+  (see the wire model's "Commands"); its own `control` cancel is not reported.
 - **A message** is `{ text }` (one to 20,000 characters), answered `204`. It reaches the **main
   agent** as the user's, at its next model call, or at its next prompt when it is idle. An inbox
   holds up to 100 messages and 400,000 characters together until the agent takes them: past that a

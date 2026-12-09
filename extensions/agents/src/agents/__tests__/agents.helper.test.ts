@@ -18,20 +18,16 @@ import type { SubAgentScope } from '../agents.types.js';
 import { SUB_AGENTS } from '../agents.utils.js';
 
 describe('the agents extension', () => {
-  it('contributes the task and node tools, start_agent and message_agent from the run services', async () => {
+  it('contributes the task and node tools, control and start_agent from the run services', async () => {
     const { names, result } = await activate({});
 
     expect(result.failed).toEqual([]);
     expect(names).toEqual(
-      expect.arrayContaining([
-        'task_status',
-        'cancel_task',
-        'nodes',
-        'inspect',
-        'start_agent',
-        'message_agent',
-      ]),
+      expect.arrayContaining(['task_status', 'nodes', 'inspect', 'control', 'start_agent']),
     );
+    // Stopping and messaging are `control`'s, not tools of their own.
+    expect(names).not.toContain('cancel_task');
+    expect(names).not.toContain('message_agent');
   });
 
   it('starts a sub-agent through the scopes its manifest grants, runs the loop on the child it owns and reports back', async () => {
@@ -68,7 +64,7 @@ describe('the agents extension', () => {
     expect(seen[0]?.session?.registry).toBe(harness.sessions);
     expect(harness.tasks.report(taskIdSchema.parse('t1'))).toBe('child report');
     expect(seen[0]?.tools.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(['report_status', 'start_agent', 'message_agent']),
+      expect.arrayContaining(['report_status', 'start_agent', 'control']),
     );
   });
 
@@ -203,7 +199,7 @@ describe('the agents extension', () => {
       expect(hooks.map((hook) => hook.name)).toEqual(['h']);
     });
 
-    it.each(['report_status', 'start_agent', 'message_agent', 'task_status'])(
+    it.each(['report_status', 'start_agent', 'control', 'task_status'])(
       'the name %s, which every sub-agent already gets',
       async (name) => {
         const { share } = await shareWith();

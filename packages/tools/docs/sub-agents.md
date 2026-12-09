@@ -1,6 +1,6 @@
 # Sub-agents
 
-The `start_agent`, `report_status` and `message_agent` tools. The session tree, inboxes and the event stream they build on are in [@sheavly/runtime](../../runtime/docs/sessions.md).
+The `start_agent`, `report_status` and `control` tools. The session tree, inboxes and the event stream they build on are in [@sheavly/runtime](../../runtime/docs/sessions.md).
 
 ## Sub-agents
 
@@ -9,7 +9,8 @@ sub-agent on one task, `{ title, task, attachments? }`.
 
 - **A background task.** The sub-agent runs as a task of kind `agent` (finite work, named apart so
   a UI can count it separately from commands and services) in the parent's `TaskRegistry`, so the
-  parent sees it with `task_status`, stops it with `cancel_task` (its session ends as
+  parent sees it with `task_status`, stops it with `control` (action `cancel`, by the id of its
+  node, which `start_agent` answers with: `(node cN, depth D)`; its session ends as
   `interrupted`), and is told its report when it finishes. Its task requires completion:
   the parent prompt stays alive and resumes automatically with the report. No user message or
   status polling is needed. The child's run also waits for its finite tasks by default; persistent
@@ -20,8 +21,8 @@ sub-agent on one task, `{ title, task, attachments? }`.
   refuses a fourth level regardless.
 - **The parent chooses.** `options.tools` and `options.hooks` are what sub-agents get, and none of
   those tools may share a name with one the sub-agent adds: `report_status` always, the task tools
-  (`task_status`, `cancel_task`, `await_tasks`) when it can nest or `withTaskTools` is set, and
-  `start_agent` and `message_agent` below the depth cap. A clash fails the sub-agent's run with a
+  (`task_status`, `await_tasks`) when it can nest or `withTaskTools` is set, and
+  `start_agent` and `control` below the depth cap. A clash fails the sub-agent's run with a
   `DuplicateToolError` before its first model call, and the parent is told the task failed. The parent's own hooks are not inherited unless
   listed. Each sub-agent runs its own `sessionStart`.
   `options.baseInstructions` supplies shared guidance before the child role;
@@ -33,7 +34,7 @@ sub-agent on one task, `{ title, task, attachments? }`.
   like any other, built on the run's one `TaskRegistry`, shared by every session, so task ids are
   unique across them; set `options.withTaskTools` so sub-agents get the task tools at the depth
   cap too. What a sub-agent starts is owned by its session: `task_status`, `await_tasks` and
-  `cancel_task` see only that, a foreign id reads as unknown, and its background commands stop
+  `control` see only that, a foreign id reads as unknown, and its background commands stop
   when it ends (`cancelSession`), leaving its parent's and siblings' running. A sub-agent
   below the cap has the task tools anyway; `withTaskTools` is read when each sub-agent starts.
 - **Approvals.** A sub-agent's tools ask the user through the same approval registry as the main
@@ -52,9 +53,10 @@ sub-agent on one task, `{ title, task, attachments? }`.
   message that says what to do, and start nothing. `options.attachments` is passed on to the
   sub-agents it starts, so a nested one can hand files down.
 - **Scopes.** The tool reaches the run through `options.scopes` (`SubAgentScopes`): `children`
-  (a `ChildSessionScope`: `startChild`, `setModel`, `send`, `report`, `onUpdate`, `runChild`),
-  `tasks` (a `TaskStarter`, so work still starts through `startWork`), `taskControl` (what the
-  task tools act through) and `sessions` (a lookup). They are the structural types of
+  (a `ChildSessionScope`: `startChild`, `setModel`, `send`, `report`, `onUpdate`, `runChild`,
+  `close`), `tasks` (a `TaskStarter`, so work still starts through `startWork`), `taskControl`
+  (what the task tools and `control` act through: `cancel` and `interrupt`), `sessions` (a
+  lookup) and `nodes` (the node tree, so `control` and `await_tasks` resolve a node id). They are the structural types of
   `@sheavly/runtime/sessions/session-scope.types` and `tasks/task-scope.types`, so the tool
   holds no registry, and `runChild` owns the plumbing into the loop: it keeps the history before
   and after the run and stops the child's own tasks when it ends. The tool passes `onRunEnd` to
@@ -63,19 +65,41 @@ sub-agent on one task, `{ title, task, attachments? }`.
   the loop's `runSession` is never an option: whoever builds the scopes (the host's
   `child-sessions` service) holds it. A test below `host` builds scopes straight over its
   registries with `registryScopes` (`@sheavly/tools/testing/registry-scopes.fake`).
-- `start_agent`, `report_status` and `message_agent` only work inside a session: called without
+- `start_agent`, `report_status` and `control` only work inside a session: called without
   one (`context.session` unset), they fail with a `ToolCallError` (`reason: 'unavailable'`).
+
+## Controlling a node
+
+`control({ id, action, text? })` (`@sheavly/tools/control/`) replaces the old `message_agent` and
+`cancel_task`. `id` is a node id (`c3`, `a2`), not a session or task id: `start_agent` answers
+`(node cN, depth D)` and the agent finds others with `nodes`. A released sub-agent has no node, so
+it answers as for a node that was never there ("No node X below you: it does not exist, belongs
+to another agent, or was released").
+
+- `cancel` stops the running work of a command, a service or a sub-agent by the id of its node.
+  It is silent for the agent that asks, waits until the work has exited, and only the agent that
+  started it (the owner of its task) may.
+- `message` gives a running sub-agent a message it sees at its next step. An idle one started by
+  the caller runs again with the message as its prompt, on its history, as a new task on the same
+  node. From above the starter it queues in the inbox.
+- `interrupt` stops a running sub-agent's current run and gives a correction (`text`) as the
+  prompt of its next run, keeping its history. Only the starter. The runtime tells it from a
+  cancel by the abort reason (`TASK_INTERRUPT_REASON`), and the host keeps the node idle after it.
+- `close` lets an idle sub-agent go: it ends it and its idle descendants as completed and
+  releases their sessions. Refused while it runs or while a report is owed. Only the starter.
 
 ## Continuing an idle sub-agent
 
-A sub-agent whose run completed stays idle (the host's `runChildLoop` asks the loop to keep the
-session), so its delivery does not release it. `message_agent` from the session that started it is
+A sub-agent whose run completed, or was interrupted for a correction, stays idle (the host's
+`runChildLoop` asks the loop to keep the session), so its delivery does not release it; one whose
+run failed, hit a limit or was plainly cancelled ends. `control` with `message` from the session
+that started it is
 then the prompt of its next run: `start_agent` starts every run through one launcher
 (`launcherFor`, `sub-agent-launch.helper.ts`) that keeps the history of the runs so far and
 starts each as a task of its own on the same session and node, so each has its own report and
 `agent-report` notice and can be grouped with `await_tasks`. The launcher is remembered in an
 `AgentResumes` (`createAgentResumes`), which the extension gives to both tools; without one an idle
-sub-agent cannot be continued and `message_agent` says so. The answer says which happened: sent to
+sub-agent cannot be continued and `control` says so. The answer says which happened: sent to
 a working sub-agent (steered, as before), sent to an idle one by a session above its starter (it
 waits in the inbox and only the starter starts the run), or continuing it. A message while the last
 report has not reached the sender is refused, since two runs would share one node, and one to a
@@ -128,5 +152,5 @@ Each report updates the session in the registry, which tells its listeners
 it through `task_status` and a finished sub-agent's notice. A status is written by a model or by an
 extension, so the line is one escaped line (`escapedLine`): no tag, no line break, no control
 character. A steering message sent to the sub-agent is copied the same way as a `[message] …` line
-with its tags escaped and its line breaks kept. `message_agent` prints the target's title as one
+with its tags escaped and its line breaks kept. `control` prints the target's title as one
 escaped line as well.

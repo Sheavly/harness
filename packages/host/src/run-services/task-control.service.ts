@@ -1,11 +1,15 @@
 import type { TaskControl } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
+import { TASK_INTERRUPT_REASON } from '@sheavly/runtime/tasks/tasks.constants';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { ScopeArgumentError } from '../errors/scopes.errors.js';
 import type { ScopeGuard } from './scope-guard.service.js';
 
 /** The registry members a `TaskControlScope` uses: no `start`, `cancelAll`, `cancelSession` or deliveries. */
-type TaskSource = Pick<TaskRegistry, 'getOwned' | 'list' | 'report' | 'cancel' | 'group'>;
+type TaskSource = Pick<
+  TaskRegistry,
+  'getOwned' | 'list' | 'report' | 'cancel' | 'group' | 'release'
+>;
 
 /**
  * `TaskControl` for one extension: what the task tools do to every task of the calling session,
@@ -50,6 +54,21 @@ export class TaskControlScope implements TaskControl {
     if (!this.#tasks.getOwned({ id, sessionId: this.#required(sessionId) })) return undefined;
 
     return await this.#tasks.cancel(id);
+  };
+
+  // As `cancel`, with the abort reason that tells work it is stopped to be corrected, not to end.
+  // The stopped task is silent, so no delivery would ever release it; it is released here so the
+  // node and the report it held are free for the run that takes the correction.
+  interrupt: TaskControl['interrupt'] = async ({ id, sessionId }) => {
+    this.#guard.enter('interrupt');
+
+    if (!this.#tasks.getOwned({ id, sessionId: this.#required(sessionId) })) return undefined;
+
+    const stopped = await this.#tasks.cancel(id, TASK_INTERRUPT_REASON);
+
+    this.#tasks.release(id);
+
+    return stopped;
   };
 
   group: TaskControl['group'] = (params) => {

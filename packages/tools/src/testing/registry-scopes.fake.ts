@@ -1,3 +1,4 @@
+import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
 import { controlOf } from '../tasks/task-control.utils.js';
 import type { SubAgentScopes } from '../sub-agent/sub-agent.types.js';
 import type { RegistryScopesOptions } from './registry-scopes.types.js';
@@ -15,12 +16,18 @@ export function registryScopes(options: RegistryScopesOptions): SubAgentScopes {
     sessions,
     tasks,
     taskControl: controlOf(tasks),
+    nodes: new NodeReader({ nodes: sessions.nodes, sessions, tasks }),
     children: {
       startChild: (params) => sessions.startChild(params),
       setModel: (params) => sessions.setModel(params),
       send: (params) => sessions.send(params),
       report: (params) => sessions.report(params),
       onUpdate: (listener) => sessions.subscribe(listener),
+      // As the host's: only an idle child with no task of it still held (a report owed) is closed.
+      close: (id) =>
+        sessions.get(id)?.state === 'idle' &&
+        !tasks.list().some((task) => task.agentSessionId === id) &&
+        sessions.closeAgent(id),
       runChild: async (params) => {
         const { child, keepHistory, messages, onRunEnd } = params;
 

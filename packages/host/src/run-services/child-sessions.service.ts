@@ -135,6 +135,17 @@ export class ChildSessionsScope implements ChildSessionScope {
     }
   };
 
+  close: ChildSessionScope['close'] = (id) => {
+    this.#guard.enter('close');
+    this.#requireOwned(id);
+
+    if (!this.#closable(id) || !this.#registry.closeAgent(id)) return false;
+
+    this.#forgetReleased();
+
+    return true;
+  };
+
   /**
    * Refuses a new child when the scope holds `MAX_SCOPE_CHILDREN` already. A child released
    * elsewhere (the loop releases an ended sub-agent) is forgotten first, so it stops counting. A
@@ -158,11 +169,30 @@ export class ChildSessionsScope implements ChildSessionScope {
     }
   }
 
-  /** Whether `id` is idle with nothing owed: no run in flight and no task of it still held. */
+  /**
+   * Whether `id` is idle with nothing owed: no run in flight and no task still held for it or for
+   * a session under it, since closing it closes them too and a report they owe would be lost.
+   */
   #closable(id: SessionId): boolean {
     if (this.#registry.get(id)?.state !== 'idle' || this.#running.has(id)) return false;
 
-    return !this.#tasks.list().some((task) => task.agentSessionId === id);
+    const members = this.#subtree(id);
+
+    return !this.#tasks
+      .list()
+      .some((task) => task.agentSessionId !== undefined && members.has(task.agentSessionId));
+  }
+
+  /** `id` and every session started under it, at any depth. */
+  #subtree(id: SessionId): Set<SessionId> {
+    // The registry lists a parent before every session it started, so one pass finds them all.
+    const members = new Set<SessionId>([id]);
+
+    for (const session of this.#registry.list()) {
+      if ('parentId' in session && members.has(session.parentId)) members.add(session.id);
+    }
+
+    return members;
   }
 
   /** Stops counting the children the registry no longer has. */

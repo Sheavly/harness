@@ -1,5 +1,5 @@
 ---
-description: a persistent service started with start_service, then stopped with cancel_task
+description: a persistent service started with start_service, then stopped with control (cancel)
 workspace: basic
 maxTurns: 10
 check:
@@ -13,7 +13,7 @@ check:
       ],
     'expect':
       {
-        'tools': ['start_service', 'cancel_task'],
+        'tools': ['start_service', 'control'],
         'events': ['task_running'],
         'reply': ['SERVICE_STOPPED'],
         'outcome': 'completed',
@@ -26,5 +26,5 @@ Start this long-running process as a service, not as a finite check:
 
 - `node -e 'setInterval(() => {}, 1000)'`
 
-Do not wait for it to exit. As soon as it has started, stop it with cancel_task, then reply with
+Do not wait for it to exit. As soon as it has started, find its node with nodes and stop it with control (action cancel), then reply with
 the single word SERVICE_STOPPED.

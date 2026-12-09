@@ -35,12 +35,11 @@
     "read_output",
     "search_output",
     "task_status",
-    "cancel_task",
     "await_tasks",
     "nodes",
     "inspect",
     "start_agent",
-    "message_agent",
+    "control",
     "search_history",
     "read_history_entry"
   ]

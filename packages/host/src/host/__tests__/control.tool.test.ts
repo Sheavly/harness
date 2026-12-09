@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import { runSession, streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
+import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
 import { MAX_QUEUED_MESSAGES } from '@sheavly/runtime/sessions/sessions.constants';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
@@ -12,13 +13,15 @@ import {
   toolCall,
 } from '@sheavly/testing/provider/routed-provider.fake';
 import type { Script } from '@sheavly/testing/provider/provider.types';
-import { createMessageAgentTool } from '@sheavly/tools/sub-agent/message-agent.tool';
+import { createControlTool } from '@sheavly/tools/control/control.tool';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { registryScopes } from '@sheavly/tools/testing/registry-scopes.fake';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import type { SessionInfo } from '@sheavly/protocol/session/session.types';
+import type { SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
+import { controlOf } from '@sheavly/tools/tasks/task-control.utils';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 
 const callId = callIdSchema.parse('c');
@@ -53,9 +56,51 @@ function gatedProvider(scripts: Record<string, { wait?: Promise<void>; reply: Sc
   return { provider, seen };
 }
 
+/** `control` over a registry pair, the way the host wires it. */
+function controlOver(sessions: SessionRegistry, tasks: TaskRegistry) {
+  const taskControl = controlOf(tasks);
+  const nodes = new NodeReader({ nodes: sessions.nodes, sessions, tasks });
+  const children = {
+    send: sessions.send.bind(sessions),
+    close: sessions.closeAgent.bind(sessions),
+  };
+
+  return createControlTool({ sessions, nodes, children, taskControl });
+}
+
+/** The node id of a session that is a node. */
+const nodeOf = (sessions: SessionRegistry, id: SessionId) =>
+  nodeIdSchema.parse(sessions.nodeIdOf(id));
+
+/** A session registry and a task registry that resolve node ids through it. */
+function linkedRegistries() {
+  const sessions = new SessionRegistry();
+  const tasks = new TaskRegistry({
+    nodes: sessions.nodes,
+    nodeIdOf: (id) => sessions.nodeIdOf(id),
+  });
+
+  return { sessions, tasks };
+}
+
+/** Calls `control message` as `session`, the way the model would. */
+const steer = (
+  tool: ReturnType<typeof controlOver>,
+  session: NonNullable<
+    Parameters<ReturnType<typeof controlOver>['execute']>[0]['context']['session']
+  >,
+  id: ReturnType<typeof nodeOf>,
+  text: string,
+) =>
+  tool.execute({
+    input: { id, action: 'message', text },
+    signal: new AbortController().signal,
+    context: { callId, description: 'd', session },
+  });
+
 /** A registry with a main session and one running sub-agent under it. */
 function mainWithChild(title: string) {
-  const sessions = new SessionRegistry();
+  const { sessions, tasks } = linkedRegistries();
   const main = sessions.startMain({ title: 'Main' });
   const child = sessions.startChild({
     parentId: main.id,
@@ -63,16 +108,15 @@ function mainWithChild(title: string) {
     title,
   });
 
-  return { sessions, main, child };
+  return { sessions, tasks, main, child };
 }
 
 const userTexts = (request: ProviderRequest | undefined) =>
   (request?.messages ?? []).filter((m) => m.role === 'user').map((m) => m.content);
 
-describe('message_agent: steering a running sub-agent', () => {
+describe('control message: steering a running sub-agent', () => {
   it('"research dogs", then "I specifically care about puppies": the sub-agent gets it, uncancelled', async () => {
-    const sessions = new SessionRegistry();
-    const tasks = new TaskRegistry();
+    const { sessions, tasks } = linkedRegistries();
     const main = sessions.startMain({ title: 'Main' });
     const researching = gate();
     let childId = '';
@@ -106,8 +150,12 @@ describe('message_agent: steering a running sub-agent', () => {
           reply: () => [
             toolCall({
               id: 'm2',
-              name: 'message_agent',
-              input: { session: childId, message: 'Focus specifically on puppies.' },
+              name: 'control',
+              input: {
+                id: sessions.nodeIdOf(sessionIdSchema.parse(childId)),
+                action: 'message',
+                text: 'Focus specifically on puppies.',
+              },
             }),
             { type: 'done', stopReason: 'tool_use' } satisfies StreamEvent,
           ],
@@ -132,7 +180,7 @@ describe('message_agent: steering a running sub-agent', () => {
         provider,
         tools: [],
       }),
-      createMessageAgentTool({ sessions, children: sessions }),
+      controlOver(sessions, tasks),
     ];
     const events: AgentEvent[] = [];
 
@@ -155,7 +203,7 @@ describe('message_agent: steering a running sub-agent', () => {
           });
         }
 
-        if (event.type === 'tool_result' && event.call.name === 'message_agent') researching.open();
+        if (event.type === 'tool_result' && event.call.name === 'control') researching.open();
       }
     })();
 
@@ -262,30 +310,21 @@ describe('message_agent: steering a running sub-agent', () => {
   });
 
   it('says a delivered sub-agent was released, not that it is unknown', async () => {
-    const { sessions, main, child } = mainWithChild('Done');
-    const tool = createMessageAgentTool({ sessions, children: sessions });
+    const { sessions, tasks, main, child } = mainWithChild('Done');
+    const tool = controlOver(sessions, tasks);
+    const id = nodeOf(sessions, child.id);
 
     sessions.end({ id: child.id, state: 'completed' });
     sessions.releaseAgent(child.id);
 
-    await expect(
-      tool.execute({
-        input: { session: child.id, message: 'more' },
-        signal: new AbortController().signal,
-        context: { callId, description: 'd', session: main },
-      }),
-    ).rejects.toThrow('closed or released');
+    await expect(steer(tool, main, id, 'more')).rejects.toThrow('was released');
   });
 
   it('refuses a message while the sub-agent still holds all it may, which the loop shows the model as a tool error', async () => {
-    const { sessions, main, child } = mainWithChild('Busy');
-    const tool = createMessageAgentTool({ sessions, children: sessions });
-    const send = () =>
-      tool.execute({
-        input: { session: child.id, message: 'more' },
-        signal: new AbortController().signal,
-        context: { callId, description: 'd', session: main },
-      });
+    const { sessions, tasks, main, child } = mainWithChild('Busy');
+    const tool = controlOver(sessions, tasks);
+    const id = nodeOf(sessions, child.id);
+    const send = () => steer(tool, main, id, 'more');
 
     for (let each = 0; each < MAX_QUEUED_MESSAGES; each += 1) await send();
 
@@ -296,24 +335,20 @@ describe('message_agent: steering a running sub-agent', () => {
   });
 
   it('refuses to message a session the caller did not start', async () => {
-    const sessions = new SessionRegistry();
+    const { sessions, tasks } = linkedRegistries();
     const main = sessions.startMain({ title: 'Main' });
     const startedByCall = callIdSchema.parse('start');
     const a = sessions.startChild({ parentId: main.id, startedByCall, title: 'A' });
     const b = sessions.startChild({ parentId: main.id, startedByCall, title: 'B' });
-    const tool = createMessageAgentTool({ sessions, children: sessions });
+    const tool = controlOver(sessions, tasks);
     const signal = new AbortController().signal;
 
+    await expect(steer(tool, a, nodeOf(sessions, b.id), 'hi')).rejects.toThrow(
+      'belongs to another agent',
+    );
     await expect(
       tool.execute({
-        input: { session: b.id, message: 'hi' },
-        signal,
-        context: { callId, description: 'd', session: a },
-      }),
-    ).rejects.toThrow('did not start');
-    await expect(
-      tool.execute({
-        input: { session: a.id, message: 'hi' },
+        input: { id: nodeOf(sessions, a.id), action: 'message', text: 'hi' },
         signal,
         context: { callId, description: 'd' },
       }),

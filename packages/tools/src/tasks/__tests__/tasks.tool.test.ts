@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { TaskId } from '@sheavly/protocol/task/task.types';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
-import { startTaskTool } from '@sheavly/runtime/testing/start-task.fake';
 import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
-import { createTaskTools } from '../tasks.tool.js';
+import { controlTools } from '../../testing/control-tools.fake.js';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { taskStatusResponse } from '../tasks.prompt.js';
 
@@ -23,14 +23,18 @@ afterEach(async () => {
  * as one session: the task tools refuse a call that has none.
  */
 function setup() {
-  tasks = new TaskRegistry();
+  const sessions = new SessionRegistry();
 
-  const session = new SessionRegistry().startMain({ title: 'Main' });
+  tasks = new TaskRegistry(sessions.nodeOwners);
 
-  return { run: toolRunner([startTaskTool(tasks), ...createTaskTools(tasks)], session) };
+  const session = sessions.startMain({ title: 'Main' });
+  const tools = controlTools(sessions, tasks);
+  const nodeOf = (id: TaskId) => tasks.nodeIdOf(id) ?? 'none';
+
+  return { run: toolRunner(tools, session), nodeOf };
 }
 
-describe('cancel_task and task_status', () => {
+describe('control cancel and task_status', () => {
   it('preserves factual snapshots and adds the exact guidance only while running', () => {
     setup();
     const content = 'prepared factual snapshot';
@@ -42,11 +46,13 @@ describe('cancel_task and task_status', () => {
     );
   });
 
-  it("cancel_task stops a task, and it isn't reported back as a completion", async () => {
-    const { run } = setup();
+  it("control cancel stops a task, and it isn't reported back as a completion", async () => {
+    const { run, nodeOf } = setup();
 
     await run('c1', 'start_task', { ms: 5_000 });
-    expect(await run('c2', 'cancel_task', { id: 't1' })).toMatchObject({ isError: false });
+    expect(await run('c2', 'control', { id: nodeOf(t1), action: 'cancel' })).toMatchObject({
+      isError: false,
+    });
     expect(tasks.get(t1)).toMatchObject({ status: 'cancelled', exitCode: null });
     expect(tasks.takeUnreported()).toEqual([]); // the canceller already knows
   });
@@ -94,40 +100,56 @@ describe('cancel_task and task_status', () => {
   });
 
   it("unknown ids are errors, finished tasks can't be cancelled", async () => {
-    const { run } = setup();
+    const { run, nodeOf } = setup();
 
     expect(await run('s', 'task_status', { id: 't9' })).toMatchObject({ isError: true });
-    expect(await run('c', 'cancel_task', { id: 't9' })).toMatchObject({ isError: true });
+    expect(await run('c', 'control', { id: 'c99', action: 'cancel' })).toMatchObject({
+      isError: true,
+    });
 
     await run('c1', 'start_task', { ms: 0 });
     await until(() => tasks.runningCount === 0);
-    const result = await run('c2', 'cancel_task', { id: 't1' });
+    const result = await run('c2', 'control', { id: nodeOf(t1), action: 'cancel' });
 
-    expect(result.role === 'tool' && result.content).toContain('already completed');
+    expect(result.role === 'tool' && result.content).toContain('already ended (completed)');
   });
 
   it('answers a released id and one that never existed with the same words', async () => {
-    const { run } = setup();
+    const { run, nodeOf } = setup();
 
     await run('c1', 'start_task', { ms: 0 });
     await until(() => tasks.runningCount === 0);
     tasks.takeUnreported();
+
+    const releasedNode = nodeOf(t1);
+
     tasks.release(t1);
 
-    for (const [id, tool] of [
-      ['s', 'task_status'],
-      ['c', 'cancel_task'],
-    ] as const) {
-      const released = await run(id, tool, { id: 't1' });
-      const unknown = await run(`${id}9`, tool, { id: 't9' });
+    const cases = [
+      ['s', 'task_status', { id: 't1' }, { id: 't9' }, 'No task with id tN'],
+      [
+        'c',
+        'control',
+        { id: releasedNode, action: 'cancel' },
+        { id: 'c99', action: 'cancel' },
+        'No node cN below you',
+      ],
+    ] as const;
 
-      const words = (message: typeof released, taskId: string) =>
-        (message.role === 'tool' ? message.content : '').replaceAll(taskId, 'tN');
+    for (const [id, tool, releasedInput, unknownInput, expected] of cases) {
+      const released = await run(id, tool, releasedInput);
+      const unknown = await run(`${id}9`, tool, unknownInput);
+
+      const words = (message: typeof released, ref: string) =>
+        (message.role === 'tool' ? message.content : '').replaceAll(
+          ref,
+          tool === 'control' ? 'cN' : 'tN',
+        );
 
       expect(released).toMatchObject({ isError: true });
       expect(unknown).toMatchObject({ isError: true });
-      expect(words(released, 't1')).toContain('No task with id tN');
-      expect(words(released, 't1')).toBe(words(unknown, 't9'));
+      expect(words(released, releasedInput.id)).toContain(expected);
+      expect(words(released, releasedInput.id)).toBe(words(unknown, unknownInput.id));
     }
   });
 });

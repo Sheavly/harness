@@ -61,7 +61,7 @@ export class Inboxes {
    * `MAX_QUEUED_MESSAGE_CHARS` characters: nothing is queued, and the sender is told, never
    * silently dropped. A message is always queued when none waits, however long: the bound is on what
    * piles up behind an agent that has not taken its messages, and one message is the sender's own
-   * to size (the API's route caps it, a model's `message_agent` text is as long as it wrote).
+   * to size (the API's route caps it, a model's `control` message text is as long as it wrote).
    */
   add(params: { id: SessionId; message: InboxMessage }): void {
     const { id, message } = params;

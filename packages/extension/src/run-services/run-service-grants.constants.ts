@@ -31,6 +31,7 @@ export const RUN_SERVICE_GRANTS = {
     onUpdate: 'sub-agent:observe',
     report: 'sub-agent:report',
     runChild: 'sub-agent:create',
+    close: 'sub-agent:create',
   },
   'background-tasks': {
     start: 'task:start',
@@ -48,6 +49,7 @@ export const RUN_SERVICE_GRANTS = {
     list: 'task:read-any',
     report: 'task:read-any',
     cancel: 'task:cancel-any',
+    interrupt: 'task:cancel-any',
     group: 'task:cancel-any',
   },
   nodes: {

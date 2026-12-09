@@ -3,10 +3,11 @@ import type {
   RunChildParams,
   RunChildResult,
 } from '@sheavly/extension/run-services/run-services.types';
-import type { SessionRef } from '@sheavly/protocol/session/session.types';
+import type { RunOutcome, SessionRef } from '@sheavly/protocol/session/session.types';
 import { runOutcomeSchema } from '@sheavly/protocol/session/session.validator';
 import type { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
+import { TASK_INTERRUPT_REASON } from '@sheavly/runtime/tasks/tasks.constants';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { noteChildRunStarted } from './child-task.helper.js';
 import type { RunLoop } from './run-services.types.js';
@@ -52,7 +53,7 @@ export async function runChildLoop(params: {
       signal,
       tasks,
       // The loop idles the session when the run ends, as it does the main agent's between prompts;
-      // `endUnlessCompleted` decides below which runs the child may stay open after.
+      // `endUnlessKeptOpen` decides below which runs the child may stay open after.
       keepSession: true,
       session: { registry, ref: child },
       ...(summary && { summary }),
@@ -61,7 +62,7 @@ export async function runChildLoop(params: {
     });
 
     keepHistory?.(result.messages);
-    endUnlessCompleted({ registry, child, reason: result.reason });
+    endUnlessKeptOpen({ registry, child, reason: result.reason, signal });
   } catch (caughtError) {
     endChildAfterFailure({ registry, child });
 
@@ -74,24 +75,36 @@ export async function runChildLoop(params: {
 }
 
 /**
- * A child stays idle, open for another run, only after a run that completed. One that failed, hit
- * a limit or was interrupted (a cancel is an interruption) ends as it did before sub-agents could
- * stay: its node ends with the outcome of the run. The policy is here and not in the loop, which
- * idles every session it is asked to keep.
+ * A child stays idle, open for another run, after a run that completed, and after one its starter
+ * interrupted to correct it (the signal carries `TASK_INTERRUPT_REASON`). One that failed, hit a
+ * limit or was cancelled (a cancel is an interruption with no reason) ends as it did before
+ * sub-agents could stay: its node ends with the outcome of the run. The policy is here and not in
+ * the loop, which idles every session it is asked to keep.
  */
-function endUnlessCompleted(params: {
+function endUnlessKeptOpen(params: {
   registry: SessionRegistry;
   child: SessionRef;
   reason: string;
+  signal: AbortSignal;
 }): void {
-  const { registry, child, reason } = params;
+  const { registry, child, reason, signal } = params;
   const outcome = runOutcomeSchema.safeParse(reason);
 
-  if (outcome.success && outcome.data === 'completed') return;
+  if (outcome.success && keepsOpen({ outcome: outcome.data, signal })) return;
 
   if (registry.get(child.id)?.state === 'idle') {
     registry.end({ id: child.id, state: outcome.success ? outcome.data : 'failed' });
   }
+}
+
+/** Whether a run that ended as `outcome` leaves its child open: it completed, or was interrupted for a correction. */
+function keepsOpen(params: { outcome: RunOutcome; signal: AbortSignal }): boolean {
+  const { outcome, signal } = params;
+
+  return (
+    outcome === 'completed' ||
+    (outcome === 'interrupted' && signal.reason === TASK_INTERRUPT_REASON)
+  );
 }
 
 /**

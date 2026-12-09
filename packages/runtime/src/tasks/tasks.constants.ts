@@ -27,6 +27,13 @@ export const WORK_IS_SUB_AGENT: Record<TaskKind, boolean> = {
   service: false,
 };
 
+/**
+ * The abort reason of a run its starter interrupted to correct it (`TaskRegistry.interrupt`), not
+ * to end it: whoever runs the work reads it from its signal (`signal.reason`) to keep what it holds
+ * open for the correction. A plain cancel aborts with no reason, so the two are told apart.
+ */
+export const TASK_INTERRUPT_REASON = 'interrupted by its starter, to be corrected';
+
 /** How a sub-agent's last run ended, for each way its task settles: a cancel is an interrupt. */
 export const OUTCOME_OF_SETTLED = {
   completed: 'completed',

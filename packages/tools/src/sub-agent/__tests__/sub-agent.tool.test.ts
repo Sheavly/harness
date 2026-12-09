@@ -7,6 +7,7 @@ import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { registryScopes } from '../../testing/registry-scopes.fake.js';
 import type { RunWithRegistries } from '../../testing/registry-scopes.types.js';
+import { startedSubAgentPrompt } from '../sub-agent.prompt.js';
 import { createSubAgentTool } from '../sub-agent.tool.js';
 
 let tasks: TaskRegistry;
@@ -121,9 +122,9 @@ describe('start_agent task lifecycle', () => {
     const child = runAgent.mock.calls[0]![0].session.ref;
 
     expect(result.content).toBe(
-      `Started sub-agent "Review" as background task t1 (session ${child.id}, depth ${child.depth}). Its complete report comes to you automatically: ` +
+      `Started sub-agent "Review" as background task t1 (node ${sessions.nodeIdOf(child.id)}, depth ${child.depth}). Its complete report comes to you automatically: ` +
         "don't poll task_status for it, and don't call await_tasks for it alone; once you have nothing else to do, end your turn and you will be woken. " +
-        'Use message_agent with its session id to steer it, cancel_task to stop it.',
+        'Use control with its node id to message, interrupt, cancel or close it.',
     );
     expect(tasks.hasPendingTasks(parent.id)).toBe(true);
     expect(start.mock.calls[0]?.[0]).toMatchObject({
@@ -138,10 +139,9 @@ describe('start_agent task lifecycle', () => {
     expect(childOptions.tools.map((tool) => tool.name)).toEqual([
       'report_status',
       'task_status',
-      'cancel_task',
       'await_tasks',
+      'control',
       'start_agent',
-      'message_agent',
     ]);
     expect(Object.keys(childOptions).sort()).toEqual([
       'child',
@@ -160,5 +160,20 @@ describe('start_agent task lifecycle', () => {
     expect(tasks.get(taskIdSchema.parse('t1'))?.status).toBe('completed');
     expect(tasks.takeDeliveries(parent.id)).toHaveLength(1);
     expect(tasks.hasPendingTasks(parent.id)).toBe(false);
+  });
+});
+
+describe('the started text', () => {
+  it('names no node when it has none, and says to find it with nodes instead of giving a wrong id', () => {
+    const text = startedSubAgentPrompt({
+      title: 'Review',
+      taskId: 't1',
+      nodeId: undefined,
+      depth: 1,
+    });
+
+    expect(text).toContain('background task t1 (depth 1).');
+    expect(text).toContain('Find its node with nodes, then use control');
+    expect(text).not.toContain('node undefined');
   });
 });

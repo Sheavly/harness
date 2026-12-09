@@ -42,7 +42,7 @@ import { promptContribution } from './system-prompt.utils.js';
  * the conversation's `attachmentStore` through the `attachments` run service, and imports files
  * through the folder `coding` confines the file tools to); `web` adds `web_fetch` and `web_search` (if enabled);
  * `agents` adds the task tools, `read_output`/`search_output` (with `outputs`), `start_agent` with
- * `message_agent` and the history tools (with `logOf`); `coding` adds the file tools,
+ * `control` and the history tools (with `logOf`); `coding` adds the file tools,
  * `read_skill`, `run_command`, the AGENTS.md, skills, scratch and working-root hooks, then the
  * workspace's `.sheavly/` hooks if it is trusted. `coding` and `web` share their tools (and
  * `coding` its hooks) with sub-agents through `agents`. The packages provide the pieces and the
