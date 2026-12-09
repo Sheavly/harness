@@ -12,9 +12,9 @@ import {
   SESSION_INFO,
   TASK_CONTROL,
 } from '@sheavly/extension/run-services/run-services.utils';
+import { createControlTool } from '@sheavly/tools/control/control.tool';
 import { createHistoryTools } from '@sheavly/tools/history/history.tool';
 import { createNodeTools } from '@sheavly/tools/nodes/nodes.tool';
-import { createMessageAgentTool } from '@sheavly/tools/sub-agent/message-agent.tool';
 import { createAgentResumes } from '@sheavly/tools/sub-agent/sub-agent-resumes.helper';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { createOutputTools } from '@sheavly/tools/output/output.tool';
@@ -27,9 +27,9 @@ const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
 
 /**
  * The extension for sub-agents and the background work around them: the task tools, `nodes` and
- * `inspect` (the nodes below the calling session), `read_output` and `search_output` (when the
- * host supplies `OUTPUT_READER`), `start_agent` with `message_agent`, and the history tools (with
- * `logOf`). Generic: nothing here knows about files
+ * `inspect` (the nodes below the calling session), `control` (cancel, message, interrupt or close
+ * a node by its id), `read_output` and `search_output` (when the host supplies `OUTPUT_READER`),
+ * `start_agent`, and the history tools (with `logOf`). Generic: nothing here knows about files
  * or commands.
  *
  * It reads the run's scoped services from the host in `activate` (session info, child sessions,
@@ -70,7 +70,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       // The output tools go to sub-agents too, ahead of the tools other extensions share.
       const outputTools = outputs ? createOutputTools(outputs) : [];
       // The sub-agents of this run that can be continued once idle: `start_agent` adds each one,
-      // and `message_agent` (the main agent's and each sub-agent's) reads it.
+      // and `control` (the main agent's and each sub-agent's) reads it.
       const resumes = createAgentResumes();
 
       scope.share({ tools: outputTools });
@@ -78,10 +78,10 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       return {
         tools: [
           ...outputTools,
-          ...createTaskTools(taskControl),
+          ...createTaskTools({ tasks: taskControl, nodes }),
           ...createNodeTools(nodes),
           createSubAgentTool({
-            scopes: { sessions, children, tasks, taskControl },
+            scopes: { sessions, children, tasks, taskControl, nodes },
             resumes,
             provider,
             attachments,
@@ -106,7 +106,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
               return [...shared.hooks];
             },
           }),
-          createMessageAgentTool({ sessions, children, taskControl, resumes }),
+          createControlTool({ nodes, sessions, children, taskControl, resumes }),
           // Only a kept conversation has logs to search.
           ...(logOf ? createHistoryTools({ sessions, logOf }) : []),
         ],

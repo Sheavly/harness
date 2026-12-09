@@ -27,7 +27,7 @@ const sharedNames = [
   'read_output',
   'search_output',
   'task_status',
-  'cancel_task',
+  'control',
   'await_tasks',
 ];
 const protocols = [
@@ -215,7 +215,7 @@ function checkDefinitions(params: {
   // `agents` gives only the main run the tools that read the nodes below it, for now.
   if (depth === 1) expected.push('nodes', 'inspect');
   if (depth > 1) expected.push('report_status');
-  if (depth < 3) expected.push('start_agent', 'message_agent');
+  if (depth < 3) expected.push('start_agent');
 
   expect(names.toSorted()).toEqual(expected.toSorted());
   expect(new Set(names).size).toBe(names.length);
