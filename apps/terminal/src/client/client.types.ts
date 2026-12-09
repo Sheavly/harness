@@ -1,4 +1,5 @@
 import type { ReconnectPolicy } from '@sheavly/client/client/client.types';
+import type { ViewsFrameEvent } from '@sheavly/client/views/views.types';
 import type { ApprovalRequest } from '@sheavly/protocol/approval/approval.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { ContextFill, UsageFigures } from '@sheavly/protocol/usage/usage.types';
@@ -59,6 +60,23 @@ export type CapturedChannels = {
  * full the main agent's context is (unset until its first call).
  */
 export type MainUsage = { total: UsageFigures; context: ContextFill | undefined };
+
+/**
+ * A conversation's views being followed (`watchViews`): `ended` settles when the following does
+ * (its signal aborted, or the channel ended) and rejects with why it could not go on; `resync()`
+ * asks for the snapshot again. Attach a handler to `ended`.
+ */
+export type ViewsWatch = { ended: Promise<void>; resync: () => void };
+
+/**
+ * Starts following a conversation's views: each snapshot and entry the client took goes to
+ * `onFrame` (schema-parsed, not safe to draw: a UI draws the runtime's views). It rejects at once
+ * when the backend refuses the channel (`not_found` for one that has no views).
+ */
+export type ViewsWatcher = (params: {
+  onFrame: (event: ViewsFrameEvent) => void;
+  signal: AbortSignal;
+}) => Promise<ViewsWatch>;
 
 /**
  * A backend the terminal talks to; `stop` ends it if the terminal started it: SIGTERM to its

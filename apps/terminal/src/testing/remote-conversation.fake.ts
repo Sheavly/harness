@@ -6,13 +6,14 @@ import { RemoteConversation } from '../client/conversation.service.js';
 import { nodeFeeds, routeChannels } from './channels-feed.fake.js';
 import { treeFeed } from './tree-feed.fake.js';
 import { usageFeed } from './usage-feed.fake.js';
+import { viewsFeed } from './views-feed.fake.js';
 import { startedAnswer } from '../chat/testing/prompt-answers.fake.js';
 
 export const FAKE_ID = conversationIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
 /**
  * Test-only: a conversation on a fake backend answering the routes as `handlers` say. It serves
- * the channels of `tree`, `nodes` and `usage`, answers a prompt at once (`startedAnswer`) and a
+ * the channels of `tree`, `nodes`, `usage` and `views`, answers a prompt at once (`startedAnswer`) and a
  * stop with nothing, unless `handlers` says otherwise.
  */
 export async function openOnFake(params: {
@@ -23,13 +24,16 @@ export async function openOnFake(params: {
   nodes?: ReturnType<typeof nodeFeeds>;
   /** The usage the backend serves: none used yet unless a test says what it holds. */
   usage?: ReturnType<typeof usageFeed>;
+  /** The views the backend serves: none yet unless a test says; `null` is a backend with no views channel. */
+  views?: ReturnType<typeof viewsFeed> | null;
 }) {
   const tree = params.tree ?? treeFeed();
   const nodes = params.nodes ?? nodeFeeds();
   const usage = params.usage ?? usageFeed();
+  const views = params.views === null ? undefined : (params.views ?? viewsFeed());
   const server = fakeServer({
     startConversation: () => ({ id: FAKE_ID }),
-    streamChannels: (call) => routeChannels({ call, tree, nodes, usage }),
+    streamChannels: (call) => routeChannels({ call, tree, nodes, usage, ...(views && { views }) }),
     getTree: () => tree.snapshot(),
     sendPrompt: () => startedAnswer(),
     stopPrompt: () => undefined,
