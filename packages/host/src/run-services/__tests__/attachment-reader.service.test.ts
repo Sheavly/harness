@@ -59,11 +59,40 @@ describe('the attachments service', () => {
     expect(answer).toEqual({ status: 'not_found' });
   });
 
-  it('offers no bytes, record or store, and is frozen', async () => {
+  it('describes the conversation’s file by its record, without its bytes', async () => {
+    const { run, file } = await withFile();
+    const described = await run
+      .servicesOf('reads')
+      .get(ATTACHMENTS)
+      .describe({ attachment: file.attachment, signal: signal() });
+
+    expect(described).toEqual({ status: 'found', attachment: file });
+    expect(JSON.stringify(described)).not.toContain('hello scope');
+  });
+
+  it('describes a reference of another conversation, or no reference at all, as not_found', async () => {
+    const { run } = await withFile();
+    const foreign = await new MemoryAttachments().put({
+      bytes: Buffer.from('secret'),
+      mediaType: 'text/plain',
+    });
+    const attachments = run.servicesOf('reads').get(ATTACHMENTS);
+
+    expect(
+      await attachments.describe({ attachment: foreign.attachment, signal: signal() }),
+    ).toEqual({ status: 'not_found' });
+    expect(await attachments.describe({ attachment: 'not a reference', signal: signal() })).toEqual(
+      {
+        status: 'not_found',
+      },
+    );
+  });
+
+  it('offers no bytes or store, and is frozen', async () => {
     const { run } = await withFile();
     const attachments = run.servicesOf('reads').get(ATTACHMENTS);
 
-    expect(Object.keys(attachments).sort()).toEqual(['readText', 'takes']);
+    expect(Object.keys(attachments).sort()).toEqual(['describe', 'readText', 'takes']);
     expect(Object.isFrozen(attachments)).toBe(true);
   });
 
@@ -76,6 +105,9 @@ describe('the attachments service', () => {
     await expect(attempt()).rejects.toThrow(ExtensionUndeclaredError);
     await expect(attempt()).rejects.toThrow(/none.*attachment:read/s);
     expect(() => attachments.takes('text/plain')).toThrow(/none.*attachment:read/s);
+    await expect(
+      attachments.describe({ attachment: file.attachment, signal: signal() }),
+    ).rejects.toThrow(/none.*attachment:read/s);
   });
 
   it('is not provided when the app gives no access, so find returns undefined', async () => {

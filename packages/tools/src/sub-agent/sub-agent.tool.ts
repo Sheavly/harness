@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
+import { MAX_ATTACHMENTS_PER_MESSAGE } from '@sheavly/protocol/attachment/attachment.constants';
 import { MAX_SESSION_DEPTH } from '@sheavly/runtime/sessions/sessions.constants';
 import { startWork } from '@sheavly/runtime/tasks/work.utils';
 import { subAgentWork } from './sub-agent-work.utils.js';
+import { attachmentsFor } from './sub-agent-attachments.helper.js';
+import { MAX_REFERENCE_CHARS } from './sub-agent.constants.js';
 import { runSubAgent } from './sub-agent-run.helper.js';
 import { createTaskTools } from '../tasks/tasks.tool.js';
 import { createReportStatusTool } from './report-status.tool.js';
@@ -81,14 +84,22 @@ export function createSubAgentTool(options: SubAgentOptions) {
     inputSchema: z.object({
       title: z.string().min(1).max(80).describe(subAgentPrompts.title),
       task: z.string().min(1).describe(subAgentPrompts.task),
+      attachments: z
+        .array(z.string().min(1).max(MAX_REFERENCE_CHARS))
+        .max(MAX_ATTACHMENTS_PER_MESSAGE)
+        .optional()
+        .describe(subAgentPrompts.attachments),
     }),
-    execute: async ({ input: { title, task }, context }) => {
+    execute: async ({ input: { title, task, attachments: references = [] }, context, signal }) => {
       if (!context.session) {
         throw new ToolCallError({
           reason: 'unavailable',
           message: 'start_agent only works inside an agent session',
         });
       }
+
+      // Before the child exists: a reference that is wrong refuses the call and starts nothing.
+      const files = await attachmentsFor({ reader: options.attachments, references, signal });
 
       // Throws for an unknown or ended parent, and at the depth cap: no session floats free.
       const child = wiring.children.startChild({
@@ -127,6 +138,7 @@ export function createSubAgentTool(options: SubAgentOptions) {
               options: childOptions,
               child,
               task,
+              files,
               tools: toolsFor({ own: childOptions, nested: nestedOptions, child }),
               signal,
               onOutput,

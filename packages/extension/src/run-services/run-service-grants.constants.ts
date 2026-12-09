@@ -79,6 +79,7 @@ export const RUN_SERVICE_GRANTS = {
   },
   attachments: {
     readText: 'attachment:read',
+    describe: 'attachment:read',
     takes: 'attachment:read',
   },
 } as const;

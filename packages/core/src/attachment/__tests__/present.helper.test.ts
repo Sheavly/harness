@@ -82,7 +82,26 @@ describe('presentMessages: a type the provider takes as it is', () => {
       expect((message as { attachments: object[] }).attachments[0]).not.toHaveProperty('facts');
     }
 
-    expect(user).toMatchObject({ content: 'see' });
+    // The image carries no text, so the line beside it is the only place its reference is read.
+    expect(user).toMatchObject({ content: `see\n[image: 1x1 png] attachment=${image.attachment}` });
+    expect(tool).toMatchObject({
+      content: `shot\n[image: 1x1 png] attachment=${image.attachment}`,
+    });
+  });
+
+  it('names each file it shows as it is, in order, by its reference, so a tool can be given it', async () => {
+    const { store, keep } = await setup();
+    const first = await keep(png);
+    const second = await keep(png);
+    const [message] = await present({
+      store,
+      messages: [{ role: 'user', content: '', attachments: [first, second] }],
+    });
+
+    expect(message).toMatchObject({
+      content: `[image: 1x1 png] attachment=${first.attachment}\n[image: 1x1 png] attachment=${second.attachment}`,
+      attachments: [{ data: PNG_1X1_BASE64 }, { data: PNG_1X1_BASE64 }],
+    });
   });
 
   it('is whatever the provider says, so a PDF can go as it is and an image can be named', async () => {
@@ -99,7 +118,7 @@ describe('presentMessages: a type the provider takes as it is', () => {
     });
 
     expect(message).toMatchObject({
-      content: `[image: 1x1 png] attachment=${image.attachment}`,
+      content: `[image: 1x1 png] attachment=${image.attachment}\n[attachment: unnamed, text/csv, 1 B] attachment=${csvFile.attachment}`,
       attachments: [{ mediaType: 'text/csv' }],
     });
   });
@@ -188,7 +207,7 @@ describe('presentMessages: a type with no text form, or a file that cannot be re
     });
 
     expect(message).toMatchObject({
-      content: `see\n[attachment unavailable] attachment=${gone.attachment}`,
+      content: `see\n[attachment unavailable] attachment=${gone.attachment}\n[image: 1x1 png] attachment=${kept.attachment}`,
       attachments: [{ data: PNG_1X1_BASE64 }],
     });
   });

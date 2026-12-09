@@ -42,4 +42,10 @@ and caps the size at `MAX_ATTACHMENT_BYTES`. A path outside what the importer gr
 never asked about: nothing here requests approval.
 
 Neither tool is shared with sub-agents: that takes the `sub-agents` service and a dependency on
-`agents`, which this extension does not need yet.
+`agents`, which this extension does not need yet. A sub-agent can still be handed files of the
+conversation: `start_agent` (in `agents`) takes `attachments`, references the main agent reads as
+the `attachment=<id>` the core prints beside every file it shows, looked up through this run
+service's `describe`, and they ride on the sub-agent's first message. What a sub-agent still cannot
+do is open a file by itself (`attach_file`) or page through one's text (`read_attachment`): a long
+document it was handed arrives as the first window the message shows, with its reference, and the
+parent is the one that reads on.

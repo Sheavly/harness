@@ -1,3 +1,4 @@
+import type { AttachmentReader } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
@@ -28,6 +29,12 @@ export type SubAgentOptions = {
   provider: Provider;
   /** Captures the parent's model and effort when starting; descendants keep that snapshot. */
   selectProvider?: () => { provider: Provider; selection?: ModelSelection };
+  /**
+   * Looks up files of the conversation by reference, so `start_agent` can hand some to the
+   * sub-agent it starts (its first message carries them). Without it `start_agent` refuses an
+   * `attachments` list, saying the run has none. Passed on to the sub-agents it starts.
+   */
+  attachments?: AttachmentReader | undefined;
   /** The tools sub-agents get. `report_status` (and `start_agent`, below the depth cap) are added. */
   tools: Tool[];
   /**
