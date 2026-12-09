@@ -1,9 +1,7 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 import { channelShapeOf, entryKindCounts } from '@sheavly/testing/store/channel-shape.fake';
-import { fixturesFolder, listFixtures, placeFixture } from '../../testing/format-fixture.fake.js';
+import { goldenShapeOf, listFixtures, placeFixture } from '../../testing/format-fixture.fake.js';
 import { openStreamWorld } from '../../testing/stream-world.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FileConversationStore } from '../../conversation-store/conversation-store.service.js';
@@ -18,16 +16,7 @@ const temp = useTempFolder('stream-to-channels-golden-');
  * entry writers it uses or to the stream reader that alters one entry fails here, and the change
  * that does it copies the builder into the step's folder first (see the step's header).
  */
-async function golden() {
-  const text = await readFile(
-    path.join(fixturesFolder(), 'golden', 'stream-to-channels.json'),
-    'utf8',
-  );
-
-  return z
-    .array(z.object({ channel: z.string(), entries: z.array(z.unknown()) }))
-    .parse(JSON.parse(text));
-}
+const golden = async () => goldenShapeOf('stream-to-channels');
 
 /** The fixture `v0/stream-only` converted by the chain, as its channels read. */
 async function convertedFixture() {

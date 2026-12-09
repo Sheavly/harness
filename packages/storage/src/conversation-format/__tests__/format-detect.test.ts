@@ -14,28 +14,33 @@ const evidenceOf = (...names: string[]): FormatEvidence => ({ names: new Set(nam
 const has = (name: string) => (evidence: FormatEvidence) => evidence.names.has(name);
 
 describe('the detector of an unversioned conversation', () => {
-  it('has one rule: a stream and no channel is version 0, every other form is the latest', () => {
-    expect(DETECTION_RULES.map(({ version }) => version)).toEqual([0]);
+  it('has two rules: a stream and no channel is version 0, a stream and channels with no tree is version 1, every other form is the latest', () => {
+    expect(DETECTION_RULES.map(({ version }) => version)).toEqual([0, 1]);
 
     const cases: [string, FormatEvidence, number][] = [
-      ['a new empty conversation', evidenceOf('index.json'), 1],
-      ['nothing at all', evidenceOf(), 1],
-      ['the oldest history alone', evidenceOf('index.json', 'history.json'), 1],
+      ['a new empty conversation', evidenceOf('index.json'), 2],
+      ['nothing at all', evidenceOf(), 2],
+      ['the oldest history alone', evidenceOf('index.json', 'history.json'), 2],
       ['a stream only', evidenceOf('index.json', 'stream.jsonl'), 0],
       ['a stream and an empty channels folder', evidenceOf('stream.jsonl', 'channels'), 0],
       ['a stream and the oldest history', evidenceOf('stream.jsonl', 'history.json'), 0],
       ['a stream and its history', evidenceOf('stream.jsonl', 'history.jsonl', 'index.json'), 0],
       [
-        'a stream with its channels (a migrated one)',
-        evidenceOf('stream.jsonl', 'channels', 'channels/tree.jsonl'),
+        'a stream with its channels and its tree (a migrated one)',
+        evidenceOf('stream.jsonl', 'channels', 'channels/tree.jsonl', 'channels/a1.jsonl'),
+        2,
+      ],
+      [
+        'a stream and channels with no tree',
+        evidenceOf('index.json', 'stream.jsonl', 'channels', 'channels/a1.jsonl'),
         1,
       ],
       [
-        'channels with no tree and no stream',
+        'the half form: channels with no tree and no stream, which no step can repair',
         evidenceOf('index.json', 'channels', 'channels/main.jsonl'),
-        1,
+        2,
       ],
-      ['a tree', evidenceOf('index.json', 'channels', 'channels/tree.jsonl'), 1],
+      ['a tree and no stream', evidenceOf('index.json', 'channels', 'channels/tree.jsonl'), 2],
       [
         'a stream and a stray file in channels (no log)',
         evidenceOf('stream.jsonl', 'channels', 'channels/tree.full'),
@@ -44,7 +49,7 @@ describe('the detector of an unversioned conversation', () => {
     ];
 
     for (const [label, evidence, version] of cases) {
-      expect(detectFormat({ evidence, latest: 1 }), label).toBe(version);
+      expect(detectFormat({ evidence, latest: 2 }), label).toBe(version);
     }
   });
 

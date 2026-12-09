@@ -1,5 +1,11 @@
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { ChannelMigrations, ConversationStore, NewChannel } from './store.types.js';
+import type {
+  ChannelEntry,
+  ChannelMigrations,
+  ConversationStore,
+  LegacyStream,
+  NewChannel,
+} from './store.types.js';
 
 /**
  * The version of the form a conversation is stored in, a whole number from 0. Version 0 is the
@@ -44,6 +50,13 @@ export type ConversationFiles = {
   replaceJsonLines(params: { name: string; values: AsyncIterable<unknown> }): Promise<void>;
   /** The names of the channels the conversation has. */
   channels(): Promise<string[]>;
+  /**
+   * The entries of channel `channel` from its first, as the store reads them (`ChannelLog.read`):
+   * for a step that has to know what a channel opens with; it reads no more than the step asks for.
+   */
+  readChannel(channel: string): AsyncIterable<ChannelEntry>;
+  /** `ConversationStore.legacyStream` for this conversation: the stream by its strict reader. */
+  legacyStream(): LegacyStream;
   /** `ConversationStore.createChannels` for this conversation. */
   createChannels(channels: readonly NewChannel[]): Promise<{ created: boolean }>;
   /** `ConversationStore.addChannel` for this conversation. */
@@ -87,10 +100,18 @@ export type StepContext = {
  *
  * `applies`, when a step has it, is asked before `run` and says whether there is anything for the
  * step to do now. `false` means the conversation is not in the form the step moves yet (a stream
- * whose index is missing, say): the runner does not run the step, writes no version file, and
- * stops the chain there, leaving the conversation at the version it had so that the next access
+ * whose index is missing, say): the runner does not run the step, writes no version file (unless
+ * `satisfied`, below, says the work is done), and stops the chain there, leaving the conversation at the version it had so that the next access
  * asks again. It must be cheap, since it is asked at every access until it says `true`, and it
  * reads no more than it needs to decide. A step without it always applies.
+ *
+ * `satisfied`, when a step has it, tells the two reasons `applies` can be `false` apart. It is
+ * asked only after `applies` said `false`. `true` means the step's work is ALREADY DONE (what the
+ * step makes is there, however it came to be): the runner moves the version to `to` without
+ * running the step, as it would after a run, and goes on to the next step. `false` (or no
+ * `satisfied`) means the INPUT is missing (no index, an empty stream): nothing is written, the
+ * version stays, and the chain stops there. A step must never answer `true` for work that is not
+ * there, since the version then runs ahead of the data; it must be as cheap as `applies`.
  */
 export type FormatStep = {
   /** A stable name for the step, used in reports: a plain identifier, never changed. */
@@ -98,6 +119,7 @@ export type FormatStep = {
   readonly from: FormatVersion;
   readonly to: FormatVersion;
   applies?(files: ConversationFiles): Promise<boolean>;
+  satisfied?(files: ConversationFiles): Promise<boolean>;
   run(params: { files: ConversationFiles; context: StepContext }): Promise<void>;
   verify(files: ConversationFiles): Promise<boolean>;
 };

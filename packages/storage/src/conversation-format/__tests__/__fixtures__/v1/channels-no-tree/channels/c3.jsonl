@@ -1,0 +1,2 @@
+{"cursor":"b0","at":1090,"order":159744,"channel":"c3","type":"opened","node":{"id":"c3","kind":"command","title":"build","state":"running","startedAt":1090,"parent":"a1","spawnedBy":"call_2","command":"make","description":"build","output":"","outputLog":{"ref":"44444444-4444-4444-8444-444444444444","bytes":0,"status":"capturing"}},"spawnedAt":{"cursor":"s4","channel":"a1"}}
+{"cursor":"b5","at":1100,"order":176128,"channel":"c3","type":"closed","state":"completed","exitCode":0,"output":{"status":"complete"}}

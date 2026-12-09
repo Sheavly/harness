@@ -11,6 +11,7 @@ import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
+import { appendLongChannel } from '../../testing/long-channel.fake.js';
 import { useOpenedServers } from '../../testing/opened-servers.fake.js';
 import { servedConversation } from '../../testing/served-conversation.fake.js';
 import { framesOf } from '../../testing/subscription-frames.fake.js';
@@ -63,25 +64,12 @@ async function served() {
 
   if (!opened) throw new Error('the main agent has no channel');
 
-  // The node as the main agent's channel opened it, under another id: a channel no writer has, as
-  // one a stopped server left, which is read from the store.
-  const node = { ...(opened.node as object), id: LONG };
-  const log = store.channel({ id: world.conversation, channel: LONG });
-  const at = opened.at;
-
-  await log.append({ channel: LONG, type: 'opened', cursor: 's0', at, node });
-
-  for (let place = 1; place < COUNT - 1; place += 1) {
-    await log.append({ channel: LONG, type: 'updated', cursor: `s${String(place)}`, at, node });
-  }
-
-  await log.append({
+  await appendLongChannel({
+    store,
+    id: world.conversation,
     channel: LONG,
-    type: 'closed',
-    cursor: `s${String(COUNT - 1)}`,
-    at,
-    state: 'completed',
-    outcome: 'completed',
+    count: COUNT,
+    opened,
   });
   store.handedOut.clear();
 

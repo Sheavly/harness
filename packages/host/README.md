@@ -266,7 +266,9 @@ main session that title, so every place it is shown agrees. `migrateStored(id)` 
 stored before the channel layout its channels, or one that has agent channels and no tree its
 tree, without reopening it (`StoredAccess`, through `StoredOperations`): it runs only the
 pre-channel migration, so no live conversation, agent, history entry or repair is made and the
-index (its `updatedAt`), stream, histories, outputs and existing channels are not touched. It
+index (its `updatedAt`), stream, histories, outputs and existing channels are not touched; the
+only other file written is `format.json` (version 2), by the format chain of the store the backend
+gives the host, when it converts the conversation. It
 answers `{ outcome, reason? }` (`migrated`, `has_channels` (it has a tree), `nothing_to_migrate`
 or `failed` with the closed reason the reopen's failure has; a failure leaves no channels, so the
 next call or a reopen tries again) and tells `onStoredChannelsProblem` as a reopen does. It waits
@@ -352,7 +354,8 @@ of a conversation that is still being closed waits for the close to finish its w
 `Harness.nodeChannels` is the writer, which `close` waits for.
 
 In the backend the store the host gets already runs the format chain, whose first step is this
-migration, at the conversation's first access; the host's own call below then finds the channels
+migration and whose second gives a conversation with channels and no tree its tree, at the
+conversation's first access; the host's own call below then finds the channels and the tree
 (`has_channels`). While `migrateStored` migrates a conversation, `FormatWatch` carries the chain's
 progress and its finished upgrade from the store (which the host cannot import) to the migrate slot,
 so `migrationProgress` and the command's counts still work.

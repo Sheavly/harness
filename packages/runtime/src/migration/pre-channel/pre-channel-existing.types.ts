@@ -1,6 +1,18 @@
-import type { NewChannel } from '@sheavly/core/store/store.types';
+import type { ChannelLog, ConversationStore, NewChannel } from '@sheavly/core/store/store.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
+import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { BuildProblem } from './pre-channel.types.js';
+
+/**
+ * What `ExistingChannelsTree` reads of a store: the stream, the channel names and the entries of a
+ * channel. Any `ConversationStore` is one, and so is what a format step gets of one conversation's
+ * files, which has no channel to write to.
+ */
+export type ExistingTreeSource = {
+  legacyStream: ConversationStore['legacyStream'];
+  channels: ConversationStore['channels'];
+  channel(params: { id: ConversationId; channel: string }): Pick<ChannelLog, 'read'>;
+};
 
 /**
  * The tree channel to add to a conversation that has agent channels, and what was left off it:

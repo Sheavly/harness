@@ -17,6 +17,18 @@ export const fixturesFolder = (): string =>
   path.join(import.meta.dirname, '../conversation-format/__tests__/__fixtures__');
 
 /**
+ * Test-only: the golden output committed for step `name` (`golden/<name>.json`): the channels the
+ * step makes on its fixture, each with its entries, in the shape `channelShapeOf` reads them.
+ */
+export async function goldenShapeOf(name: string) {
+  const text = await readFile(path.join(fixturesFolder(), 'golden', `${name}.json`), 'utf8');
+
+  return z
+    .array(z.object({ channel: z.string(), entries: z.array(z.unknown()) }))
+    .parse(JSON.parse(text));
+}
+
+/**
  * Test-only: every fixture, oldest form first and by name, found by name: a fixture added is
  * found with no list to edit. Read at once, so a `describe.each` can take it.
  */

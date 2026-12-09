@@ -110,6 +110,9 @@ export const READERS_OF_THE_OLD_FORMS = {
     // The format step that runs that migration as the chain's first step reads the stream through
     // the port; it goes with the migration.
     'src/format-steps/stream-to-channels/**',
+    // The format step that gives a conversation with channels its tree reads the stream (to see it
+    // has an entry, and through `ExistingChannelsTree`) by the port; it goes with the migration.
+    'src/format-steps/tree-for-channels/**',
     'src/sessions/stored-log.helper.ts',
     'src/sessions/channel-restore.helper.ts',
     'src/sessions/message-contexts.service.ts',

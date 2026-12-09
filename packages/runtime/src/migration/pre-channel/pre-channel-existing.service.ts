@@ -1,12 +1,16 @@
 import { now } from '@sheavly/core/clock/clock.helper';
-import type { ChannelEntry, ConversationStore } from '@sheavly/core/store/store.types';
+import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { readStoredLog } from '../../sessions/stored-log.helper.js';
 import { firstEntryOf } from '../migration-source.helper.js';
-import type { AgentChannel, ExistingTree } from './pre-channel-existing.types.js';
+import type {
+  AgentChannel,
+  ExistingTree,
+  ExistingTreeSource,
+} from './pre-channel-existing.types.js';
 import { existingTreeEntries } from './pre-channel-existing.utils.js';
 import { agentOpeningSchema, openedAgentSchema } from './pre-channel-existing.validator.js';
 import type { SessionFallback } from './pre-channel.types.js';
@@ -24,13 +28,10 @@ async function* heldEntries(entries: readonly ChannelEntry[]): AsyncGenerator<Ch
  * channels are never changed and a failure leaves nothing behind.
  */
 export class ExistingChannelsTree {
-  readonly #store: Pick<ConversationStore, 'legacyStream' | 'channel' | 'channels'>;
+  readonly #store: ExistingTreeSource;
   readonly #id: ConversationId;
 
-  constructor(params: {
-    store: Pick<ConversationStore, 'legacyStream' | 'channel' | 'channels'>;
-    id: ConversationId;
-  }) {
+  constructor(params: { store: ExistingTreeSource; id: ConversationId }) {
     this.#store = params.store;
     this.#id = params.id;
   }

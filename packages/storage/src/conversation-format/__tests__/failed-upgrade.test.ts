@@ -6,6 +6,7 @@ import { refusalOf } from '../../testing/format-world.fake.js';
 import { openStreamWorld } from '../../testing/stream-world.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FAILED_UPGRADE_MEMORY_MS } from '../format-chain.constants.js';
+import { FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('failed-upgrade-');
@@ -74,7 +75,7 @@ describe('a conversation whose upgrade failed', () => {
     await writeFile(stream, original);
 
     expect(await world.upgrading.channels(world.id)).toContain('tree');
-    expect(await readFormatVersion({ folder: world.folder })).toBe(1);
+    expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
   });
 
   it('is tried again after the memory has expired, whatever the files look like', async () => {

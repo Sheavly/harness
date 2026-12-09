@@ -65,7 +65,7 @@ describe.each(FORMS)('POST /stored-conversations/:id/migrate for $form', ({ olde
     );
     expect(
       JSON.parse(await readFile(path.join(world.conversation, 'format.json'), 'utf8')),
-    ).toEqual({ version: 1 });
+    ).toEqual({ version: 2 });
     expect((await backend.client.call('listConversations', {})).conversations).toEqual([]);
     expect(await backend.client.call('migrateStoredConversation', { id })).toEqual({
       outcome: 'has_channels',

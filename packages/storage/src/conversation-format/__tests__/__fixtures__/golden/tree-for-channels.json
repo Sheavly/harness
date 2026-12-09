@@ -1,0 +1,49 @@
+[
+  {
+    "channel": "tree",
+    "entries": [
+      {
+        "cursor": "s0",
+        "at": 1700000000000,
+        "channel": "tree",
+        "type": "opened"
+      },
+      {
+        "cursor": "s1",
+        "at": 1700000000000,
+        "channel": "tree",
+        "type": "node_closed",
+        "node": {
+          "id": "a1",
+          "kind": "agent",
+          "title": "Main",
+          "state": "completed",
+          "startedAt": 1000,
+          "endedAt": 9000,
+          "sessionId": "session-main",
+          "modelId": "<id 0>",
+          "effort": "medium",
+          "lastOutcome": "completed"
+        }
+      },
+      {
+        "cursor": "s2",
+        "at": 1700000000000,
+        "channel": "tree",
+        "type": "node_closed",
+        "node": {
+          "id": "a2",
+          "kind": "agent",
+          "title": "Child",
+          "state": "completed",
+          "startedAt": 1030,
+          "parent": "a1",
+          "endedAt": 9000,
+          "spawnedBy": "call_1",
+          "sessionId": "session-child",
+          "lastOutcome": "completed"
+        }
+      }
+    ]
+  }
+]
