@@ -2,10 +2,10 @@
 
 Sub-agents, the background task tools, command output reading and history search, as one extension that other extensions share their tools with.
 
-`createAgentsExtension` adds the task tools (`task_status`, `await_tasks`, `cancel_task`), `nodes`
+`createAgentsExtension` adds the task tools (`task_status`, `await_tasks`), `nodes`
 and `inspect` (the nodes below the calling session), `read_output` and `search_output` (when the
 host supplies an output store), `start_agent` with
-`message_agent` and the history tools (with `logOf`). It is generic: nothing here knows about files
+`control` (cancel, message, interrupt or close a node by its id) and the history tools (with `logOf`). It is generic: nothing here knows about files
 or commands. It reads the run's scoped services from the run services
 (`@sheavly/extension/run-services/run-services.utils`) in `activate`, as any extension can, so the host
 must supply them (`runServices`): `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`,

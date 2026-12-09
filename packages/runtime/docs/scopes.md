@@ -12,10 +12,10 @@ not what Node code can do: this is least privilege, not a sandbox.
 
 ## Sessions
 
-| Type                | Service          | Grants checked                                                                                                                                           | What it omits                                                                                |
-| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                           | message content, inboxes, every write, `RunSession`                                          |
-| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeRun`, notices, `'user'` as sender |
+| Type                | Service          | Grants checked                                                                                                                                                    | What it omits                                                                                |
+| ------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                                    | message content, inboxes, every write, `RunSession`                                          |
+| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`, `close`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeRun`, notices, `'user'` as sender |
 
 - `SessionInfoView.onLifecycle` delivers `{ type, session }` for `session_started`, `session_idle`,
   `session_resumed`, `session_ended` and `session_released` only.
@@ -38,10 +38,11 @@ not what Node code can do: this is least privilege, not a sandbox.
 | Type                  | Service            | Grants checked                                                                                              | What it omits                                                                 |
 | --------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `BackgroundTaskScope` | `background-tasks` | `task:start` (`start`), `task:read` (`get`, `report`, `list`, `observe`), `task:cancel` (`cancel`, `group`) | other extensions' tasks, `cancelAll`, `cancelSession`, deliveries, `release*` |
-| `TaskControl`         | `task-control`     | `task:read-any` (`getOwned`, `list`, `report`), `task:cancel-any` (`cancel`, `group`)                       | `start`, `cancelAll`, `cancelSession`, deliveries, `release*`                 |
+| `TaskControl`         | `task-control`     | `task:read-any` (`getOwned`, `list`, `report`), `task:cancel-any` (`cancel`, `interrupt`, `group`)          | `start`, `cancelAll`, `cancelSession`, deliveries, `release*`                 |
 
-`TaskControl` is what the `task_status`, `cancel_task` and `await_tasks` tools do to every task of
-the calling session, whatever started it. Its `sessionId` is always required, because
+`TaskControl` is what the `task_status`, `control` and `await_tasks` tools do to every task of
+the calling session, whatever started it. `interrupt` is a cancel with `TASK_INTERRUPT_REASON` as
+the abort reason, which `control`'s `interrupt` uses to stop a sub-agent's run for a correction. Its `sessionId` is always required, because
 `TaskRegistry` reads an absent one as every task of the run. The scope cannot know the calling
 session: the `-any` verbs trust the `sessionId` passed, so `task:*-any` lets an extension name any
 session of the run.

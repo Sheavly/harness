@@ -67,7 +67,7 @@ waits until the model has finished (`yieldEnds`). When the group settles, the mo
 receives its notice and answers it; the raised yield then ends the run at the next completion
 point, and the queued line starts as the next prompt. Cancelling a grouped task counts it as
 finished, but the combined notice waits for the remaining members and includes its cancelled
-status. A task the agent cancelled itself (`cancel_task`) is silent: when it is all the run was
+status. A task the agent cancelled itself (`control`'s `cancel`) is silent: when it is all the run was
 waiting for, the run ends with nothing to report. A task the user cancelled (a command to its node)
 is not silent: it settles into a delivery, which ends the wait, so the model sees a `task-finished`
 notice with the status `cancelled` (an `agent-report` for a sub-agent) at its next model call, once.
@@ -468,7 +468,7 @@ hook or model call and through the same failure path as a miswired hook (`onErro
 `run_failed`, one `done`). The list is copied and frozen, and the run goes on with that copy, so
 code that later changes the array it passed changes nothing the run sends or runs. The tool
 objects are not frozen. A sub-agent's run starts the same way, so a parent tool that shares a name
-with what the sub-agent adds (`report_status`, the task tools, `start_agent`, `message_agent`,
+with what the sub-agent adds (`report_status`, the task tools, `start_agent`, `control`,
 where its depth gives it them) fails it. See [tool names](../../core/docs/tools.md#the-contract).
 
 ## Hook order

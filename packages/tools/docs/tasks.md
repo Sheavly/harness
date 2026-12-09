@@ -1,17 +1,19 @@
 # The task tools
 
-`createTaskTools(tasks)` (`@sheavly/tools/tasks/`) returns three tools that act through a
-`TaskControl` (`@sheavly/runtime/tasks/task-scope.types`: `getOwned`, `list`, `report`, `cancel`
-and `group`, each for the session of the call; a whole `TaskRegistry` is still accepted and read
-through the same calls), for background work: commands started with
+`createTaskTools(tasks)` (`@sheavly/tools/tasks/`) returns two tools (`task_status` and `await_tasks`) that act through a
+`TaskControl` (`@sheavly/runtime/tasks/task-scope.types`: `getOwned`, `list`, `report`, `cancel`,
+`interrupt` and `group`, each for the session of the call; it takes either a task source, where a
+whole `TaskRegistry` is still accepted, or `{ tasks, nodes }`), for background work: commands started with
 `run_command`'s `background: true` ([@sheavly/coding](../../../extensions/coding/docs/run-command.md)) and
 sub-agents ([sub-agents.md](sub-agents.md)), which run as tasks too.
 
-| Tool          | Input             | What it does                                                                                                     |
-| ------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `task_status` | `{ id? }`         | Immediate inspection: one task's status and recent output (or complete sub-agent report), or a list of all tasks |
-| `await_tasks` | `{ ids, reason }` | Immediately registers a completion group; holds notices until every member finishes                              |
-| `cancel_task` | `{ id }`          | Stops a running task and waits until its process has exited                                                      |
+| Tool          | Input             | What it does                                                                                                       |
+| ------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `task_status` | `{ id? }`         | Immediate inspection: one task's status and recent output (or complete sub-agent report), or a list of all tasks   |
+| `await_tasks` | `{ ids, reason }` | Immediately registers a completion group (ids are task ids or node ids); holds notices until every member finishes |
+
+Stopping work is not a task tool's job: it is `control`'s `cancel` ([sub-agents.md](sub-agents.md)),
+which takes the id of the node that runs it.
 
 - The agent doesn't need `task_status` to wait: the loop reports finished tasks once at turn
   boundaries. Finite tasks, including sub-agents, keep the run alive automatically by default.
@@ -39,7 +41,7 @@ sub-agents ([sub-agents.md](sub-agents.md)), which run as tasks too.
   (`reason: 'not_found'`), and it reads the same for an id that never existed, one another session
   owns and one already reported and released (its notice in history holds what it reported), so an
   id reveals nothing about another session's tasks. `await_tasks` gives the same answer for the
-  same three cases (`unknown_task`, one message shared with the status and cancel tools). Cancelling an
+  same three cases (`unknown_task`, one message shared with the status tool and `control`). Cancelling an
   already finished task returns its status without an error, and so does a task whose run
   finished (exit code 0) just as the cancel arrived: it is `completed`, not `cancelled`. A command
   stopped by the cancel has no exit code, even a pipeline whose last command had already exited 0.

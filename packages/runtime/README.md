@@ -43,7 +43,9 @@ on the delivery. It remains available through `get`, `list`, `byCallId` and `tak
 after delivery; these return independent snapshots. Rejected groups assign no reasons, and
 ungrouped tasks do not infer a reason from their command or description.
 Membership persists after delivery until each task is released. A cancellation by an agent
-(`cancel`, what `cancel_task` calls) remains silent: its caller knows. `cancelByUser(id)` is the
+(`cancel`, what `control`'s `cancel` calls) remains silent: its caller knows. `cancel(id, reason?)`
+takes the abort reason that tells a cancel from an interrupt: `TASK_INTERRUPT_REASON`
+(`tasks.constants.ts`) is the reason of an interrupt for a correction. `cancelByUser(id)` is the
 cancel of a user's command (`NodeCommands.cancel`): it stops the task the same way but does not
 silence it, so an ungrouped task settles into a notice for the session that owns it, with the
 status `cancelled`, like any finished task, and a group member stays in its group's notice. A
@@ -311,7 +313,7 @@ is a document, such as a sub-agent's report, returns it as `report` from `run`. 
 it whole, outside `OutputBuffer` and outside `TaskInfo`, so no limit applies and no task event
 carries it; `TaskRegistry.report(id)` reads it, and `formatTask` shows it in place of the output.
 
-`formatTask` prints what the model reads of a task through `task_status` and `cancel_task`. The
+`formatTask` prints what the model reads of a task through `task_status` and `control`. The
 command and the error are lines written by whoever started the task (an
 extension names its own work), so each prints as one escaped line (`escapedLine`, as a notice does):
 no tag that closes an envelope and no line break that starts a header of its own. That makes a

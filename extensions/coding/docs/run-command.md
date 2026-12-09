@@ -112,8 +112,8 @@ one task; `task_status` is for requested inspection or diagnosis, not polling.
 
 Use `start_service({ command, cwd? })` for a persistent server or watcher. It parses, approves and
 captures output exactly like `run_command` (both share `command-launch.helper.ts`), but starts
-`commandServiceWork`, so it never keeps the prompt alive and can outlive it. Use `cancel_task` to
-stop a service when finished. A `backgroundKind` sent to `run_command` is dropped by its schema.
+`commandServiceWork`, so it never keeps the prompt alive and can outlive it. Find its node with `nodes` and stop
+it with `control` (action `cancel`) when finished. A `backgroundKind` sent to `run_command` is dropped by its schema.
 
 Only when several results must be read together to make one decision, `await_tasks({ ids, reason })` registers a completion
 group immediately: the registry holds their notices until all members finish, then delivers them

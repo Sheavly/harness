@@ -670,7 +670,7 @@ effects arrive on the channels.
 
 - **Cancel**: `POST …/nodes/{node}/cancel`, no body, answers `200` with `{ ended: boolean }`
   (`CancelNodeResponse`). A command, a service and a sub-agent are killed through their task, as
-  the agents' `cancel_task` does, and the request waits until the process has exited **for at most
+  the agents' `control` (action `cancel`) does, and the request waits until the process has exited **for at most
   10 seconds** (`NODE_CANCEL_WAIT_MS`). `ended` is **true** when the node's process or task had
   exited by then, and **false** when it had not: the kill was sent and the process may still run (a
   process that cannot be killed never ends its task), and the node's channel and the tree say when
@@ -683,7 +683,7 @@ effects arrive on the channels.
   or the `agent-report` of a sub-agent) with the task's status `cancelled`, queued for the session
   that owns the task and no other, at its next turn boundary, and an idle agent is woken for it as
   for a task that finished. A cancelled member of a group stays in the group's one notice, which
-  arrives when the last member has settled. The agent's own `cancel_task` is not reported: it asked,
+  arrives when the last member has settled. The agent's own `control` cancel is not reported: it asked,
   so it knows. Without this, a run held open only by that task ended with no word of what
   happened.
 - **Send a message**: `POST …/nodes/{node}/messages`, `{ text }`, `204`. The request
