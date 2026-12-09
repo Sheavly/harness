@@ -178,9 +178,11 @@ describe('the main agent’s channel, read from its start over the routes', () =
 });
 
 describe('a sub-agent’s own channel', () => {
-  it('holds its run and not its parent’s, and ends with the run’s end and then its close', async () => {
+  it('holds its run and not its parent’s, and ends with the run’s end, staying open for another run', async () => {
     const { backend, id, main, child } = await runs.ranFirst();
-    const own = await followed({ client: backend.client, id, node: child });
+    // A sub-agent that completed is idle, not closed: its channel does not end by itself, so the
+    // follow stops after the one run it holds.
+    const own = await followed({ client: backend.client, id, node: child, stopAfter: 1 });
     const parent = await followed({ client: backend.client, id, node: main, stopAfter: 2 });
     const lines = own.map(lineOf);
 
@@ -194,13 +196,9 @@ describe('a sub-agent’s own channel', () => {
       own.find((entry) => entry.type === 'item' && entry.item.kind === 'tool_call'),
     ).toMatchObject({ item: { name: 'report_status', reason: 'completed' } });
     expect(own.find((entry) => lineOf(entry) === 'item:tool_call')).toHaveProperty('item.result');
-    // The loop ends a sub-agent's session just before it sends the run's `done`: the channel holds
-    // both, the run's end first and the close after.
-    expect(own.slice(-2).map(tag)).toEqual([
-      expect.stringMatching(/^event s\d+ done$/),
-      expect.stringMatching(/^closed s\d+$/),
-    ]);
-    expect(own.at(-1)).toMatchObject({ type: 'closed', state: 'completed' });
+    // The run's `done` is the last entry, and nothing closes the channel: the node is idle.
+    expect(own.slice(-1).map(tag)).toEqual([expect.stringMatching(/^event s\d+ done$/)]);
+    expect(own.some((entry) => entry.type === 'closed')).toBe(false);
   });
 });
 

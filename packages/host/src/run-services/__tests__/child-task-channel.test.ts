@@ -98,7 +98,10 @@ describe('the channel of a sub-agent', () => {
     expect(entries.map((entry) => entry.cursor)).toEqual(
       entries.map((_entry, index) => `s${String(index)}`),
     );
-    expect(entries.at(-1)).toMatchObject({ type: 'closed', state: 'completed' });
+    // The run ends the channel's story with its `done`; the child is idle, not closed, so its
+    // channel stays open for the next run.
+    expect(entries.at(-1)).toMatchObject({ type: 'event' });
+    expect(entries.some((entry) => entry.type === 'closed')).toBe(false);
   });
 
   it('cuts a task longer than a prompt line as the main agent’s prompt is cut', async () => {
@@ -148,7 +151,8 @@ describe('the channel of a sub-agent', () => {
     const outline = outlineOf(await channelOf(child));
 
     expect(outline.slice(0, 2)).toEqual(['opened', 'run_started:prompt']);
-    expect(outline.at(-1)).toBe('closed');
+    expect(outline.at(-1)).toBe('event:done');
+    expect(outline).not.toContain('closed');
     expect(outline).not.toContain('item:message');
   });
 
@@ -162,6 +166,7 @@ describe('the channel of a sub-agent', () => {
 
     expect(outline[0]).toBe('opened');
     expect(outline).not.toContain('run_started:prompt');
-    expect(outline.at(-1)).toBe('closed');
+    expect(outline.at(-1)).toBe('event:done');
+    expect(outline).not.toContain('closed');
   });
 });

@@ -4,6 +4,7 @@ import type {
   RunChildResult,
 } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
+import { runOutcomeSchema } from '@sheavly/protocol/session/session.validator';
 import type { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
@@ -35,6 +36,10 @@ export async function runChildLoop(params: {
   keepHistory?.(messages);
   noteChildRunStarted({ channels, registry, child, messages });
 
+  // A child that stayed idle after an earlier run takes this one the way the main agent takes its
+  // next prompt.
+  if (registry.get(child.id)?.state === 'idle') registry.resume(child.id);
+
   let result: RunChildResult;
 
   try {
@@ -46,6 +51,9 @@ export async function runChildLoop(params: {
       messages,
       signal,
       tasks,
+      // The loop idles the session when the run ends, as it does the main agent's between prompts;
+      // `endUnlessCompleted` decides below which runs the child may stay open after.
+      keepSession: true,
       session: { registry, ref: child },
       ...(summary && { summary }),
       ...(keepHistory && { keepHistory }),
@@ -53,6 +61,7 @@ export async function runChildLoop(params: {
     });
 
     keepHistory?.(result.messages);
+    endUnlessCompleted({ registry, child, reason: result.reason });
   } catch (caughtError) {
     endChildAfterFailure({ registry, child });
 
@@ -65,14 +74,36 @@ export async function runChildLoop(params: {
 }
 
 /**
- * Ends the child as failed when the loop threw before it ended the session itself (it does so in
- * its own `finally`, so a loop that got that far left it ended). A child left running would hold
- * its node, and a slot of the conversation's bound, for good.
+ * A child stays idle, open for another run, only after a run that completed. One that failed, hit
+ * a limit or was interrupted (a cancel is an interruption) ends as it did before sub-agents could
+ * stay: its node ends with the outcome of the run. The policy is here and not in the loop, which
+ * idles every session it is asked to keep.
+ */
+function endUnlessCompleted(params: {
+  registry: SessionRegistry;
+  child: SessionRef;
+  reason: string;
+}): void {
+  const { registry, child, reason } = params;
+  const outcome = runOutcomeSchema.safeParse(reason);
+
+  if (outcome.success && outcome.data === 'completed') return;
+
+  if (registry.get(child.id)?.state === 'idle') {
+    registry.end({ id: child.id, state: outcome.success ? outcome.data : 'failed' });
+  }
+}
+
+/**
+ * Ends the child as failed when the loop threw before it ended the session itself. The loop idles
+ * a session it was asked to keep even when the run failed, so a child left running or idle would
+ * hold its node, and a slot of the conversation's bound, for good.
  */
 function endChildAfterFailure(params: { registry: SessionRegistry; child: SessionRef }): void {
   const { registry, child } = params;
+  const state = registry.get(child.id)?.state;
 
-  if (registry.get(child.id)?.state === 'running') registry.end({ id: child.id, state: 'failed' });
+  if (state === 'running' || state === 'idle') registry.end({ id: child.id, state: 'failed' });
 }
 
 /**

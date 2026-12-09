@@ -6,8 +6,9 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 
 /**
  * Test-only: the whole channel of the first sub-agent of conversation `id` (found on the tree), read
- * from its start to its `closed` entry. For a sub-agent that has ended: the read of one still
- * running goes on until it does.
+ * from its start to the end of its run: its `done` event, which an idle sub-agent (one whose run
+ * completed) leaves as its last entry, or its `closed` entry when it ended. The read of one still
+ * running goes on until its run does.
  */
 export async function readSubAgentChannel(params: {
   client: ReturnType<typeof createClient>;
@@ -21,14 +22,15 @@ export async function readSubAgentChannel(params: {
   if (!child) throw new Error('the conversation has no sub-agent');
 
   const entries: NodeChannelEntry[] = [];
-  const followed = await followNode({
-    client,
-    id,
-    node: child.id,
-    signal: new AbortController().signal,
-  });
+  const stop = new AbortController();
+  const followed = await followNode({ client, id, node: child.id, signal: stop.signal });
 
-  for await (const entry of followed) entries.push(entry);
+  for await (const entry of followed) {
+    entries.push(entry);
+
+    // An idle sub-agent's channel stays open for its next run, so the read ends with this run's end.
+    if (entry.type === 'event' && entry.event.type === 'done') stop.abort();
+  }
 
   return entries;
 }
