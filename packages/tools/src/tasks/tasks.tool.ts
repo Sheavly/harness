@@ -9,8 +9,8 @@ import type { TaskId } from '@sheavly/protocol/task/task.types';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { createAwaitTasksTool } from './await-tasks.tool.js';
 import { controlOf } from './task-control.utils.js';
-import type { TaskControlSource } from './tasks.types.js';
-import { cancelTaskPrompts, taskStatusPrompts, taskStatusResponse } from './tasks.prompt.js';
+import type { TaskToolsSource } from './tasks.types.js';
+import { taskStatusPrompts, taskStatusResponse } from './tasks.prompt.js';
 
 /** The same answer for an unknown, a foreign and a released id: see `missingTaskMessage`. */
 function missingTask(id: TaskId): ToolCallError {
@@ -52,38 +52,17 @@ function createTaskStatusTool(tasks: TaskControl) {
   });
 }
 
-/** Lets the agent stop a background task; waits until its process has exited. */
-function createCancelTaskTool(tasks: TaskControl) {
-  return defineTool({
-    name: 'cancel_task',
-    description: cancelTaskPrompts.description,
-    inputSchema: z.object({ id: taskIdSchema.describe(cancelTaskPrompts.id) }),
-    execute: async ({ input: { id }, context }) => {
-      const sessionId = requireTaskSession({ context, tool: 'cancel_task' });
-      const before = tasks.getOwned({ id, sessionId });
-
-      if (!before) throw missingTask(id);
-
-      if (before.status !== 'running') {
-        return `Task ${id} already ${before.status}.\n${formatTask({ task: before, now: now() })}`;
-      }
-
-      const after = await tasks.cancel({ id, sessionId });
-
-      return `Cancelled task ${id}.\n${formatTask({ task: after ?? before, now: now() })}`;
-    },
-  });
-}
-
 /**
- * The tools for inspecting, grouping and stopping the background tasks of the calling session,
- * whatever started them: they act through a `TaskControl` (the `task:read-any` and
- * `task:cancel-any` grants), always for the session of the call. An app that holds the run's whole
- * `TaskRegistry` may pass it: it is read through the same calls (`controlOf`), so the tools never
- * ask the registry for more than a `TaskControl` gives.
+ * The tools for inspecting and grouping the background tasks of the calling session, whatever
+ * started them: they act through a `TaskControl` (the `task:read-any` grant), always for the
+ * session of the call. An app that holds the run's whole `TaskRegistry` may pass it: it is read
+ * through the same calls (`controlOf`), so the tools never ask the registry for more than a
+ * `TaskControl` gives. Given `{ tasks, nodes }`, `await_tasks` also takes a node's id for its task.
+ * Stopping work is `control`'s.
  */
-export function createTaskTools(source: TaskControlSource) {
-  const tasks = controlOf(source);
+export function createTaskTools(source: TaskToolsSource) {
+  const { tasks, nodes } = 'tasks' in source ? source : { tasks: source, nodes: undefined };
+  const control = controlOf(tasks);
 
-  return [createTaskStatusTool(tasks), createCancelTaskTool(tasks), createAwaitTasksTool(tasks)];
+  return [createTaskStatusTool(control), createAwaitTasksTool({ tasks: control, nodes })];
 }

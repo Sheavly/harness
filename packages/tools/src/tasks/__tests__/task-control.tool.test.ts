@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
+import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskControl } from '@sheavly/runtime/tasks/task-scope.types';
+import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
+import { startControlledTask } from '@sheavly/runtime/testing/controlled-task.fake';
 import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
+import { controlToolOf } from '../../testing/control-tools.fake.js';
 import { createTaskTools } from '../tasks.tool.js';
 
+const CALL = callIdSchema.parse('start-call');
 const t1 = taskIdSchema.parse('t1');
 const running: TaskInfo = {
   id: t1,
@@ -36,19 +41,36 @@ function control() {
 }
 
 describe('the task tools over a TaskControl', () => {
-  it('asks for the calling session on every read, list and cancel', async () => {
-    const { scope, getOwned, list, report, cancel } = control();
+  it('asks for the calling session on every read and list', async () => {
+    const { scope, getOwned, list, report } = control();
     const session = new SessionRegistry().startMain({ title: 'Main' });
     const run = toolRunner(createTaskTools(scope), session);
 
     await run('c1', 'task_status', { id: 't1' });
     await run('c2', 'task_status', {});
-    await run('c3', 'cancel_task', { id: 't1' });
 
     expect(getOwned).toHaveBeenCalledWith({ id: t1, sessionId: session.id });
     expect(report).toHaveBeenCalledWith(t1, session.id);
     expect(list).toHaveBeenCalledWith(session.id);
-    expect(cancel).toHaveBeenCalledWith({ id: t1, sessionId: session.id });
+  });
+
+  it('asks for the calling session on a control cancel, and never cancels an unknown node', async () => {
+    const { scope, cancel } = control();
+    const sessions = new SessionRegistry();
+    const tasks = new TaskRegistry(sessions.nodeOwners);
+    const session = sessions.startMain({ title: 'Main' });
+    const started = startControlledTask({ tasks, sessionId: session.id, callId: CALL }).task;
+    const run = toolRunner([controlToolOf(sessions, tasks, scope)], session);
+
+    expect(await run('c1', 'control', { id: 'c99', action: 'cancel' })).toMatchObject({
+      isError: true,
+    });
+    expect(cancel).not.toHaveBeenCalled();
+
+    await run('c2', 'control', { id: tasks.nodeIdOf(started.id) ?? 'none', action: 'cancel' });
+
+    expect(cancel).toHaveBeenCalledWith({ id: started.id, sessionId: session.id });
+    await tasks.cancelAll();
   });
 
   it('groups through the control with the calling session', async () => {
@@ -63,14 +85,12 @@ describe('the task tools over a TaskControl', () => {
     expect(group).toHaveBeenCalledWith({ ids: [t1], reason: 'needed next', sessionId: session.id });
   });
 
-  it('reads an id the control does not know as not found, and never cancels it', async () => {
-    const { scope, cancel } = control();
+  it('reads an id the control does not know as not found', async () => {
+    const { scope } = control();
     const session = new SessionRegistry().startMain({ title: 'Main' });
     const run = toolRunner(createTaskTools(scope), session);
 
     expect(await run('c1', 'task_status', { id: 't2' })).toMatchObject({ isError: true });
-    expect(await run('c2', 'cancel_task', { id: 't2' })).toMatchObject({ isError: true });
-    expect(cancel).not.toHaveBeenCalled();
   });
 
   it('refuses a call outside a session without touching the control', async () => {

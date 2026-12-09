@@ -15,8 +15,9 @@ export function subAgentDescription(maxSessionDepth: number): string {
   return (
     'Start a sub-agent on a self-contained task. It runs in the background; its complete ' +
     'report comes to you automatically when it finishes. No need to poll: when you have nothing else ' +
-    'to do, end your turn and you will be woken with the reply; await_tasks is not needed for it. Steer it with message_agent, ' +
-    `stop it with cancel_task. Sub-agents nest at most ${maxSessionDepth} levels deep.`
+    'to do, end your turn and you will be woken with the reply; await_tasks is not needed for it. Message, interrupt, ' +
+    'cancel or close it with control, by the node id this returns. ' +
+    `Sub-agents nest at most ${maxSessionDepth} levels deep.`
   );
 }
 
@@ -41,18 +42,24 @@ export function unreadableAttachmentRefusal(reference: string): string {
   return `The file ${shownReference(reference)} could not be read right now: try again, or start the sub-agent without it.`;
 }
 
+/** `nodeId` is the id `control` takes; with none the text says to find it with `nodes` instead. */
 export function startedSubAgentPrompt(params: {
   title: string;
   taskId: string;
-  sessionId: string;
+  nodeId: string | undefined;
   depth: number;
 }): string {
-  const { title, taskId, sessionId, depth } = params;
+  const { title, taskId, nodeId, depth } = params;
+  const where = nodeId === undefined ? `depth ${depth}` : `node ${nodeId}, depth ${depth}`;
+  const control =
+    nodeId === undefined
+      ? 'Find its node with nodes, then use control to message, interrupt, cancel or close it.'
+      : 'Use control with its node id to message, interrupt, cancel or close it.';
 
   return (
     `Started sub-agent "${title}" as background task ${taskId} ` +
-    `(session ${sessionId}, depth ${depth}). Its complete report comes to you automatically: ` +
+    `(${where}). Its complete report comes to you automatically: ` +
     "don't poll task_status for it, and don't call await_tasks for it alone; once you have nothing else to do, end your turn and you will be woken. " +
-    'Use message_agent with its session id to steer it, cancel_task to stop it.'
+    control
   );
 }

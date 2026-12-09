@@ -32,10 +32,11 @@ const tools = [
 
 | Module                 | Tools                                                                                                                              |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `tasks/`               | `task_status`, `await_tasks`, `cancel_task`: inspect, group and stop background tasks                                              |
+| `tasks/`               | `task_status`, `await_tasks`: inspect and group background tasks, by task id or node id                                            |
 | `nodes/`               | `nodes`, `inspect`: list the nodes below the calling session as a bounded tree, and look into one                                  |
+| `control/`             | `control`: cancel, message, interrupt or close a node by its id, the one tool to stop or steer running work                        |
 | `output/`              | `read_output`, `search_output`: read ranges of, and search, a command's stored complete output                                     |
-| `sub-agent/`           | `start_agent`, `report_status`, `message_agent`: sub-agents, steering them, and continuing an idle one                             |
+| `sub-agent/`           | `start_agent`, `report_status`: start sub-agents, and what they report about themselves                                            |
 | `history/`             | `search_history`, `read_history_entry`: bounded, paginated search and exact reads of the original history, sub-agents included     |
 | `web-fetch/`           | `web_fetch`: bounded public HTTP(S) reading, HTML as Markdown, no credentials                                                      |
 | `web-search/`          | `web_search`, `SearchBackend`, `WebSearchArtifact`, `isWebSearchArtifact`: provider-neutral search with bounded structured results |

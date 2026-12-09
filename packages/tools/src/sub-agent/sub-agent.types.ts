@@ -3,9 +3,12 @@ import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
-import type { ChildSessionScope } from '@sheavly/runtime/sessions/session-scope.types';
+import type { NodeInspection } from '@sheavly/runtime/nodes/node-reader.types';
+import type {
+  ChildSessionScope,
+  SessionInfoView,
+} from '@sheavly/runtime/sessions/session-scope.types';
 import type { TaskControl, TaskStarter } from '@sheavly/runtime/tasks/task-scope.types';
-import type { SessionLookup } from './message-agent.types.js';
 import type { AgentResumes } from './sub-agent-resumes.service.js';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ModelSelection } from '@sheavly/protocol/model/model.types';
@@ -13,16 +16,27 @@ import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 
+/** The two things `control` reads about a session before it acts. */
+export type SessionLookup = Pick<SessionInfoView, 'get' | 'isReleased'>;
+
+/**
+ * What `report_status` acts through: the `ChildSessionScope` that reports for the children its
+ * extension owns.
+ */
+export type ReportStatusOptions = { children: Pick<ChildSessionScope, 'report'> };
+
 /**
  * What the sub-agent tool starts, runs and steers through, as scopes an extension holds:
  * `children` starts, runs and observes the sub-agents the extension owns, `tasks` starts their
- * work, `taskControl` is what their task tools act through, and `sessions` looks sessions up.
+ * work, `taskControl` is what their task tools and `control` act through, `nodes` reads the nodes
+ * below a session (`control` finds its node there), and `sessions` looks sessions up.
  */
 export type SubAgentScopes = {
   sessions: SessionLookup;
   children: ChildSessionScope;
   tasks: TaskStarter;
   taskControl: TaskControl;
+  nodes: NodeInspection;
 };
 
 /** What a parent decides about the sub-agents it starts (and passes on to theirs). */
@@ -69,8 +83,8 @@ export type SubAgentOptions = {
    */
   keepHistory?: (params: { session: SessionId; messages: readonly HistoryMessage[] }) => void;
   /**
-   * Where the sub-agents started through these options are remembered so that `message_agent`
-   * can continue one that stayed idle; pass the same object to `createMessageAgentTool`. Passed
+   * Where the sub-agents started through these options are remembered so that `control`
+   * can continue one that stayed idle; pass the same object to `createControlTool`. Passed
    * on to the sub-agents they start. None: a sub-agent cannot be continued after its run.
    */
   resumes?: AgentResumes;
@@ -79,7 +93,7 @@ export type SubAgentOptions = {
 /**
  * What a sub-agent that stays idle after a run needs to take another one: who started it, and a
  * way to start that run. `start` is made by `start_agent` over what the sub-agent was started
- * with (its tools, hooks, provider and the history of its runs so far), so `message_agent`
+ * with (its tools, hooks, provider and the history of its runs so far), so `control`
  * holds none of that, only the call that continues it.
  */
 export type ResumableAgent = {

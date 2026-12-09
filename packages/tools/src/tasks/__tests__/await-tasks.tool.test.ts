@@ -179,7 +179,7 @@ describe('await_tasks', () => {
     ).toMatchObject({ isError: false });
   });
 
-  it('delegates cancellation of a grouped member to the registry', async () => {
+  it('holds the group until its last member is cancelled', async () => {
     const run = setup();
 
     await run('start1', 'start_task', { ms: 5_000 });
@@ -189,12 +189,12 @@ describe('await_tasks', () => {
       reason: 'Use the checks to verify the fix.',
     });
     const cancel = vi.spyOn(tasks, 'cancel');
-    const result = await run('cancel', 'cancel_task', { id: 't1' });
+    const result = await tasks.cancel(taskIdSchema.parse('t1'));
 
-    expect(result.isError).toBe(false);
+    expect(result).toMatchObject({ id: 't1', status: 'cancelled' });
     expect(cancel).toHaveBeenCalledExactlyOnceWith(taskIdSchema.parse('t1'));
     expect(tasks.takeDeliveries()).toEqual([]);
-    await run('cancel2', 'cancel_task', { id: 't2' });
+    await tasks.cancel(taskIdSchema.parse('t2'));
     expect(tasks.takeDeliveries()).toEqual([
       {
         reason: 'Use the checks to verify the fix.',

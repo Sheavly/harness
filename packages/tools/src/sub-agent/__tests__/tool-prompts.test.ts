@@ -4,7 +4,7 @@ import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { MAX_SESSION_DEPTH } from '@sheavly/runtime/sessions/sessions.constants';
 import { createSubAgentTool } from '../sub-agent.tool.js';
-import { createMessageAgentTool } from '../message-agent.tool.js';
+import { createControlTool } from '../../control/control.tool.js';
 import { createReportStatusTool } from '../report-status.tool.js';
 import { subAgentDescription } from '../sub-agent.prompt.js';
 import { createTaskTools } from '../../tasks/tasks.tool.js';
@@ -16,13 +16,15 @@ function definitions() {
   const sessions = new SessionRegistry();
   const tasks = new TaskRegistry();
 
+  const scopes = registryScopes({
+    sessions,
+    tasks,
+    runAgent: async () => ({ reason: 'completed', messages: [] }),
+  });
+
   return [
     createSubAgentTool({
-      scopes: registryScopes({
-        sessions,
-        tasks,
-        runAgent: async () => ({ reason: 'completed', messages: [] }),
-      }),
+      scopes,
       provider: {
         async *stream() {
           yield { type: 'done', stopReason: 'end_turn' };
@@ -30,9 +32,14 @@ function definitions() {
       },
       tools: [],
     }),
-    createMessageAgentTool({ sessions, children: sessions }),
+    createControlTool({
+      nodes: scopes.nodes,
+      sessions,
+      children: scopes.children,
+      taskControl: scopes.taskControl,
+    }),
     createReportStatusTool({ children: sessions }),
-    ...createTaskTools(tasks),
+    ...createTaskTools({ tasks, nodes: scopes.nodes }),
   ].map(toDefinition);
 }
 
@@ -42,8 +49,9 @@ const expected = [
     description:
       'Start a sub-agent on a self-contained task. It runs in the background; its complete ' +
       'report comes to you automatically when it finishes. No need to poll: when you have nothing else ' +
-      'to do, end your turn and you will be woken with the reply; await_tasks is not needed for it. Steer it with message_agent, ' +
-      `stop it with cancel_task. Sub-agents nest at most ${MAX_SESSION_DEPTH} levels deep.`,
+      'to do, end your turn and you will be woken with the reply; await_tasks is not needed for it. Message, interrupt, ' +
+      'cancel or close it with control, by the node id this returns. ' +
+      `Sub-agents nest at most ${MAX_SESSION_DEPTH} levels deep.`,
     parameters: {
       title: 'A short name, e.g. "Update ESLint rules"',
       task: 'Everything the sub-agent needs: it does not see your conversation',
@@ -52,16 +60,23 @@ const expected = [
     },
   },
   {
-    name: 'message_agent',
+    name: 'control',
     description:
-      'Send a message to a sub-agent you started. While it works, it sees the message at its next ' +
-      'step: new instructions, a narrower focus, an answer it needs. If it is idle (its report was ' +
-      'delivered and it stayed open), the message is the prompt of its next run: it goes on from ' +
-      'everything it already read and did, so use it for a follow-up on the same part of the work ' +
-      'instead of starting a new sub-agent. Address it by the session id start_agent returned.',
+      'Act on a node you started, by its id (from start_agent, nodes or inspect). ' +
+      'cancel stops running work: a command, a service or a sub-agent. ' +
+      'message sends a sub-agent a message: while it works it sees the message at its next step; ' +
+      'when it is idle (its report was delivered and it stayed open) the message is the prompt of ' +
+      'its next run, on everything it already read, so use it for a follow-up on the same part of ' +
+      'the work instead of starting a new sub-agent. ' +
+      'interrupt stops what a running sub-agent is doing and gives it your correction as the prompt ' +
+      'of its next run, keeping what it already read. ' +
+      'close lets an idle sub-agent go when you no longer need it; its log stays readable. ' +
+      'Only the agent that started a node can cancel, interrupt or close it. A sub-agent is ' +
+      'messaged by the agent that started it or one above it. Each answer says what happened.',
     parameters: {
-      session: "The sub-agent's session id, from start_agent",
-      message: 'What to tell it',
+      id: 'The node id, e.g. c3, from start_agent, nodes or inspect',
+      action: 'What to do to the node',
+      text: 'The message for message, or the correction for interrupt',
     },
   },
   {
@@ -80,11 +95,6 @@ const expected = [
     parameters: { id: 'Task id, e.g. t1. Omit to list all tasks.' },
   },
   {
-    name: 'cancel_task',
-    description: 'Stop a running background task (kills its process and everything it started).',
-    parameters: { id: 'Task id, e.g. t1' },
-  },
-  {
     name: 'await_tasks',
     description:
       'Optional, and rarely needed: every finished finite background task is delivered to you automatically and wakes you, so never call this for one task or just to wait. ' +
@@ -93,7 +103,7 @@ const expected = [
       'Give your future self enough context to use the results after a summary: explain what decision or next step depends on them. ' +
       'Do not use a generic reason such as "waiting for results". Inspect task_status only for requested updates or diagnosis.',
     parameters: {
-      ids: 'Task ids to group; each must exist and not already belong to a group.',
+      ids: 'Task ids (e.g. t1) or node ids (e.g. c3, from start_agent or nodes) to group; each must exist and not already belong to a group.',
       reason:
         'Required context for your future self after a summary: why these results belong together and what to do with them. ' +
         'Explain the dependent decision or next step, not merely "waiting for results".',

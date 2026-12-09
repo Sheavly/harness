@@ -15,7 +15,14 @@ export function controlOf(source: TaskControlSource): TaskControl {
     list: (sessionId) => source.list(sessionId),
     report: (id) => source.report(id),
     cancel: async ({ id }) => await source.cancel(id),
-    interrupt: async ({ id }) => await source.cancel(id, TASK_INTERRUPT_REASON),
+    interrupt: async ({ id }) => {
+      const stopped = await source.cancel(id, TASK_INTERRUPT_REASON);
+
+      // As the host's scope: a silent, stopped task is never delivered, so it is released here.
+      source.release(id);
+
+      return stopped;
+    },
     group: (params) => source.group(params),
   };
 }

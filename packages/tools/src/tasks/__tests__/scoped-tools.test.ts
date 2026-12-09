@@ -5,8 +5,7 @@ import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { startParentAndChild } from '@sheavly/runtime/testing/sessions.fake';
-import { startTaskTool } from '@sheavly/runtime/testing/start-task.fake';
-import { createTaskTools } from '../tasks.tool.js';
+import { controlTools } from '../../testing/control-tools.fake.js';
 
 let tasks = new TaskRegistry();
 
@@ -16,13 +15,22 @@ afterEach(async () => {
 
 /** Two sessions of one run, each calling the same tools on the run's one registry. */
 function twoSessions() {
-  tasks = new TaskRegistry();
-
-  const { parent, child } = startParentAndChild(new SessionRegistry());
-  const tools = [startTaskTool(tasks), ...createTaskTools(tasks)];
+  const sessions = new SessionRegistry();
+  const { parent, child } = startParentAndChild(sessions);
+  const tools = withControl(sessions);
 
   return { parent: toolRunner(tools, parent), child: toolRunner(tools, child) };
 }
+
+/** The shared control tools over a fresh registry for `sessions`; sets the shared `tasks`. */
+function withControl(sessions: SessionRegistry) {
+  tasks = new TaskRegistry(sessions.nodeOwners);
+
+  return controlTools(sessions, tasks);
+}
+
+/** The node the task `t1` is. */
+const nodeOfT1 = () => tasks.nodeIdOf(taskIdSchema.parse('t1')) ?? 'none';
 
 describe('task tools on a registry shared by sessions', () => {
   it('lists only the tasks the calling session started', async () => {
@@ -37,29 +45,27 @@ describe('task tools on a registry shared by sessions', () => {
     expect(list.role === 'tool' && list.content).not.toContain('[task t1');
   });
 
-  it('answers a foreign task id as unknown, for status and for cancel', async () => {
+  it('answers a foreign task as unknown, for status and for control cancel', async () => {
     const { parent, child } = twoSessions();
 
     await parent('p1', 'start_task', { ms: 5_000 });
 
     const status = await child('c1', 'task_status', { id: 't1' });
-    const cancel = await child('c2', 'cancel_task', { id: 't1' });
+    const cancel = await child('c2', 'control', { id: nodeOfT1(), action: 'cancel' });
 
     expect(status).toMatchObject({ isError: true });
     expect(status.role === 'tool' && status.content).toContain('No task with id t1');
     expect(cancel).toMatchObject({ isError: true });
-    expect(cancel.role === 'tool' && cancel.content).toContain('No task with id t1');
+    expect(cancel.role === 'tool' && cancel.content).toContain(`No node ${nodeOfT1()} below you`);
     expect(tasks.get(taskIdSchema.parse('t1'))?.status).toBe('running');
   });
 
   it.each([
     ['task_status', {}],
-    ['cancel_task', { id: 't1' }],
+    ['control', { id: 'c1', action: 'cancel' }],
     ['await_tasks', { ids: ['t1'], reason: 'Check the run.' }],
   ])('refuses %s without a session, so it cannot see every session', async (name, input) => {
-    tasks = new TaskRegistry();
-
-    const run = toolRunner([startTaskTool(tasks), ...createTaskTools(tasks)]);
+    const run = toolRunner(withControl(new SessionRegistry()));
 
     await run('p1', 'start_task', { ms: 5_000 });
 
@@ -93,7 +99,9 @@ describe('task tools on a registry shared by sessions', () => {
 
     await child('c1', 'start_task', { ms: 5_000 });
 
-    expect(await child('c2', 'cancel_task', { id: 't1' })).toMatchObject({ isError: false });
+    expect(await child('c2', 'control', { id: nodeOfT1(), action: 'cancel' })).toMatchObject({
+      isError: false,
+    });
     expect(tasks.get(taskIdSchema.parse('t1'))?.status).toBe('cancelled');
   });
 });

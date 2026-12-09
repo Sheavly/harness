@@ -3,9 +3,9 @@ import type { ResumableAgent } from './sub-agent.types.js';
 
 /**
  * The sub-agents of one conversation that can be continued, by session id. `start_agent` adds one
- * when it starts a sub-agent; `message_agent` reads it to continue an idle one. An entry holds the
- * sub-agent's history, so one whose session was released is dropped (`forgetReleased`) instead
- * of kept for good.
+ * when it starts a sub-agent; `control` reads it to continue an idle one. An entry holds the
+ * sub-agent's history, so one whose session was closed is dropped (`forget`), and any whose session
+ * was released otherwise (`forgetReleased`), instead of kept for good.
  */
 export class AgentResumes {
   readonly #agents = new Map<SessionId, ResumableAgent>();
@@ -16,6 +16,11 @@ export class AgentResumes {
 
   get(id: SessionId): ResumableAgent | undefined {
     return this.#agents.get(id);
+  }
+
+  /** Drops the entry of a sub-agent that was closed, with the history it holds. */
+  forget(id: SessionId): void {
+    this.#agents.delete(id);
   }
 
   /** Drops every entry whose session `isReleased` says is gone. */

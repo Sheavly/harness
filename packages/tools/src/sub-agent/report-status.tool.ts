@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
-import type { ReportStatusOptions } from './message-agent.types.js';
+import type { ReportStatusOptions } from './sub-agent.types.js';
 import { reportStatusPrompts } from './report-status.prompt.js';
 
 /**
