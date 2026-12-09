@@ -15,6 +15,7 @@ import {
 import { createHistoryTools } from '@sheavly/tools/history/history.tool';
 import { createNodeTools } from '@sheavly/tools/nodes/nodes.tool';
 import { createMessageAgentTool } from '@sheavly/tools/sub-agent/message-agent.tool';
+import { createAgentResumes } from '@sheavly/tools/sub-agent/sub-agent-resumes.helper';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { createOutputTools } from '@sheavly/tools/output/output.tool';
 import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
@@ -68,6 +69,9 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
 
       // The output tools go to sub-agents too, ahead of the tools other extensions share.
       const outputTools = outputs ? createOutputTools(outputs) : [];
+      // The sub-agents of this run that can be continued once idle: `start_agent` adds each one,
+      // and `message_agent` (the main agent's and each sub-agent's) reads it.
+      const resumes = createAgentResumes();
 
       scope.share({ tools: outputTools });
 
@@ -78,6 +82,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
           ...createNodeTools(nodes),
           createSubAgentTool({
             scopes: { sessions, children, tasks, taskControl },
+            resumes,
             provider,
             attachments,
             // Read per sub-agent, not now: `coding` and the others contribute their sections
@@ -101,7 +106,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
               return [...shared.hooks];
             },
           }),
-          createMessageAgentTool({ sessions, children }),
+          createMessageAgentTool({ sessions, children, taskControl, resumes }),
           // Only a kept conversation has logs to search.
           ...(logOf ? createHistoryTools({ sessions, logOf }) : []),
         ],

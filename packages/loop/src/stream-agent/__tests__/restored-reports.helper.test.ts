@@ -173,6 +173,15 @@ describe('storedOutcome', () => {
       storedOutcome(agent('a', { state: 'running', lastOutcome: undefined, endedAt: undefined })),
     ).toBe('interrupted');
   });
+
+  it('is how its run ended for a sub-agent that was idle, open for another run', () => {
+    expect(
+      storedOutcome(agent('a', { state: 'idle', lastOutcome: 'completed', endedAt: undefined })),
+    ).toBe('completed');
+    expect(
+      storedOutcome(agent('a', { state: 'idle', lastOutcome: undefined, endedAt: undefined })),
+    ).toBe('interrupted');
+  });
 });
 
 describe('restoredReportNotices', () => {

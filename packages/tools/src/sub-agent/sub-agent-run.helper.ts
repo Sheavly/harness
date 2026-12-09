@@ -27,8 +27,12 @@ export async function runSubAgent(params: {
   tools: Tool[];
   signal: AbortSignal;
   onOutput: (chunk: string) => void;
+  /** What its earlier runs left (a continued sub-agent): `task` is added to it as a new prompt. */
+  history?: readonly HistoryMessage[];
+  /** Told the whole history when the run returns, for the run that continues it. */
+  onMessages?: (messages: HistoryMessage[]) => void;
 }): Promise<{ exitCode: number; report: string }> {
-  const { options, child, task, files, tools, signal, onOutput } = params;
+  const { options, child, task, files, tools, signal, onOutput, history = [], onMessages } = params;
   const { provider, hooks = [], instructions, keepHistory } = options;
   const { children } = options.scopes;
   const summary = options.summarizeWith?.(provider);
@@ -50,6 +54,7 @@ export async function runSubAgent(params: {
   // An id marks the one message the sub-agent's own work is asked for: the agent that started
   // it wrote the task, and no one else can message a sub-agent as a user.
   const first: HistoryMessage[] = [
+    ...history,
     {
       role: 'user',
       id: messageIdSchema.parse(randomUUID()),
@@ -79,6 +84,8 @@ export async function runSubAgent(params: {
       onRunEnd: stopListening,
       ...(summary && { summary }),
     });
+
+    onMessages?.(messages);
 
     // A run that did not finish has no report: its last message is work in progress. Throwing
     // fails the task with the reason, so the parent is told it failed and why, not handed text.

@@ -43,6 +43,31 @@ describe('formatHarnessNotice: a sub-agent report', () => {
     expect(text).toContain('Last status it reported: reading files.');
   });
 
+  it('says an idle sub-agent finished its run and can be messaged to continue, and an ended one does not', () => {
+    // An open session has no end time: the schema refuses one that is open and ended.
+    const open = Object.fromEntries(Object.entries(agent).filter(([key]) => key !== 'endedAt'));
+    const idle = formatHarnessNotice(
+      harnessNoticeSchema.parse({
+        kind: 'agent-report',
+        agent: { ...open, state: 'idle' },
+        taskId: 't1',
+        outcome: 'completed',
+        report: 'All good.',
+        context,
+      }),
+    );
+    const ended = formatHarnessNotice(agentReport('All good.'));
+
+    expect(idle).toContain(
+      'Sub-agent "Research the cache" (session sub-1, task t1) finished its run: completed.',
+    );
+    expect(idle).toContain(
+      'send it a message with message_agent (session sub-1) to continue, instead of starting a new sub-agent.',
+    );
+    expect(ended).toContain('ended: completed.');
+    expect(ended).not.toContain('message_agent');
+  });
+
   it('names no task for a report written when a conversation was reopened', () => {
     const text = formatHarnessNotice(
       harnessNoticeSchema.parse({

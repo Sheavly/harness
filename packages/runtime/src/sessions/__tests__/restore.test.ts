@@ -50,6 +50,17 @@ describe('carrying on a stored conversation, read from its channels', () => {
     });
   });
 
+  it('settles a sub-agent that was idle, open for another run, as that run ended, not as cut off', async () => {
+    const { world, child } = ranConversation({ childEnds: false });
+
+    // The sub-agent finished a run and stayed open: idle, with how the run ended.
+    world.sessions.idle({ id: child.id, outcome: 'completed' });
+
+    const sessions = await reopenedFromChannels(world);
+
+    expect(sessions.get(child.id)).toMatchObject({ state: 'completed', lastOutcome: 'completed' });
+  });
+
   it('leaves a sub-agent that finished as it finished', async () => {
     const { world, child } = ranConversation({ childEnds: true });
     const sessions = await reopenedFromChannels(world);

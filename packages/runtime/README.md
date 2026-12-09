@@ -110,6 +110,11 @@ A node and its session or task are looked up both ways, with no scan: `SessionRe
 node that is no session or has no task (a command has no session, the main agent has no task) and for
 one that was released.
 
+A sub-agent whose run completed stays `idle` and is not released by the delivery of its report;
+`SessionRegistry.closeAgent(id)` ends it and every idle session under it as completed and releases
+them (false, and nothing changed, while one is running, for a main session and for an id that is
+unknown or already released).
+
 `NodeRegistry.list(caller)` shows a caller the nodes under it at any depth and the nodes nobody
 started, no longer only the ones it started itself, so a parent sees its sub-agents' children too;
 a node of another branch still reads as unknown. `NodeReader` (`nodes/`), `new NodeReader({ nodes,

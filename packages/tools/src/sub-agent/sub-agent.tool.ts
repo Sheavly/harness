@@ -3,11 +3,9 @@ import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@sheavly/protocol/attachment/attachment.constants';
 import { MAX_SESSION_DEPTH } from '@sheavly/runtime/sessions/sessions.constants';
-import { startWork } from '@sheavly/runtime/tasks/work.utils';
-import { subAgentWork } from './sub-agent-work.utils.js';
 import { attachmentsFor } from './sub-agent-attachments.helper.js';
 import { MAX_REFERENCE_CHARS } from './sub-agent.constants.js';
-import { runSubAgent } from './sub-agent-run.helper.js';
+import { launcherFor } from './sub-agent-launch.helper.js';
 import { createTaskTools } from '../tasks/tasks.tool.js';
 import { createReportStatusTool } from './report-status.tool.js';
 import { createMessageAgentTool } from './message-agent.tool.js';
@@ -63,7 +61,15 @@ function toolsFor(params: { own: SubAgentOptions; nested: SubAgentOptions; child
     // Background-capable tools need inspection, grouping and cancellation even at the depth cap.
     ...(canNest || own.withTaskTools ? createTaskTools(taskControl) : []),
     ...(canNest
-      ? [createSubAgentTool(nested), createMessageAgentTool({ sessions, children })]
+      ? [
+          createSubAgentTool(nested),
+          createMessageAgentTool({
+            sessions,
+            children,
+            taskControl,
+            ...(own.resumes && { resumes: own.resumes }),
+          }),
+        ]
       : []),
   ];
 }
@@ -121,29 +127,29 @@ export function createSubAgentTool(options: SubAgentOptions) {
         selectProvider: () => selected,
       };
       const nestedOptions = pinProvider({ options, selected });
-      const started = startWork({
-        tasks: wiring.tasks,
-        work: subAgentWork({
-          command: `sub-agent: ${title}`,
-          description: context.description,
-          callId: context.callId,
-          sessionId: context.session.id,
-          // The task and the child session are one node, paired by this id and never by the call
-          // id, which a provider may repeat.
-          agentSessionId: child.id,
-          // The tools are built when the run starts, from the snapshot taken at this call; a
-          // nested `start_agent` takes its own snapshot when it is called.
-          run: ({ signal, onOutput }) =>
-            runSubAgent({
-              options: childOptions,
-              child,
-              task,
-              files,
-              tools: toolsFor({ own: childOptions, nested: nestedOptions, child }),
-              signal,
-              onOutput,
-            }),
-        }),
+      // The tools are built when a run starts, from the snapshot taken at this call; a nested
+      // `start_agent` takes its own snapshot when it is called.
+      const launch = launcherFor({
+        wiring,
+        options: childOptions,
+        child,
+        title,
+        tools: () => toolsFor({ own: childOptions, nested: nestedOptions, child }),
+      });
+      const started = launch({
+        message: task,
+        files,
+        callId: context.callId,
+        description: context.description,
+        sessionId: context.session.id,
+      });
+
+      // Once the first run completes the sub-agent stays idle, and `message_agent` continues it
+      // through this; an entry of a session that was released is not kept.
+      options.resumes?.forgetReleased((id) => wiring.sessions.isReleased(id));
+      options.resumes?.remember({
+        id: child.id,
+        agent: { parent: context.session.id, start: launch },
       });
 
       return startedSubAgentPrompt({

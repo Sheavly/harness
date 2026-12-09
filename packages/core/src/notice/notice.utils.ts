@@ -92,6 +92,7 @@ function formatAgentReport(notice: Extract<HarnessNotice, { kind: 'agent-report'
     taskId: taskId === undefined ? undefined : line(taskId),
     outcome: line(outcome),
     status: agent.status ? line(agent.status) : undefined,
+    idle: agent.state === 'idle',
     body,
     fence: fenceDashes(body),
     context: formatCompletionContext(notice.context),

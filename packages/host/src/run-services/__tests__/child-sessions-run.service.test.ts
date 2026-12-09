@@ -78,7 +78,11 @@ describe('the child-sessions service: runChild', () => {
     expect(result.messages.at(-1)).toMatchObject({ role: 'assistant', content: 'done' });
     expect(kept[0]).toBe(1);
     expect(kept.at(-1)).toBe(result.messages.length);
-    expect(run.harness.sessions.get(child.id)?.state).toBe('completed');
+    // A run that completed leaves the child idle, open for another, with how the run ended.
+    expect(run.harness.sessions.get(child.id)).toMatchObject({
+      state: 'idle',
+      lastOutcome: 'completed',
+    });
   });
 
   it('gives the loop the run’s full registries, never the extension, and stops the child’s tasks after', async () => {

@@ -29,11 +29,14 @@ export function undeliveredAgents(params: {
 }
 
 /**
- * How a stored sub-agent's last run ended. One still open when the process ended was cut off: a
- * reopened conversation does not run it again.
+ * How a stored sub-agent's last run ended. One still running when the process ended was cut off: a
+ * reopened conversation does not run it again. One that was idle had finished its run and stayed
+ * open for another, so its run ended as `lastOutcome` says; an idle one with none is cut off.
  */
 export function storedOutcome(agent: SubAgent): RunOutcome {
-  if (agent.state === 'running' || agent.state === 'idle') return 'interrupted';
+  if (agent.state === 'idle') return agent.lastOutcome ?? 'interrupted';
+
+  if (agent.state === 'running') return 'interrupted';
 
   return agent.state;
 }
