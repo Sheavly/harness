@@ -4,7 +4,7 @@ import type { Extension } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { createHarness } from '@sheavly/host/host/host.helper';
 import { runServices } from '@sheavly/host/run-services/run-services.helper';
-import type { RunLoop } from '@sheavly/host/run-services/run-services.types';
+import type { AttachmentAccess, RunLoop } from '@sheavly/host/run-services/run-services.types';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import type { MemoryOutputStore } from '@sheavly/testing/store/memory-output.fake';
 import { fakeExtension } from '@sheavly/extension/testing/extension.fake';
@@ -34,6 +34,8 @@ export async function activateAgents(params: {
   outputs?: MemoryOutputStore;
   extras?: Extension[];
   runSession?: RunLoop;
+  /** The conversation's attachment store and types, for the `attachments` run service; none by default. */
+  attachmentAccess?: AttachmentAccess;
 }) {
   const harness = createHarness({ provider: routedProvider({ go: [say('ok')] }), title: 'go' });
   const seen: Parameters<RunLoop>[0][] = [];
@@ -48,6 +50,7 @@ export async function activateAgents(params: {
       harness,
       outputs: params.outputs,
       runSession: params.runSession ?? recording,
+      attachmentAccess: params.attachmentAccess,
     }),
   });
   const result = await host.activate({ signal: new AbortController().signal });
@@ -60,6 +63,32 @@ export async function activateAgents(params: {
     names: result.contributions.tools.map((tool) => tool.name),
     result,
   };
+}
+
+/**
+ * Calls the extension's `start_agent` naming `attachments`, and answers the tool's result and the
+ * first message the sub-agent's loop was given (none when the call was refused).
+ */
+export async function startedWithFiles(params: {
+  run: Awaited<ReturnType<typeof activateAgents>>;
+  attachments: string[];
+}) {
+  const { run, attachments } = params;
+  const start = run.tools.find((tool) => tool.name === 'start_agent')!;
+  const result = await runTool({
+    tools: [start],
+    call: {
+      id: callIdSchema.parse('files'),
+      name: 'start_agent',
+      input: { description: 'd', title: 'Look', task: 'Look at the files.', attachments },
+    },
+    signal: new AbortController().signal,
+    session: run.harness.mainSession,
+  });
+
+  if (!result.isError) await run.harness.tasks.nextSettled();
+
+  return { result, first: run.seen[0]?.messages[0] };
 }
 
 /**

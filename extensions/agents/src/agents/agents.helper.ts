@@ -2,6 +2,7 @@ import type { Extension } from '@sheavly/extension/extension/extension.types';
 import { defineExtension } from '@sheavly/extension/extension/extension.utils';
 import { readManifest } from '@sheavly/extension/manifest/manifest.helper';
 import {
+  ATTACHMENTS,
   BACKGROUND_TASKS,
   CHILD_SESSIONS,
   INSTRUCTIONS,
@@ -31,7 +32,8 @@ const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
  * or commands.
  *
  * It reads the run's scoped services from the host in `activate` (session info, child sessions,
- * background tasks, task control, the model, the instructions and the output reader), so the host
+ * background tasks, task control, the model, the instructions, the output reader and the
+ * attachments, the last two when the app has them), so the host
  * must supply them (`runServices`) and its `sheavly.json` must declare the grants it uses. It
  * holds no registry and does not import the loop: `child-sessions` runs a sub-agent's loop.
  *
@@ -53,6 +55,8 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       const provider = services.get(MODEL);
       const prompt = services.get(INSTRUCTIONS);
       const outputs = services.find(OUTPUT_READER);
+      // Without it (an app that keeps no attachments) `start_agent` refuses a list of files.
+      const attachments = services.find(ATTACHMENTS);
       // The raw scope stays in this closure: consumers get a scope that checks their grant first,
       // and the lists are read by `start_agent` alone.
       const { scope, shared } = createSubAgentScope();
@@ -75,6 +79,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
           createSubAgentTool({
             scopes: { sessions, children, tasks, taskControl },
             provider,
+            attachments,
             // Read per sub-agent, not now: `coding` and the others contribute their sections
             // after this extension activates, and a sub-agent inherits them.
             get baseInstructions() {
