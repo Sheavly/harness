@@ -58,6 +58,7 @@ describe('the child-sessions service: grants', () => {
       ['sub-agent:message', () => scope.send({ id: main, content: 'x', from: main })],
       ['sub-agent:report', () => scope.report({ id: main, status: 'x' })],
       ['sub-agent:observe', () => scope.onUpdate(() => undefined)],
+      ['sub-agent:create', () => scope.close(main)],
     ];
 
     for (const [grant, verb] of verbs) {
@@ -186,6 +187,84 @@ async function fullScope() {
 
   return { run, sessions, parentId, start, idOf, finishRuns, startFresh };
 }
+
+describe('the child-sessions service: closing a sub-agent', () => {
+  it('closes an idle child it owns, and frees its session and its slot', async () => {
+    const { run, a, childOfA } = await twoOwners();
+    const sessions = run.harness.sessions;
+
+    sessions.idle({ id: childOfA.id, outcome: 'completed' });
+
+    expect(a.close(childOfA.id)).toBe(true);
+    expect(sessions.isReleased(childOfA.id)).toBe(true);
+    expect(sessions.get(childOfA.id)).toBeUndefined();
+  });
+
+  it('changes nothing for a child that is running, or whose report is not delivered yet', async () => {
+    const { run, a, childOfA, parentId } = await twoOwners();
+    const sessions = run.harness.sessions;
+    const held = Promise.withResolvers<{ exitCode: number; report: string }>();
+
+    expect(a.close(childOfA.id)).toBe(false);
+    expect(sessions.get(childOfA.id)?.state).toBe('running');
+
+    run.harness.tasks.start({
+      command: 'sub-agent',
+      description: 'owed',
+      callId: call('owed-call'),
+      sessionId: parentId,
+      agentSessionId: childOfA.id,
+      backgroundKind: 'agent',
+      run: () => held.promise,
+    });
+    sessions.idle({ id: childOfA.id, outcome: 'completed' });
+
+    expect(a.close(childOfA.id)).toBe(false);
+    expect(sessions.get(childOfA.id)?.state).toBe('idle');
+
+    held.resolve({ exitCode: 0, report: 'done' });
+    await run.harness.tasks.nextSettled();
+  });
+
+  it('changes nothing while a session under it still holds a report it owes', async () => {
+    const { run, a, childOfA } = await twoOwners();
+    const sessions = run.harness.sessions;
+    const grandchild = a.startChild({
+      parentId: childOfA.id,
+      startedByCall: call('gc'),
+      title: 'grandchild',
+    });
+    const held = Promise.withResolvers<{ exitCode: number; report: string }>();
+
+    run.harness.tasks.start({
+      command: 'sub-agent',
+      description: 'owed',
+      callId: call('owed-call'),
+      sessionId: childOfA.id,
+      agentSessionId: grandchild.id,
+      backgroundKind: 'agent',
+      run: () => held.promise,
+    });
+    sessions.idle({ id: grandchild.id, outcome: 'completed' });
+    sessions.idle({ id: childOfA.id, outcome: 'completed' });
+
+    // Closing the child would end and release the grandchild, and the report it owes with it.
+    expect(a.close(childOfA.id)).toBe(false);
+    expect(sessions.get(grandchild.id)?.state).toBe('idle');
+
+    held.resolve({ exitCode: 0, report: 'done' });
+    await run.harness.tasks.nextSettled();
+  });
+
+  it('treats another extension’s child as unknown', async () => {
+    const { run, a, childOfB } = await twoOwners();
+
+    run.harness.sessions.idle({ id: childOfB.id, outcome: 'completed' });
+
+    expect(() => a.close(childOfB.id)).toThrow(SessionError);
+    expect(run.harness.sessions.get(childOfB.id)?.state).toBe('idle');
+  });
+});
 
 describe('the child-sessions service: sub-agents that stayed idle', () => {
   it('closes the oldest idle ones to make room at the limit, and never one that is running', async () => {

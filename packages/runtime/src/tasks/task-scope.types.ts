@@ -65,5 +65,11 @@ export type TaskControl = {
   report(id: TaskId, sessionId: SessionId): string | undefined;
   /** Stops a task the session owns; undefined when it does not. */
   cancel(params: { id: TaskId; sessionId: SessionId }): Promise<TaskInfo | undefined>;
+  /**
+   * Stops a task the session owns to correct it, not to end it (`TaskRegistry.interrupt`): a
+   * sub-agent's run then leaves its node open, with the history it had. Undefined when the session
+   * does not own it.
+   */
+  interrupt(params: { id: TaskId; sessionId: SessionId }): Promise<TaskInfo | undefined>;
   group(params: { ids: TaskId[]; reason: string; sessionId: SessionId }): void;
 };

@@ -5,6 +5,7 @@ import { BACKGROUND_TASKS, TASK_CONTROL } from '@sheavly/extension/run-services/
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { TaskError } from '@sheavly/runtime/errors/tasks.errors';
+import { TASK_INTERRUPT_REASON } from '@sheavly/runtime/tasks/tasks.constants';
 import { finiteWork, startWork } from '@sheavly/runtime/tasks/work.utils';
 import { ScopeArgumentError } from '../../errors/scopes.errors.js';
 import { scopeRun } from '../../testing/scope-run.fake.js';
@@ -62,6 +63,34 @@ describe('the task-control service', () => {
     await run.harness.tasks.cancelAll();
   });
 
+  it('interrupts a task of the session with the interrupt reason, and leaves another session’s alone', async () => {
+    const { run, main, onChild, tasks } = await runWithTasks();
+    const seen = Promise.withResolvers<unknown>();
+    const mine = startWork({
+      tasks: run.harness.tasks,
+      work: finiteWork({
+        command: 'wait',
+        description: 'waits',
+        sessionId: main,
+        run: ({ signal }) =>
+          new Promise((resolve) => {
+            signal.addEventListener('abort', () => {
+              seen.resolve(signal.reason);
+              resolve({ exitCode: 1 });
+            });
+          }),
+      }),
+    });
+
+    await expect(tasks.interrupt({ id: onChild.id, sessionId: main })).resolves.toBeUndefined();
+    expect(run.harness.tasks.get(onChild.id)?.status).toBe('running');
+    await expect(tasks.interrupt({ id: mine.id, sessionId: main })).resolves.toMatchObject({
+      status: 'cancelled',
+    });
+    expect(await seen.promise).toBe(TASK_INTERRUPT_REASON);
+    await run.harness.tasks.cancelAll();
+  });
+
   it('reads the whole report of a settled task of the session', async () => {
     const run = scopeRun();
     const main = run.harness.mainSession.id;
@@ -95,6 +124,7 @@ describe('the task-control service', () => {
     expect(() => loose.report?.(id, undefined)).toThrow(ScopeArgumentError);
     expect(() => loose.group?.({ ids: [id], reason: 'r' })).toThrow(ScopeArgumentError);
     await expect(loose.cancel?.({ id })).rejects.toThrow(ScopeArgumentError);
+    await expect(loose.interrupt?.({ id })).rejects.toThrow(ScopeArgumentError);
     await run.harness.tasks.cancelAll();
   });
 
@@ -122,6 +152,9 @@ describe('the task-control service', () => {
     }
 
     await expect(tasks.cancel({ id: onMain.id, sessionId: main })).rejects.toThrow(
+      /task:cancel-any/,
+    );
+    await expect(tasks.interrupt({ id: onMain.id, sessionId: main })).rejects.toThrow(
       /task:cancel-any/,
     );
     expect(run.harness.tasks.get(onMain.id)?.status).toBe('running');

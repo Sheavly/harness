@@ -62,7 +62,7 @@ export type RunChildResult = { reason: string; messages: HistoryMessage[] };
 
 /**
  * The sub-agent sessions one extension owns, checked against `sub-agent:create` (`startChild`,
- * `setModel`, `runChild`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`) and
+ * `setModel`, `runChild`, `close`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`) and
  * `sub-agent:report` (`report`). Every `id` must be a child this scope started, and the parent of
  * a new child the main session or an owned child. It never exposes the registry, the loop's
  * `RunSession`, `end`, `idle`, `resume`, `release` or the inboxes. `runChild` owns the plumbing
@@ -82,4 +82,11 @@ export type ChildSessionScope = {
   /** Calls `listener` for every update of an owned child; returns a function that stops it. */
   onUpdate(listener: (update: SessionUpdate) => void): () => void;
   runChild(params: RunChildParams): Promise<RunChildResult>;
+  /**
+   * Closes an owned child that is idle with nothing owed: ends it and its idle descendants as
+   * completed and releases them, so their sessions and histories leave memory (the stored channels
+   * stay readable). Returns false and changes nothing when it is not idle, a run of it is in
+   * flight, or a task of it still holds a report that has not been delivered.
+   */
+  close(id: SessionId): boolean;
 };

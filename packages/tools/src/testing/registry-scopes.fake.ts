@@ -21,6 +21,7 @@ export function registryScopes(options: RegistryScopesOptions): SubAgentScopes {
       send: (params) => sessions.send(params),
       report: (params) => sessions.report(params),
       onUpdate: (listener) => sessions.subscribe(listener),
+      close: (id) => sessions.closeAgent(id),
       runChild: async (params) => {
         const { child, keepHistory, messages, onRunEnd } = params;
 

@@ -23,10 +23,14 @@ function control() {
   const list = vi.fn<TaskControl['list']>(() => [running]);
   const report = vi.fn<TaskControl['report']>(() => undefined);
   const cancel = vi.fn<TaskControl['cancel']>(async () => ({ ...running, status: 'cancelled' }));
+  const interrupt = vi.fn<TaskControl['interrupt']>(async () => ({
+    ...running,
+    status: 'cancelled',
+  }));
   const group = vi.fn<TaskControl['group']>();
 
   return {
-    scope: { getOwned, list, report, cancel, group } satisfies TaskControl,
+    scope: { getOwned, list, report, cancel, interrupt, group } satisfies TaskControl,
     ...{ getOwned, list, report, cancel, group },
   };
 }

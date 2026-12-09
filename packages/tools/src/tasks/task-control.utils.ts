@@ -1,4 +1,5 @@
 import type { TaskControl } from '@sheavly/runtime/tasks/task-scope.types';
+import { TASK_INTERRUPT_REASON } from '@sheavly/runtime/tasks/tasks.constants';
 import type { TaskControlSource } from './tasks.types.js';
 
 /**
@@ -14,6 +15,7 @@ export function controlOf(source: TaskControlSource): TaskControl {
     list: (sessionId) => source.list(sessionId),
     report: (id) => source.report(id),
     cancel: async ({ id }) => await source.cancel(id),
+    interrupt: async ({ id }) => await source.cancel(id, TASK_INTERRUPT_REASON),
     group: (params) => source.group(params),
   };
 }
