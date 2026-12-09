@@ -118,6 +118,12 @@ catalogue**. Nothing is refused and the held view is replaced by an update that 
   only, the width class applied), ordered by `placedAt` and then owner and key. The array is the
   same one until something on the surface changes, so it is a store snapshot.
 - `view(ref)`: one view by owner and key; the same object until that view changes.
+- A resolved view carries its header as the writer sent it: `anchor` (`{ node }`, the node whose
+  card the writer asked to draw it with) and `ttl` (a notification's lifetime in milliseconds)
+  are present only when the view has them. The runtime draws nothing with them and starts no
+  timer: a UI places an anchored view and the host removes an expired notification. Both come
+  from the view's record, so a patch (which changes the root only) keeps them, and a view that
+  neither put nor snapshot gave them has neither key.
 - `subscribeView({ ref, listener })`: called when **that** view is put, patched, replaced by a
   snapshot or removed, and for no other view's change (a snapshot that repeats what is held calls
   no one). It may be subscribed before the view exists.
