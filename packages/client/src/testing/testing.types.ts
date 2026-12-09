@@ -42,8 +42,11 @@ export type HandshakeIdentity = {
   protocolVersion: string;
 };
 
-/** Test-only: what one connection sends: its frames in order, an Error where it drops. */
-export type SentFrames = (SubscribeFrame | Error)[];
+/**
+ * Test-only: what one connection sends: its frames in order, an Error where it drops, and a promise
+ * where it holds until the test resolves it (so a test acts at a point, not at a microtask count).
+ */
+export type SentFrames = (SubscribeFrame | Error | Promise<void>)[];
 
 /**
  * Test-only: a backend that answers each subscribe request with the next of its connections, and a

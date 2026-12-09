@@ -239,6 +239,117 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   `AnswerError`). A one-off look is the typed call `client.call('getUsage', { id })`. The
   conversation's details carry no usage: this and that call are where a UI reads it, as the
   terminal's status line does.
+- `watchViews({ client, id, onChange, onFrame?, signal })` (`views/`) keeps the conversation's views:
+  the snapshot, then each entry of the views channel folded in with the protocol's one rule
+  (`applyViewEntry`). It returns `{ views(), ended, resync() }`: `views()` is the registry as it
+  stands (`ViewsState`), and `onChange` is told each time it changes, not for the channel's opening
+  on no views nor for an entry told again. It follows as `watchUsage` does (`followChannelView`: a
+  drop resumes from the cursor of the last entry, nothing missed or told twice, and a position the
+  server no longer holds, `cursor_out_of_range`, is asked for again from `snapshot`, which replaces
+  the views). Unlike usage an entry has to fit what is held, so the fold's refusals are handled by
+  what they say: `stale` (an entry no newer than the view held) is ignored, `out_of_order` and
+  `unknown_view` mean the views and the channel have parted and the views are asked for afresh from
+  `snapshot`, and any other refusal is an entry no writer would have written: `AnswerError`, with
+  the views as they were (a refused entry never changes them). `resync()` asks for the snapshot
+  on demand and does nothing once `ended` has settled. A snapshot always makes a new views object,
+  so `onChange` is told of one even when it equals the views held (after `resync()` on unchanged
+  views): that is unlike `followChannelView`'s own rule, which skips a frame that changes nothing,
+  and it is the one `watchViews` keeps. A server that has no views channel refuses the first
+  connection (`RefusedError`, `not_found`), thrown by `watchViews` itself: a UI reads that as no
+  views.
+
+  **What is bounded, and what is not.** Bounded: the fold's refusals that ask for the snapshot
+  (`out_of_order`, `unknown_view`) are counted in a sliding window, and more than
+  `MAX_VIEWS_RESYNCS` (5) of them within `VIEWS_RESYNC_WINDOW_MS` (60 s) fail `ended` with
+  `AnswerError`, however the views change in between. A legitimate server refuses only on a real
+  gap, never in a steady stream. The count is per watch, and the clock is `performance.now()`
+  unless a test passes `now`. Not bounded: a server that answers `cursor_out_of_range` to every
+  resume (the shared follower asks again from the snapshot at once, with no backoff, as
+  `followChannelView` does for every channel); a caller that calls `resync()` in a loop (it is
+  outside the budget); and the length of a stream of entries. Each re-ask puts a full snapshot on
+  the wire and parses it, up to the protocol's bounds. Measured over real HTTP on a loaded
+  machine, so read the figures as orders of magnitude: about 11 to 12.6 MB for 255 to 256 views,
+  roughly 200 ms of client CPU plus 100 to 150 ms of server CPU, 200 to 300 ms of wall time, and
+  a transient client heap rise of 100 MB or more (it falls back after a collection, no leak).
+  Ten in a row took about 3 s and moved about 110 MB. The budget (5 fold-refusal re-asks per
+  60 s) therefore caps what a hostile server can cost the client at about five snapshots (about
+  56 MB) per window, an estimate extrapolated from these figures and not measured at full size.
+  A UI that must not be driven that way limits it itself.
+
+  `onFrame` is told, in order and once, of each snapshot and entry the client took
+  (`{ type: 'snapshot', snapshot }` and `{ type: 'entry', entry }`, schema-parsed: the protocol's
+  schemas accepted them, which does not make their strings safe to draw), before the new views
+  are assigned and before `onChange` is told of what it changed. An entry the fold throws on
+  (`out_of_order`, `unknown_view`, the `invalid_` ones) is not told; a stale one is, since it is
+  folded without a change. So `views()` called inside `onFrame` is still the previous state, and
+  if `onFrame` throws the views are not advanced and `ended` rejects with the caller's error. The
+  payload is read-only: the event, the snapshot and its `views` array (the watch's own state) and
+  the entry are frozen one level deep, which costs one pass over the array and no copy, and what
+  lies below is not frozen, so do not mutate it. It is for a UI runtime
+  that folds the views itself (the `ViewFeed` port of `@sheavly/ui-runtime`, which the client does
+  not import): the app that holds both adapts it, asking for a snapshot when the runtime's own
+  fold refuses an entry.
+
+  > **Views are untrusted.** A view's strings (alt text, text runs) come from extensions and reach
+  > a renderer raw: the UI runtime resolves them, and a renderer must draw them as text. A UI draws
+  > `runtime.views()` and never the `onFrame` payload. See
+  > [`packages/ui-runtime/README.md`](../../ui-runtime/README.md).
+
+  ```ts
+  import type { createClient } from '@sheavly/client/client/client.helper';
+  import { watchViews } from '@sheavly/client/views/watch-views.helper';
+  import type { WatchedViews } from '@sheavly/client/views/views.types';
+  import type { ConversationId } from '@sheavly/protocol/server/server.types';
+  import type { ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
+
+  type Client = ReturnType<typeof createClient>;
+
+  function viewFeedOf(params: {
+    client: Client;
+    id: ConversationId;
+    onFailure: (error: unknown) => void;
+  }): ViewFeed {
+    let current: WatchedViews | undefined;
+    let subscribed = false;
+    // A request made before the watch has resolved is kept and replayed then, not dropped.
+    let requested = false;
+
+    return {
+      subscribe(listener) {
+        if (subscribed) throw new Error('this feed has one subscriber');
+
+        subscribed = true;
+
+        const stop = new AbortController();
+        const tellFailure = (error: unknown) => {
+          if (!stop.signal.aborted) params.onFailure(error);
+        };
+
+        watchViews({
+          client: params.client,
+          id: params.id,
+          onChange: () => undefined,
+          onFrame: listener,
+          signal: stop.signal,
+        }).then((watch) => {
+          current = watch;
+          // A failure of `ended` is the end of the views: tell the UI, it is not retried here.
+          // Leaving (the unsubscribe aborts) is not a failure.
+          watch.ended.catch(tellFailure);
+
+          if (requested) watch.resync();
+        }, tellFailure);
+
+        return () => stop.abort();
+      },
+      requestSnapshot() {
+        if (current) current.resync();
+        else requested = true;
+      },
+    };
+  }
+  ```
+
 - `watchNodeUsage({ client, id, node, onChange, signal })` (`usage/`) is `watchUsage` for one node:
   `onChange` is told that node's record (`undefined` while it has none, and again when the backend
   stops keeping it) each time it changes, and nothing for another node's change. A record with no

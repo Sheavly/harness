@@ -6,11 +6,14 @@ import type { createClient } from './client.helper.js';
 /**
  * A channel of a conversation as it is followed: `view()` is what it is now, and `ended` settles
  * when the following does (the signal aborted, or the channel ended) or rejects with why it could
- * not go on. Attach a handler to `ended`: a failure with none is an unhandled rejection.
+ * not go on. Attach a handler to `ended`: a failure with none is an unhandled rejection. `resync`
+ * leaves the connection and asks for the view afresh, from `snapshot`, which replaces it; it does
+ * nothing once the following has ended.
  */
 export type FollowedView<View> = {
   view: () => View;
   ended: Promise<void>;
+  resync: () => void;
 };
 
 /** What following a conversation's own channel as a view takes. */
@@ -25,7 +28,8 @@ export type FollowViewParams<View> = {
    * The view after `frame`: the channel's snapshot replaces it, an entry of the channel is folded in,
    * and any other frame changes nothing. It returns the view it was given, the same object, when
    * nothing changed, which is how a change is told from none; it throws what a server off the
-   * contract earns (an `AnswerError`).
+   * contract earns (an `AnswerError`). It may throw `ResyncRequestedError` to have the view asked
+   * for afresh from `snapshot`, as a position the server no longer holds is.
    */
   fold: (params: { view: View; frame: SubscribeFrame }) => View;
   /** Told each time the view changes. */
