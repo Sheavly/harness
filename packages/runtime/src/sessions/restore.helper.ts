@@ -34,7 +34,7 @@ export function restoreSessions(params: {
       if (idle.changed) changed.push({ id: session.id, update: 'session_idle' });
     } else if (isOpen(session.state)) {
       sessions.restore({ ...session, state: 'running' });
-      sessions.lose(session.id);
+      closeRestoredAgent({ sessions, session });
       changed.push({ id: session.id, update: 'session_ended' });
     } else {
       sessions.restore(session);
@@ -46,6 +46,24 @@ export function restoreSessions(params: {
 
     if (session) emit({ type: update, session });
   }
+}
+
+/**
+ * Closes a sub-agent that was open when the process ended. One that was idle had finished its run
+ * and stayed open for another: it ends as that run ended (`lastOutcome`), so a report it still owes
+ * is a completed one's and reads back from its history. One that was still running was cut off: it
+ * is lost, and reads as `interrupted`.
+ */
+function closeRestoredAgent(params: { sessions: SessionNodes; session: SessionInfo }): void {
+  const { sessions, session } = params;
+
+  if (session.state === 'idle' && session.lastOutcome !== undefined) {
+    sessions.end({ id: session.id, state: session.lastOutcome });
+
+    return;
+  }
+
+  sessions.lose(session.id);
 }
 
 /**

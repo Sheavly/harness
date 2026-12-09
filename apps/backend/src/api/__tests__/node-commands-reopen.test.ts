@@ -24,16 +24,21 @@ async function reopened() {
   const tree = treeSnapshotSchema.parse(
     await (await api.request(`/conversations/${first.id}/tree`)).json(),
   );
-  const firstLife = tree.nodes.filter((node) => node.state === 'lost').map((node) => node.id);
-  const main = tree.nodes.find((node) => node.state !== 'lost' && node.kind === 'agent');
+  // The new main agent is the one open agent with no parent: a sub-agent that finished a run was idle
+  // and is closed on a reopen as its run ended, so it is a node of the first life, not a main.
+  const main = tree.nodes.find(
+    (node) => node.kind === 'agent' && node.parent === undefined && node.state === 'idle',
+  );
 
   if (!main) throw new Error('the reopened conversation has no main agent');
+
+  const firstLife = tree.nodes.filter((node) => node.id !== main.id).map((node) => node.id);
 
   return { world, store: first.store, command, firstLife, main: main.id };
 }
 
 describe('a command to a node of the first life of a reopened conversation, over HTTP', () => {
-  it('is refused as ended, as to a node that ended, for every node the tree lists as lost', async () => {
+  it('is refused as ended, as to a node that ended, for every node of the first life the tree lists', async () => {
     const { world, command, firstLife } = await reopened();
 
     expect(firstLife).toContain(command.node);

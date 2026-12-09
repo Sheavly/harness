@@ -245,7 +245,8 @@ describe('closing and reopening a conversation, for its tree', () => {
     const entries = await readChannel({ store: world.store, id: world.id, channel: 'tree' });
 
     expect(shapeOf(entries).slice(0, before.length)).toEqual(before);
-    expect(snapshot.nodes.map(({ state }) => state)).toEqual(['lost', 'lost', 'idle']);
+    // The sub-agent had finished a run and stayed idle: it closes as that run ended, not as lost.
+    expect(snapshot.nodes.map(({ state }) => state)).toEqual(['completed', 'lost', 'idle']);
     expect(snapshot.approvals).toEqual([]);
     expect(entries.map(({ type }) => type)).not.toContain('closed');
     expect({ nodes: snapshot.nodes, approvals: snapshot.approvals }).toEqual(

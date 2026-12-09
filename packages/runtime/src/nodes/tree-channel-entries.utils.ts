@@ -24,6 +24,7 @@ import type {
   QueueChanged,
 } from '@sheavly/protocol/queue/queue.types';
 import { MAX_QUEUED_LINE_CHARS } from '@sheavly/protocol/server/server.constants';
+import { NODE_STATE_OF_OUTCOME } from '@sheavly/protocol/status/status.constants';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import {
@@ -38,7 +39,7 @@ import {
   MAX_CUT_TOOL_CHARS,
   MAX_TREE_ENTRY_CHARS,
 } from './nodes.constants.js';
-import type { NodeRecord, ReleasedSession, TreeStamp } from './nodes.types.js';
+import type { NodeRecord, NodeState, ReleasedSession, TreeStamp } from './nodes.types.js';
 
 /** What every entry of the tree channel has. */
 const stamped = ({ position, at }: TreeStamp) => ({
@@ -128,6 +129,18 @@ export function extensionNodeFitsTree(node: NodeRecord): boolean {
 }
 
 /**
+ * The state a node the stopped process left open is closed in: `lost`, except an idle agent, which
+ * had finished its run and stayed open for another, and so ends as that run did.
+ */
+function closedStateOf(node: TreeView['nodes'][number]): NodeState {
+  if (node.state !== 'idle' || !('lastOutcome' in node) || node.lastOutcome === undefined) {
+    return 'lost';
+  }
+
+  return NODE_STATE_OF_OUTCOME[node.lastOutcome];
+}
+
+/**
  * A node the stopped process left open, closed as `lost`: the node as the tree last had it, with
  * the time it was found. Nobody saw it end, so it keeps whatever outcome it had and gets no more. A
  * command or a service keeps what it had of its command and its output, cut again if the entry
@@ -138,10 +151,11 @@ export function lostNodeEntry(
   params: TreeStamp & { node: TreeView['nodes'][number] },
 ): ChannelEntry {
   const { node } = params;
+  const state = closedStateOf(node);
   const lost = (cut: object): ChannelEntry => ({
     ...stamped(params),
     type: 'node_closed',
-    node: { ...node, ...cut, state: 'lost', endedAt: params.at },
+    node: { ...node, ...cut, state, endedAt: params.at },
   });
 
   if ('version' in node) {
