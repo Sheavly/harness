@@ -47,6 +47,8 @@ const expected = [
     parameters: {
       title: 'A short name, e.g. "Update ESLint rules"',
       task: 'Everything the sub-agent needs: it does not see your conversation',
+      attachments:
+        'Files of this conversation to hand the sub-agent, by reference (the attachment=<id> beside a file you were shown): it sees them in its first message. A file you do not name here is not visible to it.',
     },
   },
   {

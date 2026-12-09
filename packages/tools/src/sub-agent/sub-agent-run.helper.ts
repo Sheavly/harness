@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { now } from '@sheavly/core/clock/clock.helper';
 import { escapedLine, escapeTags } from '@sheavly/core/text/text.utils';
 import type { Tool } from '@sheavly/core/tool/tool.types';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
@@ -21,11 +22,13 @@ export async function runSubAgent(params: {
   options: SubAgentOptions;
   child: SessionRef;
   task: string;
+  /** The files handed over with the task, as the store records them (`attachmentsFor`). */
+  files: readonly StoredAttachment[];
   tools: Tool[];
   signal: AbortSignal;
   onOutput: (chunk: string) => void;
 }): Promise<{ exitCode: number; report: string }> {
-  const { options, child, task, tools, signal, onOutput } = params;
+  const { options, child, task, files, tools, signal, onOutput } = params;
   const { provider, hooks = [], instructions, keepHistory } = options;
   const { children } = options.scopes;
   const summary = options.summarizeWith?.(provider);
@@ -47,7 +50,13 @@ export async function runSubAgent(params: {
   // An id marks the one message the sub-agent's own work is asked for: the agent that started
   // it wrote the task, and no one else can message a sub-agent as a user.
   const first: HistoryMessage[] = [
-    { role: 'user', id: messageIdSchema.parse(randomUUID()), content: task, at: now() },
+    {
+      role: 'user',
+      id: messageIdSchema.parse(randomUUID()),
+      content: task,
+      ...(files.length > 0 && { attachments: [...files] }),
+      at: now(),
+    },
   ];
 
   try {
