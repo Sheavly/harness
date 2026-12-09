@@ -62,10 +62,10 @@ describe('formatHarnessNotice: a sub-agent report', () => {
       'Sub-agent "Research the cache" (session sub-1, task t1) finished its run: completed.',
     );
     expect(idle).toContain(
-      'send it a message with message_agent (session sub-1) to continue, instead of starting a new sub-agent.',
+      'send it a message with control (action message, on its node id from start_agent or nodes) to continue, instead of starting a new sub-agent.',
     );
     expect(ended).toContain('ended: completed.');
-    expect(ended).not.toContain('message_agent');
+    expect(ended).not.toContain('control');
   });
 
   it('names no task for a report written when a conversation was reopened', () => {

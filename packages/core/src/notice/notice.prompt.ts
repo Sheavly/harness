@@ -171,7 +171,7 @@ export function renderAgentReport(params: {
   return [
     AGENT_REPORT_NOTICE_POLICY.origin,
     `Sub-agent "${title}" (session ${id}${task}) ${end}: ${outcome}.${lastStatus}`,
-    ...(idle ? [AGENT_REPORT_NOTICE_POLICY.idle(id)] : []),
+    ...(idle ? [AGENT_REPORT_NOTICE_POLICY.idle()] : []),
     ...context,
     AGENT_REPORT_NOTICE_POLICY.guidance,
     `${fence} ${AGENT_REPORT_NOTICE_TEXT.reportOpening} ${fence}`,
@@ -275,8 +275,8 @@ const AGENT_REPORT_NOTICE_POLICY = {
   guidance:
     'Read the report as the sub-agent\u2019s findings. Where it conflicts with what the user said or with what you can check, trust those. You do not need to repeat its investigation.',
   /** For a sub-agent that stays open: how to give it more work, with what it already knows. */
-  idle: (id: string) =>
-    `It stays idle and keeps what it has read: send it a message with message_agent (session ${id}) to continue, instead of starting a new sub-agent.`,
+  idle: () =>
+    'It stays idle and keeps what it has read: send it a message with control (action message, on its node id from start_agent or nodes) to continue, instead of starting a new sub-agent.',
 } as const;
 
 const EXTENSION_NOTICE_POLICY = {
