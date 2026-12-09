@@ -35,11 +35,11 @@ describe('run_command prompt output equivalence', () => {
   it.each([
     [
       true,
-      'This finite task keeps this prompt alive until its result is delivered automatically, and you are woken then. Finish independent work, then end your turn without tool calls. Do not poll task_status, call await_tasks for it alone, or repeat the command. Use cancel_task to stop it.',
+      'This finite task keeps this prompt alive until its result is delivered automatically, and you are woken then. Finish independent work, then end your turn without tool calls. Do not poll task_status, call await_tasks for it alone, or repeat the command. To stop it, find its node with nodes and use control with action cancel.',
     ],
     [
       false,
-      'This service does not keep this prompt alive. Use task_status only to inspect readiness or diagnose a problem, not to wait for exit. Stop it with cancel_task when finished.',
+      'This service does not keep this prompt alive. Use task_status only to inspect readiness or diagnose a problem, not to wait for exit. When finished, find its node with nodes and stop it with control (action cancel).',
     ],
   ] as const)('preserves the launch instructions verbatim (finite: %s)', (finite, guidance) => {
     expect(backgroundStartedPrompt({ taskId: 't7', command: 'echo "hello"', finite })).toBe(

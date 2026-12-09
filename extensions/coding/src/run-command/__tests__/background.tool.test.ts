@@ -274,9 +274,8 @@ describe('background run_command', () => {
 
     await run('c1', 'run_command', { command: `sleep 1 && touch ${marker}`, background: true });
 
-    const result = await run('c2', 'cancel_task', { id: 't1' });
+    await tasks.cancel(t1);
 
-    expect(result.role === 'tool' && result.content).toContain('Cancelled task t1');
     expect(tasks.get(t1)).toMatchObject({ status: 'cancelled' });
 
     await sleep(1_300);
