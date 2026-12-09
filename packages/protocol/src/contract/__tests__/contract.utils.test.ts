@@ -29,6 +29,23 @@ describe('contractJsonSchema', () => {
     );
   });
 
+  it('describes the views channel: its entries and snapshot, under the channel name `views`, among the subscribe frames', () => {
+    const { $defs } = contractJsonSchema();
+    const channel = '"channel":{"type":"string","const":"views"}';
+
+    expect(JSON.stringify($defs.SubscribeFrame)).toContain('#/$defs/ViewsChannelEntry');
+    expect(JSON.stringify($defs.SubscribeFrame)).toContain('#/$defs/ViewsSnapshot');
+    expect(JSON.stringify($defs.ViewsSnapshot)).toContain(channel);
+
+    for (const type of ['opened', 'view_put', 'view_patch', 'view_removed']) {
+      expect(JSON.stringify($defs.ViewsChannelEntry)).toContain(
+        `"type":{"type":"string","const":"${type}"}`,
+      );
+    }
+
+    expect(JSON.stringify($defs.ViewsChannelEntry)).toContain(channel);
+  });
+
   it('names no entry of the old stream and none of its updates', () => {
     const names = Object.keys(contractJsonSchema().$defs);
 
