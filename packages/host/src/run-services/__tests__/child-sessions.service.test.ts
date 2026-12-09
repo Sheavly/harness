@@ -162,6 +162,73 @@ describe('the child-sessions service: how many sub-agents a scope holds', () => 
   });
 });
 
+/**
+ * A scope holding as many sub-agents as it may, under the main session. `children` are in the order
+ * they started; `start` takes one more, which is what makes the scope close idle ones.
+ */
+async function fullScope() {
+  const { run, a, childOfA, parentId } = await twoOwners();
+  const start = (title: string) => a.startChild({ parentId, startedByCall: call(title), title });
+  const children = [childOfA];
+
+  for (let held = 1; held < MAX_SCOPE_CHILDREN; held++) {
+    children.push(start(`child-${String(held)}`));
+  }
+
+  const idOf = (index: number) => children[index]?.id ?? parentId;
+  const sessions = run.harness.sessions;
+  /** The children at `indexes` finish a run and stay idle; the others go on running. */
+  const finishRuns = (...indexes: number[]) => {
+    for (const index of indexes) sessions.idle({ id: idOf(index), outcome: 'completed' });
+  };
+  /** Takes one more child, so the scope has to make room, and answers whether it was started. */
+  const startFresh = () => sessions.get(start('fresh').id)?.title === 'fresh';
+
+  return { run, sessions, parentId, start, idOf, finishRuns, startFresh };
+}
+
+describe('the child-sessions service: sub-agents that stayed idle', () => {
+  it('closes the oldest idle ones to make room at the limit, and never one that is running', async () => {
+    const { sessions, start, idOf, finishRuns, startFresh } = await fullScope();
+
+    // The oldest is running and the next two have finished a run and stayed idle.
+    finishRuns(1, 2);
+
+    expect(startFresh()).toBe(true);
+    expect(sessions.isReleased(idOf(1))).toBe(true);
+    expect(sessions.get(idOf(0))?.state).toBe('running');
+    // One closed made room for one: the next idle one is still there until room is needed again.
+    expect(sessions.get(idOf(2))?.state).toBe('idle');
+    expect(() => start('no room')).not.toThrow();
+    expect(sessions.isReleased(idOf(2))).toBe(true);
+    expect(() => start('and now none idle is left')).toThrow(ScopeLimitError);
+  });
+
+  it('never closes an idle one whose report has not been delivered, and closes the next idle one instead', async () => {
+    const { run, sessions, parentId, idOf, finishRuns, startFresh } = await fullScope();
+    const held = Promise.withResolvers<{ exitCode: number; report: string }>();
+
+    // Child 1 finished a run, but the task that carries its report is still held by the registry.
+    run.harness.tasks.start({
+      command: 'sub-agent',
+      description: 'owed',
+      callId: call('owed-call'),
+      sessionId: parentId,
+      agentSessionId: idOf(1),
+      backgroundKind: 'agent',
+      run: () => held.promise,
+    });
+    finishRuns(1, 2);
+
+    expect(startFresh()).toBe(true);
+    expect(sessions.get(idOf(1))?.state).toBe('idle');
+    expect(sessions.isReleased(idOf(2))).toBe(true);
+
+    held.resolve({ exitCode: 0, report: 'done' });
+    await run.harness.tasks.nextSettled();
+  });
+});
+
 describe('the child-sessions service: ownership', () => {
   it('lets each extension act on its own child and treats a foreign one as unknown', async () => {
     const { run, a, childOfA, childOfB } = await twoOwners();

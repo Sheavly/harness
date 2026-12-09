@@ -137,18 +137,41 @@ export class ChildSessionsScope implements ChildSessionScope {
 
   /**
    * Refuses a new child when the scope holds `MAX_SCOPE_CHILDREN` already. A child released
-   * elsewhere (the loop releases a delivered sub-agent) is forgotten first, so it stops counting.
+   * elsewhere (the loop releases an ended sub-agent) is forgotten first, so it stops counting. A
+   * sub-agent that stayed idle is not released by its delivery, so at the limit the oldest idle
+   * ones are closed to make room, so many idle sub-agents never block a new one. The oldest is the
+   * only rule for which to close; nothing weighs how useful an idle one still is. One with work in
+   * hand is never closed: a run in flight, work running under it, or a task of it whose report has
+   * not been delivered (closing it would lose the report, or cut off a run a message just started).
    */
   #requireRoom(): void {
+    this.#forgetReleased();
+
+    for (const id of [...this.#owned.keys()]) {
+      if (this.#owned.size < MAX_SCOPE_CHILDREN) break;
+
+      if (this.#closable(id) && this.#registry.closeAgent(id)) this.#forgetReleased();
+    }
+
+    if (this.#owned.size >= MAX_SCOPE_CHILDREN) {
+      throw new ScopeLimitError({ limit: MAX_SCOPE_CHILDREN, what: 'sub-agents' });
+    }
+  }
+
+  /** Whether `id` is idle with nothing owed: no run in flight and no task of it still held. */
+  #closable(id: SessionId): boolean {
+    if (this.#registry.get(id)?.state !== 'idle' || this.#running.has(id)) return false;
+
+    return !this.#tasks.list().some((task) => task.agentSessionId === id);
+  }
+
+  /** Stops counting the children the registry no longer has. */
+  #forgetReleased(): void {
     for (const id of new Set([...this.#owned.keys(), ...this.#started])) {
       if (this.#registry.get(id)) continue;
 
       this.#owned.delete(id);
       this.#started.delete(id);
-    }
-
-    if (this.#owned.size >= MAX_SCOPE_CHILDREN) {
-      throw new ScopeLimitError({ limit: MAX_SCOPE_CHILDREN, what: 'sub-agents' });
     }
   }
 
