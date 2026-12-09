@@ -3,6 +3,7 @@ import { now } from '@sheavly/core/clock/clock.helper';
 import type { LegacyStream } from '@sheavly/core/store/store.types';
 import { readRestoredLog } from './channel-restore.helper.js';
 import { checkedParent } from './child-check.helper.js';
+import { closeAgent } from './close-agent.helper.js';
 import { restoreSessions } from './restore.helper.js';
 import { releaseSubtree } from './release.helper.js';
 import { ReleasedSessions } from './released-sessions.service.js';
@@ -307,6 +308,15 @@ export class SessionRegistry {
     this.release(id);
 
     return true;
+  }
+
+  /**
+   * Closes the sub-agent `id`, which is idle: ends it and every idle session under it, and releases
+   * them (`closeAgent`). Returns false and changes nothing when one is running, or `id` is a main
+   * session, unknown or released.
+   */
+  closeAgent(id: SessionId): boolean {
+    return closeAgent({ registry: this, id });
   }
 
   /** Whether `id` was a session of this registry that has since been released. */
