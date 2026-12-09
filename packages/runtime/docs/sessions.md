@@ -145,7 +145,11 @@ parent steers a running sub-agent ("research dogs", then "focus specifically on 
   inbox is always queued, however long.
 - **The tool:** `message_agent({ session, message })` (`createMessageAgentTool`) sends from the
   calling session. `start_agent` returns the sub-agent's session id for it. Sub-agents below the
-  depth cap get the tool too, for their own sub-agents.
+  depth cap get the tool too, for their own sub-agents. To an idle sub-agent (its run completed,
+  its report delivered) the starter's message is the prompt of its next run (see "Continuing an
+  idle sub-agent" in `@sheavly/tools`' sub-agents doc). `SessionRegistry.closeAgent(id)` closes it:
+  ends it and every idle session under it as completed, then releases them, and answers false and
+  changes nothing while one is running.
 - **Delivery:** at the start of each turn, after finished tasks are reported, the loop takes the
   inbox and adds each message to history as a user message. A message from a parent says so, so
   the sub-agent knows it's an update to its task. Each one is a `message_received` event in that

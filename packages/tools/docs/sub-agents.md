@@ -66,6 +66,22 @@ sub-agent on one task, `{ title, task, attachments? }`.
 - `start_agent`, `report_status` and `message_agent` only work inside a session: called without
   one (`context.session` unset), they fail with a `ToolCallError` (`reason: 'unavailable'`).
 
+## Continuing an idle sub-agent
+
+A sub-agent whose run completed stays idle (the host's `runChildLoop` asks the loop to keep the
+session), so its delivery does not release it. `message_agent` from the session that started it is
+then the prompt of its next run: `start_agent` starts every run through one launcher
+(`launcherFor`, `sub-agent-launch.helper.ts`) that keeps the history of the runs so far and
+starts each as a task of its own on the same session and node, so each has its own report and
+`agent-report` notice and can be grouped with `await_tasks`. The launcher is remembered in an
+`AgentResumes` (`createAgentResumes`), which the extension gives to both tools; without one an idle
+sub-agent cannot be continued and `message_agent` says so. The answer says which happened: sent to
+a working sub-agent (steered, as before), sent to an idle one by a session above its starter (it
+waits in the inbox and only the starter starts the run), or continuing it. A message while the last
+report has not reached the sender is refused, since two runs would share one node, and one to a
+closed or released sub-agent is refused as released. The history is kept in memory for the life of
+the conversation; bringing it back after a reopen is #603.
+
 ## Keeping a sub-agent's history
 
 `options.keepHistory({ session, messages })` is how the app records a sub-agent's history. It is
