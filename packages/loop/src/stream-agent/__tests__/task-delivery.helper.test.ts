@@ -21,8 +21,10 @@ async function finishedAgent(params: {
   ref: SessionRef;
   grandchildOpen?: boolean;
   outcome?: 'completed' | 'failed';
+  /** The run left the sub-agent idle, open for another, as a run that completed does. */
+  stayIdle?: boolean;
 }) {
-  const { registry, tasks, ref, outcome = 'completed' } = params;
+  const { registry, tasks, ref, outcome = 'completed', stayIdle = false } = params;
   const callId = callIdSchema.parse('child-call');
   const child = registry.startChild({ parentId: ref.id, startedByCall: callId, title: 'Child' });
 
@@ -40,14 +42,18 @@ async function finishedAgent(params: {
     backgroundKind: 'agent',
     run: async () => (outcome === 'completed' ? { exitCode: 0, report: 'done' } : { exitCode: 1 }),
   });
-  registry.end({ id: child.id, state: outcome });
+  if (stayIdle) registry.idle({ id: child.id, outcome });
+  else registry.end({ id: child.id, state: outcome });
+
   await until(() => tasks.runningCount === 0);
 
   return child;
 }
 
 /** Finishes one sub-agent under a fresh main session and delivers it, as a turn boundary does. */
-async function deliverAgent(options: { grandchildOpen?: boolean; outcome?: 'failed' } = {}) {
+async function deliverAgent(
+  options: { grandchildOpen?: boolean; outcome?: 'failed'; stayIdle?: boolean } = {},
+) {
   const registry = new SessionRegistry();
   const ref = registry.startMain({ title: 'Parent' });
   const tasks = new TaskRegistry(registry.nodeOwners);
@@ -63,7 +69,7 @@ async function deliverAgent(options: { grandchildOpen?: boolean; outcome?: 'fail
 
   const kinds = messages.map((message) => message.role === 'notice' && message.notice.kind);
 
-  return { registry, ref, child, kinds };
+  return { registry, ref, child, kinds, messages };
 }
 
 it('releases a delivered sub-agent session once its notice is in history', async () => {
@@ -73,6 +79,22 @@ it('releases a delivered sub-agent session once its notice is in history', async
   expect(registry.get(child.id)).toBeUndefined();
   expect(registry.isReleased(child.id)).toBe(true);
   expect(registry.get(ref.id)).toBeDefined();
+});
+
+it('keeps a delivered sub-agent that stayed idle, open for another run, and names it idle in its notice', async () => {
+  const { registry, ref, child, kinds, messages } = await deliverAgent({ stayIdle: true });
+  const notice = messages.find((message) => message.role === 'notice');
+
+  expect(kinds).toEqual(['agent-report']);
+  expect(registry.get(child.id)).toMatchObject({ state: 'idle', lastOutcome: 'completed' });
+  expect(registry.isReleased(child.id)).toBe(false);
+  expect(notice?.role === 'notice' && notice.notice).toMatchObject({
+    kind: 'agent-report',
+    agent: { id: child.id, state: 'idle' },
+    outcome: 'completed',
+  });
+  // It can be messaged again by the session that started it.
+  expect(() => registry.send({ id: child.id, content: 'more', from: ref.id })).not.toThrow();
 });
 
 it('releases the session of a sub-agent that failed and left no report', async () => {
