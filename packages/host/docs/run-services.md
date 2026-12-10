@@ -239,6 +239,37 @@ see, and the text it does not cover (a tool's own error message, for one), are l
 [the rules](../../eslint-config/docs/rules.md), and a test that passes a closing tag and a newline
 through the place holds them.
 
+## The idle sub-agents the host tracks
+
+Internal to the host: no extension sees it, and nothing calls the close function yet (a later host
+policy will).
+
+- **One `IdleAgents` per `runServices` call**, passed to every extension's `child-sessions` scope.
+  It holds the running set (the children with a `runChild` in flight, which is what refuses a second
+  run with `ChildRunningError`) and the idle-since clock: `session_idle` sets the time, a resume,
+  an end or a release drops it. The main session is not tracked.
+- **Seeding.** A sub-agent already idle when the instance is made starts from the time the stored
+  conversation says it went idle (`restoredIdleSince`) when it was revived, else from now: with no
+  stored time it starts counting at the reopen. A stored time is kept within the agent's life: one
+  in the future reads as now, one before the agent started as its start. No timer lives here and
+  the subscription lasts as long as the registry (so one instance per registry), and nothing needs
+  stopping. `idleSince(id)` undefined means "not idle yet or not tracked": a policy skips it.
+- **The never-forget check** (`forgettable`) answers for an agent and every session under it, as
+  closing closes them all: `unknown`, `not_idle`, `running`, `group_member` (a task held in an
+  `await_tasks` group), `report_pending` (a task whose report is owed), `approval_pending`,
+  `queued_messages`. An extension notice in an outbox does not count. It is stricter than the
+  scope's own `close`: any member that is not idle refuses (`not_idle`), an ended descendant that
+  is not released yet included. `report_pending` also covers a finished task whose result is not
+  released yet, and `group_member` a grouped task not released yet.
+- **The close** (`closeForgettable`) takes the owner: `closeForgettable({ id, ownerId, reason,
+... })` refuses `not_owner` unless the root agent's `parentId` is `ownerId`, so a caller can only
+  close what it started (`unknown` stays for an id that does not exist); the sessions under an
+  owned root close with it. It then runs the check and closes all or nothing, in the same
+  synchronous step, and reports each closed agent with its title, its own parent as `ownerId` (the
+  root's is the given owner) and the `ForgetReason`. Titles are read before closing, since a
+  released session leaves the registry.
+- `ChildSessionsScope.close` and its room rule keep their own rules for now.
+
 ## Testing a scope
 
 `@sheavly/host/testing/scope-run.fake` (`scopeRun`) builds a real harness with the services as an

@@ -602,6 +602,17 @@ each subscription encodes the output for itself. The `closed` entry comes after 
 at its end, and says how it ended (`complete`, or `incomplete` with the reason). Output may hold
 secrets: whoever reads the channel reads all of it.
 
+## Idle sub-agents
+
+`runServices` makes one internal `IdleAgents` per call, shared by every extension's `child-sessions`
+scope: the sub-agents' running set and an idle-since clock (seeded at a reopen from the stored time,
+else from now, a stored time kept within the agent's life). Beside it sit a never-forget check
+and `closeForgettable({ id, ownerId, reason, ... })`, which closes an idle agent and its subtree
+only for the session that started it (`not_owner` otherwise) and only when nothing is owed. The
+check is stricter than the scope's own `close`: any non-idle member, an ended descendant not
+released yet included, refuses. They are host-internal, not an extension API, and nothing calls
+them yet. See [the run services docs](docs/run-services.md).
+
 ## Docs
 
 Normal prompts sent with `send` have stable UUID `id`s, persisted in history and attached to the
