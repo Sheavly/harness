@@ -5,6 +5,7 @@ import type { ConversationDetails } from '@sheavly/protocol/server/server.types'
 import { ChatSession } from '../chat/chat-session.service.js';
 import { followAttached } from '../chat/follow-attached.helper.js';
 import { followTranscript } from '../chat/follow-transcript.helper.js';
+import { NodeTitles } from '../chat/node-titles.service.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
 import { TerminalBell } from '../bell/bell.service.js';
 import { ReplayQuiet } from './replay-quiet.service.js';
@@ -108,6 +109,8 @@ export async function startScreenChat(params: {
   );
   // The live views of the Ink screen; the other screens draw none.
   let views: ViewsFooter | undefined;
+  // The cards this chat draws, for the label of a view anchored to one (a replay fills it too).
+  const nodeTitles = new NodeTitles();
   let leave: (how: Leave) => void = () => undefined;
   const finished = new Promise<Leave>((resolve) => (leave = resolve));
   // What a resumed conversation's replay turns off: nothing in it is news.
@@ -119,6 +122,7 @@ export async function startScreenChat(params: {
     columns: () => harnessColumns(view.columns),
     palette,
     linkFile: createFileLinker({ root: details.workspace, env: process.env }),
+    nodeTitles,
     onSend: (text) => {
       bell.startTurn();
       screen.echo(text);
@@ -204,6 +208,7 @@ export async function startScreenChat(params: {
       view,
       write: screen.write,
       notice: (text) => screen.notice(text),
+      anchorTitle: (node) => nodeTitles.titleOf(node),
     });
   }
 

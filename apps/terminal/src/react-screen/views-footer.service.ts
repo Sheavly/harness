@@ -1,3 +1,4 @@
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { capabilitiesOf } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
 import type { UiRuntime, ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
@@ -60,7 +61,8 @@ export class ViewsFooter implements ViewsSource {
    * Starts following `feed` at once. `columns` is the screen's width, `write` takes the text of a
    * view written to the scrollback (rows ending with a line break), `redraw` asks the screen to
    * draw. `draw` is how views become rows, the catalogue's by default; a view it cannot draw is
-   * one fixed row and the first such failure is handed to `onDrawFailure`.
+   * one fixed row and the first such failure is handed to `onDrawFailure`. `anchorTitle` gives the
+   * title of the card of a node this terminal has heard: a view anchored to it has a `↳` row of it.
    */
   constructor(params: {
     feed: ViewFeed;
@@ -72,11 +74,13 @@ export class ViewsFooter implements ViewsSource {
     redraw: () => void;
     draw?: DrawViews;
     onDrawFailure?: (error: unknown) => void;
+    anchorTitle?: (node: NodeId) => string | undefined;
   }) {
     this.#params = params;
     this.#placer = new ViewPlacer({ now: params.now });
     this.#drawing = new ViewsDrawing({
       palette: params.palette,
+      ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
       ...(params.draw && { draw: params.draw }),
       ...(params.onDrawFailure && { onFailure: params.onDrawFailure }),
     });

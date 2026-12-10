@@ -19,6 +19,7 @@ import type {
 } from './chat.types.js';
 import { parseChatInput } from './chat.utils.js';
 import { ItemHearing } from './item-hearing.service.js';
+import type { NodeTitles } from './node-titles.service.js';
 import type { StopResult } from '../interrupt/interrupt.types.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
 import { runEffortCommand, runModelCommand } from './chat-model.helper.js';
@@ -106,6 +107,8 @@ export class ChatSession {
     cwd?: string;
     /** What `/paste` reads and the clock it names an image by: this session's own unless a test says. */
     attachments?: { clipboard?: ClipboardReader; now?: () => number };
+    /** Keeps the title of each card the session draws, for a UI that labels a view with it. */
+    nodeTitles?: NodeTitles;
   }) {
     this.#conversation = params.conversation;
     this.#attachments = new ChatAttachments({
@@ -123,6 +126,7 @@ export class ChatSession {
     this.#hearing = new ItemHearing({
       renderer: params.renderer,
       write: params.write,
+      ...(params.nodeTitles && { titles: params.nodeTitles }),
       hooks: {
         onRunStart: (start) => this.#startRun(start),
         onRunEnd: (outcome) => this.#endRun(outcome),
@@ -226,7 +230,8 @@ export class ChatSession {
    * running until the user sends the next line, as reopening never sends pending input.
    */
   restoreQueued(lines: readonly string[]): void {
-    this.#showQueue(lines);
+    this.#queued = [...lines];
+    this.#onQueue(this.#queued);
   }
 
   /** Drops the backend's waiting lines, which a user who closes the conversation does not want sent; once. */
@@ -380,14 +385,9 @@ export class ChatSession {
       item,
       owed: this.#owed,
       attachments: this.#attachments,
-      showQueue: (queued) => this.#showQueue(queued),
+      showQueue: (queued) => this.restoreQueued(queued),
       print: (text) => this.#print(text),
     });
-  }
-
-  #showQueue(queued: readonly string[]): void {
-    this.#queued = [...queued];
-    this.#onQueue(this.#queued);
   }
 
   /**

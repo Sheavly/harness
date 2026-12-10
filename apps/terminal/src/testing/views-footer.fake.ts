@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { createElement } from 'react';
 import { renderToString } from 'ink';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ViewFeedEvent } from '@sheavly/ui-runtime/runtime/runtime.types';
 import {
   entryEvent,
@@ -98,6 +99,8 @@ export function viewsWorld(
     draw?: DrawViews;
     /** Told the first time a view cannot be drawn. */
     onDrawFailure?: (error: unknown) => void;
+    /** The title of the card of a node, for the label of an anchored view. */
+    anchorTitle?: (node: NodeId) => string | undefined;
   } = {},
 ) {
   const { columns = 80, rows = 24, initial } = params;
@@ -140,6 +143,7 @@ export function viewsWorld(
       redraws += 1;
     },
     ...(params.draw && { draw: params.draw }),
+    ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
     ...(params.onDrawFailure && { onDrawFailure: params.onDrawFailure }),
   });
   let position = initial ? 100 : 0;

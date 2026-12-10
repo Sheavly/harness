@@ -15,6 +15,7 @@ import { Renderer } from '../../render/render.service.js';
 import type { Look, RunningTool } from '../../render/render.types.js';
 import { ChatSession } from '../chat-session.service.js';
 import type { ChatConversation, RunState, TurnOutcome } from '../chat.types.js';
+import type { NodeTitles } from '../node-titles.service.js';
 import { feedItems, messageIdOf } from './feed-items.fake.js';
 import { lineChatDetails } from './line-chat.fake.js';
 import { queuedAnswer, startedAnswer } from './prompt-answers.fake.js';
@@ -155,6 +156,8 @@ export function recordingChat(
     /** What `/paste` reads, and the time it names an image by. */
     clipboard?: ClipboardReader;
     now?: () => number;
+    /** Keeps the title of each card the chat draws. */
+    nodeTitles?: NodeTitles;
   } = {},
 ) {
   const fake = params.fake ?? fakeChatConversation();
@@ -170,6 +173,7 @@ export function recordingChat(
     renderer,
     write: (out) => written.push(out),
     ...(params.cwd && { cwd: params.cwd }),
+    ...(params.nodeTitles && { nodeTitles: params.nodeTitles }),
     attachments: {
       ...(params.clipboard && { clipboard: params.clipboard }),
       ...(params.now && { now: params.now }),

@@ -35,6 +35,9 @@ export const LINE_COLUMNS = 80;
 /** How many items of sub-agents' cards wait for the call that started them; the oldest give way. */
 export const MAX_HELD_CARDS = 50;
 
+/** How many cards' titles are remembered, for the label of a view anchored to one; the least recently heard give way. */
+export const MAX_NODE_TITLES = 500;
+
 /** How many tool calls the main agent has shown are remembered, so a card that comes late is drawn at once. */
 export const MAX_SEEN_CALLS = 1000;
 

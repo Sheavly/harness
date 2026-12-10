@@ -1,4 +1,5 @@
 import { now } from '@sheavly/core/clock/clock.helper';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { viewFeedOf } from '../client/views-feed.helper.js';
 import type { ViewsWatcher } from '../client/client.types.js';
 import { modelLine } from '../render/render.utils.js';
@@ -26,18 +27,21 @@ export function closeViewsThen(params: {
 /**
  * Shows the conversation's transcript views in `view`'s footer while they change and writes each
  * to the scrollback, through `write`, when it is done (`ViewsFooter`); its status views show in
- * the status line while they live and are never written. A backend with no views channel shows
- * nothing and says nothing; one that cannot be followed, at the start or later, is said in one
- * `notice` and what is live stays where it is, to be written when it is idle or the run ends; the
- * status views leave the status line, as nothing would remove them. A view that cannot be drawn is
- * told once in a `notice`, and drawn as one fixed row. Starts following at once; call `close()` of
- * the result to write what is live and stop.
+ * the status line while they live and are never written; a view anchored to a node whose card
+ * `anchorTitle` knows has a row naming it. A backend with no views channel shows nothing and says
+ * nothing; one that cannot be followed, at the start or later, is said in one `notice` and what is
+ * live stays where it is, to be written when it is idle or the run ends; the status views leave
+ * the status line, as nothing would remove them. A view that cannot be drawn is told once in a
+ * `notice`, and drawn as one fixed row. Starts following at once; call `close()` of the result to
+ * write what is live and stop.
  */
 export function followViews(params: {
   watch: ViewsWatcher;
   view: ReactView;
   write: (text: string) => void;
   notice: (text: string) => void;
+  /** The title of the card of a node this terminal has heard, for the label of a view anchored to it. */
+  anchorTitle?: (node: NodeId) => string | undefined;
 }): ViewsFooter {
   const { watch, view, write, notice } = params;
   // A backend may have written the reason: one line, or a newline in it would print rows of its own.
@@ -58,6 +62,7 @@ export function followViews(params: {
     noColor: () => view.plain,
     write,
     redraw: () => view.requestRender(),
+    ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
     onDrawFailure: (caughtError) => notice(`✗ a view could not be drawn: ${reasonOf(caughtError)}`),
   });
 
