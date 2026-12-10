@@ -22,6 +22,22 @@ const NODES = '@sheavly/runtime/nodes/node-registry.service';
 const QUOTA = '@sheavly/runtime/nodes/entry-quota.service';
 const HOST_HELPER = '@sheavly/host/host/host.helper';
 const SCOPE_TYPES = '@sheavly/extension/run-services/run-services.types';
+const IDLE_MODULES = [
+  '@sheavly/host/run-services/close-forgettable.helper',
+  '@sheavly/host/run-services/never-forget.helper',
+  '@sheavly/host/run-services/subtree-of.helper',
+  '@sheavly/host/run-services/idle-agents.service',
+  '@sheavly/host/run-services/idle-agents.types',
+  '@sheavly/host/run-services/idle-agents.constants',
+];
+const IDLE_VALUE_USES = IDLE_MODULES.flatMap((module) => [
+  [`import { policy } from '${module}';`, module],
+  [`import { policy } from '${module}.js';`, module],
+  [`export { policy } from '${module}';`, module],
+  [`export * from '${module}';`, module],
+  [`const load = () => import('${module}');`, module],
+  [`const policy = require('${module}');`, module],
+]);
 
 const HOST_TYPES = `
 import type { Provider } from '@sheavly/core/provider/provider.types';
@@ -147,6 +163,18 @@ typescriptRuleTester({ sourceType: 'module', ecmaVersion: 'latest' }).run(
         filename: at(file),
         options,
       })),
+      // A type-only import of the policy modules brings no value, like the registries' types.
+      ...IDLE_MODULES.map((module) => ({
+        code: `import type { IdleAgents } from '${module}';\nexport type { IdleAgents } from '${module}';`,
+        filename: web,
+        options,
+      })),
+      // The host and the apps own the idle policy: only extension source is checked.
+      ...['packages/host/src/host/host.helper.ts', 'apps/backend/src/m.ts'].map((file) => ({
+        code: IDLE_MODULES.map((module) => `import { policy } from '${module}';`).join('\n'),
+        filename: at(file),
+        options,
+      })),
       // Only extension source is checked: a package and an app may hold the registries.
       ...['packages/base/src/b/b.helper.ts', 'apps/cli/src/m.ts'].map((file) => ({
         code: `import { createHarness } from '${HOST_HELPER}';\nimport { TaskRegistry } from '${TASKS}';`,
@@ -155,7 +183,14 @@ typescriptRuleTester({ sourceType: 'module', ecmaVersion: 'latest' }).run(
       })),
     ],
     invalid: [
-      ...VALUE_USES.map(([code, module]) => ({
+      ...[
+        ...VALUE_USES,
+        ...IDLE_VALUE_USES,
+        [
+          "import { neverForget } from '../../../../packages/host/src/run-services/never-forget.helper.js';",
+          IDLE_MODULES[1],
+        ],
+      ].map(([code, module]) => ({
         code,
         filename: web,
         options,
@@ -204,9 +239,22 @@ describe('the rule has no exceptions, over this repo', () => {
     expect(registries.get('NodeRegistry')).toBe(NODES);
   });
 
-  it('has the node registry and its quota in modules that exist', () => {
-    for (const module of [NODES, QUOTA]) {
-      const file = module.replace('@sheavly/runtime/', 'packages/runtime/src/');
+  it.each(IDLE_MODULES)('reports a value import of the idle policy %s', async (module) => {
+    const messages = await messagesOfText({
+      eslint,
+      code: `import { policy } from '${module}';\nexport const used = policy;`,
+      file: 'extensions/web/src/web/not-listed.helper.ts',
+    });
+
+    expect(messages.map((message) => message.ruleId)).toEqual([RULE]);
+    expect(messages[0]?.message).toContain(
+      'use the scoped run services instead; the idle policy belongs to the host',
+    );
+  });
+
+  it('has the node registry, its quota and the idle policy in modules that exist', () => {
+    for (const module of [NODES, QUOTA, ...IDLE_MODULES]) {
+      const file = module.replace(/^@sheavly\/([^/]+)\//, 'packages/$1/src/');
 
       expect(existsSync(path.join(REPO_ROOT, `${file}.ts`)), file).toBe(true);
     }

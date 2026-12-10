@@ -120,7 +120,13 @@ is split by responsibility only when it does several jobs, not to fit a number. 
   `@sheavly/extension/run-services/run-services.types`) pass. The registry's entry quota
   (`@sheavly/runtime/nodes/entry-quota.service`), which `Harness` does not name, is denied with it
   (`REGISTRY_PARTS` in the rule, listed only while `NodeRegistry` is denied) and tested the same
-  way. An option typed with `NodeRegistry` in an `*ExtensionOptions` is
+  way. The host's idle-forgetting policy is denied the same way (`IDLE_POLICY_MODULES` in the rule):
+  `@sheavly/host/run-services/` `close-forgettable.helper`, `never-forget.helper`,
+  `subtree-of.helper`, `idle-agents.service`, `idle-agents.types` and `idle-agents.constants` (the
+  last is not in the host's exports map, so only a relative path reaches it, resolved first). It
+  closes sub-agents with no authority beyond an owner id, so only the host may use it; the message
+  says to use the scoped run services. A type-only import stays allowed, as for the registries.
+  Files of `packages/host` and `apps/*` are not checked. An option typed with `NodeRegistry` in an `*ExtensionOptions` is
   `harness/extension-options-use-services`'s. A type-only import of either stays allowed: it brings
   no value, and nothing hands an extension an instance. Tests assert
   that the extension sources of this repo have no violation (the rule run over `extensions/*`
