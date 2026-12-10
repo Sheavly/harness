@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requireTaskSession } from '@sheavly/core/tool/tool-session.helper';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { escapeTags, fenceDashes } from '@sheavly/core/text/text.utils';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -37,9 +38,10 @@ function createSearchHistoryTool(options: HistoryToolOptions) {
       to: z.number().int().nonnegative().optional().describe(searchHistoryPrompts.to),
       cursor: z.string().max(MAX_CURSOR_CHARS).optional().describe(searchHistoryPrompts.cursor),
     }),
-    execute: async ({ input, signal }) => {
+    execute: async ({ input, signal, context }) => {
       const { hits, scanned, next } = await searchHistory({
         options,
+        caller: requireTaskSession({ context, tool: 'search_history' }),
         query: input.query,
         session: input.session,
         span: { from: input.from, to: input.to },
@@ -74,9 +76,10 @@ function createReadHistoryEntryTool(options: HistoryToolOptions) {
       seq: z.number().int().nonnegative().describe(readHistoryEntryPrompts.seq),
       offset: z.number().int().nonnegative().optional().describe(readHistoryEntryPrompts.offset),
     }),
-    execute: async ({ input, signal }) => {
+    execute: async ({ input, signal, context }) => {
       const { offset = 0, ...where } = input;
-      const entry = await readHistoryEntry({ options, ...where, signal });
+      const caller = requireTaskSession({ context, tool: 'read_history_entry' });
+      const entry = await readHistoryEntry({ options, caller, ...where, signal });
       const shown = escapeTags(entry.text.slice(offset, offset + MAX_ENTRY_CHARS));
       const fence = fenceDashes(shown);
       const note = entryPartNote({
@@ -92,9 +95,9 @@ function createReadHistoryEntryTool(options: HistoryToolOptions) {
 
 /**
  * `search_history` and `read_history_entry`: the agent's way back to the original entries a
- * summary replaced, across the conversation's main session and its sub-agents. Results are
- * bounded, paginated and carry their session and entry number; what they hold is recorded data,
- * and is framed as such.
+ * summary replaced, across its own session and the sub-agents under it. Results are bounded,
+ * paginated and carry their session and entry number; what they hold is recorded data, and is
+ * framed as such.
  */
 export function createHistoryTools(options: HistoryToolOptions) {
   return [createSearchHistoryTool(options), createReadHistoryEntryTool(options)];
