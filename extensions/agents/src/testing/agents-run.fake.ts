@@ -4,7 +4,11 @@ import type { Extension } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { createHarness } from '@sheavly/host/host/host.helper';
 import { runServices } from '@sheavly/host/run-services/run-services.helper';
-import type { AttachmentAccess, RunLoop } from '@sheavly/host/run-services/run-services.types';
+import type {
+  AttachmentAccess,
+  HistoryAccess,
+  RunLoop,
+} from '@sheavly/host/run-services/run-services.types';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import type { MemoryOutputStore } from '@sheavly/testing/store/memory-output.fake';
 import { fakeExtension } from '@sheavly/extension/testing/extension.fake';
@@ -36,6 +40,8 @@ export async function activateAgents(params: {
   runSession?: RunLoop;
   /** The conversation's attachment store and types, for the `attachments` run service; none by default. */
   attachmentAccess?: AttachmentAccess;
+  /** The conversation's stored histories, for the `history` run service; none by default. */
+  historyAccess?: HistoryAccess;
 }) {
   const harness = createHarness({ provider: routedProvider({ go: [say('ok')] }), title: 'go' });
   const seen: Parameters<RunLoop>[0][] = [];
@@ -51,6 +57,7 @@ export async function activateAgents(params: {
       outputs: params.outputs,
       runSession: params.runSession ?? recording,
       attachmentAccess: params.attachmentAccess,
+      historyAccess: params.historyAccess,
     }),
   });
   const result = await host.activate({ signal: new AbortController().signal });

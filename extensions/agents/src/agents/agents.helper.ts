@@ -5,6 +5,7 @@ import {
   ATTACHMENTS,
   BACKGROUND_TASKS,
   CHILD_SESSIONS,
+  HISTORY,
   INSTRUCTIONS,
   MODEL,
   NODES,
@@ -29,12 +30,12 @@ const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
  * The extension for sub-agents and the background work around them: the task tools, `nodes` and
  * `inspect` (the nodes below the calling session), `control` (cancel, message, interrupt or close
  * a node by its id), `read_output` and `search_output` (when the host supplies `OUTPUT_READER`),
- * `start_agent`, and the history tools (with `logOf`). Generic: nothing here knows about files
- * or commands.
+ * `start_agent`, and the history tools (when the host supplies `HISTORY`). Generic: nothing here
+ * knows about files or commands.
  *
  * It reads the run's scoped services from the host in `activate` (session info, child sessions,
- * background tasks, task control, the model, the instructions, the output reader and the
- * attachments, the last two when the app has them), so the host
+ * background tasks, task control, the model, the instructions, the output reader, the attachments
+ * and the stored histories, the last three when the app has them), so the host
  * must supply them (`runServices`) and its `sheavly.json` must declare the grants it uses. It
  * holds no registry and does not import the loop: `child-sessions` runs a sub-agent's loop.
  *
@@ -43,8 +44,6 @@ const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
  * a sub-agent can do is decided by the extensions of the run, not by this one.
  */
 export function createAgentsExtension(options: AgentsExtensionOptions = {}): Extension {
-  const { logOf } = options;
-
   return defineExtension({
     manifest,
     activate: ({ services }) => {
@@ -56,6 +55,9 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       const provider = services.get(MODEL);
       const prompt = services.get(INSTRUCTIONS);
       const outputs = services.find(OUTPUT_READER);
+      // Only a kept conversation has stored histories to search: without it the history tools are
+      // not offered.
+      const history = services.find(HISTORY);
       // Without it (an app that keeps no attachments) `start_agent` refuses a list of files.
       const attachments = services.find(ATTACHMENTS);
       // The raw scope stays in this closure: consumers get a scope that checks their grant first,
@@ -107,8 +109,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
             },
           }),
           createControlTool({ nodes, sessions, children, taskControl, resumes }),
-          // Only a kept conversation has logs to search.
-          ...(logOf ? createHistoryTools({ sessions, logOf }) : []),
+          ...(history ? createHistoryTools({ history }) : []),
         ],
       };
     },

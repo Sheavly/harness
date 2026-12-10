@@ -1,6 +1,5 @@
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
-import type { HistoryToolOptions } from '@sheavly/tools/history/history.types';
 import type { SubAgentOptions } from '@sheavly/tools/sub-agent/sub-agent.types';
 
 /**
@@ -12,8 +11,6 @@ export type AgentsExtensionOptions = {
   subAgentProvider?: SubAgentOptions['selectProvider'] | undefined;
   summarizeWith?: SubAgentOptions['summarizeWith'] | undefined;
   keepAgentHistory?: SubAgentOptions['keepHistory'] | undefined;
-  /** Where each session's durable history is; with it the run gets the history tools. */
-  logOf?: HistoryToolOptions['logOf'] | undefined;
 };
 
 /** What an extension that depends on `agents` shares with the sub-agents it starts. */

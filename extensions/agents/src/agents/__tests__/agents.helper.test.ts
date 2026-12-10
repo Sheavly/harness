@@ -5,7 +5,7 @@ import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { readManifest } from '@sheavly/extension/manifest/manifest.helper';
 import { fakeExtension, fakeHook, fakeTool } from '@sheavly/extension/testing/extension.fake';
-import type { RunLoop } from '@sheavly/host/run-services/run-services.types';
+import type { HistoryAccess, RunLoop } from '@sheavly/host/run-services/run-services.types';
 import { MemoryOutputStore } from '@sheavly/testing/store/memory-output.fake';
 import { createAgentsExtension } from '../agents.helper.js';
 import { SubAgentShareError } from '../../errors/agents.errors.js';
@@ -16,6 +16,16 @@ import {
 } from '../../testing/agents-run.fake.js';
 import type { SubAgentScope } from '../agents.types.js';
 import { SUB_AGENTS } from '../agents.utils.js';
+
+/** Stored histories that hold nothing: enough for the extension to offer its history tools. */
+const emptyHistories: HistoryAccess = {
+  logOf: () => ({
+    append: () => Promise.resolve(),
+    async *read() {
+      yield* [];
+    },
+  }),
+};
 
 describe('the agents extension', () => {
   it('contributes the task and node tools, control and start_agent from the run services', async () => {
@@ -76,18 +86,14 @@ describe('the agents extension', () => {
     expect(withStore.names).toEqual(expect.arrayContaining(['read_output', 'search_output']));
   });
 
-  it('adds the history tools only with logOf', async () => {
-    const log = {
-      append: async () => undefined,
-      async *read() {
-        yield* [];
-      },
-    };
+  it('adds the history tools only when the host supplies the history service', async () => {
     const without = await activate({});
-    const withLog = await activate({ options: { logOf: () => log } });
+    const withHistory = await activate({ historyAccess: emptyHistories });
 
     expect(without.names).not.toContain('search_history');
-    expect(withLog.names).toEqual(expect.arrayContaining(['search_history', 'read_history_entry']));
+    expect(withHistory.names).toEqual(
+      expect.arrayContaining(['search_history', 'read_history_entry']),
+    );
   });
 
   it('shares its output tools with sub-agents, ahead of what other extensions share', async () => {
@@ -261,14 +267,8 @@ describe('the agents extension', () => {
   });
 
   it('declares in its manifest exactly the tools it contributes under every option, in order', async () => {
-    const log = {
-      append: async () => undefined,
-      async *read() {
-        yield* [];
-      },
-    };
     const { names } = await activate({
-      options: { logOf: () => log },
+      historyAccess: emptyHistories,
       outputs: new MemoryOutputStore(),
     });
 
