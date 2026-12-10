@@ -57,6 +57,10 @@ export const RUN_SERVICE_GRANTS = {
     subtree: 'node:read',
     get: 'node:read',
   },
+  history: {
+    sessions: 'history:read',
+    log: 'history:read',
+  },
   model: {
     stream: 'model:call',
   },

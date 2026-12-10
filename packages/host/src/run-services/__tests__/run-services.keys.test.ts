@@ -12,6 +12,7 @@ const PINNED_NAMES = [
   'attachments',
   'background-tasks',
   'child-sessions',
+  'history',
   'instructions',
   'main-session',
   'model',

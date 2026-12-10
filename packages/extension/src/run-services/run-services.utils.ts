@@ -8,7 +8,12 @@ import type {
 } from '@sheavly/runtime/sessions/session-scope.types';
 import type { BackgroundTaskScope, TaskControl } from '@sheavly/runtime/tasks/task-scope.types';
 import { defineService } from '../extension/extension.utils.js';
-import type { ApprovalRequester, NodeInspection, SystemPromptView } from './run-services.types.js';
+import type {
+  ApprovalRequester,
+  HistoryReader,
+  NodeInspection,
+  SystemPromptView,
+} from './run-services.types.js';
 
 /**
  * The run's system prompt (`Harness.instructions`), the guidance sub-agents start from. Read
@@ -41,6 +46,12 @@ export const TASK_CONTROL = defineService<TaskControl>('task-control');
 
 /** The nodes under the calling session, read only: its own node and everything below it. Grant `node:read`. */
 export const NODES = defineService<NodeInspection>('nodes');
+
+/**
+ * The stored histories of the calling session and every session below it, read only. Provided
+ * only when the app keeps conversations. Grant `history:read`.
+ */
+export const HISTORY = defineService<HistoryReader>('history');
 
 /** Reading the complete command output. Provided only when the app has an output store. Grant `output:read`. */
 export const OUTPUT_READER = defineService<OutputReader>('output-reader');
