@@ -23,6 +23,7 @@ export function registryScopes(options: RegistryScopesOptions): SubAgentScopes {
       send: (params) => sessions.send(params),
       report: (params) => sessions.report(params),
       onUpdate: (listener) => sessions.subscribe(listener),
+      adoptRestored: () => sessions.takeRestoredAgents(),
       // As the host's: only an idle child with no task of it still held (a report owed) is closed.
       close: (id) =>
         sessions.get(id)?.state === 'idle' &&
