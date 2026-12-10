@@ -3,7 +3,7 @@ import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { ProviderSwitch } from '@sheavly/providers/switch/switch.service';
-import { selectedProvider } from '../selected-provider.helper.js';
+import { pinnedProvider, selectedProvider } from '../selected-provider.helper.js';
 
 it('a sub-agent captures the model and effort at start, including in its logged calls', async () => {
   const id = modelIdSchema.parse('11111111-1111-4111-8111-111111111111');
@@ -51,6 +51,60 @@ it('a sub-agent is told the window of the model it started on, whatever the main
   active.use(large);
   expect(pinned.provider.contextWindow).toBe(300_000);
   expect(active.contextWindow).toBe(1_000_000);
+});
+
+describe('selectedProvider with a pin', () => {
+  const stored = modelIdSchema.parse('44444444-4444-4444-8444-444444444444');
+  const current = modelIdSchema.parse('55555555-5555-4555-8555-555555555555');
+  const calling = (called: string[], name: string): Provider => ({
+    async *stream() {
+      called.push(name);
+      yield { type: 'done', stopReason: 'end_turn' };
+    },
+  });
+  const choice = (id: typeof stored) => ({ id, name: 'M', adapter: 'openai', model: 'm' });
+
+  it('runs on the model it was stored on and the effort it had, and leaves the active model alone', async () => {
+    const called: string[] = [];
+    const sent: ProviderRequest[] = [];
+    const active = new ProviderSwitch()
+      .add(stored, calling(called, 'stored'))
+      .add(current, calling(called, 'current'));
+
+    active.use(current);
+
+    const pinned = pinnedProvider({
+      models: { switch: active, choices: [choice(stored), choice(current)] },
+      onModelCall: (request) => sent.push(request),
+      pin: { modelId: stored, effort: 'high' },
+    });
+
+    if (!pinned) throw new Error('the stored model is still a choice');
+
+    await collect(
+      pinned.provider.stream({ messages: [], tools: [], signal: new AbortController().signal }),
+    );
+
+    expect(pinned.selection).toEqual({ modelId: stored, effort: 'high' });
+    expect(called).toEqual(['stored']);
+    expect(sent[0]?.effort).toBe('high');
+    expect(active.active).toBe(current);
+  });
+
+  it('answers nothing for a model that is no longer one of the choices, and never takes the active one instead', () => {
+    const active = new ProviderSwitch().add(current, calling([], 'current'));
+
+    active.use(current);
+
+    expect(
+      pinnedProvider({
+        models: { switch: active, choices: [choice(current)] },
+        onModelCall: undefined,
+        pin: { modelId: stored, effort: 'low' },
+      }),
+    ).toBeUndefined();
+    expect(active.active).toBe(current);
+  });
 });
 
 describe('selectedProvider', () => {
