@@ -11,7 +11,7 @@ import { listFixtures } from '../../testing/format-fixture.fake.js';
 import { EVENT_FORM_FIXTURE, ITEM_STEP_UPGRADE } from '../../testing/item-world.constants.js';
 import { expectSecondRunWritesNothing, openItemWorld } from '../../testing/item-world.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
-import { FORMAT_STEPS } from '../format-steps.helper.js';
+import { FORMAT_STEPS, FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('item-model-for-agent-channels-');
@@ -46,7 +46,9 @@ describe('the item model for agent channels step, the third of the chain', () =>
 
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
     expect(await world.runner.makeCurrent(world.id)).toEqual(ITEM_STEP_UPGRADE);
-    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 3 });
+    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({
+      version: FORMAT_VERSION,
+    });
 
     const shape = await channelShapeOf({ store: world.store, id: world.id });
 
@@ -104,13 +106,13 @@ describe('the item model for agent channels step, the third of the chain', () =>
     ]);
   });
 
-  it('is run by the decorated store at the first access, and told as one upgrade from 2 to 3', async () => {
+  it('is run by the decorated store at the first access, and told as one upgrade from 2 to 4', async () => {
     const world = await openItemWorld({ root: root('decorated') });
 
     expect(await world.upgrading.channels(world.id)).toContain('a1');
-    expect(await readFormatVersion({ folder: world.folder })).toBe(3);
+    expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
     expect(world.events.filter(({ kind }) => kind === 'upgraded')).toMatchObject([
-      { from: 2, to: 3, steps: 1 },
+      { from: 2, to: FORMAT_VERSION, steps: 2 },
     ]);
   });
 });

@@ -36,7 +36,7 @@ describe('the chain on a conversation that is in the item form already', () => {
     const after = await settledBytesOf(chain);
     const version = path.join('conversations', id, 'format.json');
 
-    expect(JSON.parse(after[version] ?? '')).toEqual({ version: 3 });
+    expect(JSON.parse(after[version] ?? '')).toEqual({ version: 4 });
     expect(Object.keys(after).filter((name) => !(name in before))).toEqual([version]);
 
     for (const [name, bytes] of Object.entries(before)) expect(after[name]).toBe(bytes);

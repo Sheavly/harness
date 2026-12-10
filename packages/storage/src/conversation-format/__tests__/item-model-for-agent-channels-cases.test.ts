@@ -9,7 +9,7 @@ import { breakLine, openItemWorld, removeChannels } from '../../testing/item-wor
 import { settledSnapshotOf } from '../../testing/settled-snapshot.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { conversationFilesOf } from '../conversation-files.helper.js';
-import { FORMAT_STEPS } from '../format-steps.helper.js';
+import { FORMAT_STEPS, FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('item-model-for-agent-channels-cases-');
@@ -55,7 +55,9 @@ describe('a conversation the item model step has nothing to convert for', () => 
       ...before,
       'format.json': '',
     });
-    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 3 });
+    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({
+      version: FORMAT_VERSION,
+    });
   });
 
   it.each([
@@ -74,7 +76,7 @@ describe('a conversation the item model step has nothing to convert for', () => 
 
     expect(await asked(world)).toEqual({ applies: false, satisfied: true });
     expect(await world.runner.makeCurrent(world.id)).toEqual(ITEM_STEP_UPGRADE);
-    expect(await readFormatVersion({ folder: world.folder })).toBe(3);
+    expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
   });
 
   it('has no tree: its input is missing, so it is not stamped however often it is asked', async () => {
@@ -139,19 +141,25 @@ describe('a conversation the item model step has something to do for', () => {
     expect(await asked(restarted)).toMatchObject({ applies: true });
   });
 
-  it('is asked at a version 2 stamp as it is at no stamp, and not at a version 3 stamp', async () => {
+  it('is asked at a version 2 stamp as it is at no stamp, and not at the latest stamp', async () => {
     const stamped = await openItemWorld({ root: root('stamped-two') });
 
     await writeFile(stamped.formatFile, '{"version":2}\n');
-    expect(await stamped.runner.makeCurrent(stamped.id)).toMatchObject({ from: 2, to: 3 });
+    expect(await stamped.runner.makeCurrent(stamped.id)).toMatchObject({
+      from: 2,
+      to: FORMAT_VERSION,
+    });
 
-    const current = await openItemWorld({ root: root('stamped-three') });
+    const current = await openItemWorld({ root: root('stamped-latest') });
 
-    await writeFile(current.formatFile, '{"version":3}\n');
+    await writeFile(current.formatFile, `{"version":${String(FORMAT_VERSION)}}\n`);
 
     const before = await settledSnapshotOf(current.folder);
 
-    expect(await current.runner.makeCurrent(current.id)).toMatchObject({ from: 3, steps: 0 });
+    expect(await current.runner.makeCurrent(current.id)).toMatchObject({
+      from: FORMAT_VERSION,
+      steps: 0,
+    });
     expect(await settledSnapshotOf(current.folder)).toEqual(before);
   });
 });

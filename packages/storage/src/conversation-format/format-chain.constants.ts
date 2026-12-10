@@ -5,7 +5,12 @@ import {
   LEGACY_HISTORY_FILE,
   STREAM_FILE,
 } from '../conversation-store/conversation-store.constants.js';
-import { hasTreeChannel, isChannelsWithoutTree, isStreamOnly } from './format-rules.utils.js';
+import {
+  hasIndex,
+  hasTreeChannel,
+  isChannelsWithoutTree,
+  isStreamOnly,
+} from './format-rules.utils.js';
 import type { DetectionRule } from './format-upgrade.types.js';
 
 /**
@@ -16,14 +21,17 @@ import type { DetectionRule } from './format-upgrade.types.js';
  * first line of a channel when the names are not enough. Today's: a stream and no channel is
  * version 0; a stream, channels and no tree is version 1; a tree is version 2 (its agent channels
  * may still be in the earlier form, which the item model step finds out by reading each one's
- * first entry); every other conversation without a version file is the latest version (a new empty
- * one, and the half form: channels with no tree and no stream, which no step can repair), with
- * nothing written for it. The detector reads names only, never the stream and never a channel.
+ * first entry); every other conversation that has an index (a new empty one, the oldest history
+ * alone, and the half form: channels with no tree and no stream, which no step can repair) is
+ * version 3, so the last step is asked about its index, which is the one thing an older program may
+ * have left in the earlier shape; a folder with no index at all is the latest version, with nothing
+ * written for it. The detector reads names only, never the stream and never a channel.
  */
 export const DETECTION_RULES: readonly DetectionRule[] = [
   { version: 0, matches: isStreamOnly },
   { version: 1, matches: isChannelsWithoutTree },
   { version: 2, matches: hasTreeChannel },
+  { version: 3, matches: hasIndex },
 ];
 
 /** How many conversations' refusals the store remembers having told; the oldest goes first. */

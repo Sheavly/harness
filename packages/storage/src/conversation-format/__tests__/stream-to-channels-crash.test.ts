@@ -11,7 +11,7 @@ import {
   restartReachesCleanEnd,
 } from '../../testing/step-crash.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
-import { FORMAT_STEPS } from '../format-steps.helper.js';
+import { FORMAT_STEPS, FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('stream-to-channels-crash-');
@@ -21,7 +21,7 @@ const scenarios = {
   crashed: () => path.join(temp.path(), 'crashed'),
   clean: () => path.join(temp.path(), 'clean'),
   versionAfter: 1,
-  latest: 3,
+  latest: FORMAT_VERSION,
   readsAs: 2,
 };
 
@@ -65,6 +65,6 @@ describe('a stream step that fails while its set is staged', () => {
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
     expect((await readdir(world.folder)).filter((name) => name.startsWith('channels'))).toEqual([]);
 
-    await restartReachesCleanEnd({ scenarios, stored: 3 });
+    await restartReachesCleanEnd({ scenarios, stored: FORMAT_VERSION });
   });
 });

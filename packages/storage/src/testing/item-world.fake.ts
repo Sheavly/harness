@@ -2,6 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect } from 'vitest';
 import type { FormatStep } from '@sheavly/core/store/format.types';
+import { FORMAT_VERSION } from '../conversation-format/format-steps.helper.js';
 import type { MigrationStepHook } from '../conversation-store/channel-migration.types.js';
 import type { FormatHook } from '../conversation-format/format-upgrade.types.js';
 import { openFixtureWorld } from './channels-world.fake.js';
@@ -33,15 +34,18 @@ export async function openItemWorld(params: {
 }
 
 /**
- * Test-only: a run of the chain over the world's conversation, which is at version 3, runs no step
- * and writes nothing (but the channel readers' index caches).
+ * Test-only: a run of the chain over the world's conversation, which is at the latest version, runs
+ * no step and writes nothing (but the channel readers' index caches).
  */
 export async function expectSecondRunWritesNothing(
   world: Pick<Awaited<ReturnType<typeof openItemWorld>>, 'folder' | 'id' | 'runner'>,
 ): Promise<void> {
   const settled = await settledSnapshotOf(world.folder);
 
-  expect(await world.runner.makeCurrent(world.id)).toMatchObject({ from: 3, steps: 0 });
+  expect(await world.runner.makeCurrent(world.id)).toMatchObject({
+    from: FORMAT_VERSION,
+    steps: 0,
+  });
   expect(await settledSnapshotOf(world.folder)).toEqual(settled);
 }
 

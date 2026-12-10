@@ -2,6 +2,7 @@ import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import {
   CHANNEL_LOG_SUFFIX,
   CHANNELS_FOLDER,
+  INDEX_FILE,
   STREAM_FILE,
 } from '../conversation-store/conversation-store.constants.js';
 import type { FormatEvidence } from './format-upgrade.types.js';
@@ -33,6 +34,15 @@ export function isStreamOnly(evidence: FormatEvidence): boolean {
  */
 export function hasTreeChannel(evidence: FormatEvidence): boolean {
   return evidence.names.has(`${CHANNELS_FOLDER}/${TREE_CHANNEL_NAME}${CHANNEL_LOG_SUFFIX}`);
+}
+
+/**
+ * Whether a conversation with no version file has an `index.json`: after the rules before it, the
+ * form whose index the last step looks at. A folder with none has nothing for that step to read,
+ * so it is not this form and reads as the latest version.
+ */
+export function hasIndex(evidence: FormatEvidence): boolean {
+  return evidence.names.has(INDEX_FILE);
 }
 
 /**

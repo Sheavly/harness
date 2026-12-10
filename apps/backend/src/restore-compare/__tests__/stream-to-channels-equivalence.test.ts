@@ -40,7 +40,7 @@ describe('the chain and the old path on a conversation the real runtime ran, sto
     expect(entryKindCounts(fromChain)).toEqual(entryKindCounts(fromOld));
   });
 
-  it('restore equal both ways on each, and the chain leaves format.json at version 3 where the old path leaves none', async () => {
+  it('restore equal both ways on each, and the chain leaves format.json at version 4 where the old path leaves none', async () => {
     const { id, oldPath, chain } = await streamOnlyWorld();
 
     await migrateBothWays({ id, oldPath, chain });
@@ -56,7 +56,7 @@ describe('the chain and the old path on a conversation the real runtime ran, sto
     expect(await bytesOf(path.join(oldPath, 'conversations', id))).not.toHaveProperty(
       'format.json',
     );
-    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 3 });
+    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 4 });
   });
 
   it('change nothing in a second run, and the host then finds the conversation has its channels', async () => {

@@ -26,5 +26,15 @@ export function logFormatEvent(params: { logs: BackendLogs; event: FormatEvent }
     return;
   }
 
+  if (event.kind === 'step_skipped') {
+    logs.server.warn(LOG_EVENT.FORMAT_STEP_SKIPPED, {
+      conversationId: event.id,
+      code: event.step,
+      fromVersion: event.from,
+    });
+
+    return;
+  }
+
   logs.server.warn(LOG_EVENT.FORMAT_REFUSED, { conversationId: event.id, reason: event.reason });
 }

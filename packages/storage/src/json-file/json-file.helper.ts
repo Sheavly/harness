@@ -102,16 +102,21 @@ export async function assertPrivateFile(params: { file: string }): Promise<void>
  * Throws a `StorageFileError` naming `file`; the temp file is removed.
  */
 export async function writeJsonFile(params: { file: string; value: unknown }): Promise<void> {
+  await writeTextFile({ file: params.file, text: jsonDocumentText(params) });
+}
+
+/**
+ * `value` as the text of a JSON document file, as `writeJsonFile` writes it (two-space indent, a
+ * final newline). Throws a `StorageFileError` naming `file` for a value that is not JSON.
+ */
+export function jsonDocumentText(params: { file: string; value: unknown }): string {
   const { file, value } = params;
-  let text: string;
 
   try {
-    text = `${JSON.stringify(value, null, 2)}\n`;
+    return `${JSON.stringify(value, null, 2)}\n`;
   } catch (caughtError) {
     throw new StorageFileError({ file, cause: caughtError });
   }
-
-  await writeTextFile({ file, text });
 }
 
 /**

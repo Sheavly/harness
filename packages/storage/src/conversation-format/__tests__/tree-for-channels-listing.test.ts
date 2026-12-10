@@ -6,6 +6,7 @@ import { snapshotOf } from '../../testing/channel-migration.fake.js';
 import { openChannelsWorld } from '../../testing/channels-world.fake.js';
 import { collect } from '../../testing/collect.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
+import { FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion, writeFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('tree-for-channels-listing-');
@@ -70,7 +71,7 @@ describe('a conversation whose channels cannot be listed when the chain asks abo
       expect(await world.store.channels(world.id)).not.toContain('tree');
 
       expect(await world.upgrading.channels(world.id)).toContain('tree');
-      expect(await readFormatVersion({ folder: world.folder })).toBe(3);
+      expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
     },
   );
 });

@@ -2,11 +2,11 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { StreamToChannelsStep } from '@sheavly/runtime/format-steps/stream-to-channels/stream-to-channels-step.service';
-import { snapshotOf } from '../../testing/channel-migration.fake.js';
 import { collect } from '../../testing/collect.fake.js';
 import { dyingAt } from '../../testing/failing-step.fake.js';
 import { refusalOf } from '../../testing/format-world.fake.js';
-import { expectRunWritesNothing, registerStepContract } from '../../testing/step-contract.fake.js';
+import { expectOnlyVersionFileWritten } from '../../testing/index-stamp.fake.js';
+import { registerStepContract } from '../../testing/step-contract.fake.js';
 import { openStreamWorld } from '../../testing/stream-world.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FORMAT_STEPS } from '../format-steps.helper.js';
@@ -27,11 +27,11 @@ describe('the stream to channels step, the first of the chain', () => {
     expect(await world.store.channels(world.id)).toEqual([]);
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
     // The step wrote the tree with the channels and the agent channels in the item form, so the
-    // two steps after it have nothing to do: their work is already there and the version moves past them.
+    // three steps after it have nothing to do: their work is already there and the version moves past them.
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 0,
-      to: 3,
-      steps: 3,
+      to: 4,
+      steps: 4,
       current: true,
     });
 
@@ -46,7 +46,9 @@ describe('the stream to channels step, the first of the chain', () => {
 
     await world.runner.makeCurrent(world.id);
 
-    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({ version: 3 });
+    expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({
+      version: 4,
+    });
   });
 
   it('reports its counts as the runner’s progress: none done, then the channels written of the total', async () => {
@@ -74,27 +76,15 @@ describe('the stream to channels step, the first of the chain', () => {
     // What the first run reported is not what the test is about.
     world.progress.length = 0;
 
-    const before = await snapshotOf(world.folder);
-
-    expect(await world.runner.makeCurrent(world.id)).toEqual({
-      from: 2,
-      to: 3,
-      steps: 1,
-      current: true,
-    });
-    expect(world.progress).toEqual([]);
-    expect({ ...(await snapshotOf(world.folder)), 'format.json': '' }).toEqual({
-      ...before,
-      'format.json': '',
-    });
-    await expectRunWritesNothing(world);
+    await expectOnlyVersionFileWritten({ world, from: 2 });
   });
 
-  it('does nothing for a new conversation, which has no stream: no version file is written', async () => {
+  it('does nothing for a new conversation, which has no stream: no step runs, and only the version file is written', async () => {
     const world = await openStreamWorld({ root: root('new') });
 
     await rm(path.join(world.folder, 'stream.jsonl'));
-    await expectRunWritesNothing(world);
+
+    await expectOnlyVersionFileWritten({ world });
   });
 });
 
@@ -102,7 +92,7 @@ registerStepContract({
   index: 0,
   open: openStreamWorld,
   root,
-  upgraded: { from: 0, to: 3, steps: 3 },
+  upgraded: { from: 0, to: 4, steps: 4 },
   channel: 'tree',
   added: ['channels/tree.jsonl', 'format.json'],
 });
@@ -141,11 +131,11 @@ describe('a process that dies while the step runs', () => {
     // that has a tree: the stream step does not run again, and the version is written.
     expect(await restarted.runner.makeCurrent(restarted.id)).toEqual({
       from: 2,
-      to: 3,
-      steps: 1,
+      to: 4,
+      steps: 2,
       current: true,
     });
-    expect(await readFormatVersion({ folder: restarted.folder })).toBe(3);
+    expect(await readFormatVersion({ folder: restarted.folder })).toBe(4);
     expect(await restarted.store.channels(restarted.id)).toContain('tree');
   });
 });

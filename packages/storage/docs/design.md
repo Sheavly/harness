@@ -505,11 +505,12 @@ listing, and its keeper rewrites the whole file from its own record, which would
 does not know. A conversation with no `format.json` is placed by what its folder holds
 (`DETECTION_RULES`, names from two listings, no file read): one stored as a stream (a `stream.jsonl`
 and no channel) is version 0, one with channels, a `stream.jsonl` and no `tree` channel is version 1,
-one with a `tree` channel is version 2, and every other (a new empty one, the half form with
-channels and neither tree nor stream) is version 3, the latest. The detector never reads a channel:
-what an agent channel's first entry says is the item model step's to find out. Nothing is written
-for a conversation at the latest version, and for one at an earlier version only when a step moves
-it, so an existing conversation is read as it always was.
+one with a `tree` channel is version 2, every other one that has an `index.json` (a new empty one,
+the oldest history alone, the half form with channels and neither tree nor stream) is version 3, so
+the last step is asked about its index, and a folder with no index at all is version 4, the latest.
+The detector never reads a channel: what an agent channel's first entry says is the item model step's
+to find out. Nothing is written for a conversation at the latest version, and for one at an earlier
+version only when a step moves it, so an existing conversation is read as it always was.
 
 - **One way to a store.** `openConversationStore` is how application code gets a conversation
   store: the raw `FileConversationStore` behind it is decorated (`UpgradingConversationStore`) so
@@ -526,9 +527,9 @@ it, so an existing conversation is read as it always was.
   step, so it cannot disagree with them (`chainProblems` checks the chain is contiguous from 0, and
   the runner refuses a chain that is not). A `FormatStep` goes from `n` to `n + 1`, touches one
   conversation only through `ConversationFiles` (named files of its folder, read as streamed JSON
-  lines and replaced whole by a staged write and one rename, plus the store's own channel creation),
-  and is idempotent: it may be cut short anywhere and is run again from the start. The chain has
-  three steps, in the runtime's `format-steps/`. `stream-to-channels` (0 to 1) gives a conversation
+  lines or as one small JSON document and replaced whole by a staged write and one rename, plus the
+  store's own channel creation), and is idempotent: it may be cut short anywhere and is run again from
+  the start. The chain has four steps, in the runtime's `format-steps/`. `stream-to-channels` (0 to 1) gives a conversation
   stored as a stream its channels and tree through `createChannels`, the one rename that makes the
   set. Besides the files it reads the conversation's index, its stream and its user messages through
   the port, which is the store's legacy-aware reader, so a step holds no copy of the stream schema yet.
@@ -554,6 +555,34 @@ it, so an existing conversation is read as it always was.
   (written by an earlier step alone) is moved on at its next access. A conversation the chain stops for
   before the last step (an empty stream, no index) keeps its agent channels in the earlier form, and the
   host's reopen, which still runs the old migration, converts them.
+  `index-effort` (3 to 4) rewrites an index that holds `mode` (the key an older version wrote for the
+  reasoning effort) to one that holds `effort`: the same value in the same place among the keys, every
+  other key kept as it was (`updatedAt` and `title` above all, so the conversation keeps its place in
+  the listing), the file replaced whole through `replaceJsonDocument`: the temporary file beside it
+  is synced, renamed over the index, and the folder synced (the same helpers as `replaceJsonLines`),
+  so a power loss after a batch of thousands cannot leave an empty index. A document is read whole
+  only up to `MAX_JSON_DOCUMENT_BYTES`, and the step is `optional`: a failed write leaves the
+  conversation at version 3 and open (the old shape stays readable), remembered by the
+  failed-upgrade memory, told once as `conversation.format_step_skipped`; a conversation that ends
+  at 4 is one with a readable index (none for a folder with no index, and a damaged index stays at 3
+  and is looked at again at every call). It carries FROZEN
+  copies of both index shapes in its folder and imports no live schema and not the tolerant reader;
+  its result is checked against the frozen current shape too, since the live schema could drift. It
+  reads one small file: an index in the old shape applies, one in today's shape is `satisfied` (the
+  normal case: every conversation saved since, which only has its `format.json` moved 3 to 4), one with
+  both keys is today's (the new key has always won) and is left as it is, and one that is missing,
+  damaged or in neither shape is neither (the store's own readers judge it as they do today): nothing
+  is written and no version is stamped. The four values of `mode` are the four of `effort`, so no value
+  is mapped.
+- **The listing's peek (the one reader that still sees an old form).** `list` and `get` pass through
+  the decorated store without upgrading, since a listing must not upgrade every conversation it names.
+  They read each index with the tolerant reader (`legacy-effort`), which stays until the last layer
+  of the migration work deletes the workarounds: that layer replaces it with a peek that reads the
+  index with the index effort step's frozen old shape (a reader exported by the step's folder, since
+  live code does not copy a step's shape), and the listing then reads exactly one file per
+  conversation, as it does now. Until then the old index is read as today's by the tolerant reader,
+  nothing is written, no `format.json` is made, and opening the conversation rewrites the index
+  (`index-effort-listing.test.ts`).
 - **The order that keeps the version behind the data.** The runner reads the version (or asks the
   pure detector, `detectFormat`, for a conversation with no file, from the names its folder holds),
   refuses one newer than the steps lead to before it touches anything, and for each step runs it,

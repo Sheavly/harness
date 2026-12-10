@@ -48,6 +48,8 @@ describe.each(FORMS)('POST /stored-conversations/:id/migrate for $form', ({ olde
   it('gives the conversation its channels and leaves every other file as it was', async () => {
     const { world, backend } = await reopening.unopened({ oldest });
     const before = await originalsOf(world.conversation);
+    const indexFile = path.join(world.conversation, 'index.json');
+    const indexBefore = await readFile(indexFile, 'utf8');
     const { id } = world;
 
     // The hash covers the index (so `updatedAt`), the stream, the history and the outputs.
@@ -55,17 +57,25 @@ describe.each(FORMS)('POST /stored-conversations/:id/migrate for $form', ({ olde
       expect.arrayContaining(['index.json', 'stream.jsonl', ORIGINAL_HISTORY[String(oldest)]]),
     );
     expect(Object.keys(before).some((file) => file.startsWith('outputs'))).toBe(!oldest);
+    expect(indexBefore).toContain('"mode"');
     expect(await backend.client.call('migrateStoredConversation', { id })).toEqual({
       outcome: 'migrated',
     });
-    expect(await originalsOf(world.conversation)).toEqual(before);
+
+    const { 'index.json': _index, ...others } = await originalsOf(world.conversation);
+    const { 'index.json': _oldIndex, ...othersBefore } = before;
+
+    expect(others).toEqual(othersBefore);
+    // The index the release before `effort` wrote holds `mode`: the chain renames that key in
+    // place and keeps every other field, `updatedAt` included.
+    expect(await readFile(indexFile, 'utf8')).toBe(indexBefore.replace('"mode"', '"effort"'));
     expect(await readdir(path.join(world.conversation, 'channels'))).not.toEqual([]);
     expect(await readFile(path.join(world.conversation, 'log.jsonl'), 'utf8')).toContain(
       'conversation.format_upgraded',
     );
     expect(
       JSON.parse(await readFile(path.join(world.conversation, 'format.json'), 'utf8')),
-    ).toEqual({ version: 3 });
+    ).toEqual({ version: 4 });
     expect((await backend.client.call('listConversations', {})).conversations).toEqual([]);
     expect(await backend.client.call('migrateStoredConversation', { id })).toEqual({
       outcome: 'has_channels',

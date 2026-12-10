@@ -6,19 +6,22 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
  * What a run of the steps did to one conversation: the version it had, the one it has, how many
  * steps ran. `current` is false when a step said it had nothing to do yet (`FormatStep.applies`):
  * the chain stopped there, `to` is the version reached, and the conversation is asked again at
- * its next access.
+ * its next access. `skipped` is the name of the `optional` step that failed, when one did: the
+ * conversation stays at that step's `from` version and opens as it is.
  */
 export type FormatUpgrade = {
   from: FormatVersion;
   to: FormatVersion;
   steps: number;
   current: boolean;
+  skipped?: string;
 };
 
 /**
  * What a runner or a store tells about the form of a conversation, counts and closed reasons only
  * (never a path or anything stored): `progress` how far the step being run is, `upgraded` steps ran
- * and the conversation is now at `to`, and `refused` the conversation was not opened, for `reason`.
+ * and the conversation is now at `to`, and `refused` the conversation was not opened, for `reason`, and `step_skipped` an `optional` step `step`
+ * failed and the conversation stays at version `from` and was opened as it is.
  */
 export type FormatEvent =
   | ({ kind: 'progress' } & FormatProgress)
@@ -30,7 +33,8 @@ export type FormatEvent =
       steps: number;
       durationMs: number;
     }
-  | { kind: 'refused'; id: ConversationId; reason: FormatReason };
+  | { kind: 'refused'; id: ConversationId; reason: FormatReason }
+  | { kind: 'step_skipped'; id: ConversationId; step: string; from: FormatVersion };
 
 /**
  * How far an upgrade is, as counts: the step being run (`from` to `to`) and how many units of work

@@ -18,7 +18,7 @@ function heard(events: Parameters<typeof tellFormatWatch>[0]['event'][]) {
 }
 
 const upgraded = (from: number) =>
-  ({ kind: 'upgraded', id, from, to: 3, steps: 3 - from, durationMs: 1 }) as const;
+  ({ kind: 'upgraded', id, from, to: 4, steps: 4 - from, durationMs: 1 }) as const;
 const progress = (from: number) =>
   ({ kind: 'progress', id, from, to: from + 1, done: 1, total: 2 }) as const;
 
@@ -33,12 +33,15 @@ describe('what the stored migration is told of an upgrade', () => {
     },
   );
 
-  it('is nothing of the steps from version 2 on: the item model step and the version stamp of a conversation that had its channels', () => {
-    expect(heard([progress(2), upgraded(2)])).toEqual({ progress: [], upgraded: false });
-  });
+  it.each([2, 3])(
+    'is nothing of the steps from version %i on: the item model step, the index effort step and the version stamp of a conversation that had its channels',
+    (from) => {
+      expect(heard([progress(from), upgraded(from)])).toEqual({ progress: [], upgraded: false });
+    },
+  );
 
   it('is the steps up to version 2 of one that went on past it, and its end', () => {
-    expect(heard([progress(0), progress(1), progress(2), upgraded(0)])).toEqual({
+    expect(heard([progress(0), progress(1), progress(2), progress(3), upgraded(0)])).toEqual({
       progress: [
         { done: 1, total: 2 },
         { done: 1, total: 2 },

@@ -24,6 +24,10 @@ export type FormatVersion = number;
 export type FormatReason =
   'newer_version' | 'unreadable_version_file' | 'upgrade_failed' | 'step_check_failed';
 
+/** What `ConversationFiles.readJsonDocument` found: nothing, a file it could not use, or its value. */
+export type JsonDocument =
+  { state: 'missing' } | { state: 'unreadable' } | { state: 'found'; value: unknown };
+
 /**
  * One conversation's files, as a migration step may touch them and nothing else: a step gets this
  * and no path, no other conversation and no store. A `name` is a file of the conversation's own
@@ -48,6 +52,21 @@ export type ConversationFiles = {
    * the new one and never part of either.
    */
   replaceJsonLines(params: { name: string; values: AsyncIterable<unknown> }): Promise<void>;
+  /**
+   * The file `name` as ONE parsed JSON document (a small file such as `index.json`, read whole):
+   * `missing` when it is not there, `unreadable` when it cannot be read or is not JSON (what it
+   * holds is never reported: it may hold secrets), else `found` with the value for the step to
+   * check with its own schema. A damaged file is an answer, not an error, so a step can leave a
+   * conversation it cannot read as it is.
+   */
+  readJsonDocument(name: string): Promise<JsonDocument>;
+  /**
+   * Replaces the file `name` with `value` as one JSON document, in the form the store writes its
+   * own (two-space indent, a final newline), private to the user: the new file is written beside
+   * the old one and moved over it in one rename, so a crash leaves the old file or the new one
+   * and never part of either.
+   */
+  replaceJsonDocument(params: { name: string; value: unknown }): Promise<void>;
   /** The names of the channels the conversation has. */
   channels(): Promise<string[]>;
   /**
@@ -118,6 +137,14 @@ export type FormatStep = {
   readonly name: string;
   readonly from: FormatVersion;
   readonly to: FormatVersion;
+  /**
+   * A failed run or check of an optional step is remembered by the failed-upgrade memory and is
+   * not a refusal: the conversation stays at the step's `from` version, opens as it is, and is
+   * asked again when the files the steps read change or the memory expires; one content-free event
+   * tells it once. Use it only when the older form stays fully readable by the live readers, so
+   * that failing to write loses no access. A step without it refuses the conversation when it fails.
+   */
+  readonly optional?: true;
   applies?(files: ConversationFiles): Promise<boolean>;
   satisfied?(files: ConversationFiles): Promise<boolean>;
   run(params: { files: ConversationFiles; context: StepContext }): Promise<void>;
