@@ -65,6 +65,7 @@ export class FollowSession {
     this.#ended = true;
     if (this.#run !== undefined) this.#endRun('failed');
     this.#hearing.finishRun();
+    this.#hooks.onAgentEnd();
     this.#hooks.onNotice(`sub-agent ended: ${state}`);
   }
 

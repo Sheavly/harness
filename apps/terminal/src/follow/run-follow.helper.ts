@@ -3,8 +3,11 @@ import { createClient } from '@sheavly/client/client/client.helper';
 import { connectBackend } from '../client/backend.helper.js';
 import type { Backend, FoundBackend } from '../client/client.types.js';
 import { attachedTo } from '../client/session.helper.js';
+import { RemoteConversation } from '../client/conversation.service.js';
 import { FollowNeedsTerminalError, FollowNoBackendError } from '../errors/follow.errors.js';
 import { ReactView } from '../react-screen/react-view.service.js';
+import type { ViewsFooter } from '../react-screen/views-footer.service.js';
+import { closeViewsThen } from '../tui/follow-views.helper.js';
 import { createChatLook } from '../render/chat-look.utils.js';
 import { Renderer } from '../render/render.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
@@ -14,6 +17,7 @@ import { FIRST_STATUS, LEAVE_SIGNALS, LOST_FEED_EXIT_CODE } from './follow.const
 import type { FollowTarget } from './follow.types.js';
 import { parseFollowArgs } from './follow-args.utils.js';
 import { followSubAgent } from './follow-feed.helper.js';
+import { followNodeViews } from './follow-node-views.helper.js';
 import { FollowScreen } from './follow-screen.service.js';
 import { FollowSession } from './follow-session.service.js';
 import { nodeStatusOf, usageStatusOf } from './follow-status.utils.js';
@@ -55,12 +59,23 @@ export async function showSubAgent(params: {
     write: screen.write,
     hooks: {
       onEcho: (text) => screen.echo(text),
-      onTurnEnd: (outcome) => screen.endTurn(outcome),
-      onWakeEnd: () => screen.endRun(),
+      onTurnEnd: (outcome) => {
+        screen.endTurn(outcome);
+        // After the run's end, so what a view writes never lands inside it.
+        views?.commitLive();
+      },
+      onWakeEnd: () => {
+        screen.endRun();
+        views?.commitLive();
+      },
+      // Before the notice that says the agent ended, which closes the screen's account of it.
+      onAgentEnd: () => views?.commitLive(),
       onStatus: (patch) => screen.setStatus(patch),
       onNotice: (text) => screen.notice(text),
     },
   });
+  // The followed agent's views: made when the agent is found, so none is followed for a node that is not one.
+  let views: ViewsFooter | undefined;
   const watching = new AbortController();
   // A tree or usage feed that is lost before the agent ended is a lost feed too, as the agent's channel is.
   let troubled = false;
@@ -77,7 +92,16 @@ export async function showSubAgent(params: {
         onUsage: (usage) => screen.setStatus(usageStatusOf(usage)),
         // Not after a leave: a screen the user already left must not start.
         onReady: () => {
-          if (!watching.signal.aborted && !screen.left) screen.start();
+          if (watching.signal.aborted || screen.left) return;
+
+          screen.start();
+          views = followNodeViews({
+            conversation: RemoteConversation.at({ backend, id: target.conversation }),
+            view,
+            node: target.node,
+            write: screen.write,
+            notice: (text) => screen.notice(text),
+          });
         },
         onTrouble: (text) => {
           // A clean end wins: the conversation closing after it is not a loss, and says nothing.
@@ -97,9 +121,15 @@ export async function showSubAgent(params: {
       process.exitCode = LOST_FEED_EXIT_CODE;
     }
   } finally {
-    stopLeavingOnSignals();
-    watching.abort();
-    screen.stop();
+    // What is live is written first, so the scrollback keeps what the user saw.
+    closeViewsThen({
+      views,
+      then: () => {
+        stopLeavingOnSignals();
+        watching.abort();
+        screen.stop();
+      },
+    });
   }
 }
 

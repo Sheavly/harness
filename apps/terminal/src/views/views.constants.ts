@@ -27,6 +27,13 @@ export const SPACE_SEPARATOR = /\p{Zs}/u;
 /** How many columns a tab takes where a row must be one line of single cells. */
 export const TAB_SPACES = 4;
 
+/**
+ * What stands before every row of a view's body in plain text, the first too: the header is the
+ * only row at column 0. It comes before the indent the text form gives a row itself (a line after
+ * the first of a text, a nested list), so a body row is at two columns or more.
+ */
+export const VIEW_BODY_INDENT = '  ';
+
 /** The cells the frame's gutter takes from every body row: Ink's left border and its padding. */
 export const FRAME_GUTTER_CELLS = 1 + GUTTER_PADDING;
 

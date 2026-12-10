@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NO_VIEWS_SAID } from '../chat.constants.js';
+import { NO_PANELS_SAID } from '../../views/panel-list.constants.js';
 import { recordingChat } from '../testing/chat-session.fake.js';
 
 describe('/views in a chat session', () => {
@@ -25,14 +25,14 @@ describe('/views in a chat session', () => {
     expect(chat.output()).toBe('drew build/main\n');
   });
 
-  it('says the screen shows no views where it gave no panels, for the list and a panel', async () => {
+  it('says there are no panels where the screen gave none, for the list and for a panel', async () => {
     const chat = recordingChat();
 
     chat.session.submit('/views');
     chat.session.submit('/views 1');
     await chat.session.handled();
 
-    expect(chat.output()).toBe(`${NO_VIEWS_SAID}\n${NO_VIEWS_SAID}\n`);
+    expect(chat.output()).toBe(`${NO_PANELS_SAID}\n${NO_PANELS_SAID}\n`);
   });
 
   it('is helped with the three ways to name a panel and the one that always works', async () => {

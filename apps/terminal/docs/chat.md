@@ -165,12 +165,14 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     ends; a log read from the store, which never saw them start, draws none. A sub-agent's card held
     for a call is let go when the item of that call starts or completes; an item with no call id
     cannot be matched, so its card waits for the run's end.
-- **Extension views** (the Ink screen only). A view an extension puts in the conversation's views
+- **Extension views.** A view an extension puts in the conversation's views
   channel is drawn through the view catalogue (`views`, [views](views.md)), in its attribution
   frame (`⬡ <extension> — <title>`), and never from its own strings. The chat follows the channel
   next to the usage and shows a view by the surface it is on: a transcript view live in the footer
   and then in the scrollback, a status view and a notification in the status line, a panel on
-  demand with `/views`, and a view anchored to a node with a row naming its card:
+  demand with `/views`, and a view anchored to a node with a row naming its card. This is the Ink
+  screen; the `classic` screen, the plain line chat and `follow` show views as the bullets after
+  these say:
   - **Live.** A view that is live is drawn in the footer, above the status line and under the
     reply being written; the approval, the editor and the queue keep their rows first. It changes in place as the
     extension updates it, redrawn at most every 100 ms (the updates in between are drawn together).
@@ -293,8 +295,50 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     or forgot the card).
   - **The `⬡ <extension>: <text>` line** of an `extension_event` is drawn as before; it is not the
     view.
-  - **Screens that draw no views.** The `classic` screen, `SHEAVLY_PLAIN=1` and `follow` draw no
-    views of any surface, and `/views` there says `This screen shows no views.`
+  - **The `classic` screen** (`SHEAVLY_TUI=classic`) draws the same views through the same footer,
+    with the same placing, writing, `(updated N times)`, status segments, flash and `/views` as
+    the Ink screen. Its footer is one component between the reply being written and the
+    approval, cut at every draw to the exact width the screen gives it (a row wider than the
+    terminal would make the screen fail, and the screen draws again by itself when the terminal is
+    resized), and its status line takes the segments of the status views and the flash after
+    its own, which are fitted as they would be without views. A conversation with no views draws
+    exactly what it did before. What is live is written when the run ends and when the screen is
+    left, as in the Ink one.
+  - **The plain line chat** (`SHEAVLY_PLAIN=1`, or when input or output is not a terminal) has no
+    footer and no status line, so it prints each view once, when it is final (the extension
+    removes it, it has not changed for 10 s, the run ends or the chat is left), as the view's text
+    form (`viewTextOf`, drawn by `drawViewsAsText`) under its attribution label, with no
+    styling and no wrapping, with `(updated N times)` when it changed, never an intermediate
+    state. Every row of the text, the first too, gets two spaces (`VIEW_BODY_INDENT`) before the
+    indent the text form gives it (a line after the first of a text has two of its own, a nested
+    list more), so the first row of a text is at two columns and a later one at four or more. The
+    label is the only row of a view at column 0, and a view cannot pass for a prompt, a reply or a
+    notice of the chat. The protocol's `viewText` has already removed the controls, escape
+    sequences, bidi and invisible characters of a text, and a carriage return drops what precedes
+    it on its line, so those are gone and not shown as codes; what is printed has no escape in it.
+    A status view and a notification are printed as blocks like any other, since nothing else
+    shows them. `/views` lists the panels and draws one as the same text. A reply that is
+    streaming is never split: a block, and what `/views` says, starts on a line of its own. A
+    block never starts after the prompt either: on a terminal the prompt is cleared for it and
+    drawn again, with what was typed, after it; where output is not a terminal the block starts
+    on the line after the prompt. That holds when the chat is left too (`/exit`, the first
+    Ctrl+C), although the input has closed: the prompt is cleared and not drawn again. A block that
+    ends the line of a reply is followed by no prompt, as the reply goes on below it. A views
+    feed that is lost is the same one line, `✗ lost the views: <reason>`, and a backend with no
+    views channel says nothing. A forced quit (a second Ctrl+C, or a hangup or terminate signal,
+    which detach the chat and end the process) abandons the views: what they still owe is not
+    printed, even if the input ends after it. Only leaving normally prints it.
+  - **`follow`** shows only the views anchored to the followed node (`target.node`): a view
+    anchored to another node, and a view with no anchor, is ignored, not drawn and not written.
+    A view whose anchor moves to another node reads as removed, so its last state is written.
+    It announces no optional surface, so a status or panel view anchored to that node is drawn as
+    a transcript view, in the footer and then in the scrollback, and is not lost. Each view is
+    written once, as in the chat, when the extension removes it, when it has not changed for
+    10 s, at the end of each run of the followed agent, when the followed agent ends (before the
+    line `sub-agent ended: <state>`) and when the user leaves. A views feed that is lost is one
+    line, `✗ lost the views: <reason>`, and leaves the exit code as it was; a backend with no
+    views channel says nothing. `follow` reads the views channel as well as the tree, the usage
+    and the agent's channel, and nothing else.
   - **When the views cannot be followed.** A backend without a views channel shows no views and
     says nothing. A views feed that is lost, at the start or later (the conversation closed, too
     many resyncs, a lost stream), is one line, `✗ lost the views: <reason>`, once for the chat: the

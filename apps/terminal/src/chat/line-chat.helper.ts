@@ -1,8 +1,9 @@
-import { createInterface } from 'node:readline/promises';
+import { clearLine, cursorTo } from 'node:readline';
+import { createInterface, type Interface } from 'node:readline/promises';
 import { stripVTControlCharacters } from 'node:util';
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
 import { ChatSession } from './chat-session.service.js';
-import type { Leave, PendingWork } from './chat.types.js';
+import type { Leave, PendingWork, PlainViews, PromptLine } from './chat.types.js';
 import { completeChatLine } from './chat.utils.js';
 import { followAttached } from './follow-attached.helper.js';
 import { followTranscript } from './follow-transcript.helper.js';
@@ -42,8 +43,17 @@ export async function runLineChat(params: {
   typed: boolean;
   /** Given how to read the work the chat would leave going, for the line that says it detached. */
   track: (pending: () => PendingWork) => void;
+  /**
+   * The views the conversation has, printed once each when final. A run's end prints what is
+   * live, and leaving prints the rest before the subscriptions end, so the views a script's
+   * conversation made are not lost.
+   */
+  views: PlainViews;
+  /** Where the prompt is drawn, and cleared for a view's block: the process's stdout unless a test stands in. */
+  output?: NodeJS.WritableStream;
 }): Promise<Leave> {
   const { conversation, details, renderer, write, firstPrompt, resumed, forceQuit, exit } = params;
+  const { views, output = process.stdout } = params;
 
   if (details.models.length > 0) {
     write(
@@ -56,7 +66,7 @@ export async function runLineChat(params: {
   // Tab after `/` completes skill names (read fresh, so a new skill is offered at once) and commands.
   const input = createInterface({
     input: process.stdin,
-    output: process.stdout,
+    output,
     completer: async (before: string) =>
       completeChatLine({ before, skills: await conversation.skills() }),
   });
@@ -75,11 +85,24 @@ export async function runLineChat(params: {
 
   input.once('close', () => (inputOpen = false));
 
+  // Whether a prompt has been drawn on the line the cursor is on. It stays so after the input
+  // closes (`/exit`, Ctrl+C): the last prompt is still there when the views are printed on leaving.
+  let promptDrawn = false;
+  const drawPrompt = () => {
+    input.prompt();
+    promptDrawn = true;
+  };
+
   const session: ChatSession = new ChatSession({
     conversation,
     renderer,
     // Line mode is plain text: what `/changes` prints is styled for the screen, so drop that.
     write: (text) => write(stripVTControlCharacters(text)),
+    panels: views.panels,
+    // After the reply's end, so what a view prints never lands inside it.
+    onBusy: (busy: boolean) => {
+      if (!busy) views.commitLive();
+    },
     onExit: leave,
   });
 
@@ -119,13 +142,16 @@ export async function runLineChat(params: {
     if (firstPrompt) session.submit(firstPrompt);
 
     input.setPrompt('› ');
-    if (inputOpen) input.prompt();
+    if (inputOpen) drawPrompt();
+    views.showPromptOf(
+      promptLineOf({ input, output, write, drawn: () => promptDrawn, inputOpen: () => inputOpen }),
+    );
 
     // Keep reading during a run: commands run at once and prompts go to the backend's queue.
     for (let next = await lines.next(); !next.done && !quitting; next = await lines.next()) {
       session.submit(next.value);
       if (quitting) break;
-      if (inputOpen) input.prompt();
+      if (inputOpen) drawPrompt();
     }
 
     // A `/exit` read just before the input ended is still being handled: it decides, not the end.
@@ -141,7 +167,47 @@ export async function runLineChat(params: {
     return 'close';
   } finally {
     ctrlC.dispose();
-    following.abort();
-    input.close();
+
+    try {
+      // Before the subscriptions end: a conversation that ran with no one typing (input that was
+      // closed from the start) still prints the views it left live.
+      views.close();
+    } finally {
+      following.abort();
+      input.close();
+    }
   }
+}
+
+/**
+ * The prompt as the plain views see it: on a terminal it is cleared (the line, and the cursor to
+ * its start) and, while the input is open, drawn again with what was typed, since readline wrote
+ * it to the terminal itself; where output is no terminal it is a line the block starts after, so
+ * the block gets its own. A prompt drawn before the input closed is cleared as well.
+ */
+function promptLineOf(params: {
+  input: Interface;
+  output: NodeJS.WritableStream;
+  write: (text: string) => void;
+  drawn: () => boolean;
+  inputOpen: () => boolean;
+}): PromptLine {
+  const { input, output, write } = params;
+
+  return {
+    showing: params.drawn,
+    clear: () => {
+      if (!input.terminal) {
+        write('\n');
+
+        return;
+      }
+
+      cursorTo(output, 0);
+      clearLine(output, 0);
+    },
+    restore: () => {
+      if (input.terminal && params.inputOpen()) input.prompt(true);
+    },
+  };
 }

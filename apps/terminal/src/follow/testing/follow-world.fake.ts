@@ -6,6 +6,7 @@ import { nodeFeeds, routeChannels } from '../../testing/channels-feed.fake.js';
 import { backendOver } from '../../testing/remote-conversation.fake.js';
 import { childNode, treeFeed } from '../../testing/tree-feed.fake.js';
 import { usageFeed } from '../../testing/usage-feed.fake.js';
+import { viewsFeed } from '../../testing/views-feed.fake.js';
 import { parseFollowArgs } from '../follow-args.utils.js';
 
 export const WORLD_CONVERSATION = conversationIdSchema.parse(
@@ -28,18 +29,26 @@ export const followArgs = (node: string) => [WORLD_CONVERSATION, node];
 /**
  * Test-only: a running conversation on a fake backend, as a follower reaches it: its tree (the main
  * agent and `nodes`, the sub-agent `helper` unless a test says what else), the channels of its
- * agents, its usage, and every request the backend received (`requests`), which is all a follower
- * may make: reads of the tree, the usage and one agent's channel. A route a follower must never call
+ * agents, its usage, its views, and every request the backend received (`requests`), which is all a follower
+ * may make: reads of the tree, the views, the usage and one agent's channel. A route a follower must never call
  * (open, resume, send, stop, close) answers `not_found` here and shows in the record.
  */
 export function followWorld(
-  params: { nodes?: object[]; usage?: ReturnType<typeof usageFeed>; handlers?: FakeHandlers } = {},
+  params: {
+    nodes?: object[];
+    usage?: ReturnType<typeof usageFeed>;
+    /** The views the backend serves: none yet unless a test says; `null` is a backend with no views channel. */
+    views?: ReturnType<typeof viewsFeed> | null;
+    handlers?: FakeHandlers;
+  } = {},
 ) {
   const tree = treeFeed(params.nodes ?? [HELPER]);
   const channels = nodeFeeds();
   const usage = params.usage ?? usageFeed();
+  const views = params.views === null ? undefined : (params.views ?? viewsFeed());
   const server = fakeServer({
-    streamChannels: (call) => routeChannels({ call, tree, nodes: channels, usage }),
+    streamChannels: (call) =>
+      routeChannels({ call, tree, nodes: channels, usage, ...(views && { views }) }),
     ...params.handlers,
   });
 
@@ -48,6 +57,7 @@ export function followWorld(
     tree,
     channels,
     usage,
+    views,
     /** The agent `helper`'s channel, which a follower replays from the start. */
     helper: channels.of('helper'),
     /** The name of every route that was called, in order. */

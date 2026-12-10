@@ -3,7 +3,6 @@ import { answerWhileWaiting } from '@sheavly/client/approvals/approvals.helper';
 import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
 import { ChatSession } from '../chat/chat-session.service.js';
-import { NO_VIEWS_SAID } from '../chat/chat.constants.js';
 import { followAttached } from '../chat/follow-attached.helper.js';
 import { followTranscript } from '../chat/follow-transcript.helper.js';
 import { NodeTitles } from '../chat/node-titles.service.js';
@@ -20,6 +19,7 @@ import { Renderer } from '../render/render.service.js';
 import { ReactView } from '../react-screen/react-view.service.js';
 import type { ViewsFooter } from '../react-screen/views-footer.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
+import { NO_PANELS_SAID } from '../views/panel-list.constants.js';
 import { createClassicView } from './classic-view.helper.js';
 import { closeViewsThen, followViews } from './follow-views.helper.js';
 import { ChatScreen } from './chat-screen.service.js';
@@ -108,8 +108,9 @@ export async function startScreenChat(params: {
     createChatLook({ palette, columns: () => harnessColumns(view.columns) }),
     screen.reply,
   );
-  // The live views of the Ink screen; the other screens draw none.
-  let views: ViewsFooter | undefined;
+  // The live views of the screen, drawn in its footer and its status line.
+  // Held in an object: the session below is made first and its callbacks read it when called.
+  const shown: { views?: ViewsFooter } = {};
   // The cards this chat draws, for the label of a view anchored to one (a replay fills it too).
   const nodeTitles = new NodeTitles();
   let leave: (how: Leave) => void = () => undefined;
@@ -124,13 +125,11 @@ export async function startScreenChat(params: {
     palette,
     linkFile: createFileLinker({ root: details.workspace, env: process.env }),
     nodeTitles,
-    // Only the Ink screen draws views; `views` is made after the session, so it is read when asked.
-    ...(view instanceof ReactView && {
-      panels: {
-        list: () => views?.listPanels() ?? NO_VIEWS_SAID,
-        show: (target) => views?.showPanel(target) ?? NO_VIEWS_SAID,
-      },
-    }),
+    // The views are made after the session, so they are read when asked.
+    panels: {
+      list: () => shown.views?.listPanels() ?? NO_PANELS_SAID,
+      show: (target) => shown.views?.showPanel(target) ?? NO_PANELS_SAID,
+    },
     onSend: (text) => {
       bell.startTurn();
       screen.echo(text);
@@ -155,7 +154,7 @@ export async function startScreenChat(params: {
       if (!busy) {
         screen.endRun();
         // After the reply's end, so what a view writes never lands inside it.
-        views?.commitLive();
+        shown.views?.commitLive();
       }
 
       screen.setStatus({ state: busy ? 'working' : 'ready', ...(busy ? {} : { thinking: false }) });
@@ -210,15 +209,13 @@ export async function startScreenChat(params: {
   // Not waited for: the usage is not what the chat needs, so a slow backend delays no prompt.
   void followUsage({ conversation, screen, signal: watching.signal });
 
-  if (view instanceof ReactView) {
-    views = followViews({
-      watch: (watching) => conversation.watchViews(watching),
-      view,
-      write: screen.write,
-      notice: (text) => screen.notice(text),
-      anchorTitle: (node) => nodeTitles.titleOf(node),
-    });
-  }
+  shown.views = followViews({
+    watch: (watching) => conversation.watchViews(watching),
+    view,
+    write: screen.write,
+    notice: (text) => screen.notice(text),
+    anchorTitle: (node) => nodeTitles.titleOf(node),
+  });
 
   // Lines queued before a restart are shown as waiting and not sent: reopening never runs them.
   session.restoreQueued(await conversation.queue());
@@ -236,7 +233,7 @@ export async function startScreenChat(params: {
 
       // What is live is written first, so the scrollback keeps what the user saw.
       closeViewsThen({
-        views,
+        views: shown.views,
         then: () => {
           watching.abort();
           screen.stop();

@@ -2,6 +2,7 @@ import type { Renderer } from '../render/render.service.js';
 import type { RunningTool, Write } from '../render/render.types.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
+import { NO_PANELS_SAID } from '../views/panel-list.constants.js';
 import { runConversationCommand } from './chat-prompt.helper.js';
 import type { LinkFile } from '../changes/changes.types.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
@@ -112,7 +113,7 @@ export class ChatSession {
     attachments?: { clipboard?: ClipboardReader; now?: () => number };
     /** Keeps the title of each card the session draws, for a UI that labels a view with it. */
     nodeTitles?: NodeTitles;
-    /** What `/views` lists and draws; none on a screen that draws no views. */
+    /** What `/views` lists and draws; a session given none has no panels, as a screen with none open. */
     panels?: ViewsPanels;
   }) {
     this.#attachments = new ChatAttachments({
@@ -124,7 +125,7 @@ export class ChatSession {
       conversation: params.conversation,
       attachments: this.#attachments,
       owed: this.#owed,
-      panels: params.panels,
+      panels: params.panels ?? { list: () => NO_PANELS_SAID, show: () => NO_PANELS_SAID },
     };
     this.#write = params.write;
     this.earlier = new EarlierCommand(params.renderer);

@@ -130,7 +130,7 @@ describe('following one sub-agent', () => {
     expect(shown.text()).not.toContain('Helper started');
   });
 
-  it('makes only reads of the tree, the usage and the agent’s channel, and never asks for approvals', async () => {
+  it('makes only reads of the tree, the views, the usage and the agent’s channel, and never asks for approvals', async () => {
     const world = followWorld();
     const shown = showing({ world, node: 'helper' });
 
@@ -139,9 +139,10 @@ describe('following one sub-agent', () => {
     await shown.type(CTRL_C);
     await shown.done;
 
-    expect(world.routes()).toEqual(['streamChannels', 'streamChannels', 'streamChannels']);
+    expect(world.routes()).toEqual(Array.from({ length: 4 }, () => 'streamChannels'));
     expect(world.subscriptions().map(({ subscriptions }) => subscriptions)).toEqual([
       [{ channel: 'tree', from: 'snapshot' }],
+      [{ channel: 'views', from: 'snapshot' }],
       [{ channel: 'usage', from: 'snapshot' }],
       [{ channel: 'helper', from: 'start' }],
     ]);

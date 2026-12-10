@@ -11,9 +11,19 @@ const mocks = vi.hoisted(() => ({
   lineChat: vi.fn(),
   /** What closing a conversation waits for first: nothing, unless a test holds it. */
   closing: vi.fn<() => Promise<undefined>>(() => Promise.resolve(undefined)),
+  /** The plain views the chat is given: what it does to them is what these tests look at. */
+  views: {
+    panels: { list: () => '', show: () => '' },
+    commitLive: vi.fn(),
+    close: vi.fn(),
+    showPromptOf: vi.fn(),
+    abandon: vi.fn(),
+  },
 }));
 
 vi.mock('../line-chat.helper.js', () => ({ runLineChat: mocks.lineChat }));
+// These tests are about how the chat ends: the views follow a channel of their own, which they ignore.
+vi.mock('../../tui/plain-views.helper.js', () => ({ startPlainViews: () => mocks.views }));
 vi.mock('../../client/session.helper.js', async () => {
   const actual = await vi.importActual<typeof session>('../../client/session.helper.js');
 
@@ -131,6 +141,9 @@ describe('runTerminalChat: how the chat ends', () => {
       expect(chat.stops()).toBe(0);
       expect(chat.signal()?.aborted).toBe(true);
       expect(chat.written).toEqual([DETACHED]);
+      // The process ends at once, so the views the chat still owes are not printed if its input
+      // ends after the signal (a closing terminal ends it).
+      expect(mocks.views.abandon).toHaveBeenCalledTimes(1);
 
       held.resolve('detach');
       await running;
@@ -138,6 +151,21 @@ describe('runTerminalChat: how the chat ends', () => {
       expect(chat.written).toEqual([DETACHED]);
     },
   );
+
+  it('abandons the views when the line chat forces a quit, and not when it ends by itself', async () => {
+    const chat = await chatOn({ attached: true, chat: () => Promise.resolve('detach') });
+
+    await chat.run();
+
+    expect(mocks.views.abandon).not.toHaveBeenCalled();
+    expect(mocks.views.close).toHaveBeenCalled();
+
+    const [{ forceQuit }] = mocks.lineChat.mock.calls[0] as [{ forceQuit: () => Promise<void> }];
+
+    await forceQuit();
+
+    expect(mocks.views.abandon).toHaveBeenCalledTimes(1);
+  });
 
   it.each([
     ['SIGHUP', 129],
