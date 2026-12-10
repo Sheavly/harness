@@ -16,6 +16,8 @@ is collapsed too: /errors lists them and /errors #<n> shows one in full. A comma
 lines and a search its first matches under the step; /output lists the ones that were cut and
 /output #<n> shows one in full. Ctrl+O expands the latest collapsed line, whether a change, a
 failure or an output.
+/views lists the panels extensions show; /views <n>, /views <key> or /views <extension>/<key>
+draws one as it is now (/views <n> always works, a number that is no position is tried as a key).
 Tab after / lists the skills (and these commands); type more to narrow them.
 /<skill> anywhere in a message runs that skill with the message, e.g. "/git submit" or "review this /review".
 /exit, /quit or Ctrl+D (on an empty line) leaves the chat: the conversation, its tasks and the lines
@@ -67,4 +69,8 @@ export const CHAT_COMMANDS = [
   '/paste',
   '/quit',
   '/stop',
+  '/views',
 ];
+
+/** What `/views` says on a screen that draws no views (the classic screen, the plain line chat). */
+export const NO_VIEWS_SAID = 'This screen shows no views.';

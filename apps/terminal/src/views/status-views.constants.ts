@@ -4,7 +4,7 @@ import type { OptionalSurface } from '@sheavly/ui-runtime/catalogue/catalogue.ty
  * The optional surfaces the chat announces, exactly the ones it draws: a view for any other is
  * placed on the transcript by the runtime, so none is ever lost.
  */
-export const ANNOUNCED_SURFACES: readonly OptionalSurface[] = ['status', 'notification'];
+export const ANNOUNCED_SURFACES: readonly OptionalSurface[] = ['status', 'notification', 'panel'];
 
 /**
  * The most cells the flash of a notification takes, `⬡ owner: title — text +N`, by the screen's

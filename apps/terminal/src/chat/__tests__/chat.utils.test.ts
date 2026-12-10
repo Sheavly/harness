@@ -47,6 +47,13 @@ describe('parseChatInput', () => {
     expect(parseChatInput(' /output  #2 ')).toEqual({ kind: 'output', target: '#2' });
   });
 
+  it('reads /views with or without which panel to draw, and not with more than one', () => {
+    expect(parseChatInput('/views')).toEqual({ kind: 'views', target: undefined });
+    expect(parseChatInput(' /views  2 ')).toEqual({ kind: 'views', target: '2' });
+    expect(parseChatInput('/views build/main')).toEqual({ kind: 'views', target: 'build/main' });
+    expect(parseChatInput('/views a b')).toMatchObject({ kind: 'usage' });
+  });
+
   it('reads /model with or without a name, and not with more than one', () => {
     expect(parseChatInput('/model')).toEqual({ kind: 'model', name: undefined });
     expect(parseChatInput('/model  claude ')).toEqual({ kind: 'model', name: 'claude' });
@@ -154,6 +161,7 @@ describe('completeChatLine', () => {
         '/paste',
         '/quit',
         '/stop',
+        '/views',
         '/git',
         '/help-docs',
         '/review',

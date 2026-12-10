@@ -205,6 +205,8 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     revisions.
   - **The `⬡ <extension>: <text>` line** of an `extension_event` is drawn as before; it is not the
     view.
+  - **`/views`** lists the panel views, numbered, and `/views <n>`, `/views <key>` or
+    `/views <extension>/<key>` draws one as it is now.
   - **What is not drawn yet.** The `classic` screen, `SHEAVLY_PLAIN=1` and `follow` draw no views.
     The chat announces none of the optional surfaces (status, panel, notification) to the views
     runtime, so a view for one of them is placed on the transcript like any other: live in the

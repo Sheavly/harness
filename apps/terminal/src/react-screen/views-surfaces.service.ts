@@ -113,6 +113,11 @@ export class ViewsSurfaces {
     return made;
   }
 
+  /** Whether the feed is lost (`clear` was called): what the views last said may be out of date. */
+  isLost(): boolean {
+    return this.#lost;
+  }
+
   /** Stops drawing what the surfaces held: the feed is lost. */
   clear(): void {
     this.#lost = true;

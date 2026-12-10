@@ -106,16 +106,6 @@ describe('status views in the status line', () => {
     expect(row(world)).toContain('⬡ build: in the line');
   });
 
-  it('does not draw a view of a surface it does not announce, which is placed on the transcript', () => {
-    const world = viewsWorld({ columns: 120 });
-
-    world.put({ root: textRoot('a panel'), surface: 'panel', key: 'p', extra: { title: 'Panel' } });
-    world.advance(VIEWS_REDRAW_MS);
-
-    expect(row(world)).not.toContain('a panel');
-    expect(world.footerText()).toContain('a panel');
-  });
-
   it('clears the segments when the feed is lost, and leaves the footer', () => {
     const world = viewsWorld({ columns: 120 });
 

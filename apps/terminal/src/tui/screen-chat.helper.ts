@@ -3,6 +3,7 @@ import { answerWhileWaiting } from '@sheavly/client/approvals/approvals.helper';
 import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
 import type { ConversationDetails } from '@sheavly/protocol/server/server.types';
 import { ChatSession } from '../chat/chat-session.service.js';
+import { NO_VIEWS_SAID } from '../chat/chat.constants.js';
 import { followAttached } from '../chat/follow-attached.helper.js';
 import { followTranscript } from '../chat/follow-transcript.helper.js';
 import { NodeTitles } from '../chat/node-titles.service.js';
@@ -123,6 +124,13 @@ export async function startScreenChat(params: {
     palette,
     linkFile: createFileLinker({ root: details.workspace, env: process.env }),
     nodeTitles,
+    // Only the Ink screen draws views; `views` is made after the session, so it is read when asked.
+    ...(view instanceof ReactView && {
+      panels: {
+        list: () => views?.listPanels() ?? NO_VIEWS_SAID,
+        show: (target) => views?.showPanel(target) ?? NO_VIEWS_SAID,
+      },
+    }),
     onSend: (text) => {
       bell.startTurn();
       screen.echo(text);

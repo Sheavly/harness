@@ -1,9 +1,25 @@
 import { modelEffortSchema } from '@sheavly/protocol/model/model.validator';
 import { listModels, pickModel } from './chat.utils.js';
-import type { ChatConversation } from './chat.types.js';
+import type { ChatConversation, CommandContext } from './chat.types.js';
+
+/** `/model`, and after a switch the warning for staged images the new model cannot see. */
+export async function runModelWithWarning(params: {
+  context: CommandContext;
+  typed: string | undefined;
+}): Promise<string> {
+  const { conversation, attachments } = params.context;
+  const { typed } = params;
+  const said = await runModelCommand({ conversation, typed });
+
+  if (typed === undefined) return said;
+
+  const warning = await attachments.warnAfterSwitch();
+
+  return warning ? `${said}\n${warning}` : said;
+}
 
 /** Lists available models or switches by unambiguous name or id, effective next model call. */
-export async function runModelCommand(params: {
+async function runModelCommand(params: {
   conversation: ChatConversation;
   typed: string | undefined;
 }): Promise<string> {

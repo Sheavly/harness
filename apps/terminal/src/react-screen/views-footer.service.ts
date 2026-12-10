@@ -1,10 +1,12 @@
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { capabilitiesOf } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
-import type { UiRuntime, ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
+import type { ResolvedView, UiRuntime, ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { Palette } from '../theme/theme.types.js';
 import type { StatusViews } from '../tui/tui.types.js';
 import { harnessColumns } from '../tui/view.utils.js';
+import { PANELS_LOST_NOTE } from '../views/panel-list.constants.js';
+import { listPanels, panelsInOrder, pickPanel } from '../views/panel-list.utils.js';
 import { ANNOUNCED_SURFACES } from '../views/status-views.constants.js';
 import { terminalCatalogue } from '../views/terminal-catalogue.utils.js';
 import { VIEWS_REDRAW_MS } from '../views/view-placer.constants.js';
@@ -32,7 +34,8 @@ import { ViewsSurfaces } from './views-surfaces.service.js';
  * (`fit`); the first is kept, and observed, until the second holds a view on every surface the
  * first does, as a runtime that lacks one would read as its views removed. The status views are not
  * live views: they are never written to the scrollback and have no idle, they are the status
- * line's segments (`status`), drawn on the same timer as the rest.
+ * line's segments (`status`), drawn on the same timer as the rest. The panel views are not drawn
+ * as they change either: `listPanels` and `showPanel` answer `/views`.
  *
  * It only handles the runtime's resolved views; everything it draws goes through the catalogue.
  */
@@ -127,6 +130,33 @@ export class ViewsFooter implements ViewsSource {
     return this.#surfaces.status({ runtime: this.#runtime, columns: screen.columns });
   }
 
+  /** The panels, numbered in the order they were put: what `/views` prints. */
+  listPanels(): string {
+    const list = listPanels(this.#panels());
+
+    return this.#surfaces.isLost() ? `${list}\n${this.#drawing.dim(PANELS_LOST_NOTE)}` : list;
+  }
+
+  /**
+   * The panel `target` names (a number, a key or `<extension>/<key>`) drawn as it is now, as text
+   * to print, or a line saying why there is none. It is a snapshot: the panel is not followed.
+   */
+  showPanel(target: string): string {
+    const picked = pickPanel({ panels: this.#panels(), target });
+
+    if ('said' in picked) return picked.said;
+
+    return this.#drawing
+      .panelRows({
+        runtime: this.#pending ?? this.#runtime,
+        view: picked.view,
+        columns: harnessColumns(this.#params.columns()),
+        noColor: this.#params.noColor(),
+        lost: this.#surfaces.isLost(),
+      })
+      .join('\n');
+  }
+
   /**
    * The feed is lost: what the status views last said is no longer drawn, as nothing will remove
    * it. What is live in the footer stays, to be written when it is idle or the run ends.
@@ -180,6 +210,11 @@ export class ViewsFooter implements ViewsSource {
     this.#clearTimer();
     this.#pending?.close();
     this.#runtime.close();
+  }
+
+  /** The panels of the runtime the views are taken from: a pending one is empty until its feed has filled it. */
+  #panels(): ResolvedView[] {
+    return panelsInOrder(this.#runtime.views('panel'));
   }
 
   #open(columns: number): UiRuntime {

@@ -4,6 +4,7 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ResolvedView, UiRuntime } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { Palette } from '../theme/theme.types.js';
 import { anchorLabel } from '../views/anchor-label.utils.js';
+import { PANEL_SNAPSHOT_NOTE, PANELS_LOST_NOTE } from '../views/panel-list.constants.js';
 import { terminalLine } from '../views/safe-lines.utils.js';
 import { COMMIT_MAX_ROWS } from '../views/view-placer.constants.js';
 import type { PlacedView } from '../views/view-placer.types.js';
@@ -125,6 +126,36 @@ export class ViewsDrawing {
     if (note !== '') block.push(this.#palette.paint.text.secondary(note));
 
     return block;
+  }
+
+  /**
+   * A panel drawn on demand: its rows as `blockRows` makes them, then a dim line saying it is not
+   * live, and one saying the views feed was lost when `lost`.
+   */
+  panelRows(params: {
+    runtime: UiRuntime;
+    view: ResolvedView;
+    columns: number;
+    noColor: boolean;
+    lost: boolean;
+  }): string[] {
+    const block = this.blockRows({
+      runtime: params.runtime,
+      placed: { view: params.view, updates: 0 },
+      columns: params.columns,
+      noColor: params.noColor,
+    });
+
+    return [
+      ...block,
+      this.dim(PANEL_SNAPSHOT_NOTE),
+      ...(params.lost ? [this.dim(PANELS_LOST_NOTE)] : []),
+    ];
+  }
+
+  /** `text` in the dim tone of the views' notes. */
+  dim(text: string): string {
+    return this.#palette.paint.text.secondary(text);
   }
 
   /** `label` is the view's anchor label, made once by the caller (`#labelOf` cuts a line). */

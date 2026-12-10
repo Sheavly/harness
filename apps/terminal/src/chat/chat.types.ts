@@ -8,6 +8,8 @@ import type { ChatItem } from '../transcript/transcript.types.js';
 import type { Renderer } from '../render/render.service.js';
 import type { RunningTool } from '../render/render.types.js';
 import type { Palette } from '../theme/theme.types.js';
+import type { ChatAttachments } from './chat-attachments.service.js';
+import type { OwedMessages } from './owed-messages.service.js';
 
 /** What a chat needs to print about the file changes and failures its renderer has seen. */
 export type Describer = {
@@ -66,9 +68,30 @@ export type ChatInput =
   | { kind: 'attachments' }
   /** `/detach [name]` takes off one staged file, or all of them. */
   | { kind: 'detach'; name: string | undefined }
+  /** `/views` lists the panels; `/views <n>`, `/views <key>` or `/views <extension>/<key>` draws one. */
+  | { kind: 'views'; target: string | undefined }
   /** A chat command typed with arguments it does not take: reported, never sent to the model. */
   | { kind: 'usage'; message: string }
   | { kind: 'empty' };
+
+/**
+ * What `/views` asks of a screen that draws views, as the text to print: the list of the panels
+ * and one panel drawn (`target` is a number, a key or `<extension>/<key>`, as typed). A screen that
+ * draws none passes no port, and the chat says so.
+ */
+export type ViewsPanels = { list: () => string; show: (target: string) => string };
+
+/**
+ * What the chat's commands that send a line, switch the model or list views need, as one: the
+ * conversation, the files staged for the next message, the lines the backend owes an answer to,
+ * and the panels of the screen (none on a screen that draws no views).
+ */
+export type CommandContext = {
+  conversation: ChatConversation;
+  attachments: ChatAttachments;
+  owed: OwedMessages;
+  panels: ViewsPanels | undefined;
+};
 
 /** What the chat needs of a conversation: a `RemoteConversation`, or a stand-in for a test. */
 export type ChatConversation = Pick<
