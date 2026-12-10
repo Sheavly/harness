@@ -25,6 +25,12 @@ export const FLASH_MORE_MARK = ' +';
  */
 export const STATUS_VIEW_CELLS = { narrow: 24, medium: 40, wide: 60 } as const;
 
+/**
+ * The fewest cells of a view's text, the `…` counted, a status-line segment cut to the room left
+ * may keep: with less the segment is not shown, its owner and the mark alone say nothing.
+ */
+export const MIN_VIEW_TEXT_CELLS = 4;
+
 /** The most status views drawn in the status line; the rest are not drawn (they stay in the runtime). */
 export const STATUS_VIEWS_MAX = 4;
 

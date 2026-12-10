@@ -82,6 +82,19 @@ describe('flashText', () => {
     expect(text.endsWith('… +12')).toBe(true);
   });
 
+  it('with minCells keeps the count whole and is not shown when too little text would stay', () => {
+    const { runtime, view } = statusViewOf({
+      root: textRoot('Build done — all green'),
+      surface: 'notification',
+      extra: { title: 'Done' },
+    });
+    const at = (maxCells: number) => flashText({ view, runtime, maxCells, more: 2, minCells: 4 });
+
+    // `⬡ build: ` and ` +2` are 12 cells.
+    expect(at(16)).toBe('⬡ build: Don… +2');
+    expect(at(15)).toBeUndefined();
+  });
+
   it('is the owner and the count alone when no room is left for the text', () => {
     expect(flashOf({ text: 'compiled', maxCells: 11, more: 2 })).toBe('⬡ build +2');
   });
@@ -159,6 +172,24 @@ describe('statusViewText', () => {
       expect(textOf({ root: textRoot('compiling'), owner, maxCells })).toBeUndefined();
       expect(textOf({ root: textRoot('compiling'), maxCells })).toBe('⬡ build: compiling');
     }
+  });
+
+  it('with minCells is not shown when a text that must be cut would keep fewer cells', () => {
+    const { runtime, view } = statusViewOf({ root: textRoot('compiling a lot') });
+    const at = (maxCells: number) => statusViewText({ view, runtime, maxCells, minCells: 4 });
+
+    // `⬡ build: ` is 9 cells.
+    expect(at(13)).toBe('⬡ build: com…');
+    expect(at(12)).toBeUndefined();
+    expect(at(9)).toBeUndefined();
+    expect(at(8)).toBeUndefined();
+    expect(at(60)).toBe('⬡ build: compiling a lot');
+  });
+
+  it('with minCells still shows a text that fits whole in fewer cells', () => {
+    const { runtime, view } = statusViewOf({ root: textRoot('ok') });
+
+    expect(statusViewText({ view, runtime, maxCells: 11, minCells: 4 })).toBe('⬡ build: ok');
   });
 
   it('is the owner alone when the view says nothing', () => {

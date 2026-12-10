@@ -11,9 +11,9 @@
  * them in this order, so the hint reads before the step, and stops at the first one that does not
  * fit, so a lower item never shows while a higher one is missing. What an extension's views say
  * ranks below all of that: first the flash of a notification, then the segments of the status
- * views, after the branch. They are the first to go and never take a harness segment's room (not
- * even the room of the marker that says something was left out): `fitStatus` fits the harness's
- * own segments as it would without views and only then adds what is left of these.
+ * views, after the branch. They are the first to go and never take a harness segment's room:
+ * `fitStatus` fits the harness's own segments as it would without views and only then gives
+ * these what is left, each whole or cut to it, with no marker when they are the only ones left out.
  */
 export const STATUS_PRIORITY = {
   must: 1,

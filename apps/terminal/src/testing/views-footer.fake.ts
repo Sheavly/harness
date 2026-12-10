@@ -18,6 +18,7 @@ import { ReactView } from '../react-screen/react-view.service.js';
 import type { DrawViews } from '../react-screen/react-screen.types.js';
 import { ViewsFooter } from '../react-screen/views-footer.service.js';
 import { ChatScreen } from '../tui/chat-screen.service.js';
+import type { StatusInfo } from '../tui/tui.types.js';
 import { fakeTerminal } from './terminal.fake.js';
 
 /** Test-only: fake timers for each test of the file that calls it, which `viewsWorld` needs. */
@@ -101,6 +102,8 @@ export function viewsWorld(
     onDrawFailure?: (error: unknown) => void;
     /** The title of the card of a node, for the label of an anchored view. */
     anchorTitle?: (node: NodeId) => string | undefined;
+    /** What the status line says besides the defaults (a ready `Fast` in `ask` mode): a run that works. */
+    status?: Partial<StatusInfo>;
   } = {},
 ) {
   const { columns = 80, rows = 24, initial } = params;
@@ -111,7 +114,13 @@ export function viewsWorld(
   Object.defineProperty(terminal, 'columns', { get: () => width });
 
   const stdout = Object.assign(new PassThrough(), { isTTY: false, columns, rows });
-  const status = { state: 'ready' as const, model: 'Fast', mode: 'ask' as const, tasks: 0 };
+  const status: StatusInfo = {
+    state: 'ready',
+    model: 'Fast',
+    mode: 'ask',
+    tasks: 0,
+    ...params.status,
+  };
   const view = new ReactView({
     terminal,
     stdout,

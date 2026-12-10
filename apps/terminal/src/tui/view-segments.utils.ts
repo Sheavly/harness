@@ -1,13 +1,18 @@
-import type { SafeText } from '../render/terminal-text.types.js';
 import { STATUS_VIEWS_MAX } from '../views/status-views.constants.js';
 import { STATUS_PRIORITY } from './status.constants.js';
-import type { ViewStatusSegment } from './tui.types.js';
+import type { ViewSegmentText, ViewStatusSegment } from './tui.types.js';
 
 /** The segment of the flash of a notification, in the same tone and with the same mark as a status view's; none without a text. */
-export function flashSegments(text: SafeText | undefined): ViewStatusSegment[] {
-  if (text === undefined) return [];
+export function flashSegments(flash: ViewSegmentText | undefined): ViewStatusSegment[] {
+  if (flash === undefined) return [];
 
-  return [{ priority: STATUS_PRIORITY.flash, parts: [{ text, tone: 'secondary' }] }];
+  return [
+    {
+      priority: STATUS_PRIORITY.flash,
+      parts: [{ text: flash.text, tone: 'secondary' }],
+      cut: flash.cut,
+    },
+  ];
 }
 
 /**
@@ -16,9 +21,10 @@ export function flashSegments(text: SafeText | undefined): ViewStatusSegment[] {
  * the colour of the state, a warning or `allow all`. The texts come from `statusViewText`, which
  * starts each with `⬡ <owner>`: a view is told from the harness by that mark when there is no colour.
  */
-export function statusViewSegments(texts: readonly SafeText[]): ViewStatusSegment[] {
-  return texts.slice(0, STATUS_VIEWS_MAX).map((text) => ({
+export function statusViewSegments(views: readonly ViewSegmentText[]): ViewStatusSegment[] {
+  return views.slice(0, STATUS_VIEWS_MAX).map(({ text, cut }) => ({
     priority: STATUS_PRIORITY.view,
     parts: [{ text, tone: 'secondary' }],
+    cut,
   }));
 }

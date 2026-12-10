@@ -1,11 +1,12 @@
 import type { ViewSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import type { ResolvedView, UiRuntime } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { SafeText } from '../render/terminal-text.types.js';
-import type { StatusViews } from '../tui/tui.types.js';
+import type { StatusViews, ViewSegmentText } from '../tui/tui.types.js';
 import { flashSegments, statusViewSegments } from '../tui/view-segments.utils.js';
 import {
   ANNOUNCED_SURFACES,
   FLASH_CELLS,
+  MIN_VIEW_TEXT_CELLS,
   STATUS_VIEW_CELLS,
   STATUS_VIEWS_MAX,
 } from '../views/status-views.constants.js';
@@ -90,20 +91,18 @@ export class ViewsSurfaces {
     const newest = notifications.at(-1);
     const flash =
       newest &&
-      this.#attempt(() =>
-        flashText({
-          view: newest,
-          runtime,
-          maxCells: FLASH_CELLS[widthClass],
-          more: notifications.length - 1,
-        }),
-      );
+      this.#segmentText({
+        cap: FLASH_CELLS[widthClass],
+        make: ({ maxCells, minCells }) =>
+          flashText({ view: newest, runtime, maxCells, minCells, more: notifications.length - 1 }),
+      });
     const texts = statusViews
       .slice(0, STATUS_VIEWS_MAX)
       .map((view) =>
-        this.#attempt(() =>
-          statusViewText({ view, runtime, maxCells: STATUS_VIEW_CELLS[widthClass] }),
-        ),
+        this.#segmentText({
+          cap: STATUS_VIEW_CELLS[widthClass],
+          make: ({ maxCells, minCells }) => statusViewText({ view, runtime, maxCells, minCells }),
+        }),
       )
       .filter((text) => text !== undefined);
     const made = { flash: flashSegments(flash), status: statusViewSegments(texts) };
@@ -122,6 +121,38 @@ export class ViewsSurfaces {
   clear(): void {
     this.#lost = true;
     this.#made = undefined;
+  }
+
+  /**
+   * A view's segment text at its `cap`, none when it has none, with the way to make it again for
+   * the room the status line leaves: never wider than the cap, and none when too little would stay.
+   */
+  #segmentText(params: {
+    cap: number;
+    make: (cells: { maxCells: number; minCells: number }) => SafeText | undefined;
+  }): ViewSegmentText | undefined {
+    const { cap, make } = params;
+    const text = this.#attempt(() => make({ maxCells: cap, minCells: 0 }));
+
+    if (text === undefined) return undefined;
+
+    // The screen asks for every frame, so the last room's result is kept rather than made again.
+    let last: { cells: number; text: SafeText | undefined } | undefined;
+
+    return {
+      text,
+      cut: (cells) => {
+        if (last?.cells === cells) return last.text;
+
+        const cut = this.#attempt(() =>
+          make({ maxCells: Math.min(cap, cells), minCells: MIN_VIEW_TEXT_CELLS }),
+        );
+
+        last = { cells, text: cut };
+
+        return cut;
+      },
+    };
   }
 
   /** The text `make` makes, or none when it throws (a hostile view): the first such failure is told. */

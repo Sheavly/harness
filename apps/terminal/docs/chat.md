@@ -219,16 +219,19 @@ start it in (the default workspace), and calls the real API, so it costs money. 
   - **Status.** A view on the status surface is not drawn in the footer and never written to the
     scrollback: it is one segment of the status line, `⬡ <extension>: <text>`, in the dim tone
     and no other, after the branch, the last of the line and so the first to be left out when the
-    screen is too narrow (the line then ends with `…` as it does for any part left out). The
-    text is the view's own text (a stack of texts is joined with spaces), shown as one line with
+    screen is too narrow (a view left out adds no `…`: the line is then exactly the line without
+    views). The text is the view's own text (a stack of texts is joined with spaces), shown as one line with
     its odd characters as visible codes, the status line's separator `·` in it replaced by `∙` so
     it cannot draw a boundary of its own, and cut with `…` to 24 cells on a screen under 60
     columns, 40 under 120 and 60 from there (`STATUS_VIEW_CELLS`). The extension's name is never
     cut: when it leaves no room for the text the segment is the name alone, and when `⬡ <name>:`
     alone does not fit those cells (a name may be 128 characters) the segment is not shown at
     all, as a name cut short could be read as another's. The harness's own segments are fitted as
-    they would be with no views and a view segment is added only where the whole line still
-    fits, so a view never takes the room of the state, the model, the context or the mode. At
+    they would be with no views, and a view segment gets what is left of the line: whole when it
+    fits, else cut with `…` to the room (never more than the cells above), shown only if its
+    `⬡ <name>: ` and at least 4 cells of text (the `…` counted, `MIN_VIEW_TEXT_CELLS`) fit, and
+    not shown otherwise. So a view never takes the room of the state, the model, the context or
+    the mode, and a line where no view shows is byte for byte the line without views. At
     most four status views are drawn (`STATUS_VIEWS_MAX`), the first four in the runtime's order;
     the rest stay in the runtime. A change is drawn on the same 100 ms timer as the footer. A view that holds no
     text the terminal can make (a hostile tree) has no segment, and the first such failure is the
@@ -238,8 +241,13 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     (the state, how long, the stop hint, the step, the model, the context, the mode, the cost, the
     branch) and before the status views, with ` +N` when N more are live, cut to 30, 50 or 70
     cells by the same width classes (`FLASH_CELLS`; the count and the name are never cut). A
-    flash ranks below the harness's own segments, so on a narrow screen it is the first to go,
-    and a flash whose `⬡ <name>:` and count alone do not fit its cells is not shown at all.
+    flash ranks below the harness's own segments and is fitted like a status view: it takes the
+    room they leave, its title and text cut with `…` to it when they do not fit whole, shown
+    only if `⬡ <name>: `, at least 4 cells of text and the count fit (and with no `…` marker
+    when it is left out), so on a narrow screen it is the first to go. Views are added in order
+    (the flash first, then the status views) and the first that cannot be shown ends the row, so a
+    later one is not shown either, even if it would fit. A flash whose
+    `⬡ <name>:` and count alone do not fit its cells is not shown at all.
     "Newest" is the one placed last (`placedAt`), not the one updated last. It lasts as long as
     the view: the backend removes a notification when its
     `ttl` runs out (10 s from `ui.notify`), the flash goes with it and the one before it shows
@@ -397,7 +405,7 @@ you` keeps its own words.
   the agent is told it has, for cost, not a limit on the provider (see the backend's model API).
   The status line is built from segments, each with a priority, and fits the screen's width by
   dropping whole segments, never by cutting through a word: when anything is dropped the line ends
-  with one ` …`. The segments come in this order of importance and the line shows them in it:
+  with one ` …` (parts of the harness only: a view left out never adds it). The segments come in this order of importance and the line shows them in it:
   the state word and spinner (never dropped), the elapsed time, the stop hint and the running
   step (while a step runs: the hint reads before the step, so a long step name never pushes it
   out), `mode: allow all`, the model, the context fill (its own short segment,
