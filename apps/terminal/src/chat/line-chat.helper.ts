@@ -46,9 +46,9 @@ export async function runLineChat(params: {
   /**
    * The views the conversation has, printed once each when final. A run's end prints what is
    * live, and leaving prints the rest before the subscriptions end, so the views a script's
-   * conversation made are not lost. None: this chat shows no views, and `/views` says so.
+   * conversation made are not lost.
    */
-  views?: PlainViews;
+  views: PlainViews;
   /** Where the prompt is drawn, and cleared for a view's block: the process's stdout unless a test stands in. */
   output?: NodeJS.WritableStream;
 }): Promise<Leave> {
@@ -98,13 +98,11 @@ export async function runLineChat(params: {
     renderer,
     // Line mode is plain text: what `/changes` prints is styled for the screen, so drop that.
     write: (text) => write(stripVTControlCharacters(text)),
-    ...(views && {
-      panels: views.panels,
-      // After the reply's end, so what a view prints never lands inside it.
-      onBusy: (busy: boolean) => {
-        if (!busy) views.commitLive();
-      },
-    }),
+    panels: views.panels,
+    // After the reply's end, so what a view prints never lands inside it.
+    onBusy: (busy: boolean) => {
+      if (!busy) views.commitLive();
+    },
     onExit: leave,
   });
 
@@ -145,7 +143,7 @@ export async function runLineChat(params: {
 
     input.setPrompt('› ');
     if (inputOpen) drawPrompt();
-    views?.showPromptOf(
+    views.showPromptOf(
       promptLineOf({ input, output, write, drawn: () => promptDrawn, inputOpen: () => inputOpen }),
     );
 
@@ -173,7 +171,7 @@ export async function runLineChat(params: {
     try {
       // Before the subscriptions end: a conversation that ran with no one typing (input that was
       // closed from the start) still prints the views it left live.
-      views?.close();
+      views.close();
     } finally {
       following.abort();
       input.close();

@@ -75,9 +75,8 @@ export type ChatInput =
   | { kind: 'empty' };
 
 /**
- * What `/views` asks of a screen that draws views, as the text to print: the list of the panels
- * and one panel drawn (`target` is a number, a key or `<extension>/<key>`, as typed). A screen that
- * draws none passes no port, and the chat says so.
+ * What `/views` asks of a screen, as the text to print: the list of the panels and one panel drawn
+ * (`target` is a number, a key or `<extension>/<key>`, as typed). Every screen draws views.
  */
 export type ViewsPanels = { list: () => string; show: (target: string) => string };
 
@@ -107,13 +106,13 @@ export type PlainViews = {
 /**
  * What the chat's commands that send a line, switch the model or list views need, as one: the
  * conversation, the files staged for the next message, the lines the backend owes an answer to,
- * and the panels of the screen (none on a screen that draws no views).
+ * and the panels of the screen.
  */
 export type CommandContext = {
   conversation: ChatConversation;
   attachments: ChatAttachments;
   owed: OwedMessages;
-  panels: ViewsPanels | undefined;
+  panels: ViewsPanels;
 };
 
 /** What the chat needs of a conversation: a `RemoteConversation`, or a stand-in for a test. */

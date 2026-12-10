@@ -181,7 +181,9 @@ export class ViewsFooter implements ViewsSource {
   /**
    * Makes the runtime of the width class `screen.columns` is in, when the one in use is of another.
    * The screen calls it when it is about to draw, not while it builds the frame: it subscribes to
-   * the feed and can change what is shown.
+   * the feed and can change what is shown. The classic screen calls it inside the render it is
+   * asked for, which is safe: a change only calls `redraw`, which asks the screen to draw again,
+   * and pi-tui defers that request and merges it into one draw.
    */
   fit(screen: { columns: number }): void {
     if (this.#closed) return;

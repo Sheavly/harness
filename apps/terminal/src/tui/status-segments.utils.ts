@@ -151,8 +151,10 @@ export function statusText(params: {
   info: StatusInfo;
   palette?: Palette;
   columns?: number | undefined;
+  /** The segments of the status views and the flash, after the harness's own (`statusSegments`). */
+  views?: StatusViews | undefined;
 }): string {
-  const { info, palette = defaultPalette, columns } = params;
+  const { info, palette = defaultPalette, columns, views } = params;
   const { text, status } = palette.paint;
   const painters: Record<StatusTone, (part: string) => string> = {
     success: status.success,
@@ -161,7 +163,7 @@ export function statusText(params: {
     danger: status.error,
     plain: (part) => part,
   };
-  const all = statusSegments({ info, icon: '●' });
+  const all = statusSegments({ info, icon: '●', views });
   const { segments, marker } =
     columns === undefined ? { segments: all, marker: '' } : fitStatus({ segments: all, columns });
   const line = segments

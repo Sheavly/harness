@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
-import { lineChatDetails } from '../testing/line-chat.fake.js';
+import { idleViews, lineChatDetails } from '../testing/line-chat.fake.js';
 import type { RemoteConversation } from '../../client/conversation.service.js';
 import { Renderer } from '../../render/render.service.js';
 import { SAME_KEYPRESS_MS } from '../../render/render.constants.js';
@@ -71,6 +71,7 @@ function lineChat(firstPrompt?: string, options: { terminal?: boolean; typed?: b
     exit: processExit,
     typed: options.typed ?? false,
     track,
+    views: idleViews,
   });
 
   return {

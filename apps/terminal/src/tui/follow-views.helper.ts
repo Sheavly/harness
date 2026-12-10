@@ -4,7 +4,7 @@ import { viewFeedOf } from '../client/views-feed.helper.js';
 import type { ViewsWatcher } from '../client/client.types.js';
 import { modelLine } from '../render/render.utils.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
-import type { ReactView } from '../react-screen/react-view.service.js';
+import type { ViewsHost } from '../react-screen/react-screen.types.js';
 import { ViewsFooter } from '../react-screen/views-footer.service.js';
 import { VIEWS_NOTICE_REASON_MAX } from './tui.constants.js';
 
@@ -75,7 +75,7 @@ export function closeViewsThen(params: {
  */
 export function followViews(params: {
   watch: ViewsWatcher;
-  view: ReactView;
+  view: ViewsHost;
   write: (text: string) => void;
   notice: (text: string) => void;
   /** The title of the card of a node this terminal has heard, for the label of a view anchored to it. */
@@ -88,7 +88,7 @@ export function followViews(params: {
     footer: {
       columns: () => view.columns,
       palette: view.palette,
-      noColor: () => view.plain,
+      noColor: () => view.plain === true,
       write,
       redraw: () => view.requestRender(),
       ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),

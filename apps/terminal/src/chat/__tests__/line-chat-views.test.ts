@@ -7,13 +7,12 @@ import { Renderer } from '../../render/render.service.js';
 import { startPlainViews } from '../../tui/plain-views.helper.js';
 import { textRoot } from '../../testing/views-footer.fake.js';
 import { fakeViewsWatcher } from '../../testing/views-watcher.fake.js';
-import { NO_VIEWS_SAID } from '../chat.constants.js';
 import type { PlainViews } from '../chat.types.js';
 import { runLineChat } from '../line-chat.helper.js';
 import { trackOpenLine } from '../open-line.helper.js';
 import { fakeChatConversation } from '../testing/chat-session.fake.js';
 import { feedItems, messageIdOf } from '../testing/feed-items.fake.js';
-import { lineChatDetails } from '../testing/line-chat.fake.js';
+import { idleViews, lineChatDetails } from '../testing/line-chat.fake.js';
 
 const mocks = vi.hoisted(() => ({ input: vi.fn() }));
 
@@ -31,13 +30,14 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 /**
  * The real line chat and chat session over private streams, the way `runTerminalChat` builds them:
  * output tracked for an open line and a plain renderer that writes to it. `views` is made from the
- * conversation's views feed as the test wants them (`watcher`), or not given. `hear` is the
+ * conversation's views feed as the test wants them (`watcher`), or the chat is given views that
+ * have nothing (`idleViews`). `hear` is the
  * transcript feed's `onItem`; `aborted` says whether the chat's subscriptions had ended when the
  * views were closed.
  */
 async function lineChatWith(
   params: {
-    /** `'plain'`: the chat is given the plain views of the conversation; none: it is given none. */
+    /** `'plain'`: the chat is given the plain views of the conversation; none: views with nothing. */
     views?: 'plain';
     watcher?: ReturnType<typeof fakeViewsWatcher>;
     firstPrompt?: string;
@@ -74,10 +74,10 @@ async function lineChatWith(
     ),
   };
   const aborted: boolean[] = [];
-  const views: PlainViews | undefined = params.views
+  const views: PlainViews = params.views
     ? startPlainViews({ watch: watcher.watch, write: tracked.write, lineOpen: tracked.open })
-    : undefined;
-  const closing: PlainViews | undefined = views && {
+    : idleViews;
+  const closing: PlainViews = {
     ...views,
     close: () => {
       aborted.push(subscriptions?.aborted ?? false);
@@ -103,7 +103,7 @@ async function lineChatWith(
     forceQuit: () => Promise.resolve(),
     typed: false,
     track: () => undefined,
-    ...(closing && { views: closing }),
+    views: closing,
     output,
   });
 
@@ -319,17 +319,6 @@ describe('the plain line chat with views', () => {
     expect(text).not.toContain('\u001b');
     // A panel is drawn on demand, never printed as a view of the run.
     expect(text.match(/notes body/g)).toHaveLength(1);
-
-    await chat.type('/exit');
-    await chat.running;
-  });
-
-  it('still says there are no views where the chat is given none', async () => {
-    const chat = await lineChatWith();
-
-    await chat.type('/views');
-
-    expect(chat.text()).toContain(NO_VIEWS_SAID);
 
     await chat.type('/exit');
     await chat.running;

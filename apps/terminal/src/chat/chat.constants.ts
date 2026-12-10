@@ -71,6 +71,3 @@ export const CHAT_COMMANDS = [
   '/stop',
   '/views',
 ];
-
-/** What `/views` says on a screen that draws no views (the classic screen, the plain line chat). */
-export const NO_VIEWS_SAID = 'This screen shows no views.';

@@ -1,6 +1,6 @@
 import type { Terminal } from '@earendil-works/pi-tui';
 import type { Palette, Theme } from '../theme/theme.types.js';
-import type { EditorOptions } from '../tui/chat-view.types.js';
+import type { ChatView, EditorOptions } from '../tui/chat-view.types.js';
 import type { StatusInfo, StatusViews } from '../tui/tui.types.js';
 import type { drawViews } from './draw-views.helper.js';
 
@@ -50,12 +50,20 @@ export type ViewsRender = (screen: { columns: number; rows: number }) => string[
  * Where a `ReactView` gets the live views' rows and the status line's view segments. `fit` is
  * called when the view is about to draw, before it builds the frame, and may change what `rows` and
  * `status` answer; they must change nothing else and are asked for every frame, so they answer
- * from what is already made.
+ * from what is already made. The classic screen calls `fit` inside the render it is asked for,
+ * which is safe because a change only asks the screen to draw again (`redraw`), and that request
+ * is deferred and merged into one draw.
  */
 export type ViewsSource = {
   rows: ViewsRender;
   status: (screen: { columns: number }) => StatusViews;
   fit: (screen: { columns: number }) => void;
+};
+
+/** A chat view that draws a `ViewsSource` and is told to redraw when the views change. */
+export type ViewsHost = Pick<ChatView, 'columns' | 'plain' | 'palette' | 'requestRender'> & {
+  /** Sets where the live views' rows come from, asked at each draw; none draws no views. */
+  setViews: (source: ViewsSource | undefined) => void;
 };
 
 export type ReactScreenProps = {
