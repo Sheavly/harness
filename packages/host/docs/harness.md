@@ -205,9 +205,18 @@ prompt on the history so far, in the harness's main session, and yields its even
   Aborting a prompt cancels its background work, including services, sub-agents and their
   descendants. Individual cancellations remain visible in the combined task/session stream,
   but do not create completion notices for the next prompt or resume unfinished work.
-- `close()` ends the live conversation: it stops the running prompt, cancels background tasks (and
-  their processes) and ends the session. It deletes nothing: `messages` stays readable, and
-  `createConversation({ …, messages })` continues it in a new one.
+- `close()` closes the live conversation: it stops the running prompt and waits for its run to end
+  (at most `CLOSE_SETTLE_MS`: the run ends with its `done`, `interrupted`), cancels background
+  tasks (and their processes) and the main session's waiting approvals, and leaves the main session
+  `idle`. The approvals are cancelled first, so one waiting on an answer cannot hold the settle.
+  Every step runs even if an earlier one throws (`runEvery`): the first error is the one `close()`
+  throws, and `closeLiveConversation` always runs `dispose` after it. Known limit: a run that
+  ignores its abort past `CLOSE_SETTLE_MS` can still start work (a task or a sub-agent) after the
+  close; nothing refuses a start from a closed conversation, because the services that start work
+  do not know the conversation's lifetime, and a gate there would be a change to the scoped
+  services and the registries, not a local one. It does not end it: a kept conversation is reopened under the same session and node. It
+  deletes nothing: `messages` stays readable, and `createConversation({ …, messages })` continues
+  it in a new one. What an app opened for the conversation is released by `LiveConversation.dispose`.
 
 Keeping a conversation across process restarts (saving `messages`) is the UI's to do.
 

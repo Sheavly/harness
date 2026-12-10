@@ -23,7 +23,17 @@ service; without the grant `share` throws an `ExtensionUndeclaredError`, and aft
 `agents` stops it throws a `ScopeDeactivatedError`. What a consumer shared is revoked when its
 scope is disarmed (it failed after sharing, was rolled back, stopped, or `agents` stopped):
 sub-agents started afterwards do not get it, sub-agents already running keep what they were
-given, and the names are free to share again. `agents`' own output tools are never revoked. Its `sheavly.json` declares the services it requires
+given, and the names are free to share again. `agents`' own output tools are never revoked. At the
+end of `activate` it always takes the idle sub-agents a reopened conversation went on with
+(`CHILD_SESSIONS.adoptRestored`, under `sub-agent:create`), so no later extension can claim them,
+and when the host supplies `history` it remembers how to run each (`rememberRestored`, given the toolset builders `toolsFor` and `createSubAgentTool`), so `control` can message one by its node id: it reads its
+stored history through `history`, runs on the model it was stored on (`subAgentProvider(pin)`) and
+with the tools shared at that message (read again at each one, so a tool shared later is seen and a
+revoked one blocks), and refuses the message, starting nothing, when no model was stored, that model
+or a tool its history called is gone (a call to a tool that never existed is ignored), or the
+selector throws. One message starts it at a time; a second meanwhile is refused. Without `history` the adopted ones cannot be run (nothing was kept
+to run them from): they stay idle, `control` cannot reach them, and only ending the conversation
+closes them. Its `sheavly.json` declares the services it requires
 (`session-info`, `child-sessions`, `background-tasks`, `task-control`, `nodes`, `model`,
 `instructions`),
 reads optionally (`output-reader`, `attachments`, `history`) and provides (`sub-agents`, with the grant it

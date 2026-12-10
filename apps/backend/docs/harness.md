@@ -307,7 +307,19 @@ when the context nears the window (`backendSummary`, `harness/summary.helper.ts`
 conversation is on writes the sections it is asked for (`modelSummarizer`, `@sheavly/summary`),
 and rules keep the user's own words and a trail of the files and commands the work touched
 (`fileTrail`, `@sheavly/coding`). The main run's summarizer uses the model switch, so a switch
-changes who writes the next summary; a sub-agent's uses its pinned model. A sub-agent's first
+changes who writes the next summary; a sub-agent's uses its pinned model.
+
+**Sub-agents and models.** A new sub-agent is pinned to the model and effort that are active
+(`selectedProvider`, `harness/selected-provider.helper.ts`); the main conversation switching later
+does not move it. A sub-agent restored from a stored conversation runs on the model and effort it
+was stored on (`pinnedProvider`): it is selected from `models.choices` without switching the active
+model, and when it is no longer there the message that wakes the sub-agent is refused with a clear
+answer and nothing starts, never a silent fallback to another model.
+
+**Closing.** A conversation's `close()` leaves its main session idle, so the extensions are not
+stopped by the session ending. `BackendHarness.shutdown` stops them once (a second call waits for
+the first; a `deactivate` that throws goes to `onExtensionProblem`), and `harnessConversation` calls
+it as the live conversation's `dispose`. A sub-agent's first
 message is the task its parent agent wrote, so its checkpoint lists it under "Task from the parent
 agent", never "What the user asked for" (`subAgentSummary`). A trail line is left out when its
 call's result was an error. The parent-task heading is authored in the internal

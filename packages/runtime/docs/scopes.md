@@ -12,16 +12,21 @@ not what Node code can do: this is least privilege, not a sandbox.
 
 ## Sessions
 
-| Type                | Service          | Grants checked                                                                                                                                                    | What it omits                                                                                |
-| ------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                                    | message content, inboxes, every write, `RunSession`                                          |
-| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`, `close`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeRun`, notices, `'user'` as sender |
+| Type                | Service          | Grants checked                                                                                                                                                                     | What it omits                                                                                |
+| ------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `SessionInfoView`   | `session-info`   | `session:read`                                                                                                                                                                     | message content, inboxes, every write, `RunSession`                                          |
+| `ChildSessionScope` | `child-sessions` | `sub-agent:create` (`startChild`, `setModel`, `runChild`, `close`, `adoptRestored`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`), `sub-agent:report` (`report`) | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribeRun`, notices, `'user'` as sender |
 
 - `SessionInfoView.onLifecycle` delivers `{ type, session }` for `session_started`, `session_idle`,
   `session_resumed`, `session_ended` and `session_released` only.
-- `ChildSessionScope` acts only on children it started: the parent of `startChild` is the main
-  session or an owned child, and `send` comes from the main session or an owned child. What it
-  returns is a frozen copy of its own record, so a ref cannot be changed to name another session.
+- `ChildSessionScope` acts only on children it owns: ones it started, and ones it adopted with
+  `adoptRestored`. The parent of `startChild` is the main session or an owned child, and `send`
+  comes from the main session or an owned child. What it returns is a frozen copy of its own
+  record, so a ref cannot be changed to name another session.
+- `adoptRestored` takes the idle sub-agents a reopened conversation went on with
+  (`SessionRegistry.takeRestoredAgents`), parents first, those whose parent is the main session or
+  an already owned child, up to `MAX_SCOPE_CHILDREN`. The first scope that asks gets them, a second
+  finds none, and it is empty for a conversation that was not reopened.
 - `runChild` owns the plumbing into the loop. The scope builds the `RunSession` and passes the full
   registries to the loop itself, and cancels the child's tasks when it ends; the extension never
   holds either. Its parameters are those of the loop's `runSession` minus `tasks` and `session`,

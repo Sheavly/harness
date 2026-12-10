@@ -112,7 +112,19 @@ While idle it accepts messages, kept for its next prompt, but no status reports 
   release, but it returns false instead of throwing when a session, or work started under one, is
   still open, and leaves a main session alone. A reopened conversation restores every stored
   session that was not released, in the order they started, and keeps the released ones as
-  released.
+  released. A restored session that the log says goes on (`StoredLog.openNodes`) keeps its node id
+  (`SessionNodes.restore({ session, nodeId })`, `NodeRegistry.restore` with `RestoredNode.id`,
+  accepted by `NodeIds.adopt({ id, kind })`, which needs the kind's letter, so an agent's id is
+  `a<number>`). `restoreSessions` never throws for what the stored data holds. It puts the
+  sessions back parents first (`parentsFirst`: the stored order, but a parent before its
+  children), and a node id the registry refuses (`invalid_node_id`: the counter never issued it;
+  `duplicate_node`: a live node has its number, under any letter) leaves that session restored as
+  one that does not go on (a sub-agent ends as its last run did, the main session gets a new
+  node), and so is every session under it. A session the registry or the session table refuses
+  altogether (`SessionError` or `NodeError`: a parent that was never stored or not put back, an id
+  stored twice, no room for another node, a state that contradicts its times) is left out with
+  everything under it; any other error is a bug and is thrown. A stored idle session with no
+  `lastOutcome` comes back `interrupted`, since an idle agent needs an outcome.
 - `lineage(id)` walks a session up to the main session; `children(id)` lists the ones it started.
 - A run takes `session: { registry, ref }`. Without one it starts its own main session. Either
   way the loop ends the session with the run's outcome, and the `done` event carries its ref.
@@ -224,9 +236,19 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   from the raw entries, beside the tree, every agent node as its newest entry left it, in the order
   the nodes first appeared (`ResumedTree.agents`, `foldStoredTree`): one record per agent node,
   never one per entry, and nothing is dropped; the fold adds to one map and one list in place, so
-  it is linear in the entries. A session is often several nodes: a reopen gives the
-  main session a new node and keeps its id, and restored sub-agents too, so the nodes are grouped by
-  session id, the session standing where its first node does and reading as its last. A node's
+  it is linear in the entries. A session is several nodes when a reopen could not go on with it (a
+  main session an earlier release ended with its conversation gets a new node and keeps its id), so
+  the nodes are grouped by session id, the session standing where its first node does and reading
+  as its last. `TreeSessions.openNodes` (`StoredLog.openNodes`) names the sessions a reopen goes on
+  with and the node each had: a session whose newest node is `running` or `idle`, with a
+  `sessionId`, that is not released, and that is the main session or hangs from the node its parent
+  session goes on with; a stored conversation whose children hang from a node that did not go on
+  has none of them, and its sub-agents end as before. A session is also left out (never an error)
+  when its node id is not an agent's counter id (`a<number>`), has a number another open session's
+  node has, or when it is deeper than `MAX_SESSION_DEPTH`. Whether the counter issued the number is
+  known only to the registry, so `restoreSessions` falls back for that (see `releaseAgent` above).
+  The stream-of-the-earlier-form fallback has
+  no `openNodes`. A node's
   parent is resolved to the session that node was, whichever life it belongs to and wherever that
   node stands (a channel that starts mid-way may show a child before its parent); a node whose
   parent is not among the nodes, or whose parents lead back to itself, is counted as lost
@@ -285,10 +307,14 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   so the fallback is left to a conversation whose stream could not be read or whose tree is damaged.
 
 Every session is back as its last update left it. The main session is idle for its next prompt
-(`restoredMain()` is its ref). A
-sub-agent that was still open when the process ended is closed as `lost` in its node (`lose`, the
-only way a node becomes `lost`) and reads as `interrupted` as a session (the nearest state a
-session has): it is not run again, since what it was doing is gone. If its report never reached the
+(`restoredMain()` is its ref), under the node it had when the log goes on with it. A sub-agent the
+log goes on with is back `idle` under its node, as `restoreSessions` puts it back (one that was
+running has the outcome `interrupted`), and `takeRestoredAgents()` hands those sub-agents, parents
+first, to the first caller (an extension's `ChildSessionScope.adoptRestored`); a second caller
+finds none. A sub-agent that was still open when the process ended and is not gone on with is
+closed as `lost` in its node (`lose`, the only way a node becomes `lost`) and reads as
+`interrupted` as a session (the nearest state a session has): it is not run again, since what it
+was doing is gone. If its report never reached the
 parent's history, `Conversations.reopen` (host) appends an `agent-report` notice for it, read from
 the sub-agent's stored history and with no task id, so the next prompt tells the model once. A
 report counts as delivered when a notice in the history names the sub-agent's session (an
@@ -395,8 +421,18 @@ streamed text in a window, is what releases before items wrote: the writer never
 only the migration (`migration.md`) reads it.
 
 - **The form is the writer's when it begins the channel**: the `opened` entry carries `format`
-  (`ITEM_CHANNEL_FORMAT`). The writer never resumes a channel (a reopened conversation's main
-  agent is a new node, so it begins a new channel), so it does not read a form back.
+  (`ITEM_CHANNEL_FORMAT`). The writer continues the channel of an agent a reopen goes on with
+  (`NodeChannelStorage.resumedAgents`, read by `NodeChannelWriter.readStoredAgents`): no second
+  `opened`, and the next entry follows the newest stored. It reads the form back only to refuse a
+  channel it cannot go on from (one of a form it does not know). Reading where a channel stands
+  also looks through its last `RESUMED_TAIL_ENTRIES` entries for the agent its newest `opened` or
+  `updated` entry holds (`ResumedAgentChannel.node`), so a reopen compares with the channel's own
+  last state (`restoredAgentChange`) and a second reopen writes nothing even with no stored tree;
+  an agent that spoke more than that since its last update is not found and gets one spare
+  `updated`. A node `NodeRegistry.restore` put back under its stored id (`restoredIds()`) with no
+  entry in `resumedAgents` is refused: nothing is written, the failure is told once and the
+  channel is broken, never opened a second time. A brand-new node opens normally. With the tree
+  channel absent the tree writer has nothing to compare with and writes the nodes as new.
 - **A completed item is one `item` entry**, with the `messageId` the registry published it with,
   numbered as every entry of the channel is and written through the same chain, so a failed write
   ends the channel as for any entry. The live window is told first, then the entry is made: the
@@ -424,7 +460,8 @@ only the migration (`migration.md`) reads it.
   `seq` and its size.
 - **A channel with no `closed` entry of a form this release does not know** (`closeLost`) is data of
   a newer release: it is left as it is and listed in `unsupported`, where one of a form it knows,
-  or of the earlier one, is closed as `lost`.
+  or of the earlier one, is closed as `lost`. `closeLost` skips the channels it is given in `keep`:
+  the agents the reopen goes on with.
 
 - **Message.** `item_started` at once. Its `item_delta`s are coalesced in a 50 ms window
   (`TEXT_DELTA_WINDOW_MS`): consecutive deltas of one item, each starting where
