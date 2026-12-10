@@ -81,7 +81,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
         tools: [
           ...outputTools,
           ...createTaskTools({ tasks: taskControl, nodes }),
-          ...createNodeTools(nodes),
+          ...createNodeTools({ nodes, history }),
           createSubAgentTool({
             scopes: { sessions, children, tasks, taskControl, nodes },
             resumes,
