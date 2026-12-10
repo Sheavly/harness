@@ -168,7 +168,9 @@ start it in (the default workspace), and calls the real API, so it costs money. 
 - **Extension views** (the Ink screen only). A view an extension puts in the conversation's views
   channel is drawn through the view catalogue (`views`, [views](views.md)), in its attribution
   frame (`⬡ <extension> — <title>`), and never from its own strings. The chat follows the channel
-  next to the usage and shows the views of the transcript surface:
+  next to the usage and shows a view by the surface it is on: a transcript view live in the footer
+  and then in the scrollback, a status view and a notification in the status line, a panel on
+  demand with `/views`, and a view anchored to a node with a row naming its card:
   - **Live.** A view that is live is drawn in the footer, above the status line and under the
     reply being written; the approval, the editor and the queue keep their rows first. It changes in place as the
     extension updates it, redrawn at most every 100 ms (the updates in between are drawn together).
@@ -199,28 +201,102 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     tick are not written, and one line, `… N views not shown`, says how many. A flood of views
     put and removed therefore costs the scrollback a bounded number of rows, not one block each.
 
+  - **Anchored to a node.** A transcript view that names a node (`anchor`) stays where every
+    transcript view is: live in the footer, in the order the runtime holds the views, and written
+    to the scrollback by the same triggers. It is not moved under the node's card, which is a line
+    written once when its event happened and cannot be added to. When this terminal has drawn the
+    card of that node (a sub-agent's, or the node of an extension's own kind), the view has one
+    more dim row above its frame, `↳ <card title>`, in the footer and in the block written to the
+    scrollback, cut to 60 cells or the screen's width if that is less. A view anchored to a node
+    this terminal has no card for (the main agent, a task, a node that does not exist, a card
+    forgotten) is drawn as a view with no anchor. The terminal remembers the titles of the cards it
+    draws, 500 at most (`MAX_NODE_TITLES`; the card heard longest ago is forgotten first), and
+    those of a resumed conversation's replay as well; a card heard after the view gives the view
+    its row from the next draw. The title is the backend's or the model's text and is shown as one
+    line, its control, bidirectional and look-alike characters as visible codes. The row names the
+    card the extension anchored to, not an owner: the extension chose the anchor and may name any
+    node, and the row shows that card's own title.
+  - **Status.** A view on the status surface is not drawn in the footer and never written to the
+    scrollback: it is one segment of the status line, `⬡ <extension>: <text>`, in the dim tone
+    and no other, after the branch, the last of the line and so the first to be left out when the
+    screen is too narrow (the line then ends with `…` as it does for any part left out). The
+    text is the view's own text (a stack of texts is joined with spaces), shown as one line with
+    its odd characters as visible codes, the status line's separator `·` in it replaced by `∙` so
+    it cannot draw a boundary of its own, and cut with `…` to 24 cells on a screen under 60
+    columns, 40 under 120 and 60 from there (`STATUS_VIEW_CELLS`). The extension's name is never
+    cut: when it leaves no room for the text the segment is the name alone, and when `⬡ <name>:`
+    alone does not fit those cells (a name may be 128 characters) the segment is not shown at
+    all, as a name cut short could be read as another's. The harness's own segments are fitted as
+    they would be with no views and a view segment is added only where the whole line still
+    fits, so a view never takes the room of the state, the model, the context or the mode. At
+    most four status views are drawn (`STATUS_VIEWS_MAX`), the first four in the runtime's order;
+    the rest stay in the runtime. A change is drawn on the same 100 ms timer as the footer. A view that holds no
+    text the terminal can make (a hostile tree) has no segment, and the first such failure is the
+    line `✗ a view could not be drawn: <reason>`.
+  - **Notifications.** The newest notification the extensions have live is the flash of the status
+    line: `⬡ <extension>: <title> — <text>` in the dim tone, after every segment of the harness
+    (the state, how long, the stop hint, the step, the model, the context, the mode, the cost, the
+    branch) and before the status views, with ` +N` when N more are live, cut to 30, 50 or 70
+    cells by the same width classes (`FLASH_CELLS`; the count and the name are never cut). A
+    flash ranks below the harness's own segments, so on a narrow screen it is the first to go,
+    and a flash whose `⬡ <name>:` and count alone do not fit its cells is not shown at all.
+    "Newest" is the one placed last (`placedAt`), not the one updated last. It lasts as long as
+    the view: the backend removes a notification when its
+    `ttl` runs out (10 s from `ui.notify`), the flash goes with it and the one before it shows
+    again if it is live; the terminal keeps no time of its own, writes nothing to the scrollback
+    when it goes and never rings the bell. A notification put with no `ttl` stays until its
+    owner removes it. One that came and went between two draws is never drawn.
+  - **Panels, with `/views`.** A view on the panel surface is not drawn as it changes. `/views`
+    lists the panels the extensions have open, one line each, numbered in the order they were put:
+
+    ```
+    Panels (2):
+     1. ⬡ build — Build progress [build]
+     2. ⬡ notes — Reading list [list]
+    /views <n>, /views <key> or /views <extension>/<key> draws one.
+    ```
+
+    The owner, title and key are the extension's and are shown as one line, cut (the line to 100
+    cells before the key, the key to 40), and at most 50 are listed, then `… N more` (those are
+    still drawn by number). `/views <n>`, `/views <key>` and `/views <extension>/<key>` draw one
+    panel as a block, as a view written to the scrollback is (up to 200 rows, then
+    `… N more rows`), as it is now, with one dim line under it saying so: it is not followed, and
+    drawing it again shows its new state. The numbers are positions in the list at that time and
+    shift when a panel closes; a key is steady, and `<extension>/<key>` tells apart two
+    extensions' panels of one key. `<extension>` is the extension's name, and `harness` is the
+    harness's own panels and an extension named `harness` (the list shows that one as
+    `extension harness`); when both have the key it is ambiguous. `/views <n>` always works.
+    A number that is no position in the list is tried as a key, so `/views 99` draws the panel
+    whose key is `99`; a position wins over a key that is the same number.
+
+    Without a panel `/views` says `No panels.`. A number or key that names none is one line
+    (`No panel 3 (2 panels). /views lists them.`, `No panel "x". /views lists them.`), and a key
+    two panels share says to use the number (and `<extension>/<key>` when their owners differ).
+    More than one argument is refused. The panels are the runtime's: after a lost feed the list is
+    what it last held, and the list and a drawn panel end with a dim line,
+    `(the views feed was lost: this may be out of date)`.
+
   - **Two terminals** on one conversation show the same live views and, for a view removed by the
     extension, write the same text. Writing a quiet view and writing at the end of a run are each
     terminal's own, so two terminals can write a view that changes at that moment at different
-    revisions.
+    revisions. The status segments, the flash and the panels are a function of the views channel
+    alone and read the same on both; the label of an anchored view depends on the cards each
+    terminal has drawn, so one terminal can show it and the other not (one that attached later,
+    or forgot the card).
   - **The `⬡ <extension>: <text>` line** of an `extension_event` is drawn as before; it is not the
     view.
-  - **`/views`** lists the panel views, numbered, and `/views <n>`, `/views <key>` or
-    `/views <extension>/<key>` draws one as it is now.
-  - **What is not drawn yet.** The `classic` screen, `SHEAVLY_PLAIN=1` and `follow` draw no views.
-    The chat announces none of the optional surfaces (status, panel, notification) to the views
-    runtime, so a view for one of them is placed on the transcript like any other: live in the
-    footer, then written to the scrollback. A view anchored to a node is placed the same way, not
-    under the node's card.
+  - **Screens that draw no views.** The `classic` screen, `SHEAVLY_PLAIN=1` and `follow` draw no
+    views of any surface, and `/views` there says `This screen shows no views.`
   - **When the views cannot be followed.** A backend without a views channel shows no views and
     says nothing. A views feed that is lost, at the start or later (the conversation closed, too
     many resyncs, a lost stream), is one line, `✗ lost the views: <reason>`, once for the chat: the
     reason is the backend's own words, so it is cut to 200 characters, its line breaks and tabs
     become spaces and its control characters are shown as codes. What is live stays in
     the footer, to be written when it is quiet for 10 s, when the run ends or when the chat is
-    left. No more views arrive after a loss, whatever happens to the screen (a resize across a
-    width class makes a new runtime on the same feed, which stays empty and says nothing more); the
-    chat is left and opened again to follow the views again.
+    left; the status segments and the flash leave the status line, as nothing would remove them.
+    No more views arrive after a loss, whatever happens to the screen (a resize across a width
+    class makes a new runtime on the same feed, which stays empty and says nothing more); the chat
+    is left and opened again to follow the views again.
 - **React and Ink draw the screen.** Completed lines are committed once with Ink's static output;
   the bounded live footer shows activity, elapsed time and `Ctrl+C to stop` while working.
   While a tool runs it also names the step and how long that step has run

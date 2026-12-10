@@ -179,8 +179,10 @@ React and write the runtime's text renderer's output (each view under its `⬡ o
 no styling). The Ink chat follows the conversation's views and draws the ones on the transcript
 surface live in its footer, then writes each once to the scrollback when it is removed, idle for
 10 s, or the run ends, with `(updated N times)` when it changed (`src/react-screen/views-footer.service.ts`,
-[chat](docs/chat.md)). `textOfViews` is not wired into the `classic` and `plain` modes, and
-status, panel, notification and anchored views are placed on the transcript like any other.
+[chat](docs/chat.md)). A view on the status surface is a segment of the status line, the newest
+notification is its flash while it lives, a panel is listed and drawn on demand by `/views`, and a
+view anchored to a node whose card the terminal has drawn has a `↳` row naming it. `textOfViews`
+is not wired into the `classic` and `plain` modes, which draw no views.
 
 - **The frame.** Every view is drawn inside `terminalFrame`: a header built from the owner the
   runtime computed (never from the view), the owner whole and never cut, the title cut, and every
