@@ -1,10 +1,9 @@
-import type { ViewSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { OptionalSurface, ViewSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import type { ResolvedView, UiRuntime } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { SafeText } from '../render/terminal-text.types.js';
 import type { StatusViews, ViewSegmentText } from '../tui/tui.types.js';
 import { flashSegments, statusViewSegments } from '../tui/view-segments.utils.js';
 import {
-  ANNOUNCED_SURFACES,
   FLASH_CELLS,
   MIN_VIEW_TEXT_CELLS,
   STATUS_VIEW_CELLS,
@@ -13,9 +12,6 @@ import {
 import { flashText, statusViewText } from '../views/status-text.utils.js';
 import { widthClassOf } from '../views/width-class.utils.js';
 import { NO_STATUS_VIEWS } from './react-screen.constants.js';
-
-/** The surfaces the chat draws: the transcript and each one it announces. */
-const DRAWN_SURFACES: readonly ViewSurface[] = ['transcript', ...ANNOUNCED_SURFACES];
 
 type Made = {
   runtime: UiRuntime;
@@ -36,25 +32,33 @@ type Made = {
  */
 export class ViewsSurfaces {
   readonly #onFailure: (error: unknown) => void;
+  readonly #drawn: readonly ViewSurface[];
   #made: Made | undefined;
   #failureTold = false;
   #lost = false;
 
-  /** `onFailure` hears the first view whose text could not be made; that view has no segment. */
-  constructor(params: { onFailure?: (error: unknown) => void } = {}) {
+  /**
+   * `announced` are the optional surfaces the screen draws besides the transcript. `onFailure`
+   * hears the first view whose text could not be made; that view has no segment.
+   */
+  constructor(params: {
+    announced: readonly OptionalSurface[];
+    onFailure?: (error: unknown) => void;
+  }) {
+    this.#drawn = ['transcript', ...params.announced];
     this.#onFailure = params.onFailure ?? (() => undefined);
   }
 
   /** Calls `listener` when any surface the chat draws changes on `runtime`. */
   subscribe(params: { runtime: UiRuntime; listener: () => void }): void {
-    for (const surface of DRAWN_SURFACES) {
+    for (const surface of this.#drawn) {
       params.runtime.subscribeSurface({ surface, listener: params.listener });
     }
   }
 
   /** Whether `runtime` holds a view on any surface the chat draws. */
   hasViews(runtime: UiRuntime): boolean {
-    return DRAWN_SURFACES.some((surface) => runtime.views(surface).length > 0);
+    return this.#drawn.some((surface) => runtime.views(surface).length > 0);
   }
 
   /**
@@ -62,7 +66,7 @@ export class ViewsSurfaces {
    * the one in use would make what it lacks read as removed.
    */
   covers(params: { runtime: UiRuntime; held: UiRuntime }): boolean {
-    return DRAWN_SURFACES.every(
+    return this.#drawn.every(
       (surface) =>
         params.held.views(surface).length === 0 || params.runtime.views(surface).length > 0,
     );

@@ -4,7 +4,8 @@ import { createElement } from 'react';
 import { renderToString } from 'ink';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
-import type { ViewFeedEvent } from '@sheavly/ui-runtime/runtime/runtime.types';
+import type { OptionalSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { ResolvedView, ViewFeedEvent } from '@sheavly/ui-runtime/runtime/runtime.types';
 import {
   entryEvent,
   patchEntry,
@@ -104,6 +105,10 @@ export function viewsWorld(
     anchorTitle?: (node: NodeId) => string | undefined;
     /** What the status line says besides the defaults (a ready `Fast` in `ask` mode): a run that works. */
     status?: Partial<StatusInfo>;
+    /** The optional surfaces the footer announces (the Ink chat's by default). */
+    surfaces?: readonly OptionalSurface[];
+    /** Picks the transcript views the footer's placer follows (all by default). */
+    accept?: (views: readonly ResolvedView[]) => readonly ResolvedView[];
   } = {},
 ) {
   const { columns = 80, rows = 24, initial } = params;
@@ -151,6 +156,8 @@ export function viewsWorld(
     redraw: () => {
       redraws += 1;
     },
+    ...(params.surfaces && { surfaces: params.surfaces }),
+    ...(params.accept && { accept: params.accept }),
     ...(params.draw && { draw: params.draw }),
     ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
     ...(params.onDrawFailure && { onDrawFailure: params.onDrawFailure }),
