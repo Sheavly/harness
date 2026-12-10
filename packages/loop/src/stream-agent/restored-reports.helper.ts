@@ -4,7 +4,7 @@ import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/sessi
 
 import { noticeEntries } from './notice-publish.helper.js';
 import { UNREADABLE_REPORT_TEXT } from './restored-reports.prompt.js';
-import { RESTORED_REPORT_REASON } from './stream-agent.constants.js';
+import { INTERRUPTED_BY_USER, RESTORED_REPORT_REASON } from './stream-agent.constants.js';
 import { taskCompletionContext } from './task-context.utils.js';
 
 type SubAgent = Extract<SessionInfo, { parentId: SessionId }>;
@@ -26,6 +26,15 @@ export function undeliveredAgents(params: {
     .filter((session): session is SubAgent => 'parentId' in session && session.parentId === main)
     .filter((agent) => !delivered.sessions.has(agent.id))
     .toSorted((first, second) => first.startedAt - second.startedAt);
+}
+
+/**
+ * Whether `message` is the result the loop gives a tool call a stop (a cancel, a correction) cut
+ * short. A run cut off by the process ending leaves no such result: the host's repair gives its
+ * calls another text, so this tells a run that was stopped from one that was cut off.
+ */
+export function isStoppedToolResult(message: HistoryMessage): boolean {
+  return message.role === 'tool' && message.isError && message.content === INTERRUPTED_BY_USER;
 }
 
 /**
