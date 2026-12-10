@@ -1,3 +1,4 @@
+import { VIEWS_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import { applyTreeEntry, emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { Write } from '../render/render.types.js';
@@ -10,6 +11,7 @@ import {
 import { FilePool } from './file-pool.service.js';
 import { drawReplay, warnOfDamage } from './replay-channels.helper.js';
 import { isTreeEntry } from './replay-entry.utils.js';
+import { viewsDrawerFor } from './replay-views.helper.js';
 import { RUN_LOG_FILE } from './replay.constants.js';
 import type { ChannelFile, ReplayEntry, ReplayOptions } from './replay.types.js';
 import { openRunLog } from './run-log.helper.js';
@@ -79,11 +81,23 @@ export async function replayRunLog(params: {
   const wanted = new Set(
     channelsToRead({ files, tree, node, json: options.json }).map(({ channel }) => channel),
   );
+  // The log holds every channel in one file: the first pass keeps the views channel's lines.
+  const viewsLog = () =>
+    onlyChannels({
+      log: openRunLog({ file, pool }).entries,
+      wanted: new Set([VIEWS_CHANNEL_NAME]),
+    });
+  const views = await viewsDrawerFor({
+    entriesOf: viewsLog,
+    options,
+    selected: files.filter(({ channel }) => wanted.has(channel)),
+  });
   const log = openRunLog({ file, pool });
 
   try {
     await drawReplay({
       options,
+      views,
       merged: onlyChannels({ log: log.entries, wanted }),
       node,
       write,

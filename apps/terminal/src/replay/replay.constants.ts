@@ -1,3 +1,16 @@
+import {
+  TREE_CHANNEL_NAME,
+  USAGE_CHANNEL_NAME,
+  VIEWS_CHANNEL_NAME,
+} from '@sheavly/protocol/node/node.constants';
+
+/** The channels that belong to the conversation and not to a node. */
+export const OWN_CHANNELS: readonly string[] = [
+  TREE_CHANNEL_NAME,
+  USAGE_CHANNEL_NAME,
+  VIEWS_CHANNEL_NAME,
+];
+
 /**
  * The file a workbook run keeps the entries of all its channels in, as they arrived: a run's
  * folder has this and no `channels/` folder (the workbook's `RUN_FILES.channels`, which a test pins
@@ -42,6 +55,19 @@ export const MAX_CURSOR_DIGITS = 15;
 
 /** A channel cursor as `--from` takes it: `s` or `b`, then up to `MAX_CURSOR_DIGITS` digits. */
 export const FROM_CURSOR = /^[sb]\d{1,15}$/;
+
+/**
+ * The most entries of the views channel replay reads. A conversation that wrote more (a hostile or
+ * runaway file) has its views drawn as the first this many left them, and replay says so.
+ */
+export const MAX_REPLAY_VIEW_ENTRIES = 50_000;
+
+/**
+ * The most views replay draws: each is kept at its last state until it is drawn, whether the
+ * conversation still held it at the end or removed it on the way (a conversation holds at most 256
+ * at once, so the rest were removed). Views past it are counted and said, never drawn.
+ */
+export const MAX_REPLAY_VIEWS = 512;
 
 /** The replay command's help text. */
 export const REPLAY_USAGE = `Usage: npm run replay -- <conversation-folder|run> [options]

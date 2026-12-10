@@ -1,7 +1,12 @@
 import { channelEntrySchema } from '@sheavly/protocol/channel/channel.validator';
-import { TREE_CHANNEL_NAME, USAGE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
+import {
+  TREE_CHANNEL_NAME,
+  USAGE_CHANNEL_NAME,
+  VIEWS_CHANNEL_NAME,
+} from '@sheavly/protocol/node/node.constants';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { usageChannelEntrySchema } from '@sheavly/protocol/usage/usage-channel.validator';
+import { viewsChannelEntrySchema } from '@sheavly/protocol/views/views-channel.validator';
 import { storedChannelEntrySchema } from '@sheavly/storage/conversation-store/channel-entry.validator';
 import type { ReplayEntry } from './replay.types.js';
 
@@ -17,6 +22,12 @@ function typedEntry(params: { json: unknown; channel: string }): ReplayEntry | u
 
   if (channel === USAGE_CHANNEL_NAME) {
     const entry = usageChannelEntrySchema.safeParse(json);
+
+    return entry.success ? entry.data : undefined;
+  }
+
+  if (channel === VIEWS_CHANNEL_NAME) {
+    const entry = viewsChannelEntrySchema.safeParse(json);
 
     return entry.success ? entry.data : undefined;
   }
