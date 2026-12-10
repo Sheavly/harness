@@ -187,12 +187,20 @@ export async function createBackendHarness(
   // The run goes on without what a problem concerns, so a UI hears of it, never the run.
   const onProblem = safeProblemReporter(onExtensionProblem);
 
+  // Stops the extensions once, however many times it is asked: the conversation's close asks (its
+  // main session stays open for a reopen), and so does the main session ending.
+  let stopped: Promise<void> | undefined;
+  const shutdown = () =>
+    (stopped ??= (async () => {
+      lifetime.abort();
+      await closeExtensions({ host, onProblem });
+    })());
+
   // Before activating: a session that ends while the extensions activate closes them too.
   sessions.subscribe((update) => {
     if (update.type !== 'session_ended' || update.session.id !== harness.mainSession.id) return;
 
-    lifetime.abort();
-    closeExtensions({ host, onProblem }).catch(onProblem);
+    shutdown().catch(onProblem);
   });
 
   const { contributions, active, settings, failed, skipped, lateDeactivationErrors } = await host
@@ -263,6 +271,7 @@ export async function createBackendHarness(
     tools: [...contributions.tools],
     hooks: [...contributions.hooks],
     workKinds: [...contributions.workKinds],
+    shutdown,
     settings: [...settings],
     ignoredSettings: layered.ignored,
     ignoredSettingsMore: layered.ignoredMore,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
+import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { collectingLogs } from '../../testing/logs.fake.js';
 import { LOG_EVENT } from '../logging.constants.js';
 import { logStoredChannelsProblem } from '../stored-channels-log.helper.js';
@@ -32,6 +33,27 @@ describe('what is logged of a restore that left sessions out', () => {
       'service',
       'time',
     ]);
+  });
+});
+
+describe('what is logged of a sub-agent whose stored channel cannot be gone on from', () => {
+  it('is one warning with the code and the session, and nothing the channel held', () => {
+    const { logs, entries } = collectingLogs();
+    const session = sessionIdSchema.parse('agent-1');
+
+    logStoredChannelsProblem({
+      logs,
+      problem: { id, kind: 'agent_channel_unreadable', session },
+    });
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      level: 'warn',
+      event: LOG_EVENT.STORED_CHANNELS_PROBLEM,
+      conversationId: id,
+      code: 'agent_channel_unreadable',
+      sessionId: session,
+    });
   });
 });
 

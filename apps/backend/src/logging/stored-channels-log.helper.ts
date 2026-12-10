@@ -55,7 +55,12 @@ export function logStoredChannelsProblem(params: {
         { kind: 'facts_unknown', count: problem.factsUnknown },
       ]),
     });
-  } else if (problem.kind === 'agent_report_lost' || problem.kind === 'agent_report_owed') {
+  } else if (
+    problem.kind === 'agent_report_lost' ||
+    problem.kind === 'agent_report_owed' ||
+    problem.kind === 'agent_history_unreadable' ||
+    problem.kind === 'agent_channel_unreadable'
+  ) {
     logger.warn(LOG_EVENT.STORED_CHANNELS_PROBLEM, {
       code: problem.kind,
       sessionId: problem.session,

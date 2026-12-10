@@ -7,7 +7,8 @@ import { servedCommand } from '../../testing/served-command.fake.js';
 import { servedConversation } from '../../testing/served-conversation.fake.js';
 
 // A command to a node over HTTP after the server restarted and the conversation was reopened: the
-// nodes of the first life stay in the tree as history, and a command to one says it ended.
+// nodes the process took with it (a command) stay in the tree as history, and a command to one says
+// it ended; the main agent goes on under the node it had.
 
 const servers = useOpenedServers();
 
@@ -15,6 +16,7 @@ const servers = useOpenedServers();
 async function reopened() {
   const first = await servedConversation({ servers });
   const command = await servedCommand(first);
+  const firstMain = first.harness.sessions.nodeIdOf(first.harness.mainSession.id) ?? '';
   const api = testApi({ go: [reply('done')] }, first.store);
   const world = { api, id: first.id };
   const opened = await api.request(`/stored-conversations/${first.id}/reopen`, { method: 'POST' });
@@ -24,25 +26,24 @@ async function reopened() {
   const tree = treeSnapshotSchema.parse(
     await (await api.request(`/conversations/${first.id}/tree`)).json(),
   );
-  // The new main agent is the one open agent with no parent: a sub-agent that finished a run was idle
-  // and is closed on a reopen as its run ended, so it is a node of the first life, not a main.
+  // The main agent is the one open agent with no parent, and is the node the first life had.
   const main = tree.nodes.find(
     (node) => node.kind === 'agent' && node.parent === undefined && node.state === 'idle',
   );
 
   if (!main) throw new Error('the reopened conversation has no main agent');
 
-  const firstLife = tree.nodes.filter((node) => node.id !== main.id).map((node) => node.id);
+  // What the process took with it: lost, as history now.
+  const firstLife = tree.nodes.filter((node) => node.state === 'lost').map((node) => node.id);
 
-  return { world, store: first.store, command, firstLife, main: main.id };
+  return { world, store: first.store, command, firstLife, main: main.id, firstMain };
 }
 
 describe('a command to a node of the first life of a reopened conversation, over HTTP', () => {
-  it('is refused as ended, as to a node that ended, for every node of the first life the tree lists', async () => {
+  it('is refused as ended, as to a node that ended, for every node the first life lost', async () => {
     const { world, command, firstLife } = await reopened();
 
     expect(firstLife).toContain(command.node);
-    expect(firstLife.length).toBeGreaterThanOrEqual(2);
 
     for (const node of firstLife) {
       const cancel = await postToNode({ world, node, command: 'cancel' });
@@ -65,8 +66,8 @@ describe('a command to a node of the first life of a reopened conversation, over
     }
   });
 
-  it('keeps the rule through a second reopen: the nodes of both earlier lives are ended', async () => {
-    const { world, store, firstLife, main } = await reopened();
+  it('keeps the rule through a second reopen: the nodes lost in the first life are still ended', async () => {
+    const { world, store, firstLife } = await reopened();
     const again = testApi({ go: [reply('done')] }, store);
     const opened = await again.request(`/stored-conversations/${world.id}/reopen`, {
       method: 'POST',
@@ -74,7 +75,7 @@ describe('a command to a node of the first life of a reopened conversation, over
 
     expect(opened.status).toBe(200);
 
-    for (const node of [...firstLife, main]) {
+    for (const node of firstLife) {
       const cancel = await postToNode({
         world: { api: again, id: world.id },
         node,
@@ -85,10 +86,11 @@ describe('a command to a node of the first life of a reopened conversation, over
     }
   });
 
-  it('still takes a message for the new main agent, whose node id is the tree’s and not the first life’s', async () => {
-    const { world, firstLife, main } = await reopened();
+  it('still takes a message for the main agent, whose node is the one the first life had', async () => {
+    const { world, firstLife, main, firstMain } = await reopened();
 
     expect(firstLife).not.toContain(main);
+    expect(main).toBe(firstMain);
     expect(
       (await postToNode({ world, node: main, command: 'messages', body: { text: 'hi' } })).status,
     ).toBe(204);

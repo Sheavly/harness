@@ -60,21 +60,16 @@ describe('following a conversation’s channels over HTTP', () => {
       frame: { type: 'replayed', channel, cursor: stored.at(-1)?.cursor },
     });
 
-    // The conversation closes: its agent's channel ends with a `closed` entry, and then the stream.
+    // The conversation closes: its main agent's channel is not closed (a reopen goes on in it), so
+    // the stream ends as completed at the newest cursor stored, which a client resumes after when
+    // the conversation is reopened.
     expect((await api.request(`/conversations/${id}`, { method: 'DELETE' })).status).toBe(204);
 
-    const closed = await next();
     const end = await next();
 
-    expect(closed).toMatchObject({ event: 'entry', frame: { type: 'closed' } });
     expect(end).toMatchObject({
       event: 'end',
-      frame: {
-        type: 'end',
-        channel,
-        reason: 'completed',
-        cursor: closed?.frame.type === 'closed' ? closed.frame.cursor : undefined,
-      },
+      frame: { type: 'end', channel, reason: 'completed', cursor: stored.at(-1)?.cursor },
     });
     expect(await next()).toBeUndefined();
   });

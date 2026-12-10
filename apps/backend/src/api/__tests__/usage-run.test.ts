@@ -131,11 +131,10 @@ describe('what a run with a sub-agent used', () => {
     const after = await second.client.call('getUsage', { id });
 
     expect(after.total).toEqual(before.total);
-    // The reopened main agent is a new node: it holds only the window its first call will use.
-    expect(after.nodes.slice(0, before.nodes.length)).toEqual(before.nodes);
-    expect(after.nodes.slice(before.nodes.length)).toMatchObject([
-      { calls: 0, context: { window: MODEL_WINDOW } },
-    ]);
+    // The main agent keeps its node, so its record goes on as it was: its calls and the context
+    // those calls reported stay, and no record is added (a node that made a call is not seeded).
+    expect(after.nodes).toEqual(before.nodes);
+    expect(after.nodes.filter(({ calls }) => calls === 0)).toEqual([]);
     expect(after.total.calls).toBe(CALLS.main + CALLS.child);
 
     await second.conversations.closeAll();

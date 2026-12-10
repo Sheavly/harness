@@ -93,7 +93,11 @@ describe('the transcript of a migrated conversation, read by the client', () => 
     expect(native.opened).toMatchObject({ type: 'opened', format: 1 });
     expect(migrated.prompts).toEqual(native.prompts);
     expect(migrated.itemKinds).toEqual(native.itemKinds);
-    expect([...migrated.types].filter((type) => !native.types.has(type))).toEqual([]);
+    // The one difference is the end of the main agent's channel: a conversation kept with channels
+    // goes on in it (its main node is open when it is reopened), while a migrated one had its main
+    // session ended by the release it was kept with, so its channel is closed and the reopened
+    // conversation has a main node of its own.
+    expect([...migrated.types].filter((type) => !native.types.has(type))).toEqual(['closed']);
     expect(migrated.earlierMainAgents).toBe(native.earlierMainAgents);
   });
 });
