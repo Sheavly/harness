@@ -25,6 +25,7 @@ import { AttachmentReaderScope } from './attachment-reader.service.js';
 import { BackgroundTasksScope } from './background-tasks.service.js';
 import { ChildSessionsScope } from './child-sessions.service.js';
 import { HistoryScope } from './history.service.js';
+import { IdleAgents } from './idle-agents.service.js';
 import { ModelScope } from './model.service.js';
 import { NodesScope } from './nodes.service.js';
 import { OutputCaptureScope, OutputReaderScope } from './output-scopes.service.js';
@@ -74,6 +75,9 @@ export function runServices(params: {
   // scope may pair a task with (`StartTask.agentSessionId`): the harness's sub-agent tool starts a
   // child and its task through the one extension, and no extension can name another's child.
   const startedChildren = new Map<string, Set<SessionId>>();
+  // One per run, shared by every extension's child-sessions scope: it holds the sub-agents'
+  // idle-since clock and the children with a run in flight. Internal to the host.
+  const idle = new IdleAgents({ registry: sessions });
   const startedBy = (extension: string): Set<SessionId> => {
     const known = startedChildren.get(extension) ?? new Set<SessionId>();
 
@@ -101,6 +105,7 @@ export function runServices(params: {
           attachments,
           channels: harness.nodeChannels,
           started: startedBy(guard.extension),
+          idle,
         }),
     }),
     scopedService({
