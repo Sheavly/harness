@@ -7,6 +7,7 @@ import type { PermissionMode } from '@sheavly/protocol/permission/permission.typ
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
 import type { Leave, PendingWork } from '../chat/chat.types.js';
 import type { RunningTool } from '../render/render.types.js';
+import type { SafeText } from '../render/terminal-text.types.js';
 import type { ContextFill, UsageFigures } from '@sheavly/protocol/usage/usage.types';
 
 /** One thing the user can answer an approval with, as the prompt lists it. */
@@ -47,8 +48,39 @@ export type StatusPart = { text: string; tone: StatusTone };
 /**
  * One item of the status line: whole or not shown, with how much it matters (`STATUS_PRIORITY`).
  * A `must` item may list `shorter` forms, longest first, that it shrinks to when nothing else fits.
+ * A view's item has `cut`, its text made for at most that many cells (see `ViewStatusSegment`).
  */
-export type StatusSegment = { priority: number; parts: StatusPart[]; shorter?: StatusPart[][] };
+export type StatusSegment = {
+  priority: number;
+  parts: StatusPart[];
+  shorter?: StatusPart[][];
+  cut?: (cells: number) => SafeText | undefined;
+};
+
+/** A run of a view's text in the status line: escaped (`SafeText`) and always in the tone of a note. */
+export type ViewStatusPart = { text: SafeText; tone: 'secondary' };
+
+/**
+ * One item of the status line made from a view: its text is `SafeText`, so a raw string cannot
+ * become one without the compiler objecting. It is a `StatusSegment` in every other way. When it
+ * does not fit whole the line asks `cut` for its text at the room left: the attribution whole and
+ * the rest cut with `…`, or none when too little would stay.
+ */
+export type ViewStatusSegment = {
+  priority: number;
+  parts: ViewStatusPart[];
+  cut: (cells: number) => SafeText | undefined;
+};
+
+/** The text of a view's segment and how to make it for fewer cells. */
+export type ViewSegmentText = { text: SafeText; cut: ViewStatusSegment['cut'] };
+
+/**
+ * The segments the views an extension puts add to the status line (escaped, one line each, in the
+ * tone of a note): the `flash` of a notification and `status`, after the harness's own, the flash
+ * first. The flash is empty or one segment.
+ */
+export type StatusViews = { flash: ViewStatusSegment[]; status: ViewStatusSegment[] };
 
 /** The segments a status line shows and what ends it: `marker` is empty when nothing was left out. */
 export type FittedStatus = { segments: StatusSegment[]; marker: string };

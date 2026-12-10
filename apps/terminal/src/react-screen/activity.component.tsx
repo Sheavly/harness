@@ -47,6 +47,7 @@ export function Activity(props: ActivityProps) {
   const all = statusSegments({
     info: props,
     icon,
+    views: props.views,
     work: working ? { elapsedSeconds: Math.floor(time / 1000), at: now() } : undefined,
   });
   const { segments, marker } = fitStatus({ segments: all, columns });

@@ -1,8 +1,13 @@
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { capabilitiesOf } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
-import type { UiRuntime, ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
+import type { ResolvedView, UiRuntime, ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { Palette } from '../theme/theme.types.js';
+import type { StatusViews } from '../tui/tui.types.js';
 import { harnessColumns } from '../tui/view.utils.js';
+import { PANELS_LOST_NOTE } from '../views/panel-list.constants.js';
+import { listPanels, panelsInOrder, pickPanel } from '../views/panel-list.utils.js';
+import { ANNOUNCED_SURFACES } from '../views/status-views.constants.js';
 import { terminalCatalogue } from '../views/terminal-catalogue.utils.js';
 import { VIEWS_REDRAW_MS } from '../views/view-placer.constants.js';
 import { ViewPlacer } from '../views/view-placer.service.js';
@@ -12,6 +17,7 @@ import { widthClassOf } from '../views/width-class.utils.js';
 import type { DrawViews, ViewsRender, ViewsSource } from './react-screen.types.js';
 import { ViewsCommitQueue } from './views-commit-queue.service.js';
 import { ViewsDrawing } from './views-drawing.service.js';
+import { ViewsSurfaces } from './views-surfaces.service.js';
 
 /**
  * The chat's live views: it follows a conversation's views through the UI runtime, keeps the
@@ -25,8 +31,11 @@ import { ViewsDrawing } from './views-drawing.service.js';
  * the same rows. A removed view leaves the footer at once. The footer keeps the most rows its views
  * have taken while any is live, so it does not jump as a view changes. The runtime's width class is
  * fixed when it is made, so a screen that crosses a class gets a second runtime on the same feed
- * (`fit`); the first is kept until the second has views of its own, as an empty runtime would read
- * as every view removed.
+ * (`fit`); the first is kept, and observed, until the second holds a view on every surface the
+ * first does, as a runtime that lacks one would read as its views removed. The status views are not
+ * live views: they are never written to the scrollback and have no idle, they are the status
+ * line's segments (`status`), drawn on the same timer as the rest. The panel views are not drawn
+ * as they change either: `listPanels` and `showPanel` answer `/views`.
  *
  * It only handles the runtime's resolved views; everything it draws goes through the catalogue.
  */
@@ -40,6 +49,7 @@ export class ViewsFooter implements ViewsSource {
   readonly #placer: ViewPlacer;
   readonly #drawing: ViewsDrawing;
   readonly #commits: ViewsCommitQueue;
+  readonly #surfaces: ViewsSurfaces;
   #runtime: UiRuntime;
   /** The runtime made for a new width class, until its views arrive. */
   #pending: UiRuntime | undefined;
@@ -54,7 +64,8 @@ export class ViewsFooter implements ViewsSource {
    * Starts following `feed` at once. `columns` is the screen's width, `write` takes the text of a
    * view written to the scrollback (rows ending with a line break), `redraw` asks the screen to
    * draw. `draw` is how views become rows, the catalogue's by default; a view it cannot draw is
-   * one fixed row and the first such failure is handed to `onDrawFailure`.
+   * one fixed row and the first such failure is handed to `onDrawFailure`. `anchorTitle` gives the
+   * title of the card of a node this terminal has heard: a view anchored to it has a `↳` row of it.
    */
   constructor(params: {
     feed: ViewFeed;
@@ -66,12 +77,17 @@ export class ViewsFooter implements ViewsSource {
     redraw: () => void;
     draw?: DrawViews;
     onDrawFailure?: (error: unknown) => void;
+    anchorTitle?: (node: NodeId) => string | undefined;
   }) {
     this.#params = params;
     this.#placer = new ViewPlacer({ now: params.now });
     this.#drawing = new ViewsDrawing({
       palette: params.palette,
+      ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
       ...(params.draw && { draw: params.draw }),
+      ...(params.onDrawFailure && { onFailure: params.onDrawFailure }),
+    });
+    this.#surfaces = new ViewsSurfaces({
       ...(params.onDrawFailure && { onFailure: params.onDrawFailure }),
     });
     this.#commits = new ViewsCommitQueue({
@@ -109,6 +125,49 @@ export class ViewsFooter implements ViewsSource {
     return [...drawn, ...Array.from({ length: this.#held - drawn.length }, () => '')];
   };
 
+  /** The status line's segments of the status views, for a screen `columns` wide. */
+  status(screen: { columns: number }): StatusViews {
+    return this.#surfaces.status({ runtime: this.#runtime, columns: screen.columns });
+  }
+
+  /** The panels, numbered in the order they were put: what `/views` prints. */
+  listPanels(): string {
+    const list = listPanels(this.#panels());
+
+    return this.#surfaces.isLost() ? `${list}\n${this.#drawing.dim(PANELS_LOST_NOTE)}` : list;
+  }
+
+  /**
+   * The panel `target` names (a number, a key or `<extension>/<key>`) drawn as it is now, as text
+   * to print, or a line saying why there is none. It is a snapshot: the panel is not followed.
+   */
+  showPanel(target: string): string {
+    const picked = pickPanel({ panels: this.#panels(), target });
+
+    if ('said' in picked) return picked.said;
+
+    return this.#drawing
+      .panelRows({
+        runtime: this.#pending ?? this.#runtime,
+        view: picked.view,
+        columns: harnessColumns(this.#params.columns()),
+        noColor: this.#params.noColor(),
+        lost: this.#surfaces.isLost(),
+      })
+      .join('\n');
+  }
+
+  /**
+   * The feed is lost: what the status views last said is no longer drawn, as nothing will remove
+   * it. What is live in the footer stays, to be written when it is idle or the run ends.
+   */
+  feedLost(): void {
+    if (this.#closed) return;
+
+    this.#surfaces.clear();
+    this.#params.redraw();
+  }
+
   /**
    * Makes the runtime of the width class `screen.columns` is in, when the one in use is of another.
    * The screen calls it when it is about to draw, not while it builds the frame: it subscribes to
@@ -128,7 +187,8 @@ export class ViewsFooter implements ViewsSource {
     this.#pending = made;
 
     // A feed that delivers as it is subscribed to has filled it already, before it was pending.
-    if (made.views('transcript').length > 0) this.#changed(made);
+    // On any surface drawn; `#changed` takes it over only once it covers the old runtime's.
+    if (this.#surfaces.hasViews(made)) this.#changed(made);
   }
 
   /** Writes every live view to the scrollback: the run ended. */
@@ -152,27 +212,38 @@ export class ViewsFooter implements ViewsSource {
     this.#runtime.close();
   }
 
+  /** The panels of the runtime the views are taken from: a pending one is empty until its feed has filled it. */
+  #panels(): ResolvedView[] {
+    return panelsInOrder(this.#runtime.views('panel'));
+  }
+
   #open(columns: number): UiRuntime {
     const runtime = createUiRuntime({
       feed: this.#params.feed,
-      // No optional surface is announced: a view for one is placed on the transcript.
-      capabilities: capabilitiesOf({ catalogue: terminalCatalogue }),
+      // Only the surfaces this chat draws are announced: a view for another is placed on the transcript.
+      capabilities: capabilitiesOf({
+        catalogue: terminalCatalogue,
+        surfaces: ANNOUNCED_SURFACES,
+      }),
       widthClass: widthClassOf(columns),
     });
 
-    runtime.subscribeSurface({ surface: 'transcript', listener: () => this.#changed(runtime) });
+    this.#surfaces.subscribe({ runtime, listener: () => this.#changed(runtime) });
 
     return runtime;
   }
 
   /**
    * A surface of one of the runtimes changed. The placer follows the runtime in use; the new one
-   * takes over with its first views, which are the same as the old one's (they share the feed).
+   * takes over once it holds a view on every surface the old one does (they share the feed), so
+   * no view reads as removed. Until then the old one stays in use and observed: it keeps working.
    */
   #changed(runtime: UiRuntime): void {
     if (this.#closed) return;
 
     if (runtime === this.#pending) {
+      if (!this.#surfaces.covers({ runtime, held: this.#runtime })) return;
+
       this.#runtime.close();
       this.#runtime = runtime;
       this.#pending = undefined;

@@ -2,7 +2,8 @@ import { PassThrough } from 'node:stream';
 import { stripVTControlCharacters } from 'node:util';
 import { createElement } from 'react';
 import { renderToString } from 'ink';
-import { vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ViewFeedEvent } from '@sheavly/ui-runtime/runtime/runtime.types';
 import {
   entryEvent,
@@ -11,12 +12,62 @@ import {
   removedEntry,
 } from '@sheavly/ui-runtime/testing/view-entries.fake';
 import { fakeViewFeed } from '@sheavly/ui-runtime/testing/view-feed.fake';
+import { Activity } from '../react-screen/activity.component.js';
 import { ReactScreen } from '../react-screen/react-screen.component.js';
 import { ReactView } from '../react-screen/react-view.service.js';
 import type { DrawViews } from '../react-screen/react-screen.types.js';
 import { ViewsFooter } from '../react-screen/views-footer.service.js';
 import { ChatScreen } from '../tui/chat-screen.service.js';
+import type { StatusInfo } from '../tui/tui.types.js';
 import { fakeTerminal } from './terminal.fake.js';
+
+/** Test-only: fake timers for each test of the file that calls it, which `viewsWorld` needs. */
+export function useFakeViewTimers(): void {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
+
+/** The world's status line (`statusRow`) as the reader sees it, at `columns` or the screen's width. */
+export function statusLineOf(world: { statusRow: (columns?: number) => string }, columns?: number) {
+  return stripVTControlCharacters(world.statusRow(columns));
+}
+
+/** The pieces of a status line the harness drew itself: all but the marker and the ones of views (`⬡ …`). */
+function harnessPiecesOf(line: string): string[] {
+  return line
+    .replace(/ ?…$/, '')
+    .split(' · ')
+    .filter((piece) => !piece.startsWith('⬡'));
+}
+
+/**
+ * Expects the status line of `world` at `columns` to hold the harness's own pieces exactly as the
+ * line of `bare` (a world with no views) does: none dropped, shrunk or changed, whatever the views
+ * said, and the model, the context and the mode in it whenever they are in the bare one.
+ */
+export function expectHarnessIntact(params: {
+  world: { statusRow: (columns?: number) => string };
+  bare: { statusRow: (columns?: number) => string };
+  columns: number;
+}): void {
+  const { columns } = params;
+  const shown = harnessPiecesOf(statusLineOf(params.world, columns));
+  const expected = harnessPiecesOf(statusLineOf(params.bare, columns));
+
+  expect(shown, `columns ${String(columns)}`).toEqual(expected);
+
+  for (const [name, piece] of [
+    ['model', 'Fast'],
+    ['context', 'context ?'],
+    ['mode', 'mode: ask'],
+  ] as const) {
+    expect(shown.includes(piece), `${name} at ${String(columns)}`).toBe(expected.includes(piece));
+  }
+}
 
 /** A text view's root: the one component a test patches by its id. */
 export const textRoot = (content: string) => ({ type: 'text', id: 't', content });
@@ -49,6 +100,10 @@ export function viewsWorld(
     draw?: DrawViews;
     /** Told the first time a view cannot be drawn. */
     onDrawFailure?: (error: unknown) => void;
+    /** The title of the card of a node, for the label of an anchored view. */
+    anchorTitle?: (node: NodeId) => string | undefined;
+    /** What the status line says besides the defaults (a ready `Fast` in `ask` mode): a run that works. */
+    status?: Partial<StatusInfo>;
   } = {},
 ) {
   const { columns = 80, rows = 24, initial } = params;
@@ -59,7 +114,13 @@ export function viewsWorld(
   Object.defineProperty(terminal, 'columns', { get: () => width });
 
   const stdout = Object.assign(new PassThrough(), { isTTY: false, columns, rows });
-  const status = { state: 'ready' as const, model: 'Fast', mode: 'ask' as const, tasks: 0 };
+  const status: StatusInfo = {
+    state: 'ready',
+    model: 'Fast',
+    mode: 'ask',
+    tasks: 0,
+    ...params.status,
+  };
   const view = new ReactView({
     terminal,
     stdout,
@@ -91,6 +152,7 @@ export function viewsWorld(
       redraws += 1;
     },
     ...(params.draw && { draw: params.draw }),
+    ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
     ...(params.onDrawFailure && { onDrawFailure: params.onDrawFailure }),
   });
   let position = initial ? 100 : 0;
@@ -109,7 +171,14 @@ export function viewsWorld(
       clock += ms;
       vi.advanceTimersByTime(ms);
     },
-    put: (params: { root: unknown; key?: string; rev?: number; extra?: Record<string, unknown> }) =>
+    put: (params: {
+      root: unknown;
+      key?: string;
+      rev?: number;
+      owner?: string;
+      surface?: string;
+      extra?: Record<string, unknown>;
+    }) =>
       driver.emit(
         entryEvent(
           putEntry({
@@ -120,9 +189,36 @@ export function viewsWorld(
           }),
         ),
       ),
-    patch: (params: { ops: unknown[]; rev: number; key?: string }) =>
+    patch: (params: { ops: unknown[]; rev: number; key?: string; owner?: string }) =>
       driver.emit(entryEvent(patchEntry({ ...params, position: next() }))),
-    remove: (key = 'main') => driver.emit(entryEvent(removedEntry({ key, position: next() }))),
+    remove: (key = 'main', owner?: string, reason?: string) =>
+      driver.emit(
+        entryEvent(
+          removedEntry({
+            key,
+            position: next(),
+            ...(owner && { owner }),
+            ...(reason && { reason }),
+          }),
+        ),
+      ),
+    /**
+     * The status line alone, as the screen draws it at `columns` (the screen's by default), styling
+     * included: the state and the harness's segments, then the views' segments the footer gives it.
+     */
+    statusRow: (at?: number) => {
+      const width = at ?? view.columns;
+
+      return renderToString(
+        createElement(Activity, {
+          ...status,
+          colors: view.palette.colors,
+          columns: width,
+          views: footer.status({ columns: width }),
+        }),
+        { columns: width },
+      );
+    },
     /**
      * The terminal becomes `next` columns wide, and the view, which draws on a resize, fits the
      * footer to it (`ReactView` does that before it builds a frame). `rows()` alone changes nothing.

@@ -2,7 +2,7 @@ import type { Renderer } from '../render/render.service.js';
 import type { RunningTool, Write } from '../render/render.types.js';
 import { defaultPalette } from '../theme/palette.utils.js';
 import type { Palette } from '../theme/theme.types.js';
-import { unknownPromptCommand } from './chat-prompt.helper.js';
+import { runConversationCommand } from './chat-prompt.helper.js';
 import type { LinkFile } from '../changes/changes.types.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
 import { describeCommand, describeLatest } from './chat-describe.helper.js';
@@ -10,18 +10,21 @@ import { CHAT_HELP, LINE_COLUMNS, STOP_SAID } from './chat.constants.js';
 import type {
   ChatConversation,
   ChatRun,
+  CommandContext,
   Describer,
   HearingHooks,
   Leave,
   PendingWork,
   RunState,
   TurnOutcome,
+  ViewsPanels,
 } from './chat.types.js';
+import { viewsSaid } from './chat-views.helper.js';
 import { parseChatInput } from './chat.utils.js';
 import { ItemHearing } from './item-hearing.service.js';
+import type { NodeTitles } from './node-titles.service.js';
 import type { StopResult } from '../interrupt/interrupt.types.js';
 import { describeFailure } from '../render/terminal-text.utils.js';
-import { runEffortCommand, runModelCommand } from './chat-model.helper.js';
 import { hearQueueNotice } from './chat-notice.helper.js';
 import { EarlierCommand } from './earlier-command.service.js';
 import { OwedMessages } from './owed-messages.service.js';
@@ -36,12 +39,11 @@ import type { ClipboardReader } from '../clipboard/clipboard-reader.service.js';
  * feed's items through `hear`. A UI decides what a key does (Ctrl+C is `stop`) and what to show;
  * this only does it.
  *
- * The chat's commands (`/help`, `/model`, `/attach`, `/paste`, `/attachments`, `/detach`, `/stop`, `/exit`,
- * `/close`) and skills (`/<name>`) are read here, so every
+ * The chat's commands (`/help`, `/model`, `/attach`, `/paste`, `/attachments`, `/detach`, `/views`,
+ * `/stop`, `/exit`, `/close`) and skills (`/<name>`) are read here, so every
  * UI that has a text box treats them the same.
  */
 export class ChatSession {
-  readonly #conversation: ChatConversation;
   readonly #write: Write;
   readonly #onQueue: (queue: readonly string[]) => void;
   readonly #onBusy: (busy: boolean) => void;
@@ -56,6 +58,8 @@ export class ChatSession {
   readonly #hearing: ItemHearing;
   /** The lines the backend accepted from this chat and has not finished with. */
   readonly #owed = new OwedMessages();
+  /** The conversation and what the commands that send, switch or list views need, taken as one by their helpers. */
+  readonly #context: CommandContext;
   /** What the UI was last told, so `onBusy` fires on a change only. */
   #reportedBusy = false;
   /** From the main run's start on the feed to its `done`. */
@@ -106,13 +110,22 @@ export class ChatSession {
     cwd?: string;
     /** What `/paste` reads and the clock it names an image by: this session's own unless a test says. */
     attachments?: { clipboard?: ClipboardReader; now?: () => number };
+    /** Keeps the title of each card the session draws, for a UI that labels a view with it. */
+    nodeTitles?: NodeTitles;
+    /** What `/views` lists and draws; none on a screen that draws no views. */
+    panels?: ViewsPanels;
   }) {
-    this.#conversation = params.conversation;
     this.#attachments = new ChatAttachments({
       conversation: params.conversation,
       cwd: params.cwd ?? process.cwd(),
       ...params.attachments,
     });
+    this.#context = {
+      conversation: params.conversation,
+      attachments: this.#attachments,
+      owed: this.#owed,
+      panels: params.panels,
+    };
     this.#write = params.write;
     this.earlier = new EarlierCommand(params.renderer);
     this.#onQueue = params.onQueue ?? (() => undefined);
@@ -123,6 +136,7 @@ export class ChatSession {
     this.#hearing = new ItemHearing({
       renderer: params.renderer,
       write: params.write,
+      ...(params.nodeTitles && { titles: params.nodeTitles }),
       hooks: {
         onRunStart: (start) => this.#startRun(start),
         onRunEnd: (outcome) => this.#endRun(outcome),
@@ -212,7 +226,7 @@ export class ChatSession {
     if (!run) return cancelled ? 'stopped' : 'idle';
     if (run.stopAsked) return 'stopping';
     run.stopAsked = true;
-    this.#conversation
+    this.#context.conversation
       .stop()
       .catch((caughtError: unknown) =>
         this.#print(`✗ Could not stop the run: ${describeFailure(caughtError)}`),
@@ -226,12 +240,13 @@ export class ChatSession {
    * running until the user sends the next line, as reopening never sends pending input.
    */
   restoreQueued(lines: readonly string[]): void {
-    this.#showQueue(lines);
+    this.#queued = [...lines];
+    this.#onQueue(this.#queued);
   }
 
   /** Drops the backend's waiting lines, which a user who closes the conversation does not want sent; once. */
   dropQueued(): Promise<void> {
-    this.#dropping ??= this.#conversation
+    this.#dropping ??= this.#context.conversation
       .setQueue([])
       .catch((caughtError: unknown) =>
         this.#print(`✗ Could not drop the queued lines: ${describeFailure(caughtError)}`),
@@ -303,25 +318,22 @@ export class ChatSession {
           describeCommand({ from: this.#describer, kind: parsed.kind, target: parsed.target }),
         );
         break;
+      case 'views':
+        this.#print(viewsSaid({ panels: this.#context.panels, target: parsed.target }));
+        break;
       case 'earlier':
         await this.#printCommand(() => this.earlier.run(this.#run !== undefined));
         break;
       case 'model':
-        await this.#printCommand(() => this.#modelCommand(parsed.name));
+      case 'effort':
+      case 'prompt':
+        await this.#printCommand(() => runConversationCommand({ context: this.#context, parsed }));
         break;
       case 'attach':
       case 'paste':
       case 'attachments':
       case 'detach':
         await this.#printCommand(() => this.#attachments.run(parsed));
-        break;
-      case 'effort':
-        await this.#printCommand(() =>
-          runEffortCommand({ conversation: this.#conversation, typed: parsed.name }),
-        );
-        break;
-      case 'prompt':
-        await this.#printCommand(() => this.#sendPrompt(parsed.text));
         break;
       case 'empty':
         break;
@@ -342,52 +354,15 @@ export class ChatSession {
     }
   }
 
-  /**
-   * Sends a message, which runs any skills it mentions (`/<name>` anywhere in it); one it starts
-   * with that no skill has is an unknown command, reported instead of sent. What it does is heard
-   * on the feed, and the line is owed until it does; what is returned is printed.
-   */
-  async #sendPrompt(text: string): Promise<string | undefined> {
-    const unknown = await unknownPromptCommand({ text, conversation: this.#conversation });
-
-    if (unknown) return `Unknown command /${unknown}; /help lists them.`;
-
-    // Whether the backend starts the line or queues it, it takes these staged files with it; a
-    // file staged while the send is in flight is for the next line, so only these are cleared.
-    const sent = this.#attachments.takeSent();
-    const { messageId } = await this.#conversation.submit(text, sent.inputs);
-
-    this.#attachments.clearSent({ sent, messageId });
-    this.#owed.owe(messageId);
-
-    return undefined;
-  }
-
-  /** `/model`, and after a switch the warning for staged images the new model cannot see. */
-  async #modelCommand(typed: string | undefined): Promise<string> {
-    const said = await runModelCommand({ conversation: this.#conversation, typed });
-
-    if (typed === undefined) return said;
-
-    const warning = await this.#attachments.warnAfterSwitch();
-
-    return warning ? `${said}\n${warning}` : said;
-  }
-
   /** The tree's notices of the backend's queue: what waits, and what was refused. */
   #hearNotice(item: Parameters<HearingHooks['onNotice']>[0]): void {
     hearQueueNotice({
       item,
       owed: this.#owed,
       attachments: this.#attachments,
-      showQueue: (queued) => this.#showQueue(queued),
+      showQueue: (queued) => this.restoreQueued(queued),
       print: (text) => this.#print(text),
     });
-  }
-
-  #showQueue(queued: readonly string[]): void {
-    this.#queued = [...queued];
-    this.#onQueue(this.#queued);
   }
 
   /**

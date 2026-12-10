@@ -38,6 +38,7 @@ export function ReactScreen(props: ReactScreenProps) {
             columns={props.columns}
             reducedMotion={props.reducedMotion ?? false}
             noColor={props.noColor ?? false}
+            {...(props.viewStatus && { views: props.viewStatus })}
           />
         ) : (
           <Text wrap="truncate-end">{statusNotice}</Text>

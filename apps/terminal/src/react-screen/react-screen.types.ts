@@ -1,7 +1,7 @@
 import type { Terminal } from '@earendil-works/pi-tui';
 import type { Palette, Theme } from '../theme/theme.types.js';
 import type { EditorOptions } from '../tui/chat-view.types.js';
-import type { StatusInfo } from '../tui/tui.types.js';
+import type { StatusInfo, StatusViews } from '../tui/tui.types.js';
 import type { drawViews } from './draw-views.helper.js';
 
 export type TranscriptLine = { id: number; text: string };
@@ -31,6 +31,8 @@ export type ActivityProps = StatusInfo & {
   reducedMotion?: boolean;
   /** `NO_COLOR`: draw no colour at all, the text markers stay. */
   noColor?: boolean;
+  /** The segments of the status views, after the harness's own. */
+  views?: StatusViews;
 };
 
 export type EditorFrame = {
@@ -45,11 +47,14 @@ export type EditorFrame = {
 export type ViewsRender = (screen: { columns: number; rows: number }) => string[];
 
 /**
- * Where a `ReactView` gets the live views' rows. `fit` is called when the view is about to draw,
- * before it builds the frame, and may change what `rows` answers; `rows` must change nothing else.
+ * Where a `ReactView` gets the live views' rows and the status line's view segments. `fit` is
+ * called when the view is about to draw, before it builds the frame, and may change what `rows` and
+ * `status` answer; they must change nothing else and are asked for every frame, so they answer
+ * from what is already made.
  */
 export type ViewsSource = {
   rows: ViewsRender;
+  status: (screen: { columns: number }) => StatusViews;
   fit: (screen: { columns: number }) => void;
 };
 
@@ -57,6 +62,8 @@ export type ReactScreenProps = {
   history: TranscriptLine[];
   /** The live views' rows, drawn above the status line after the queue and before the reply's tail. */
   views?: string[];
+  /** The status views' segments for the status line. */
+  viewStatus?: StatusViews;
   live: string;
   approval: string;
   queue: string;

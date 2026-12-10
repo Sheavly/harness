@@ -4,6 +4,7 @@ import type { RunningTool, Write } from '../render/render.types.js';
 import { CardPlacer } from './card-placer.service.js';
 import type { HearingHooks } from './chat.types.js';
 import { failedRunMessage, runStateOf } from './chat.utils.js';
+import type { NodeTitles } from './node-titles.service.js';
 
 /**
  * The step every transcript view shares: it takes the items of a feed in the order the feed told
@@ -18,10 +19,18 @@ export class ItemHearing {
   readonly #write: Write;
   readonly #hooks: HearingHooks;
   readonly #placer = new CardPlacer();
+  readonly #titles: NodeTitles | undefined;
   #reportedTools: readonly RunningTool[];
   #reportedThinking = false;
 
-  constructor(params: { renderer: Renderer; write: Write; hooks: HearingHooks }) {
+  /** `titles`, when given, keeps the title of every card heard (a follower keeps none). */
+  constructor(params: {
+    renderer: Renderer;
+    write: Write;
+    hooks: HearingHooks;
+    titles?: NodeTitles;
+  }) {
+    this.#titles = params.titles;
     this.#renderer = params.renderer;
     this.#write = params.write;
     this.#hooks = params.hooks;
@@ -34,6 +43,9 @@ export class ItemHearing {
    * be a later item.
    */
   hear(item: ChatItem): void {
+    // On arrival, not when drawn: the card is known to this terminal even while it waits for its call.
+    this.#titles?.remember(item);
+
     for (const placed of this.#placer.place(item)) this.#hearPlaced(placed);
   }
 

@@ -191,7 +191,7 @@ describe('fitStatus: a busy and an idle line at 60, 80 and 120 columns', () => {
     );
   });
 
-  it('ranks the state, the time, the stop hint, the step, the model, the context fill, the mode, the cost, then the rest', () => {
+  it('ranks the state, the time, the stop hint, the step, the model, the context fill, the mode, the cost, the rest, then the views', () => {
     const order = Object.entries(STATUS_PRIORITY)
       .sort(([, a], [, b]) => a - b)
       .map(([name]) => name);
@@ -208,6 +208,8 @@ describe('fitStatus: a busy and an idle line at 60, 80 and 120 columns', () => {
       'effort',
       'background',
       'branch',
+      'flash',
+      'view',
     ]);
   });
 

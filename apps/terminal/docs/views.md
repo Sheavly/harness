@@ -8,9 +8,14 @@ out does not compile.
 
 The Ink chat draws the views of a conversation's transcript surface in its footer
 (`LiveViews`, placed by `react-screen/views-footer.service.ts`) and writes each to the scrollback
-once it is done ([chat](chat.md), "Extension views"). The `classic` and `plain` modes and `follow`
-draw none yet: `textOfViews`, a helper that writes the same views as plain text, is not wired
-into them. What exists is the catalogue, the frame, the environment, a helper that builds the
+once it is done; a view anchored to a node has a `↳` row naming the node's card (the card the
+extension anchored to, shown with the card's own title: the extension chose the anchor and may
+name any node, so the row is no claim of ownership). Its status
+views and notifications are segments of the status line (text through `views/status-text.utils.ts`),
+and its panels are listed and drawn on demand by `/views` (`views/panel-list.utils.ts`; the block
+goes through the same catalogue and frame) ([chat](chat.md), "Extension views"). The `classic` and
+`plain` modes and `follow` draw none yet: `textOfViews`, a helper that writes the same views as
+plain text, is not wired into them. What exists is the catalogue, the frame, the environment, a helper that builds the
 provider tree (`terminalViews`), `LiveViews`, `textOfViews`, and tests.
 
 ## The pieces

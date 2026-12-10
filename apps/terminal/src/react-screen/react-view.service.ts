@@ -181,6 +181,7 @@ export class ReactView implements ChatView {
       live: this.#live,
       ...(this.#views && {
         views: this.#views.rows({ columns: Math.max(1, columns), rows: Math.max(2, rows) }),
+        viewStatus: this.#views.status({ columns: Math.max(1, columns) }),
       }),
       approval: this.#approval,
       queue: this.#queue,

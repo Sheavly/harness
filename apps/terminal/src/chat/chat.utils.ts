@@ -93,11 +93,31 @@ export function parseChatInput(line: string): ChatInput {
 
   if (command === '/model') return { kind: 'model', name: rest[0] };
   if (command === '/effort') return { kind: 'effort', name: rest[0] };
+
+  return parseTargetCommand({ command, rest }) ?? { kind: 'prompt', text };
+}
+
+/**
+ * The commands that name what to show: `/changes`, `/errors` and `/output` take the rest of the
+ * line, `/views` one panel (a number or a key, which has no spaces). Undefined for any other.
+ */
+function parseTargetCommand(params: {
+  command: string | undefined;
+  rest: string[];
+}): ChatInput | undefined {
+  const { command, rest } = params;
+
+  if (command === '/views') {
+    return rest.length > 1
+      ? { kind: 'usage', message: '/views takes at most one panel: a number or a key.' }
+      : { kind: 'views', target: rest[0] };
+  }
+
   if (command === '/changes') return { kind: 'changes', target: rest.join(' ') || undefined };
   if (command === '/errors') return { kind: 'errors', target: rest.join(' ') || undefined };
   if (command === '/output') return { kind: 'output', target: rest.join(' ') || undefined };
 
-  return { kind: 'prompt', text };
+  return undefined;
 }
 
 /**
