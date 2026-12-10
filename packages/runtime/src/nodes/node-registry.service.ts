@@ -1,9 +1,8 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import { isInNamespace, jsonBytes } from '@sheavly/protocol/extension/extension.utils';
 import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
-import { MAX_NODE_STATUS_CHARS, MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
+import { MAX_NODE_STATUS_CHARS } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
-import { isConsistentNode } from '@sheavly/protocol/node/node.utils';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import { NODE_STATE_OF_OUTCOME } from '@sheavly/protocol/status/status.constants';
 import { canTransition } from '@sheavly/protocol/status/status.utils';
@@ -23,6 +22,9 @@ import type {
 import { extensionNodeFitsTree } from './tree-channel-entries.utils.js';
 import {
   applyExtensionFields,
+  assertConsistentNode,
+  assertNodeNotHeld,
+  assertNodeRoom,
   changedExtensionFields,
   closedNodeError,
   copyOfNode,
@@ -59,6 +61,8 @@ export class NodeRegistry {
   readonly #tree = new ChannelLog();
   readonly #quota = new EntryQuota();
   readonly #ids: NodeIds;
+  /** The nodes put back under the id a stored conversation gave them, whose channel the store holds. */
+  readonly #restoredIds = new Set<NodeId>();
 
   /** `ids` is `NodeIds.readStored` for a reopened conversation, and a new counter otherwise. */
   constructor(options: { ids?: NodeIds } = {}) {
@@ -70,6 +74,11 @@ export class NodeRegistry {
     return this.#tree;
   }
 
+  /** The ids of the nodes `restore` put back under their stored id: a copy, as of now. */
+  restoredIds(): ReadonlySet<NodeId> {
+    return new Set(this.#restoredIds);
+  }
+
   /** Starts a node, running, under `parent` (unknown or released: refused). */
   open(params: OpenNode): NodeRecord {
     return this.#add({ ...params, state: 'running', startedAt: now() });
@@ -77,8 +86,10 @@ export class NodeRegistry {
 
   /**
    * Puts back a node a stored conversation had, as it was: open, idle or ended. Its channel begins
-   * with `opened` as it is restored, and, for one that ended, `closed`. Throws when the pieces
-   * contradict each other (`isConsistentNode`).
+   * with `opened` as it is restored, and, for one that ended, `closed`. With an `id` the node
+   * keeps the id it had (a reopened conversation goes on with it): the counter must have issued it
+   * (`invalid_node_id`) and no live node may have it (`duplicate_node`); without one an id is
+   * minted. Throws when the pieces contradict each other (`isConsistentNode`).
    */
   restore(params: RestoredNode): NodeRecord {
     const node = this.#add(params);
@@ -398,30 +409,26 @@ export class NodeRegistry {
   }
 
   #add(params: RestoredNode & { state: NodeState; startedAt: number }): NodeRecord {
-    const { parent, state } = params;
+    const { parent, kind, id: given } = params;
 
     if (parent !== undefined) this.#require(parent);
 
-    // The tree's snapshot holds every node, so a conversation holds at most that many, ended ones
-    // included: finished work is released at the turn boundary, which makes room.
-    if (this.#nodes.size >= MAX_TREE_NODES) {
-      throw new NodeError({
-        reason: 'too_many_nodes',
-        message: `${String(MAX_TREE_NODES)} nodes are already held; release finished ones first`,
-      });
-    }
+    assertNodeRoom(this.#nodes.size);
 
-    const node = newNodeRecord({ id: this.#ids.next(params.kind), ...params });
+    const id = given === undefined ? this.#ids.next(kind) : this.#ids.adopt({ id: given, kind });
 
-    if (!isConsistentNode(node)) {
-      throw new NodeError({
-        reason: 'inconsistent_node',
-        message: `A node cannot be ${state} with that end time and outcome`,
-      });
-    }
+    if (given !== undefined) assertNodeNotHeld({ id, nodes: this.#nodes });
 
-    // Spent only now that the node is accepted: a refused start leaves no number to read as released.
-    this.#ids.spend();
+    // `id` last: a restored node's own, or the one minted, never the `undefined` of a node with none.
+    const node = newNodeRecord({ ...params, id });
+
+    assertConsistentNode(node);
+
+    // Spent only now that the node is accepted: a refused start leaves no number to read as
+    // released. A node put back under its stored id spends none: the counter is past it already.
+    if (given === undefined) this.#ids.spend();
+    else this.#restoredIds.add(id);
+
     this.#nodes.set(node.id, node);
     this.#channels.set(node.id, new ChannelLog());
     this.#append({ type: 'opened', node });

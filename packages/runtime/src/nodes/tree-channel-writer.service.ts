@@ -29,6 +29,7 @@ import type {
   StoredTree,
 } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
+import { openAgentIdsOf, restoredAgentChange, storedAgentsOf } from './resumed-agent.utils.js';
 import { readStoredChannel } from './stored-channel.helper.js';
 import { StoredChannel } from './stored-channel.service.js';
 import {
@@ -154,21 +155,10 @@ export class TreeChannelWriter
     });
     const rootId = () => nodes.list().find((node) => node.parent === undefined)?.id;
 
-    if (storage.resumedTree) writer.#closeStale();
+    if (storage.resumedTree) writer.#closeStale(openAgentIdsOf(nodes.list()));
     else writer.tell((stamp) => treeOpenedEntry(stamp));
 
-    // Parents before children: the registry lists nodes in the order they were made. A tree that
-    // is new for a conversation restored from its stream also writes the sub-agents that had
-    // ended and the sessions released, which the stream said and no other channel does.
-    for (const node of nodes.list()) {
-      if (node.kind !== 'agent') continue;
-
-      if (isOpenState(node.state)) {
-        writer.tell((stamp) => agentNodeEntry({ ...stamp, type: 'node_opened', node }));
-      } else if (!storage.resumedTree) {
-        writer.tell((stamp) => agentNodeEntry({ ...stamp, type: 'node_closed', node }));
-      }
-    }
+    writer.#tellAgents({ nodes, resumed: storage.resumedTree });
 
     if (!storage.resumedTree) {
       for (const session of sessions.releasedSessions()) {
@@ -226,14 +216,16 @@ export class TreeChannelWriter
   /**
    * A reopened conversation finds, in the tree it goes on from, what the stopped process left: nodes
    * still open, which nobody saw end, are closed as `lost`, and approvals still waiting, which
-   * nobody can answer now, are given up. When there was either, one `server_restarted` entry says
-   * so after them. A tree with nothing unfinished writes none, so reopening a conversation that
-   * ended cleanly, again and again, is never told the server restarted. The channel then goes on
-   * with this process's own nodes.
+   * nobody can answer now, are given up. The agents the conversation goes on with (`keep`, the open
+   * agent nodes its registry holds) are not lost: they are open still. When there was either, one
+   * `server_restarted` entry says so after them. A tree with nothing unfinished writes none, so
+   * reopening a conversation that ended cleanly, again and again, is never told the server
+   * restarted. The channel then goes on with the nodes the registry holds, which are told as new
+   * only when the tree did not hold them.
    */
-  #closeStale(): void {
+  #closeStale(keep: ReadonlySet<NodeId>): void {
     const { nodes, approvals } = this.view;
-    const lost = nodes.filter((node) => isOpenState(node.state));
+    const lost = nodes.filter((node) => isOpenState(node.state) && !keep.has(node.id));
 
     for (const node of lost) this.tell((stamp) => lostNodeEntry({ ...stamp, node }));
 
@@ -246,6 +238,36 @@ export class TreeChannelWriter
     this.tell((stamp) =>
       serverRestartedEntry({ ...stamp, lost, approvalsGivenUp: approvals.length }),
     );
+  }
+
+  /**
+   * The agents the registry holds when the writer attaches, parents before children (the registry
+   * lists nodes in the order they were made). A tree that is new for a conversation restored from
+   * its stream also writes the sub-agents that had ended, which the stream said and no other
+   * channel does. One a reopen goes on with is not opened again: it is told only when it differs
+   * from what the stored tree held (`restoredAgentChange`), as an update.
+   */
+  #tellAgents(params: { nodes: NodeRegistry; resumed: ResumedTree | undefined }): void {
+    const { nodes, resumed } = params;
+    const stored = storedAgentsOf(resumed);
+
+    for (const node of nodes.list()) {
+      if (node.kind !== 'agent') continue;
+
+      if (!isOpenState(node.state)) {
+        if (!resumed) this.tell((stamp) => agentNodeEntry({ ...stamp, type: 'node_closed', node }));
+
+        continue;
+      }
+
+      const change = resumed ? restoredAgentChange({ node, stored: stored?.get(node.id) }) : 'new';
+
+      if (change === 'same') continue;
+
+      const type = change === 'new' ? 'node_opened' : 'node_updated';
+
+      this.tell((stamp) => agentNodeEntry({ ...stamp, type, node }));
+    }
   }
 
   /**

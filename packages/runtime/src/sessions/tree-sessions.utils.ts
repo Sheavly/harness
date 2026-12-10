@@ -1,8 +1,11 @@
+import { counterOfNodeId, nodeIdTextFor } from '@sheavly/protocol/node/node-id.utils';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { AgentNodeView as AgentNode, ReleasedSession } from '../nodes/nodes.types.js';
 import { sessionDetailsOf } from './session-nodes.utils.js';
+import { MAX_SESSION_DEPTH } from './sessions.constants.js';
+import { parentsFirst } from './sessions.utils.js';
 import type { TreeSessions } from './sessions.types.js';
 
 /**
@@ -142,16 +145,91 @@ function releasedWithParent(params: {
 }
 
 /**
+ * The live sessions a reopen goes on with, each under the node it had: the session's newest node
+ * names the session (`sessionId`: a node written before the id was cannot be gone on from), is
+ * still `running` or `idle`, and is the main agent's, or hangs from the node its parent session
+ * goes on with. A child whose stored parent node is not that one (the parent was lost, ended, or
+ * has a newer node since: a conversation stored before a reopen kept its nodes) is left to end as
+ * before, and so is a session whose node id is not an agent's counter id, is another open
+ * session's already (by number), or that is deeper than `MAX_SESSION_DEPTH`: an odd tree never
+ * throws. Whether the counter has issued the number is known only once the registry exists, so
+ * `restoreSessions` falls back for that. Parents are visited before their children, by depth.
+ */
+function openNodesOf(params: {
+  infos: ReadonlyMap<SessionId, SessionInfo>;
+  latest: ReadonlyMap<SessionId, AgentNode>;
+  sessionIdOf: ReadonlyMap<NodeId, SessionId>;
+  releasedIds: ReadonlySet<SessionId>;
+}): Map<SessionId, NodeId> {
+  const { infos, latest, sessionIdOf, releasedIds } = params;
+  const open = new Map<SessionId, NodeId>();
+  const taken = new Set<number>();
+
+  for (const info of [...infos.values()].sort((a, b) => a.depth - b.depth)) {
+    const node = latest.get(info.id);
+
+    if (node?.sessionId === undefined || releasedIds.has(info.id)) continue;
+
+    if (node.state !== 'running' && node.state !== 'idle') continue;
+
+    if (info.depth > MAX_SESSION_DEPTH) continue;
+
+    const counter = agentCounterOf(node.id);
+
+    if (counter === undefined || taken.has(counter)) continue;
+
+    if (!hangsFromOpenParent({ node, sessionIdOf, open })) continue;
+
+    taken.add(counter);
+    open.set(info.id, node.id);
+  }
+
+  return open;
+}
+
+/** Whether `node` is a main agent's or hangs from the very node its parent session goes on with. */
+function hangsFromOpenParent(params: {
+  node: AgentNode;
+  sessionIdOf: ReadonlyMap<NodeId, SessionId>;
+  open: ReadonlyMap<SessionId, NodeId>;
+}): boolean {
+  const { node, sessionIdOf, open } = params;
+
+  if (node.parent === undefined) return true;
+
+  const parentSession = sessionIdOf.get(node.parent);
+
+  return parentSession !== undefined && open.get(parentSession) === node.parent;
+}
+
+/**
+ * The number of an agent's node id (`a3`: 3), or none for an id that is not of the counter form or
+ * has another kind's letter: such a node cannot be put back under its id, since a registry only
+ * adopts an agent's id with the agent's letter. Numbers are compared, not texts, since `a3` and `x3`
+ * are one node's id.
+ */
+function agentCounterOf(id: NodeId): number | undefined {
+  const counter = counterOfNodeId(id);
+
+  return counter !== undefined && nodeIdTextFor({ kind: 'agent', counter }) === id
+    ? counter
+    : undefined;
+}
+
+/**
  * Every session of a stored tree as its newest node leaves it. `agents` are the agent nodes the tree
  * channel ever held (`ResumedTree.agents`), not the tree's own nodes: the tree is bounded and drops
- * an old ended node, so a session could vanish from it. A session is often several nodes: a reopen
- * gives the main session a new node and keeps its id, so the nodes are grouped by session id, the
+ * an old ended node, so a session could vanish from it. A session can be several nodes: a conversation
+ * stored by an earlier release gave the main session a new node on each reopen and kept its id, so
+ * the nodes are grouped by session id, the
  * session standing where its first node does and reading as its last. A node's parent is a node,
  * of whichever life, and is resolved to the session that node was, wherever it stands in `agents`
  * (a channel that starts mid-way may show a child before its parent); a node whose parent is not
  * among the nodes, or whose parents lead back to itself, is not put back (`lost`). A node with no
  * session id was written before the id was: a main one is the main session, a sub-agent is not put
- * back (`lost`), nor is anything under one, since the tree cannot say which history it had.
+ * back (`lost`), nor is anything under one, since the tree cannot say which history it had. The
+ * live sessions come parents first (`parentsFirst`: the order their nodes appeared in, but a parent
+ * before its children), so a restore never meets a child before its parent.
  *
  * Released sessions are the ones `released` names (each as its node says, or as the entry says when
  * it has no node), and every live session whose parent is released, as the registry would have
@@ -192,12 +270,18 @@ export function sessionsOfTree(params: {
 
   releasedInfos.push(...releasedWithParent({ infos, releasedIds }));
 
-  const live = [...infos.values()].filter(({ id }) => !releasedIds.has(id));
+  const live = parentsFirst([...infos.values()].filter(({ id }) => !releasedIds.has(id)));
 
   return {
     sessions: live,
     released: releasedInfos,
     nodesOf: new Map(live.map(({ id }) => [id, nodesOf.get(id) ?? []])),
+    openNodes: openNodesOf({
+      infos: new Map(live.map((info) => [info.id, info])),
+      latest,
+      sessionIdOf,
+      releasedIds,
+    }),
     // A session the release entry puts back is not lost, whatever its node held.
     lost:
       agents.filter((node) => !sessionIdOf.has(node.id)).length +

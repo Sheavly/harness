@@ -79,20 +79,19 @@ describe('a reopened conversation with sessions that were released', () => {
 });
 
 describe('a stored session id that appears twice', () => {
-  it('is refused, not restored as two nodes with the first orphaned', () => {
+  it('is restored once, not as two nodes with the first orphaned, and does not stop the reopen', () => {
     const source = new SessionRegistry();
     const stored = source.startMain({ title: 'Chat' });
     const session = source.get(stored.id);
 
     expect(session).toBeDefined();
-    expect(() => {
-      new SessionRegistry({
-        resume: {
-          sessions: session ? [session, session] : [],
-          lastTokens: [],
-        },
-      });
-    }).toThrow(expect.objectContaining({ reason: 'duplicate_session' }));
+
+    const again = new SessionRegistry({
+      resume: { sessions: session ? [session, session] : [], lastTokens: [] },
+    });
+
+    expect(again.list()).toHaveLength(1);
+    expect(again.nodes.list()).toHaveLength(1);
   });
 
   it('is refused for a session started under a live id too, not left as a ghost that is never released', () => {

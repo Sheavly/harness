@@ -32,6 +32,38 @@ export function isOpen(state: SessionState): boolean {
 }
 
 /**
+ * `sessions` with every parent before the sessions it started, and otherwise in the order given: a
+ * session already after its parent stays where it is, one before it follows its parent (and the
+ * parent's own unplaced parents, found by walking up with a loop). A parent that is not among
+ * `sessions`, or a chain that comes back on itself, ends the walk, so the result holds every
+ * session once for each time it was given and never fails on odd data.
+ */
+export function parentsFirst(sessions: readonly SessionInfo[]): SessionInfo[] {
+  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const placed = new Set<SessionInfo>();
+  const ordered: SessionInfo[] = [];
+
+  for (const session of sessions) {
+    const chain: SessionInfo[] = [];
+
+    for (
+      let next: SessionInfo | undefined = session;
+      next && !placed.has(next) && !chain.includes(next);
+      next = 'parentId' in next ? byId.get(next.parentId) : undefined
+    ) {
+      chain.push(next);
+    }
+
+    for (const member of chain.toReversed()) {
+      placed.add(member);
+      ordered.push(member);
+    }
+  }
+
+  return ordered;
+}
+
+/**
  * An event as the run feed carries it: `done` without its `messages`, which hold the whole history
  * so far and would make every copy of it grow with the square of a long conversation.
  */

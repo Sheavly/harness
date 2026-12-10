@@ -161,3 +161,89 @@ describe('a registry that goes on after the ids an earlier life stored', () => {
     expect(new NodeIds(41).next('agent')).toBe('a42');
   });
 });
+
+describe('a node put back under the id it had', () => {
+  const stored = (id: string) => ({
+    kind: 'agent' as const,
+    id: nodeIdSchema.parse(id),
+    title: 'back',
+    startedAt: 1,
+    state: 'idle' as const,
+    lastOutcome: 'completed' as const,
+  });
+
+  it('keeps that id, takes no number and is live, so it is not read as released', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(7) });
+    const back = registry.restore(stored('a3'));
+
+    expect(back.id).toBe('a3');
+    expect(registry.get(back.id)).toMatchObject({ state: 'idle', title: 'back' });
+    expect(registry.isReleased(back.id)).toBe(false);
+    expect(open(registry, 'agent').id).toBe('a8');
+  });
+
+  it('writes the opening of its channel as it does for any restored node', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(7) });
+    const { id } = registry.restore(stored('a3'));
+
+    expect(registry.channel(id).read(0)).toMatchObject([{ type: 'opened', node: { id } }]);
+    expect(registry.tree.read(0)).toMatchObject([{ type: 'opened', node: { id } }]);
+  });
+
+  it('refuses an id its counter has not issued, which a node of this life could be given', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(7) });
+
+    refuses(() => registry.restore(stored('a8')), 'invalid_node_id');
+    refuses(
+      () => registry.restore(stored('3f2b8c1e-5d4a-4e7b-9c0d-1a2b3c4d5e6f')),
+      'invalid_node_id',
+    );
+    expect(registry.list()).toEqual([]);
+  });
+
+  it('refuses an id a live node already has', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(7) });
+
+    registry.restore(stored('a3'));
+    refuses(() => registry.restore(stored('a3')), 'duplicate_node');
+    expect(registry.list()).toHaveLength(1);
+  });
+
+  it('refuses an id without the letter of an agent, though the counter issued its number', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(7) });
+
+    refuses(() => registry.restore(stored('x3')), 'invalid_node_id');
+    refuses(() => registry.restore(stored('c3')), 'invalid_node_id');
+    expect(registry.list()).toEqual([]);
+  });
+
+  it('refuses an id whose number a live node has under another letter', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(0) });
+
+    open(registry, 'agent');
+    open(registry, 'agent');
+    open(registry, 'command');
+
+    // `c3` is live: the number is the node's identity, so an agent `a3` is the same node's id.
+    refuses(() => registry.restore(stored('a3')), 'duplicate_node');
+    expect(registry.list()).toHaveLength(3);
+  });
+
+  it('is told by restoredIds, and a node that was opened or restored without an id is not', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(7) });
+    const opened = open(registry, 'agent');
+
+    registry.restore(stored('a3'));
+    registry.restore({ ...stored('a3'), id: undefined, title: 'new id' });
+
+    expect([...registry.restoredIds()]).toEqual(['a3']);
+    expect(registry.restoredIds().has(opened.id)).toBe(false);
+  });
+
+  it('is refused like any restored node when its pieces contradict each other', () => {
+    const registry = new NodeRegistry({ ids: new NodeIds(7) });
+
+    refuses(() => registry.restore({ ...stored('a3'), state: 'completed' }), 'inconsistent_node');
+    expect(registry.get(nodeIdSchema.parse('a3'))).toBeUndefined();
+  });
+});

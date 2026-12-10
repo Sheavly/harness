@@ -186,8 +186,9 @@ describe('the sessions of a stored tree', () => {
       ],
     });
 
-    expect(ids(sessions)).toEqual(['main', 'early', 'late']);
-    expect(sessions[1]).toMatchObject({ parentId: 'late', rootId: 'main', depth: 3 });
+    // `late` is `early`'s parent, so it comes first whatever the order the nodes appeared in.
+    expect(ids(sessions)).toEqual(['main', 'late', 'early']);
+    expect(sessions[2]).toMatchObject({ parentId: 'late', rootId: 'main', depth: 3 });
     expect(lost).toBe(0);
   });
 
@@ -224,5 +225,103 @@ describe('the sessions of a stored tree', () => {
 
     expect(ids(sessions)).toEqual(['main']);
     expect(lost).toBe(4);
+  });
+});
+
+describe('the sessions a reopen goes on with', () => {
+  const openNodes = (nodes: Node[], gone: string[] = []) =>
+    [...restored({ nodes, released: released(...gone) }).openNodes].map(
+      ([id, node]) => `${id}=${node}`,
+    );
+
+  it('are the sessions whose newest node is open, the main session included, under the node each had', () => {
+    expect(
+      openNodes([
+        agent({ id: 'a1', session: 'main', state: 'idle' }),
+        agent({ id: 'a2', session: 'running', parent: 'a1', state: 'running' }),
+        agent({ id: 'a3', session: 'idle', parent: 'a1', state: 'idle' }),
+        agent({ id: 'a4', session: 'ended', parent: 'a1' }),
+      ]),
+    ).toEqual(['main=a1', 'running=a2', 'idle=a3']);
+  });
+
+  it('go on with a sub-agent under a sub-agent that goes on, and leave out one under a sub-agent that ended', () => {
+    expect(
+      openNodes([
+        agent({ id: 'a1', session: 'main', state: 'idle' }),
+        agent({ id: 'a2', session: 'parent', parent: 'a1', state: 'idle' }),
+        agent({ id: 'a3', session: 'child', parent: 'a2', state: 'idle' }),
+        agent({ id: 'a4', session: 'done', parent: 'a1' }),
+        agent({ id: 'a5', session: 'orphan', parent: 'a4', state: 'idle' }),
+      ]),
+    ).toEqual(['main=a1', 'parent=a2', 'child=a3']);
+  });
+
+  it('leave out the sub-agents of a conversation stored before a reopen kept its nodes: they hang from a node that was lost', () => {
+    // The first life's main node was lost and the second life's is the live one: the child's stored
+    // parent is the first, so it is not the node its parent session goes on with.
+    expect(
+      openNodes([
+        agent({ id: 'a1', session: 'main', state: 'lost' }),
+        agent({ id: 'a2', session: 'child', parent: 'a1', state: 'idle' }),
+        agent({ id: 'a3', session: 'main', state: 'idle' }),
+      ]),
+    ).toEqual(['main=a3']);
+  });
+
+  it('leave out the main session whose newest node ended: a conversation closed before a reopen kept its main node open', () => {
+    expect(
+      openNodes([
+        agent({ id: 'a1', session: 'main' }),
+        agent({ id: 'a2', session: 'child', parent: 'a1', state: 'idle' }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('leave out a session whose node id is another open session’s, so one node id is never given twice', () => {
+    expect(
+      openNodes([
+        agent({ id: 'a1', session: 'main', state: 'idle' }),
+        agent({ id: 'a2', session: 'first', parent: 'a1', state: 'idle' }),
+        agent({ id: 'a2', session: 'second', parent: 'a1', state: 'idle' }),
+      ]),
+    ).toEqual(['main=a1', 'first=a2']);
+  });
+
+  it.each(['x2', 'c2', 'a0', 'a02', '3f2b8c1e-5d4a-4e7b-9c0d-1a2b3c4d5e6f'])(
+    'leave out a session whose node id %s is not an agent’s counter id, and what hangs from it',
+    (id) => {
+      expect(
+        openNodes([
+          agent({ id: 'a1', session: 'main', state: 'idle' }),
+          agent({ id, session: 'odd', parent: 'a1', state: 'idle' }),
+          agent({ id: 'a5', session: 'under', parent: id, state: 'idle' }),
+        ]),
+      ).toEqual(['main=a1']);
+    },
+  );
+
+  it('leave out a session deeper than the depth a session may have, and what hangs from it', () => {
+    expect(
+      openNodes([
+        agent({ id: 'a1', session: 'main', state: 'idle' }),
+        agent({ id: 'a2', session: 'one', parent: 'a1', state: 'idle' }),
+        agent({ id: 'a3', session: 'two', parent: 'a2', state: 'idle' }),
+        agent({ id: 'a4', session: 'three', parent: 'a3', state: 'idle' }),
+        agent({ id: 'a5', session: 'four', parent: 'a4', state: 'idle' }),
+      ]),
+    ).toEqual(['main=a1', 'one=a2', 'two=a3']);
+  });
+
+  it('leave out a node written before the session id, and a session that was released', () => {
+    expect(
+      openNodes(
+        [
+          agent({ id: 'a1', state: 'idle' }),
+          agent({ id: 'a2', session: 'gone', parent: 'a1', state: 'idle' }),
+        ],
+        ['gone'],
+      ),
+    ).toEqual([]);
   });
 });

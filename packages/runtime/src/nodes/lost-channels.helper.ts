@@ -17,7 +17,8 @@ import type { LostChannels } from './nodes.types.js';
  * and runs before the conversation's own nodes exist, so every unfinished channel in the store is a
  * previous process's. A channel that already ends in `closed` is left alone, so running it again
  * changes nothing. A channel of the conversation itself (the tree) is not a node's, its writer goes
- * on from what it stored, and it is left alone.
+ * on from what it stored, and it is left alone. So is a channel named in `keep`: an agent the
+ * reopened conversation goes on with, whose writer continues it where it stands.
  *
  * The `lost` entry has no outcome and no exit code, since nobody saw the node end, and goes where
  * the channel stood: the next number in a numbered channel, the last offset in a counted one. A
@@ -36,12 +37,14 @@ export async function closeLostChannels(params: {
   id: ConversationId;
   at: number;
   order: ConversationOrder;
+  /** The channels not to close: the agents that are gone on with. */
+  keep?: ReadonlySet<string> | undefined;
 }): Promise<LostChannels> {
-  const { store, id, at, order } = params;
+  const { store, id, at, order, keep } = params;
   const result: LostChannels = { closed: [], full: [], unsupported: [], failed: [] };
 
   for (const channel of await store.channels(id)) {
-    if (isConversationChannel(channel)) continue;
+    if (isConversationChannel(channel) || keep?.has(channel)) continue;
 
     try {
       const repair = await closeOne({ log: store.channel({ id, channel }), channel, at, order });
@@ -87,7 +90,9 @@ async function closeOne(params: {
 }
 
 /** Whether the channel's first entry, the `opened` one, names no form or one this release knows. */
-async function hasKnownFormat(log: ReturnType<ConversationStore['channel']>): Promise<boolean> {
+export async function hasKnownFormat(
+  log: ReturnType<ConversationStore['channel']>,
+): Promise<boolean> {
   for await (const opened of log.read('start')) return isKnownChannelFormat(opened);
 
   return true;
