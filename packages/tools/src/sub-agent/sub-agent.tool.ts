@@ -6,72 +6,10 @@ import { MAX_SESSION_DEPTH } from '@sheavly/runtime/sessions/sessions.constants'
 import { attachmentsFor } from './sub-agent-attachments.helper.js';
 import { MAX_REFERENCE_CHARS } from './sub-agent.constants.js';
 import { launcherFor } from './sub-agent-launch.helper.js';
-import { createTaskTools } from '../tasks/tasks.tool.js';
-import { createReportStatusTool } from './report-status.tool.js';
-import { createControlTool } from '../control/control.tool.js';
+import { pinProvider } from './sub-agent-tools.helper.js';
+import { toolsFor } from './sub-agent-toolset.tool.js';
 import { subAgentDescription, subAgentPrompts, startedSubAgentPrompt } from './sub-agent.prompt.js';
 import type { SubAgentOptions } from './sub-agent.types.js';
-import type { SessionRef } from '@sheavly/protocol/session/session.types';
-
-/**
- * `options` with the provider the sub-agent was pinned to, still holding the live `tools` and
- * `hooks` of `options` (copied as descriptors, so a getter stays a getter): a `start_agent` the
- * sub-agent calls later reads what is shared at that call, not what was shared when it started.
- * Every descriptor is copied as configurable, so options the caller froze still work, as they did
- * when the options were spread.
- */
-function pinProvider(params: {
-  options: SubAgentOptions;
-  selected: ReturnType<NonNullable<SubAgentOptions['selectProvider']>>;
-}): SubAgentOptions {
-  const { options, selected } = params;
-  const original: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(options);
-  const copied: PropertyDescriptorMap = {};
-
-  for (const key of Reflect.ownKeys(original)) {
-    copied[key] = { ...original[key], configurable: true };
-  }
-
-  const pinned = Object.defineProperties({}, copied);
-
-  return Object.defineProperties(pinned, {
-    provider: { value: selected.provider, enumerable: true, writable: true, configurable: true },
-    selectProvider: {
-      value: () => selected,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    },
-  }) as SubAgentOptions;
-}
-
-/**
- * The tools a sub-agent at `child`'s depth gets: the parent's, `report_status`, and what its depth
- * allows. `own` is what this sub-agent was given (a snapshot); `nested` builds the `start_agent`
- * it can call, which takes its own snapshot at that call.
- */
-function toolsFor(params: { own: SubAgentOptions; nested: SubAgentOptions; child: SessionRef }) {
-  const { own, nested, child } = params;
-  const { children, sessions, taskControl, nodes } = own.scopes;
-  const canNest = child.depth < MAX_SESSION_DEPTH;
-  const control = createControlTool({
-    nodes,
-    sessions,
-    children,
-    taskControl,
-    ...(own.resumes && { resumes: own.resumes }),
-  });
-
-  return [
-    ...own.tools,
-    createReportStatusTool({ children }),
-    // Background-capable tools need inspection, grouping and control even at the depth cap.
-    ...(canNest || own.withTaskTools
-      ? [...createTaskTools({ tasks: taskControl, nodes }), control]
-      : []),
-    ...(canNest ? [createSubAgentTool(nested)] : []),
-  ];
-}
 
 /**
  * `start_agent`: starts a sub-agent, a nested agent loop on one task, as a background task of
@@ -133,7 +71,13 @@ export function createSubAgentTool(options: SubAgentOptions) {
         options: childOptions,
         child,
         title,
-        tools: () => toolsFor({ own: childOptions, nested: nestedOptions, child }),
+        tools: () =>
+          toolsFor({
+            own: childOptions,
+            nested: nestedOptions,
+            child,
+            startAgent: createSubAgentTool,
+          }),
       });
       const started = launch({
         message: task,
