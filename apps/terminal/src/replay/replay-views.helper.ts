@@ -3,6 +3,7 @@ import { PlannedViews } from './planned-views.service.js';
 import { isViewsEntry } from './replay-entry.utils.js';
 import type { ChannelFile, ReplayEntry, ReplayOptions } from './replay.types.js';
 import type { ViewsDrawer } from './replay-views.types.js';
+import { SteppedViews } from './stepped-views.service.js';
 import { ViewsPlanner } from './views-planner.service.js';
 
 /** Reads the views channel once, to what each view ends as and where it first sits. */
@@ -22,7 +23,8 @@ async function planFrom(entries: AsyncIterable<ReplayEntry>): Promise<PlannedVie
  * they are, and a replay that does not read the views channel (`selected` lacks it) has no view to
  * draw. The first pass reads the views channel alone, through `entriesOf`, before anything is
  * written, because a view is drawn where it first appears and its last state is not known until
- * the end. A conversation with no views channel costs nothing.
+ * the end. With `--step` there is no first pass: each change is drawn as it comes. A conversation
+ * with no views channel costs nothing.
  */
 export async function viewsDrawerFor(params: {
   options: ReplayOptions;
@@ -33,6 +35,8 @@ export async function viewsDrawerFor(params: {
   const channel = selected.find((file) => file.channel === VIEWS_CHANNEL_NAME);
 
   if (options.json || channel === undefined) return undefined;
+
+  if (options.step === true) return new SteppedViews();
 
   return planFrom(entriesOf(channel));
 }

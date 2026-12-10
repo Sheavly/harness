@@ -1,8 +1,17 @@
 import type { ReactNode } from 'react';
 import type { ViewComponent, ViewComponentOf, ViewTone } from '@sheavly/protocol/view/view.types';
+import type { ViewRecord } from '@sheavly/protocol/views/views.types';
 import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import type { SafeText } from '../render/terminal-text.types.js';
 import type { AnsiColor } from '../theme/theme.types.js';
+
+/**
+ * What one entry of the views channel did to a view, for a replay that draws each change: a put
+ * or a patch leaves the view as `record`; a removal drops it, `record` being what it was, and says why.
+ */
+export type ViewChange =
+  | { kind: 'put' | 'patch'; record: ViewRecord }
+  | { kind: 'removed'; record: ViewRecord; reason: string };
 
 /** One labelled value of a `kv`. */
 export type KvItem = ViewComponentOf<'kv'>['items'][number];

@@ -105,6 +105,8 @@ export type ReplayOptions = {
   from?: string;
   /** One node's channel, by the id the tree holds (or `tree`, `usage`, `views`). */
   node?: string;
+  /** Draw each change of a view where it happened, instead of each view once at its last state. */
+  step?: true;
 };
 
 /** A cursor that does not follow the one before it in its channel: `after` was followed by `next`. */
