@@ -1,5 +1,6 @@
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
+import type { HistoryLog } from '@sheavly/core/store/store.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
@@ -89,4 +90,28 @@ export type ChildSessionScope = {
    * flight, or a task of it still holds a report that has not been delivered.
    */
   close(id: SessionId): boolean;
+};
+
+/** A session whose stored history can be read: the main session or a sub-agent, live or released. */
+export type HistorySession = { id: SessionId; main: boolean; startedAt: number };
+
+/**
+ * The stored histories of the sessions under a caller, read only, for the `history:read` grant.
+ * Every call names the session it is for: that session and every session started under it, at any
+ * depth and released ones included, are readable, and nothing else is. A session of another
+ * branch, an ancestor of the caller and one that never was read alike, as nothing. There is no way
+ * to write a log, and no store behind it that an extension could reach.
+ */
+export type HistoryReader = {
+  /**
+   * `sessionId` and every session started under it, in the order they started (the main session
+   * first on a tie, then by id), so a cursor keeps its place when a session is released. Nothing
+   * for a session that never was.
+   */
+  sessions(sessionId: SessionId): HistorySession[];
+  /**
+   * The history of `target` for reading, or nothing when `target` is not among
+   * `sessions(sessionId)`.
+   */
+  log(params: { sessionId: SessionId; target: SessionId }): Pick<HistoryLog, 'read'> | undefined;
 };
