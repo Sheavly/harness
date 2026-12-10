@@ -9,9 +9,20 @@ import { MemoryOutputStore } from '@sheavly/testing/store/memory-output.fake';
 import { createHarness } from '../../host/host.helper.js';
 import { scopeRun } from '../../testing/scope-run.fake.js';
 import { runServices } from '../run-services.helper.js';
+import type { HistoryAccess } from '../run-services.types.js';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 
 const table: Record<string, Record<string, GrantEntry>> = RUN_SERVICE_GRANTS;
+
+/** A history access whose logs hold nothing, so the `history` scope exists. */
+const emptyHistories: HistoryAccess = {
+  logOf: () => ({
+    append: () => Promise.resolve(),
+    async *read() {
+      yield* [];
+    },
+  }),
+};
 
 /**
  * Members a scope has that the table deliberately leaves out, because they gate nothing: the
@@ -94,6 +105,7 @@ async function callerOf(params: { service: string; grants: string[] }) {
   const run = scopeRun({
     outputs: new MemoryOutputStore(),
     attachmentAccess: { store: new MemoryAttachments(), types: () => new AttachmentTypes([]) },
+    historyAccess: emptyHistories,
   });
 
   await run.activate([{ name: 'caller', requires: [params.service], grants: params.grants }]);
@@ -132,6 +144,7 @@ describe('RUN_SERVICE_GRANTS against the scopes the host builds', () => {
         outputs: new MemoryOutputStore(),
         runSession,
         attachmentAccess: { store: new MemoryAttachments(), types: () => new AttachmentTypes([]) },
+        historyAccess: emptyHistories,
       }).flatMap((service) =>
         'grants' in service ? [[service.name, [...service.grants].sort()] as const] : [],
       ),

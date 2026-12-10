@@ -2,6 +2,7 @@ import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { redactDiagnosticText } from '@sheavly/core/text/diagnostic-text.utils';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
+import type { HistorySession } from '@sheavly/runtime/sessions/session-scope.types';
 import { MAX_SCAN_ENTRIES, MAX_SEARCH_LIMIT } from './history.constants.js';
 import type {
   HistoryCursor,
@@ -12,34 +13,22 @@ import type {
 } from './history.types.js';
 import { entryText, excerptAround, matchIndex, sameScope } from './history.utils.js';
 
-/** A session whose log can be read: live or released (only sub-agents are released). */
-type HistoryTarget = { id: SessionId; main: boolean; startedAt: number };
-
 /**
- * The sessions a search looks through, by start time (main first, then id, on a tie): `session` alone, or all of
- * them, starting at the cursor's session when resuming. Released sessions are included, since
- * their stored history stays readable. The order does not change when a session is released, so
- * a cursor taken before a release still resumes in the right place. A `session` or cursor that
- * names none of them is refused.
+ * The sessions a search looks through, by start time (main first, then id, on a tie): `session`
+ * alone, or all of those under the `caller`, starting at the cursor's session when resuming.
+ * Released sessions are included, since their stored history stays readable, and the order does
+ * not change when one is released, so a cursor taken before a release still resumes in the right
+ * place. A `session` or cursor that names none of them, which is any session of another branch,
+ * is refused as one that never was.
  */
 function sessionsToSearch(params: {
   options: HistoryToolOptions;
+  caller: SessionId;
   session: SessionId | undefined;
   cursor: HistoryCursor | undefined;
-}): HistoryTarget[] {
-  const { options, session, cursor } = params;
-  const known: HistoryTarget[] = [
-    ...options.sessions.list().map((info) => ({
-      id: info.id,
-      main: !('parentId' in info),
-      startedAt: info.startedAt,
-    })),
-    ...options.sessions.releasedStarts().map((each) => ({ ...each, main: false })),
-  ].sort(
-    // Ties go main first, then by id: never by live or released, which changes on a release.
-    (a, b) =>
-      a.startedAt - b.startedAt || Number(b.main) - Number(a.main) || a.id.localeCompare(b.id),
-  );
+}): HistorySession[] {
+  const { options, caller, session, cursor } = params;
+  const known = options.history.sessions(caller);
   const wanted = session ? known.filter((each) => each.id === session) : known;
 
   if (session && wanted.length === 0) throw unknownSession(session);
@@ -61,7 +50,8 @@ function sessionsToSearch(params: {
  */
 async function searchSession(params: {
   options: HistoryToolOptions;
-  info: HistoryTarget;
+  caller: SessionId;
+  info: HistorySession;
   span: { from: number; to: number | undefined };
   query: string;
   room: number;
@@ -73,8 +63,11 @@ async function searchSession(params: {
   last: number | undefined;
   stopped: 'limit' | 'budget' | 'end';
 }> {
-  const { options, info, span, query, room, budget, signal } = params;
-  const log = options.logOf({ session: info.id, main: info.main });
+  const { options, caller, info, span, query, room, budget, signal } = params;
+  const log = options.history.log({ sessionId: caller, target: info.id });
+
+  if (!log) throw unknownSession(info.id);
+
   const hits: SearchHit[] = [];
   let scanned = 0;
   let last: number | undefined;
@@ -117,11 +110,13 @@ async function searchSession(params: {
  * entries of one `session`. `cursor` resumes just after the last entry an earlier call examined,
  * inside the same span. `next` is set when the call stopped early (enough matches, or the scan
  * budget), and may lead to an empty page when nothing more matches. Throws a `ToolCallError` for
- * a `session` or a `cursor` that names no session of this conversation, or a span without a
+ * a `session` or a `cursor` that names no session under the `caller`, or a span without a
  * session or with `from` after `to`.
  */
 export async function searchHistory(params: {
   options: HistoryToolOptions;
+  /** The session that is searching: it reads its own history and that of the sessions under it. */
+  caller: SessionId;
   query: string;
   session?: SessionId | undefined;
   span?: { from?: number | undefined; to?: number | undefined };
@@ -129,7 +124,7 @@ export async function searchHistory(params: {
   cursor?: HistoryCursor | undefined;
   signal: AbortSignal;
 }): Promise<SearchPage> {
-  const { options, query, cursor, signal } = params;
+  const { options, caller, query, cursor, signal } = params;
   const asked: SearchScope = { session: params.session, ...params.span };
 
   assertCursorScope({ cursor, asked });
@@ -142,11 +137,12 @@ export async function searchHistory(params: {
   const hits: SearchHit[] = [];
   let scanned = 0;
 
-  for (const info of sessionsToSearch({ options, session, cursor })) {
+  for (const info of sessionsToSearch({ options, caller, session, cursor })) {
     // Only the cursor's own session resumes mid-way; every later one is read from its start.
     const resumeAt = info.id === cursor?.session ? cursor.seq + 1 : 0;
     const page = await searchSession({
       options,
+      caller,
       info,
       span: { from: Math.max(from, resumeAt), to },
       query,
@@ -216,21 +212,20 @@ function assertValidSpan(params: {
 
 /**
  * Entry `seq` of `session`, as stored but with credential forms redacted; a `ToolCallError` when
- * there is none. The text is whole: cutting it to a readable length is the caller's job (see
- * `offset` of the tool).
+ * there is none, or when `session` is not the `caller` or under it. The text is whole: cutting it
+ * to a readable length is the tool's job (see `offset` of the tool).
  */
 export async function readHistoryEntry(params: {
   options: HistoryToolOptions;
+  caller: SessionId;
   session: SessionId;
   seq: number;
   signal: AbortSignal;
 }): Promise<{ role: HistoryMessage['role']; text: string }> {
-  const { options, session, seq, signal } = params;
-  const info = options.sessions.get(session);
+  const { options, caller, session, seq, signal } = params;
+  const log = options.history.log({ sessionId: caller, target: session });
 
-  if (!info && !options.sessions.isReleased(session)) throw unknownSession(session);
-
-  const log = options.logOf({ session, main: info !== undefined && !('parentId' in info) });
+  if (!log) throw unknownSession(session);
 
   for await (const record of log.read(seq)) {
     signal.throwIfAborted();

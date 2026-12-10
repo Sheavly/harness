@@ -7,6 +7,7 @@ import {
   ATTACHMENTS,
   BACKGROUND_TASKS,
   CHILD_SESSIONS,
+  HISTORY,
   INSTRUCTIONS,
   MAIN_SESSION,
   MODEL,
@@ -23,10 +24,11 @@ import { ApprovalsScope } from './approvals.service.js';
 import { AttachmentReaderScope } from './attachment-reader.service.js';
 import { BackgroundTasksScope } from './background-tasks.service.js';
 import { ChildSessionsScope } from './child-sessions.service.js';
+import { HistoryScope } from './history.service.js';
 import { ModelScope } from './model.service.js';
 import { NodesScope } from './nodes.service.js';
 import { OutputCaptureScope, OutputReaderScope } from './output-scopes.service.js';
-import type { AttachmentAccess, RunLoop } from './run-services.types.js';
+import type { AttachmentAccess, HistoryAccess, RunLoop } from './run-services.types.js';
 import { scopedService } from './scoped-service.helper.js';
 import { SessionInfoScope } from './session-info.service.js';
 import { TaskControlScope } from './task-control.service.js';
@@ -35,9 +37,10 @@ import { TaskControlScope } from './task-control.service.js';
  * The run services as `ExtensionHostOptions.services`, for every extension to read without a
  * dependency. Every one that can act on the run is built per extension and checks the grants its
  * manifest declares: `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`, `TASK_CONTROL`,
- * `NODES`, `OUTPUT_READER`, `OUTPUT_CAPTURE`, `ATTACHMENTS`, `MODEL` and `APPROVALS`. The output pair
- * reads as not provided (`find` answers `undefined`) when the app has no output store, and
- * `ATTACHMENTS` when it gives no `attachmentAccess`, though their grants stay known. `INSTRUCTIONS` (a read-only view that composes the prompt at each read) and
+ * `NODES`, `HISTORY`, `OUTPUT_READER`, `OUTPUT_CAPTURE`, `ATTACHMENTS`, `MODEL` and `APPROVALS`. The
+ * output pair reads as not provided (`find` answers `undefined`) when the app has no output store,
+ * `ATTACHMENTS` when it gives no `attachmentAccess` and `HISTORY` when it gives no `historyAccess`,
+ * though their grants stay known. `INSTRUCTIONS` (a read-only view that composes the prompt at each read) and
  * `MAIN_SESSION` need no grant. `runSession` is the
  * loop's runner, which `CHILD_SESSIONS` calls itself so no extension holds the loop or a registry.
  * Grants limit what a service does for an extension; they are not a sandbox, and an app filters
@@ -58,8 +61,13 @@ export function runServices(params: {
    * services before its extensions have contributed the types.
    */
   attachmentAccess?: AttachmentAccess | undefined;
+  /**
+   * The conversation's stored histories, for the `history` service. An app that keeps no
+   * conversations gives none, and the service reads as not provided, like the output pair.
+   */
+  historyAccess?: HistoryAccess | undefined;
 }): HostService[] {
-  const { harness, outputs, runSession, attachments, attachmentAccess } = params;
+  const { harness, outputs, runSession, attachments, attachmentAccess, historyAccess } = params;
   const { sessions, tasks, mainSession, approvals } = harness;
   const reader = new NodeReader({ nodes: harness.nodes, sessions, tasks });
   // The sub-agents each extension's child-sessions scope started, which its own background-tasks
@@ -115,6 +123,13 @@ export function runServices(params: {
       key: NODES,
       service: 'nodes',
       build: (guard) => new NodesScope({ guard, reader }),
+    }),
+    // Without a store (an app that keeps no conversations) it reads as not provided, like outputs.
+    scopedService({
+      key: HISTORY,
+      service: 'history',
+      build: (guard) =>
+        historyAccess && new HistoryScope({ guard, sessions, access: historyAccess }),
     }),
     scopedService({
       key: MODEL,

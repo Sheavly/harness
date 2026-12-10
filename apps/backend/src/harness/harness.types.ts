@@ -26,7 +26,7 @@ import type { TrustStore } from '@sheavly/coding/trust/trust.service';
 import type { WorkingRoots } from '@sheavly/workspace/working-root/working-roots.service';
 import type { parseCliSettings, parseRequestEnv, parseRunEnv } from './settings.validator.js';
 import type { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
-import type { HistoryToolOptions } from '@sheavly/tools/history/history.types';
+import type { HistoryAccess } from '@sheavly/host/run-services/run-services.types';
 import type { createWebFetchTool } from '@sheavly/tools/web-fetch/web-fetch.tool';
 import type { createWebSearchTool } from '@sheavly/tools/web-search/web-search.tool';
 import type { Harness, HarnessOptions } from '@sheavly/host/host/host.types';
@@ -116,8 +116,12 @@ export type BackendHarnessOptions = Pick<
   attachmentStore?: AttachmentStore | undefined;
   /** Keeps each sub-agent's history durably (see `SubAgentOptions.keepHistory`); none keeps nothing. */
   keepAgentHistory?: Parameters<typeof createSubAgentTool>[0]['keepHistory'];
-  /** Where each session's durable history log is; with it the agent gets the history tools. */
-  logOf?: HistoryToolOptions['logOf'];
+  /**
+   * Where each session's durable history log is; with it the run has the `history` service, and
+   * the agent the history tools. Only the host's service holds it, which reads the logs under the
+   * calling session.
+   */
+  logOf?: HistoryAccess['logOf'];
   /** The stored log of a conversation being reopened (see `HarnessOptions.resume`). */
   resume?: StoredLog | undefined;
   /**

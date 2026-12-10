@@ -1,20 +1,13 @@
-import type { HistoryLog } from '@sheavly/core/store/store.types';
-import type { SessionInfoView } from '@sheavly/runtime/sessions/session-scope.types';
+import type { HistoryReader } from '@sheavly/runtime/sessions/session-scope.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 
-/** What the app decides about the history tools: which sessions exist, and where their logs are. */
+/**
+ * What the history tools read through: the host's `history` run service. It answers for the
+ * calling session and the sessions under it, so a sub-agent never reads the main agent's history.
+ */
 export type HistoryToolOptions = {
-  /**
-   * The conversation's sessions, read as metadata only: the main one and every sub-agent it
-   * started, whoever started them.
-   */
-  sessions: Pick<SessionInfoView, 'get' | 'list' | 'isReleased' | 'releasedStarts'>;
-  /**
-   * The durable log of `session`. `main` is true for the conversation's main session, whose log
-   * is the conversation's own rather than a sub-agent's.
-   */
-  logOf: (params: { session: SessionId; main: boolean }) => HistoryLog;
+  history: HistoryReader;
 };
 
 /** One match of a search: where the entry is, what it is, and some context around the match. */

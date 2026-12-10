@@ -6,6 +6,7 @@ import { conversationIdSchema } from '@sheavly/protocol/server/server.validator'
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { registryHistory } from '../../testing/registry-history.fake.js';
 import { createHistoryTools } from '../history.tool.js';
 
 const conversation = conversationIdSchema.parse('00000000-0000-4000-8000-000000000001');
@@ -30,18 +31,21 @@ async function keepOnlyEntry(text: string) {
   await store.history({ id: conversation }).append([{ seq: 0, entry: user(text) }]);
 }
 
-async function call(name: string, input: unknown) {
+/** Calls a history tool as `caller` (the main session unless said), through the history service. */
+async function call(name: string, input: unknown, caller: SessionRef = main) {
   const tools = createHistoryTools({
-    sessions,
-    logOf: ({ session, main: isMain }) =>
-      store.history({ id: conversation, session: isMain ? undefined : session }),
+    history: registryHistory({
+      sessions,
+      logOf: ({ session, main: isMain }) =>
+        store.history({ id: conversation, session: isMain ? undefined : session }),
+    }),
   });
 
   return runTool({
     tools,
     call: { id: callIdSchema.parse('c1'), name, input: { description: 'd', ...(input as object) } },
     signal: new AbortController().signal,
-    session: main,
+    session: caller,
   });
 }
 
@@ -127,6 +131,83 @@ describe('search_history', () => {
 
     expect(result.content).toContain('entry 2');
     expect(result.content).not.toContain('<harness-notice');
+  });
+});
+
+describe('what a session may read', () => {
+  let sibling: SessionRef;
+  let grandchild: SessionRef;
+
+  beforeEach(async () => {
+    sibling = sessions.startChild({
+      parentId: main.id,
+      startedByCall: callIdSchema.parse('sibling'),
+      title: 'Sibling',
+    });
+    grandchild = sessions.startChild({
+      parentId: child.id,
+      startedByCall: callIdSchema.parse('grand'),
+      title: 'Grandchild',
+    });
+    await keep({ session: sibling, entries: [user('the blue key of the sibling')] });
+    await keep({ session: grandchild, entries: [user('the blue key of the grandchild')] });
+  });
+
+  it('is its own history and that of every session under it, at any depth', async () => {
+    const result = await call('search_history', { query: 'blue key' }, child);
+
+    expect(result.content).toContain(`session ${child.id}, entry 0`);
+    expect(result.content).toContain(`session ${grandchild.id}, entry 0`);
+    expect(result.content).not.toContain(`session ${main.id}`);
+    expect(result.content).not.toContain(`session ${sibling.id}`);
+  });
+
+  it('reads the main session as a session that never was, for a sub-agent', async () => {
+    const never = 'a'.repeat(8);
+    const answerFor = async (session: string) =>
+      (await call('read_history_entry', { session, seq: 0 }, child)).content.replace(
+        session,
+        '‹id›',
+      );
+    const unknown = await answerFor(never);
+
+    expect(unknown).toContain('No session ‹id› in this conversation');
+    expect(await answerFor(main.id)).toBe(unknown);
+    expect(await answerFor(sibling.id)).toBe(unknown);
+  });
+
+  it('refuses a search narrowed to a session above it or beside it, and a cursor naming one', async () => {
+    const forged = Buffer.from(JSON.stringify({ session: main.id, seq: 0, scope: {} })).toString(
+      'base64url',
+    );
+
+    expect((await call('search_history', { query: 'blue', session: main.id }, child)).isError).toBe(
+      true,
+    );
+    expect(
+      (await call('search_history', { query: 'blue', session: sibling.id }, child)).isError,
+    ).toBe(true);
+    expect((await call('search_history', { query: 'blue', cursor: forged }, child)).isError).toBe(
+      true,
+    );
+  });
+
+  it('is refused without a session, like the other task tools', async () => {
+    const tools = createHistoryTools({
+      history: registryHistory({ sessions, logOf: () => store.history({ id: conversation }) }),
+    });
+    const result = await runTool({
+      tools,
+      call: {
+        id: callIdSchema.parse('c1'),
+        name: 'search_history',
+        input: { description: 'd', query: 'x' },
+      },
+      signal: new AbortController().signal,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain('only works inside an agent session');
   });
 });
 

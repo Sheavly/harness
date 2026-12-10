@@ -42,7 +42,8 @@ import { promptContribution } from './system-prompt.utils.js';
  * the conversation's `attachmentStore` through the `attachments` run service, and imports files
  * through the folder `coding` confines the file tools to); `web` adds `web_fetch` and `web_search` (if enabled);
  * `agents` adds the task tools, `read_output`/`search_output` (with `outputs`), `start_agent` with
- * `control` and the history tools (with `logOf`); `coding` adds the file tools,
+ * `control` and the history tools (with `logOf`, which the `history` run service reads);
+ * `coding` adds the file tools,
  * `read_skill`, `run_command`, the AGENTS.md, skills, scratch and working-root hooks, then the
  * workspace's `.sheavly/` hooks if it is trusted. `coding` and `web` share their tools (and
  * `coding` its hooks) with sub-agents through `agents`. The packages provide the pieces and the
@@ -108,7 +109,7 @@ export async function createBackendHarness(
   } = options;
   const allExtensions = [
     createWebExtension({ webFetch, webSearch }),
-    createAgentsExtension({ subAgentProvider, summarizeWith, keepAgentHistory, logOf }),
+    createAgentsExtension({ subAgentProvider, summarizeWith, keepAgentHistory }),
     // For every run, coding or not. The folder it may import from is the one coding confines the
     // file tools to, read when the tool runs (coding has activated by then).
     createAttachmentsExtension({
@@ -169,6 +170,7 @@ export async function createBackendHarness(
       outputs,
       runSession,
       attachmentAccess: attachmentAccess.access,
+      historyAccess: logOf && { logOf },
     }),
     settings: layered.values,
     settingSources: layered.sources,

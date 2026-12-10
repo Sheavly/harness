@@ -5,6 +5,7 @@ import {
   ATTACHMENTS,
   BACKGROUND_TASKS,
   CHILD_SESSIONS,
+  HISTORY,
   INSTRUCTIONS,
   MAIN_SESSION,
   MODEL,
@@ -105,7 +106,8 @@ describe('runServices', () => {
     }
 
     expect(names).toContain(ATTACHMENTS.name);
-    expect(names).toHaveLength(12);
+    expect(names).toContain(HISTORY.name);
+    expect(names).toHaveLength(13);
   });
 
   it('refuses to hand a scoped service to the app: only an extension can read it', () => {

@@ -11,7 +11,7 @@
       "model",
       "instructions"
     ],
-    "optional": ["output-reader", "attachments"],
+    "optional": ["output-reader", "attachments", "history"],
     "provides": ["sub-agents"],
     "grants": { "sub-agents": ["sub-agent:share"] }
   },
@@ -27,6 +27,7 @@
     "task:read-any",
     "task:cancel-any",
     "node:read",
+    "history:read",
     "model:call",
     "output:read",
     "attachment:read"
