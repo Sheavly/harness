@@ -9,6 +9,7 @@ import type {
   HistoryAccess,
   RunLoop,
 } from '@sheavly/host/run-services/run-services.types';
+import type { reopenedHarnessOptions } from '@sheavly/host/testing/reopened-options.fake';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import type { MemoryOutputStore } from '@sheavly/testing/store/memory-output.fake';
 import { fakeExtension } from '@sheavly/extension/testing/extension.fake';
@@ -42,8 +43,14 @@ export async function activateAgents(params: {
   attachmentAccess?: AttachmentAccess;
   /** The conversation's stored histories, for the `history` run service; none by default. */
   historyAccess?: HistoryAccess;
+  /** A reopened conversation: what `reopenedHarnessOptions` makes of its sessions. */
+  reopened?: ReturnType<typeof reopenedHarnessOptions>;
 }) {
-  const harness = createHarness({ provider: routedProvider({ go: [say('ok')] }), title: 'go' });
+  const harness = createHarness({
+    provider: routedProvider({ go: [say('ok')] }),
+    title: 'go',
+    ...params.reopened,
+  });
   const seen: Parameters<RunLoop>[0][] = [];
   const recording: RunLoop = (options) => {
     seen.push(options);

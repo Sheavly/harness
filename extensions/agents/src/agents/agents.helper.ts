@@ -17,7 +17,11 @@ import { createControlTool } from '@sheavly/tools/control/control.tool';
 import { createHistoryTools } from '@sheavly/tools/history/history.tool';
 import { createNodeTools } from '@sheavly/tools/nodes/nodes.tool';
 import { createAgentResumes } from '@sheavly/tools/sub-agent/sub-agent-resumes.helper';
+import { readHistoryVia } from '@sheavly/tools/sub-agent/sub-agent-restore.helper';
+import { rememberRestored } from '@sheavly/tools/sub-agent/sub-agent-restore-run.helper';
+import { toolsFor } from '@sheavly/tools/sub-agent/sub-agent-toolset.tool';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
+import type { SubAgentOptions } from '@sheavly/tools/sub-agent/sub-agent.types';
 import { createOutputTools } from '@sheavly/tools/output/output.tool';
 import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
 import type { AgentsExtensionOptions } from './agents.types.js';
@@ -77,37 +81,58 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
 
       scope.share({ tools: outputTools });
 
+      // Shared by `start_agent` and the sub-agents a reopened conversation went on with: both read
+      // the lists below when a run starts, so what an extension shares after this is built counts.
+      const subAgentOptions: SubAgentOptions = {
+        scopes: { sessions, children, tasks, taskControl, nodes },
+        resumes,
+        provider,
+        attachments,
+        // Read per sub-agent, not now: `coding` and the others contribute their sections
+        // after this extension activates, and a sub-agent inherits them.
+        get baseInstructions() {
+          return prompt.text;
+        },
+        ...(options.subAgentProvider && { selectProvider: options.subAgentProvider }),
+        ...(options.summarizeWith && { summarizeWith: options.summarizeWith }),
+        ...(options.keepAgentHistory && { keepHistory: options.keepAgentHistory }),
+        // A copy per sub-agent, taken when it starts: a later revocation edits the shared
+        // lists in place and must not reach a sub-agent that is already running.
+        get tools() {
+          return [...shared.tools];
+        },
+        // Read per sub-agent: an extension that activates later still adds its commands.
+        get withTaskTools() {
+          return shared.taskTools.length > 0;
+        },
+        get hooks() {
+          return [...shared.hooks];
+        },
+      };
+
+      // A reopened conversation's idle sub-agents are always taken, so no extension that activates
+      // later can claim them just because the app kept no histories. Only with stored histories
+      // can they be run again and messaged; without them they stay idle, unreachable by `control`,
+      // and are closed only when the conversation ends.
+      const restored = children.adoptRestored();
+
+      if (history) {
+        rememberRestored({
+          options: subAgentOptions,
+          restored,
+          readHistory: readHistoryVia(history),
+          // The extension, not the tools package, chooses the tools a sub-agent's run is built from.
+          toolsOf: ({ own, nested, child }) =>
+            toolsFor({ own, nested, child, startAgent: createSubAgentTool }),
+        });
+      }
+
       return {
         tools: [
           ...outputTools,
           ...createTaskTools({ tasks: taskControl, nodes }),
           ...createNodeTools({ nodes, history }),
-          createSubAgentTool({
-            scopes: { sessions, children, tasks, taskControl, nodes },
-            resumes,
-            provider,
-            attachments,
-            // Read per sub-agent, not now: `coding` and the others contribute their sections
-            // after this extension activates, and a sub-agent inherits them.
-            get baseInstructions() {
-              return prompt.text;
-            },
-            ...(options.subAgentProvider && { selectProvider: options.subAgentProvider }),
-            ...(options.summarizeWith && { summarizeWith: options.summarizeWith }),
-            ...(options.keepAgentHistory && { keepHistory: options.keepAgentHistory }),
-            // A copy per sub-agent, taken when it starts: a later revocation edits the shared
-            // lists in place and must not reach a sub-agent that is already running.
-            get tools() {
-              return [...shared.tools];
-            },
-            // Read per sub-agent: an extension that activates later still adds its commands.
-            get withTaskTools() {
-              return shared.taskTools.length > 0;
-            },
-            get hooks() {
-              return [...shared.hooks];
-            },
-          }),
+          createSubAgentTool(subAgentOptions),
           createControlTool({ nodes, sessions, children, taskControl, resumes }),
           ...(history ? createHistoryTools({ history }) : []),
         ],
