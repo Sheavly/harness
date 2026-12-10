@@ -178,7 +178,17 @@ export function viewsWorld(
       ),
     patch: (params: { ops: unknown[]; rev: number; key?: string; owner?: string }) =>
       driver.emit(entryEvent(patchEntry({ ...params, position: next() }))),
-    remove: (key = 'main') => driver.emit(entryEvent(removedEntry({ key, position: next() }))),
+    remove: (key = 'main', owner?: string, reason?: string) =>
+      driver.emit(
+        entryEvent(
+          removedEntry({
+            key,
+            position: next(),
+            ...(owner && { owner }),
+            ...(reason && { reason }),
+          }),
+        ),
+      ),
     /**
      * The status line alone, as the screen draws it at `columns` (the screen's by default), styling
      * included: the state and the harness's segments, then the views' segments the footer gives it.

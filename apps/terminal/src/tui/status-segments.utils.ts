@@ -93,8 +93,8 @@ function modeSegment(mode: StatusInfo['mode']): StatusSegment {
  * agent is doing (and, while it works and `work` is given, for how long, how to stop it and the
  * step that runs), `allow all`, the model, the context fill, the permission mode when it asks, the
  * cache figure and cost (one segment), the effort, what runs in the background and the branch,
- * then, when `views` is given (already escaped by their maker), the status views' segments, which
- * rank below every harness segment. Every
+ * then, when `views` is given (already escaped by their maker), the flash of a notification and
+ * the status views' segments, which rank below every harness segment. Every
  * text from the model, the backend or a repository is escaped. Nothing here knows the screen's
  * width: `fitStatus` drops what does not fit.
  */
@@ -137,6 +137,7 @@ export function statusSegments(params: {
           }),
         ]
       : []),
+    ...(views?.flash ?? []),
     ...(views?.status ?? []),
   ];
 }
@@ -176,13 +177,13 @@ export function statusText(params: {
  * `columns`. `segments` come in priority order and a whole one is kept or left out, never cut
  * through a word; the first that does not fit ends the line, so a lower segment never shows while
  * a higher one is missing. Only the `must` segments stay past that point while they fit; when they
- * do not they shrink (`shrinkStatus`), the permission mode last. The segments of views (last)
- * never change what the harness's own do: those are fitted as they would be without views, and a
- * view segment is added only where the whole line still fits.
+ * do not they shrink (`shrinkStatus`), the permission mode last. The segments of views (the flash
+ * and the status views, last) never change what the harness's own do: those are fitted as they
+ * would be without views, and a view segment is added only where the whole line still fits.
  */
 export function fitStatus(params: { segments: StatusSegment[]; columns: number }): FittedStatus {
   const { segments, columns } = params;
-  const isView = (item: StatusSegment) => item.priority >= STATUS_PRIORITY.view;
+  const isView = (item: StatusSegment) => item.priority >= STATUS_PRIORITY.flash;
   const own = segments.filter((item) => !isView(item));
   const views = segments.filter(isView);
   const fitted = fitOwnStatus({ segments: own, columns });

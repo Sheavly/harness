@@ -60,7 +60,7 @@ export const COMMIT_ROWS_PER_TICK = 400;
 export const COMMIT_QUEUE_MAX_VIEWS = 256;
 
 /** What the status views add to the status line when there are none, or the feed was lost. */
-export const NO_STATUS_VIEWS: StatusViews = { status: [] };
+export const NO_STATUS_VIEWS: StatusViews = { flash: [], status: [] };
 
 /** The working indicator's spinner, one frame after another; reduced motion shows `●` instead. */
 export const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];

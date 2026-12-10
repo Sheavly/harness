@@ -9,8 +9,11 @@
  * pushes the hint out), the model, the context fill, the permission mode (when it asks), the cost
  * with the cache figure, the effort, what runs in the background and the branch. The line shows
  * them in this order, so the hint reads before the step, and stops at the first one that does not
- * fit, so a lower item never shows while a higher one is missing. The segments of the
- * status views an extension puts come last, after the branch, so they are the first to go.
+ * fit, so a lower item never shows while a higher one is missing. What an extension's views say
+ * ranks below all of that: first the flash of a notification, then the segments of the status
+ * views, after the branch. They are the first to go and never take a harness segment's room (not
+ * even the room of the marker that says something was left out): `fitStatus` fits the harness's
+ * own segments as it would without views and only then adds what is left of these.
  */
 export const STATUS_PRIORITY = {
   must: 1,
@@ -24,7 +27,8 @@ export const STATUS_PRIORITY = {
   effort: 9,
   background: 10,
   branch: 11,
-  view: 12,
+  flash: 12,
+  view: 13,
 } as const;
 
 /** Between two parts of the status line. */

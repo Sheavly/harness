@@ -2,13 +2,14 @@ import type { ViewSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types'
 import type { ResolvedView, UiRuntime } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { SafeText } from '../render/terminal-text.types.js';
 import type { StatusViews } from '../tui/tui.types.js';
-import { statusViewSegments } from '../tui/view-segments.utils.js';
+import { flashSegments, statusViewSegments } from '../tui/view-segments.utils.js';
 import {
   ANNOUNCED_SURFACES,
+  FLASH_CELLS,
   STATUS_VIEW_CELLS,
   STATUS_VIEWS_MAX,
 } from '../views/status-views.constants.js';
-import { statusViewText } from '../views/status-text.utils.js';
+import { flashText, statusViewText } from '../views/status-text.utils.js';
 import { widthClassOf } from '../views/width-class.utils.js';
 import { NO_STATUS_VIEWS } from './react-screen.constants.js';
 
@@ -18,16 +19,19 @@ const DRAWN_SURFACES: readonly ViewSurface[] = ['transcript', ...ANNOUNCED_SURFA
 type Made = {
   runtime: UiRuntime;
   statusViews: readonly ResolvedView[];
+  notifications: readonly ResolvedView[];
   columns: number;
   made: StatusViews;
 };
 
 /**
  * The surfaces of a views runtime besides what `ViewPlacer` writes: which of them the chat draws,
- * and what it draws from them now. The status views become the status line's segments. A segment
- * whose owner does not fit its cap is not made. Made again only when a surface or the width
- * changes (the screen asks for every frame), and none once the feed is lost: nothing would ever
- * remove what a lost feed last said.
+ * and what it draws from them now. The status views become the status line's segments and the
+ * newest notification its flash (the others as a count): the newest is the one placed last
+ * (`placedAt`), not the one updated last. The flash lasts as long as the view does, which the host
+ * ends at its ttl, so nothing here keeps time. A segment whose owner does not fit its cap is not
+ * made. Made again only when a surface or the width changes (the screen asks for every frame), and
+ * none once the feed is lost: nothing would ever remove what a lost feed last said.
  */
 export class ViewsSurfaces {
   readonly #onFailure: (error: unknown) => void;
@@ -70,13 +74,30 @@ export class ViewsSurfaces {
     if (this.#lost) return NO_STATUS_VIEWS;
 
     const statusViews = runtime.views('status');
+    const notifications = runtime.views('notification');
     const held = this.#made;
 
-    if (held?.runtime === runtime && held.statusViews === statusViews && held.columns === columns) {
+    if (
+      held?.runtime === runtime &&
+      held.statusViews === statusViews &&
+      held.notifications === notifications &&
+      held.columns === columns
+    ) {
       return held.made;
     }
 
     const widthClass = widthClassOf(columns);
+    const newest = notifications.at(-1);
+    const flash =
+      newest &&
+      this.#attempt(() =>
+        flashText({
+          view: newest,
+          runtime,
+          maxCells: FLASH_CELLS[widthClass],
+          more: notifications.length - 1,
+        }),
+      );
     const texts = statusViews
       .slice(0, STATUS_VIEWS_MAX)
       .map((view) =>
@@ -85,9 +106,9 @@ export class ViewsSurfaces {
         ),
       )
       .filter((text) => text !== undefined);
-    const made = { status: statusViewSegments(texts) };
+    const made = { flash: flashSegments(flash), status: statusViewSegments(texts) };
 
-    this.#made = { runtime, statusViews, columns, made };
+    this.#made = { runtime, statusViews, notifications, columns, made };
 
     return made;
   }

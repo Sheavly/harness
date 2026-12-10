@@ -4,7 +4,20 @@ import type { OptionalSurface } from '@sheavly/ui-runtime/catalogue/catalogue.ty
  * The optional surfaces the chat announces, exactly the ones it draws: a view for any other is
  * placed on the transcript by the runtime, so none is ever lost.
  */
-export const ANNOUNCED_SURFACES: readonly OptionalSurface[] = ['status'];
+export const ANNOUNCED_SURFACES: readonly OptionalSurface[] = ['status', 'notification'];
+
+/**
+ * The most cells the flash of a notification takes, `⬡ owner: title — text +N`, by the screen's
+ * width class: more than a status view, as it is what just happened and it comes before the
+ * harness's lower segments.
+ */
+export const FLASH_CELLS = { narrow: 30, medium: 50, wide: 70 } as const;
+
+/** What stands between a notification's title and its text. */
+export const FLASH_TITLE_END = ' — ';
+
+/** What leads the count of the notifications a flash does not show. */
+export const FLASH_MORE_MARK = ' +';
 
 /**
  * The most cells a status view's segment takes, `⬡ owner: text`, by the screen's width class: the

@@ -5,7 +5,7 @@ import { STATUS_VIEWS_MAX } from '../../views/status-views.constants.js';
 import { STATUS_PRIORITY } from '../status.constants.js';
 import { fitStatus, statusSegments } from '../status-segments.utils.js';
 import type { StatusInfo, StatusSegment } from '../tui.types.js';
-import { statusViewSegments } from '../view-segments.utils.js';
+import { flashSegments, statusViewSegments } from '../view-segments.utils.js';
 
 const info: StatusInfo = {
   state: 'ready',
@@ -36,31 +36,37 @@ describe('statusViewSegments', () => {
   });
 });
 
-describe('statusSegments with views', () => {
-  it('is the same without views as before, whether none or an empty set is given', () => {
-    const before = statusSegments({ info, icon: '●' });
-
-    expect(statusSegments({ info, icon: '●', views: undefined })).toEqual(before);
-    expect(statusSegments({ info, icon: '●', views: { status: [] } })).toEqual(before);
+describe('flashSegments', () => {
+  it('is one dim segment, or none without a text', () => {
+    expect(flashSegments(undefined)).toEqual([]);
+    expect(flashSegments(terminalLine('⬡ a: done'))).toEqual([
+      { priority: STATUS_PRIORITY.flash, parts: [{ text: '⬡ a: done', tone: 'secondary' }] },
+    ]);
   });
 
-  it('puts the views after the branch, the last of the line', () => {
-    const views = { status: statusViewSegments([terminalLine('⬡ build: compiling')]) };
+  it('comes after every harness segment, before the status views, which are last', () => {
+    const views = {
+      flash: flashSegments(terminalLine('⬡ a: done')),
+      status: statusViewSegments([terminalLine('⬡ b: x')]),
+    };
     const texts = statusSegments({ info, icon: '●', views }).map(textOf);
 
-    expect(texts.at(-1)).toBe('⬡ build: compiling');
-    expect(texts.at(-2)).toBe('⎇ main');
+    expect(texts.slice(0, 3)).toEqual(['● ready', 'Astra', 'context ?']);
+    expect(texts.slice(-3)).toEqual(['⎇ main', '⬡ a: done', '⬡ b: x']);
   });
 
   it('never changes the harness segments, even when they fill the line exactly', () => {
-    const views = { status: statusViewSegments([terminalLine('⬡ b: x')]) };
+    const views = {
+      flash: flashSegments(terminalLine('⬡ a: done')),
+      status: statusViewSegments([terminalLine('⬡ b: x')]),
+    };
     const bare = statusSegments({ info, icon: '●' });
     const withViews = statusSegments({ info, icon: '●', views });
 
     for (let columns = 1; columns <= 120; columns += 1) {
       const baseline = fitStatus({ segments: bare, columns });
       const fitted = fitStatus({ segments: withViews, columns });
-      const own = fitted.segments.filter((item) => item.priority < STATUS_PRIORITY.view);
+      const own = fitted.segments.filter((item) => item.priority < STATUS_PRIORITY.flash);
 
       expect(own.map(textOf), `columns ${String(columns)}`).toEqual(baseline.segments.map(textOf));
       expect(
@@ -71,8 +77,39 @@ describe('statusSegments with views', () => {
     }
   });
 
+  it('never displaces the state: it is dropped with the lower segments when the width is short', () => {
+    const views = { flash: flashSegments(terminalLine(`⬡ a: ${'w'.repeat(60)}`)), status: [] };
+
+    for (let columns = 5; columns <= 120; columns += 1) {
+      const { segments } = fitStatus({
+        segments: statusSegments({ info, icon: '●', views }),
+        columns,
+      });
+
+      expect(segments[0]?.parts[0]?.text.startsWith('●')).toBe(true);
+    }
+  });
+});
+
+describe('statusSegments with views', () => {
+  it('is the same without views as before, whether none or an empty set is given', () => {
+    const before = statusSegments({ info, icon: '●' });
+
+    expect(statusSegments({ info, icon: '●', views: undefined })).toEqual(before);
+    expect(statusSegments({ info, icon: '●', views: { flash: [], status: [] } })).toEqual(before);
+  });
+
+  it('puts the views after the branch, the last of the line', () => {
+    const views = { flash: [], status: statusViewSegments([terminalLine('⬡ build: compiling')]) };
+    const texts = statusSegments({ info, icon: '●', views }).map(textOf);
+
+    expect(texts.at(-1)).toBe('⬡ build: compiling');
+    expect(texts.at(-2)).toBe('⎇ main');
+  });
+
   it('never draws a row wider than the screen, and keeps the state, at every width', () => {
     const views = {
+      flash: [],
       status: statusViewSegments(
         Array.from({ length: 4 }, (_, at) =>
           terminalLine(`⬡ owner-${String(at)}: ${'x'.repeat(50)}`),
@@ -91,7 +128,10 @@ describe('statusSegments with views', () => {
   });
 
   it('marks what was left out when only the views do not fit', () => {
-    const views = { status: statusViewSegments([terminalLine('⬡ build: compiling a lot')]) };
+    const views = {
+      flash: [],
+      status: statusViewSegments([terminalLine('⬡ build: compiling a lot')]),
+    };
     const plain = fitStatus({ segments: statusSegments({ info, icon: '●' }), columns: 200 });
     const columns = plain.segments.map(textOf).join(' · ').length + 3;
     const fitted = fitStatus({ segments: statusSegments({ info, icon: '●', views }), columns });

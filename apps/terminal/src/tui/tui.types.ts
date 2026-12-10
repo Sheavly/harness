@@ -61,10 +61,11 @@ export type ViewStatusPart = { text: SafeText; tone: 'secondary' };
 export type ViewStatusSegment = { priority: number; parts: ViewStatusPart[] };
 
 /**
- * The segments the views an extension puts add to the status line (already escaped, one line
- * each, in the tone of a note): `status`, after the harness's own, last.
+ * The segments the views an extension puts add to the status line (escaped, one line each, in the
+ * tone of a note): the `flash` of a notification and `status`, after the harness's own, the flash
+ * first. The flash is empty or one segment.
  */
-export type StatusViews = { status: ViewStatusSegment[] };
+export type StatusViews = { flash: ViewStatusSegment[]; status: ViewStatusSegment[] };
 
 /** The segments a status line shows and what ends it: `marker` is empty when nothing was left out. */
 export type FittedStatus = { segments: StatusSegment[]; marker: string };
