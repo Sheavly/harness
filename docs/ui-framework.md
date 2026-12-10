@@ -1389,8 +1389,9 @@ Ink catalogue with no override (`runConformance({ name: 'terminal-ink', … })` 
 the text path. The Ink chat draws the transcript views of a conversation live in its footer and
 writes each once to the scrollback (one anchored to a node whose card it has drawn has a `↳` row
 naming it), shows status views and the newest notification in the status line, and lists and draws
-panels on demand with `/views`; the `classic` and `plain` modes draw none, so the text path is
-not wired into a screen. Gaps: `format` is not
+panels on demand with `/views`; the `classic` screen does the same, the plain line chat prints each
+view once as text and `follow` shows the views anchored to the followed node, so `textOfViews`
+itself is not wired into a screen. Gaps: `format` is not
 applied, collapsible sections are drawn open, images are alt text only, and the frame cannot protect
 against a component that draws a raw string. See
 [the terminal's views](../apps/terminal/docs/views.md).

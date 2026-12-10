@@ -13,21 +13,23 @@ extension anchored to, shown with the card's own title: the extension chose the 
 name any node, so the row is no claim of ownership). Its status
 views and notifications are segments of the status line (text through `views/status-text.utils.ts`),
 and its panels are listed and drawn on demand by `/views` (`views/panel-list.utils.ts`; the block
-goes through the same catalogue and frame) ([chat](chat.md), "Extension views"). The `classic` and
-`plain` modes and `follow` draw none yet: `textOfViews`, a helper that writes the same views as
-plain text, is not wired into them. What exists is the catalogue, the frame, the environment, a helper that builds the
-provider tree (`terminalViews`), `LiveViews`, `textOfViews`, and tests.
+goes through the same catalogue and frame) ([chat](chat.md), "Extension views"). The `classic`
+screen draws them the same way, through the same footer, and `follow` draws the ones anchored to
+the followed node in that footer; the plain line chat has no footer and prints each view once as
+text (`drawViewsAsText`, see below). What exists is the catalogue, the frame, the environment, a
+helper that builds the provider tree (`terminalViews`), `LiveViews`, `textOfViews`,
+`drawViewsAsText`, and tests.
 
 ## The pieces
 
-| Piece                                    | What it is                                                                                                                                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `terminalCatalogue`                      | The `Catalogue<ReactNode>` of the 16 core components.                                                                                                                                |
-| `terminalFrame`                          | The attribution frame given to `UiRuntimeProvider` (spec §8.3). Required by the provider; every view is drawn inside it.                                                             |
-| `ViewEnvironment`                        | The screen's `columns`, palette and `NO_COLOR` for every view below it. The screen passes them again on a resize.                                                                    |
-| `terminalViews({ runtime, columns, … })` | The tree an app draws views in: the environment, the provider with the catalogue and frame, and a `failed` node. The app owns the runtime.                                           |
-| `textOfViews(runtime)`                   | The runtime's text UI (`renderTextUi`) escaped by `plainTerminalText`: every view under its attribution label, no styling. For the `classic` and `plain` modes, which are not React. |
-| `testing/ink-mount.fake.ts`              | `mountInkWith`, the mount `runConformance` takes: Ink's `renderToString({ columns })` through the real provider and `Surface`.                                                       |
+| Piece                                    | What it is                                                                                                                                                                                     |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `terminalCatalogue`                      | The `Catalogue<ReactNode>` of the 16 core components.                                                                                                                                          |
+| `terminalFrame`                          | The attribution frame given to `UiRuntimeProvider` (spec §8.3). Required by the provider; every view is drawn inside it.                                                                       |
+| `ViewEnvironment`                        | The screen's `columns`, palette and `NO_COLOR` for every view below it. The screen passes them again on a resize.                                                                              |
+| `terminalViews({ runtime, columns, … })` | The tree an app draws views in: the environment, the provider with the catalogue and frame, and a `failed` node. The app owns the runtime.                                                     |
+| `textOfViews(runtime)`                   | The runtime's text UI (`renderTextUi`) escaped by `plainTerminalText`: every view under its attribution label, no styling. No screen calls it; the plain chat draws through `drawViewsAsText`. |
+| `testing/ink-mount.fake.ts`              | `mountInkWith`, the mount `runConformance` takes: Ink's `renderToString({ columns })` through the real provider and `Surface`.                                                                 |
 
 The runtime's width class is fixed when the runtime is created, and it decides structure (a
 narrow surface loses priority 3 table columns, a `kv` stacks). The environment's `columns` decide
@@ -282,13 +284,20 @@ and `renderToString` in a braced `import { … } from 'ink'` (it does not read a
 namespace import: the rule refuses those). The views take no focus and send nothing. Nothing can be pressed, typed or confirmed until
 terminal interaction exists.
 
-## Plain text for `classic` and `plain`
+## Plain text for `plain`
 
-The `classic` (`SHEAVLY_TUI=classic`) and `plain` (`SHEAVLY_PLAIN=1`) modes are not React. They use
-the runtime's text renderer: `textOfViews(runtime)` is `renderTextUi(runtime)` escaped by
-`plainTerminalText`, each view under its attribution label (`⬡ owner — title`), with no styling, the
-status as one line. No screen calls it yet: the chat's `classic` and `plain` modes draw no views.
-`conformance-plain.test.ts` runs the conformance kit through it.
+The `classic` screen (`SHEAVLY_TUI=classic`) draws the views as the Ink screen does, with the same
+styled drawing, in a footer component of its own. The plain line chat (`SHEAVLY_PLAIN=1`) is not
+React and has no styling. It uses the runtime's text renderer: `drawViewsAsText`
+(`views/text-draw-views.helper.ts`) gives the views footer the rows of each view as the text form
+the UI runtime makes (`viewTextOf`), under its attribution label (`⬡ owner — title`) and escaped
+the way the Ink views' text is, with a blank row between views and every body row, the first too,
+given two spaces (`VIEW_BODY_INDENT`) before the indent the text form gives it (a line after the
+first of a text has two, a nested list more), so only the label is at column 0. The footer's own
+placing decides when a view is final and the chat prints it then ([chat](chat.md), "Extension
+views"). `textOfViews(runtime)`, `renderTextUi(runtime)` escaped by `plainTerminalText`, is the
+same idea for a whole runtime; no screen calls it. `conformance-plain.test.ts` runs the
+conformance kit through it.
 
 ## The conformance test
 

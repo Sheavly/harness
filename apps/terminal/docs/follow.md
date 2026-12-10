@@ -23,6 +23,16 @@ that is already running: set `BACKEND_URL` and `BACKEND_TOKEN`. It never starts 
   very long line in it is shown as text and never acts).
 - A sub-agent of the followed agent as a card where the followed run calls the tool that started it,
   as the chat shows the main agent's. A sibling's or an unrelated agent's card is not shown.
+- The views anchored to the followed node, the views an extension put about this agent: each is
+  drawn live above the status line and written once to the scrollback when the extension removes
+  it, when it has not changed for 10 s, at the end of each run of the agent, when the agent ends
+  (before the line that says so) and when you leave, as the chat does ([chat](chat.md), "Extension
+  views"). A view anchored to another node, and a view with no anchor, is not shown, and one
+  whose anchor moves to another node reads as removed, so its last state is written. There is
+  no status line to spare for a status view and no `/views`, so a status, notification or panel
+  view anchored to the agent is drawn as a transcript view and is not lost. A views feed that
+  is lost is one line, `✗ lost the views: <reason>`, and changes no exit code; a backend that has
+  no views channel says nothing.
 - The status line: `working` while the agent runs, `ready` while it is idle between prompts, `ended`
   once it has ended; the model it runs on and its effort; `mode: read-only`; and the agent's own usage
   (its cost and how full its context is), not the conversation's. The model is its id, as the tree
@@ -37,9 +47,9 @@ that is already running: set `BACKEND_URL` and `BACKEND_TOKEN`. It never starts 
 
 ## Read-only
 
-It reads and sends nothing: only the tree, the usage and the agent's channel are read, and it never
-sets `approvals` on the tree, so it is never the client an approval waits for. There is no editor, no
-prompt and no approval to answer. Ctrl+C and Ctrl+D leave, and no other key does anything; leaving
+It reads and sends nothing: only the tree, the views, the usage and the agent's channel are read,
+and it never sets `approvals` on the tree, so it is never the client an approval waits for. There
+is no editor, no prompt and no approval to answer. Ctrl+C and Ctrl+D leave, and no other key does anything; leaving
 stops its own reads and restores the terminal. They never stop, interrupt or close the conversation
 or the agent. A hangup, an interrupt or a terminate signal from outside leaves the same way, while
 the screen is up and while the backend has not answered yet, and only ends the follower.
@@ -88,4 +98,7 @@ they draw. `TranscriptSink` (`tui/transcript-sink.service.ts`) is where the text
 `ReactView` takes `readOnly`: it builds no editor and reads no keys itself, and `FollowScreen` adds the
 one handler that knows Ctrl+C and Ctrl+D. `followSubAgent` (`follow/follow-feed.helper.ts`) reads the
 tree, finds the sub-agent in it (`followedAgentOf`), and follows its channel from `start`
-(`followNode`) and its usage (`watchNodeUsage`).
+(`followNode`) and its usage (`watchNodeUsage`). `followNodeViews`
+(`follow/follow-node-views.helper.ts`) follows the conversation's views through a
+`RemoteConversation` that asks the backend nothing (`RemoteConversation.at`), once the agent is
+found, and keeps the ones anchored to the followed node.
