@@ -28,8 +28,10 @@ export const SPACE_SEPARATOR = /\p{Zs}/u;
 export const TAB_SPACES = 4;
 
 /**
- * What stands before every row of a view's body in plain text, the first too: the header is the
- * only row at column 0. It comes before the indent the text form gives a row itself (a line after
+ * What stands before every row of a view's body in plain text (the line chat and replay), the
+ * first too: the header is the only row at column 0, so a row of the view's own text never stands
+ * where the screen's or a replay's own lines (a header, a step's label, a note, a prompt) start and
+ * cannot pass for one. It comes before the indent the text form gives a row itself (a line after
  * the first of a text, a nested list), so a body row is at two columns or more.
  */
 export const VIEW_BODY_INDENT = '  ';

@@ -4,24 +4,24 @@ import {
   cursorNumber,
 } from '@sheavly/protocol/channel/channel.utils';
 import type { CursorKind } from '@sheavly/protocol/channel/channel.types';
-import { TREE_CHANNEL_NAME, USAGE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
+import { TREE_CHANNEL_NAME, VIEWS_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import { ReplayOptionError } from '../errors/replay.errors.js';
 import { plainTerminalText } from '../render/terminal-text.utils.js';
 import { mainLineageOf } from '../transcript/transcript.utils.js';
-import { FROM_CURSOR, MAX_CURSOR_DIGITS } from './replay.constants.js';
+import { FROM_CURSOR, MAX_CURSOR_DIGITS, OWN_CHANNELS } from './replay.constants.js';
 import type { ChannelFile, ReplayEntry, ReplayOptions } from './replay.types.js';
 
 /**
- * The channels `--node` can name: the tree's own and the usage channel when the conversation has
- * a file for them, and every node the tree holds or has a channel file for, in the order they
- * come (each once).
+ * The channels `--node` can name: the tree's own, the usage channel and the views channel when the
+ * conversation has a file for them, and every node the tree holds or has a channel file for, in
+ * the order they come (each once).
  */
 function selectableChannels(params: { tree: TreeView; files: readonly ChannelFile[] }): string[] {
   const { tree, files } = params;
   const own: string[] = files
     .map(({ channel }) => channel)
-    .filter((channel) => channel === TREE_CHANNEL_NAME || channel === USAGE_CHANNEL_NAME);
+    .filter((channel) => OWN_CHANNELS.includes(channel));
   const nodes = [...tree.nodes.map(({ id }) => String(id)), ...files.map(({ channel }) => channel)];
 
   return [...new Set([...nodes.filter((id) => !own.includes(id)), ...own])];
@@ -77,7 +77,7 @@ export function checkFromFits(params: {
 function cursorKindsOf(params: { tree: TreeView; node: string }): readonly CursorKind[] {
   const { tree, node } = params;
 
-  if (node === TREE_CHANNEL_NAME || node === USAGE_CHANNEL_NAME) return ['sequence'];
+  if (OWN_CHANNELS.includes(node)) return ['sequence'];
 
   const found = tree.nodes.find(({ id }) => String(id) === node);
 
@@ -105,9 +105,9 @@ export function chosenChannel(params: {
 
 /**
  * The channel files to read: the one `node` names; else, for `--json`, every channel, in the
- * order they were written; else what the chat shows, the tree and the main agent's channels (an
- * agent with no parent: the one a reopened conversation has now and the ones it had before), by
- * the tree as it ends. A sub-agent's or a command's channel is a `--node` away.
+ * order they were written; else what the chat shows, the tree, the views and the main agent's
+ * channels (an agent with no parent: the one a reopened conversation has now and the ones it had
+ * before), by the tree as it ends. A sub-agent's or a command's channel is a `--node` away.
  */
 export function channelsToRead(params: {
   files: readonly ChannelFile[];
@@ -121,7 +121,7 @@ export function channelsToRead(params: {
 
   if (json) return [...files];
 
-  const main = new Set<string>([TREE_CHANNEL_NAME, ...mainLineageOf(tree)]);
+  const main = new Set<string>([TREE_CHANNEL_NAME, VIEWS_CHANNEL_NAME, ...mainLineageOf(tree)]);
 
   return files.filter(({ channel }) => main.has(channel));
 }

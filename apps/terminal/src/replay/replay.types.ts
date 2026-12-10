@@ -4,13 +4,19 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { TreeChannelEntry, TreeView } from '@sheavly/protocol/tree/tree.types';
 import type { UsageChannelEntry, UsageFigures } from '@sheavly/protocol/usage/usage.types';
+import type { ViewsChannelEntry } from '@sheavly/protocol/views/views.types';
 import type { Write } from '../render/render.types.js';
+import type { ViewsDrawer } from './replay-views.types.js';
 
 /** An entry of a node's own channel, as `channelEntrySchema` reads it. */
 export type StoredNodeEntry = z.infer<typeof channelEntrySchema>;
 
-/** One line of a channel's file, read: an entry of the tree, of the usage channel or of a node. */
-export type ReplayEntry = TreeChannelEntry | StoredNodeEntry | UsageChannelEntry;
+/**
+ * One line of a channel's file, read: an entry of the tree, of the usage channel, of the views
+ * channel or of a node.
+ */
+export type ReplayEntry =
+  TreeChannelEntry | StoredNodeEntry | UsageChannelEntry | ViewsChannelEntry;
 
 /**
  * One line of a file: its 1-based number, its text, and whether a newline ended it. A line longer
@@ -34,6 +40,8 @@ export type FoldedEntry = { entry: ReplayEntry; before: TreeView; after: TreeVie
 /** What a loop over the folded entries needs: where to write, how to wait for a slow reader, and when to stop. */
 export type EntryLoop = {
   folded: AsyncIterable<FoldedEntry>;
+  /** Draws the entries of the views channel; without it they draw nothing. */
+  views?: ViewsDrawer;
   write: Write;
   drained: () => Promise<void>;
   gone: () => boolean;
@@ -95,8 +103,10 @@ export type ReplayOptions = {
   summary: boolean;
   /** A cursor (`s40`) of the channel `node` names. */
   from?: string;
-  /** One node's channel, by the id the tree holds (or `tree`, `usage`). */
+  /** One node's channel, by the id the tree holds (or `tree`, `usage`, `views`). */
   node?: string;
+  /** Draw each change of a view where it happened, instead of each view once at its last state. */
+  step?: true;
 };
 
 /** A cursor that does not follow the one before it in its channel: `after` was followed by `next`. */

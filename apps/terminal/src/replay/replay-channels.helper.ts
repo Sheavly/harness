@@ -13,7 +13,9 @@ import {
   skippedByFrom,
 } from './channel-select.utils.js';
 import { FilePool } from './file-pool.service.js';
-import { isTreeEntry, isUsageEntry } from './replay-entry.utils.js';
+import { isTreeEntry, isUsageEntry, isViewsEntry } from './replay-entry.utils.js';
+import { viewsDrawerFor } from './replay-views.helper.js';
+import type { ViewsDrawer } from './replay-views.types.js';
 import type {
   ChannelDamage,
   ChannelFile,
@@ -48,19 +50,24 @@ async function* foldTree(params: {
 
 /**
  * Draws each entry through the item path the live chat uses (`itemsOfAttachedEntry`, then
- * `Renderer.item`). The usage channel has no item. A channel in the earlier form (events instead
+ * `Renderer.item`). The usage channel has no item, and an entry of the views channel is drawn by
+ * `views` (nothing without it) where the views channel's entry stands in the merge. A channel in the earlier form (events instead
  * of items) can leave a tool running, which is said, since the renderer would leave it unmentioned.
  * Returns how many entries it was given.
  */
 async function drawItems(params: EntryLoop): Promise<number> {
-  const { folded, write, drained, gone } = params;
+  const { folded, views, write, drained, gone } = params;
   const renderer = new Renderer(write);
   let count = 0;
 
   for await (const { entry, before, after } of folded) {
     count += 1;
 
-    if (!isUsageEntry(entry)) {
+    if (isViewsEntry(entry)) {
+      const drawn = views?.draw(entry) ?? '';
+
+      if (drawn !== '') write(drawn);
+    } else if (!isUsageEntry(entry)) {
       for (const item of itemsOfAttachedEntry({ entry, before, after })) renderer.item(item);
     }
 
@@ -113,24 +120,38 @@ export function warnOfDamage(params: {
  * around it: the rendered log, or with `json` one entry per line, leaving out those `--from` skips
  * (the entries of the channel `node` names before the cursor). Says so when there were none.
  * Reading what it is given is its caller's: it stops at the next entry once `gone` says the
- * output has, and the caller closes what it reads.
+ * output has, and the caller closes what it reads. `views` draws the entries of the views channel
+ * the merge holds (the caller made it from a first pass over that channel) and says what it left
+ * out once every entry is drawn.
  */
 export async function drawReplay(params: {
   options: ReplayOptions;
   merged: AsyncIterable<ReplayEntry>;
   node: string | undefined;
+  views?: ViewsDrawer | undefined;
   write: Write;
   warn: Write;
   drained: () => Promise<void>;
   gone: () => boolean;
 }): Promise<void> {
-  const { options, merged, node, write, warn, drained, gone } = params;
+  const { options, merged, node, views, write, warn, drained, gone } = params;
   const folded = foldTree({ merged, skip: skippedByFrom({ node, from: options.from }) });
   const count = options.json
     ? await writeJson({ folded, write, drained, gone })
-    : await drawItems({ folded, write, drained, gone });
+    : await drawItems({ folded, ...(views !== undefined && { views }), write, drained, gone });
 
   if (count === 0) sayNothingToReplay({ from: options.from, json: options.json, write, warn });
+
+  if (views !== undefined && !gone()) sayWhatViewsLeftOut({ views, write, warn });
+}
+
+/** Says what the views drawer left out, on `write` (a note in the log) and on `warn` (a damaged entry). */
+function sayWhatViewsLeftOut(params: { views: ViewsDrawer; write: Write; warn: Write }): void {
+  const { write, warn } = params;
+  const ending = params.views.finish();
+
+  if (ending.write !== '') write(ending.write);
+  if (ending.warn !== '') warn(ending.warn);
 }
 
 /**
@@ -168,15 +189,20 @@ export async function replayChannels(params: {
 
   checkFromFits({ options, tree, node });
 
-  const channels = channelsToRead({ files, tree, node, json: options.json }).map((channel) =>
-    openChannel({ channel, pool }),
-  );
+  const selected = channelsToRead({ files, tree, node, json: options.json });
+  const views = await viewsDrawerFor({
+    options,
+    selected,
+    entriesOf: (channel) => openChannel({ channel, pool }).entries,
+  });
+  const channels = selected.map((channel) => openChannel({ channel, pool }));
 
   try {
     await drawReplay({
       options,
       merged: mergeEntries(channels.map(({ entries }) => entries)),
       node,
+      views,
       write,
       warn,
       drained,
