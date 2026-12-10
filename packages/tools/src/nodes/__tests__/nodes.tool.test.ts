@@ -20,7 +20,7 @@ function world() {
   const tasks = new TaskRegistry(sessions.nodeOwners);
   const main = sessions.startMain({ title: 'Main' });
   const reader = new NodeReader({ nodes: sessions.nodes, sessions, tasks });
-  const tools = createNodeTools(reader);
+  const tools = createNodeTools({ nodes: reader });
   const asMain = toolRunner(tools, main);
   const child = (title: string) =>
     sessions.startChild({ parentId: main.id, startedByCall: CALL, title });

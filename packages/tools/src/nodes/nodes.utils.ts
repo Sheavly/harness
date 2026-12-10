@@ -48,7 +48,7 @@ function endOf(params: { text: string; max: number }): string {
 }
 
 /** `text` as one line of at most `max` characters, the cut marked, written by a node and so escaped. */
-function lineOf(params: { text: string; max?: number }): string {
+export function lineOf(params: { text: string; max?: number }): string {
   const { text, max = MAX_FIELD_CHARS } = params;
   const line = escapedLine(text);
 
@@ -60,7 +60,7 @@ function lineOf(params: { text: string; max?: number }): string {
  * any run in it, so nothing in it can end the block early and pass a line of its own, a forged
  * `[node …]` header or a `#` heading, off as the tool's. Its tags are swapped as well.
  */
-function fenced(params: { label: string; body: string }): string {
+export function fenced(params: { label: string; body: string }): string {
   const { label, body } = params;
   const text = escapeTags(body);
   const dashes = fenceDashes(text);
