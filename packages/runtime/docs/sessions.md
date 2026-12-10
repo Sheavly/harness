@@ -236,7 +236,10 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   from the raw entries, beside the tree, every agent node as its newest entry left it, in the order
   the nodes first appeared (`ResumedTree.agents`, `foldStoredTree`): one record per agent node,
   never one per entry, and nothing is dropped; the fold adds to one map and one list in place, so
-  it is linear in the entries. A session is several nodes when a reopen could not go on with it (a
+  it is linear in the entries. Beside each agent node the fold keeps the `at` of the entry that gave
+  it its current state (`ResumedTree.stateSince`): a new node, or an entry whose state differs from
+  the node's before it. A title, status or model change while idle writes an entry too (a message
+  queued to an idle agent writes none) and does not move it. A session is several nodes when a reopen could not go on with it (a
   main session an earlier release ended with its conversation gets a new node and keeps its id), so
   the nodes are grouped by session id, the session standing where its first node does and reading
   as its last. `TreeSessions.openNodes` (`StoredLog.openNodes`) names the sessions a reopen goes on
@@ -247,8 +250,12 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   when its node id is not an agent's counter id (`a<number>`), has a number another open session's
   node has, or when it is deeper than `MAX_SESSION_DEPTH`. Whether the counter issued the number is
   known only to the registry, so `restoreSessions` falls back for that (see `releaseAgent` above).
+  `StoredLog.idleSince` gives each of those sessions whose newest node is `idle` the stored time of
+  that state (`TreeSessions.idleSince`, from `stateSince`); a session that was `running` has none,
+  since its reopen idles it and writes that entry, which the next reopen reads. A reopen that
+  changes nothing writes nothing, so reopening again and again never moves it.
   The stream-of-the-earlier-form fallback has
-  no `openNodes`. A node's
+  no `openNodes` and no `idleSince`. A node's
   parent is resolved to the session that node was, whichever life it belongs to and wherever that
   node stands (a channel that starts mid-way may show a child before its parent); a node whose
   parent is not among the nodes, or whose parents lead back to itself, is counted as lost
@@ -311,7 +318,9 @@ Every session is back as its last update left it. The main session is idle for i
 log goes on with is back `idle` under its node, as `restoreSessions` puts it back (one that was
 running has the outcome `interrupted`), and `takeRestoredAgents()` hands those sub-agents, parents
 first, to the first caller (an extension's `ChildSessionScope.adoptRestored`); a second caller
-finds none. A sub-agent that was still open when the process ended and is not gone on with is
+finds none. `restoredIdleSince(id)` says since when such a sub-agent had been idle, as stored (a
+plain number lookup, still answered after the agent was claimed); it is undefined for any other
+session and for one that was running when the process ended. A sub-agent that was still open when the process ended and is not gone on with is
 closed as `lost` in its node (`lose`, the only way a node becomes `lost`) and reads as
 `interrupted` as a session (the nearest state a session has): it is not run again, since what it
 was doing is gone. If its report never reached the

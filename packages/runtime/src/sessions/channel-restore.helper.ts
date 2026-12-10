@@ -39,6 +39,7 @@ export async function readRestoredLog(params: {
   const restored = sessionsOfTree({
     agents: resumed.agents,
     released: resumed.released,
+    stateSince: resumed.stateSince,
     freshMainId: () => sessionIdSchema.parse(randomUUID()),
   });
   const { facts, unknown } = await readChannelFacts({ store, id, nodesOf: restored.nodesOf });
@@ -54,6 +55,7 @@ export async function readRestoredLog(params: {
     sessions: restored.sessions,
     ...(restored.released.length > 0 && { released: restored.released }),
     openNodes: restored.openNodes,
+    ...(restored.idleSince.size > 0 && { idleSince: restored.idleSince }),
     lastTokens,
     ...(messageContexts.length > 0 && { messageContexts }),
     ...((restored.lost > 0 || unknown > 0) && {

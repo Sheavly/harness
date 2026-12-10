@@ -1,4 +1,4 @@
-import type { SessionRef } from '@sheavly/protocol/session/session.types';
+import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
 
 /**
  * The sub-agents a reopened conversation went on with, idle, which nobody owns yet: whoever runs
@@ -6,10 +6,31 @@ import type { SessionRef } from '@sheavly/protocol/session/session.types';
  */
 export class RestoredAgents {
   #waiting: SessionRef[];
+  readonly #idleSince = new Map<SessionId, number>();
 
-  /** `agents` come parents first, as they were put back. */
-  constructor(agents: readonly SessionRef[] = []) {
-    this.#waiting = [...agents];
+  /**
+   * `agents` come parents first, as they were put back. `idleSince` is the stored time each had
+   * been idle since (`StoredLog.idleSince`); only the ones in `agents` keep one.
+   */
+  constructor(params: {
+    agents?: readonly SessionRef[];
+    idleSince?: ReadonlyMap<SessionId, number> | undefined;
+  }) {
+    this.#waiting = [...(params.agents ?? [])];
+
+    for (const { id } of this.#waiting) {
+      const since = params.idleSince?.get(id);
+
+      if (since !== undefined) this.#idleSince.set(id, since);
+    }
+  }
+
+  /**
+   * Since when a restored sub-agent had been idle, as stored; none for any other session or one
+   * with no stored time. Not consumed by `take`.
+   */
+  idleSince(id: SessionId): number | undefined {
+    return this.#idleSince.get(id);
   }
 
   /**

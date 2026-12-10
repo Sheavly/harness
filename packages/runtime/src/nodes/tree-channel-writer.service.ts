@@ -113,7 +113,7 @@ export class TreeChannelWriter
 
     if (!resumed || 'failure' in resumed) return resumed;
 
-    const { tree, released, agents } = resumed.view;
+    const { tree, released, agents, stateSince } = resumed.view;
 
     return {
       next: resumed.next,
@@ -121,6 +121,7 @@ export class TreeChannelWriter
       tree,
       released: [...released],
       agents: [...agents.values()],
+      stateSince,
     };
   }
 
