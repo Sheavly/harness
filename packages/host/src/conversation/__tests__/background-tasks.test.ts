@@ -165,7 +165,8 @@ describe('background task lifecycle in a conversation', () => {
       await conversation.close();
       expect(harness.tasks.list()).toMatchObject([{ status: 'cancelled' }]);
       expect(harness.tasks.runningCount).toBe(0);
-      expect(harness.sessions.get(harness.mainSession.id)?.state).toBe('completed');
+      // The main session is left idle, not ended: a reopen goes on with it.
+      expect(harness.sessions.get(harness.mainSession.id)?.state).toBe('idle');
     } finally {
       await conversation.close();
     }

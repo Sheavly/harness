@@ -65,7 +65,8 @@ export function agentNodeEntry(
 
 /**
  * A session was released: its id, the session that started it (none for a main session) and when it
- * started. A restored node is a new node, so the release is named by session, not by node.
+ * started. The release is named by session, not by node: a session of an earlier release may stand
+ * in several nodes, and a released one has none.
  */
 export function sessionReleasedEntry(
   params: TreeStamp & { session: ReleasedSession },

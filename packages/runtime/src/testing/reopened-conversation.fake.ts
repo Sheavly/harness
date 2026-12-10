@@ -2,6 +2,9 @@ import { now } from '@sheavly/core/clock/clock.helper';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import { NodeIds } from '../nodes/node-ids.service.js';
+import { treeNodeIdsOf } from '../nodes/node-ids.utils.js';
+import { NodeRegistry } from '../nodes/node-registry.service.js';
 import { TreeChannelWriter } from '../nodes/tree-channel-writer.service.js';
 import { SessionRegistry } from '../sessions/sessions.service.js';
 import { conversationId } from './stored-conversation.fake.js';
@@ -28,7 +31,14 @@ export async function reopenedFromChannels(
     resumedTree,
   });
 
-  return new SessionRegistry({ resume });
+  // The counter its store left, as a reopen hands it: a node put back under its id needs it issued.
+  const ids = await NodeIds.readStored({
+    store: world.store,
+    id: conversationId,
+    known: treeNodeIdsOf(resumedTree),
+  });
+
+  return new SessionRegistry({ resume, nodes: new NodeRegistry({ ids }) });
 }
 
 /** Test-only: the id of a conversation stored in the earlier form. */

@@ -7,6 +7,7 @@ import { closeAgent } from './close-agent.helper.js';
 import { restoreSessions } from './restore.helper.js';
 import { releaseSubtree } from './release.helper.js';
 import { ReleasedSessions } from './released-sessions.service.js';
+import { RestoredAgents } from './restored-agents.service.js';
 import { SessionNodes } from './session-nodes.service.js';
 import type { NodeRegistry } from '../nodes/node-registry.service.js';
 import type { ReleasedSession } from '../nodes/nodes.types.js';
@@ -62,11 +63,15 @@ export class SessionRegistry {
   readonly #released = new ReleasedSessions();
   /** What the loops publish, events and items, heard in one order as it happens (`subscribeRun`). */
   readonly #run = new RunFeed();
+  /** The sub-agents a reopen went on with, until someone claims them (`takeRestoredAgents`). */
+  readonly #restoredAgents: RestoredAgents;
 
   /**
    * With `resume` (read by `readRestoredLog`), it carries on a stored conversation: its sessions
-   * are back, and `restoredMain()` is the main session, idle for the next prompt. A sub-agent that
-   * was still open when the process died is `interrupted`: it is not run again.
+   * are back, and `restoredMain()` is the main session, idle for the next prompt. A session the
+   * log says goes on (`StoredLog.openNodes`) keeps its node id and comes back idle, a sub-agent
+   * too (`restoredMain()` and `takeRestoredAgents()`); one that was running is `interrupted`. Any
+   * other sub-agent that was still open when the process died is closed: it is not run again.
    */
   constructor(options: { resume?: StoredLog; nodes?: NodeRegistry } = {}) {
     const { resume, nodes } = options;
@@ -75,14 +80,17 @@ export class SessionRegistry {
     this.#lastTokens = new LastTokens(resume?.lastTokens);
     this.#messageContexts = new MessageContexts(resume?.messageContexts);
 
-    if (resume) {
-      restoreSessions({
-        stored: resume.sessions,
-        released: { into: this.#released, sessions: resume.released ?? [] },
-        sessions: this.#sessions,
-        emit: (update) => this.#emit(update),
-      });
-    }
+    const goingOn = resume
+      ? restoreSessions({
+          stored: resume.sessions,
+          released: { into: this.#released, sessions: resume.released ?? [] },
+          openNodes: resume.openNodes,
+          sessions: this.#sessions,
+          emit: (update) => this.#emit(update),
+        })
+      : [];
+
+    this.#restoredAgents = new RestoredAgents(goingOn.map(refOf));
   }
 
   /**
@@ -473,6 +481,16 @@ export class SessionRegistry {
     const main = this.#sessions.list().find(isMainSession);
 
     return main && refOf(main);
+  }
+
+  /**
+   * The sub-agents a reopened conversation went on with, idle, parents first, handed out once: the
+   * first caller owns them and a second finds none. With `accept`, a caller claims only the ones it
+   * returns true for (asked parents first) and the rest stay for a later caller. Empty for a
+   * registry that was not restored.
+   */
+  takeRestoredAgents(accept?: (agent: SessionRef) => boolean): SessionRef[] {
+    return this.#restoredAgents.take(accept);
   }
 
   #require(id: SessionId): SessionInfo {

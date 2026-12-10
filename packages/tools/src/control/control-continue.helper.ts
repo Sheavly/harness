@@ -1,6 +1,10 @@
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
-import { cannotContinuePrompt, reportPendingPrompt } from './control.prompt.js';
+import {
+  cannotContinuePrompt,
+  reportPendingPrompt,
+  startedMeanwhilePrompt,
+} from './control.prompt.js';
 import type { ControlRequest, SubAgentTarget } from './control.types.js';
 
 /**
@@ -27,11 +31,11 @@ export function requireResumable(params: { request: ControlRequest; agent: SubAg
  * run of it has a report that has not reached the caller yet (a second run's task would take a
  * node the first still holds).
  */
-export function continueIdleAgent(params: {
+export async function continueIdleAgent(params: {
   request: ControlRequest;
   agent: SubAgentTarget;
   text: string;
-}): TaskInfo | undefined {
+}): Promise<TaskInfo | undefined> {
   const { request, agent, text } = params;
   const { options, caller, call } = request;
 
@@ -39,13 +43,23 @@ export function continueIdleAgent(params: {
   if (agent.starter !== caller) return undefined;
 
   const resumable = requireResumable({ request, agent });
-  const owed = options.taskControl
-    .list(caller)
-    .some((task) => task.agentSessionId === agent.sessionId);
+  const hasTask = () =>
+    options.taskControl.list(caller).some((task) => task.agentSessionId === agent.sessionId);
 
-  if (owed) {
+  if (hasTask()) {
     throw new ToolCallError({ reason: 'unavailable', message: reportPendingPrompt(agent.nodeId) });
   }
 
-  return resumable.start({ message: text, sessionId: caller, ...call });
+  // A start may wait (a restored sub-agent reads its history first), and another message can get
+  // in meanwhile: the launcher asks again right before it starts the task.
+  const beforeLaunch = () => {
+    if (options.sessions.get(agent.sessionId)?.state === 'idle' && !hasTask()) return;
+
+    throw new ToolCallError({
+      reason: 'unavailable',
+      message: startedMeanwhilePrompt(agent.nodeId),
+    });
+  };
+
+  return await resumable.start({ message: text, sessionId: caller, beforeLaunch, ...call });
 }

@@ -22,7 +22,10 @@ async function observeRestore(params: {
   ids: readonly SessionId[];
   at: number;
 }): Promise<RestoreObservation> {
-  const { store, id, resume, ids, at } = params;
+  const { store, id, ids, at } = params;
+  // Without the sessions a reopen goes on with: the stream says nothing of nodes, so both restores
+  // end every open sub-agent as the earlier form did, and what is compared is what they read.
+  const { openNodes: _goingOn, ...resume } = params.resume;
   const registry = new SessionRegistry({ resume });
   const sessions = registry.list();
   const history = await readHistoryEntries(store.history({ id }));

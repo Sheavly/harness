@@ -4,10 +4,11 @@ import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { Message } from '@sheavly/protocol/message/message.types';
 import { ConversationRunError } from '../errors/conversation.errors.js';
-import { WAKE_AFTER_YIELD_MS } from './conversation.constants.js';
+import { CLOSE_SETTLE_MS, WAKE_AFTER_YIELD_MS } from './conversation.constants.js';
 import type { Conversation, ConversationOptions } from './conversation.types.js';
 import { canMoveRun } from './conversation.utils.js';
 import { mintMessageId } from './message-id.helper.js';
+import { runEvery } from './run-every.helper.js';
 
 /** A run that is going: what ends it, what yields it, and what stops it once its loop runs. */
 type RunControls = {
@@ -241,6 +242,27 @@ export function createConversation(options: ConversationOptions): Conversation {
   }
 
   /**
+   * Waits for the run a close stopped to end, for at most `CLOSE_SETTLE_MS`: it ends with its
+   * `done` (`interrupted`) and the session idle, which is how a closed conversation's main session
+   * is left. A run nobody reads does not end by itself, so the wait is bounded by the timer (the
+   * conversation's own close signal is already aborted here, so it cannot be the bound).
+   */
+  async function settleRun(): Promise<void> {
+    if (ongoing.state === 'idle') return;
+
+    const bound = Promise.withResolvers<undefined>();
+    const timer = setTimeout(() => {
+      bound.resolve(undefined);
+    }, CLOSE_SETTLE_MS);
+
+    try {
+      await Promise.race([ongoing.ended.promise, bound.promise]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
    * Asks a running wake to end at its completion point and waits for it, so a prompt can start.
    * The ended wake is a yielded run: it wakes again after a short grace only if no prompt came.
    */
@@ -419,14 +441,20 @@ export function createConversation(options: ConversationOptions): Conversation {
       closed ??= (async () => {
         cancelYieldWake();
         closing.abort();
-        await tasks.cancelAll();
-
-        const session = sessions.get(mainSession.id);
-
-        sessions.end({
-          id: mainSession.id,
-          state: session?.state === 'idle' ? (session.lastOutcome ?? 'completed') : 'interrupted',
-        });
+        // Every step runs even if an earlier one throws (the first error is the one thrown): the
+        // tasks must be cancelled whatever happened to the approvals. The main session is not
+        // ended: a kept conversation goes on under the same session and node when it is reopened.
+        await runEvery([
+          // Before the settle: nobody can answer what the run still asks, and a tool call waiting
+          // on an approval would otherwise hold the run (and so the settle) until its bound.
+          () => harness.approvals.cancelSession(mainSession.id),
+          settleRun,
+          async () => {
+            await tasks.cancelAll();
+          },
+          // Whatever asked while the run settled is given up too.
+          () => harness.approvals.cancelSession(mainSession.id),
+        ]);
       })();
 
       return closed;

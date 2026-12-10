@@ -105,7 +105,8 @@ describe('a coding conversation', () => {
     await until(() => isGone(pid), 2000);
 
     expect(harness.tasks.runningCount).toBe(0);
-    expect(harness.sessions.get(harness.mainSession.id)?.state).toBe('completed');
+    // The service was killed, and the main session is left idle, not ended: a reopen goes on with it.
+    expect(harness.sessions.get(harness.mainSession.id)?.state).toBe('idle');
 
     await run.deactivate();
   });

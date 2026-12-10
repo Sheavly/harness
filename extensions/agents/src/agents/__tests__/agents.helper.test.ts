@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { runTool } from '@sheavly/core/tool/tool.helper';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
+import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
+import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
+import type { SessionInfo } from '@sheavly/protocol/session/session.types';
+import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
+import { reopenedHarnessOptions } from '@sheavly/host/testing/reopened-options.fake';
+import { until } from '@sheavly/testing/wait/until.fake';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { readManifest } from '@sheavly/extension/manifest/manifest.helper';
 import { fakeExtension, fakeHook, fakeTool } from '@sheavly/extension/testing/extension.fake';
@@ -26,6 +32,129 @@ const emptyHistories: HistoryAccess = {
     },
   }),
 };
+
+const MAIN = sessionIdSchema.parse('main');
+const AGENT = sessionIdSchema.parse('agent');
+const STORED: HistoryMessage[] = [
+  { role: 'user', content: 'task', at: 1 },
+  { role: 'assistant', content: 'findings', toolCalls: [], at: 2 },
+];
+
+/** A reopened conversation whose sub-agent `agent` was idle, with `STORED` as its history. */
+function reopenedWorld(historyOf: HistoryAccess | undefined = storedHistories(STORED)) {
+  const main: SessionInfo = {
+    id: MAIN,
+    rootId: MAIN,
+    depth: 1,
+    title: 'Main',
+    state: 'idle',
+    lastOutcome: 'completed',
+    startedAt: 1,
+  };
+  const agent: SessionInfo = {
+    id: AGENT,
+    parentId: MAIN,
+    startedByCall: callIdSchema.parse('call-agent'),
+    rootId: MAIN,
+    depth: 2,
+    title: 'Reader',
+    state: 'idle',
+    lastOutcome: 'completed',
+    startedAt: 2,
+  };
+
+  return {
+    historyAccess: historyOf,
+    reopened: reopenedHarnessOptions({
+      sessions: [main, agent],
+      openNodes: new Map([
+        [MAIN, nodeIdSchema.parse('a1')],
+        [AGENT, nodeIdSchema.parse('a2')],
+      ]),
+    }),
+  };
+}
+
+/** Stored histories where every log holds `messages`. */
+function storedHistories(messages: readonly HistoryMessage[]): HistoryAccess {
+  return {
+    logOf: () => ({
+      append: () => Promise.resolve(),
+      async *read() {
+        for (const [seq, entry] of messages.entries()) yield { seq, entry };
+      },
+    }),
+  };
+}
+
+describe('the agents extension on a reopened conversation', () => {
+  /** Messages the main agent's `control` tool as the model would, naming the sub-agent's node. */
+  async function messageRestored(params: {
+    run: Awaited<ReturnType<typeof activate>>;
+    text: string;
+  }) {
+    const { run, text } = params;
+    const control = run.tools.find((tool) => tool.name === 'control')!;
+    const node = run.harness.sessions.nodeIdOf(AGENT) ?? '';
+    const result = await runTool({
+      tools: [control],
+      call: {
+        id: callIdSchema.parse('m1'),
+        name: 'control',
+        input: { description: 'messages the sub-agent', id: node, action: 'message', text },
+      },
+      signal: new AbortController().signal,
+      session: run.harness.mainSession,
+    });
+
+    return { node, result };
+  }
+
+  it('takes over the idle sub-agents it went on with, and runs one again on its stored history when messaged, under the same node', async () => {
+    const world = reopenedWorld();
+    const run = await activate({ ...world });
+    const { node, result } = await messageRestored({ run, text: 'and the tests?' });
+
+    await until(() => run.seen.length > 0);
+
+    expect(result.isError).toBe(false);
+    expect(node).toBe('a2');
+    expect(
+      run.seen[0]?.messages.map((message) => ('content' in message ? message.content : '')),
+    ).toEqual(['task', 'findings', 'and the tests?']);
+    expect(run.seen[0]?.session?.ref.id).toBe(AGENT);
+    expect(run.harness.sessions.nodeIdOf(AGENT)).toBe('a2');
+    // Taken over once: nothing is left for anyone else.
+    expect(run.harness.sessions.takeRestoredAgents()).toEqual([]);
+  });
+
+  it('refuses the message, starting nothing, when a tool the history called is not available now', async () => {
+    const called: HistoryMessage[] = [
+      { role: 'user', content: 'task', at: 1 },
+      {
+        role: 'assistant',
+        content: '',
+        toolCalls: [{ id: callIdSchema.parse('c1'), name: 'gone_tool', input: {} }],
+        at: 2,
+      },
+      { role: 'tool', toolCallId: callIdSchema.parse('c1'), content: 'ok', isError: false, at: 3 },
+    ];
+    const run = await activate({ ...reopenedWorld(storedHistories(called)) });
+    const { result } = await messageRestored({ run, text: 'go on' });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).toContain('gone_tool');
+    expect(run.seen).toEqual([]);
+    expect(run.harness.tasks.list()).toEqual([]);
+  });
+
+  it('takes the restored sub-agents even without the history service, so no later extension can', async () => {
+    const { reopened } = reopenedWorld();
+    const run = await activate({ reopened });
+
+    expect(run.harness.sessions.takeRestoredAgents()).toEqual([]);
+  });
+});
 
 describe('the agents extension', () => {
   it('contributes the task and node tools, control and start_agent from the run services', async () => {

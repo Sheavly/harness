@@ -44,6 +44,7 @@ function scopesOver(params: {
       report: (call) => sessions.report(call),
       onUpdate: (listener) => sessions.subscribe(listener),
       close: (id) => sessions.closeAgent(id),
+      adoptRestored: () => sessions.takeRestoredAgents(),
       runChild,
     },
   };

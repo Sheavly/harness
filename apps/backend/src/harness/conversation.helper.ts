@@ -51,7 +51,8 @@ export function workspaceSkills(roots: SkillRoots): ConversationSkills {
 /**
  * One conversation on a backend harness: its tools and hooks, the
  * workspace's skills, at most `maxTurns` turns a prompt (no limit without it). Finite background
- * tasks keep each prompt active; services may outlive it. Closing it stops its background commands. `messages` is
+ * tasks keep each prompt active; services may outlive it. Closing it stops its background commands
+ * and its extensions (`dispose`) and leaves its main session idle. `messages` is
  * history to continue from, and `run` what the app says the run is, the model it is on included.
  */
 export function harnessConversation(params: {
@@ -107,5 +108,8 @@ export function harnessConversation(params: {
     }),
     skills: workspaceSkills(harness.skills),
     run,
+    // The main session stays open when the conversation closes (a reopen goes on with it), so the
+    // extensions are stopped here and not when it ends.
+    dispose: () => harness.shutdown(),
   };
 }

@@ -117,6 +117,14 @@ export function reportPendingPrompt(id: string): string {
   return `Sub-agent node ${id} has finished a run whose report has not reached you yet. Wait for it, then message the sub-agent again.`;
 }
 
+/**
+ * Why a message did not start a run: the sub-agent started another, or stopped being idle, while
+ * the message was being prepared. Nothing was started for the message.
+ */
+export function startedMeanwhilePrompt(id: string): string {
+  return `Sub-agent node ${id} started another run while this message was being prepared, so it was not sent and no task was started for it. Wait for that run's report, then message the sub-agent again.`;
+}
+
 /** Why a sub-agent cannot be continued or corrected from this tool (nothing remembers how to run it). */
 export function cannotContinuePrompt(id: string): string {
   return `Sub-agent node ${id} cannot be continued from here: nothing remembers how to run it again. Start a new sub-agent for more work.`;

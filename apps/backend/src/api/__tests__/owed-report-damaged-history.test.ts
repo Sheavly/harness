@@ -63,12 +63,16 @@ describe('reopening a conversation whose completed sub-agent owes a report it ca
       expect(messages).not.toContain('"outcome":"interrupted"');
       expect(messages).not.toContain('Child finished.');
 
-      const { lines, text } = await storedProblemLines({ folder: owing.conversation, count: 1 });
+      // The sub-agent stayed idle, so the reopen also tried to go on with it: that is told too.
+      const { lines, text } = await storedProblemLines({ folder: owing.conversation, count: 2 });
 
-      expect(lines[0]).toMatchObject({
+      expect(lines.find(({ code }) => code === 'agent_report_lost')).toMatchObject({
         level: 'warn',
         conversationId: owing.run.id,
-        code: 'agent_report_lost',
+        sessionId: owing.session,
+      });
+      expect(lines.find(({ code }) => code === 'agent_history_unreadable')).toMatchObject({
+        level: 'warn',
         sessionId: owing.session,
       });
       expect(text).not.toContain('this line is not json');
@@ -87,13 +91,13 @@ describe('reopening a conversation whose completed sub-agent owes a report it ca
     expect(reportsIn(first.messages)).toBe(0);
     expect(first.messages).not.toContain(UNREADABLE_NOTE);
 
-    const { lines } = await storedProblemLines({ folder: owing.conversation, count: 1 });
+    const { lines } = await storedProblemLines({ folder: owing.conversation, count: 2 });
 
-    expect(lines[0]).toMatchObject({
+    expect(lines.find(({ code }) => code === 'agent_report_owed')).toMatchObject({
       level: 'warn',
-      code: 'agent_report_owed',
       sessionId: owing.session,
     });
+    expect(lines.map(({ code }) => code)).toContain('agent_history_unreadable');
 
     await first.backend.conversations.closeAll();
 

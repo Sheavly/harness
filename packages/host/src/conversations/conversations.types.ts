@@ -11,7 +11,12 @@ import type {
   BuildProblem,
   FailureProblem,
 } from '@sheavly/runtime/migration/pre-channel/pre-channel.types';
-import type { NodeChannelStorage, ResumedTree } from '@sheavly/runtime/nodes/nodes.types';
+import type {
+  NodeChannelStorage,
+  ResumedAgentChannel,
+  ResumedTree,
+} from '@sheavly/runtime/nodes/nodes.types';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ResumedChannel } from '@sheavly/runtime/nodes/stored-channel.types';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
@@ -220,7 +225,13 @@ export type SentPrompt = {
  * told as `agent_report_lost` when its stored history proved damaged (the notice that says so was
  * written, and the report is gone) or `agent_report_owed` when the history could not be read and
  * proved nothing (no notice was written, and the next reopen tries again), each with the
- * sub-agent's `session` and nothing the history held. A `storage_failed` event that could not be
+ * sub-agent's `session` and nothing the history held. A sub-agent the reopen would go on with whose
+ * stored history could not be read is told as `agent_history_unreadable`, with its `session`: it
+ * is not gone on with, and ends as it would have, since a run could not continue from a history
+ * that is not there; so is one whose stored node channel cannot be gone on from (it ends in
+ * `closed`, holds nothing, is of an unknown form, counts bytes or fails to read), told as
+ * `agent_channel_unreadable`, and it, with everything under it, is closed as `lost` in its
+ * channel and the tree. A `storage_failed` event that could not be
  * published is told as `announce_failed`, with the id alone and never its message.
  * `channels` are node ids, at most
  * `MAX_PROBLEM_CHANNELS` of them, and `count` is how many there are.
@@ -234,6 +245,8 @@ export type StoredChannelsProblem =
   | { id: ConversationId; kind: 'announce_failed' }
   | { id: ConversationId; kind: 'agent_report_lost'; session: SessionId }
   | { id: ConversationId; kind: 'agent_report_owed'; session: SessionId }
+  | { id: ConversationId; kind: 'agent_history_unreadable'; session: SessionId }
+  | { id: ConversationId; kind: 'agent_channel_unreadable'; session: SessionId }
   | { id: ConversationId; kind: 'pre_channel_started' }
   | ({ id: ConversationId; kind: 'pre_channel_migrated' } & PreChannelCounts)
   | {
@@ -314,13 +327,55 @@ export type ResumedStorage = {
   order?: ConversationOrder | undefined;
   /** The node counter it goes on with (`NodeIds.readStored`), so no new id is a stored one. */
   ids: NodeIds;
+  /** Where the channels of the agents it goes on with stand (`NodeChannelWriter.readStoredAgents`). */
+  agents?: ReadonlyMap<NodeId, ResumedAgentChannel> | undefined;
 };
+
+/**
+ * The stored history of a sub-agent a reopened conversation goes on with: `logged` entries are in
+ * its log, and `messages` is that history with a placeholder for every tool call that never
+ * returned, so the keeper appends what the repair added and a run can continue from it.
+ */
+export type RestoredAgentHistory = {
+  session: SessionId;
+  logged: number;
+  messages: HistoryMessage[];
+};
+
+/** The most entries and JSON bytes (as UTF-8) a stored history may hold to be read for a reopen. */
+export type HistoryReadLimits = { entries: number; bytes: number };
+
+/**
+ * What a reopen reads of the sub-agents' histories at most: `each` bounds one history, `total`
+ * every history it goes on with together.
+ */
+export type RestoredHistoryLimits = { each: HistoryReadLimits; total: HistoryReadLimits };
+
+/** A history read within its limits: its entries and the JSON bytes they measured. */
+export type BoundedHistory = { messages: HistoryMessage[]; bytes: number };
 
 /** Which stored conversations `listStored` keeps: those whose title has `search`, of that folder and profile. */
 export type StoredListFilters = {
   search?: string | undefined;
   workspace?: string | undefined;
   profile?: string | undefined;
+};
+
+/**
+ * What `readStoredHead` reads of a stored conversation before the sub-agents' histories: the
+ * sessions as the channels give them back (`restoredLog`, whose `openNodes` are the candidates to
+ * go on with) and the time its repairs are stamped with (`at`).
+ */
+export type StoredHead = {
+  preChannelFailure: PreChannelFailureReason | undefined;
+  stored: StoredConversation;
+  /** How many entries its history log holds. */
+  logged: number;
+  /** Its history with a placeholder for every tool call that never returned. */
+  repaired: HistoryMessage[];
+  at: number;
+  resumedTree: ResumedTree | undefined;
+  restoredLog: StoredLog;
 };
 
 /** What reopening a stored conversation starts from. */
@@ -333,6 +388,8 @@ export type StoredConversationState = {
   logged: number;
   /** Its history, with a placeholder for every tool call that never returned. */
   messages: HistoryMessage[];
+  /** The histories of the sub-agents it goes on with, repaired the way its own history is. */
+  agents: RestoredAgentHistory[];
   /** Its stream, to carry on from. */
   resume: StoredLog;
   /** Where its stored tree channel stands, for the tree writer to go on from; none stored yet. */

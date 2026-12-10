@@ -38,6 +38,62 @@ describe('ConversationKeeper sub-agent history', () => {
     expect(await readHistoryEntries(store.history({ id }))).toEqual([user('main')]);
   });
 
+  it('goes on after the entries a reopened sub-agent’s log holds, and appends what the repair added once', async () => {
+    const { store, keeper } = newKeeper();
+    const placeholder: HistoryMessage = {
+      role: 'tool',
+      toolCallId: 'call_1' as never,
+      content: 'interrupted',
+      isError: true,
+      at: 2,
+    };
+
+    // The log holds two entries from the stopped process; the repair added a placeholder after them.
+    await store.history({ id, session: agent }).append([
+      { seq: 0, entry: user('task') },
+      { seq: 1, entry: user('more') },
+    ]);
+    keeper.resumeAgentWith({
+      session: agent,
+      logged: 2,
+      messages: [user('task'), user('more'), placeholder],
+    });
+    // The run that continues it hands over the whole history so far, and then what the run added.
+    keeper.keepAgentHistory({
+      session: agent,
+      messages: [user('task'), user('more'), placeholder, user('next')],
+    });
+    keeper.keepAgentHistory({
+      session: agent,
+      messages: [user('task'), user('more'), placeholder, user('next')],
+    });
+    await keeper.flush();
+
+    expect(keeper.failure).toBeUndefined();
+
+    const seqs: number[] = [];
+
+    for await (const record of store.history({ id, session: agent }).read()) seqs.push(record.seq);
+
+    expect(seqs).toEqual([0, 1, 2, 3]);
+    expect(await readHistoryEntries(store.history({ id, session: agent }))).toEqual([
+      user('task'),
+      user('more'),
+      placeholder,
+      user('next'),
+    ]);
+  });
+
+  it('appends nothing for a reopened sub-agent whose history needed no repair', async () => {
+    const { store, keeper } = newKeeper();
+
+    await store.history({ id, session: agent }).append([{ seq: 0, entry: user('task') }]);
+    keeper.resumeAgentWith({ session: agent, logged: 1, messages: [user('task')] });
+    await keeper.flush();
+
+    expect(await readHistoryEntries(store.history({ id, session: agent }))).toEqual([user('task')]);
+  });
+
   it('writes a sub-agent history once when a turn added nothing', async () => {
     const { store, keeper } = newKeeper();
 

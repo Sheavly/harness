@@ -32,6 +32,7 @@ export const RUN_SERVICE_GRANTS = {
     report: 'sub-agent:report',
     runChild: 'sub-agent:create',
     close: 'sub-agent:create',
+    adoptRestored: 'sub-agent:create',
   },
   'background-tasks': {
     start: 'task:start',

@@ -148,5 +148,30 @@ export const UNREADABLE_ORDER_GUARD = 1_000_000;
  */
 export const UNREADABLE_NODE_ID_GUARD = 1_000_000;
 
+/**
+ * What of an agent node a reopen compares with the node its stored tree last held, to tell an agent
+ * it goes on with that changed while the process was down (a run that was cut off) from one that
+ * is as it was left: the fields a restore can set differently.
+ */
+export const RESTORED_AGENT_FIELDS = [
+  'state',
+  'lastOutcome',
+  'status',
+  'title',
+  'modelId',
+  'effort',
+  'sessionId',
+  'parent',
+  'spawnedBy',
+] as const;
+
+/**
+ * How many of an agent channel's newest entries a reopen looks through for the node the channel
+ * last stored (its newest `opened` or `updated` entry). A bound, so a long channel is never read
+ * whole; an agent that spoke more than this since its last update is not found, and a reopen then
+ * writes one `updated` entry it could have spared.
+ */
+export const RESUMED_TAIL_ENTRIES = 32;
+
 /** The largest byte offset a cursor may hold: fifteen digits, so it reads back exactly. */
 export const MAX_BYTE_OFFSET = 999_999_999_999_999;

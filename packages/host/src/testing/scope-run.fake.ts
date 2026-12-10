@@ -3,7 +3,12 @@ import type { OutputStore } from '@sheavly/core/output/output.types';
 import type { Contributions, Services } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { fakeExtension, fakeTool } from '@sheavly/extension/testing/extension.fake';
+import { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
+import type { NodeIds } from '@sheavly/runtime/nodes/node-ids.service';
 import type { NodeChannelStorage } from '@sheavly/runtime/nodes/nodes.types';
+import { conversationId } from '@sheavly/runtime/testing/stored-conversation.fake';
+import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import { createHarness } from '../host/host.helper.js';
 import { runServices } from '../run-services/run-services.helper.js';
@@ -46,11 +51,24 @@ export function scopeRun(
     attachments?: RunAttachments;
     attachmentAccess?: AttachmentAccess;
     historyAccess?: HistoryAccess;
+    /** A reopened conversation: the stored log to carry on from, and the counter its store left. */
+    reopened?: { resume: StoredLog; ids: NodeIds };
   } = {},
 ) {
+  const { reopened } = options;
+  const store = new MemoryConversationStore();
   const harness = createHarness({
     provider: routedProvider({ go: [say('ok')] }),
     title: 'go',
+    ...(reopened && {
+      resume: reopened.resume,
+      channels: {
+        order: new ConversationOrder(),
+        log: (channel: string) => store.channel({ id: conversationId, channel }),
+        reopened: true as const,
+        ids: reopened.ids,
+      },
+    }),
     ...(options.channels && { channels: options.channels }),
   });
   const seen = new Map<string, Services>();

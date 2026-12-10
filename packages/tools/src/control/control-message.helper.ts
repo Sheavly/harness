@@ -28,7 +28,7 @@ export async function messageNode(request: ControlRequest): Promise<string> {
   // A released sub-agent has no node to find, so it never gets here: `control` answers it as a
   // node that was never there.
   const idle = options.sessions.get(agent.sessionId)?.state === 'idle';
-  const started = idle ? continueIdleAgent({ request, agent, text }) : undefined;
+  const started = idle ? await continueIdleAgent({ request, agent, text }) : undefined;
 
   if (started) {
     return continuedAgentPrompt({ title: agent.title, id: agent.nodeId, taskId: started.id });
@@ -81,7 +81,8 @@ export async function interruptNode(request: ControlRequest): Promise<string> {
   }
 
   const after = options.sessions.get(agent.sessionId);
-  const started = after?.state === 'idle' ? continueIdleAgent({ request, agent, text }) : undefined;
+  const started =
+    after?.state === 'idle' ? await continueIdleAgent({ request, agent, text }) : undefined;
 
   if (!started) {
     return interruptedEndedPrompt({ id: agent.nodeId, state: after?.state ?? 'released' });

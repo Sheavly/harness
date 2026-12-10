@@ -1,3 +1,8 @@
+import type { SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
+
+/** A stored sub-agent: a session with a parent. */
+export type SubAgentInfo = Extract<SessionInfo, { parentId: SessionId }>;
+
 /**
  * What reading a completed sub-agent's stored history gave, for the report it owes: `read` its
  * final reply, `empty` (it wrote nothing: the sub-agent never got as far as its task), `damaged`

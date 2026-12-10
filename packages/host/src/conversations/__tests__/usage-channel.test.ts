@@ -142,7 +142,7 @@ describe('what a kept conversation has used', () => {
     ]);
   });
 
-  it('goes on after a reopen: the first life’s nodes keep their records and the total still covers them', async () => {
+  it('goes on after a reopen: the main agent keeps its node, so its record goes on, and the total still covers what the first life used', async () => {
     const world = await ran(2);
     const second = scriptedConversations({ store: world.store, replies: [reports('three')] });
 
@@ -157,7 +157,8 @@ describe('what a kept conversation has used', () => {
     expect(before.total.calls).toBe(2);
     expect(before.nodes).toHaveLength(1);
     expect(after.total.calls).toBe(3);
-    expect(after.nodes.map(({ calls }) => calls)).toEqual([2, 1]);
+    // One node, under the id it had: the call made after the reopen adds to its record.
+    expect(after.nodes.map(({ calls }) => calls)).toEqual([3]);
     expect(
       shapeOf(await readChannel({ store: world.store, id: world.id, channel: 'usage' })),
     ).toEqual(['opened s0', 'node_usage s1', 'node_usage s2', 'node_usage s3']);

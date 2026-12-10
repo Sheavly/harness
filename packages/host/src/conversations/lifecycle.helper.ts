@@ -6,6 +6,7 @@ import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-orde
 import { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { runEvery } from '../conversation/run-every.helper.js';
 import { ConversationsError } from '../errors/conversations.errors.js';
 import type {
   LiveConversation,
@@ -110,13 +111,14 @@ export async function closeLiveConversation(params: {
   const { live, keeper } = params;
 
   try {
-    await live.conversation.close();
-    await live.dispose?.();
+    await closeThenDispose(live);
   } finally {
     try {
       keeper?.keepIndex({ status: 'closed' });
       await keeper?.flush();
-      await live.harness.nodeChannels?.flush();
+      // Writes what was told, then tells the followers of every agent channel nothing more will
+      // come: the main agent's channel is not closed, a reopen goes on with it.
+      await live.harness.nodeChannels?.stop();
     } finally {
       // After the close, so the nodes it ended are on the tree, and whatever a flush above did: a
       // writer that is never stopped leaves a client that follows the tree waiting for ever. It
@@ -124,6 +126,15 @@ export async function closeLiveConversation(params: {
       await live.harness.conversationChannels?.stop();
     }
   }
+}
+
+/**
+ * Closes the conversation and then releases what the app opened for it, the release running even
+ * when the close throws: extensions must always stop. Throws the first failure; a later one is
+ * dropped only because the first is already the one the caller sees.
+ */
+async function closeThenDispose(live: LiveConversation): Promise<void> {
+  await runEvery([() => live.conversation.close(), async () => live.dispose?.()]);
 }
 
 /**
@@ -204,32 +215,29 @@ export function announceChannelFailures(params: {
 }
 
 /**
- * What a reopen does to conversation `id`'s stored channels before it has writers of its own: the
- * agent channels of the earlier form are moved to the item form, and then every node channel still
- * open is closed as lost, so it is closed in the item form. The order matters. What came of each is
- * what `announceChannelFailures` says once the conversation is live.
+ * Closes, as lost, every node channel of conversation `id` still open in the store, except the
+ * channels in `keep`, the agents the conversation goes on with. Call it after the channels are in
+ * the item form (`migrateStoredChannels`) and once `keep` is final, since a channel not kept is
+ * closed for good. What came of each is what `announceChannelFailures` says once the conversation
+ * is live.
  */
-export async function repairStoredChannels(params: {
+export async function closeLostStoredChannels(params: {
   store: ConversationStore;
   id: ConversationId;
   /** The conversation's write order, which stamps the `closed` entries the repair adds. */
   order: ConversationOrder;
-  onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
+  /** The channels not to close: the agents the conversation goes on with. */
+  keep: ReadonlySet<string>;
 }): Promise<{
-  migration: StoredChannelMigration;
   repairs: { channel: string; failure: StoreError }[];
   unsupported: string[];
 }> {
-  const { store, id, order } = params;
-  const migration = await migrateStoredChannels(params);
   const { failed, unsupported } = await NodeChannelWriter.closeLost({
-    store,
-    id,
+    ...params,
     at: now(),
-    order,
   });
 
-  return { migration, repairs: failed, unsupported };
+  return { repairs: failed, unsupported };
 }
 
 /**
@@ -244,7 +252,7 @@ export async function repairStoredChannels(params: {
  * the conversation, so an open that finds every channel as it was does not try again, and says only
  * that it did not; any other (a quota, a failed disk) is not kept, and the next open tries again.
  */
-async function migrateStoredChannels(params: {
+export async function migrateStoredChannels(params: {
   store: Pick<ConversationStore, 'channel' | 'channels' | 'migrateChannels'>;
   id: ConversationId;
   onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;

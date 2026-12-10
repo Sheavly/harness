@@ -8,6 +8,11 @@ never on a registry the tool could misuse.
 `createSubAgentTool` optionally accepts `selectProvider`, called when an agent starts, to capture
 the parent's provider and model/effort selection. The child and its descendants retain that snapshot
 when the main conversation later switches. A supplied selection is recorded on the child's session.
+Given a `pin` (the model and effort a restored sub-agent was stored on) it selects that model
+instead, without changing the active one, and answers nothing when the model is gone: the message
+that wakes the restored sub-agent is then refused, as it is when the selector throws or no model was
+stored (`rememberRestored`; one message at a time starts it, see
+[sub-agents](docs/sub-agents.md#after-a-reopen)).
 Pass `baseInstructions` to share host guidance before the child role. Child `instructions` remain
 extras after that role; the factory neither imports host prompt text nor copies parent history.
 The compact child role covers assignment scope, status reporting, parent steering and a useful

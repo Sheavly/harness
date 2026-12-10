@@ -704,11 +704,11 @@ curl -X POST "$URL/conversations/$ID/nodes/$NODE/messages" -H "Authorization: Be
   A command, a service and an extension's node are no agent (`400`).
 - **A node that has ended** is `409 node_ended`, including one a conversation has already released
   (it does so soon after a finished command's end is reported). **After a restart and a reopen,
-  the nodes of the first life are history**: the tree still lists them (the main agent as `lost`,
-  an ended command as it ended), and a command to one is `409 node_ended` as well: node ids are
-  numbered by a counter that only goes up, so an id issued earlier that no live node has is ended.
-  The live main agent has a new node, numbered past them, which the tree and the answer of a
-  prompt give. A node the conversation never had is `404 not_found`: one never issued (numbered
+  the main agent and the sub-agents that were open go on under the node ids they had** (idle, a
+  cut-off run `interrupted`), and a message to one is taken as before. The nodes the reopen could
+  not go on with are history: the tree still lists them (a command or service as `lost`, an ended
+  command as it ended), and a command to one is `409 node_ended`: node ids are numbered by a
+  counter that only goes up, so an id issued earlier that no live node has is ended. A node the conversation never had is `404 not_found`: one never issued (numbered
   past the counter), one of another conversation, and an id that is not a node id's shape, all
   with one message, so a request learns nothing about a node it cannot reach. Whether it exists is decided before
   whether it has ended. A refusal's message names the node the client sent, never an internal id.
@@ -741,8 +741,8 @@ queued line starting (`prompt_started`) or refused (`prompt_refused`), each with
 was accepted with, the ids a client's edit dropped (`dropped` on `queue_changed`), a storage
 failure, and, once per reopen that found work the server left unfinished, `server_restarted`: the
 nodes closed as `lost` by id and kind (at most 20, with `lostNodeCount` the true total) and
-`approvalsGivenUp`, written after those closes and before the reopened conversation's own main
-agent opens. A reopen that found nothing unfinished writes none, and a snapshot does not hold it:
+`approvalsGivenUp`, written after those closes (an agent the reopen goes on with is not lost and
+not counted). A reopen that found nothing unfinished writes none, and a snapshot does not hold it:
 a client reads it from the tree channel's `start`. A client skips an entry type it does not know;
 one built before that rule cannot read a tree replay that holds `server_restarted` (its subscribe
 stream fails at the entry; a client that attached with a snapshot after the entry was written, or
@@ -1110,6 +1110,19 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   the event with code `agent_report_lost` (the history proved damaged: the notice written says the
   report is lost) or `agent_report_owed` (the read failed and proved nothing: no notice is written
   and the next reopen tries again), each with the sub-agent's `sessionId` and nothing it held. A
+  sub-agent the reopen would go on with whose stored history cannot be read is logged as
+  `agent_history_unreadable` (its `sessionId` only): it is not gone on with and ends as before;
+  so is one whose stored history is over the reopen's bounds (entries or bytes, one by one and all
+  the histories together; the ones not read once the total is passed are logged the same way), and
+  at most 250 sub-agents (the scope bound), parents first, are gone on with at all. The report a
+  completed sub-agent owes is read through the same bounds and for at most 100 sub-agents per
+  reopen; one over a bound or past that number is logged as `agent_report_owed`. One whose stored node
+  channel cannot be gone on from (it ends in `closed`, holds nothing, is of an unknown form, counts
+  bytes, could not be moved to the item form or cannot be read) is logged as
+  `agent_channel_unreadable` (its `sessionId` only): it, and every session under it, is not gone on
+  with, and its channel and tree node close as `lost`. The main agent is no exception: one whose
+  channel cannot be gone on from is logged the same way (its `sessionId` is the main session's),
+  comes back under a new node with a new channel, and the sub-agents under it end as before. A
   conversation stored before the channel layout is given its
   channels when it is reopened: the backend logs `conversation.migrating_pre_channel` (info) before
   the work starts, which can take minutes for a long conversation, and

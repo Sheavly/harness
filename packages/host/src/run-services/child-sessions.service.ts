@@ -13,9 +13,10 @@ import type { RunLoop } from './run-services.types.js';
 import type { ScopeGuard } from './scope-guard.service.js';
 
 /**
- * `ChildSessionScope` for one extension. It remembers the sub-agents it started (a private set,
- * so another extension's scope, built over the same registry, owns its own) and acts only on
- * those: any other id reads as an unknown session. The registry and the task registry stay
+ * `ChildSessionScope` for one extension. It remembers the sub-agents it started, and those it
+ * adopted from a reopened conversation (`adoptRestored`), in a private set, so another extension's
+ * scope, built over the same registry, owns its own, and acts only on those: any other id reads as
+ * an unknown session. The registry and the task registry stay
  * private; `runChild` is the one place they reach the loop.
  */
 export class ChildSessionsScope implements ChildSessionScope {
@@ -144,6 +145,30 @@ export class ChildSessionsScope implements ChildSessionScope {
     this.#forgetReleased();
 
     return true;
+  };
+
+  adoptRestored: ChildSessionScope['adoptRestored'] = () => {
+    this.#guard.enter('adoptRestored');
+    this.#forgetReleased();
+
+    const adopted: SessionRef[] = [];
+
+    // Parents first, so a child under a sub-agent adopted a moment ago finds it owned. Only what is
+    // adopted is claimed: what does not fit under the bound, or hangs from a session this scope
+    // does not own, stays claimable for a later call.
+    this.#registry.takeRestoredAgents((child) => {
+      if (this.#owned.size >= MAX_SCOPE_CHILDREN || !('parentId' in child)) return false;
+
+      if (child.parentId !== this.#main.id && !this.#owned.has(child.parentId)) return false;
+
+      this.#owned.set(child.id, Object.freeze({ ...child }));
+      this.#started.add(child.id);
+      adopted.push(Object.freeze({ ...child }));
+
+      return true;
+    });
+
+    return adopted;
   };
 
   /**

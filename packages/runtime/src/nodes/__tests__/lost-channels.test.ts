@@ -126,6 +126,32 @@ describe('closing the channels a stopped server left open', () => {
     expect(shapeOf(await entriesOf({ store, channel: 'tree' }))).toEqual(['opened s0']);
   });
 
+  it('leaves a channel it is told to keep, which a reopened conversation goes on with, and closes the others', async () => {
+    const store = await stoppedStore();
+    const result = await closeLostChannels({ store, id, at: 9, keep: new Set(['agent-1']) });
+
+    expect(result.closed).toEqual(['cmd-1']);
+    expect(shapeOf(await entriesOf({ store, channel: 'agent-1' }))).toEqual([
+      'opened s0',
+      'updated s1',
+    ]);
+    expect(shapeOf(await entriesOf({ store, channel: 'cmd-1' }))).toEqual([
+      'opened b0',
+      'updated b40',
+      'closed b40',
+    ]);
+  });
+
+  it('closes a channel a later reopen no longer keeps: nothing remembers the first', async () => {
+    const store = await stoppedStore();
+
+    await closeLostChannels({ store, id, at: 9, keep: new Set(['agent-1']) });
+
+    const later = await closeLostChannels({ store, id, at: 10 });
+
+    expect(later.closed).toEqual(['agent-1']);
+  });
+
   it('does nothing for a conversation that stored no channel', async () => {
     const result = await closeLostChannels({ store: new MemoryConversationStore(), id, at: 9 });
 

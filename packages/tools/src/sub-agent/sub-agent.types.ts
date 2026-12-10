@@ -10,11 +10,54 @@ import type {
 } from '@sheavly/runtime/sessions/session-scope.types';
 import type { TaskControl, TaskStarter } from '@sheavly/runtime/tasks/task-scope.types';
 import type { AgentResumes } from './sub-agent-resumes.service.js';
+import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
-import type { ModelSelection } from '@sheavly/protocol/model/model.types';
+import type { ModelEffort, ModelId, ModelSelection } from '@sheavly/protocol/model/model.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { SessionId } from '@sheavly/protocol/session/session.types';
+import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
+
+/** What one run of a sub-agent is started with: the prompt, and the task that carries it. */
+export type SubAgentRunStart = {
+  message: string;
+  /** The files handed over with the message (`attachmentsFor`); none for a run that continues it. */
+  files?: readonly StoredAttachment[];
+  callId: CallId;
+  description: string;
+  /** The session the run's task belongs to, and whose turn is told when it finishes. */
+  sessionId: SessionId;
+  /**
+   * Called right before the run's task starts, after anything the start had to wait for: throws a
+   * `ToolCallError` to refuse the run when what the caller checked earlier no longer holds.
+   */
+  beforeLaunch?: () => void;
+};
+
+/**
+ * Builds the tools a sub-agent at `child`'s depth gets from `own` (what it was given) and `nested`
+ * (what the `start_agent` it can call is given). Injected by the tool entry, because only a tool
+ * may import the tools that make them.
+ */
+export type ToolsOf = (params: {
+  own: SubAgentOptions;
+  nested: SubAgentOptions;
+  child: SessionRef;
+}) => Tool[];
+
+/** A sub-agent restored from a stored conversation: a session with a parent. */
+export type RestoredAgent = Extract<SessionRef, { parentId: SessionId }>;
+
+/** Reads a stored sub-agent's history, whole, or nothing when there is none to read. */
+export type ReadHistory = (params: {
+  parent: SessionId;
+  session: SessionId;
+}) => Promise<readonly HistoryMessage[] | undefined>;
+
+/** The provider a sub-agent runs on and the model and effort it is pinned to, when it has them. */
+export type SelectedProvider = { provider: Provider; selection?: ModelSelection };
+
+/** The model (and effort, when one was recorded) a stored sub-agent was running on. */
+export type ModelPin = { modelId: ModelId; effort?: ModelEffort | undefined };
 
 /** The two things `control` reads about a session before it acts. */
 export type SessionLookup = Pick<SessionInfoView, 'get' | 'isReleased'>;
@@ -44,8 +87,14 @@ export type SubAgentOptions = {
   /** What the sub-agents are started, run and steered through; passed on to theirs. */
   scopes: SubAgentScopes;
   provider: Provider;
-  /** Captures the parent's model and effort when starting; descendants keep that snapshot. */
-  selectProvider?: () => { provider: Provider; selection?: ModelSelection };
+  /**
+   * Captures the parent's model and effort when starting; descendants keep that snapshot. Given a
+   * `pin` (the model and effort a restored sub-agent was stored on) it selects that model instead
+   * of the parent's, without changing the one the user has active, and answers nothing when that
+   * model is gone: a restored sub-agent never runs on another model than the one it had. Without
+   * a pin it always answers (or throws).
+   */
+  selectProvider?: (pin?: ModelPin) => SelectedProvider | undefined;
   /**
    * Looks up files of the conversation by reference, so `start_agent` can hand some to the
    * sub-agent it starts (its first message carries them). Without it `start_agent` refuses an
@@ -99,11 +148,17 @@ export type SubAgentOptions = {
 export type ResumableAgent = {
   /** The session that started the sub-agent: the only one that continues it. */
   parent: SessionId;
-  /** Starts the sub-agent's next run, as a task of `sessionId`, with `message` as its prompt. */
+  /**
+   * Starts the sub-agent's next run, as a task of `sessionId`, with `message` as its prompt. One
+   * restored from a stored conversation reads its history first, so it answers later; it throws a
+   * `ToolCallError` before any task starts when the model or a tool it needs is gone, or when
+   * `beforeLaunch` throws.
+   */
   start: (params: {
     message: string;
     callId: CallId;
     description: string;
     sessionId: SessionId;
-  }) => TaskInfo;
+    beforeLaunch?: () => void;
+  }) => TaskInfo | Promise<TaskInfo>;
 };

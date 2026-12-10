@@ -101,7 +101,9 @@ conversation, not across conversations.
   extension cannot add a state, because every front end has to understand state. It can add
   status text.
 - **`lost`** is new. When a conversation is reopened, each node that never reached a terminal
-  state because the server stopped is closed as `lost` (see "A restart" below).
+  state because the server stopped, and that the reopen does not go on with (a command, a service,
+  an agent it cannot revive), is closed as `lost` (see "A restart" below). The main agent and the
+  sub-agents that were open are not lost: they come back `idle` under their node.
 
 The lifecycle as a state machine is written in the `sheavly` skill's state-machines guide.
 
@@ -365,7 +367,8 @@ loop event is added without deciding which it is.
   event JSON cannot write, a channel stops where it is and its subscribers are told it failed; the
   writer reports its first failure once, and the run goes on: a record that is missing an entry is
   never read as whole. A reopened conversation closes it as
-  `lost`. (The combined stream used to have everything; nothing writes it now.)
+  `lost`, or, for an agent's channel it goes on with, does not write to it and tells the failure
+  once. (The combined stream used to have everything; nothing writes it now.)
 
 **The item form.** An agent's channel that the harness begins now says so on its `opened` entry
 (`format`, below) and stores one `item` entry for each completed item, in the order the items
@@ -564,10 +567,14 @@ A stream has six kinds of frame, each a JSON `data` with no `id` (`SubscribeFram
   in progress told first on every subscription start. A channel left in the earlier form was
   written by an older release and has no writer behind it, so it has none to send.
 - **`end`** (`ChannelEndFrame`): one channel of the subscription ended, and no more frames of it
-  follow. `completed`: its `closed` entry was delivered. `cut_off`: this consumer did not keep up
-  with it, or the conversation's subscriptions hold as much as they may. `failed`: no more of its
-  entries will come, because storing the channel failed or no writer has it; a reopened
-  conversation closes it as `lost`. `cursor` is
+  follow. `completed`: its `closed` entry was delivered, or the conversation closed with the channel
+  open and whole (its writer was stopped; an agent's channel is left open for a reopen to continue,
+  and `cursor` is the newest entry stored: a client resumes after it when the conversation is
+  reopened, and gets what follows with no gap and no repeat). `cut_off`: this consumer did not keep
+  up with it, or the conversation's subscriptions hold as much as they may. `failed`: no more of
+  its entries will come, because storing the channel failed or no writer has it (a channel of a
+  kind this release does not write, or one that was left as a newer release wrote it); a reopened
+  conversation closes it as `lost` unless it is an agent's it goes on with. `cursor` is
   that of the last frame delivered for the channel, an entry's, the head's or the replay marker's, absent when none
   was, and the client resumes after it, or asks again from its position when there is none. The
   other channels go on, and the stream closes after the last one ends.
@@ -700,11 +707,11 @@ effects arrive on the channels.
   releases a finished node once its end is reported, soon after it ends. The registry keeps no set
   of released ids: ids are numbered by one counter that only goes up, so an id whose number was
   issued and that no live node has is a node that ended, in this life or an earlier one.
-  **After a restart and a reopen the nodes of the first life are history**: the tree lists them
-  (the main agent `lost`, an ended command as it ended), and a command to one is `409 node_ended`,
-  since the reopened conversation's live nodes are new ones, numbered past them; the live main
-  agent's node comes from the tree and from the answer of a prompt (seen on a real server, not a
-  gap the commands close yet). The node is resolved inside the conversation the path names, as a
+  **After a restart and a reopen** the main agent and the sub-agents that were open go on under the
+  node ids they had (a message to one is taken, as before the restart); the nodes the reopen could
+  not go on with are history: the tree lists them (a command or service `lost`, an ended command
+  as it ended), and a command to one is `409 node_ended`. A node of the reopened life is numbered
+  past all of them. The node is resolved inside the conversation the path names, as a
   channel is, and ids are numbered in each conversation: an id another conversation also numbered
   is this conversation's own node, and one this conversation never issued is `not_found`, as is an
   id that is not a node id's shape. Existence is decided before `node_ended`, so a client learns
@@ -776,23 +783,33 @@ entries of any channels by it.
 
 ## A restart
 
-When a conversation is reopened, every node that was not finished when the server stopped is closed
-as `lost`: a `closed` entry is written to its channel, and the tree channel records the state
-change. A channel with no `closed` entry in a conversation that is not live is repaired at that
-point. The conversation says so once on the tree channel (`server_restarted`, below), and a node
-that is `lost` is what a client reads for each one.
+When a conversation is reopened, the agents that were open go on, and every other node that was not
+finished when the server stopped is closed as `lost`: a `closed` entry is written to its channel,
+and the tree channel records the state change. The main agent and each open sub-agent keep their
+node id and their channel: they come back `idle` (one whose run was cut off has the outcome
+`interrupted`), their channel gets no second `opened` entry and goes on after its newest entry with
+the ordinals of the store, and the tree says it with a `node_updated` only when the node differs
+from what it held (reopening again writes nothing). A command or service that was running is
+always `lost`: its process died. An agent is `lost` only when it cannot be gone on with: its
+session has no `sessionId` on its node, it hangs from a node that did not go on (a conversation
+stored by a release that ended its main node on close: its sub-agents end as they did), its
+channel cannot be gone on from, or its stored history cannot be read. A channel with no `closed`
+entry in a conversation that is not live is repaired at that point. The conversation says so once
+on the tree channel (`server_restarted`, below), and a node that is `lost` is what a client reads
+for each one.
 
-What is built: the host closes every node channel the store holds with no `closed` entry, before
-the reopened conversation has a node of its own, with state `lost`, no outcome and no exit code,
+What is built: the host closes every node channel the store holds with no `closed` entry that the
+reopen does not go on with, before the reopened conversation has a node of its own, with state `lost`, no outcome and no exit code,
 at the next position of a numbered channel and at the last offset of a counted one. It does so
 once: a channel that ends in `closed` is left alone, so reopening again changes nothing. A channel
 the store refuses another entry for, being at a limit, is left as it is, and reads as lost. The
 tree channel is stored too and goes on from where it was: each node the stopped process left open
-is closed on it as `lost` (a `node_closed` entry with the node as the tree last had it), and each
+is closed on it as `lost` (a `node_closed` entry with the node as the tree last had it; an agent the
+reopen goes on with is not, and is not counted in `server_restarted`), and each
 approval it left waiting is given up (`approval_cancelled`), since nobody can answer it now. When
 the reopen closed at least one node as `lost` or gave up at least one approval, one
-`server_restarted` entry follows those entries, before the reopened conversation's own main agent
-opens. It holds `lostNodes`, the nodes closed as lost by `id` and `kind` (at most
+`server_restarted` entry follows those entries, before the `node_updated` entries of the agents the
+reopen goes on with. It holds `lostNodes`, the nodes closed as lost by `id` and `kind` (at most
 `MAX_RESTART_LOST_NODES`, 20, in the order they were closed; a client has each node, title
 included, from the tree), `lostNodeCount`, how many were closed as lost in all (at least the
 nodes listed, more when the list was cut), and `approvalsGivenUp`, how many waiting approvals were
@@ -801,8 +818,8 @@ may hold. It is written only when the reopen found nodes still open or approvals
 conversation whose nodes all ended, closed by a person and reopened any number of times, gets
 none, and a conversation that is already live is not touched. It is an event of the log and not
 tree state, so a snapshot does not hold it: a client that wants it reads the tree from `start`,
-where it comes in order between the entries that closed the nodes and the new main agent's
-opening. A client reading the subscribe stream skips an entry of a type it does not know and goes
+where it comes in order after the entries that closed the nodes and before the updates of the
+agents that went on. A client reading the subscribe stream skips an entry of a type it does not know and goes
 on, so an entry type added to the tree channel does not stop it; a frame of a known type that does
 not parse still ends the stream. A client built before that rule cannot read a tree replay that
 holds `server_restarted`: its subscribe stream fails at the entry. A client that attaches with a
@@ -810,7 +827,7 @@ snapshot taken after the entry was written is not affected (a snapshot does not 
 client already connected live is not either. The 0.1.0 line is not frozen and nothing outside this
 repository ships a client, so the entry is not a version bump. The limit goes the other way for a
 release without the entry: it cannot go on from a stored tree that holds one, tells
-`storage_failed` once and does not extend the tree. This process's own main agent opens after them, so a snapshot after a reopen shows no node
+`storage_failed` once and does not extend the tree. The agents it goes on with are `idle`, so a snapshot after a reopen shows no node
 as running that is not. A stored tree channel that cannot be gone on from (an entry no client could read, or one
 that ends in `closed`) is not written: the conversation still reopens, and the failure is told once
 as `storage_failed`. The usage channel goes on from where it was the same way, with each node it
@@ -819,10 +836,13 @@ The conversation's write order goes on too (see "Ordering"), from the highest `o
 channel, whether or not the reopen reads that channel otherwise.
 
 The sessions come back from the channels, not from the stream. An agent node names its session
-(`sessionId`), and that id is the link to the session's own history file. A restored session is a
-new node, so one session can be several nodes over a conversation's life (the main session keeps
-its id across reopens): a reopen groups the agent nodes by session id, in the order each session
-first appeared and with the content of its last node. A release is recorded on the tree as
+(`sessionId`), and that id is the link to the session's own history file. A session the reopen goes
+on with keeps its node; one it does not go on with (a main session closed by an earlier release)
+gets a node of its own, so one session can be several nodes over a conversation's life (the main
+session keeps its id across reopens): a reopen groups the agent nodes by session id, in the order
+each session first appeared and with the content of its last node, and reads which sessions go on
+from the tree (a session whose newest node is `running` or `idle` and hangs from the node its
+parent session goes on with). A release is recorded on the tree as
 `session_released`, named by session id, because the release deletes the node registry's nodes and
 a restored node is not on the tree. A node stored without a `sessionId` (a conversation written
 before the id existed) restores its sub-agent as lost: it is not a live session and owes no report.

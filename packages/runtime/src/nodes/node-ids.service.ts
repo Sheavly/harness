@@ -66,6 +66,32 @@ export class NodeIds {
     return nodeIdSchema.parse(nodeIdTextFor({ kind, counter }));
   }
 
+  /**
+   * Accepts `id`, the id a stored node had, for a node put back as it was: no number is spent,
+   * since the counter went past it when it was read from the store. Throws `NodeError`
+   * (`invalid_node_id`) for an id that is not of the counter form, does not carry the letter of the
+   * node's `kind` (an agent's is `a`), or whose number this counter has not issued, which a node of
+   * this life could be given again.
+   */
+  adopt(params: { id: NodeId; kind: string }): NodeId {
+    const { id, kind } = params;
+    const counter = counterOfNodeId(id);
+
+    if (
+      counter === undefined ||
+      counter > this.#issued ||
+      nodeIdTextFor({ kind, counter }) !== id
+    ) {
+      throw new NodeError({
+        reason: 'invalid_node_id',
+        nodeId: id,
+        message: `Node ${id} cannot be put back: this conversation's counter has not issued it`,
+      });
+    }
+
+    return id;
+  }
+
   /** Records that the node `next` named was opened. */
   spend(): void {
     this.#issued += 1;

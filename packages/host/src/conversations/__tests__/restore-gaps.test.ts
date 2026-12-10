@@ -257,14 +257,11 @@ describe('the tree a reopen restored from the stream writes', () => {
     const after = await readChannel({ store: kept, id, channel: 'tree' });
 
     const added = after.slice(before.length).map((entry) => treeChannelEntrySchema.parse(entry));
-    const addedNodes = added.flatMap((entry) =>
-      entry.type === 'node_opened' || entry.type === 'node_closed' ? [entry.node.id] : [],
-    );
 
     expect(after.slice(0, before.length)).toEqual(before);
-    // Only the reopen's own main agent opening and closing: no closed node of a restored sub-agent.
-    expect(added.map(({ type }) => type)).toEqual(['node_opened', 'node_closed']);
-    expect(new Set(addedNodes).size).toBe(1);
+    // The main agent goes on under the node it had, idle as it was left: nothing is opened or
+    // closed, and no closed node of a restored sub-agent is written.
+    expect(added.map(({ type }) => type)).toEqual([]);
   });
 
   it('is written in order: the tree opens, each node after its parent, then the releases, and it folds to the registry', async () => {

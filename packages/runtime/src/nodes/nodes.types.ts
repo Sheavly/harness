@@ -146,8 +146,13 @@ export type OpenNode = {
   effort?: ModelEffort | undefined;
 };
 
-/** A node as a stored conversation left it, to put back as it was. */
+/**
+ * A node as a stored conversation left it, to put back as it was. `id` is the id the stored node
+ * had, for one a reopened conversation goes on with (`NodeIds.adopt`); left out, the registry
+ * mints one.
+ */
 export type RestoredNode = OpenNode & {
+  id?: NodeId | undefined;
   state: NodeState;
   startedAt: number;
   endedAt?: number | undefined;
@@ -203,7 +208,25 @@ export type NodeChannelStorage = {
    * conversation, and for one that has no views channel stored yet.
    */
   resumedViews?: ResumedChannel<ViewsStored> | undefined;
+  /**
+   * The stored channels of the agents a reopened conversation goes on with, by node id
+   * (`NodeChannelWriter.readStoredAgents`): the writer continues each one where it stands instead
+   * of opening it again. An agent with none here opens a channel of its own.
+   */
+  resumedAgents?: ReadonlyMap<NodeId, ResumedAgentChannel> | undefined;
 } & NodeCounterStorage;
+
+/**
+ * A stored agent channel as a reopened conversation finds it: `next` is the position of its next
+ * entry, `written` how many entries the store holds (the ordinal of the next one) and `stored` the
+ * cursor of its newest, or why it cannot be gone on from (it ends in `closed`, is of a form this
+ * release does not know, or the store fails), in which case it is not written and the failure is
+ * told once. `node` is the agent as the channel's newest `opened` or `updated` entry within its last
+ * few entries holds it (`RESUMED_TAIL_ENTRIES`), so a reopen can tell a changed agent from an
+ * unchanged one without the stored tree; none when that entry is further back or unreadable.
+ */
+export type ResumedAgentChannel =
+  { next: number; written: number; stored: string; node?: AgentNodeView } | { failure: StoreError };
 
 /**
  * Whether the conversation is a new one or one reopened from the store, and the node counter its
@@ -256,6 +279,24 @@ export type StoredTree = {
 };
 
 /**
+ * What a writer knows of the agents a reopen goes on with: the stored channels the host read
+ * (`channels`), what the stored tree held of them (`stored`) and the nodes the registry put back
+ * under their stored id (`restored`), whose channel the store holds whether or not it was read.
+ */
+export type ResumeSources = {
+  channels: ReadonlyMap<NodeId, ResumedAgentChannel> | undefined;
+  stored: ReadonlyMap<NodeId, AgentNodeView> | undefined;
+  restored: ReadonlySet<NodeId>;
+};
+
+/**
+ * How the channel of an agent restored under its stored id begins (`resumedStartOf`): the state to
+ * write it from, the failure to tell once when it cannot be gone on from (its state is then
+ * broken), and whether the agent differs from what was stored and says so with an `updated` entry.
+ */
+export type ResumedStart = { state: Begun; failure?: StoreError; changed: boolean };
+
+/**
  * What the node channel writer knows of a channel it has begun: where it stands, and whether it
  * still writes. An agent's channel is numbered and is in the item form (it stores one entry for
  * each completed item, not the events they replace); a command's or a service's counts bytes.
@@ -274,13 +315,15 @@ export type Begun = ({ kind: 'sequence'; next: number } | { kind: 'bytes'; offse
  * store holds and what a follower hears can be joined without a gap or a repeat), what an item of
  * an agent's channel says as it happens and the channel does not store (`live`: an `item_started`
  * or a coalesced `item_delta`, told at the moment the writer decides to send it, so it has no
- * place in the log), or that the channel takes no more entries: it failed, or, for the tree
- * channel, its writer was stopped because the conversation closed.
+ * place in the log), or that the channel takes no more entries: it failed (`failed`), or its
+ * writer was stopped because the conversation closed (`stopped`): nothing is wrong, the channel is
+ * left open for a reopen to go on in, and everything it took is stored.
  */
 export type ChannelEvent =
   | { type: 'stored'; entry: ChannelEntry; ordinal: number }
   | { type: 'live'; event: ItemEvent }
-  | { type: 'failed' };
+  | { type: 'failed' }
+  | { type: 'stopped' };
 
 /**
  * A channel of the conversation itself, as the host serves it (the tree is the first): a writer

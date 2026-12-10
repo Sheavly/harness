@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import { startRunningService } from '@sheavly/runtime/testing/tree-actions.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { ConversationsError } from '../../errors/conversations.errors.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
@@ -44,18 +45,26 @@ async function refusalOf(params: {
 }
 
 describe('the node ids of a reopened conversation', () => {
-  it('start past the ones its earlier life stored, so none is the name of a stored channel', async () => {
+  it('keep the main agent’s node, and start new ones past the ones its earlier life stored', async () => {
     const store = new MemoryConversationStore();
     const { id } = await ranOnePrompt(store);
     const earlier = await nodeChannelsOf({ store, id });
     const conversations = await reopened(store, id);
+    const { harness } = conversations.get(id);
 
+    // The main agent goes on under the node it had, with the channel it had.
     expect(earlier).toEqual(['a1']);
-    expect(mainNodeOf(conversations, id)).toBe('a2');
-    expect(await nodeChannelsOf({ store, id })).toEqual(['a1', 'a2']);
+    expect(mainNodeOf(conversations, id)).toBe('a1');
+    expect(await nodeChannelsOf({ store, id })).toEqual(['a1']);
+
+    // A node of this life is numbered past the stored ones, so none is the name of a stored channel.
+    harness.sessions.resume(harness.mainSession.id);
+    startRunningService(harness);
+    await harness.nodeChannels?.flush();
+    expect(await nodeChannelsOf({ store, id })).toEqual(['a1', 's2']);
   });
 
-  it('go on past the highest number however many reopens there were', async () => {
+  it('go on with the same main node however many reopens there were', async () => {
     const store = new MemoryConversationStore();
     const { id } = await ranOnePrompt(store);
 
@@ -63,17 +72,18 @@ describe('the node ids of a reopened conversation', () => {
 
     const third = await reopened(store, id);
 
-    expect(mainNodeOf(third, id)).toBe('a3');
-    expect(await nodeChannelsOf({ store, id })).toEqual(['a1', 'a2', 'a3']);
+    expect(mainNodeOf(third, id)).toBe('a1');
+    expect(await nodeChannelsOf({ store, id })).toEqual(['a1']);
   });
 
-  it('read a node of the earlier life as ended, and one never issued as not there', async () => {
+  it('read the main agent’s node as live, and one never issued as not there', async () => {
     const store = new MemoryConversationStore();
     const { id } = await ranOnePrompt(store);
     const conversations = await reopened(store, id);
 
-    // `a1` was the earlier life's main agent: it is history now, as a released node is.
-    expect(await refusalOf({ conversations, id, node: 'a1' })).toBe('node_ended');
+    // `a1` is the live main agent: a command to it is taken (a cancel is the conversation's stop),
+    // not refused as for a node that ended.
+    expect(await refusalOf({ conversations, id, node: 'a1' })).toBeUndefined();
     expect(await refusalOf({ conversations, id, node: 'a9' })).toBe('not_found');
   });
 });

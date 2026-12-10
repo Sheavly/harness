@@ -26,6 +26,11 @@ export class ChannelFollowers {
     };
   }
 
+  /** Tells every follower of every channel that `event` happened. */
+  tellAll(event: ChannelEvent): void {
+    for (const channel of [...this.#listeners.keys()]) this.tell({ channel, event });
+  }
+
   /** Tells every follower of `channel` that `event` happened. */
   tell(params: { channel: string; event: ChannelEvent }): void {
     const listeners = this.#listeners.get(params.channel);

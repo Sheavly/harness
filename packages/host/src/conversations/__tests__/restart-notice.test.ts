@@ -46,7 +46,7 @@ const restartsOf = (entries: readonly { type: string }[]) =>
   entries.filter(({ type }) => type === 'server_restarted');
 
 describe('reopening a conversation the server left work unfinished in', () => {
-  it('writes one entry after the lost nodes and the approvals given up, before the new main agent opens', async () => {
+  it('writes one entry after the lost nodes and the approvals given up, before the agents it goes on with are told as updates', async () => {
     const world = await stopped();
     const { harness } = world;
     const waiting = askMainApproval(harness);
@@ -66,20 +66,28 @@ describe('reopening a conversation the server left work unfinished in', () => {
     const { entries } = await reopened(world);
     const added = entries.slice(before.length);
 
-    expect(added.slice(0, 6).map(({ type }) => type)).toEqual([
-      'node_closed',
-      'node_closed',
+    // Only the service is lost: the main agent and its sub-agent are gone on with, idle and
+    // interrupted, under the nodes they had, which an update says and no opening repeats.
+    expect(added.slice(0, 5).map(({ type }) => type)).toEqual([
       'node_closed',
       'approval_cancelled',
       'server_restarted',
-      'node_opened',
+      'node_updated',
+      'node_updated',
     ]);
+    expect(added.map(({ type }) => type)).not.toContain('node_opened');
     expect(restartsOf(entries)).toHaveLength(1);
-    expect(added[4]).toMatchObject({
-      lostNodes: open.map(({ id, kind }) => ({ id, kind })),
-      lostNodeCount: 3,
+    expect(added[2]).toMatchObject({
+      lostNodes: open
+        .filter(({ kind }) => kind === 'service')
+        .map(({ id, kind }) => ({ id, kind })),
+      lostNodeCount: 1,
       approvalsGivenUp: 1,
     });
+    expect(added.slice(3, 5)).toMatchObject([
+      { node: { kind: 'agent', state: 'idle', lastOutcome: 'interrupted' } },
+      { node: { kind: 'agent', state: 'idle', lastOutcome: 'interrupted' } },
+    ]);
     expect(open.map(({ kind }) => kind).sort()).toEqual(['agent', 'agent', 'service']);
 
     answerWaitingApproval(harness);
@@ -99,7 +107,8 @@ describe('reopening a conversation the server left work unfinished in', () => {
 
     expect(entries.length).toBeGreaterThan(before.length);
     expect(restart).toMatchObject({
-      lostNodeCount: MAX_RESTART_LOST_NODES + 6,
+      // The services only: the main agent is gone on with, not lost.
+      lostNodeCount: MAX_RESTART_LOST_NODES + 5,
       approvalsGivenUp: 0,
     });
     expect(restart && 'lostNodes' in restart && restart.lostNodes).toHaveLength(
@@ -196,11 +205,15 @@ describe('reopening a conversation that already holds a restart entry', () => {
     expect(restarts).toHaveLength(2);
     expect(restarts[0]).toEqual(firstRestart);
     expect(second.entries.slice(0, before.length)).toEqual(before);
+    // The main agent is open too, and is gone on with: only the new service is lost.
+    const lost = open.filter(({ kind }) => kind !== 'agent');
+
     expect(restarts[1]).toMatchObject({
-      lostNodes: open.map(({ id, kind }) => ({ id, kind })),
-      lostNodeCount: open.length,
+      lostNodes: lost.map(({ id, kind }) => ({ id, kind })),
+      lostNodeCount: lost.length,
       approvalsGivenUp: 0,
     });
+    expect(lost).toHaveLength(1);
     expect(open.length).toBeGreaterThan(1);
   });
 });
@@ -242,7 +255,8 @@ describe('reopening a conversation that holds a restart entry and nothing unfini
     const added = entries.slice(stored.length).map(({ type }) => type);
 
     expect(restartsOf(stored)).toHaveLength(1);
-    expect(openNodesOf(stored)).toEqual([]);
+    // The main agent stays open between lives; nothing else is left to close.
+    expect(openNodesOf(stored).map(({ kind }) => kind)).toEqual(['agent']);
     expect(added).not.toContain('node_closed');
     expect(added).not.toContain('approval_cancelled');
     expect(added).not.toContain('server_restarted');

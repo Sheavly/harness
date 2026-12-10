@@ -152,6 +152,20 @@ describe('following a stored channel', () => {
     expect(told(second.heard)).toEqual(['failed']);
   });
 
+  it('tells the followers of a healthy channel, once the writer is stopped, that it stopped: what was told is written first, and nothing failed', async () => {
+    const world = conversation();
+    const channel = world.nodeOf(world.main.id);
+    const { heard } = hearing({ world, channel });
+
+    world.sessions.idle({ id: world.main.id, outcome: 'completed' });
+    await world.writer.stop();
+    await world.writer.stop();
+
+    expect(told(heard)).toEqual(['opened s0 #0', 'updated s1 #1', 'stopped']);
+    expect(world.writer.writing(channel)).toBe(false);
+    expect(world.failures).toEqual([]);
+  });
+
   it('keeps telling a channel’s followers of what it stores, when another channel failed', async () => {
     const world = oneChannelConversation();
     const { heard } = hearing({ world, channel: world.nodeOf(world.main.id) });

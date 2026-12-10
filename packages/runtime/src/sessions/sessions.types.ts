@@ -93,6 +93,12 @@ export type StoredLog = {
   released?: SessionInfo[];
   lastTokens: SessionTokens[];
   messageContexts?: SessionMessage[];
+  /**
+   * The sessions a reopened conversation goes on with as they were, idle, under the node each had
+   * (`TreeSessions.openNodes`). Absent when the log was read from the stream of the earlier form,
+   * which has no nodes: every open sub-agent then ends as before.
+   */
+  openNodes?: ReadonlyMap<SessionId, NodeId>;
   /** What a restore from the channels could not put back or read; absent when it lost nothing. */
   gaps?: RestoreGaps;
 };
@@ -110,12 +116,16 @@ export type RestoreGaps = { lostSessions: number; factsUnknown: number };
  * ones, each in the order they started (a parent before its children). `nodesOf` names every node
  * a live session was, newest first, since a session that was reopened is several. `lost` counts the
  * sub-agents that cannot be put back: a node with no session id, what hangs from one, and a node
- * whose parent was not seen before it.
+ * whose parent was not seen before it. `openNodes` names the live sessions a reopen goes on with:
+ * those whose newest node is still open and whose parent is the node their parent session goes on
+ * with (the main session needs no parent). A session stored under a parent node that has ended or
+ * was lost since (a conversation written before a reopen kept its nodes) is not one of them.
  */
 export type TreeSessions = {
   sessions: SessionInfo[];
   released: SessionInfo[];
   nodesOf: Map<SessionId, NodeId[]>;
+  openNodes: Map<SessionId, NodeId>;
   lost: number;
 };
 

@@ -125,12 +125,18 @@ export class SessionNodes {
     return this.#viewOf(node);
   }
 
-  /** Puts back a session as a stored conversation left it; its parent must be back already. */
-  restore(session: SessionInfo): SessionInfo {
+  /**
+   * Puts back a session as a stored conversation left it; its parent must be back already. With a
+   * `nodeId` its node keeps the id it had (`NodeRegistry.restore`); without one a node is minted.
+   */
+  restore(params: { session: SessionInfo; nodeId?: NodeId | undefined }): SessionInfo {
+    const { session, nodeId } = params;
+
     this.#refuseDuplicate(session.id);
 
     const parent = 'parentId' in session ? this.#require(session.parentId) : undefined;
     const node = this.registry.restore({
+      ...(nodeId !== undefined && { id: nodeId }),
       kind: 'agent',
       sessionId: session.id,
       title: session.title,

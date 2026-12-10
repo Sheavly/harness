@@ -219,6 +219,19 @@ export function repairHistory(params: {
   return repaired;
 }
 
+/**
+ * Whether `repaired` only adds entries after the `logged` ones (`repairHistory` of a valid
+ * history): the log is append-only, so a placeholder in the middle cannot be written.
+ */
+export function isAppendOnly(params: {
+  logged: readonly HistoryMessage[];
+  repaired: readonly HistoryMessage[];
+}): boolean {
+  const { logged, repaired } = params;
+
+  return logged.every((entry, index) => repaired[index] === entry);
+}
+
 function placeholder(params: { callId: ToolMessage['toolCallId']; at: number }): ToolMessage {
   return {
     role: 'tool',

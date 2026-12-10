@@ -236,4 +236,10 @@ export type BackendHarness = Harness & {
   projectHooks: Hook[];
   /** Whether the `.sheavly/` hooks ran: `untrusted` or `changed` says why they didn't. */
   projectTrust: ProjectTrust;
+  /**
+   * Stops the run's extensions, once (a second call waits for the first): what a conversation
+   * does when it is closed, since its main session stays open for a reopen. Also done when the
+   * main session ends. A `deactivate` that throws is told to `onExtensionProblem`.
+   */
+  shutdown: () => Promise<void>;
 };

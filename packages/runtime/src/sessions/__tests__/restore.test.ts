@@ -35,10 +35,66 @@ describe('carrying on a stored conversation, read from its channels', () => {
     expect(() => sessions.resume(main.id)).not.toThrow();
   });
 
-  it('settles a sub-agent that was still open as interrupted, at the time of the reopen', async () => {
+  it('brings back a sub-agent that was still running idle, with the outcome interrupted, under the node it had', async () => {
     const { world, child } = ranConversation({ childEnds: false });
+    const sessions = await reopenedFromChannels(world);
+
+    expect(sessions.get(child.id)).toMatchObject({ state: 'idle', lastOutcome: 'interrupted' });
+    expect(sessions.get(child.id)?.endedAt).toBeUndefined();
+    expect(sessions.nodeIdOf(child.id)).toBe(world.nodeOf(child.id));
+    expect(sessions.nodes.get(world.nodeOf(child.id))).toMatchObject({
+      state: 'idle',
+      lastOutcome: 'interrupted',
+    });
+  });
+
+  it('brings back a sub-agent that was idle, open for another run, idle with how that run ended', async () => {
+    const { world, child } = ranConversation({ childEnds: false });
+
+    // The sub-agent finished a run and stayed open: idle, with how the run ended.
+    world.sessions.idle({ id: child.id, outcome: 'completed' });
+
+    const sessions = await reopenedFromChannels(world);
+
+    expect(sessions.get(child.id)).toMatchObject({ state: 'idle', lastOutcome: 'completed' });
+    expect(sessions.nodeIdOf(child.id)).toBe(world.nodeOf(child.id));
+  });
+
+  it('keeps the main agent’s node: the id a conversation had is the id it goes on with', async () => {
+    const { world, main } = ranConversation({ childEnds: true });
+    const sessions = await reopenedFromChannels(world);
+
+    expect(sessions.nodeIdOf(main.id)).toBe(world.nodeOf(main.id));
+    expect(sessions.restoredMain()).toMatchObject({ id: main.id });
+  });
+
+  it('hands the sub-agents that go on to the first that asks, parents first, and to no one else', async () => {
+    const { world, child } = ranConversation({ childEnds: false });
+    const sessions = await reopenedFromChannels(world);
+
+    expect(sessions.takeRestoredAgents().map(({ id }) => id)).toEqual([child.id]);
+    expect(sessions.takeRestoredAgents()).toEqual([]);
+  });
+
+  it('closes a sub-agent whose parent node did not go on, as the run it finished ended: the conversation was closed before a reopen kept its nodes', async () => {
+    const { world, main, child } = ranConversation({ childEnds: false });
+
+    world.sessions.idle({ id: child.id, outcome: 'completed' });
+    // The main session ended with the conversation: its node ended, and the reopen gives it a new one.
+    world.sessions.end({ id: main.id, state: 'completed' });
+
+    const sessions = await reopenedFromChannels(world);
+
+    expect(sessions.get(child.id)).toMatchObject({ state: 'completed', lastOutcome: 'completed' });
+    expect(sessions.nodeIdOf(main.id)).not.toBe(world.nodeOf(main.id));
+    expect(sessions.takeRestoredAgents()).toEqual([]);
+  });
+
+  it('closes a sub-agent that was running, as lost, when its parent node did not go on', async () => {
+    const { world, main, child } = ranConversation({ childEnds: false });
     const before = clock.at;
 
+    world.sessions.end({ id: main.id, state: 'completed' });
     clock.advance(60_000);
 
     const sessions = await reopenedFromChannels(world);
@@ -48,17 +104,6 @@ describe('carrying on a stored conversation, read from its channels', () => {
       lastOutcome: 'interrupted',
       endedAt: before + 60_000,
     });
-  });
-
-  it('settles a sub-agent that was idle, open for another run, as that run ended, not as cut off', async () => {
-    const { world, child } = ranConversation({ childEnds: false });
-
-    // The sub-agent finished a run and stayed open: idle, with how the run ended.
-    world.sessions.idle({ id: child.id, outcome: 'completed' });
-
-    const sessions = await reopenedFromChannels(world);
-
-    expect(sessions.get(child.id)).toMatchObject({ state: 'completed', lastOutcome: 'completed' });
   });
 
   it('leaves a sub-agent that finished as it finished', async () => {
@@ -77,5 +122,7 @@ describe('carrying on a stored conversation, read from its channels', () => {
 
     expect(back.get(world.main.id)).toMatchObject({ state: 'idle', lastOutcome: 'completed' });
     expect(back.get(world.main.id)?.endedAt).toBeUndefined();
+    // Its node ended with it, and an ended node is not reopened: the main agent has a node of its own.
+    expect(back.nodeIdOf(world.main.id)).not.toBe(world.nodeOf(world.main.id));
   });
 });

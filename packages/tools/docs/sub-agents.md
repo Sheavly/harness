@@ -104,7 +104,39 @@ a working sub-agent (steered, as before), sent to an idle one by a session above
 waits in the inbox and only the starter starts the run), or continuing it. A message while the last
 report has not reached the sender is refused, since two runs would share one node, and one to a
 closed or released sub-agent is refused as released. The history is kept in memory for the life of
-the conversation; bringing it back after a reopen is #603.
+the process.
+
+### After a reopen
+
+A reopened conversation brings its idle sub-agents back under their node ids, and the agents
+extension takes them over (`ChildSessionScope.adoptRestored`) and gives each an entry in the same
+`AgentResumes` (`rememberRestored`, `sub-agent-restore-run.helper.ts`; the extension injects the
+toolset builders `toolsFor` and `createSubAgentTool` as `toolsOf`, because a package's helper may
+not import a tool under `harness/imports`). Nothing is built until the first
+message: `ResumableAgent.start` is then asynchronous (`continueIdleAgent`, `messageNode` and
+`interruptNode` await it). It reads the sub-agent's stored history, already repaired when the
+conversation was reopened, as the session that started it (`readHistoryVia`, over the history
+service), selects the model and effort the session was stored on (`selectProvider(pin)`, never the
+parent's current model), builds the tools it gets now, and starts a launcher seeded with that
+history, so the message is its next prompt and the node is the same. It refuses, before any task
+starts, with a `ToolCallError` (`unavailable`) whose text names the facts and the one next step
+(start a new sub-agent) and never falls back: when the pinned model is no longer available
+(`restoredModelGonePrompt`; also when the selector throws, whose message is not repeated), when no
+model was stored for it (`restoredModelUnknownPrompt`: it is never run on the active model), when a
+tool its stored history called is no longer available (`restoredToolsGonePrompt`, naming the tools;
+a call the loop answered as an unknown tool is a name the model made up and is ignored; a tool it
+had but never called is not detected, since the tool list is not stored), or when its stored
+history cannot be read (`restoredHistoryGonePrompt`: the store's own text, which may name a path,
+is not repeated). The tool check reads the tools and hooks shared now at every message, so one
+shared later is seen and one revoked blocks the next message; the provider and history are fixed at
+the first. A refused message leaves the sub-agent idle, and the next message tries again. The
+texts are in `sub-agent-restore.prompt.ts`.
+
+Starting is serialized per sub-agent: a message that comes while the first is still reading the
+history is refused (`restoredAlreadyStartingPrompt`), since the first's run goes ahead. Because a
+start can wait, `continueIdleAgent` hands the launcher a `beforeLaunch` check (idle, and no task of
+the sub-agent), which runs synchronously right before the task starts, for a restored and a
+`start_agent` sub-agent alike, and refuses with `startedMeanwhilePrompt` when it no longer holds.
 
 ## Keeping a sub-agent's history
 

@@ -210,7 +210,11 @@ describe('the message id a line has from the moment it is accepted', () => {
     expect(started.map(([text]) => text)).toEqual(['kept', 'new']);
     expect(started[0]?.[1]).not.toBe(before.messageId);
     expect(started[1]?.[1]).toBe(next.messageId);
-    expect(await runStartsOf({ conversations: second.conversations, id, store })).toEqual(started);
+    // The main agent's channel goes on across lives: the first life's run is stored before these.
+    const stored = await runStartsOf({ conversations: second.conversations, id, store });
+
+    expect(stored.map(([text]) => text)).toEqual(['first', 'kept', 'new']);
+    expect(stored.slice(1)).toEqual(started);
   });
 
   it('is the same after a stop reaches a line preparing its skills, which waits parked for the next send', async () => {

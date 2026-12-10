@@ -270,7 +270,7 @@ export class Conversations {
     // One still on the default title (no prompt yet, or no user message) is titled by its next prompt.
     this.#inputs.open({ id, live, restored, titleSource: reopened.titleSource });
     keeper?.begin({ ...reopened, status: 'open' });
-    keeper?.resumeWith({ logged, messages });
+    keeper?.resumeWith({ logged, messages, agents: read.agents });
     announceChannelFailures({
       live,
       ...repaired,

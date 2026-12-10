@@ -1,13 +1,16 @@
 import { jsonBytes } from '@sheavly/protocol/extension/extension.utils';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { CallId } from '@sheavly/protocol/message/message.types';
+import { counterOfNodeId } from '@sheavly/protocol/node/node-id.utils';
 import {
   BLANK_PATTERN,
   MAX_NODE_CALL_ID_CHARS,
   MAX_NODE_STATUS_CHARS,
   MAX_NODE_TITLE_CHARS,
+  MAX_TREE_NODES,
 } from '@sheavly/protocol/node/node.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
+import { isConsistentNode } from '@sheavly/protocol/node/node.utils';
 import { NodeError } from '../errors/nodes.errors.js';
 import { DEFAULT_EXTENSION_SHAPE, HEAD_FACTOR, NOT_ONE_LINE, UNTITLED } from './nodes.constants.js';
 import type {
@@ -211,6 +214,53 @@ export function closedNodeError(node: NodeRecord): NodeError {
     reason: 'node_closed',
     nodeId: node.id,
     message: `Node ${node.id} is ${node.state}: it takes no more changes or entries`,
+  });
+}
+
+/**
+ * Refuses (`too_many_nodes`) one more node when `held` already is as many as the tree's snapshot
+ * holds, ended ones included: finished work is released at the turn boundary, which makes room.
+ */
+export function assertNodeRoom(held: number): void {
+  if (held < MAX_TREE_NODES) return;
+
+  throw new NodeError({
+    reason: 'too_many_nodes',
+    message: `${String(MAX_TREE_NODES)} nodes are already held; release finished ones first`,
+  });
+}
+
+/**
+ * Refuses (`duplicate_node`) putting back a node under an id a live node of `nodes` already has, or
+ * whose number a live node has under another letter: the number is the identity (`a3` and `x3` are
+ * one node's), the letter is for a reader.
+ */
+export function assertNodeNotHeld(params: {
+  id: NodeId;
+  nodes: ReadonlyMap<NodeId, NodeRecord>;
+}): void {
+  const { id, nodes } = params;
+  const counter = counterOfNodeId(id);
+  const held =
+    nodes.has(id) ||
+    (counter !== undefined && [...nodes.keys()].some((live) => counterOfNodeId(live) === counter));
+
+  if (!held) return;
+
+  throw new NodeError({
+    reason: 'duplicate_node',
+    nodeId: id,
+    message: `Node ${id} is already held: it cannot be put back as well`,
+  });
+}
+
+/** Refuses (`inconsistent_node`) a node whose state, end time and outcome contradict each other. */
+export function assertConsistentNode(node: NodeRecord): void {
+  if (isConsistentNode(node)) return;
+
+  throw new NodeError({
+    reason: 'inconsistent_node',
+    message: `A node cannot be ${node.state} with that end time and outcome`,
   });
 }
 

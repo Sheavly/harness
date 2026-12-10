@@ -1,24 +1,11 @@
 import type { Tool } from '@sheavly/core/tool/tool.types';
-import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
-import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
+import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { startWork } from '@sheavly/runtime/tasks/work.utils';
 import { runSubAgent } from './sub-agent-run.helper.js';
 import { subAgentWork } from './sub-agent-work.utils.js';
-import type { SubAgentOptions } from './sub-agent.types.js';
-
-/** What one run of a sub-agent is started with: the prompt, and the task that carries it. */
-type SubAgentRunStart = {
-  message: string;
-  /** The files handed over with the message (`attachmentsFor`); none for a run that continues it. */
-  files?: readonly StoredAttachment[];
-  callId: CallId;
-  description: string;
-  /** The session the run's task belongs to, and whose turn is told when it finishes. */
-  sessionId: SessionId;
-};
+import type { SubAgentOptions, SubAgentRunStart } from './sub-agent.types.js';
 
 /**
  * Starts the runs of one sub-agent, the first and each that continues it. Each is a task of its
@@ -33,12 +20,17 @@ export function launcherFor(params: {
   child: SessionRef;
   title: string;
   tools: () => Tool[];
+  /** What the sub-agent already holds: a restored one starts from its stored history. */
+  seed?: readonly HistoryMessage[];
 }): (run: SubAgentRunStart) => TaskInfo {
-  const { wiring, options, child, title, tools } = params;
-  let history: HistoryMessage[] = [];
+  const { wiring, options, child, title, tools, seed = [] } = params;
+  let history: HistoryMessage[] = [...seed];
 
-  return (run) =>
-    startWork({
+  return (run) => {
+    // Synchronous with the task starting: nothing can run between this check and the task.
+    run.beforeLaunch?.();
+
+    return startWork({
       tasks: wiring.tasks,
       work: subAgentWork({
         command: `sub-agent: ${title}`,
@@ -64,4 +56,5 @@ export function launcherFor(params: {
           }),
       }),
     });
+  };
 }

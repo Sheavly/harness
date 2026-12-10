@@ -48,7 +48,14 @@ A prompt cannot be given more text while it runs. `conversation.yieldPrompt()` a
 run to end as `completed` at its completion point instead of waiting on ungrouped work (finished
 results reach the next prompt). A run held on `await_tasks` ignores the yield until its grouped
 tasks have settled and the model has finished. It returns `false` for an idle or stopping run
-(`true` even when a hold ignores it), and closed conversations throw `session_ended`.
+(`true` even when a hold ignores it), and closed conversations throw `session_ended`. `close()`
+does not end the main session: it stops the running prompt and waits for its run to end (at most
+`CLOSE_SETTLE_MS`, so the run still ends with its `done`, `interrupted`), cancels background work and
+the main session's waiting approvals (first, so a pending approval cannot hold the settle), and
+leaves the main session `idle` under its node, which a reopen goes on with. Each step runs even if
+an earlier one throws, and the first error is thrown. A run that ignores its abort past
+`CLOSE_SETTLE_MS` can still start work after the close: nothing refuses it (a known limit). An app that must stop what it opened for the conversation does it in
+`LiveConversation.dispose` (the backend stops its extensions there), not on the main session's end.
 `conversation.state` says what runs (`idle`, `prompt` or `wake`, moved only along
 `CONVERSATION_RUN_TRANSITIONS`), and `whenIdle()` waits for it to end.
 
@@ -176,8 +183,9 @@ whether the process had exited within the wait (the main agent is only signalled
 user's cancel is reported to the agent that started the node as a finished task. They resolve the
 node first (`NodeCommands`, runtime) and refuse as `ConversationsError`: `not_found` for a node the
 conversation never had (another conversation's, one never made, an id of no node's shape),
-`node_ended` for one that ended (released ones too, and the nodes of a reopened conversation's
-first life, by the counter the reopen read from the store), `bad_request` for what its kind cannot do,
+`node_ended` for one that ended (released ones too, and the nodes a reopened conversation could not
+go on with, by the counter the reopen read from the store; the main agent and the sub-agents it
+went on with are live under their own ids), `bad_request` for what its kind cannot do,
 which includes messaging a sub-agent, as only the agent that started it may, and `cannot_queue` for
 a message to an agent whose inbox is full.
 
@@ -238,8 +246,29 @@ through the `storage` the host hands `create` (`channels` for `createHarness`, `
 entry says its title, model and whether it is open or closed. `listStored()` lists past
 conversations (`listStored({ search })` those whose title has it, ignoring case), and `reopen(id)` brings one back under its own id, continuing from its history: its
 channels are numbered on from their last stored entries, a tool call that never returned gets a
-placeholder result, and a sub-agent that was running is `interrupted`. A sub-agent whose report
-never reached the history gets an `agent-report` notice appended (its report read back from its
+placeholder result, and the main agent and the sub-agents that were open come back `idle` under the
+ids they had (one that was running has the outcome `interrupted`; `readRestoredAgentHistories`
+repairs each one's history the same way and `keeper.resumeAgentWith` appends the placeholders once;
+one whose history cannot be read, or is over `MAX_RESTORED_AGENT_HISTORY_ENTRIES` entries or
+`MAX_RESTORED_AGENT_HISTORY_BYTES` of JSON (reading stops as soon as it is), is not gone on with and
+is told as `agent_history_unreadable`; at most `MAX_SCOPE_CHILDREN` sub-agents are gone on with,
+parents first (ordered by depth, whatever the stored order), and the rest, with everything under
+them, are not read at all; the histories read together are held to the `total` of
+`RESTORED_HISTORY_LIMITS` (50,000 entries, 64 MiB measured as UTF-8), and once that is passed the
+sub-agents not read yet are told the same way.
+The report a completed sub-agent owes is read from the history already read, never again, and any
+other is read through the same bound, at most `MAX_OWED_REPORT_READS` per reopen: one over a
+bound, or past that number, is left owed like a failed read, told as `agent_report_owed`).
+The sub-agents wait for the first extension with `sub-agent:create` that asks to take them over
+(`ChildSessionScope.adoptRestored`); what it does not adopt stays claimable by a later call. A
+sub-agent continued after a report of it was delivered owes a report for each run its history
+shows: one for a run that ended in a final reply, and one for each run the process ending cut off,
+the latest or an earlier one that was then continued (`reportsExpectedOf`, `cutContinuedRuns`),
+counted against the notices that name it. A run a correction stopped is told from one a restart
+cut by the tool result the loop writes for a call the stop cut short (`isStoppedToolResult`); a
+correction that left no mark is counted as cut off, so one interrupted notice may be owed that was
+already silenced, which is safer than losing one. A sub-agent
+whose report never reached the history gets an `agent-report` notice appended (its report read back from its
 stored history, empty for one that did not complete), which the model sees at the next prompt;
 reopening starts no run. A completed sub-agent whose stored history cannot be read is not given a
 guess, since the notice is stored and the next reopen would find it delivered: a history with no
@@ -353,7 +382,14 @@ of a conversation stored before the channel layout described below), for the app
 conversation; it carries no message,
 path or stored text, and one that throws, whatever it throws, does not stop the reopen. Then `reopen` closes every node channel the
 stopped process left without a `closed` entry as `lost`, in the item form, before the conversation
-has a node of its own, and only once: reopening again finds them closed. Listing the stored
+has a node of its own, and only once: reopening again finds them closed. The order is: read the
+conversation (the sub-agents it may go on with), move the channels to the item form
+(`migrateStoredChannels`), read where each candidate's channel stands
+(`NodeChannelWriter.readStoredAgents`), drop every candidate whose channel cannot be continued
+(closed, empty, an unknown form, byte-counted, unread because the migration failed) and every
+session under it, told as `agent_channel_unreadable`, and only then close the other channels
+(`closeLostStoredChannels`, with `keep` the final set). A dropped agent is `lost` in its channel
+and the tree and ends as a session; the ones kept are continued by their writers. Listing the stored
 conversations migrates nothing. That repair is best effort: a channel the store
 cannot read or close (a damaged file, a failed disk) is left as it was, and the conversation still
 reopens. They are announced together as one `storage_failed` on the reopened conversation's feed and tree,
@@ -444,10 +480,12 @@ failure). The
 host tells it the notices through `publishQueueUpdate`, which puts each queue change on the tree. `await conversations.tree(id)` is the tree as it stands (`TreeSnapshot`), with the
 cursor to follow from, for a client that connects late; it is the same tree a replay of the whole
 channel gives. Closing the conversation stops the writer and does not close the channel, which a
-reopen goes on from: the nodes the stopped process left open are closed as `lost` and its waiting
-approvals given up, and one `server_restarted` entry says so (the lost nodes by id and kind, bounded,
-and the number of approvals given up) before the new main agent opens; a reopen that finds nothing
-unfinished writes none. A client built before the entry cannot read a tree replay that holds it,
+reopen goes on from: the nodes the stopped process left open that the reopen does not go on with
+(commands, services) are closed as `lost` and its waiting approvals given up, and one
+`server_restarted` entry says so (the lost nodes by id and kind, bounded, and the number of
+approvals given up; revived agents are not counted); the agents it goes on with are not opened
+again, and a `node_updated` is written only for one that changed (a cut-off run, now idle). A reopen
+that finds nothing unfinished writes none. A client built before the entry cannot read a tree replay that holds it,
 and a release without the entry cannot go on from a stored tree that holds one (it tells
 `storage_failed` once and does not extend the tree); a client skips an entry type it does not know.
 A stored tree channel the reopen cannot go on from is not written and is told

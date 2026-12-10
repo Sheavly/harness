@@ -53,6 +53,7 @@ export async function readRestoredLog(params: {
   return {
     sessions: restored.sessions,
     ...(restored.released.length > 0 && { released: restored.released }),
+    openNodes: restored.openNodes,
     lastTokens,
     ...(messageContexts.length > 0 && { messageContexts }),
     ...((restored.lost > 0 || unknown > 0) && {
