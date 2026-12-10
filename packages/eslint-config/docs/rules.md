@@ -716,6 +716,29 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     allowed path and handed on, and a store built in a test and passed into application code (tests
     are free). `raw-store-confinement.test.js` pins each refused form, what is allowed, where the
     rule is on and off for real files of the workspaces, and that every listed path exists.
+- **Histories are read through the `HISTORY` run service** (`harness/no-raw-history-access` and
+  `rawHistoryConfinementFor`, a config block `baseConfig` adds in `raw-history-confinement.js`,
+  for `packages/tools` and every `extensions/*` only). The host scopes the `HISTORY` service
+  (`services.find(HISTORY)` in `activate`, grant `history:read`) to the calling session's subtree.
+  A raw `HistoryLog`, `ConversationStore` or `HistoryAccess`, or a `logOf` option that returns a
+  log, can read every session, so a tool or extension that takes one is no longer confined. It is
+  a selector rule of the `harness` plugin.
+  - **What it rejects**, in the source of those workspaces: an import or re-export of `HistoryLog`,
+    `ConversationStore` or `HistoryAccess` from any module (a type import, an alias and
+    `export type … from` included, since a type import is how an option gets typed); the name in
+    an `import('…').T` type, in `import x = require()`, and destructured from `await import('…')`
+    or `require('…')`; a property signature, method signature, property, object property,
+    destructured binding or parameter named `logOf`. The message says to read histories through
+    the `HISTORY` run service, scoped to the calling session's subtree, and that the raw log and
+    the store belong to the host and the app.
+  - **Where it's off:** every other workspace (host, storage, core, runtime, apps), which own or
+    hand out the log and the store; and in the two it covers, tests, fakes and `testing/` folders
+    by their place, as for the raw store.
+  - **What it can't see:** a type reached by inference (`ReturnType<…>`), a name reached through a
+    namespace import (`t.HistoryLog`), a key built at run time, and a raw log handed in under
+    another name and typed with something else. Review covers those.
+    `raw-history-confinement.test.js` pins each refused form, what is allowed, and where the rule
+    is on and off for real files.
 - **Reading a model reply** (`harness/no-handrolled-reply-reader`, source files): no import of the
   SSE reader (`http/sse.utils`). A protocol gives `readReply`
   (`packages/providers/src/http/reply-reader.helper.ts`) its `parse`, `step` and `finish`, so

@@ -16,6 +16,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { DEFAULT_MAX_LINES, FILE_KIND_POLICIES, globsOfKind, TEST_FOLDER } from './file-kinds.js';
 import { harnessPlugin } from './plugin.js';
+import { rawHistoryConfinementFor } from './raw-history-confinement.js';
 import { rawStoreConfinementFor } from './raw-store-confinement.js';
 import { READABILITY_RULES } from './readability.js';
 import { streamConfinementFor } from './stream-confinement.js';
@@ -330,6 +331,14 @@ export function baseConfig(params) {
       ...confinement,
       ignores: [...ignores, ...testFiles],
     }))(rawStoreConfinementFor(workspaceOf(tsconfigRootDir))),
+    // --- A tool or extension reads stored histories through the `HISTORY` run service, scoped to
+    // the calling session's subtree, never a raw log, store or `logOf` option ---
+    ...rawHistoryConfinementFor(workspaceOf(tsconfigRootDir)).map(
+      ({ ignores, ...confinement }) => ({
+        ...confinement,
+        ignores: [...ignores, ...testFiles],
+      }),
+    ),
     // --- A file changed whole goes through LockedChange, not a bare in-process queue ---
     {
       files: SOURCE_FILES,

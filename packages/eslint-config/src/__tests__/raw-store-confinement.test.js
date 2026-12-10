@@ -1,11 +1,9 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { ESLint, Linter } from 'eslint';
-import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
-import { harnessPlugin } from '../plugin.js';
 import { RAW_STORE_USERS, rawStoreConfinementFor } from '../raw-store-confinement.js';
 import { TEST_CODE } from '../stream-confinement.js';
+import { reportedBy, ruleApplies } from '../testing/ts-rule-lint.fake.js';
 
 const REPO = path.resolve(import.meta.dirname, '../../../..');
 const RULE = 'harness/no-raw-conversation-store';
@@ -13,14 +11,7 @@ const BACKEND = 'apps/backend';
 const LIVE_FILE = 'src/profiles/profiles.service.ts';
 
 /** Whether the workspace's real config turns the rule on for `file` (a path inside the workspace). */
-async function applies(params) {
-  const root = path.join(REPO, params.workspace);
-  const config = await new ESLint({ cwd: root }).calculateConfigForFile(
-    path.join(root, params.file),
-  );
-
-  return config?.rules[RULE]?.[0] === 2;
-}
+const applies = (params) => ruleApplies({ ...params, rule: RULE });
 
 /** The allow-list entries (as `workspace/entry`) whose folder, or file, is gone from disk. */
 function staleEntries() {
@@ -38,26 +29,7 @@ function staleEntries() {
 }
 
 /** The messages of the rule on `code`, linted as the rule is configured (no workspace needed). */
-function reported(code) {
-  return new Linter()
-    .verify(
-      code,
-      [
-        {
-          files: ['**/*.ts'],
-          languageOptions: {
-            parser: tseslint.parser,
-            parserOptions: { projectService: false, tsconfigRootDir: REPO },
-            sourceType: 'module',
-          },
-          plugins: { harness: harnessPlugin },
-          rules: { [RULE]: 'error' },
-        },
-      ],
-      'file.ts',
-    )
-    .map(({ ruleId, message }) => ({ ruleId, message }));
-}
+const reported = (code) => reportedBy({ rule: RULE, code });
 
 const FORBIDDEN = [
   "import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';",

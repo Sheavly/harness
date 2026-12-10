@@ -1,6 +1,7 @@
 // Conventions written as AST selectors, each under its own rule ID, so a
 // `files:` override can switch one off without restating the others.
 import { SERVER_INTERNAL_MODULES } from '../server-modules.js';
+import { RAW_HISTORY_SELECTORS } from '../raw-history-confinement.js';
 import { RAW_STORE_SELECTORS } from '../raw-store-confinement.js';
 import { OLD_STREAM_DYNAMIC_IMPORTS } from '../stream-confinement.js';
 import { SAFE_TEXT_SYNTAX_RULES } from './safe-text-syntax.js';
@@ -87,6 +88,9 @@ export const SYNTAX_RULES = {
   // says where it applies and who is exempt): application code opens one with
   // `openConversationStore`, so every conversation is made current before it is read or written.
   'no-raw-conversation-store': RAW_STORE_SELECTORS,
+  // A tool or extension reads histories through the `HISTORY` run service, never a raw log or
+  // store (`raw-history-confinement.js`, which says where it applies and who is exempt).
+  'no-raw-history-access': RAW_HISTORY_SELECTORS,
   'no-default-export': [
     {
       selector: 'ExportDefaultDeclaration',
