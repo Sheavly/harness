@@ -55,7 +55,7 @@ export function showing(params: {
       terminal.type(data);
       await new Promise((resolve) => setTimeout(resolve, 20));
     },
-    /** Waits until the tree, the usage and the agent's channel have all been opened. */
-    started: () => until(() => world.subscriptions().length >= 3),
+    /** Waits until the tree, the views, the usage and the agent's channel have all been opened. */
+    started: () => until(() => world.subscriptions().length >= 4),
   };
 }

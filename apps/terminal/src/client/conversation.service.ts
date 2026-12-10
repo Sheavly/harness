@@ -126,6 +126,14 @@ export class RemoteConversation {
     return new RemoteConversation(client, params.id);
   }
 
+  /**
+   * A handle on the conversation `id` that asks the backend nothing: for a reader that learns the
+   * conversation is not live from the channels it follows, and has no request to leave open.
+   */
+  static at(params: { backend: Backend; id: ConversationId }): RemoteConversation {
+    return new RemoteConversation(clientFor(params.backend), params.id);
+  }
+
   /** Reopens this conversation from its saved history, which a live one answers with no change. */
   async reopenStored(): Promise<void> {
     await this.#client.call('reopenConversation', { id: this.id });

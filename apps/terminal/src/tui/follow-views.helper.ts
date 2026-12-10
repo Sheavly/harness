@@ -1,5 +1,7 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
+import type { OptionalSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { ResolvedView } from '@sheavly/ui-runtime/runtime/runtime.types';
 import { viewFeedOf } from '../client/views-feed.helper.js';
 import type { ViewsWatcher } from '../client/client.types.js';
 import { modelLine } from '../render/render.utils.js';
@@ -63,7 +65,7 @@ export function closeViewsThen(params: {
 }
 
 /**
- * Shows the conversation's transcript views in `view`'s footer while they change and writes each
+ * Shows the conversation's transcript views (the ones `accept` picks) in `view`'s footer while they change and writes each
  * to the scrollback, through `write`, when it is done (`ViewsFooter`); its status views show in
  * the status line while they live and are never written; a view anchored to a node whose card
  * `anchorTitle` knows has a row naming it. A backend with no views channel shows nothing and says
@@ -80,6 +82,10 @@ export function followViews(params: {
   notice: (text: string) => void;
   /** The title of the card of a node this terminal has heard, for the label of a view anchored to it. */
   anchorTitle?: (node: NodeId) => string | undefined;
+  /** The optional surfaces the screen draws (the chat's by default); a view for another is a transcript view. */
+  surfaces?: readonly OptionalSurface[];
+  /** Picks the transcript views the footer follows (all by default). */
+  accept?: (views: readonly ResolvedView[]) => readonly ResolvedView[];
 }): ViewsFooter {
   const { watch, view, write, notice } = params;
   const footer = followedFooter({
@@ -92,6 +98,8 @@ export function followViews(params: {
       write,
       redraw: () => view.requestRender(),
       ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
+      ...(params.surfaces && { surfaces: params.surfaces }),
+      ...(params.accept && { accept: params.accept }),
     },
   });
 

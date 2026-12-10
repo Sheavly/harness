@@ -7,6 +7,7 @@ export function sinkFollowHooks(sink: TranscriptSink): FollowHooks {
     onEcho: (text) => sink.echo(text),
     onTurnEnd: (outcome) => sink.endTurn(outcome),
     onWakeEnd: () => sink.endRun(),
+    onAgentEnd: () => undefined,
     onStatus: () => undefined,
     onNotice: (text) => sink.notice(text),
   };

@@ -8,9 +8,13 @@ import {
   viewsSnapshot,
 } from '@sheavly/client/testing/views-frames.fake';
 import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
+import { subscribeFrameSchema } from '@sheavly/protocol/subscription/subscription.validator';
 import { liveFeed } from './live-feed.fake.js';
 
-type Held = { rev: number; content: string };
+/** What a view holds besides its title: the `anchor`, the `surface` or the `title` of a put. */
+type Extra = Record<string, unknown>;
+
+type Held = { rev: number; content: string; extra?: Extra };
 
 /**
  * Test-only: a conversation's views channel as a backend serves it to a subscriber: from
@@ -37,7 +41,10 @@ export function viewsFeed() {
 
     if (cursor !== undefined) return kept.slice(Number(cursor));
 
-    const views = [...held].map(([key, { rev, content }]) => viewRecord({ key, rev, content }));
+    const views = [...held].map(([key, { rev, content, extra }]) => ({
+      ...viewRecord({ key, rev, content }),
+      ...extra,
+    }));
 
     return [viewsSnapshot({ n: kept.length, views })];
   }
@@ -55,20 +62,26 @@ export function viewsFeed() {
     }
   }
 
-  /** Puts or patches the view to its next revision, as `frameOf` says it. */
+  /** Puts or patches the view to its next revision, as `frameOf` says it; a put may say more (`extra`). */
   const change =
     (frameOf: typeof viewPutFrame | typeof viewPatchFrame) =>
-    (params: { key: string; content: string }) => {
+    (params: { key: string; content: string; extra?: Extra }) => {
       const rev = (held.get(params.key)?.rev ?? 0) + 1;
+      const extra = params.extra ?? held.get(params.key)?.extra;
 
-      held.set(params.key, { rev, content: params.content });
-      publish((number) => frameOf({ n: number, key: params.key, rev, content: params.content }));
+      held.set(params.key, { rev, content: params.content, ...(extra && { extra }) });
+      publish((number) =>
+        subscribeFrameSchema.parse({
+          ...frameOf({ n: number, key: params.key, rev, content: params.content }),
+          ...(frameOf === viewPutFrame && extra),
+        }),
+      );
     };
 
   return {
     // Subscribed now, so an entry published before the first read is kept, as a connection's is.
     follow: (from: string) => connection({ first: opening(from), after: live.follow() }),
-    /** The view `key` put whole, as its first revision or the next one. */
+    /** The view `key` put whole, as its first revision or the next one; `extra` adds its anchor, surface or title. */
     put: change(viewPutFrame),
     /** The view `key` patched to its next revision, its title now `content`. */
     patch: change(viewPatchFrame),
