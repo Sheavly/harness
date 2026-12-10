@@ -359,8 +359,11 @@ export class Subscription {
       return;
     }
 
-    if (event.type === 'failed') {
-      this.#end({ channel, reason: 'failed' });
+    // `stopped`: the conversation closed with the channel open and whole, so the end is completed
+    // and carries the cursor of the newest frame delivered, which a client resumes after when the
+    // conversation is reopened.
+    if (event.type === 'failed' || event.type === 'stopped') {
+      this.#end({ channel, reason: event.type === 'failed' ? 'failed' : 'completed' });
 
       return;
     }

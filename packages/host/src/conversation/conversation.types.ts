@@ -165,8 +165,10 @@ export type Conversation = {
   readonly state: ConversationRunState;
   /**
    * Ends this live conversation: stops the running prompt, cancels its background tasks (and the
-   * processes they run) and ends the session. Idempotent. It deletes nothing: `messages` stays
-   * readable, and a new conversation can continue from it (`options.messages`).
+   * processes they run), gives up the main session's approvals and leaves it idle, so a reopen goes
+   * on under the same node. It waits a bounded time for a running prompt to settle. Idempotent. It
+   * deletes nothing: `messages` stays readable, and a new conversation can continue from it
+   * (`options.messages`).
    */
   close: () => Promise<void>;
 };

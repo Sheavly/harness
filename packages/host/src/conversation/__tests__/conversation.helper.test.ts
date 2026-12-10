@@ -1,6 +1,7 @@
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Hook } from '@sheavly/core/hook/hook.types';
+import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import { defineHook } from '@sheavly/core/hook/hook.utils';
@@ -13,6 +14,7 @@ import { until } from '@sheavly/testing/wait/until.fake';
 import type { Message } from '@sheavly/protocol/message/message.types';
 import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
 import { createHarness } from '../../host/host.helper.js';
+import { CLOSE_SETTLE_MS } from '../conversation.constants.js';
 import { createConversation } from '../conversation.helper.js';
 
 const say = (text: string): StreamEvent[] => [
@@ -49,6 +51,39 @@ function setup(responses: StreamEvent[][], history: Message[] = [], hooks: Hook[
   });
 
   return { harness, conversation, seen, requests };
+}
+
+/** A conversation whose first prompt started a service that is still running. */
+async function withRunningService() {
+  const world = setup([
+    callTool('t1', 'start_task', { ms: 60_000, backgroundKind: 'service' }),
+    say('started'),
+  ]);
+
+  await collect(world.conversation.send('start'));
+
+  return world;
+}
+
+/** Asks the user to approve a command for the main session; the returned check settles once it is refused for a close. */
+function askApprovalRefusedAtClose(params: {
+  harness: ReturnType<typeof setup>['harness'];
+  callId: string;
+}): Promise<void> {
+  const { harness, callId } = params;
+
+  harness.approvals.subscribe(() => undefined);
+
+  const asked = harness.approvals.request({
+    callId: callIdSchema.parse(callId),
+    sessionId: harness.mainSession.id,
+    tool: 'run_command',
+    command: 'git push',
+    concerns: [],
+    signal: new AbortController().signal,
+  });
+
+  return expect(asked).rejects.toMatchObject({ reason: 'session_ended' });
 }
 
 /**
@@ -186,23 +221,60 @@ describe('a conversation', () => {
   });
 
   it('makes every close() wait for the same cleanup', async () => {
-    const { harness, conversation } = setup([
-      callTool('t1', 'start_task', { ms: 60_000, backgroundKind: 'service' }),
-      say('started'),
-    ]);
-
-    await collect(conversation.send('start'));
-
+    const { harness, conversation } = await withRunningService();
     const first = conversation.close();
     const second = conversation.close();
 
     await second;
     expect(harness.tasks.runningCount).toBe(0);
-    expect(harness.sessions.get(harness.mainSession.id)?.state).toBe('completed');
+    // Not ended: a kept conversation goes on under the same session and node when it is reopened.
+    expect(harness.sessions.get(harness.mainSession.id)).toMatchObject({
+      state: 'idle',
+      lastOutcome: 'completed',
+    });
     await first;
   });
 
-  it('closing stops the running prompt and its tasks, and ends the session', async () => {
+  it('gives up what the main session still asked of the user when it closes: its approvals are cancelled', async () => {
+    const { harness, conversation } = setup([say('hi')]);
+
+    const refused = askApprovalRefusedAtClose({ harness, callId: 'call_1' });
+
+    await conversation.close();
+    await refused;
+  });
+
+  it('cancels a pending approval at once on close, before the run settles, so it cannot hold the settle', async () => {
+    const { harness, conversation } = setup([callTool('b1', 'block')]);
+    const running = collect(conversation.send('block'));
+
+    const refused = askApprovalRefusedAtClose({ harness, callId: 'call_2' });
+
+    await until(() => harness.approvals.pending().length === 1);
+
+    const closing = conversation.close();
+
+    // Nothing has awaited yet: the run is still settling, and the approval is already given up.
+    expect(conversation.running).toBe(true);
+    expect(harness.approvals.pending()).toEqual([]);
+    await closing;
+    await refused;
+    await running;
+  });
+
+  it('still cancels the tasks when cancelling the approvals throws, and throws that first error', async () => {
+    const { harness, conversation } = await withRunningService();
+
+    expect(harness.tasks.runningCount).toBe(1);
+    vi.spyOn(harness.approvals, 'cancelSession').mockImplementation(() => {
+      throw new Error('cancel failed');
+    });
+
+    await expect(conversation.close()).rejects.toThrow('cancel failed');
+    expect(harness.tasks.runningCount).toBe(0);
+  });
+
+  it('closing stops the running prompt and its tasks, and leaves the session idle, interrupted', async () => {
     const { harness, conversation, seen } = setup([
       callTool('t1', 'start_task', { ms: 60_000, backgroundKind: 'service' }),
       say('started'),
@@ -215,11 +287,43 @@ describe('a conversation', () => {
 
     await until(() => seen.includes('session_resumed:running'));
     await conversation.close();
-    await running;
 
+    const events = await running;
+
+    expect(events.at(-1)).toMatchObject({ type: 'done', reason: 'interrupted' });
     expect(harness.tasks.runningCount).toBe(0);
-    expect(harness.sessions.get(harness.mainSession.id)?.state).not.toMatch(/running|idle/);
-    expect(seen.at(-1)).toMatch(/^session_ended:/);
+    // The run ended with its `done` and left the session idle: closing waited for it.
+    expect(harness.sessions.get(harness.mainSession.id)).toMatchObject({
+      state: 'idle',
+      lastOutcome: 'interrupted',
+    });
+    expect(seen.at(-1)).toBe('session_idle:idle');
+    expect(seen.some((update) => update.startsWith('session_ended'))).toBe(false);
+  });
+
+  it('stops waiting for a run nobody reads once CLOSE_SETTLE_MS has passed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    try {
+      const { conversation } = setup([callTool('b1', 'block')]);
+      const events = conversation.send('block')[Symbol.asyncIterator]();
+
+      // Read up to the tool, then stop pulling: the run cannot end until someone reads on.
+      for (let next = await events.next(); !next.done; next = await events.next()) {
+        if (next.value.type === 'tool_call_started') break;
+      }
+
+      let closed = false;
+      const closing = conversation.close().then(() => (closed = true));
+
+      await vi.advanceTimersByTimeAsync(CLOSE_SETTLE_MS - 1);
+      expect(closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await closing;
+      expect(closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

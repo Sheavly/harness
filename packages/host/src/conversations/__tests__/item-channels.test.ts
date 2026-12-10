@@ -13,6 +13,7 @@ import { say, scriptedConversations } from '../../testing/conversations.fake.js'
 import { EarlierFormStore } from '../../testing/earlier-form-store.fake.js';
 import { mainChannelOf, outlineOf } from '../../testing/main-channel.fake.js';
 import { shown } from '../../testing/live-frames.fake.js';
+import { reopenedAndRan } from '../../testing/stored-conversation.fake.js';
 
 /** A model that says `Hello `, waits for `release`, and then says `world`: a reply in progress. */
 const pausedReply = (release: Promise<undefined>): Provider => ({
@@ -29,7 +30,7 @@ const runOf = (entries: Parameters<typeof outlineOf>[0]) =>
   outlineOf(entries).filter((line) => line !== 'updated');
 
 describe('the channel of a conversation run through the host', () => {
-  it('holds the run as opened with its form, the run’s start, the reply as an item, the call’s usage and end, done, and closed', async () => {
+  it('holds the run as opened with its form, the run’s start, the reply as an item, the call’s usage and end, and done, and is not closed', async () => {
     const store = new MemoryConversationStore();
     const { conversations } = scriptedConversations({ store, replies: [say('one')] });
     const id = await conversations.start();
@@ -56,7 +57,8 @@ describe('the channel of a conversation run through the host', () => {
     expect(entries.find((entry) => entry.type === 'item')).toMatchObject({
       item: { kind: 'message', text: 'one', reason: 'completed' },
     });
-    expect(entries.at(-1)).toMatchObject({ type: 'closed', state: 'completed' });
+    // The main agent's channel is not closed with the conversation: a reopen goes on with it.
+    expect(entries.map((entry) => entry.type)).not.toContain('closed');
   });
 });
 
@@ -98,6 +100,7 @@ describe('a subscription to that channel', () => {
       true,
     );
     expect(frames.some((frame) => frame.type === 'live')).toBe(false);
+    // The conversation closes with the channel open and whole: it ends as completed.
     expect(frames.at(-1)).toMatchObject({ type: 'end', reason: 'completed' });
   });
 
@@ -160,61 +163,54 @@ describe('a conversation reopened after the release before items', () => {
     // A new host on the same store, this release: the first process never closed anything.
     store.earlier = false;
 
-    const second = scriptedConversations({ store, replies: [say('two')] });
+    const second = await reopenedAndRan({ store, id, reply: 'two' });
 
-    await second.conversations.reopen(id);
-    await collect((await second.conversations.send({ id, prompt: { text: 'again' } })).events);
-    await second.conversations.get(id).harness.nodeChannels?.flush();
+    const channels = (await store.channels(id)).filter((name) => !isConversationChannel(name));
 
-    const [old = '', fresh = ''] = (await store.channels(id)).filter(
-      (name) => !isConversationChannel(name),
-    );
-
-    return { store, id, old, fresh, conversations: second.conversations };
+    return { store, id, channels, conversations: second.conversations };
   }
 
-  it('goes on in a new channel in the item form, and moves the old one to it, keeping the original', async () => {
-    const { store, id, old, fresh } = await reopenedConversation();
-    const migrated = await readChannel({ store, id, channel: old });
-    const current = await readChannel({ store, id, channel: fresh });
+  it('goes on in the same channel, in the item form, once it is moved to it, keeping the original', async () => {
+    const { store, id, channels } = await reopenedConversation();
+    const [old = ''] = channels;
+    const current = await readChannel({ store, id, channel: old });
     const original: ChannelEntry[] = [];
 
     for await (const entry of store.migrateChannels(id).readOriginal(old)) original.push(entry);
 
-    expect(migrated[0]).toMatchObject({ type: 'opened', format: ITEM_CHANNEL_FORMAT });
-    expect(migrated.find((entry) => entry.type === 'item')).toMatchObject({
-      item: { kind: 'message', text: 'one', reason: 'completed' },
-    });
-    expect(migrated.map((entry) => entry.type)).not.toContain('event_omitted');
-    // The repair closed it as lost, in the item form.
-    expect(migrated.at(-1)).toMatchObject({ type: 'closed', state: 'lost' });
+    // The main agent keeps its node, so its channel is the one it had: moved to the item form, and
+    // gone on in, not closed.
+    expect(channels).toEqual([old]);
+    expect(current[0]).toMatchObject({ type: 'opened', format: ITEM_CHANNEL_FORMAT });
+    expect(current.filter((entry) => entry.type === 'item')).toMatchObject([
+      { item: { kind: 'message', text: 'one', reason: 'completed' } },
+      { item: { kind: 'message', text: 'two' } },
+    ]);
+    expect(current.map((entry) => entry.type)).not.toContain('event_omitted');
+    expect(current.map((entry) => entry.type)).not.toContain('closed');
     expect(await store.migrateChannels(id).originals()).toEqual([old]);
     expect(original[0]).not.toHaveProperty('format');
     expect(original.map((entry) => entry.type)).toContain('event');
-    expect(current[0]).toMatchObject({ type: 'opened', format: ITEM_CHANNEL_FORMAT });
-    expect(current.find((entry) => entry.type === 'item')).toMatchObject({
-      item: { kind: 'message', text: 'two' },
-    });
   });
 
-  it('serves the old channel in the item form too, with its reply as an item', async () => {
-    const { id, old, fresh, conversations } = await reopenedConversation();
-    const earlier = await framesUntil({ conversations, id, channel: old, from: 'start' });
-    const current = await framesUntil({
+  it('serves the channel in the item form too, with both replies as items', async () => {
+    const { id, channels, conversations } = await reopenedConversation();
+    const [channel = ''] = channels;
+    const frames = await framesUntil({
       conversations,
       id,
-      channel: fresh,
+      channel,
       from: 'start',
-      last: (frame) => frame.type === 'item',
+      last: (frame) =>
+        frame.type === 'item' && frame.item.kind === 'message' && frame.item.text === 'two',
     });
 
     expect(
-      earlier.some((frame) => frame.type === 'event' && frame.event.type === 'text_delta'),
+      frames.some((frame) => frame.type === 'event' && frame.event.type === 'text_delta'),
     ).toBe(false);
-    expect(earlier.find((frame) => frame.type === 'item')).toMatchObject({
-      item: { kind: 'message', text: 'one' },
-    });
-    expect(earlier.at(-1)).toMatchObject({ type: 'end', reason: 'completed' });
-    expect(current.at(-1)).toMatchObject({ type: 'item', item: { kind: 'message', text: 'two' } });
+    expect(frames.filter((frame) => frame.type === 'item')).toMatchObject([
+      { item: { kind: 'message', text: 'one' } },
+      { item: { kind: 'message', text: 'two' } },
+    ]);
   });
 });

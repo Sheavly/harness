@@ -27,6 +27,26 @@ export async function ranOnePrompt(store: ConversationStore) {
   return { id, conversations };
 }
 
+/**
+ * Test-only: a new host on `store`, as a restarted server has, that reopens conversation `id`,
+ * runs one more prompt (the model says `reply`) and waits for its node channels to be written.
+ */
+export async function reopenedAndRan(params: {
+  store: ConversationStore;
+  id: ConversationId;
+  reply: string;
+}) {
+  const host = scriptedConversations({ store: params.store, replies: [say(params.reply)] });
+
+  await host.conversations.reopen(params.id);
+  await collect(
+    (await host.conversations.send({ id: params.id, prompt: { text: 'again' } })).events,
+  );
+  await host.conversations.get(params.id).harness.nodeChannels?.flush();
+
+  return host;
+}
+
 /** Test-only: a conversation on `store` that ran one prompt and was closed; its id. */
 export async function closedConversation(store: MemoryConversationStore): Promise<ConversationId> {
   const { id, conversations } = await ranOnePrompt(store);

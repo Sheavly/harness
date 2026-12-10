@@ -59,12 +59,20 @@ export class ConversationKeeper {
    * Resumes a reopened conversation whose log already holds `logged` entries and whose repaired
    * history is `messages`. What `repairHistory` added after the logged entries (a placeholder for
    * a call that never returned) is appended now, once, so log numbers and history positions agree
-   * and reopening again finds nothing to repair.
+   * and reopening again finds nothing to repair. The same goes for each sub-agent it goes on with
+   * (`agents`, `resumeAgentWith`).
    */
-  resumeWith(params: { logged: number; messages: readonly HistoryMessage[] }): void {
+  resumeWith(params: {
+    logged: number;
+    messages: readonly HistoryMessage[];
+    /** The sub-agents the conversation goes on with, each as `resumeAgentWith` takes it. */
+    agents?: readonly { session: SessionId; logged: number; messages: readonly HistoryMessage[] }[];
+  }): void {
     this.#kept = params.logged;
 
     if (params.messages.length > params.logged) this.keepHistory(params.messages);
+
+    for (const agent of params.agents ?? []) this.resumeAgentWith(agent);
   }
 
   /**
@@ -100,8 +108,28 @@ export class ConversationKeeper {
   }
 
   /**
+   * Resumes a sub-agent a reopened conversation goes on with, whose log already holds `logged`
+   * entries and whose repaired history is `messages`: like `resumeWith` for the main history, what
+   * the repair added (a placeholder for a call that never returned) is appended now, once, and the
+   * entries kept start from the log's own, so the next run's whole history appends after them and
+   * not over them.
+   */
+  resumeAgentWith(params: {
+    session: SessionId;
+    logged: number;
+    messages: readonly HistoryMessage[];
+  }): void {
+    const { session, logged, messages } = params;
+
+    this.#agentKept.set(session, logged);
+
+    if (messages.length > logged) this.keepAgentHistory({ session, messages });
+  }
+
+  /**
    * A sub-agent's history as it is now: like `keepHistory`, only entries after those already kept
-   * go to that session's log. A sub-agent's history is never repaired on reopening, so no offset.
+   * go to that session's log. A sub-agent the conversation goes on with after a reopen starts from
+   * the entries its log holds (`resumeAgentWith`), which repairs a call that never returned.
    */
   keepAgentHistory(params: { session: SessionId; messages: readonly HistoryMessage[] }): void {
     const { session, messages } = params;

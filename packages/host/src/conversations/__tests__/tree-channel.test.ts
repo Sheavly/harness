@@ -221,12 +221,12 @@ describe('closing and reopening a conversation, for its tree', () => {
     const entries = await readChannel({ store: world.store, id: world.id, channel: 'tree' });
 
     expect(heard.at(-1)).toMatchObject({ type: 'end', channel: 'tree', reason: 'failed' });
-    // The nodes the close ended are on the tree, and the channel is not closed: a reopen goes on.
-    expect(entries.map(({ type }) => type)).toContain('node_closed');
+    // Neither the channel nor the main agent is closed: a reopen goes on with both.
+    expect(entries.map(({ type }) => type)).not.toContain('node_closed');
     expect(entries.map(({ type }) => type)).not.toContain('closed');
   });
 
-  it('goes on after a process that stopped without closing: its nodes lost, its approval given up, the new main agent there', async () => {
+  it('goes on after a process that stopped without closing: its service lost, its approval given up, the main agent still there', async () => {
     const world = await kept();
     const waiting = askMainApproval(world.harness);
 
@@ -245,8 +245,8 @@ describe('closing and reopening a conversation, for its tree', () => {
     const entries = await readChannel({ store: world.store, id: world.id, channel: 'tree' });
 
     expect(shapeOf(entries).slice(0, before.length)).toEqual(before);
-    // The sub-agent had finished a run and stayed idle: it closes as that run ended, not as lost.
-    expect(snapshot.nodes.map(({ state }) => state)).toEqual(['completed', 'lost', 'idle']);
+    // The main agent was idle and goes on under its node; the service died with the process.
+    expect(snapshot.nodes.map(({ state }) => state)).toEqual(['idle', 'lost']);
     expect(snapshot.approvals).toEqual([]);
     expect(entries.map(({ type }) => type)).not.toContain('closed');
     expect({ nodes: snapshot.nodes, approvals: snapshot.approvals }).toEqual(

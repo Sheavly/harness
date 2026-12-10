@@ -109,6 +109,7 @@ export function createHarness(options: HarnessOptions): Harness {
 
   // An ended session can no longer be asked for anything: its open approvals end with it. Cancelled
   // here, not at release, while they are still kept under it, so each cancel reaches the tree channel.
+  // The main session does not end when a conversation closes, so `close()` cancels its approvals itself.
   sessions.subscribe((update) => {
     if (update.type === 'session_ended') approvals.cancelSession(update.session.id);
   });

@@ -66,7 +66,7 @@ async function ranPrompts(count: number) {
 type Ask = Parameters<typeof subscribeTo>[0];
 
 describe('a conversation’s main agent channel, after it ran a prompt', () => {
-  it('holds the run: its items and events between opened and closed, in the order the loop sent them', async () => {
+  it('holds the run: its items and events after opened, in the order the loop sent them, and no closed: the conversation goes on in it when reopened', async () => {
     const { store, id, channel, conversations } = await ranPrompts(1);
 
     await conversations.close(id);
@@ -79,7 +79,7 @@ describe('a conversation’s main agent channel, after it ran a prompt', () => {
     expect(types[0]).toBe('opened');
     expect(entries[0]).toMatchObject({ format: ITEM_CHANNEL_FORMAT });
     expect(types).toContain('turn_end');
-    expect(types.at(-1)).toBe('closed');
+    expect(types).not.toContain('closed');
     // The reply is one message item, in place of the text events it replaces.
     expect(types).not.toContain('text_delta');
     expect(entries.find((entry) => entry.type === 'item')).toMatchObject({
@@ -175,21 +175,18 @@ describe('a channel longer than one request may read', () => {
 });
 
 describe('subscribing to the main agent’s channel of a conversation that ran', () => {
-  it('serves the whole run from the start, and ends with the conversation', async () => {
+  it('serves the whole run from the start, and ends as completed with the conversation, at its newest cursor: the channel is left open for a reopen', async () => {
     const { store, id, channel, conversations } = await ranPrompts(2);
     const frames = await heardFrom({ conversations, id, channel, from: 'start' });
     const entries = await readChannel({ store, id, channel });
 
-    const closed = entries.slice(-1).map(frameTagOf);
-    const history = entries.slice(0, -1);
-
-    // The conversation closes after the history was read: its `closed` entry comes after the marker.
+    // The conversation closes after the history was read: nothing is written after the marker.
     expect(frames.map(tag)).toEqual([
-      ...history.map(frameTagOf),
-      `replayed ${history.at(-1)?.cursor ?? '-'}`,
-      ...closed,
+      ...entries.map(frameTagOf),
+      `replayed ${entries.at(-1)?.cursor ?? '-'}`,
       'end:completed',
     ]);
+    expect(frames.at(-1)).toMatchObject({ cursor: entries.at(-1)?.cursor });
   });
 
   it.each([

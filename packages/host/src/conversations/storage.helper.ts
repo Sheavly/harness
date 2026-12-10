@@ -180,6 +180,7 @@ function storageOf(params: {
         resumedTree: resumed?.tree,
         resumedUsage: resumed?.usage,
         resumedViews: resumed?.views,
+        resumedAgents: resumed?.agents,
         ...counter,
       },
       keepHistory: (messages) => keeper.keepHistory(messages),

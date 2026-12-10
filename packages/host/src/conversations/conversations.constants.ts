@@ -34,6 +34,41 @@ export const MAX_PROBLEM_CHANNELS = 8;
 export const RECORDED_STORE_REASONS: readonly StoreError['reason'][] = ['invalid'];
 
 /**
+ * The most entries a sub-agent's stored history may hold for a reopen to go on with it. A longer
+ * one is read no further and the sub-agent is not gone on with (`agent_history_unreadable`), so a
+ * reopen's memory and time are bounded however long a sub-agent ran.
+ */
+export const MAX_RESTORED_AGENT_HISTORY_ENTRIES = 20_000;
+
+/**
+ * The most bytes (the UTF-8 length of each entry's JSON) a sub-agent's stored history may hold for
+ * a reopen to go on with it, counted as the entries are read (see
+ * `MAX_RESTORED_AGENT_HISTORY_ENTRIES`): 32 MiB.
+ */
+export const MAX_RESTORED_AGENT_HISTORY_BYTES = 32 * 1024 * 1024;
+
+/**
+ * What a reopen reads of the sub-agents' histories at most: `each` bounds one history, and `total`
+ * (50,000 entries, 64 MiB as UTF-8) all the histories it goes on with together. Once the total is
+ * passed, the sub-agents not read yet are not gone on with (`agent_history_unreadable`), so a
+ * reopen's memory is bounded by it and not by how many sub-agents there were.
+ */
+export const RESTORED_HISTORY_LIMITS = {
+  each: {
+    entries: MAX_RESTORED_AGENT_HISTORY_ENTRIES,
+    bytes: MAX_RESTORED_AGENT_HISTORY_BYTES,
+  },
+  total: { entries: 50_000, bytes: 64 * 1024 * 1024 },
+};
+
+/**
+ * The most sub-agents whose stored history a reopen reads to give back the report they owe the
+ * main session. A sub-agent past it is treated as one whose history could not be read: no notice
+ * is written, and the next reopen tries again (`agent_report_owed`).
+ */
+export const MAX_OWED_REPORT_READS = 100;
+
+/**
  * How many prompts' attachments the host decodes, checks and stores at once, across every
  * conversation. Each one holds up to a message's worth of bytes in memory while it works; the rest
  * wait their turn, in the order they came, and give up when their request does.

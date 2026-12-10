@@ -114,6 +114,31 @@ function damageChannels(params: { store: WrappedChannels; damaged: (channel: str
       : log;
 }
 
+/** Stores the channel of a command that was running when the process ended: opened, never closed. */
+async function storeOpenCommand(params: { store: MemoryConversationStore; id: ConversationId }) {
+  await params.store.channel({ id: params.id, channel: 'other-node' }).append({
+    channel: 'other-node',
+    type: 'opened',
+    cursor: 'b0',
+    at: 1,
+    node: { id: 'other-node', title: 'x' },
+  });
+}
+
+/** A new host on `store`, as a restarted server has, with conversation `id` reopened and written. */
+async function reopenedHost(params: {
+  store: MemoryConversationStore;
+  id: ConversationId;
+  reply: string;
+}) {
+  const host = setup({ store: params.store, replies: [say(params.reply)] });
+
+  await host.conversations.reopen(params.id);
+  await written(host.conversations, params.id);
+
+  return host;
+}
+
 /** A conversation that ran a prompt and whose process then ended, with nothing closed. */
 async function stoppedConversation(store: MemoryConversationStore) {
   const first = await ranOnePrompt(store);
@@ -148,20 +173,19 @@ describe('a conversation’s node channels in its store', () => {
     expect(entries.map((each) => each.type)).not.toContain('closed');
   });
 
-  it('closes the channel of the agent when the conversation is closed', async () => {
+  it('leaves the channel of the agent open when the conversation is closed: a reopen goes on with it', async () => {
     const store = new MemoryConversationStore();
     const { id, first } = await stoppedConversation(store);
+    const [channel] = await nodeChannelsOf({ store, id });
+    const before = await entriesOf({ store, id, channel: channel ?? '' });
 
     await first.conversations.close(id);
 
-    const [channel] = await nodeChannelsOf({ store, id });
-    const entries = await entriesOf({ store, id, channel: channel ?? '' });
-
-    expect(entries.at(-1)).toMatchObject({ type: 'closed' });
-    expect(entries.at(-1)).not.toMatchObject({ state: 'lost' });
+    expect(await entriesOf({ store, id, channel: channel ?? '' })).toEqual(before);
+    expect(before.map((each) => each.type)).not.toContain('closed');
   });
 
-  it('waits for a conversation being closed before it reopens it: its channel closes, and is not lost', async () => {
+  it('waits for a conversation being closed before it reopens it: its channel is written to the end, goes on and is not lost', async () => {
     const store = slowChannels();
     const { id, first } = await stoppedConversation(store);
     const [channel] = await nodeChannelsOf({ store, id });
@@ -169,17 +193,15 @@ describe('a conversation’s node channels in its store', () => {
     // Not awaited in between: the reopen starts while the close is still writing.
     await Promise.all([first.conversations.close(id), first.conversations.reopen(id)]);
 
-    const closes = (await entriesOf({ store, id, channel: channel ?? '' })).filter(
-      (each) => each.type === 'closed',
-    );
+    const entries = await entriesOf({ store, id, channel: channel ?? '' });
 
-    expect(closes).toHaveLength(1);
-    expect(closes[0]).not.toMatchObject({ state: 'lost' });
+    expect(entries.map((each) => each.type)).not.toContain('closed');
+    expect(await nodeChannelsOf({ store, id })).toEqual([channel]);
     // Reopened, with no failure announced for the close the reopen came too early for.
     expect(await announcedFailures({ conversations: first.conversations, id })).toEqual([]);
   });
 
-  it('has written the channel’s end when a close whose release throws reports it', async () => {
+  it('has written what the conversation told when a close whose release throws reports it', async () => {
     const store = slowChannels();
     const { id, first } = await stoppedConversation(store);
     const [channel] = await nodeChannelsOf({ store, id });
@@ -189,10 +211,13 @@ describe('a conversation’s node channels in its store', () => {
     await expect(first.conversations.close(id)).rejects.toThrow('cannot release');
 
     // A reopen waits for this close, so what the stopped conversation wrote must be there by now:
-    // the channel's end, and the index saying the conversation is closed.
+    // the agent's last change, and the index saying the conversation is closed.
     const entries = await entriesOf({ store, id, channel: channel ?? '' });
 
-    expect(entries.at(-1)).toMatchObject({ type: 'closed' });
+    expect(entries.filter((each) => each.type !== 'event').at(-1)).toMatchObject({
+      type: 'updated',
+      node: { state: 'idle' },
+    });
     expect(await first.conversations.listStored()).toMatchObject([{ id, status: 'closed' }]);
   });
 
@@ -207,24 +232,33 @@ describe('a conversation’s node channels in its store', () => {
 
     // The stream is intact, so the conversation reopens: a channel is not the record.
     expect(await second.conversations.reopen(id)).toBe(id);
+    // The damaged channel is the main agent's, which cannot be gone on from: the main agent gets
+    // a new node and channel, and the damaged one, which cannot be closed as lost either, is
+    // announced once.
     expect(await announcedFailures({ conversations: second.conversations, id })).toEqual([
       'A stored node channel could not be closed as lost, and reads as it was left (first: Stored channel file is damaged)',
     ]);
   });
 
-  it('says so in one announcement however many channels are damaged', async () => {
+  it('says the channels it could not close in one announcement however many are damaged', async () => {
     const store = new WrappedChannels();
     const { id } = await stoppedConversation(store);
 
-    // A second stored node whose channel is damaged too: the stopped process had two.
-    await store.channel({ id, channel: 'other-node' }).append({
-      channel: 'other-node',
-      type: 'opened',
-      cursor: 's0',
-      at: 1,
-      node: { id: 'other-node', title: 'x' },
+    // Two more stored nodes the conversation does not go on with, whose channels are damaged too.
+    for (const channel of ['other-node', 'third-node']) {
+      await store.channel({ id, channel }).append({
+        channel,
+        type: 'opened',
+        cursor: 's0',
+        at: 1,
+        node: { id: channel, title: 'x' },
+      });
+    }
+
+    damageChannels({
+      store,
+      damaged: (channel) => channel === 'other-node' || channel === 'third-node',
     });
-    damageChannels({ store, damaged: (channel) => !isConversationChannel(channel) });
 
     const second = setup({ store, replies: [say('two')] });
 
@@ -311,52 +345,59 @@ describe('a conversation’s node channels in its store', () => {
     );
   });
 
-  it('closes the channel a stopped process left open as lost when the conversation is reopened', async () => {
+  it('goes on with the channel of the agent a stopped process left open when the conversation is reopened: nothing is closed and no channel is added', async () => {
     const store = new MemoryConversationStore();
     const { id } = await stoppedConversation(store);
     const [old] = await nodeChannelsOf({ store, id });
-    const before = shapeOf(await entriesOf({ store, id, channel: old ?? '' }));
+    const before = await entriesOf({ store, id, channel: old ?? '' });
     // A new host on the same store: the first process is gone, and never closed anything.
     const second = setup({ store, replies: [say('two')] });
 
     await second.conversations.reopen(id);
     await written(second.conversations, id);
 
-    const entries = await entriesOf({ store, id, channel: old ?? '' });
-
-    expect(entries.length).toBe(before.length + 1);
-    expect(entries.at(-1)).toMatchObject({ type: 'closed', state: 'lost' });
-    expect(entries.at(-1)).not.toHaveProperty('outcome');
-
-    // The reopened conversation goes on with a node of its own, and so a channel of its own.
-    const channels = await nodeChannelsOf({ store, id });
-
-    expect(channels).toHaveLength(2);
-
-    const fresh = channels.find((channel) => channel !== old) ?? '';
-
-    expect(shapeOf(await entriesOf({ store, id, channel: fresh }))[0]).toBe('opened s0');
+    // The agent was idle and goes on as it was, under its node: it has the channel it had.
+    expect(await entriesOf({ store, id, channel: old ?? '' })).toEqual(before);
+    expect(await nodeChannelsOf({ store, id })).toEqual([old]);
   });
 
-  it('does nothing more when it is reopened again: what was closed stays as it was', async () => {
+  it('closes as lost the channel of a node the reopened conversation does not go on with', async () => {
+    const store = new MemoryConversationStore();
+    const { id } = await stoppedConversation(store);
+
+    // A command the stopped process started: its process died with it.
+    await storeOpenCommand({ store, id });
+    await reopenedHost({ store, id, reply: 'two' });
+
+    const entries = await entriesOf({ store, id, channel: 'other-node' });
+
+    expect(entries.at(-1)).toMatchObject({ type: 'closed', state: 'lost' });
+    expect(entries.at(-1)).not.toHaveProperty('outcome');
+  });
+
+  it('writes nothing more when it is reopened again: the agent’s channel stays as it was, and what was closed as lost is not closed twice', async () => {
     const store = new MemoryConversationStore();
     const { id } = await stoppedConversation(store);
     const [old] = await nodeChannelsOf({ store, id });
-    const second = setup({ store, replies: [say('two')] });
 
-    await second.conversations.reopen(id);
-    await written(second.conversations, id);
+    await storeOpenCommand({ store, id });
+
+    const second = await reopenedHost({ store, id, reply: 'two' });
+
     await second.conversations.close(id);
 
-    const afterFirstReopen = await entriesOf({ store, id, channel: old ?? '' });
+    const afterFirstReopen = {
+      agent: await entriesOf({ store, id, channel: old ?? '' }),
+      other: await entriesOf({ store, id, channel: 'other-node' }),
+    };
     const third = setup({ store, replies: [say('three')] });
 
     await third.conversations.reopen(id);
     await written(third.conversations, id);
 
-    // The channel closed as lost is not closed a second time.
-    expect(await entriesOf({ store, id, channel: old ?? '' })).toEqual(afterFirstReopen);
-    expect(afterFirstReopen.filter((each) => each.type === 'closed')).toHaveLength(1);
+    expect(await entriesOf({ store, id, channel: old ?? '' })).toEqual(afterFirstReopen.agent);
+    expect(await entriesOf({ store, id, channel: 'other-node' })).toEqual(afterFirstReopen.other);
+    expect(afterFirstReopen.other.filter((each) => each.type === 'closed')).toHaveLength(1);
   });
 
   it('reopens a conversation whose channel is at its limit and cannot be closed', async () => {

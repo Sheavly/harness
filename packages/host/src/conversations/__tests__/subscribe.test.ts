@@ -14,8 +14,8 @@ import {
 } from '../../subscriptions/subscriptions.constants.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
 import { startSecondAgent } from '../../testing/second-agent.fake.js';
-import { ranOnePrompt } from '../../testing/stored-conversation.fake.js';
-import { refusalOf, requestOf, tag } from '../../testing/subscription-world.fake.js';
+import { ranOnePrompt, reopenedAndRan } from '../../testing/stored-conversation.fake.js';
+import { refusalOf, requestOf, tag, take } from '../../testing/subscription-world.fake.js';
 import type { Conversations } from '../conversations.service.js';
 
 /** Asks for `from` once more than a conversation may hold connections, and gives each refusal. */
@@ -82,28 +82,63 @@ async function nodeChannelsOf(params: { store: MemoryConversationStore; id: Conv
   return (await params.store.channels(params.id)).filter((name) => !isConversationChannel(name));
 }
 
+/** A kept conversation closed while a subscription to its main channel had read nothing yet. */
+async function closedWhileSubscribed() {
+  const world = await stored();
+  const { store, id, conversations, channel } = world;
+  const subscription = await conversations.subscribe({ id, request: requestOf(channel) });
+
+  await conversations.close(id);
+
+  return {
+    ...world,
+    heard: await drain(subscription),
+    entries: await readChannel({ store, id, channel }),
+  };
+}
+
 describe('subscribing to a conversation’s channels', () => {
-  it('serves what is stored, and ends with its channel when the conversation closes', async () => {
-    const { store, id, conversations, channel } = await stored();
-    const subscription = await conversations.subscribe({ id, request: requestOf(channel) });
+  it('serves what is stored, and ends as completed, at the newest cursor, when the conversation closes: the main agent’s channel is left open for a reopen', async () => {
+    const { entries, heard } = await closedWhileSubscribed();
+    const newest = entries.at(-1)?.cursor;
 
-    // Nothing has been read yet when the conversation closes, and its channel with it.
-    await conversations.close(id);
-
-    const heard = await drain(subscription);
-    const entries = await readChannel({ store, id, channel });
-
-    expect(entries.at(-1)?.type).toBe('closed');
-    // The conversation closed after the history was read: `closed` comes after the marker.
-    const history = entries.slice(0, -1);
-
+    expect(entries.at(-1)?.type).not.toBe('closed');
     expect(heard.map(tag)).toEqual([
-      ...history.map((each) => `${each.type} ${each.cursor}`),
-      `replayed ${history.at(-1)?.cursor ?? '-'}`,
-      `closed ${entries.at(-1)?.cursor ?? '-'}`,
+      ...entries.map((each) => `${each.type} ${each.cursor}`),
+      `replayed ${newest ?? '-'}`,
       'end:completed',
     ]);
-    expect(heard.at(-1)).toMatchObject({ cursor: entries.at(-1)?.cursor });
+    expect(heard.at(-1)).toMatchObject({ type: 'end', reason: 'completed', cursor: newest });
+  });
+
+  it('lets a client that was ended by a close resume from its end cursor once the conversation is reopened, and get what follows with no gap and no repeat', async () => {
+    const { store, id, channel, entries: before, heard } = await closedWhileSubscribed();
+    const ended = heard.at(-1);
+    const cursor = ended && 'cursor' in ended ? ended.cursor : undefined;
+
+    expect(cursor).toBe(before.at(-1)?.cursor);
+
+    // The conversation is reopened by another host and runs another prompt in the same channel.
+    const second = await reopenedAndRan({ store, id, reply: 'two' });
+    const all = await readChannel({ store, id, channel });
+    const after = all.slice(before.length);
+    const resumed = await second.conversations.subscribe({
+      id,
+      request: requestOf(channel, cursor ?? 'start'),
+    });
+    const frames = await take(resumed.frames(), after.length + 1);
+
+    resumed.close();
+
+    // Each entry after the cursor once, in order, the cursors continuing the numbering.
+    expect(after.length).toBeGreaterThan(0);
+    expect(all.map((entry) => entry.cursor)).toEqual(
+      all.map((_entry, index) => `s${String(index)}`),
+    );
+    expect(frames.slice(0, -1).map(tag)).toEqual(
+      after.map((entry) => `${entry.type} ${entry.cursor}`),
+    );
+    expect(frames.at(-1)).toMatchObject({ type: 'replayed', cursor: all.at(-1)?.cursor });
   });
 
   it('says a conversation that has closed is not found', async () => {

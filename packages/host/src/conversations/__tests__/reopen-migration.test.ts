@@ -137,8 +137,9 @@ describe('reopening a conversation stored in the earlier form', () => {
     expect(migrated.find((entry) => entry.type === 'item')).toMatchObject({
       item: { kind: 'message', text: 'one' },
     });
-    // The repair came after: it closed the channel as lost, in the item form.
-    expect(migrated.at(-1)).toMatchObject({ type: 'closed', state: 'lost' });
+    // The repair came after: it left the main agent's channel open, in the item form, for the
+    // conversation to go on in.
+    expect(migrated.map((entry) => entry.type)).not.toContain('closed');
     expect(await store.migrateChannels(id).originals()).toEqual([old]);
     expect(await announcedFailures({ conversations, id })).toEqual([]);
 
