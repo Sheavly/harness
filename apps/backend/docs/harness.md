@@ -154,12 +154,14 @@ keys are exported by `@sheavly/extension/run-services/run-services.utils`:
 | `SESSION_INFO`, `CHILD_SESSIONS`                 | Read-only session metadata; the sub-agents the extension started                             |
 | `BACKGROUND_TASKS`, `TASK_CONTROL`               | The tasks the extension started; any task of the calling session                             |
 | `NODES`                                          | The nodes under the calling session at any depth, read only (`node:read`)                    |
+| `HISTORY`                                        | The stored history of the calling session and what is under it, read only (`history:read`)   |
 | `MODEL`                                          | The run's provider, for model calls                                                          |
 | `APPROVALS`                                      | Where a tool asks the user for approval (`request` and `canAsk` only)                        |
 | `OUTPUT_READER`, `OUTPUT_CAPTURE` (with a store) | Reading EVERY command's complete output (may hold secrets); creating a capture (`find` them) |
 | `ATTACHMENTS`                                    | The text of this conversation's files and which media types the run takes; never bytes       |
 
-Each is built per extension and checks the `grants` its `sheavly.json` declares; none is a
+`HISTORY` reads as not provided unless the app gives `runServices` a `historyAccess`; the backend
+passes its `logOf` option there. Each is built per extension and checks the `grants` its `sheavly.json` declares; none is a
 registry. `MAIN_SESSION` is a frozen copy, and what a scope returns or shares is frozen copies.
 `APPROVALS` builds the request itself: attributed to the extension, no `keeps`, no `always_allow`,
 so an answer never becomes an allow rule, unless the manifest declares `approval:as-tool` (the

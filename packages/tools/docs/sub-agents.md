@@ -116,14 +116,21 @@ conversation's per-session history log.
 
 ## Searching the history
 
-`createHistoryTools({ sessions, logOf })` (`@sheavly/tools/history/`) gives the agent
+`createHistoryTools({ history })` (`@sheavly/tools/history/`) gives the agent
 `search_history` and `read_history_entry`: the way back to original entries a summary replaced,
-across the main session and its sub-agents. A search is bounded (default 10, at most 25) and
+across the calling session and every session under it. A search is bounded (default 10, at most 25) and
 paginated by a cursor; each result carries its session and entry number, and `read_history_entry`
 returns one entry whole (cut with a note when very long). Everything retrieved is recorded data:
 excerpts have tag characters swapped and a read is fenced and framed as data, never as an
-instruction. The app decides which sessions exist and where their logs are; the backend adds the
-tools to a kept conversation's main run only.
+instruction.
+
+The tools read through the `history` run service (grant `history:read`), always as the calling
+session, not through a callback the app hands each tool. The service is granted per extension and
+scoped to a subtree: a session reads its own history and that of every session started under it,
+released ones included, and nothing above or beside it. So a sub-agent that has the tools sees only
+itself and what it started, while the main agent sees everything under it. `inspect`'s `activity`
+section reads the same service. The app supplies the logs as `historyAccess`; without it the tools
+are not offered, and a call outside a session is refused like the other task tools.
 
 ## Reports
 

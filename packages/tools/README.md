@@ -30,17 +30,17 @@ const tools = [
 ];
 ```
 
-| Module                 | Tools                                                                                                                              |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `tasks/`               | `task_status`, `await_tasks`: inspect and group background tasks, by task id or node id                                            |
-| `nodes/`               | `nodes`, `inspect`: list the nodes below the calling session as a bounded tree, and look into one                                  |
-| `control/`             | `control`: cancel, message, interrupt or close a node by its id, the one tool to stop or steer running work                        |
-| `output/`              | `read_output`, `search_output`: read ranges of, and search, a command's stored complete output                                     |
-| `sub-agent/`           | `start_agent`, `report_status`: start sub-agents, and what they report about themselves                                            |
-| `history/`             | `search_history`, `read_history_entry`: bounded, paginated search and exact reads of the original history, sub-agents included     |
-| `web-fetch/`           | `web_fetch`: bounded public HTTP(S) reading, HTML as Markdown, no credentials                                                      |
-| `web-search/`          | `web_search`, `SearchBackend`, `WebSearchArtifact`, `isWebSearchArtifact`: provider-neutral search with bounded structured results |
-| `web-search-backends/` | `createTavilySearchBackend`, `TavilySearchOptions`: app-selected concrete search transports                                        |
+| Module                 | Tools                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tasks/`               | `task_status`, `await_tasks`: inspect and group background tasks, by task id or node id                                                    |
+| `nodes/`               | `nodes`, `inspect`: list the nodes below the calling session as a bounded tree, and look into one, with its activity on request            |
+| `control/`             | `control`: cancel, message, interrupt or close a node by its id, the one tool to stop or steer running work                                |
+| `output/`              | `read_output`, `search_output`: read ranges of, and search, a command's stored complete output                                             |
+| `sub-agent/`           | `start_agent`, `report_status`: start sub-agents, and what they report about themselves                                                    |
+| `history/`             | `search_history`, `read_history_entry`: bounded, paginated search and exact reads of the original history of the calling session and below |
+| `web-fetch/`           | `web_fetch`: bounded public HTTP(S) reading, HTML as Markdown, no credentials                                                              |
+| `web-search/`          | `web_search`, `SearchBackend`, `WebSearchArtifact`, `isWebSearchArtifact`: provider-neutral search with bounded structured results         |
+| `web-search-backends/` | `createTavilySearchBackend`, `TavilySearchOptions`: app-selected concrete search transports                                                |
 
 The package exports `tool`, `helper`, `types` and `utils` kinds, not individual files. Besides
 factories and contracts, the existing modules' helpers and utilities are reachable by their defining
@@ -59,7 +59,7 @@ remains available through the existing sub-agent utility. Prompt modules are not
 
 ## Docs
 
-`nodes` and `inspect` (`createNodeTools(nodes)`, over a `NodeInspection`) show an agent the nodes
+`nodes` and `inspect` (`createNodeTools({ nodes, history? })`, over a `NodeInspection` and a `HistoryReader`) show an agent the nodes
 below it: its own children by default, running first and then the most recently active, with
 `depth`, `kind`, `state` and `active_within_minutes` to widen or narrow it. The listing holds at
 most 40 nodes and counts the rest (`+N more not shown`); an idle sub-agent carries how long it has
@@ -71,6 +71,15 @@ output keep their lines with their tags swapped, as `formatTask` and `read_outpu
 lines of dashes longer than any run in the body, so none can close the envelope it is shown in,
 imitate a notice header or pass a forged line off as the tool's own. An id of another branch, a released
 node and one that never was read alike (`not_found`).
+
+`inspect` also takes `activity` (add what the sub-agent did) and `since` (with `activity`, only
+entries after that entry number). The section is read from the sub-agent's stored history through
+the history service: its prompts, replies, tool calls, results and errors, oldest first, at most 20
+entries a call, each piece cut to one line of 200 characters, credentials redacted, every line
+escaped and the block between two lines of dashes. Entry numbers are the log's own and permanent, so
+`since` with the last number shown returns only what is new. Without the history service, or for a
+node that is no sub-agent or keeps no stored history, a note replaces the section. A released
+sub-agent has no node, so `inspect` cannot address it; `search_history` still reaches its history.
 
 `task_status` returns an immediate snapshot for inspection, not a wait. Running snapshots remind
 the agent to finish independent work and yield without tool calls rather than poll. Required task

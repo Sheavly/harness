@@ -54,20 +54,21 @@ for `ExtensionHostOptions.services`. Every extension then reads it in `activate`
 `dependsOn`, a built-in one no differently from a third-party one. The keys are defined in
 `@sheavly/extension/run-services/run-services.utils`; the host implements them.
 
-| Key (`run-services.utils`) | Value                                                                              |
-| -------------------------- | ---------------------------------------------------------------------------------- |
-| `INSTRUCTIONS`             | A read-only view of the system prompt: `text` composes at each read                |
-| `MAIN_SESSION`             | `harness.mainSession`                                                              |
-| `SESSION_INFO`             | Read-only session metadata, no message content                                     |
-| `CHILD_SESSIONS`           | The sub-agents the extension started, and only those                               |
-| `BACKGROUND_TASKS`         | The background tasks the extension started, and only those                         |
-| `TASK_CONTROL`             | Reading and cancelling any task of a given session, whatever started it            |
-| `NODES`                    | Reading the nodes under a given session at any depth, and nothing else; read only  |
-| `OUTPUT_READER`            | Reading the complete command output; not provided when the app has no output store |
-| `OUTPUT_CAPTURE`           | Starting an output capture; not provided when the app has no output store          |
-| `ATTACHMENTS`              | The text of the conversation's files; not provided without an `attachmentAccess`   |
-| `MODEL`                    | The run's provider, for model calls                                                |
-| `APPROVALS`                | Asking the user to approve something, and whether anyone is there to answer        |
+| Key (`run-services.utils`) | Value                                                                                                    |
+| -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `INSTRUCTIONS`             | A read-only view of the system prompt: `text` composes at each read                                      |
+| `MAIN_SESSION`             | `harness.mainSession`                                                                                    |
+| `SESSION_INFO`             | Read-only session metadata, no message content                                                           |
+| `CHILD_SESSIONS`           | The sub-agents the extension started, and only those                                                     |
+| `BACKGROUND_TASKS`         | The background tasks the extension started, and only those                                               |
+| `TASK_CONTROL`             | Reading and cancelling any task of a given session, whatever started it                                  |
+| `NODES`                    | Reading the nodes under a given session at any depth, and nothing else; read only                        |
+| `HISTORY`                  | Reading the stored history of a given session and those under it; not provided without a `historyAccess` |
+| `OUTPUT_READER`            | Reading the complete command output; not provided when the app has no output store                       |
+| `OUTPUT_CAPTURE`           | Starting an output capture; not provided when the app has no output store                                |
+| `ATTACHMENTS`              | The text of the conversation's files; not provided without an `attachmentAccess`                         |
+| `MODEL`                    | The run's provider, for model calls                                                                      |
+| `APPROVALS`                | Asking the user to approve something, and whether anyone is there to answer                              |
 
 Every service but the two constants is built per extension and checks a grant its `sheavly.json`
 declares (what each allows and leaves out: [scoped run services](run-services.md)); no extension

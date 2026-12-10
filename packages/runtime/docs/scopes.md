@@ -49,9 +49,17 @@ session of the run.
 
 ## Nodes
 
-| Type             | Service | Grants checked                                      | What it omits                                          |
-| ---------------- | ------- | --------------------------------------------------- | ------------------------------------------------------ |
-| `NodeInspection` | `nodes` | `node:read` (`list`, `subtree`, `get`), all of them | every write, `release`, the registries, other branches |
+| Type             | Service   | Grants checked                                      | What it omits                                          |
+| ---------------- | --------- | --------------------------------------------------- | ------------------------------------------------------ |
+| `NodeInspection` | `nodes`   | `node:read` (`list`, `subtree`, `get`), all of them | every write, `release`, the registries, other branches |
+| `HistoryReader`  | `history` | `history:read` (`sessions`, `log`), all of them     | every write, the registries, other branches, ancestors |
+
+`HistoryReader` is what the history tools and `inspect`'s activity section read through.
+`sessions(sessionId)` answers the session and every session started under it, at any depth,
+released ones included, oldest first (empty for a session that never was); `log({ sessionId,
+target })` gives a read-only log (`read(from?)` only) of `target`, or nothing when `target` is not
+that session or under it. The subtree rule is the pure `sessionsUnder`
+(`sessions/history-sessions.utils`). A session sees no history above or beside it.
 
 `NodeInspection` is what the `nodes` and `inspect` tools read through, and `NodeReader`
 (`nodes/node-reader.service`) is the one implementation. Every call names the session it is about,
