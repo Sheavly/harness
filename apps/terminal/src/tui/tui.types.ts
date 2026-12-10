@@ -7,6 +7,7 @@ import type { PermissionMode } from '@sheavly/protocol/permission/permission.typ
 import type { ModelEffort } from '@sheavly/protocol/model/model.types';
 import type { Leave, PendingWork } from '../chat/chat.types.js';
 import type { RunningTool } from '../render/render.types.js';
+import type { SafeText } from '../render/terminal-text.types.js';
 import type { ContextFill, UsageFigures } from '@sheavly/protocol/usage/usage.types';
 
 /** One thing the user can answer an approval with, as the prompt lists it. */
@@ -49,6 +50,21 @@ export type StatusPart = { text: string; tone: StatusTone };
  * A `must` item may list `shorter` forms, longest first, that it shrinks to when nothing else fits.
  */
 export type StatusSegment = { priority: number; parts: StatusPart[]; shorter?: StatusPart[][] };
+
+/** A run of a view's text in the status line: escaped (`SafeText`) and always in the tone of a note. */
+export type ViewStatusPart = { text: SafeText; tone: 'secondary' };
+
+/**
+ * One item of the status line made from a view: its text is `SafeText`, so a raw string cannot
+ * become one without the compiler objecting. It is a `StatusSegment` in every other way.
+ */
+export type ViewStatusSegment = { priority: number; parts: ViewStatusPart[] };
+
+/**
+ * The segments the views an extension puts add to the status line (already escaped, one line
+ * each, in the tone of a note): `status`, after the harness's own, last.
+ */
+export type StatusViews = { status: ViewStatusSegment[] };
 
 /** The segments a status line shows and what ends it: `marker` is empty when nothing was left out. */
 export type FittedStatus = { segments: StatusSegment[]; marker: string };

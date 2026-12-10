@@ -197,6 +197,7 @@ describe('fitting the footer to a width', () => {
 
     world.view.setViews({
       fit: ({ columns }) => calls.push(`fit ${String(columns)}`),
+      status: () => ({ status: [] }),
       rows: () => {
         calls.push('rows');
 

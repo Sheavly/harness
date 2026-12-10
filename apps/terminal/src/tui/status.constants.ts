@@ -9,7 +9,8 @@
  * pushes the hint out), the model, the context fill, the permission mode (when it asks), the cost
  * with the cache figure, the effort, what runs in the background and the branch. The line shows
  * them in this order, so the hint reads before the step, and stops at the first one that does not
- * fit, so a lower item never shows while a higher one is missing.
+ * fit, so a lower item never shows while a higher one is missing. The segments of the
+ * status views an extension puts come last, after the branch, so they are the first to go.
  */
 export const STATUS_PRIORITY = {
   must: 1,
@@ -23,6 +24,7 @@ export const STATUS_PRIORITY = {
   effort: 9,
   background: 10,
   branch: 11,
+  view: 12,
 } as const;
 
 /** Between two parts of the status line. */

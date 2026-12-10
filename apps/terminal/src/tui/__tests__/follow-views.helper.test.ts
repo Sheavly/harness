@@ -5,6 +5,7 @@ import { renderToString } from 'ink';
 import { describe, expect, it, vi } from 'vitest';
 import { ReactScreen } from '../../react-screen/react-screen.component.js';
 import { ReactView } from '../../react-screen/react-view.service.js';
+import { ViewsFooter } from '../../react-screen/views-footer.service.js';
 import { openOnFake } from '../../testing/remote-conversation.fake.js';
 import { fakeTerminal } from '../../testing/terminal.fake.js';
 import { until } from '../../testing/tree-feed.fake.js';
@@ -137,6 +138,21 @@ describe('followViews', () => {
     expect(said.length).toBeLessThan(`✗ lost the views: `.length + 200 * 6 + 1);
     expect(notice).toHaveBeenCalledTimes(1);
 
+    footer.close();
+  });
+
+  it('tells the footer the feed is lost, so the status views leave the status line', async () => {
+    const lost = vi.spyOn(ViewsFooter.prototype, 'feedLost');
+    const { views, footer, notice } = await following();
+
+    // The watch is connected by then: a channel that ends before it is followed ends nothing.
+    await settle();
+    views!.failed();
+    await until(() => notice.mock.calls.length > 0);
+
+    expect(lost).toHaveBeenCalledTimes(1);
+
+    lost.mockRestore();
     footer.close();
   });
 

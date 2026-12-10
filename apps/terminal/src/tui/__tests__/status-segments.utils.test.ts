@@ -208,6 +208,7 @@ describe('fitStatus: a busy and an idle line at 60, 80 and 120 columns', () => {
       'effort',
       'background',
       'branch',
+      'view',
     ]);
   });
 

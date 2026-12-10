@@ -15,6 +15,7 @@ import type {
   StatusInfo,
   StatusSegment,
   StatusTone,
+  StatusViews,
   StatusWork,
 } from './tui.types.js';
 import { backgroundText, runningToolsText, statusLabel } from './view.utils.js';
@@ -91,16 +92,19 @@ function modeSegment(mode: StatusInfo['mode']): StatusSegment {
  * The status line as items in the order of their priority, which is the order it reads: what the
  * agent is doing (and, while it works and `work` is given, for how long, how to stop it and the
  * step that runs), `allow all`, the model, the context fill, the permission mode when it asks, the
- * cache figure and cost (one segment), the effort, what runs in the background and the branch. Every text from the model, the
- * backend or a repository is escaped. Nothing here knows the screen's width: `fitStatus` drops
- * what does not fit.
+ * cache figure and cost (one segment), the effort, what runs in the background and the branch,
+ * then, when `views` is given (already escaped by their maker), the status views' segments, which
+ * rank below every harness segment. Every
+ * text from the model, the backend or a repository is escaped. Nothing here knows the screen's
+ * width: `fitStatus` drops what does not fit.
  */
 export function statusSegments(params: {
   info: StatusInfo;
   icon: string;
   work?: StatusWork | undefined;
+  views?: StatusViews | undefined;
 }): StatusSegment[] {
-  const { info, icon, work } = params;
+  const { info, icon, work, views } = params;
   const background = backgroundText({
     tasks: info.tasks,
     agents: info.agents ?? 0,
@@ -133,6 +137,7 @@ export function statusSegments(params: {
           }),
         ]
       : []),
+    ...(views?.status ?? []),
   ];
 }
 
@@ -171,9 +176,66 @@ export function statusText(params: {
  * `columns`. `segments` come in priority order and a whole one is kept or left out, never cut
  * through a word; the first that does not fit ends the line, so a lower segment never shows while
  * a higher one is missing. Only the `must` segments stay past that point while they fit; when they
- * do not they shrink (`shrinkStatus`), the permission mode last.
+ * do not they shrink (`shrinkStatus`), the permission mode last. The segments of views (last)
+ * never change what the harness's own do: those are fitted as they would be without views, and a
+ * view segment is added only where the whole line still fits.
  */
 export function fitStatus(params: { segments: StatusSegment[]; columns: number }): FittedStatus {
+  const { segments, columns } = params;
+  const isView = (item: StatusSegment) => item.priority >= STATUS_PRIORITY.view;
+  const own = segments.filter((item) => !isView(item));
+  const views = segments.filter(isView);
+  const fitted = fitOwnStatus({ segments: own, columns });
+  const untouched =
+    fitted.marker === '' &&
+    fitted.segments.length === own.length &&
+    fitted.segments.every((item, at) => item === own[at]);
+
+  if (views.length === 0 || !untouched) return fitted;
+
+  return addViewSegments({ own, views, columns });
+}
+
+/**
+ * `own` and as many of `views` as fit `columns` whole, in order, the first that does not fit
+ * ending them. When some are left out the marker says so if it fits: one that was kept gives its
+ * place up for it rather than the marker going missing.
+ */
+function addViewSegments(params: {
+  own: StatusSegment[];
+  views: StatusSegment[];
+  columns: number;
+}): FittedStatus {
+  const { own, views, columns } = params;
+  const separator = visibleWidth(STATUS_LINE_SEPARATOR);
+  const marker = ` ${STATUS_DROPPED}`;
+  const kept: StatusSegment[] = [];
+  let total = own.reduce((sum, item) => sum + widthOf(item) + separator, -separator);
+
+  for (const item of views) {
+    const next = total + separator + widthOf(item);
+
+    if (next > columns) break;
+
+    kept.push(item);
+    total = next;
+  }
+
+  const left = kept.length < views.length;
+
+  while (left && kept.length > 0 && total + visibleWidth(marker) > columns) {
+    const dropped = kept.pop();
+
+    total -= separator + (dropped ? widthOf(dropped) : 0);
+  }
+
+  const withMarker = left && total + visibleWidth(marker) <= columns;
+
+  return { segments: [...own, ...kept], marker: withMarker ? marker : '' };
+}
+
+/** The harness's own segments that fit `columns`, as `fitStatus` explains. */
+function fitOwnStatus(params: { segments: StatusSegment[]; columns: number }): FittedStatus {
   const { segments, columns } = params;
   const separator = visibleWidth(STATUS_LINE_SEPARATOR);
   const widthFor = (count: number, total: number) => total + separator * Math.max(0, count - 1);

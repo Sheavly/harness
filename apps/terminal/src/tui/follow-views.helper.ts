@@ -25,11 +25,13 @@ export function closeViewsThen(params: {
 
 /**
  * Shows the conversation's transcript views in `view`'s footer while they change and writes each
- * to the scrollback, through `write`, when it is done (`ViewsFooter`). A backend with no views
- * channel shows nothing and says nothing; one that cannot be followed, at the start or later, is
- * said in one `notice` and what is live stays where it is, to be written when it is idle or the
- * run ends. A view that cannot be drawn is told once in a `notice`, and drawn as one fixed row.
- * Starts following at once; call `close()` of the result to write what is live and stop.
+ * to the scrollback, through `write`, when it is done (`ViewsFooter`); its status views show in
+ * the status line while they live and are never written. A backend with no views channel shows
+ * nothing and says nothing; one that cannot be followed, at the start or later, is said in one
+ * `notice` and what is live stays where it is, to be written when it is idle or the run ends; the
+ * status views leave the status line, as nothing would remove them. A view that cannot be drawn is
+ * told once in a `notice`, and drawn as one fixed row. Starts following at once; call `close()` of
+ * the result to write what is live and stop.
  */
 export function followViews(params: {
   watch: ViewsWatcher;
@@ -41,10 +43,14 @@ export function followViews(params: {
   // A backend may have written the reason: one line, or a newline in it would print rows of its own.
   const reasonOf = (caughtError: unknown) =>
     modelLine({ text: describeFailure(caughtError), max: VIEWS_NOTICE_REASON_MAX });
-  const footer = new ViewsFooter({
+  const footer: ViewsFooter = new ViewsFooter({
     feed: viewFeedOf({
       watch,
-      onFailure: (caughtError) => notice(`✗ lost the views: ${reasonOf(caughtError)}`),
+      onFailure: (caughtError) => {
+        // The feed fails after the footer is made (its watch ends), never inside its constructor.
+        footer.feedLost();
+        notice(`✗ lost the views: ${reasonOf(caughtError)}`);
+      },
     }),
     now,
     columns: () => view.columns,

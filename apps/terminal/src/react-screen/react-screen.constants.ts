@@ -1,3 +1,5 @@
+import type { StatusViews } from '../tui/tui.types.js';
+
 /**
  * What an approval whose preview does not fit says, longest first: the first that fits the width is
  * drawn, so the words are whole, never cut mid-word. The last ones, for the narrowest screens,
@@ -56,6 +58,9 @@ export const COMMIT_ROWS_PER_TICK = 400;
 
 /** Most views waiting to be written to the scrollback: one over it is counted and dropped, so a flood holds no more memory. */
 export const COMMIT_QUEUE_MAX_VIEWS = 256;
+
+/** What the status views add to the status line when there are none, or the feed was lost. */
+export const NO_STATUS_VIEWS: StatusViews = { status: [] };
 
 /** The working indicator's spinner, one frame after another; reduced motion shows `●` instead. */
 export const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
