@@ -9,6 +9,44 @@ import { ViewsFooter } from '../react-screen/views-footer.service.js';
 import { VIEWS_NOTICE_REASON_MAX } from './tui.constants.js';
 
 /**
+ * Why the views failed, for a notice: a backend may have written the reason, so it is one escaped
+ * line, cut short, or a newline in it would print rows of its own.
+ */
+function viewsFailureReason(caughtError: unknown): string {
+  return modelLine({ text: describeFailure(caughtError), max: VIEWS_NOTICE_REASON_MAX });
+}
+
+/**
+ * A `ViewsFooter` following the conversation's views through `watch`, with what a screen says of
+ * them in one `notice` each: that the feed was lost (the footer then stops drawing what nothing
+ * would remove), and the first view that could not be drawn. A backend with no views channel says
+ * nothing. `footer` is the rest of the footer's parameters, which are the screen's own.
+ */
+export function followedFooter(params: {
+  watch: ViewsWatcher;
+  notice: (text: string) => void;
+  footer: Omit<ConstructorParameters<typeof ViewsFooter>[0], 'feed' | 'now' | 'onDrawFailure'>;
+}): ViewsFooter {
+  const { watch, notice } = params;
+  const footer: ViewsFooter = new ViewsFooter({
+    ...params.footer,
+    feed: viewFeedOf({
+      watch,
+      onFailure: (caughtError) => {
+        // The feed fails after the footer is made (its watch ends), never inside its constructor.
+        footer.feedLost();
+        notice(`✗ lost the views: ${viewsFailureReason(caughtError)}`);
+      },
+    }),
+    now,
+    onDrawFailure: (caughtError) =>
+      notice(`✗ a view could not be drawn: ${viewsFailureReason(caughtError)}`),
+  });
+
+  return footer;
+}
+
+/**
  * Writes what the views have live and stops them (none: nothing to close), then runs `then`
  * whatever that did: leaving the chat must end its subscriptions and give the terminal back even
  * when the views fail. A failure of the views is still thrown, after `then`.
@@ -44,26 +82,17 @@ export function followViews(params: {
   anchorTitle?: (node: NodeId) => string | undefined;
 }): ViewsFooter {
   const { watch, view, write, notice } = params;
-  // A backend may have written the reason: one line, or a newline in it would print rows of its own.
-  const reasonOf = (caughtError: unknown) =>
-    modelLine({ text: describeFailure(caughtError), max: VIEWS_NOTICE_REASON_MAX });
-  const footer: ViewsFooter = new ViewsFooter({
-    feed: viewFeedOf({
-      watch,
-      onFailure: (caughtError) => {
-        // The feed fails after the footer is made (its watch ends), never inside its constructor.
-        footer.feedLost();
-        notice(`✗ lost the views: ${reasonOf(caughtError)}`);
-      },
-    }),
-    now,
-    columns: () => view.columns,
-    palette: view.palette,
-    noColor: () => view.plain,
-    write,
-    redraw: () => view.requestRender(),
-    ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
-    onDrawFailure: (caughtError) => notice(`✗ a view could not be drawn: ${reasonOf(caughtError)}`),
+  const footer = followedFooter({
+    watch,
+    notice,
+    footer: {
+      columns: () => view.columns,
+      palette: view.palette,
+      noColor: () => view.plain,
+      write,
+      redraw: () => view.requestRender(),
+      ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
+    },
   });
 
   view.setViews(footer);

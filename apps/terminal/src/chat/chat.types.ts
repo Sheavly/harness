@@ -82,6 +82,29 @@ export type ChatInput =
 export type ViewsPanels = { list: () => string; show: (target: string) => string };
 
 /**
+ * The prompt of the line chat, as the plain views need it: readline writes it to the terminal
+ * itself, where nothing tracks it, so a block of a view printed while it shows would start after
+ * its `› `. `showing` says whether a prompt is on the line the cursor is on, `clear` makes that
+ * line free for a block and `restore` draws the prompt (and what was typed after it) again.
+ */
+export type PromptLine = { showing: () => boolean; clear: () => void; restore: () => void };
+
+/**
+ * The views of the plain line chat, which prints each one once when it is final: `panels` answer
+ * `/views`, `commitLive` prints every view that is live (a run ended), and `close` prints them and
+ * stops following. `showPromptOf` tells them where the prompt is, so a block never lands after it.
+ * `abandon` ends all printing, what is live included: a forced quit has the process end at once.
+ * The line chat calls them; it knows nothing of how the views are drawn.
+ */
+export type PlainViews = {
+  panels: ViewsPanels;
+  commitLive: () => void;
+  close: () => void;
+  showPromptOf: (prompt: PromptLine) => void;
+  abandon: () => void;
+};
+
+/**
  * What the chat's commands that send a line, switch the model or list views need, as one: the
  * conversation, the files staged for the next message, the lines the backend owes an answer to,
  * and the panels of the screen (none on a screen that draws no views).

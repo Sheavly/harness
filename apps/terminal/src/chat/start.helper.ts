@@ -7,9 +7,11 @@ import { SetupError } from '../errors/setup.errors.js';
 import { abortingStop, interruptOnCtrlC } from '../interrupt/interrupt.helper.js';
 import { prepareSetup } from '../setup/setup.helper.js';
 import { startScreenChat } from '../tui/screen-chat.helper.js';
-import type { Leave, PendingWork } from './chat.types.js';
+import { startPlainViews } from '../tui/plain-views.helper.js';
+import type { Leave, PendingWork, PlainViews } from './chat.types.js';
 import { createLeave } from './leave.helper.js';
 import { runLineChat } from './line-chat.helper.js';
+import { trackOpenLine } from './open-line.helper.js';
 
 /**
  * Owns startup and shutdown, including setup before a conversation exists. It reads its settings
@@ -27,7 +29,8 @@ export async function runTerminalChat(
   params: { env?: NodeJS.ProcessEnv; args?: readonly string[]; server?: FoundBackend } = {},
 ): Promise<void> {
   const { env = process.env, args = process.argv.slice(2), server } = params;
-  const write = (text: string) => void process.stdout.write(text);
+  const output = trackOpenLine((text) => void process.stdout.write(text));
+  const write = output.write;
   const interactive = process.stdin.isTTY && process.stdout.isTTY;
   const workspace = path.resolve(env.WORKSPACE_ROOT ?? process.cwd());
   const session = await openSessionInterruptibly({
@@ -65,6 +68,8 @@ export async function runTerminalChat(
   const onSignal = (code: number) => {
     if (signalled) return;
     signalled = true;
+    // The process ends at once: what the views still owe is not printed (`PlainViews.abandon`).
+    views?.abandon();
     void leave('detach').finally(() => process.exit(code));
   };
   const onHangup = () => onSignal(129);
@@ -84,26 +89,44 @@ export async function runTerminalChat(
     }
   };
 
+  const screen = interactive && !env.SHEAVLY_PLAIN;
+  // The plain chat's views; the line chat closes them, and so does this if it never got to.
+  const views: PlainViews | undefined = screen
+    ? undefined
+    : startPlainViews({
+        watch: (watching) => conversation.watchViews(watching),
+        write,
+        lineOpen: output.open,
+      });
+
   try {
-    how =
-      interactive && !env.SHEAVLY_PLAIN
-        ? await runScreen({ backend, session, subscriptions: subscriptions.signal, track })
-        : await runLineChat({
-            conversation,
-            details,
-            renderer,
-            write,
-            firstPrompt,
-            resumed,
-            // A second, deliberate Ctrl+C leaves at once, as the screen's does.
-            forceQuit: () => leave('detach'),
-            signal: subscriptions.signal,
-            // Input that ends is a typed Ctrl+D only when stdin is a terminal, whatever stdout is.
-            typed: process.stdin.isTTY,
-            track,
-          });
+    how = views
+      ? await runLineChat({
+          conversation,
+          details,
+          renderer,
+          write,
+          firstPrompt,
+          resumed,
+          views,
+          // A second, deliberate Ctrl+C leaves at once, as the screen's does.
+          forceQuit: () => {
+            views.abandon();
+
+            return leave('detach');
+          },
+          signal: subscriptions.signal,
+          // Input that ends is a typed Ctrl+D only when stdin is a terminal, whatever stdout is.
+          typed: process.stdin.isTTY,
+          track,
+        })
+      : await runScreen({ backend, session, subscriptions: subscriptions.signal, track });
   } finally {
-    await leaveAndRelease();
+    try {
+      views?.close();
+    } finally {
+      await leaveAndRelease();
+    }
   }
 }
 
