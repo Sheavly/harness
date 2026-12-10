@@ -64,8 +64,9 @@ export type RunChildResult = { reason: string; messages: HistoryMessage[] };
 /**
  * The sub-agent sessions one extension owns, checked against `sub-agent:create` (`startChild`,
  * `setModel`, `runChild`, `close`), `sub-agent:message` (`send`), `sub-agent:observe` (`onUpdate`) and
- * `sub-agent:report` (`report`). Every `id` must be a child this scope started, and the parent of
- * a new child the main session or an owned child. It never exposes the registry, the loop's
+ * `sub-agent:report` (`report`). Every `id` must be a child this scope owns (one it started, or
+ * adopted from a reopened conversation with `adoptRestored`), and the parent of a new child the
+ * main session or an owned child. It never exposes the registry, the loop's
  * `RunSession`, `end`, `idle`, `resume`, `release` or the inboxes. `runChild` owns the plumbing
  * into the loop: it passes the full registries to it and cancels the child's tasks when it ends.
  */
@@ -90,6 +91,16 @@ export type ChildSessionScope = {
    * flight, or a task of it still holds a report that has not been delivered.
    */
   close(id: SessionId): boolean;
+  /**
+   * Takes ownership of the sub-agents a reopened conversation went on with, idle, as they were
+   * before it was closed: afterwards the scope acts on them like on a child it started (`runChild`,
+   * `send`, `close`). Only those whose parent is the main session or a child it owns already are
+   * taken, parents first, and no more than the scope may own at once; the rest stay as they were
+   * and remain claimable by a later call. Restored children are adopted by the first extension
+   * with `sub-agent:create` that asks, and a second finds only what the first left. Empty for a
+   * conversation that was not reopened.
+   */
+  adoptRestored(): SessionRef[];
 };
 
 /** A session whose stored history can be read: the main session or a sub-agent, live or released. */

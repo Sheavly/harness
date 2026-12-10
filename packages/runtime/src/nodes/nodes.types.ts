@@ -315,13 +315,15 @@ export type Begun = ({ kind: 'sequence'; next: number } | { kind: 'bytes'; offse
  * store holds and what a follower hears can be joined without a gap or a repeat), what an item of
  * an agent's channel says as it happens and the channel does not store (`live`: an `item_started`
  * or a coalesced `item_delta`, told at the moment the writer decides to send it, so it has no
- * place in the log), or that the channel takes no more entries: it failed, or, for the tree
- * channel, its writer was stopped because the conversation closed.
+ * place in the log), or that the channel takes no more entries: it failed (`failed`), or its
+ * writer was stopped because the conversation closed (`stopped`): nothing is wrong, the channel is
+ * left open for a reopen to go on in, and everything it took is stored.
  */
 export type ChannelEvent =
   | { type: 'stored'; entry: ChannelEntry; ordinal: number }
   | { type: 'live'; event: ItemEvent }
-  | { type: 'failed' };
+  | { type: 'failed' }
+  | { type: 'stopped' };
 
 /**
  * A channel of the conversation itself, as the host serves it (the tree is the first): a writer

@@ -1,6 +1,6 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { StoreError } from '@sheavly/core/errors/store.errors';
-import type { ChannelEntry, ConversationStore } from '@sheavly/core/store/store.types';
+import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
@@ -102,6 +102,8 @@ export class NodeChannelWriter {
   readonly #resume: ResumeSources;
   /** The channels of the nodes of an extension's kind. */
   readonly #extensions: ExtensionNodeChannels;
+  /** Set by `stop`: the conversation closed and its followers were told nothing more will come. */
+  #stopped = false;
 
   /** `restored` is `NodeRegistry.restoredIds()`; a writer of a new conversation has none. */
   constructor(params: { storage: NodeChannelStorage; restored?: ReadonlySet<NodeId> }) {
@@ -200,6 +202,22 @@ export class NodeChannelWriter {
   }
 
   /**
+   * Stops serving the channels, for a conversation that was closed: what was told is written, then
+   * the followers of every channel are told it was stopped (`stopped`: nothing more will come, and
+   * nothing failed; a channel whose write failed told its followers `failed` when it did).
+   * `writing` is false from then on. The channels are not closed: a kept conversation goes on with
+   * its agents when it is reopened. Safe to repeat.
+   */
+  async stop(): Promise<void> {
+    await this.flush();
+
+    if (this.#stopped) return;
+
+    this.#stopped = true;
+    this.#followers.tellAll({ type: 'stopped' });
+  }
+
+  /**
    * Calls `listener` for each entry of `channel` the store takes from now on, with its place in the
    * channel's log, and once if the channel fails. Nothing of what was stored before is told: that
    * is the store's, and `ordinal` lets a reader of it join the two with no gap and no repeat (read
@@ -212,13 +230,14 @@ export class NodeChannelWriter {
 
   /**
    * Whether this writer may still write `channel`: it began it, no write of it has failed, and its
-   * node has not ended or its `closed` entry is still waiting to be stored. A channel with no
-   * `closed` entry that it does not write is left as it is: nothing more will come on it.
+   * node has not ended or its `closed` entry is still waiting to be stored, and the writer was not
+   * stopped. A channel with no `closed` entry that it does not write is left as it is: nothing more
+   * will come on it.
    */
   writing(channel: string): boolean {
     const state = this.#begun.get(channel) ?? this.#closing.get(channel);
 
-    return state !== undefined && !state.broken;
+    return !this.#stopped && state !== undefined && !state.broken;
   }
 
   /** An entry of the registry's tree. Only an agent's is stored on a channel of its own here. */
@@ -310,7 +329,8 @@ export class NodeChannelWriter {
 
     const { item } = event;
 
-    this.#writeNext({
+    queueNextEntry({
+      writes: this.#writes,
       channel,
       state,
       build: (cursor) => itemEntry({ channel, cursor, at, item, messageId }),
@@ -448,20 +468,12 @@ export class NodeChannelWriter {
   }): void {
     const { state, ...entry } = params;
 
-    this.#writeNext({
+    queueNextEntry({
+      writes: this.#writes,
       channel: entry.channel,
       state,
       build: (cursor) => eventEntry({ ...entry, cursor }),
     });
-  }
-
-  /** Queues the entry `build` makes for the channel's next place (`queueNextEntry`). */
-  #writeNext(params: {
-    channel: string;
-    state: Begun & { kind: 'sequence' };
-    build: (cursor: string) => ChannelEntry;
-  }): void {
-    queueNextEntry({ writes: this.#writes, ...params });
   }
 
   /** The node ended: its `closed` entry waits for the run's `done` (`#ending`), or the end of this step. */
