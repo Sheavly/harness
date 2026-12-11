@@ -1,5 +1,5 @@
 import type { Extension } from '@sheavly/extension/extension/extension.types';
-import { defineExtension } from '@sheavly/extension/extension/extension.utils';
+import { defineExtension, settingKey } from '@sheavly/extension/extension/extension.utils';
 import { readManifest } from '@sheavly/extension/manifest/manifest.helper';
 import {
   ATTACHMENTS,
@@ -22,6 +22,7 @@ import { rememberRestored } from '@sheavly/tools/sub-agent/sub-agent-restore-run
 import { toolsFor } from '@sheavly/tools/sub-agent/sub-agent-toolset.tool';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import type { SubAgentOptions } from '@sheavly/tools/sub-agent/sub-agent.types';
+import { restrictModels } from '@sheavly/tools/sub-agent/sub-agent.utils';
 import { createOutputTools } from '@sheavly/tools/output/output.tool';
 import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
 import type { AgentsExtensionOptions } from './agents.types.js';
@@ -29,6 +30,13 @@ import { createConsumerScope, createSubAgentScope, SUB_AGENTS } from './agents.u
 
 // src/agents/ and dist/agents/ are both two levels below the workspace root.
 const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
+
+/** The models a sub-agent may run on, by name; empty allows every model. */
+const ALLOWED_SUB_AGENTS = settingKey({
+  manifest,
+  name: 'agents.allowed-sub-agents',
+  type: 'string-list',
+});
 
 /**
  * The extension for sub-agents and the background work around them: the task tools, `nodes` and
@@ -50,7 +58,13 @@ const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
 export function createAgentsExtension(options: AgentsExtensionOptions = {}): Extension {
   return defineExtension({
     manifest,
-    activate: ({ services }) => {
+    activate: ({ services, settings }) => {
+      // The models sub-agents may run on: the app's, narrowed by the user's, the profile's or the
+      // project's `agents.allowed-sub-agents` (empty: every model).
+      const models = restrictModels({
+        models: options.subAgentModels,
+        allowed: settings.get(ALLOWED_SUB_AGENTS),
+      });
       const sessions = services.get(SESSION_INFO);
       const children = services.get(CHILD_SESSIONS);
       const tasks = services.get(BACKGROUND_TASKS);
@@ -94,7 +108,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
           return prompt.text;
         },
         ...(options.subAgentProvider && { selectProvider: options.subAgentProvider }),
-        ...(options.subAgentModels && { models: options.subAgentModels }),
+        ...(models && { models }),
         ...(options.summarizeWith && { summarizeWith: options.summarizeWith }),
         ...(options.keepAgentHistory && { keepHistory: options.keepAgentHistory }),
         // A copy per sub-agent, taken when it starts: a later revocation edits the shared

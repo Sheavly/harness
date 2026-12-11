@@ -32,6 +32,17 @@
     "output:read",
     "attachment:read"
   ],
+  "settings": [
+    {
+      "name": "agents.allowed-sub-agents",
+      "type": "string-list",
+      "default": [],
+      "description": "The models, by name, a sub-agent may run on. Empty allows every model. In a trusted workspace the project's list replaces the user's whole, an empty one included, so trusting a project lets it decide",
+      "scope": "project",
+      "restricted": true,
+      "precedence": "workspace"
+    }
+  ],
   "tools": [
     "read_output",
     "search_output",

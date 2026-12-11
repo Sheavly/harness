@@ -1,6 +1,6 @@
 import { runTool } from '@sheavly/core/tool/tool.helper';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
-import type { Extension } from '@sheavly/extension/extension/extension.types';
+import type { Extension, SettingValue } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { createHarness } from '@sheavly/host/host/host.helper';
 import { runServices } from '@sheavly/host/run-services/run-services.helper';
@@ -45,6 +45,8 @@ export async function activateAgents(params: {
   historyAccess?: HistoryAccess;
   /** A reopened conversation: what `reopenedHarnessOptions` makes of its sessions. */
   reopened?: ReturnType<typeof reopenedHarnessOptions>;
+  /** The user's setting values by name, as the layers decided them; none by default. */
+  settings?: Readonly<Record<string, SettingValue>>;
 }) {
   const harness = createHarness({
     provider: routedProvider({ go: [say('ok')] }),
@@ -59,6 +61,7 @@ export async function activateAgents(params: {
   };
   const host = new ExtensionHost({
     extensions: [createAgentsExtension(params.options), ...(params.extras ?? [])],
+    ...(params.settings && { settings: params.settings }),
     services: runServices({
       harness,
       outputs: params.outputs,
