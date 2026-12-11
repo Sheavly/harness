@@ -35,6 +35,17 @@ export const DEFAULT_MAX_IDLE_SUB_AGENTS = 16;
 export const MAX_IDLE_SUB_AGENTS_CEILING = 250;
 
 /**
+ * How long an idle sub-agent may stay idle unless `IDLE_SUB_AGENT_TIMEOUT_MS` says otherwise: for
+ * ever, which is 0. Any positive whole number of milliseconds turns it on, as short as the user
+ * asks; the host looks at most once a second, so a shorter time only closes the agent at the next
+ * look.
+ */
+export const DEFAULT_IDLE_SUB_AGENT_TIMEOUT_MS = 0;
+
+/** The most `IDLE_SUB_AGENT_TIMEOUT_MS` takes: 365 days, which no conversation outlives in practice. */
+export const MAX_IDLE_SUB_AGENT_TIMEOUT_MS = 31_536_000_000;
+
+/**
  * Where `npm run serve` listens when the environment says nothing: this machine only (the server
  * runs commands for whoever reaches it), on a port unlikely to be taken.
  */

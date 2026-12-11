@@ -252,7 +252,7 @@ Internal to the host: no extension sees it. `IdleLimits` is the one caller of th
   stored time it starts counting at the reopen. A stored time is kept within the agent's life: one
   in the future reads as now, one before the agent started as its start. No timer lives here and
   the subscription lasts as long as the registry (so one instance per registry), and nothing needs
-  stopping. `idleSince(id)` undefined means "not idle yet or not tracked": a policy skips it.
+  stopping; the `IdleSweeper` holds the timer that reads this clock. `idleSince(id)` undefined means "not idle yet or not tracked": a policy skips it.
 - **The never-forget check** (`forgettable`) answers for an agent and every session under it, as
   closing closes them all: `unknown`, `not_idle`, `running`, `group_member` (a task held in an
   `await_tasks` group), `report_pending` (a task whose report is owed), `approval_pending`,
@@ -284,7 +284,7 @@ Internal to the host: no extension sees it. `IdleLimits` is the one caller of th
   started children, so one extension's starts never close another extension's agents, even under
   the same owner. It picks the least recently active by idle-since (never by start time;
   ties keep the order they started in) and, when the never-forget rules protect that one, takes the
-  next. Two things use it:
+  next. Three things use it:
   - **The per-owner cap** (`maxIdleSubAgents` of `runServices`, `MAX_IDLE_SUB_AGENTS` of the
     backend, 16 there and at most 250; 0 or none is off). The cap is per owner and per extension:
     an agent keeps at most that many idle sub-agents of each extension that it started
@@ -305,6 +305,27 @@ Internal to the host: no extension sees it. `IdleLimits` is the one caller of th
     idle agents could be closed: closing those frees nothing in this scope, and no extension may
     close another's. Only a sub-agent start does this: a command or a service at the node limit
     keeps the registry's error.
+  - **The time limit** (`IdleSweeper`, `idleSubAgentTimeoutMs` and `signal` of `runServices`,
+    `IDLE_SUB_AGENT_TIMEOUT_MS` of the backend; 0 or none is off). Every sub-agent idle since the
+    cutoff (`now()` minus the time, inclusive) or earlier is closed, per owner and least recently
+    active first, as `idle_time` (`IdleLimits.closeIdleSince`), silently: the model is told only
+    when it next uses the id. Unlike the cap and the hard limits it ignores which extension
+    started the agent, since a time limit is not a start. A close takes the whole subtree under
+    the agent, so it is made only when every session in the subtree is past the time: the oldest
+    member does not count, and a parent past the time keeps waiting while a child that went idle a
+    moment ago is not past it. A message or a run resets the clock (`IdleAgents`). The time is
+    wall-clock (`now()`), a laptop's sleep included: a machine that wakes closes everything past
+    the time at its first look. The sweeper sweeps once when it is made, which closes the restored agents of a
+    reopened conversation that are past the time (their clock is the stored one, clamped, or the
+    reopen's), and then on a `setTimeout` chain every quarter of the time, between a second and a
+    minute (`sweepIntervalOf`). The timer is `unref`ed, so it never keeps the process alive, and
+    is cleared by `stop()` or when the run's `signal` aborts (the backend aborts it on shutdown);
+    a tick after that does nothing. A protected agent is skipped and found again at the next look.
+    This limit is a courtesy, so every error of a sweep, in a tick and in the first one, is
+    dropped after it is handed to the `onIdleSweepError` option of `runServices` (the backend
+    leaves it unset, so it is dropped unheard): an unexpected throw must never end the server or
+    stop a conversation from opening, and the next tick tries again. The narrow catch of the
+    registry's refusals (`registry-refusal.helper`) is only the cap's microtask after an idle.
   - **Known limits.** A scope still holds the id of an agent the host closed until its next sweep
     of released children: `send` and `report` on it say the session was released, `runChild` that
     it is unknown (`SessionError`s, pinned by `idle-limits-scopes.test.ts`). A message to a restored

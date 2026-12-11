@@ -621,7 +621,7 @@ agent into a `ClosedAgents` record (the newest 256 node ids, in memory only, so 
 conversation starts empty), which the `nodes` service reads through `closedReason` for the owner
 and its ancestors. `IdleLimits` calls the close: it keeps an owner to its cap of idle sub-agents
 (the `maxIdleSubAgents` option of `runServices`) and makes room at the child and node limits, always
-closing the least recently active first, and only what the same extension's scope started. They are host-internal, not an extension API. See [the run services docs](docs/run-services.md).
+closing the least recently active first, and only what the same extension's scope started. An `IdleSweeper` closes the sub-agents idle past a time (the `idleSubAgentTimeoutMs` option, off by default) on an `unref`ed timer that the run's `signal` stops, and once at the start for a reopened conversation. They are host-internal, not an extension API. See [the run services docs](docs/run-services.md).
 
 ## Docs
 

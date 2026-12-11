@@ -3,6 +3,7 @@ import { UnknownArgumentError } from '../../errors/arguments.errors.js';
 import {
   DEFAULT_MAX_IDLE_SUB_AGENTS,
   DEFAULT_WEB_SEARCH_BACKENDS,
+  MAX_IDLE_SUB_AGENT_TIMEOUT_MS,
   MAX_IDLE_SUB_AGENTS_CEILING,
   REQUEST,
   SERVER,
@@ -190,6 +191,7 @@ describe('parseRunEnv', () => {
     expect(parseRunEnv({})).toEqual({
       maxTurns: undefined,
       maxIdleSubAgents: DEFAULT_MAX_IDLE_SUB_AGENTS,
+      idleSubAgentTimeoutMs: 0,
       modelCallsFile: undefined,
       exitWithParent: false,
       webFetch: true,
@@ -207,6 +209,7 @@ describe('parseRunEnv', () => {
     ).toEqual({
       maxTurns: 5,
       maxIdleSubAgents: DEFAULT_MAX_IDLE_SUB_AGENTS,
+      idleSubAgentTimeoutMs: 0,
       modelCallsFile: '/tmp/calls.jsonl',
       exitWithParent: false,
       webFetch: true,
@@ -237,6 +240,30 @@ describe('parseRunEnv', () => {
     expect(parseRunEnv({ MAX_IDLE_SUB_AGENTS: '250' }).maxIdleSubAgents).toBe(250);
     expect(() => parseRunEnv({ MAX_IDLE_SUB_AGENTS: '251' })).toThrow(
       'Set MAX_IDLE_SUB_AGENTS to at most 250',
+    );
+  });
+
+  it('has no time limit on an idle sub-agent by default, takes any positive whole number of milliseconds, and 0 is off', () => {
+    expect(parseRunEnv({}).idleSubAgentTimeoutMs).toBe(0);
+    expect(parseRunEnv({ IDLE_SUB_AGENT_TIMEOUT_MS: '' }).idleSubAgentTimeoutMs).toBe(0);
+    expect(parseRunEnv({ IDLE_SUB_AGENT_TIMEOUT_MS: '0' }).idleSubAgentTimeoutMs).toBe(0);
+    expect(parseRunEnv({ IDLE_SUB_AGENT_TIMEOUT_MS: '1' }).idleSubAgentTimeoutMs).toBe(1);
+    expect(parseRunEnv({ IDLE_SUB_AGENT_TIMEOUT_MS: '600000' }).idleSubAgentTimeoutMs).toBe(
+      600_000,
+    );
+
+    for (const value of ['-1', '1.5', 'ten minutes']) {
+      expect(() => parseRunEnv({ IDLE_SUB_AGENT_TIMEOUT_MS: value })).toThrow();
+    }
+  });
+
+  it('takes at most 365 days for the time an idle sub-agent may stay idle', () => {
+    expect(MAX_IDLE_SUB_AGENT_TIMEOUT_MS).toBe(31_536_000_000);
+    expect(parseRunEnv({ IDLE_SUB_AGENT_TIMEOUT_MS: '31536000000' }).idleSubAgentTimeoutMs).toBe(
+      31_536_000_000,
+    );
+    expect(() => parseRunEnv({ IDLE_SUB_AGENT_TIMEOUT_MS: '31536000001' })).toThrow(
+      'Set IDLE_SUB_AGENT_TIMEOUT_MS to at most 31536000000',
     );
   });
 

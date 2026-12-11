@@ -28,6 +28,7 @@ import { ClosedAgents } from './closed-agents.service.js';
 import { HistoryScope } from './history.service.js';
 import { IdleAgents } from './idle-agents.service.js';
 import { IdleLimits } from './idle-limits.service.js';
+import { IdleSweeper } from './idle-sweeper.service.js';
 import { ModelScope } from './model.service.js';
 import { NodesScope } from './nodes.service.js';
 import { OutputCaptureScope, OutputReaderScope } from './output-scopes.service.js';
@@ -75,6 +76,23 @@ export function runServices(params: {
    * child and node caps need no setting and are always on.
    */
   maxIdleSubAgents?: number | undefined;
+  /**
+   * How long, in milliseconds, a sub-agent may stay idle: one past it is closed, least recently
+   * active first, silently. A positive whole number; 0 or none means no time limit. A reopened
+   * conversation closes the restored agents already past it when this is called.
+   */
+  idleSubAgentTimeoutMs?: number | undefined;
+  /**
+   * The run's lifetime: when it aborts the timer behind `idleSubAgentTimeoutMs` is cleared and
+   * never runs again. Without one the timer lives until the process ends (it never keeps it alive).
+   */
+  signal?: AbortSignal | undefined;
+  /**
+   * Told each error of a sweep for `idleSubAgentTimeoutMs`, a courtesy that must never end the
+   * server or stop a conversation from opening, so every one is dropped after it. Must not throw.
+   * None: dropped unheard.
+   */
+  onIdleSweepError?: ((error: unknown) => void) | undefined;
 }): HostService[] {
   const { harness, outputs, runSession, attachments, attachmentAccess, historyAccess } = params;
   const { sessions, tasks, mainSession, approvals } = harness;
@@ -105,6 +123,16 @@ export function runServices(params: {
     maxIdlePerOwner: params.maxIdleSubAgents,
     peersOf: (id) => [...startedChildren.values()].find((started) => started.has(id)),
   });
+
+  // After the registries (a reopen's channels are attached): its first sweep closes the restored
+  // agents already past the time. It holds nothing the caller must keep: the run's `signal` stops it.
+  IdleSweeper.start({
+    limits,
+    timeoutMs: params.idleSubAgentTimeoutMs,
+    signal: params.signal,
+    onSweepError: params.onIdleSweepError,
+  });
+
   const startedBy = (extension: string): Set<SessionId> => {
     const known = startedChildren.get(extension) ?? new Set<SessionId>();
 

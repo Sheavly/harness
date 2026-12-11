@@ -1,17 +1,18 @@
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
-import { NodeError } from '@sheavly/runtime/errors/nodes.errors';
-import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { closeForgettable } from './close-forgettable.helper.js';
 import type { ClosedAgents } from './closed-agents.service.js';
 import type { IdleAgents } from './idle-agents.service.js';
 import type { ForgetReason } from './idle-agents.types.js';
+import { ignoringRegistryRefusals } from './registry-refusal.helper.js';
+import { subtreeOf } from './subtree-of.helper.js';
 
 /**
- * When the host lets an idle sub-agent go on its own: past an owner's cap of idle sub-agents, and
- * when a start finds no room. One instance per `runServices` call, shared by every extension's
+ * When the host lets an idle sub-agent go on its own: past an owner's cap of idle sub-agents, when
+ * a start finds no room, and when one has been idle past a time (`closeIdleSince`, which the
+ * `IdleSweeper` calls). One instance per `runServices` call, shared by every extension's
  * child-sessions scope. Internal to the host; no extension sees it.
  *
  * It only ever closes through `closeForgettable`, so the never-forget rules hold, and only the
@@ -66,17 +67,19 @@ export class IdleLimits {
    * Closes the least recently active idle sub-agent `ownerId` started that the never-forget rules
    * allow, with the whole subtree under it, and returns whether one was closed. The ones the rules
    * protect are skipped, the next least recently active is tried; with none closable nothing
-   * changes. Only the ones in `among` are candidates when it is given. Synchronous, so nothing
-   * starts work on the agent between the check and the close.
+   * changes. Only the ones in `among` are candidates when it is given, and only those idle since
+   * `before` (milliseconds, inclusive) or earlier when that is. Synchronous, so nothing starts
+   * work on the agent between the check and the close.
    */
   closeLeastRecent(params: {
     ownerId: SessionId;
     reason: ForgetReason;
     among?: ReadonlySet<SessionId> | undefined;
+    before?: number | undefined;
   }): boolean {
-    const { ownerId, reason, among } = params;
+    const { ownerId, reason, among, before } = params;
 
-    return this.#idleChildrenOf({ ownerId, among }).some(
+    return this.#idleChildrenOf({ ownerId, among, before }).some(
       (id) =>
         'closed' in
         closeForgettable({
@@ -103,22 +106,54 @@ export class IdleLimits {
 
     if (this.#maxIdlePerOwner <= 0) return;
 
-    while (this.#idleChildrenOf({ ownerId, among }).length > this.#maxIdlePerOwner) {
+    while (
+      this.#idleChildrenOf({ ownerId, among, before: undefined }).length > this.#maxIdlePerOwner
+    ) {
       if (!this.closeLeastRecent({ ownerId, reason: 'owner_cap', among })) return;
     }
   }
 
   /**
+   * Closes, for every owner, the idle sub-agents that have been idle since `before` or earlier
+   * (milliseconds), least recently active first, as `idle_time`. It acts per owner and not per
+   * extension: a time limit is not a start, so no extension is made to pay for another's. One the
+   * never-forget rules protect is skipped and stays idle: the next call finds it again. An owner
+   * closed along with its parent has no children left to find. A close takes the whole subtree
+   * under the agent, so it is made only when every session in it has been idle since `before` or
+   * earlier (not by the oldest member): a parent past the time with a child that went idle a
+   * moment ago stays until that child is past it too.
+   */
+  closeIdleSince(params: { before: number }): void {
+    const { before } = params;
+    const owners = new Set(
+      this.#registry.list().flatMap((session) => {
+        const since = this.#agents.idleSince(session.id);
+
+        return 'parentId' in session && since !== undefined && since <= before
+          ? [session.parentId]
+          : [];
+      }),
+    );
+
+    for (const ownerId of owners) {
+      while (this.closeLeastRecent({ ownerId, reason: 'idle_time', before })) {
+        // Each close removes the agent, so the loop ends when none left is past the time.
+      }
+    }
+  }
+
+  /**
    * The sub-agents `ownerId` started that are idle, least recently active first, only those in
-   * `among` when it is given. Ties keep the registry's order, which is the order they started in.
-   * One with no idle-since is not counted: the clock is the only thing that says how recently it
-   * was active.
+   * `among` when it is given, and only those idle since `before` or earlier when that is. Ties
+   * keep the registry's order, which is the order they started in. One with no idle-since is not
+   * counted: the clock is the only thing that says how recently it was active.
    */
   #idleChildrenOf(params: {
     ownerId: SessionId;
     among: ReadonlySet<SessionId> | undefined;
+    before: number | undefined;
   }): SessionId[] {
-    const { ownerId, among } = params;
+    const { ownerId, among, before } = params;
 
     return this.#registry
       .list()
@@ -129,12 +164,27 @@ export class IdleLimits {
         return 'parentId' in session &&
           session.parentId === ownerId &&
           since !== undefined &&
+          (before === undefined || this.#subtreeIdleSince({ id: session.id, before })) &&
           candidate
           ? [{ id: session.id, since }]
           : [];
       })
       .sort((first, second) => first.since - second.since)
       .map(({ id }) => id);
+  }
+
+  /**
+   * Whether `id` and every session under it have been idle since `before` or earlier. A member
+   * with no idle-since (running, or not tracked) is not: it is not closable now.
+   */
+  #subtreeIdleSince(params: { id: SessionId; before: number }): boolean {
+    const { id, before } = params;
+
+    return [...subtreeOf({ id, registry: this.#registry })].every((member) => {
+      const since = this.#agents.idleSince(member);
+
+      return since !== undefined && since <= before;
+    });
   }
 
   /**
@@ -153,17 +203,9 @@ export class IdleLimits {
       const among = this.#peersOf(session.id);
 
       queueMicrotask(() => {
-        try {
+        ignoringRegistryRefusals(() => {
           this.keepWithinCap({ ownerId: parentId, among });
-        } catch (caughtError) {
-          // A registry that refuses (a session gone or a node refused while the microtask waited)
-          // would be an uncaught exception that ends the server, for a cap that is only a
-          // courtesy: the check is made again at the next idle or start. Anything else is a bug
-          // and still surfaces.
-          if (!(caughtError instanceof SessionError || caughtError instanceof NodeError)) {
-            throw caughtError;
-          }
-        }
+        });
       });
     });
   }

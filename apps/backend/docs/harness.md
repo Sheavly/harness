@@ -459,7 +459,15 @@ for `MODEL_RETRIES`, and so on; the environment overrides it), as
   report owed, an approval or a queued message is never closed), and a closed one is told to the
   model on later use of its id. It is passed as `maxIdleSubAgents` to `createBackendHarness`,
   which gives it to the host's `runServices`; an app that does not pass it has no cap. The
-  host's own closing when a start finds no room needs no setting.
+  host's own closing when a start finds no room needs no setting. `IDLE_SUB_AGENT_TIMEOUT_MS`
+  (`backend.idle-sub-agent-timeout-ms`, off by default, any positive whole number of milliseconds
+  up to 365 days) is how long a sub-agent may stay idle: past it the host closes it, least
+  recently active first and under the same protections. That limit is per owner, not per
+  extension: a time limit is not a start, so it does not matter which extension started the agent.
+  An agent with others under it is closed only when all of them are past the time. The time is
+  wall-clock, a laptop's sleep included: a machine that wakes closes everything past the limit at
+  its first look. If the harness cannot be built, the timer is stopped with the error. It is passed as `idleSubAgentTimeoutMs` to `createBackendHarness`, which gives it to `runServices`
+  with the run's lifetime signal: the timer stops when the harness shuts down.
 - `harness.constants.ts`: the request policy. A run has no turn limit unless `MAX_TURNS` sets one.
 
 No package has any of these: another backend reads its own settings and composes its own run.

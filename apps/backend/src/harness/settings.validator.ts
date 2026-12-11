@@ -3,8 +3,10 @@ import { contextWindowSchema } from '@sheavly/protocol/model/model.validator';
 import { isHostName } from '../api/request-origin.utils.js';
 import { UnknownArgumentError } from '../errors/arguments.errors.js';
 import {
+  DEFAULT_IDLE_SUB_AGENT_TIMEOUT_MS,
   DEFAULT_MAX_IDLE_SUB_AGENTS,
   DEFAULT_WEB_SEARCH_BACKENDS,
+  MAX_IDLE_SUB_AGENT_TIMEOUT_MS,
   MAX_IDLE_SUB_AGENTS_CEILING,
   MAX_RETRIES,
   REQUEST,
@@ -181,7 +183,8 @@ export function parseServerEnv(env: Record<string, string | undefined>) {
 /**
  * How the backend runs each conversation, from its environment: `MAX_TURNS` (no limit unless
  * set), `MAX_IDLE_SUB_AGENTS` (the idle sub-agents an agent keeps of those it started, 16 unless
- * set, 0 for no cap), `MODEL_CALLS_FILE` (each model call's full request appended there, one JSON line each),
+ * set, 0 for no cap), `IDLE_SUB_AGENT_TIMEOUT_MS` (how long an idle sub-agent may stay idle, in
+ * milliseconds, 0 or unset for no limit), `MODEL_CALLS_FILE` (each model call's full request appended there, one JSON line each),
  * `SERVER_EXIT_WITH_PARENT` (stop when stdin closes: the UI that started it is gone),
  * `SUMMARY` (summarize a long history when the context nears the window; on unless "false") and
  * `CONTEXT_WINDOW` (the window every model is told it has, instead of its file's: for a check
@@ -200,6 +203,15 @@ const runEnvSchema = z.object({
       .max(
         MAX_IDLE_SUB_AGENTS_CEILING,
         `Set MAX_IDLE_SUB_AGENTS to at most ${String(MAX_IDLE_SUB_AGENTS_CEILING)}`,
+      ),
+  ),
+  /** Milliseconds, any positive whole number up to a year; 0 is off. */
+  IDLE_SUB_AGENT_TIMEOUT_MS: count(DEFAULT_IDLE_SUB_AGENT_TIMEOUT_MS).pipe(
+    z
+      .number()
+      .max(
+        MAX_IDLE_SUB_AGENT_TIMEOUT_MS,
+        `Set IDLE_SUB_AGENT_TIMEOUT_MS to at most ${String(MAX_IDLE_SUB_AGENT_TIMEOUT_MS)}`,
       ),
   ),
   MODEL_CALLS_FILE: optionalSetting,
@@ -237,6 +249,7 @@ export function parseRunEnv(env: Record<string, string | undefined>) {
   return {
     maxTurns: parsed.MAX_TURNS,
     maxIdleSubAgents: parsed.MAX_IDLE_SUB_AGENTS,
+    idleSubAgentTimeoutMs: parsed.IDLE_SUB_AGENT_TIMEOUT_MS,
     modelCallsFile: parsed.MODEL_CALLS_FILE,
     exitWithParent: parsed.SERVER_EXIT_WITH_PARENT === 'true',
     webFetch: parsed.WEB_FETCH === 'true',
