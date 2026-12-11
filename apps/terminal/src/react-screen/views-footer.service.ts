@@ -1,6 +1,7 @@
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { OptionalSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import { capabilitiesOf } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
+import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
 import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
 import type { ResolvedView, UiRuntime, ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { Palette } from '../theme/theme.types.js';
@@ -12,12 +13,13 @@ import { ANNOUNCED_SURFACES } from '../views/status-views.constants.js';
 import { terminalCatalogue } from '../views/terminal-catalogue.utils.js';
 import { VIEWS_REDRAW_MS } from '../views/view-placer.constants.js';
 import { ViewPlacer } from '../views/view-placer.service.js';
-import { footerViewRows } from '../views/view-placer.utils.js';
+import { footerViewRows, instanceId } from '../views/view-placer.utils.js';
 import type { PlacedView } from '../views/view-placer.types.js';
 import { widthClassOf } from '../views/width-class.utils.js';
 import type { DrawViews, ViewsRender, ViewsSource } from './react-screen.types.js';
 import { ViewsCommitQueue } from './views-commit-queue.service.js';
 import { ViewsDrawing } from './views-drawing.service.js';
+import { ViewsLive } from './views-live.service.js';
 import { ViewsSurfaces } from './views-surfaces.service.js';
 
 /**
@@ -53,6 +55,7 @@ export class ViewsFooter implements ViewsSource {
   readonly #drawing: ViewsDrawing;
   readonly #commits: ViewsCommitQueue;
   readonly #surfaces: ViewsSurfaces;
+  readonly #live: ViewsLive | undefined;
   #runtime: UiRuntime;
   /** The runtime made for a new width class, until its views arrive. */
   #pending: UiRuntime | undefined;
@@ -71,10 +74,14 @@ export class ViewsFooter implements ViewsSource {
    * title of the card of a node this terminal has heard: a view anchored to it has a `↳` row of it.
    * `surfaces` are the optional surfaces the screen draws and announces (`ANNOUNCED_SURFACES` by
    * default): a view for any other is placed on the transcript. `accept` picks, of the transcript's
-   * views, the ones the placer follows (all by default).
+   * views, the ones the placer follows (all by default). `sources` is where the output of the
+   * nodes the logs of the views are bound to comes from: with it the footer follows them (see
+   * `ViewsLive`) for as long as a view is live and until its block is written, and a view whose
+   * source is being read is not idle; without it a bound log shows the name of its node.
    */
   constructor(params: {
     feed: ViewFeed;
+    sources?: SourcePort;
     now: () => number;
     columns: () => number;
     palette: Palette;
@@ -89,9 +96,19 @@ export class ViewsFooter implements ViewsSource {
   }) {
     this.#params = params;
     this.#announced = params.surfaces ?? ANNOUNCED_SURFACES;
-    this.#placer = new ViewPlacer({ now: params.now });
+
+    const live =
+      params.sources &&
+      new ViewsLive({ sources: params.sources, onChange: () => this.#liveChanged() });
+
+    this.#live = live;
+    this.#placer = new ViewPlacer({
+      now: params.now,
+      ...(live && { held: (view: ResolvedView) => live.isHeld(view) }),
+    });
     this.#drawing = new ViewsDrawing({
       palette: params.palette,
+      ...(live && { live: { reader: live.reader, versionOf: (view) => live.versionOf(view) } }),
       ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
       ...(params.draw && { draw: params.draw }),
       ...(params.onDrawFailure && { onFailure: params.onDrawFailure }),
@@ -109,6 +126,7 @@ export class ViewsFooter implements ViewsSource {
           noColor: params.noColor(),
         }),
       write: params.write,
+      onDone: ({ view }) => this.#letGo(view),
     });
     this.#runtime = this.#open(params.columns());
     this.#changed(this.#runtime);
@@ -222,6 +240,34 @@ export class ViewsFooter implements ViewsSource {
     this.#clearTimer();
     this.#pending?.close();
     this.#runtime.close();
+    this.#live?.close();
+  }
+
+  /**
+   * Some followed source changed: the lines of a view are drawn again on the next redraw (the same
+   * timer as any change, so a flood costs one draw for each interval), and a view whose source
+   * ended is counted quiet from now. A redraw that is owed already needs nothing more, and the
+   * timer asks the placer about its holds when it fires, so the placer is asked once for each
+   * interval, not once for each change of each source.
+   */
+  #liveChanged(): void {
+    if (this.#closed || this.#dirty) return;
+
+    this.#placer.refreshHolds();
+    this.#dirty = true;
+    this.#arm();
+  }
+
+  /**
+   * Lets go of what followed `view` once its block was written or dropped, unless the view is
+   * live again (a later revision), which still needs it.
+   */
+  #letGo(view: ResolvedView): void {
+    const id = instanceId(view);
+
+    if (this.#placer.live().some((placed) => instanceId(placed.view) === id)) return;
+
+    this.#live?.release(view);
   }
 
   /** The panels of the runtime the views are taken from: a pending one is empty until its feed has filled it. */
@@ -266,6 +312,8 @@ export class ViewsFooter implements ViewsSource {
     const transcript = runtime.views('transcript');
     const gone = this.#placer.observe(this.#params.accept?.(transcript) ?? transcript);
 
+    // Before the gone views are queued: one that is queued is let go of once its block is written.
+    this.#live?.follow(this.#placer.live().map(({ view }) => view));
     this.#commits.add(gone);
 
     if (gone.length > 0) {
