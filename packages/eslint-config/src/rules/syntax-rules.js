@@ -407,6 +407,25 @@ export const SYNTAX_RULES = {
         'Do not run a timer for a command by hand. `withDeadline` (`packages/process/src/process/deadline.helper.ts`) is the one definition of "timed out" for a command or a script: use its `signal` to stop the command and its `timedOut()` for the result.',
     },
   ],
+  // A tool addresses work by node id (`nodeIdSchema`); a task id or a session id is internal, and
+  // the model never holds one. Enabled for the tool files of `packages/tools` and the extensions,
+  // with a `files:` override for the history tools, which take a session id from search hits. Not
+  // covered: a schema fragment imported from another file, or a field built outside an inline
+  // `z.object`, `z.strictObject`, `z.looseObject` or `.extend` argument. `task` is not a key
+  // because the sub-agent tool takes the work's text under that name.
+  'tool-schema-node-ids': [
+    {
+      selector: 'Identifier[name=/^(taskIdSchema|sessionIdSchema)$/]',
+      message:
+        'A tool addresses work by node id (`nodeIdSchema`): a task id or a session id is an internal id the model never holds. Take a node id in the input schema and resolve the task or session from it in the handler.',
+    },
+    {
+      selector:
+        "CallExpression:matches([callee.object.name='z'][callee.property.name=/^(object|strictObject|looseObject)$/], [callee.property.name='extend']) > ObjectExpression > Property:matches([key.name=/^(taskId|task_id|sessionId|session_id|session)$/], [key.value=/^(taskId|task_id|sessionId|session_id|session)$/])",
+      message:
+        'A tool addresses work by node id (`nodeIdSchema`): a task id or a session id is an internal id the model never holds. Name the field for the node (`id`, `node`) and resolve the task or session from it in the handler.',
+    },
+  ],
   // Ctrl+C in the terminal app is `interruptOnCtrlC`'s: the same-keypress window, one force-quit
   // policy that runs the cleanup before the process exits 130, and the stop that reports what it
   // found. A listener of its own is how four copies of that policy once drifted apart (a second
