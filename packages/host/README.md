@@ -619,7 +619,9 @@ check is stricter than the scope's own `close`: any non-idle member, an ended de
 released yet included, refuses. After a successful close `closeForgettable` writes each closed
 agent into a `ClosedAgents` record (the newest 256 node ids, in memory only, so a reopened
 conversation starts empty), which the `nodes` service reads through `closedReason` for the owner
-and its ancestors. They are host-internal, not an extension API, and nothing calls them yet. See [the run services docs](docs/run-services.md).
+and its ancestors. `IdleLimits` calls the close: it keeps an owner to its cap of idle sub-agents
+(the `maxIdleSubAgents` option of `runServices`) and makes room at the child and node limits, always
+closing the least recently active first, and only what the same extension's scope started. They are host-internal, not an extension API. See [the run services docs](docs/run-services.md).
 
 ## Docs
 
