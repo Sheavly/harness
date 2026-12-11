@@ -1,6 +1,7 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { OptionalSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
 import type { ResolvedView } from '@sheavly/ui-runtime/runtime/runtime.types';
 import { viewFeedOf } from '../client/views-feed.helper.js';
 import type { ViewsWatcher } from '../client/client.types.js';
@@ -86,6 +87,8 @@ export function followViews(params: {
   surfaces?: readonly OptionalSurface[];
   /** Picks the transcript views the footer follows (all by default). */
   accept?: (views: readonly ResolvedView[]) => readonly ResolvedView[];
+  /** Where the output of the nodes the views' logs bind comes from; without it a log shows the name of its node. */
+  sources?: SourcePort;
 }): ViewsFooter {
   const { watch, view, write, notice } = params;
   const footer = followedFooter({
@@ -100,6 +103,7 @@ export function followViews(params: {
       ...(params.anchorTitle && { anchorTitle: params.anchorTitle }),
       ...(params.surfaces && { surfaces: params.surfaces }),
       ...(params.accept && { accept: params.accept }),
+      ...(params.sources && { sources: params.sources }),
     },
   });
 

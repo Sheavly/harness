@@ -90,6 +90,10 @@ line an extension's event draws is a different thing and is unchanged.
   (`VIEW_BODY_INDENT`); the `⬡ owner — title` header, a step's label and the `(updated N times)` note
   do not. A view's own text that opens like one of those (`▎`, `⏺`, `⬡ `, `— s4 patch (rev 3)`,
   `(updated 99 times)`) therefore never stands at the column where replay writes its own lines.
+- **A log bound to a node.** A replay reads a file and follows nothing, so a `log` whose `source`
+  names a node is drawn as `(live log: <node>)` and the view ends with one body row,
+  `(not followed: replay has no live source)`, for each such log. The output of the node is in its
+  own channel (`--node <id>`), not in the view.
 - **A damaged file that repeats a cursor.** A view's place is the cursor of its first put together
   with its owner, extension and key, and a place is drawn once. A put line written twice is the
   same view put again: the fold refuses the second because its revision is stale (not because of

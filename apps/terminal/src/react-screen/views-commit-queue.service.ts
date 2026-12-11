@@ -11,13 +11,23 @@ import { COMMIT_QUEUE_MAX_VIEWS, COMMIT_ROWS_PER_TICK } from './react-screen.con
 export class ViewsCommitQueue {
   readonly #rowsOf: (placed: PlacedView) => string[];
   readonly #write: (text: string) => void;
+  readonly #onDone: (placed: PlacedView) => void;
   #queued: PlacedView[] = [];
   #overflow = 0;
 
-  /** `rowsOf` draws one view for the scrollback; `write` takes the rows of a block, ending with a line break. */
-  constructor(params: { rowsOf: (placed: PlacedView) => string[]; write: (text: string) => void }) {
+  /**
+   * `rowsOf` draws one view for the scrollback; `write` takes the rows of a block, ending with a
+   * line break. `onDone` hears of each view once it is out of the queue for good, written or not
+   * (what held for its block can go): after its block was written, and for one that was dropped.
+   */
+  constructor(params: {
+    rowsOf: (placed: PlacedView) => string[];
+    write: (text: string) => void;
+    onDone?: (placed: PlacedView) => void;
+  }) {
     this.#rowsOf = params.rowsOf;
     this.#write = params.write;
+    this.#onDone = params.onDone ?? (() => undefined);
   }
 
   /** Whether something waits to be written: the screen's timer is set for it. */
@@ -30,11 +40,17 @@ export class ViewsCommitQueue {
     return this.#queued.length;
   }
 
-  /** Queues views to write; those past the queue's size are only counted. */
+  /** Queues views to write; those past the queue's size are only counted, and are done at once. */
   add(placed: readonly PlacedView[]): void {
     for (const view of placed) {
-      if (this.#queued.length < COMMIT_QUEUE_MAX_VIEWS) this.#queued.push(view);
-      else this.#overflow += 1;
+      if (this.#queued.length < COMMIT_QUEUE_MAX_VIEWS) {
+        this.#queued.push(view);
+
+        continue;
+      }
+
+      this.#overflow += 1;
+      this.#onDone(view);
     }
   }
 
@@ -53,11 +69,13 @@ export class ViewsCommitQueue {
       // A row for the blank line that ends the block.
       if (rows.length + 1 > budget) {
         notShown += queued.length - at;
+        queued.slice(at).forEach((dropped) => this.#onDone(dropped));
         break;
       }
 
       budget -= rows.length + 1;
       this.#write(`${rows.join('\n')}\n\n`);
+      this.#onDone(placed);
     }
 
     if (notShown > 0) this.#write(`… ${String(notShown)} views not shown\n\n`);

@@ -32,6 +32,8 @@ import type {
   MainUsage,
   ViewsWatch,
 } from './client.types.js';
+import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
+import { sourcePortOf } from './source-port.helper.js';
 import { watchTranscript } from './transcript-feed.helper.js';
 import type { ChatItem } from '../transcript/transcript.types.js';
 import { watchMainUsage } from './usage-feed.helper.js';
@@ -255,6 +257,15 @@ export class RemoteConversation {
       onChange: () => undefined,
       ...params,
     });
+  }
+
+  /**
+   * The live sources of this conversation for a UI runtime to follow (`sourcePortOf`): a node's
+   * output and an extension node's entries, each read through the node's channel only while a
+   * source is followed.
+   */
+  sourcePort(): SourcePort {
+    return sourcePortOf({ client: this.#client, id: this.id });
   }
 
   details(): Promise<ConversationDetails> {

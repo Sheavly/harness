@@ -1,6 +1,7 @@
 import { ATTRIBUTION_MARK } from '../attribution/attribution.constants.js';
 import { attributionOf } from '../attribution/attribution.utils.js';
 import type { ViewSurface } from '../catalogue/catalogue.types.js';
+import type { LiveSources } from '../live/live.types.js';
 import { liveReaderOf } from '../live/live-reader.utils.js';
 import { renderTree } from '../render/render.utils.js';
 import type { ResolvedView, UiRuntime } from '../runtime/runtime.types.js';
@@ -10,17 +11,22 @@ import { textCatalogue } from './text-catalogue.utils.js';
 /**
  * The text of one resolved view: its root drawn with the text catalogue, which is the protocol's
  * `viewText` of the resolved tree and nothing else (no frame, no title). A bound log shows the
- * lines the runtime holds for its source (`runtime.live()`), drawn through `sgrToRuns`; the text
- * UI only reads them, so the caller follows the sources it wants shown.
+ * lines the runtime holds for its source (`runtime.live()`, or `live` when the caller follows them
+ * elsewhere), drawn through `sgrToRuns`; the text UI only reads them, so the caller follows the
+ * sources it wants shown.
  */
-export function viewTextOf(params: { view: ResolvedView; runtime: UiRuntime }): string {
-  const { view, runtime } = params;
+export function viewTextOf(params: {
+  view: ResolvedView;
+  runtime: UiRuntime;
+  live?: LiveSources;
+}): string {
+  const { view, runtime, live = runtime.live() } = params;
 
   return renderTree({
     catalogue: textCatalogue(),
     root: view.root,
     widthClass: runtime.widthClass(),
-    live: liveReaderOf({ live: runtime.live(), owner: view.owner }),
+    live: liveReaderOf({ live, owner: view.owner }),
   });
 }
 

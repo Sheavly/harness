@@ -7,6 +7,16 @@ export const VIEW_IDLE_MS = 10_000;
 /** Most rows of one view written to the scrollback; the rest is told as a count, so one view cannot flood it. */
 export const COMMIT_MAX_ROWS = 200;
 
+/**
+ * Most rows of lines a bound log is given when its view is written to the scrollback: the block is
+ * clipped at `COMMIT_MAX_ROWS` keeping its first rows, so the newest lines of a log that fills it
+ * need the title and the rows above it to fit in what is left.
+ */
+export const COMMIT_LOG_ROWS = COMMIT_MAX_ROWS - 10;
+
+/** The rows a bound log's view takes in the footer before its lines: the owner's frame label, the log's title and its note of earlier lines. */
+export const FOOTER_LOG_HEADER_ROWS = 3;
+
 /** How often the footer draws live views again, at most: the updates in between are drawn together. */
 export const VIEWS_REDRAW_MS = 100;
 

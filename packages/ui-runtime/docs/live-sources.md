@@ -74,7 +74,9 @@ and has lines (a failed one shows what it had); with no reader, no lines yet, or
 drawn, so a hostile line shows only its text and, in `sgr` mode, its tones. The text UI does this by
 replacing each bound log with an inline log of those runs and letting the protocol's `viewText`
 draw it (`withLiveLogs`), wherever the log is in the view: it draws no tones, and a failed source
-adds the line `(source failed)`. A binding that draws per component (React, Ink) reads
+adds the line `(source failed)`. `viewTextOf` reads the lines of the runtime it draws, or of the
+`live` sources it is given when an app follows them in a runtime of their own (one that is not
+replaced when the draw runtime is). A binding that draws per component (React, Ink) reads
 `context.live` the same way and draws the runs.
 
 ## Bounds

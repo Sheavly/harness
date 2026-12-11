@@ -1,4 +1,5 @@
 import type { ViewTone } from '@sheavly/protocol/view/view.types';
+import type { LiveSnapshot } from '@sheavly/ui-runtime/live/live.types';
 
 /** Under this many columns a surface is `narrow` (spec §8.1); from it up to `WIDE_FROM_COLUMNS` it is `medium`. */
 export const NARROW_BELOW_COLUMNS = 60;
@@ -149,6 +150,25 @@ export const TABLE_DEFAULT_PRIORITY = 1;
 
 /** Most lines of a log drawn, the last ones; the earlier ones are told as a count. */
 export const LOG_TAIL_ROWS = 20;
+
+/**
+ * What a log bound to a source says where it stands, in words: a source nobody follows is drawn
+ * as the name of its node, one that cannot be followed adds why (`LIVE_UNAVAILABLE_REASONS`, by
+ * what it binds), one that is followed and has given nothing yet says it waits (or, once finished,
+ * that it gave none). A failed one says so under what it gave, in the words the text UI uses.
+ */
+export const LIVE_UNAVAILABLE_REASONS = {
+  'node-output': 'not available: too many live logs',
+  'node-entries': 'not available: too many live logs, or entries it does not own',
+} as const;
+export const LIVE_WAITING_NOTE = '(waiting for output)';
+export const LIVE_EMPTY_NOTE = '(no output)';
+
+/** What a replay says under a view that binds a log to a node, one row for each such log: it reads a file, so nothing is followed. */
+export const REPLAY_NOT_FOLLOWED_NOTE = '(not followed: replay has no live source)';
+
+/** What a bound log is drawn from when nothing gives it lines: its source as the name of its node. */
+export const LOG_NOT_FOLLOWED: LiveSnapshot = { status: 'idle', lines: [], version: 0 };
 
 /** What leads the note of the log lines that are not drawn. */
 export const EARLIER_LINES_MARK = '▸';

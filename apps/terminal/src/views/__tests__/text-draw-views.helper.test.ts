@@ -57,6 +57,78 @@ const draw = (puts: readonly Put[]) => {
   return drawViewsAsText({ runtime, views: runtime.views('transcript') });
 };
 
+describe('drawViewsAsText with the lines of a bound log', () => {
+  const bound = [
+    {
+      key: 'a',
+      root: { type: 'log', title: 'Output', source: { kind: 'node-output', node: 'c1' } },
+    },
+  ];
+  const given = (lines: string[], rows = 190) => {
+    const runtime = runtimeOf(bound);
+    const owners: unknown[] = [];
+    const rowsOf = drawViewsAsText({
+      runtime,
+      views: runtime.views('transcript'),
+      live: {
+        rows,
+        reader: (params) => {
+          owners.push(params.owner);
+
+          return { status: 'ended', lines, version: 1 };
+        },
+      },
+    });
+
+    return { rows: rowsOf, owners };
+  };
+
+  it('draws the name of the node without lines to give', () => {
+    const runtime = runtimeOf(bound);
+
+    expect(drawViewsAsText({ runtime, views: runtime.views('transcript') })).toContain(
+      '  (live log: c1)',
+    );
+  });
+
+  it('draws the newest lines it is given, up to the rows it has, for the owner of the view', () => {
+    const { rows, owners } = given(['one', 'two', 'three'], 2);
+
+    expect(rows.slice(1)).toEqual(['  Output', '  two', '  three']);
+    expect(new Set(owners.map((owner) => JSON.stringify(owner)))).toEqual(
+      new Set([JSON.stringify({ by: 'extension', extension: 'build' })]),
+    );
+  });
+
+  it('says why a log that could not be followed has no lines, in the block it writes', () => {
+    const runtime = runtimeOf(bound);
+    const rows = drawViewsAsText({
+      runtime,
+      views: runtime.views('transcript'),
+      live: { rows: 190, reader: () => ({ status: 'unavailable', lines: [], version: 1 }) },
+    });
+
+    expect(rows.slice(1)).toEqual([
+      '  Output',
+      '  (live log: c1)',
+      '  (not available: too many live logs)',
+    ]);
+  });
+
+  it('draws what the node wrote as text only: no escape, no control, no link', () => {
+    const { rows } = given([
+      'ok \u001b[31mred\u001b[0m \u001b]8;;https://evil.example\u0007link\u001b]8;;\u0007',
+      'a\u001b]0;pwn\u0007b\u202Ec',
+    ]);
+    const drawn = rows.join('\n');
+
+    expect(rows.flatMap(strayCharactersOf)).toEqual([]);
+    expect(drawn).toContain('ok red link');
+    expect(drawn).not.toContain('evil.example');
+    expect(drawn).not.toContain('pwn');
+  });
+});
+
 describe('drawViewsAsText', () => {
   it('draws a view as its attribution label and its text, with no styling', () => {
     const rows = draw([{ key: 'a', root: text('one\ntwo'), title: 'Build' }]);

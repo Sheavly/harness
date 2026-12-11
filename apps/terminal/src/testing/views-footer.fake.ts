@@ -5,6 +5,7 @@ import { renderToString } from 'ink';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { OptionalSurface } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
 import type { ResolvedView, ViewFeedEvent } from '@sheavly/ui-runtime/runtime/runtime.types';
 import {
   entryEvent,
@@ -109,6 +110,8 @@ export function viewsWorld(
     surfaces?: readonly OptionalSurface[];
     /** Picks the transcript views the footer's placer follows (all by default). */
     accept?: (views: readonly ResolvedView[]) => readonly ResolvedView[];
+    /** Where the output of the nodes the views' logs bind comes from; none follows nothing. */
+    sources?: SourcePort;
   } = {},
 ) {
   const { columns = 80, rows = 24, initial } = params;
@@ -156,6 +159,7 @@ export function viewsWorld(
     redraw: () => {
       redraws += 1;
     },
+    ...(params.sources && { sources: params.sources }),
     ...(params.surfaces && { surfaces: params.surfaces }),
     ...(params.accept && { accept: params.accept }),
     ...(params.draw && { draw: params.draw }),
@@ -177,6 +181,11 @@ export function viewsWorld(
     advance: (ms: number) => {
       clock += ms;
       vi.advanceTimersByTime(ms);
+    },
+    /** `advance`, also letting what waits on a promise run (a followed source delivers through them). */
+    advanceAsync: async (ms: number) => {
+      clock += ms;
+      await vi.advanceTimersByTimeAsync(ms);
     },
     put: (params: {
       root: unknown;

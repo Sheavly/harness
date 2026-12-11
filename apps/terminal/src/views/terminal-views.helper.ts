@@ -4,6 +4,8 @@ import type { ViewErrorReport, ViewFrameRender } from '@sheavly/ui-react/provide
 import type { Catalogue } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import type { UiRuntime } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { Palette } from '../theme/theme.types.js';
+import { LiveLinesProvider } from './live-lines.component.js';
+import type { LiveLines } from './live-lines.types.js';
 import { terminalBlock } from './safe-lines.utils.js';
 import { terminalCatalogue } from './terminal-catalogue.utils.js';
 import { ViewEnvironment } from './view-environment.component.js';
@@ -18,7 +20,8 @@ import { VIEW_FAILED_TEXT } from './views.constants.js';
  * closes it) and passes the columns again on a resize; the runtime's width class is fixed when it
  * is created. A view whose component throws is drawn as `VIEW_FAILED_TEXT` in its frame and
  * reported to `onViewError`, which gets no error text. `catalogue` and `frame` are for a test of
- * another catalogue or frame; the terminal's are the default.
+ * another catalogue or frame; the terminal's are the default. `live` gives the logs bound to a
+ * source the lines the screen follows for them; without it they are drawn as the name of the node.
  */
 export function terminalViews(params: {
   runtime: UiRuntime;
@@ -29,9 +32,13 @@ export function terminalViews(params: {
   catalogue?: Catalogue<ReactNode>;
   frame?: ViewFrameRender;
   onViewError?: (report: ViewErrorReport) => void;
+  live?: LiveLines;
 }): ReactNode {
-  const { runtime, columns, palette, noColor, children, onViewError } = params;
+  const { runtime, columns, palette, noColor, onViewError, live } = params;
   const { catalogue = terminalCatalogue, frame = terminalFrame } = params;
+  const children = live
+    ? createElement(LiveLinesProvider, { lines: live }, params.children)
+    : params.children;
 
   return createElement(
     ViewEnvironment,

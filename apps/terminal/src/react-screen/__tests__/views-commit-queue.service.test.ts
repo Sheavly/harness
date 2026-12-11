@@ -80,3 +80,51 @@ describe('ViewsCommitQueue', () => {
     expect(queue.size).toBe(0);
   });
 });
+
+/** A queue of blocks of `rows` rows, with what it wrote and the order it said each view was done in. */
+function eventsOf(rows: number) {
+  const events: string[] = [];
+  const queue = new ViewsCommitQueue({
+    rowsOf: (item) => Array.from({ length: rows }, () => nameOf(item)),
+    write: (text) => events.push(`write ${text.split('\n')[0] ?? ''}`),
+    onDone: (item) => events.push(`done ${nameOf(item)}`),
+  });
+
+  return { queue, events };
+}
+
+describe('a view that is out of the commit queue', () => {
+  it('is done once its block was written, and not before', () => {
+    const { queue, events } = eventsOf(2);
+
+    queue.add([placed('a'), placed('b')]);
+    expect(events).toEqual([]);
+
+    queue.flush();
+    expect(events).toEqual(['write a', 'done a', 'write b', 'done b']);
+  });
+
+  it('is done when it did not fit the rows of a tick, and is not written', () => {
+    const { queue, events } = eventsOf(COMMIT_ROWS_PER_TICK / 2);
+
+    queue.add([placed('a'), placed('b'), placed('c')]);
+    queue.flush();
+
+    expect(events.filter((event) => event.startsWith('done'))).toEqual([
+      'done a',
+      'done b',
+      'done c',
+    ]);
+    expect(events.filter((event) => event.startsWith('write a'))).toEqual(['write a']);
+    expect(events.at(-1)).toBe('write … 2 views not shown');
+  });
+
+  it('is done when it did not fit the queue, at once, since it is only counted', () => {
+    const { queue, events } = eventsOf(1);
+
+    for (let at = 0; at < COMMIT_QUEUE_MAX_VIEWS; at += 1) queue.add([placed(`v${String(at)}`)]);
+
+    queue.add([placed('over')]);
+    expect(events).toEqual(['done over']);
+  });
+});

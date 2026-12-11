@@ -46,6 +46,16 @@ export type ViewRenderContext = {
   render(component: ViewComponent): ReactNode;
 };
 
+/** What a log bound to a source draws, before the escaping and the cut to the row: plain words, never a raw line. */
+export type BoundLogRows = {
+  /** How many of the lines it holds are not drawn, the older ones. */
+  earlier: number;
+  /** The newest lines, oldest first, each as the words that survived `sgrToRuns`. */
+  lines: string[];
+  /** The one row that says where the source stands, under the lines; undefined when the lines say it. */
+  note: string | undefined;
+};
+
 /** What a drawn button needs: its label and style (a `button` component, a form's submit and a confirm's labels all fit). */
 export type ButtonSpec = { label: string; style?: ViewComponentOf<'button'>['style'] };
 

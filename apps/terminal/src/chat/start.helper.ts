@@ -97,6 +97,7 @@ export async function runTerminalChat(
         watch: (watching) => conversation.watchViews(watching),
         write,
         lineOpen: output.open,
+        sources: conversation.sourcePort(),
       });
 
   try {

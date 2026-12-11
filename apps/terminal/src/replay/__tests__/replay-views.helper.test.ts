@@ -64,6 +64,23 @@ describe('replaying the views of a conversation', () => {
     expect(out.match(/\(updated 1 time\)/g)).toHaveLength(1);
   });
 
+  it('says under a view with a log bound to a node that nothing is followed, once for each such log', async () => {
+    const log = (node: string) => ({
+      type: 'log',
+      title: node,
+      source: { kind: 'node-output', node },
+    });
+    const root = { type: 'stack', id: 'root', children: [log('c1'), log('c2')] };
+    const steps = [putStep({ root }), putStep({ key: 'plain', extra: { title: 'Plain' } })];
+    const { out } = await runReplay({ folder: await conversation(steps) });
+
+    expect(out.match(/\(not followed: replay has no live source\)/g)).toHaveLength(2);
+    expect(out).toContain('(live log: c1)');
+    // An indented body row, under the view and not under the view without a log.
+    expect(out).toContain('  (not followed: replay has no live source)');
+    expect(out.indexOf('(not followed')).toBeLessThan(out.indexOf('⬡ build — Plain'));
+  });
+
   it('keeps the json output of a conversation with views to its entries, with no warning', async () => {
     const folder = await conversation(build);
     const { out, warned } = await runReplay({ folder, options: { json: true } });

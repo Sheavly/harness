@@ -1,12 +1,13 @@
 import type { ViewRecord } from '@sheavly/protocol/views/views.types';
 import { viewsSnapshotOf } from '@sheavly/protocol/views/views.utils';
+import { boundLogsOf } from '@sheavly/ui-runtime/live/bound-logs.utils';
 import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
 import type { ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
 import { renderTextUi } from '@sheavly/ui-runtime/text/text-ui.utils';
 import { terminalLine, terminalRows } from './safe-lines.utils.js';
 import { COMMIT_MAX_ROWS } from './view-placer.constants.js';
 import { clipRows, updatedNote } from './view-rows.utils.js';
-import { VIEW_BODY_INDENT, VIEW_FAILED_TEXT } from './views.constants.js';
+import { REPLAY_NOT_FOLLOWED_NOTE, VIEW_BODY_INDENT, VIEW_FAILED_TEXT } from './views.constants.js';
 import type { ViewChange } from './views.types.js';
 
 /** A feed that holds one view as a snapshot and nothing after it. */
@@ -44,8 +45,10 @@ function viewRowsOf(record: ViewRecord): string[] {
     if (text === '') return [VIEW_FAILED_TEXT];
 
     const [label = VIEW_FAILED_TEXT, ...body] = terminalRows(text);
+    // A replay reads a file: the node a log binds is not followed, whatever it did when it ran.
+    const notFollowed = boundLogsOf(record.root).map(() => REPLAY_NOT_FOLLOWED_NOTE);
 
-    return [label, ...body.map((row) => `${VIEW_BODY_INDENT}${row}`)];
+    return [label, ...[...body, ...notFollowed].map((row) => `${VIEW_BODY_INDENT}${row}`)];
   } finally {
     runtime.close();
   }

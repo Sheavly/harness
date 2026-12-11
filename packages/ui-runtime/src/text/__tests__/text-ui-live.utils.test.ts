@@ -3,7 +3,8 @@ import { createUiRuntime } from '../../runtime/runtime.helper.js';
 import { fakeSourcePort, outputParams } from '../../testing/source-port.fake.js';
 import { entryEvent, putEntry } from '../../testing/view-entries.fake.js';
 import { fakeViewFeed } from '../../testing/view-feed.fake.js';
-import { renderTextUi } from '../text-ui.utils.js';
+import { TEXT_SURFACE_ORDER } from '../text.constants.js';
+import { renderTextUi, viewTextOf } from '../text-ui.utils.js';
 
 const tick = () =>
   new Promise<void>((resolve) => {
@@ -74,6 +75,29 @@ describe('the text UI with a bound log', () => {
     expect(text).not.toContain('old');
     expect(['\u001b', '\u0007'].filter((char) => text.includes(char))).toEqual([]);
     expect(text).not.toContain('pwned');
+  });
+
+  it('draws a view from the live sources it is given, not those of the runtime it draws', async () => {
+    const { runtime } = setup();
+    const other = fakeSourcePort();
+    const following = createUiRuntime({
+      feed: fakeViewFeed().feed,
+      capabilities: { components: [], surfaces: [] },
+      sources: other.port,
+    });
+    const view = TEXT_SURFACE_ORDER.flatMap((surface) => runtime.views(surface))[0];
+
+    following.live().subscribe({
+      params: outputParams({ node: 'c1', owner: { by: 'extension', extension: 'build' } }),
+      listener: () => undefined,
+    });
+    other.outputs[0]?.push(new TextEncoder().encode('from elsewhere\n'));
+    await tick();
+
+    expect(view && viewTextOf({ view, runtime })).toContain('(live log: c1)');
+    expect(view && viewTextOf({ view, runtime, live: following.live() })).toContain(
+      'from elsewhere',
+    );
   });
 
   it('does not show lines followed for a view of another owner', async () => {

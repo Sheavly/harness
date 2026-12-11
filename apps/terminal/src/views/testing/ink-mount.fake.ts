@@ -10,10 +10,13 @@ import {
   fixtureRuntime,
   renderFixture,
 } from '@sheavly/ui-runtime/testing/conformance-adapter.fake';
+import { followBoundLogs } from '@sheavly/ui-runtime/testing/conformance-live-port.fake';
 import { defaultPalette } from '../../theme/palette.utils.js';
 import type { Palette } from '../../theme/theme.types.js';
+import type { LiveLines } from '../live-lines.types.js';
 import { terminalViews } from '../terminal-views.helper.js';
 import { terminalFrame } from '../view-frame.component.js';
+import { LOG_TAIL_ROWS } from '../views.constants.js';
 
 /** The columns a width class is laid out in, so the runtime's class and Ink's layout agree. */
 export function columnsOfWidthClass(widthClass: WidthClass | undefined): number {
@@ -78,6 +81,7 @@ export function mountInkWith(params: InkMountParams): (fixture: Fixture) => Moun
 
     return {
       visibleText: () => stripVTControlCharacters(mounted.visibleText()),
+      ...(mounted.settled && { settled: () => mounted.settled?.() ?? Promise.resolve() }),
       unmount: () => {
         mounted.unmount();
       },
@@ -92,10 +96,18 @@ export function mountInkWith(params: InkMountParams): (fixture: Fixture) => Moun
 export function mountInkRawWith(params: InkMountParams): (fixture: Fixture) => Mounted {
   return (fixture) => {
     const runtime = fixtureRuntime({ fixture, catalogue: params.catalogue });
+    // A live fixture's lines arrive after it is mounted: drawn when asked, once they have.
+    const following = fixture.input.kind === 'live' ? followBoundLogs(runtime) : undefined;
+    const live: LiveLines = {
+      reader: (reading) => runtime.live().snapshot(reading),
+      rows: LOG_TAIL_ROWS,
+    };
 
     return {
-      visibleText: () => drawnRaw({ ...params, fixture, runtime }),
+      visibleText: () => drawnRaw({ ...params, fixture, runtime, live }),
+      ...(following && { settled: () => following.settled() }),
       unmount: () => {
+        following?.stop();
         runtime.close();
       },
     };
@@ -104,9 +116,13 @@ export function mountInkRawWith(params: InkMountParams): (fixture: Fixture) => M
 
 /** The frame as Ink draws it, ANSI included, for `fixture` in `runtime`. */
 function drawnRaw(
-  params: InkMountParams & { fixture: Fixture; runtime: ReturnType<typeof fixtureRuntime> },
+  params: InkMountParams & {
+    fixture: Fixture;
+    runtime: ReturnType<typeof fixtureRuntime>;
+    live: LiveLines;
+  },
 ): string {
-  const { catalogue, fixture, runtime, palette = defaultPalette, noColor = false } = params;
+  const { catalogue, fixture, runtime, live, palette = defaultPalette, noColor = false } = params;
   const { frame = terminalFrame, bareStrings = false } = params;
   const columns = params.columns?.(fixture) ?? columnsOfWidthClass(fixture.widthClass);
   const tree = terminalViews({
@@ -116,6 +132,7 @@ function drawnRaw(
     columns,
     palette,
     noColor,
+    live,
     children: createElement(
       Box,
       { flexDirection: 'column' },

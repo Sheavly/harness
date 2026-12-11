@@ -1,6 +1,7 @@
 import { Box } from 'ink';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
+import { BoundLogRows } from './bound-log.component.js';
 import { cutLine } from './safe-lines.utils.js';
 import { bodyColumns, inlineWords } from './view-bounds.utils.js';
 import { useViewEnvironment } from './view-environment.component.js';
@@ -13,8 +14,8 @@ import { EARLIER_LINES_MARK, LOG_TAIL_ROWS, TONE_MARKS } from './views.constants
  * row, its runs read as plain words, escaped (a log line is untrusted output: an escape sequence
  * is shown as a code, never sent) and cut with `…` to the row. Its tone is the level, `info`,
  * `warning` or `danger`, and the tone's mark in front of the line says it without colour. A log
- * bound to a `source` draws what the runtime hands it, which is nothing but the binding yet:
- * following live output is the runtime's, so the row names the node and `ansi` is not read.
+ * bound to a `source` draws the lines the screen follows for it (`BoundLogRows`), or the name of
+ * its node when none are given.
  */
 export function LogView(props: { component: ViewComponentOf<'log'> }) {
   const { title, lines = [], source, tail = LOG_TAIL_ROWS } = props.component;
@@ -32,13 +33,7 @@ export function LogView(props: { component: ViewComponentOf<'log'> }) {
           wrap="truncate"
         />
       )}
-      {source !== undefined && (
-        <ViewText
-          text={cutLine({ text: `(live log: ${source.node})`, columns: width })}
-          wrap="truncate"
-          dim
-        />
-      )}
+      {source !== undefined && <BoundLogRows log={{ ...props.component, source }} width={width} />}
       {earlier > 0 && (
         <ViewText
           text={cutLine({
