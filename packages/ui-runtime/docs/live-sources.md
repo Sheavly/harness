@@ -102,6 +102,15 @@ listeners are still there: it does not have to be asked for again.
 extensions' views of one node follow it once each. Each is a slot of the cap, which is what bounds
 the work; nothing else limits how a view chooses its `tail`.
 
+## A new kind of source
+
+`SourceRef` is a union in the protocol (`sourceRefSchema`), and a kind added to it needs a handler in
+`openSource` (`live-handlers.helper.ts`) and a live conformance fixture that names `source/<kind>`
+in its `covers` and gives a source of that kind. A test reads the kinds from the schema's union and
+fails a kind that has either missing (`source-kinds.test.ts`, shown failing by a fake kind, a
+removed handler and a removed fixture). It checks presence, not correctness: that the handler is
+right and the fixture proves it is for the suites and for review.
+
 ## Who may follow what
 
 An extension's view may follow the entries of its own entry types only (`<extension>.<name>`): a
