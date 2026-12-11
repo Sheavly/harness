@@ -24,7 +24,9 @@ import {
   MAX_LIST_SIZE,
   MAX_TEXT_LENGTH,
 } from './manifest.constants.js';
-import type { Problem } from './manifest.types.js';
+import type { Problem, SettingManifest } from './manifest.types.js';
+import { nonEmpty } from './setting-types.utils.js';
+import { settingTypes } from './setting-types.validator.js';
 
 /** What the cross-field checks read: the manifest as the object schema parsed it. */
 type Fields = {
@@ -93,16 +95,19 @@ const settingBase = {
   restricted: z.boolean().default(false),
 };
 
-/** A setting's declaration: its `default` must be of its `type`, so the two are one union. */
-const settingSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    ...settingBase,
-    type: z.literal('string'),
-    default: z.string().max(MAX_TEXT_LENGTH),
-  }),
-  z.strictObject({ ...settingBase, type: z.literal('number'), default: z.number() }),
-  z.strictObject({ ...settingBase, type: z.literal('boolean'), default: z.boolean() }),
-]);
+/**
+ * A setting's declaration: its `default` must be of its `type`, so the two are one union, with a
+ * member for each type of the setting-type table. The cast gives the union the type written out
+ * in `SettingManifest`: a schema built from a table cannot infer one.
+ */
+const settingSchema = z.discriminatedUnion(
+  'type',
+  nonEmpty(
+    Object.entries(settingTypes).map(([type, schemas]) =>
+      z.strictObject({ ...settingBase, type: z.literal(type), default: schemas.default }),
+    ),
+  ),
+) as z.ZodType<SettingManifest>;
 
 /**
  * Names listed twice, or wildcards written wrongly, in tools, hooks, instructions, work kinds and

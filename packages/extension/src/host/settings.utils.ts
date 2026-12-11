@@ -5,6 +5,7 @@ import type {
   SettingValue,
   Settings,
 } from '../extension/extension.types.js';
+import { isValueOfType, typeOfValue } from '../manifest/setting-types.utils.js';
 import type { SettingInfo } from './extension-host.types.js';
 import type { DeclaredSetting, SettingSource, ValueProblem } from './setting-layers.types.js';
 
@@ -24,6 +25,13 @@ function valueOf(params: {
   return Object.hasOwn(values, setting.name)
     ? (values[setting.name] ?? setting.default)
     : setting.default;
+}
+
+/** What a message calls `value`: its type in the table, or what its JavaScript type says for one of none. */
+function describedType(value: unknown): string {
+  const type = typeOfValue(value);
+
+  return type === undefined ? `a ${Array.isArray(value) ? 'list' : typeof value}` : `a ${type}`;
 }
 
 /**
@@ -62,10 +70,10 @@ export function valueProblem(params: {
     };
   }
 
-  if (typeof value !== typeof entry.setting.default) {
+  if (!isValueOfType({ type: entry.setting.type, value })) {
     return {
       reason: 'wrong-type',
-      problem: `${entry.extension} declares it as a ${typeof entry.setting.default}, but the value is a ${typeof value}`,
+      problem: `${entry.extension} declares it as a ${entry.setting.type}, but the value is ${describedType(value)}`,
     };
   }
 
@@ -135,6 +143,7 @@ export function settingInfos(params: {
       extension: extension.name,
       name: setting.name,
       description: setting.description,
+      type: setting.type,
       default: setting.default,
       value: valueOf({ setting, values }),
       source: Object.hasOwn(sources, setting.name)

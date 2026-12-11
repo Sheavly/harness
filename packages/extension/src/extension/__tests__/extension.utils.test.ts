@@ -25,6 +25,7 @@ describe('defineExtension', () => {
       {
         name: 'notes.level',
         description: 'How deep',
+        type: 'number',
         default: 3,
         scope: 'user',
         restricted: false,
@@ -137,6 +138,7 @@ describe('settingKey', () => {
     expect(settingKey({ manifest, name: 'notes.level', type: 'number' })).toEqual({
       name: 'notes.level',
       description: 'How deep',
+      type: 'number',
       default: 3,
       scope: 'user',
       restricted: false,

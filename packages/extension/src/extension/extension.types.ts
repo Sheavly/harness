@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import type { AttachmentFitter, AttachmentType } from '@sheavly/core/attachment/attachment.types';
 import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
@@ -10,7 +11,8 @@ import type {
   NoticeContribution,
   RecordedNodeKind,
 } from '../emit/emit.types.js';
-import type { ExtensionManifest } from '../manifest/manifest.types.js';
+import type { ExtensionManifest, SettingType } from '../manifest/manifest.types.js';
+import type { settingTypes } from '../manifest/setting-types.validator.js';
 import type { ExtensionUi } from '../ui/ui.types.js';
 
 /** What an extension can contribute or provide, as named in collision messages. */
@@ -172,11 +174,13 @@ export type RecordedWorkKind = Pick<WorkKindContribution, 'name' | 'completion'>
  */
 export type StartableNodeKind = RecordedNodeKind & Pick<RecordedWorkKind, 'completion'>;
 
-/** The values a setting can have. */
-export type SettingValue = string | number | boolean;
+/** The value type each setting `type` of a manifest stands for, from the setting-type table. */
+export type SettingTypes = {
+  [TType in keyof typeof settingTypes]: z.infer<(typeof settingTypes)[TType]['value']>;
+};
 
-/** The value type each setting `type` of a manifest stands for. */
-export type SettingTypes = { string: string; number: number; boolean: boolean };
+/** The values a setting can have: a value of any type of the setting-type table. */
+export type SettingValue = SettingTypes[keyof SettingTypes];
 
 /**
  * A typed key for a setting the manifest declares, made with `settingKey`. Its name, default and
@@ -186,6 +190,8 @@ export type SettingKey<TValue extends SettingValue> = {
   /** Unique across all extensions, `<extension>.<setting>`. */
   readonly name: string;
   readonly description: string;
+  /** The declared type: what a value must be, checked against the table. */
+  readonly type: SettingType;
   /** The value when the user sets none; its type is the type the user's value must have. */
   readonly default: TValue;
   /** `project`: a workspace's `.sheavly/settings.json` may set it; `user`: only the user's own files. */

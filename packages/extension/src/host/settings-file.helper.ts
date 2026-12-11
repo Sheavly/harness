@@ -1,5 +1,7 @@
 import { QUALIFIED_NAME_PATTERN } from '@sheavly/protocol/extension/extension.constants';
 import type { z } from 'zod';
+import { deepFreeze } from '../extension/deep-freeze.utils.js';
+import { settingTypeNames } from '../manifest/setting-types.utils.js';
 import {
   MAX_REPORTED_PROBLEMS,
   MAX_SETTING_VALUE_CHARS,
@@ -26,7 +28,7 @@ function reasonOf(issue: Issue): string {
     case 'unrecognized_keys':
       return `only "${SETTINGS_FILE_KEY}" is allowed at the top level`;
     case 'invalid_union':
-      return 'the value must be a string, a number or a boolean';
+      return `the value must be a value of one of the types ${settingTypeNames().join(', ')}`;
     case 'invalid_type':
       return `expected ${issue.expected}`;
     case 'too_big':
@@ -52,8 +54,8 @@ function describeIssues(issues: readonly Issue[]): string {
 
 /**
  * Parses the text of a settings file, `{ "settings": { "<extension>.<setting>": value } }`,
- * strictly: no other top-level key, at most `MAX_SETTINGS_FILE_ENTRIES` entries, only string,
- * number and boolean values, names in the manifest's grammar. `source` labels the file (a path or a name) in the problem.
+ * strictly: no other top-level key, at most `MAX_SETTINGS_FILE_ENTRIES` entries, only values of a
+ * type of the setting-type table, names in the manifest's grammar. `source` labels the file (a path or a name) in the problem.
  * Returns the raw values, not yet checked against what the extensions declare (`layerSettings`
  * does that), or a problem that names the source and the reason and never quotes the text, so a
  * secret that was written in the wrong place cannot leak through a message.
@@ -90,5 +92,6 @@ export function parseSettingsFile(params: { text: string; source: string }): Set
     };
   }
 
-  return { ok: true, values: Object.freeze({ ...parsed.data[SETTINGS_FILE_KEY] }) };
+  // Deep, so a list one extension reads cannot be changed under another that reads it too.
+  return { ok: true, values: deepFreeze({ ...parsed.data[SETTINGS_FILE_KEY] }) };
 }

@@ -261,8 +261,8 @@ host can check the user's values before anything activates.
 - The manifest's `settings` lists `{ name, type, default, description, scope, restricted }`
   (the last two optional: see [manifest](manifest.md#settings)). The name is
   `<extension>.<setting>`, each part lowercase words joined by hyphens, and its prefix is the
-  manifest's `name`; `type` is `string`, `number` or `boolean` and `default` has that type
-  (see [manifest](manifest.md)).
+  manifest's `name`; `type` is one of the [setting types](manifest.md#setting-types) (`string`,
+  `number`, `boolean` or `string-list`) and `default` has that type (see [manifest](manifest.md)).
 - `settingKey({ manifest, name, type })` makes the typed `SettingKey<T>` for a declared setting;
   its default and description are the manifest's and `type` is checked against the declared one,
   or an `ExtensionDefinitionError` is thrown. `defineExtension` derives `Extension.settings` from
@@ -275,8 +275,8 @@ host can check the user's values before anything activates.
   (a typo must not pass silently) or when its type differs from the declared one
   (`ExtensionSettingError`). Two extensions cannot declare one name: a setting name starts with
   its extension's name, and extension names are unique.
-- `ActivationResult.settings` lists a `SettingInfo` (extension, name, description, default, value,
-  source, scope, restricted) for each setting of the extensions that activated, for a UI to show.
+- `ActivationResult.settings` lists a `SettingInfo` (extension, name, description, type, default,
+  value, source, scope, restricted) for each setting of the extensions that activated, for a UI to show.
   `source` is the layer the value came from (`ExtensionHostOptions.settingSources`, `default` for a
   name it does not list). The values come from layers: see
   [lifecycle](lifecycle.md#where-setting-values-come-from).

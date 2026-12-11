@@ -91,7 +91,9 @@ export function fakeSetting(params: {
 
   if (typeof value === 'number') return { ...base, type: 'number', default: value };
 
-  return { ...base, type: 'boolean', default: value };
+  if (typeof value === 'boolean') return { ...base, type: 'boolean', default: value };
+
+  return { ...base, type: 'string-list', default: value };
 }
 
 /** The names a `contributes` holds, one list per kind, to declare them. */

@@ -3,13 +3,15 @@ import {
   QUALIFIED_NAME_PATTERN,
 } from '@sheavly/protocol/extension/extension.constants';
 import { z } from 'zod';
-import {
-  MAX_SETTING_VALUE_CHARS,
-  MAX_SETTINGS_FILE_ENTRIES,
-  SETTINGS_FILE_KEY,
-} from './settings-file.constants.js';
+import { nonEmpty } from '../manifest/setting-types.utils.js';
+import { settingTypes } from '../manifest/setting-types.validator.js';
+import { MAX_SETTINGS_FILE_ENTRIES, SETTINGS_FILE_KEY } from './settings-file.constants.js';
 
-const settingValue = z.union([z.string().max(MAX_SETTING_VALUE_CHARS), z.number(), z.boolean()]);
+/**
+ * What a settings file may hold as the value of one setting: a value of any type of the
+ * setting-type table. A union, so a value of no type reports as one invalid union.
+ */
+const settingValue = z.union(nonEmpty(Object.values(settingTypes).map(({ value }) => value)));
 
 /**
  * Checks every own key of the raw object before `z.record` sees it: `z.record` skips a
