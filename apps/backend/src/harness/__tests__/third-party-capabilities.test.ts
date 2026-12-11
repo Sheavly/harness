@@ -18,6 +18,7 @@ import {
   settingKey,
 } from '@sheavly/extension/extension/extension.utils';
 import type { SessionInfoView } from '@sheavly/extension/run-services/run-services.types';
+import { fakeSetting } from '@sheavly/extension/testing/extension.fake';
 import {
   APPROVALS,
   BACKGROUND_TASKS,
@@ -43,16 +44,7 @@ const open = useBackendRuns();
 function notesManifest() {
   return manifestOf({
     name: 'notes',
-    settings: [
-      {
-        name: 'notes.max-lines',
-        type: 'number',
-        default: 50,
-        description: 'Lines',
-        scope: 'user',
-        restricted: false,
-      },
-    ],
+    settings: [fakeSetting({ name: 'notes.max-lines', default: 50, description: 'Lines' })],
   });
 }
 

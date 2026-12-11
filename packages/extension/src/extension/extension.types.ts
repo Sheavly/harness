@@ -11,7 +11,11 @@ import type {
   NoticeContribution,
   RecordedNodeKind,
 } from '../emit/emit.types.js';
-import type { ExtensionManifest, SettingType } from '../manifest/manifest.types.js';
+import type {
+  ExtensionManifest,
+  SettingPrecedence,
+  SettingType,
+} from '../manifest/manifest.types.js';
 import type { settingTypes } from '../manifest/setting-types.validator.js';
 import type { ExtensionUi } from '../ui/ui.types.js';
 
@@ -198,6 +202,8 @@ export type SettingKey<TValue extends SettingValue> = {
   readonly scope: 'user' | 'project';
   /** A `project` setting a workspace may set only while the workspace is trusted. */
   readonly restricted: boolean;
+  /** Which layer decides it when several set it: the order is the manifest's `precedence`. */
+  readonly precedence: SettingPrecedence;
 };
 
 /** What an extension did that its manifest must declare, as named in `ExtensionUndeclaredError`. */

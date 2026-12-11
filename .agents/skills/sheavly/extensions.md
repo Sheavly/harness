@@ -521,7 +521,13 @@ Like every grant, this is least privilege, not a sandbox.
   against those rules, or cannot be read, is ignored and reported, never silently used. A setting
   name that looks like a credential (a whole segment such as `key`, `token`, `password`, `pwd`,
   `bearer`, `auth`; the full list and its known gaps are in the manifest guide) is refused in the
-  manifest: keys stay in the profile store.
+  manifest: keys stay in the profile store. A setting's `type` (`string`, `number`, `boolean`,
+  `string-list`) is a key of one table, `settingTypes`; a new type is one entry there and
+  everything else (schemas, the check of a value, the TypeScript types, the JSON Schema) derives
+  from it ("Setting types" in the manifest guide). Which layer decides when several set a value is
+  the setting's `precedence`, a key of the table `LAYER_ORDERS` (`user` by default: global, profile,
+  then workspace; `workspace` reads them the other way round and is allowed only for a `project`,
+  `restricted` setting, so an untrusted repository never overrides the user).
 - **Hook position is declared with before/after.** `placeHook` names other hooks by `hook.name`;
   the host orders with a stable topological sort, ignores a name not in the run and throws a
   `HookOrderError` for a cycle. Hooks shared with sub-agents through `SUB_AGENTS.share` stay a

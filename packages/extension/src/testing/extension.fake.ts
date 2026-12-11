@@ -77,6 +77,7 @@ export function fakeSetting(params: {
   description?: string;
   scope?: SettingManifest['scope'];
   restricted?: boolean;
+  precedence?: SettingManifest['precedence'];
 }): SettingManifest {
   const {
     name,
@@ -84,8 +85,9 @@ export function fakeSetting(params: {
     description = `Fake setting ${name}`,
     scope = 'user',
     restricted = false,
+    precedence = 'user',
   } = params;
-  const base = { name, description, scope, restricted };
+  const base = { name, description, scope, restricted, precedence };
 
   if (typeof value === 'string') return { ...base, type: 'string', default: value };
 

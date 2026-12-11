@@ -1,4 +1,5 @@
 import { ExtensionSettingError } from '../errors/extension.errors.js';
+import { effectiveLayerOrder } from '../manifest/setting-precedence.utils.js';
 import type { Extension, SettingValue } from '../extension/extension.types.js';
 import type {
   DeclaredSetting,
@@ -91,7 +92,10 @@ function workspaceValues(params: {
 
 /**
  * Decides the value of every declared setting from three layers, strongest first: `global`, then
- * `profile`, then `workspace`, then the manifest's default. Pure: the caller reads and parses the
+ * `profile`, then `workspace`, then the manifest's default, unless a setting declares another
+ * `precedence` (`workspace` reads the workspace first, then the profile, then the global layer;
+ * the orders are the table `LAYER_ORDERS`): the first layer in its order that sets it decides it,
+ * whole, so a list is never merged with another layer's. Pure: the caller reads and parses the
  * files (`parseSettingsFile`) and decides `workspaceTrusted`.
  *
  * The global and profile layers may set any declared setting; a name no extension declares or a
@@ -116,19 +120,19 @@ export function layerSettings(params: {
     declared,
     workspaceTrusted: params.workspaceTrusted,
   });
-  const layers: [SettingLayerName, Map<string, SettingValue>][] = [
+  const layers = new Map<SettingLayerName, Map<string, SettingValue>>([
     ['global', checkedUserLayer({ layerName: 'global', layer: params.global, declared })],
     ['profile', checkedUserLayer({ layerName: 'profile', layer: params.profile, declared })],
     ['workspace', accepted],
-  ];
+  ]);
   const values = new Map<string, SettingValue>();
   const sources = new Map<string, SettingSource>();
 
-  for (const name of declared.keys()) {
+  for (const [name, { setting }] of declared) {
     sources.set(name, 'default');
 
-    for (const [layerName, layerValues] of layers) {
-      const value = layerValues.get(name);
+    for (const layerName of effectiveLayerOrder(setting)) {
+      const value = layers.get(layerName)?.get(name);
 
       if (value !== undefined) {
         values.set(name, value);

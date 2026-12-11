@@ -23,14 +23,20 @@ builds the host, with two public functions of this package.
 - `parseSettingsFile({ text, source })` parses one settings file strictly:
   `{ "settings": { "<extension>.<setting>": value } }`. No other top-level key, `settings` a plain
   object, at most 1000 entries, names in the manifest's `<extension>.<setting>` grammar (so
-  `__proto__`, `constructor` and `prototype` are refused), values only a string (at most 1000
-  characters), a number or a boolean, and a file of at most 65536 characters. It returns
+  `__proto__`, `constructor` and `prototype` are refused), values only of a
+  [setting type](manifest.md#setting-types) (a string of at most 1000 characters, a number, a
+  boolean or a list of strings), and a file of at most 65536 characters. It returns
   `{ ok: true, values }` or `{ ok: false, problem }`; the problem starts with `source` and says
   why, and never quotes the file's text or a value.
 - `layerSettings({ extensions, global, profile, workspace, workspaceTrusted })` decides each
-  declared setting from three layers, strongest first: the global layer, then the profile layer,
-  then the workspace layer, then the manifest's default. A global value beats a profile value,
-  which beats a workspace value. Each layer is `{ source, values }` and may be absent.
+  declared setting from three layers and the manifest's default. By default the order is the
+  global layer, then the profile layer, then the workspace layer: a global value beats a profile
+  value, which beats a workspace value. A setting whose manifest declares
+  [`precedence`](manifest.md#settings) `"workspace"` reads them the other way round, so the
+  workspace's value beats the profile's, which beats the global one. Either way the first layer
+  that sets it decides it, whole (a list is never merged with another layer's, and an empty list is
+  a value), and a layer that does not set it falls through to the next. Each layer is
+  `{ source, values }` and may be absent.
 
 The global and profile layers may set any declared setting. A name no extension declares or a
 value of another type than the default's throws an `ExtensionSettingError` that names the layer and

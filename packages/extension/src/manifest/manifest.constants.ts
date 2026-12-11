@@ -1,3 +1,5 @@
+import type { SettingLayerName } from '../host/setting-layers.types.js';
+
 /**
  * The JSON Schema of `sheavly.json`, committed at the package root so an editor can validate a
  * manifest (`npm run schema -w @sheavly/extension`).
@@ -27,6 +29,26 @@ export const MAX_ECHOED_DETAILS = 2000;
 
 /** The longest free text (a setting's description or string default, the `$schema` URL) a manifest may hold. */
 export const MAX_TEXT_LENGTH = 1000;
+
+/**
+ * The order the layers of a settings file are read in, strongest first, for each `precedence` a
+ * setting can declare: the first layer that sets the setting decides it, and the manifest's default
+ * applies when none does. `user` is the order every setting has unless it says otherwise, so a
+ * repository's file can never override the user's own; `workspace` puts the most specific layer
+ * first. To add an order, add an entry: the manifest field, the JSON Schema and the layering all
+ * derive from this table, and the manifest check that an order putting the workspace before the
+ * user's own layers is only for a restricted project setting reads the table too.
+ */
+export const LAYER_ORDERS = {
+  user: ['global', 'profile', 'workspace'],
+  workspace: ['workspace', 'profile', 'global'],
+} as const satisfies Record<string, readonly SettingLayerName[]>;
+
+/** The user's own layers: what a repository's file must never be able to override unattended. */
+export const USER_LAYERS: readonly SettingLayerName[] = ['global', 'profile'];
+
+/** The `precedence` a setting has when its manifest declares none. */
+export const DEFAULT_SETTING_PRECEDENCE = 'user';
 
 /**
  * The words a setting's name may not contain as a whole segment (segments split on `-`, `_` and

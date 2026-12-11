@@ -7,6 +7,7 @@ import { TrustStore } from '@sheavly/coding/trust/trust.service';
 import type { Environment } from '@sheavly/core/environment/environment.types';
 import type { SettingValue } from '@sheavly/extension/extension/extension.types';
 import { defineExtension } from '@sheavly/extension/extension/extension.utils';
+import { fakeSetting } from '@sheavly/extension/testing/extension.fake';
 import { manifestOf } from './manifest.fake.js';
 import { openBackendRun } from './backend-run.fake.js';
 import type { OpenedRun } from './testing.types.js';
@@ -16,30 +17,15 @@ export const notes = defineExtension({
   manifest: manifestOf({
     name: 'notes',
     settings: [
-      {
-        name: 'notes.max-lines',
-        type: 'number',
-        default: 50,
-        description: 'Lines',
-        scope: 'user',
-        restricted: false,
-      },
-      {
-        name: 'notes.mode',
-        type: 'string',
-        default: 'plain',
-        description: 'Mode',
-        scope: 'project',
-        restricted: false,
-      },
-      {
+      fakeSetting({ name: 'notes.max-lines', default: 50, description: 'Lines' }),
+      fakeSetting({ name: 'notes.mode', default: 'plain', description: 'Mode', scope: 'project' }),
+      fakeSetting({
         name: 'notes.dangerous',
-        type: 'boolean',
         default: false,
         description: 'Dangerous',
         scope: 'project',
         restricted: true,
-      },
+      }),
     ],
   }),
   activate: () => ({}),

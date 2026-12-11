@@ -151,6 +151,7 @@ export function settingInfos(params: {
         : 'default',
       scope: setting.scope,
       restricted: setting.restricted,
+      precedence: setting.precedence,
     })),
   );
 }

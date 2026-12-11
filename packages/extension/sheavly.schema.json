@@ -69,6 +69,7 @@
               "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
               "scope": { "default": "user", "type": "string", "enum": ["user", "project"] },
               "restricted": { "default": false, "type": "boolean" },
+              "precedence": { "default": "user", "type": "string", "enum": ["user", "workspace"] },
               "type": { "type": "string", "const": "string" },
               "default": { "type": "string", "maxLength": 1000 }
             },
@@ -86,6 +87,7 @@
               "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
               "scope": { "default": "user", "type": "string", "enum": ["user", "project"] },
               "restricted": { "default": false, "type": "boolean" },
+              "precedence": { "default": "user", "type": "string", "enum": ["user", "workspace"] },
               "type": { "type": "string", "const": "number" },
               "default": { "type": "number" }
             },
@@ -103,6 +105,7 @@
               "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
               "scope": { "default": "user", "type": "string", "enum": ["user", "project"] },
               "restricted": { "default": false, "type": "boolean" },
+              "precedence": { "default": "user", "type": "string", "enum": ["user", "workspace"] },
               "type": { "type": "string", "const": "boolean" },
               "default": { "type": "boolean" }
             },
@@ -120,6 +123,7 @@
               "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
               "scope": { "default": "user", "type": "string", "enum": ["user", "project"] },
               "restricted": { "default": false, "type": "boolean" },
+              "precedence": { "default": "user", "type": "string", "enum": ["user", "workspace"] },
               "type": { "type": "string", "const": "string-list" },
               "default": {
                 "readOnly": true,

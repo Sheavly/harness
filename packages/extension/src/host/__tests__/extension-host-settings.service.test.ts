@@ -185,6 +185,7 @@ describe('ExtensionHost settings', () => {
         source: 'default',
         scope: 'user',
         restricted: false,
+        precedence: 'user',
       },
       {
         extension: 'notes',
@@ -196,6 +197,7 @@ describe('ExtensionHost settings', () => {
         source: 'default',
         scope: 'user',
         restricted: false,
+        precedence: 'user',
       },
     ]);
   });

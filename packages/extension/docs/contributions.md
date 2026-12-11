@@ -276,7 +276,7 @@ host can check the user's values before anything activates.
   (`ExtensionSettingError`). Two extensions cannot declare one name: a setting name starts with
   its extension's name, and extension names are unique.
 - `ActivationResult.settings` lists a `SettingInfo` (extension, name, description, type, default,
-  value, source, scope, restricted) for each setting of the extensions that activated, for a UI to show.
+  value, source, scope, restricted, precedence) for each setting of the extensions that activated, for a UI to show.
   `source` is the layer the value came from (`ExtensionHostOptions.settingSources`, `default` for a
   name it does not list). The values come from layers: see
   [lifecycle](lifecycle.md#where-setting-values-come-from).
