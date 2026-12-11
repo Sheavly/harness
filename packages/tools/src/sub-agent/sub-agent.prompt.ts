@@ -23,15 +23,33 @@ export function modelInputPrompt(names: readonly string[]): string {
   return `The model the sub-agent runs on, by name: one of ${quotedNames(names)}. Leave it out to run it on your own model.`;
 }
 
-/** Why `start_agent` refused a `model`: the name is not one it can choose. */
-export function unknownModelRefusal(params: { name: string; names: readonly string[] }): string {
-  const { name, names } = params;
+/**
+ * Why `start_agent` refused a `model`: the name is not one it can choose. With the models
+ * `restricted` the advice to leave `model` out is dropped, since your own model may be refused too.
+ */
+export function unknownModelRefusal(params: {
+  name: string;
+  names: readonly string[];
+  restricted: boolean;
+}): string {
+  const { name, names, restricted } = params;
 
   if (names.length === 0) {
     return 'No other model is offered here: start the sub-agent without `model`.';
   }
 
-  return `${shownReference(name)} is not a model you can choose: use one of ${quotedNames(names)}, or start the sub-agent without \`model\`.`;
+  const instead = restricted ? '.' : ', or start the sub-agent without `model`.';
+
+  return `${shownReference(name)} is not a model you can choose: use one of ${quotedNames(names)}${instead}`;
+}
+
+/** Why `start_agent` refused every start: the models allowed for sub-agents here are none. */
+export const NO_MODEL_ALLOWED_REFUSAL =
+  'No model is allowed for sub-agents here, so none can be started: do the work yourself.';
+
+/** Why `start_agent` refused a call with no `model`: your own model is not one a sub-agent may run on here. */
+export function ownModelNotAllowedRefusal(names: readonly string[]): string {
+  return `Your own model is not one a sub-agent may run on here, so a sub-agent cannot start on it: choose a model with \`model\`, one of ${quotedNames(names)}.`;
 }
 
 export function subAgentDescription(maxSessionDepth: number): string {

@@ -20,6 +20,15 @@ sub-agent on one task, `{ title, task, attachments?, model? }`.
   line), so every name listed is one the model can send back. Descendants keep `options.models`, so a
   nested `start_agent` can choose too, and a nested sub-agent started without `model` stays on the
   model of the one that started it.
+- **Restricting the models.** `restrictModels({ models, allowed })` (`sub-agent.utils`) narrows
+  `SubAgentModels` to the names in `allowed`, matched by `modelNameKey` (ignoring case and outer
+  whitespace; a name no model has is ignored). The result lists and selects only those names and
+  has `allows(modelId)`, which `start_agent` also asks: a call with no `model` is refused
+  (`forbidden`, naming the allowed models) when the parent's own model is not allowed, or has no
+  recorded model to judge; a call is refused with "no model is allowed" when none is; and a
+  restored sub-agent whose stored model is not allowed is not run when messaged
+  (`restoredModelNotAllowedPrompt`, nothing starts). An empty `allowed` narrows nothing, and a list
+  with no `models` to name allows nothing, so a restriction never lets a start through unchecked.
 
 - **A background task.** The sub-agent runs as a task of kind `agent` (finite work, named apart so
   a UI can count it separately from commands and services) in the parent's `TaskRegistry`, so the
@@ -143,8 +152,9 @@ parent's current model), builds the tools it gets now, and starts a launcher see
 history, so the message is its next prompt and the node is the same. It refuses, before any task
 starts, with a `ToolCallError` (`unavailable`) whose text names the facts and the one next step
 (start a new sub-agent) and never falls back: when the pinned model is no longer available
-(`restoredModelGonePrompt`; also when the selector throws, whose message is not repeated), when no
-model was stored for it (`restoredModelUnknownPrompt`: it is never run on the active model), when a
+(`restoredModelGonePrompt`; also when the selector throws, whose message is not repeated), when the
+models are restricted and the pinned model is not allowed now (`restoredModelNotAllowedPrompt`: the
+selector is not asked), when no model was stored for it (`restoredModelUnknownPrompt`: it is never run on the active model), when a
 tool its stored history called is no longer available (`restoredToolsGonePrompt`, naming the tools;
 a call the loop answered as an unknown tool is a name the model made up and is ignored; a tool it
 had but never called is not detected, since the tool list is not stored), or when its stored

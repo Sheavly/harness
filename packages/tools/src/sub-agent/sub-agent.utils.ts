@@ -1,6 +1,7 @@
 import { escapedLine } from '@sheavly/core/text/text.utils';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { MAX_MODEL_NAME_CHARS, NO_REPLY } from './sub-agent.constants.js';
+import type { SubAgentModels } from './sub-agent.types.js';
 
 /**
  * What a sub-agent reported: its final answer, whole. That is the unbroken run of assistant
@@ -47,6 +48,44 @@ export function offerableModelName(name: string): string | undefined {
   if (trimmed === '' || trimmed.length > MAX_MODEL_NAME_CHARS) return undefined;
 
   return escapedLine(trimmed) === trimmed ? trimmed : undefined;
+}
+
+/** What two model names are compared by: ignoring case and outer whitespace, as `start_agent` matches a name. */
+export function modelNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * `models` narrowed to the names in `allowed`, matched by `modelNameKey`: what `start_agent` lists
+ * and accepts, what a call with no `model` is judged by (the parent's own model must be allowed)
+ * and what a restored sub-agent may be run on. A name in `allowed` that no model has is ignored.
+ * An empty `allowed` narrows nothing. With a list and no `models` nothing can be allowed, so every
+ * start is refused rather than let through unrestricted.
+ */
+export function restrictModels(params: {
+  models: SubAgentModels | undefined;
+  allowed: readonly string[];
+}): SubAgentModels | undefined {
+  const { models, allowed } = params;
+
+  if (allowed.length === 0) return models;
+
+  const keys = new Set(allowed.map(modelNameKey));
+  const permits = (name: string) => keys.has(modelNameKey(name));
+
+  if (models === undefined) {
+    return { names: [], select: () => undefined, idOf: () => undefined, allows: () => false };
+  }
+
+  const names = models.names.filter(permits);
+  const ids = new Set(names.flatMap((name) => models.idOf?.(name) ?? []));
+
+  return {
+    names,
+    select: (name) => (permits(name) ? models.select(name) : undefined),
+    idOf: (name) => (permits(name) ? models.idOf?.(name) : undefined),
+    allows: (modelId) => ids.has(modelId) && (models.allows?.(modelId) ?? true),
+  };
 }
 
 /** Shared base, child role, then child extras. Blank sections are skipped. */
