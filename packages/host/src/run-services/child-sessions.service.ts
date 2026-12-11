@@ -1,6 +1,5 @@
 import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { ChildSessionScope } from '@sheavly/extension/run-services/run-services.types';
-import type { CallId } from '@sheavly/protocol/message/message.types';
 import { MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
 import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
 import { NodeError } from '@sheavly/runtime/errors/nodes.errors';
@@ -72,7 +71,7 @@ export class ChildSessionsScope implements ChildSessionScope {
   }
 
   startChild: ChildSessionScope['startChild'] = (params) => {
-    const { parentId, startedByCall, title } = params;
+    const { parentId, startedByCall, title, model } = params;
 
     this.#guard.enter('startChild');
 
@@ -81,7 +80,7 @@ export class ChildSessionsScope implements ChildSessionScope {
     this.#limits.keepWithinCap({ ownerId: parentId, among: this.#started });
     this.#requireRoom(parentId);
 
-    const child = this.#startChildMakingRoom({ parentId, startedByCall, title });
+    const child = this.#startChildMakingRoom({ parentId, startedByCall, title, model });
 
     this.#owned.set(child.id, Object.freeze({ ...child }));
     this.#started.add(child.id);
@@ -215,11 +214,7 @@ export class ChildSessionsScope implements ChildSessionScope {
    * closable it fails as `ScopeLimitError`. A second refusal is thrown as it is: nothing loops.
    * Commands and services have no such step and keep the registry's own error.
    */
-  #startChildMakingRoom(params: {
-    parentId: SessionId;
-    startedByCall: CallId;
-    title: string;
-  }): SessionRef {
+  #startChildMakingRoom(params: Parameters<ChildSessionScope['startChild']>[0]): SessionRef {
     try {
       return this.#registry.startChild(params);
     } catch (caughtError) {
