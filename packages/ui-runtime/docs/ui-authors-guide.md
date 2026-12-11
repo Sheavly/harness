@@ -153,6 +153,21 @@ and patch hold a future component or a future must-honour container (`fallback/f
 sequences, bidi and zero-width characters, `javascript:`, `data:` and `file:` links, a huge text, a
 `__proto__` key); and the width classes.
 
+### Live sources
+
+A UI that draws a `log` bound to a node follows the source and runs a second suite:
+`runLiveConformance({ name, mount })` (`conformance-live-run.fake`). Its fixtures (`liveFixtures()`)
+have an `input` of `kind: 'live'`: the events of a views channel whose views bind logs, and the
+`sources` the nodes give by id (a command's chunks as text or raw bytes, an extension node's
+entries, a source that fails). The runtime of `fixtureRuntime` has a port that serves them; the
+adapter follows what its views bind (`followBoundLogs(runtime)`: subscribes, `settled()` waits for
+the sources to be read, `stop()` lets them go), returns that as the optional `settled` of what it
+mounts, and draws the lines (`context.live`). The fixtures check: output shows under its title, a
+character cut between two chunks is whole, no escape sequence or bidi character shows, only the
+last `tail` lines show, a source that failed keeps what it gave, and an extension's view shows only
+its own entries. They are not part of `conformanceFixtures()` or the JSON file yet: a UI opts in by
+running them.
+
 ## 4. The fixtures as JSON
 
 A UI that is not TypeScript runs the same fixtures from `conformance-fixtures.json`, in the
@@ -165,8 +180,8 @@ layout check allows only whole file kinds, so read it by path.
 
 ## What is deliberately not here
 
-- Actions, local state and `dispatch` (#685), live sources (#687) and the built-in presenters
-  (#691): the runtime has none of them, and the fixtures hold no interaction.
+- Actions, local state and `dispatch` (#685) and the built-in presenters (#691): the runtime has
+  none of them, and the fixtures hold no interaction.
 - Overrides: a per-extension renderer for a view kind. They are optional, never required and never
   registered in a conformance run.
 - The native path for an extended component: the protocol reserves the names without schemas or a

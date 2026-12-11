@@ -1,15 +1,31 @@
 import type { OptionalSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import type { LiveEntry } from '../live/live.types.js';
 import type { ViewFeedEvent } from '../runtime/runtime.types.js';
 
 /**
- * What a fixture gives a UI to draw. `feed`: the events of a views channel, delivered to a runtime
+ * What a fixture gives a UI to draw. `live`: a `feed` whose views bind logs to nodes, with what
+ * those nodes give (`sources`), for a UI that follows them (`runLiveConformance`). `feed`: the events of a views channel, delivered to a runtime
  * in order (the snapshot first, if any), so patches, stale revisions and surfaces are exercised
  * through the fold (a view holding a component of an unknown type is kept by it and degraded by
  * `resolve`). `tree`: one wire component through `resolve` alone, which is where a component the
  * fold would refuse (a hostile value, a component only a core one may stand beside) reaches a UI.
  */
 export type FixtureInput =
-  { kind: 'feed'; events: ViewFeedEvent[] } | { kind: 'tree'; root: unknown };
+  | { kind: 'feed'; events: ViewFeedEvent[] }
+  | { kind: 'tree'; root: unknown }
+  | { kind: 'live'; events: ViewFeedEvent[]; sources: LiveFixtureSource[] };
+
+/** One chunk of a node's output: text, or raw bytes where the fixture cuts a character in two. */
+export type LiveFixtureChunk = { text: string } | { bytes: number[] };
+
+/**
+ * What a node gives a UI in a `live` fixture, by node id. A command's `chunks` arrive in order and
+ * the source then ends, or fails (`finish: 'fail'`); an extension node's `entries` arrive in order
+ * and it ends. A UI follows the sources its views bind to, and shows the lines.
+ */
+export type LiveFixtureSource =
+  | { kind: 'node-output'; node: string; chunks: LiveFixtureChunk[]; finish?: 'fail' }
+  | { kind: 'node-entries'; node: string; entries: LiveEntry[] };
 
 /** What a UI must show, as strings of what it draws; whitespace is normalised on both sides. */
 export type FixtureExpectation = {
@@ -41,6 +57,11 @@ export type Fixture = {
 export type Mounted = {
   /** Everything the user can see or hear of it, as text. */
   visibleText(): string;
+  /**
+   * A UI that follows live sources resolves this once what the fixture's nodes gave has been read
+   * and drawn; `runLiveConformance` waits for it before it asks `visibleText()`. Other UIs omit it.
+   */
+  settled?(): Promise<void>;
   unmount(): void;
 };
 

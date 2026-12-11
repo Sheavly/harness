@@ -150,6 +150,7 @@ describe('surfaceText and renderTextUi', () => {
       subscribeState: (listener) => runtime.subscribeState(listener),
       resync: () => runtime.resync(),
       diagnostics: () => runtime.diagnostics(),
+      live: () => runtime.live(),
       close: () => runtime.close(),
     };
 

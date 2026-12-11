@@ -1251,7 +1251,10 @@ const runtime = createUiRuntime({
 **As built (#681).** The runtime folds the feed itself, so `ViewFeed` is the raw feed, not a
 folded `ViewsState`: `subscribe(listener)` delivers `{ type: 'snapshot' | 'entry', … }` events as
 untrusted values (the runtime validates them) and `requestSnapshot()` asks for the snapshot again
-on a refusal that says so. The action, source and attachment ports are not built yet (#685, #687).
+on a refusal that says so. The source port is built (a `sources` option of `createUiRuntime` and `runtime.live()`; see
+[live sources](../packages/ui-runtime/docs/live-sources.md): its chunks are bytes, its methods
+return async iterables, and its `from` is the runtime's business); the action and attachment ports
+are not built yet (#685).
 `runtime.views(surface)`, `view(ref)`, `resolve(node)`, `subscribeView`, `subscribeSurface`,
 `state()`, `subscribeState`, `resync()`, `diagnostics()` and `close()` are the surface; see
 [the runtime's docs](../packages/ui-runtime/docs/views-store.md). The runtime is `resyncing` from

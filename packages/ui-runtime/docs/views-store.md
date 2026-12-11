@@ -36,8 +36,9 @@ subscribes when it is created and stops when `close()` is called.
 **Where this differs from the spec.** §11.1 sketches `ViewFeed` as `current(): ViewsState` +
 `onChange` + `ended`, with the fold done by the client's `watchViews`. The issue puts the fold in
 the runtime (it folds entries with `applyViewEntry` and resyncs through the port), so the port is
-the raw feed and the resync request instead. Nothing else of the spec's port list (`ActionPort`,
-`SourcePort`, `AttachmentPort`) is here: those are #685, #687 and later.
+the raw feed and the resync request instead. The spec's `SourcePort` is here too, as a separate
+option of `createUiRuntime` ([live sources](live-sources.md)); the `ActionPort` and
+`AttachmentPort` are not (#685 and later).
 
 ## The fold
 

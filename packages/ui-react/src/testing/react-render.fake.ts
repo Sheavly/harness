@@ -55,9 +55,35 @@ function loggedText(args: readonly unknown[]): string {
  * purpose, which React logs when an error boundary catches them.
  */
 function runInActRefusingLogs(params: { run: () => void; thrown: readonly string[] }): void {
+  const logs = collectLogs(params.thrown);
+
+  try {
+    act(params.run);
+  } finally {
+    logs.restore();
+  }
+
+  logs.refuse();
+}
+
+/** What `runInActRefusingLogs` does, for a change that waits (a source read to its end) before `act` exits. */
+async function runInActAsyncRefusingLogs(run: () => Promise<void>): Promise<void> {
+  const logs = collectLogs([]);
+
+  try {
+    await act(run);
+  } finally {
+    logs.restore();
+  }
+
+  logs.refuse();
+}
+
+/** Collects what `console.error` and `console.warn` are told until `restore`, and fails on it at `refuse`. */
+function collectLogs(thrown: readonly string[]): { restore(): void; refuse(): void } {
   const logged: string[] = [];
   const collect = (...args: unknown[]): void => {
-    if (isDeprecationNotice(args) || isThrownByTest({ args, thrown: params.thrown })) return;
+    if (isDeprecationNotice(args) || isThrownByTest({ args, thrown })) return;
 
     logged.push(loggedText(args));
   };
@@ -66,13 +92,14 @@ function runInActRefusingLogs(params: { run: () => void; thrown: readonly string
     vi.spyOn(console, 'warn').mockImplementation(collect),
   ];
 
-  try {
-    act(params.run);
-  } finally {
-    for (const spy of spies) spy.mockRestore();
-  }
-
-  if (logged.length > 0) throw new Error(`React logged while rendering: ${logged.join('; ')}`);
+  return {
+    restore: () => {
+      for (const spy of spies) spy.mockRestore();
+    },
+    refuse: () => {
+      if (logged.length > 0) throw new Error(`React logged while rendering: ${logged.join('; ')}`);
+    },
+  };
 }
 
 function mountWith(params: {
@@ -117,6 +144,15 @@ export function mountExpectingErrors(params: {
  */
 export function inAct(change: () => void): void {
   inActExpectingErrors({ change, thrown: [] });
+}
+
+/**
+ * `inAct` for a change that takes turns of the event loop (a live source read to its end): React
+ * applies every update it caused when `change` settles. Fails on anything React logs meanwhile.
+ */
+export async function inActAsync(change: () => Promise<void>): Promise<void> {
+  declareActEnvironment();
+  await runInActAsyncRefusingLogs(change);
 }
 
 /** `inAct` for an update that makes components throw `thrown` (error messages) for a boundary to catch. */

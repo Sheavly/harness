@@ -1,5 +1,6 @@
 import { createElement, StrictMode, type ReactNode } from 'react';
 import type { Catalogue, WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
 import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
 import { entryEvent } from '@sheavly/ui-runtime/testing/view-entries.fake';
 import { fakeViewFeed } from '@sheavly/ui-runtime/testing/view-feed.fake';
@@ -23,6 +24,7 @@ export function startSession(
     children: ReactNode;
     strict?: boolean;
     widthClass?: WidthClass;
+    sources?: SourcePort;
     thrown?: readonly string[];
   } & Partial<Pick<UiRuntimeProviderProps, 'frame' | 'failed' | 'onViewError'>>,
 ) {
@@ -32,6 +34,7 @@ export function startSession(
     feed: driver.feed,
     capabilities: { components: [], surfaces: [] },
     ...(params.widthClass && { widthClass: params.widthClass }),
+    ...(params.sources && { sources: params.sources }),
   });
   const { runtime, active } = spyRuntime(real);
   const provider = createElement(

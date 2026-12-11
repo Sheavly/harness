@@ -1,4 +1,7 @@
+import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
+import { viewText } from '@sheavly/protocol/view/view-text.utils';
+import { defineCatalogue } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import { attributionOf } from '@sheavly/ui-runtime/attribution/attribution.utils';
 import { textCatalogue } from '@sheavly/ui-runtime/text/text-catalogue.utils';
 import { viewTextOf } from '@sheavly/ui-runtime/text/text-ui.utils';
@@ -10,6 +13,10 @@ import {
 } from '@sheavly/ui-runtime/testing/conformance-adapter.fake';
 import { conformanceFixtures } from '@sheavly/ui-runtime/testing/conformance-fixtures.fake';
 import {
+  liveConformanceResults,
+  runLiveConformance,
+} from '@sheavly/ui-runtime/testing/conformance-live-run.fake';
+import {
   conformanceResults,
   runConformance,
 } from '@sheavly/ui-runtime/testing/conformance-run.fake';
@@ -19,6 +26,9 @@ import { minimalReactCatalogue } from '../minimal-react-catalogue.fake.js';
 
 // The whole kit, with no overrides: the same fixtures the text UI passes.
 runConformance({ name: 'ui-react minimal catalogue', mount: mountReact });
+
+// The live fixtures too: the minimal catalogue follows a bound log through `useLive`.
+runLiveConformance({ name: 'ui-react minimal catalogue', mount: mountReact });
 
 // Whitespace is collapsed below, so one test keeps the label-first order uncollapsed. The minimal
 // catalogue draws table, kv and form cells through `viewText`, so their children and
@@ -154,6 +164,19 @@ describe('the React binding against the text renderer', () => {
     expect(failing(mountReactWith({ catalogue: ignoresChildren }))).toEqual(
       expect.arrayContaining(['core/stack', 'core/section', 'core/list', 'core/confirm']),
     );
+  });
+
+  it('fails every live fixture for a catalogue that draws a bound log without following it', async () => {
+    const staticLog = defineCatalogue<ReactNode>({
+      ...minimalReactCatalogue(),
+      log: (params) => viewText(params.component),
+    });
+    const results = await liveConformanceResults({
+      mount: mountReactWith({ catalogue: staticLog }),
+    });
+
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.every(({ problems }) => problems.length > 0)).toBe(true);
   });
 
   it('fails the fixtures that name what a UI that ignores the width class would show', () => {
