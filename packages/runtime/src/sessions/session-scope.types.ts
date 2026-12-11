@@ -5,7 +5,7 @@ import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
+import type { ModelEffort, ModelId, ModelSelection } from '@sheavly/protocol/model/model.types';
 import type {
   InboxMessage,
   SessionId,
@@ -71,8 +71,16 @@ export type RunChildResult = { reason: string; messages: HistoryMessage[] };
  * into the loop: it passes the full registries to it and cancels the child's tasks when it ends.
  */
 export type ChildSessionScope = {
-  /** Throws for an unknown or ended parent, the depth cap and a `startedByCall` a sibling used. */
-  startChild(params: { parentId: SessionId; startedByCall: CallId; title: string }): SessionRef;
+  /**
+   * Throws for an unknown or ended parent, the depth cap and a `startedByCall` a sibling used. With
+   * a `model` the child starts on it, so what announces its start already says it.
+   */
+  startChild(params: {
+    parentId: SessionId;
+    startedByCall: CallId;
+    title: string;
+    model?: ModelSelection | undefined;
+  }): SessionRef;
   setModel(params: { id: SessionId; modelId: ModelId; effort?: ModelEffort }): void;
   /** `from` is the main session or an owned child, never `'user'`. */
   send(params: {

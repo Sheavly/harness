@@ -1,5 +1,5 @@
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
+import type { ModelEffort, ModelId, ModelSelection } from '@sheavly/protocol/model/model.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type {
   RunOutcome,
@@ -98,8 +98,8 @@ export class SessionNodes {
     return found;
   }
 
-  /** Starts the session `params` names, running, under its parent. */
-  add(params: SessionRef & { title: string }): SessionInfo {
+  /** Starts the session `params` names, running, under its parent, on `model` when it has one. */
+  add(params: SessionRef & { title: string; model?: ModelSelection | undefined }): SessionInfo {
     this.#refuseDuplicate(params.id);
 
     const parent = 'parentId' in params ? this.#require(params.parentId) : undefined;
@@ -107,6 +107,7 @@ export class SessionNodes {
       kind: 'agent',
       sessionId: params.id,
       title: params.title,
+      ...(params.model && { modelId: params.model.modelId, effort: params.model.effort }),
       ...(parent && {
         parent,
         spawnedBy: 'startedByCall' in params ? params.startedByCall : undefined,

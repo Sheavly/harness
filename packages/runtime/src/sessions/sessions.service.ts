@@ -33,7 +33,7 @@ import type {
 import { isMainSession } from '@sheavly/protocol/session/session.utils';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { CallId } from '@sheavly/protocol/message/message.types';
-import type { ModelEffort, ModelId } from '@sheavly/protocol/model/model.types';
+import type { ModelEffort, ModelId, ModelSelection } from '@sheavly/protocol/model/model.types';
 import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { TokenUsage } from '@sheavly/protocol/usage/usage.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
@@ -150,10 +150,17 @@ export class SessionRegistry {
 
   /**
    * Starts a sub-agent session under `parentId`, which `startedByCall` (a call in the parent's
-   * history) started. Throws if the parent is unknown or ended, or at the depth cap.
+   * history) started, on `model` when it is given: the node and the `session_started` it announces
+   * carry the model from the start, so a card drawn for the start can say it. Throws if the parent
+   * is unknown or ended, or at the depth cap.
    */
-  startChild(params: { parentId: SessionId; startedByCall: CallId; title: string }): SessionRef {
-    const { parentId, startedByCall, title } = params;
+  startChild(params: {
+    parentId: SessionId;
+    startedByCall: CallId;
+    title: string;
+    model?: ModelSelection | undefined;
+  }): SessionRef {
+    const { parentId, startedByCall, title, model } = params;
     const parent = checkedParent({ parentId, parent: this.#sessions.get(parentId) });
 
     return this.#add({
@@ -163,6 +170,7 @@ export class SessionRegistry {
       rootId: parent.rootId,
       depth: parent.depth + 1,
       title,
+      model,
     });
   }
 
@@ -464,7 +472,7 @@ export class SessionRegistry {
     this.#lastTokens.forget(id);
   }
 
-  #add(params: SessionRef & { title: string }): SessionRef {
+  #add(params: SessionRef & { title: string; model?: ModelSelection | undefined }): SessionRef {
     const session = this.#sessions.add(params);
 
     if ('parentId' in session) {

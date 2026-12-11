@@ -92,8 +92,10 @@ outcome })`, a `session_idle` update) and runs again for the next prompt (`sessi
 While idle it accepts messages, kept for its next prompt, but no status reports or sub-agents.
 `end` ends it from either state.
 
-- `startMain` starts the main session; `startChild({ parentId, startedByCall, title })` starts a
-  sub-agent, recording the tool call in the parent's history that started it. It
+- `startMain` starts the main session; `startChild({ parentId, startedByCall, title, model? })` starts a
+  sub-agent, recording the tool call in the parent's history that started it. With a `model` the
+  child's node and its `session_started` announcement carry it from the start (a card drawn for the
+  start can name it); `setModel` records a later switch. It
   throws if the parent is unknown, has ended, or is at the depth cap.
 - Every refusal is a `SessionError` (`@sheavly/runtime/errors/`) with a `reason` (`unknown_session`,
   `duplicate_session` for an id a live session already has, `session_released`, `parent_ended`, `too_deep`, `session_ended`, `session_running`, `not_an_ancestor`, `inbox_full` for a message sent to a full inbox, `outbox_full` and `invalid_notice` for an extension's notices, `unpublishable_event` for an event the run feed cannot copy) and the `sessionId` it was
