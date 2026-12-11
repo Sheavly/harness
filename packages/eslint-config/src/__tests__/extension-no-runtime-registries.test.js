@@ -27,6 +27,7 @@ const IDLE_MODULES = [
   '@sheavly/host/run-services/never-forget.helper',
   '@sheavly/host/run-services/subtree-of.helper',
   '@sheavly/host/run-services/idle-agents.service',
+  '@sheavly/host/run-services/idle-limits.service',
   '@sheavly/host/run-services/idle-agents.types',
   '@sheavly/host/run-services/idle-agents.constants',
 ];
