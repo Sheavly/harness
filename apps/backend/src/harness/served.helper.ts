@@ -148,6 +148,7 @@ export async function servedConversation(params: {
     spreadsheetReader,
     workerPool,
     maxIdleSubAgents: settings.maxIdleSubAgents,
+    idleSubAgentTimeoutMs: settings.idleSubAgentTimeoutMs,
     permissions,
     title: 'Conversation',
     trustStore,

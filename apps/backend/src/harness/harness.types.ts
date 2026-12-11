@@ -121,6 +121,12 @@ export type BackendHarnessOptions = Pick<
    * active is closed. 0 or none is no cap; a served conversation passes `MAX_IDLE_SUB_AGENTS`.
    */
   maxIdleSubAgents?: number | undefined;
+  /**
+   * How long, in milliseconds, a sub-agent may stay idle before it is closed, least recently active
+   * first. 0 or none is no limit; a served conversation passes `IDLE_SUB_AGENT_TIMEOUT_MS`. The
+   * timer stops when the harness is shut down.
+   */
+  idleSubAgentTimeoutMs?: number | undefined;
   /** Keeps each sub-agent's history durably (see `SubAgentOptions.keepHistory`); none keeps nothing. */
   keepAgentHistory?: Parameters<typeof createSubAgentTool>[0]['keepHistory'];
   /**

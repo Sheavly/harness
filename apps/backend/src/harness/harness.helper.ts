@@ -107,6 +107,7 @@ export async function createBackendHarness(
     spreadsheetReader,
     workerPool,
     maxIdleSubAgents,
+    idleSubAgentTimeoutMs,
     ...harnessOptions
   } = options;
   const allExtensions = [
@@ -164,29 +165,43 @@ export async function createBackendHarness(
   removeStoredExtensionViews({ harness, channels: harnessOptions.channels });
 
   const attachmentAccess = lateAttachmentAccess(attachmentStore);
-  // Annotated: `attachments`' importer reads the host, which is made from the extensions.
-  const host: ExtensionHost = new ExtensionHost({
-    extensions: allExtensions,
-    services: runServices({
-      harness,
-      outputs,
-      runSession,
-      attachmentAccess: attachmentAccess.access,
-      historyAccess: logOf && { logOf },
-      maxIdleSubAgents,
-    }),
-    settings: layered.values,
-    settingSources: layered.sources,
-    // The sink is the host's option, not a run service, and no scoped service hands out `publish`,
-    // `queueNotice` or `subscribeRun`, so an extension emits only through its own declared capability,
-    // never under another's name.
-    emit: (emission) => routeEmission({ sessions, main: harness.mainSession.id, emission }),
-    // Like `emit`, the host's option and no service: an extension shows views only through its own
-    // `context.ui`, which stamps its name as the owner. A harness that keeps no channels has no
-    // registry, and `context.ui` then refuses with `no-sink`.
-    views: viewsSinkOf(harness),
-  });
+  // Made before the host's services: `runServices` starts the timer behind the idle limit of the
+  // sub-agents, which only this signal stops. Every path below that ends the run aborts it, and so
+  // does a failure to build the host, since the timer would otherwise outlive a registry that was
+  // never handed out.
   const lifetime = new AbortController();
+  // Annotated: `attachments`' importer reads the host, which is made from the extensions.
+  let host: ExtensionHost;
+
+  try {
+    host = new ExtensionHost({
+      extensions: allExtensions,
+      services: runServices({
+        harness,
+        outputs,
+        runSession,
+        attachmentAccess: attachmentAccess.access,
+        historyAccess: logOf && { logOf },
+        maxIdleSubAgents,
+        idleSubAgentTimeoutMs,
+        signal: lifetime.signal,
+      }),
+      settings: layered.values,
+      settingSources: layered.sources,
+      // The sink is the host's option, not a run service, and no scoped service hands out `publish`,
+      // `queueNotice` or `subscribeRun`, so an extension emits only through its own declared
+      // capability, never under another's name.
+      emit: (emission) => routeEmission({ sessions, main: harness.mainSession.id, emission }),
+      // Like `emit`, the host's option and no service: an extension shows views only through its
+      // own `context.ui`, which stamps its name as the owner. A harness that keeps no channels has
+      // no registry, and `context.ui` then refuses with `no-sink`.
+      views: viewsSinkOf(harness),
+    });
+  } catch (caughtError) {
+    lifetime.abort(caughtError);
+    throw caughtError;
+  }
+
   // The run goes on without what a problem concerns, so a UI hears of it, never the run.
   const onProblem = safeProblemReporter(onExtensionProblem);
 
