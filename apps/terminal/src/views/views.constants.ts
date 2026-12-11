@@ -164,6 +164,9 @@ export const LIVE_UNAVAILABLE_REASONS = {
 export const LIVE_WAITING_NOTE = '(waiting for output)';
 export const LIVE_EMPTY_NOTE = '(no output)';
 
+/** What a replay says under a view that binds a log to a node, one row for each such log: it reads a file, so nothing is followed. */
+export const REPLAY_NOT_FOLLOWED_NOTE = '(not followed: replay has no live source)';
+
 /** What a bound log is drawn from when nothing gives it lines: its source as the name of its node. */
 export const LOG_NOT_FOLLOWED: LiveSnapshot = { status: 'idle', lines: [], version: 0 };
 
