@@ -1,10 +1,13 @@
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { ApprovalRegistry } from '@sheavly/runtime/approvals/approvals.service';
+import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { QueuedNotice } from '@sheavly/runtime/sessions/sessions.types';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { closeForgettable } from '../run-services/close-forgettable.helper.js';
+import { ClosedAgents } from '../run-services/closed-agents.service.js';
 import { IdleAgents } from '../run-services/idle-agents.service.js';
 import type { ForgetReason } from '../run-services/idle-agents.types.js';
 import { forgettable } from '../run-services/never-forget.helper.js';
@@ -29,11 +32,21 @@ export function idleWorld(
   approvals.subscribe(() => undefined);
 
   const agents = new IdleAgents({ registry });
-  const parts = { registry, tasks, approvals, agents };
+  const closed = new ClosedAgents();
+  const parts = { registry, tasks, approvals, agents, closed };
 
   return {
     ...parts,
     main,
+    /** The node of a session that has one. */
+    nodeOf: (id: SessionId) => nodeIdSchema.parse(registry.nodeIdOf(id)),
+    /** A `NodeReader` over the world, built the way `runServices` builds it. */
+    reader: new NodeReader({
+      nodes: registry.nodes,
+      sessions: registry,
+      tasks,
+      closed: (nodeId) => closed.lookup(nodeId),
+    }),
     /** A sub-agent that is running, under `parent` (the main session by default). */
     runningAgent(parent: SessionId = main, title = 'Agent') {
       return registry.startChild({ parentId: parent, startedByCall: STARTED_BY, title }).id;
@@ -105,7 +118,7 @@ export function idleWorld(
     },
     check: (id: SessionId) => forgettable({ id, ...parts }),
     /** Closes for `ownerId`, the main session unless told otherwise (it starts the top agents). */
-    close: (id: SessionId, reason: ForgetReason = 'owner', ownerId: SessionId = main) =>
+    close: (id: SessionId, reason: ForgetReason = 'owner_cap', ownerId: SessionId = main) =>
       closeForgettable({ id, ownerId, reason, ...parts }),
   };
 }

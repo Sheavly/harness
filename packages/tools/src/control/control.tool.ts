@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { requireTaskSession } from '@sheavly/core/tool/tool-session.helper';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
-import { missingNodeMessage } from '../nodes/nodes.prompt.js';
+import { missingNodeError } from '../nodes/nodes-missing.helper.js';
 import { runControlAction } from './control-run.helper.js';
 import { CONTROL_ACTIONS } from './control.constants.js';
 import { controlPrompts } from './control.prompt.js';
@@ -29,9 +28,7 @@ export function createControlTool(options: ControlOptions) {
       const caller = requireTaskSession({ context, tool: 'control' });
       const node = options.nodes.get({ sessionId: caller, id });
 
-      if (!node) {
-        throw new ToolCallError({ reason: 'not_found', message: missingNodeMessage(id) });
-      }
+      if (!node) throw missingNodeError({ nodes: options.nodes, sessionId: caller, id });
 
       const call = { callId: context.callId, description: context.description };
 

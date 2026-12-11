@@ -19,14 +19,7 @@ export const FORGET_REFUSALS = [
 ] as const;
 
 /**
- * Why a sub-agent is being forgotten: its owner closed it, the owner's or the conversation's
- * count of sub-agents was over its cap, it was idle for too long, or the conversation was short
- * of nodes.
+ * The most closed sub-agents a run remembers the reason for (`ClosedAgents`): the newest. A model
+ * that uses the id of an older one is answered as for an id that does not exist.
  */
-export const FORGET_REASONS = [
-  'owner',
-  'owner_cap',
-  'conversation_cap',
-  'idle_time',
-  'node_cap',
-] as const;
+export const MAX_CLOSED_AGENTS = 256;

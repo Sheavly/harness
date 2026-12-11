@@ -3,7 +3,14 @@ import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { SessionRegistry } from '../sessions/sessions.service.js';
 import type { TaskRegistry } from '../tasks/tasks.service.js';
 import type { NodeRegistry } from './node-registry.service.js';
-import type { NodeDetail, NodeFilter, NodeInspection, NodeSummary } from './node-reader.types.js';
+import type {
+  ClosedNodeLookup,
+  ClosedNodeReason,
+  NodeDetail,
+  NodeFilter,
+  NodeInspection,
+  NodeSummary,
+} from './node-reader.types.js';
 import type { NodeRecord } from './nodes.types.js';
 import { isOpenState } from './nodes.utils.js';
 
@@ -25,14 +32,30 @@ export class NodeReader implements NodeInspection {
   readonly #sessions: Pick<SessionRegistry, 'nodeIdOf'>;
   readonly #tasks: Pick<TaskRegistry, 'taskIdOf' | 'get' | 'report'>;
 
+  readonly #closed: ClosedNodeLookup | undefined;
+
   constructor(params: {
     nodes: NodeRegistry;
     sessions: Pick<SessionRegistry, 'nodeIdOf'>;
     tasks: Pick<TaskRegistry, 'taskIdOf' | 'get' | 'report'>;
+    closed?: ClosedNodeLookup;
   }) {
     this.#nodes = params.nodes;
     this.#sessions = params.sessions;
     this.#tasks = params.tasks;
+    this.#closed = params.closed;
+  }
+
+  /**
+   * Why a host closed the node `id`, for the session that owned it or one of its ancestors then.
+   * Nothing for a node still in the registry, for any other session and without a host record.
+   */
+  closedReason(params: { sessionId: SessionId; id: NodeId }): ClosedNodeReason | undefined {
+    if (this.#nodes.get(params.id)) return undefined;
+
+    const closed = this.#closed?.(params.id);
+
+    return closed?.ownerIds.includes(params.sessionId) ? closed.reason : undefined;
   }
 
   /**

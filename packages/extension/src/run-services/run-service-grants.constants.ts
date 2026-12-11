@@ -57,6 +57,7 @@ export const RUN_SERVICE_GRANTS = {
     list: 'node:read',
     subtree: 'node:read',
     get: 'node:read',
+    closedReason: 'node:read',
   },
   history: {
     sessions: 'history:read',

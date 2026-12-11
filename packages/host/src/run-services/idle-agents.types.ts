@@ -1,11 +1,19 @@
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
-import type { FORGET_REASONS, FORGET_REFUSALS } from './idle-agents.constants.js';
+import type { ClosedNodeReason } from '@sheavly/runtime/nodes/node-reader.types';
+import type { FORGET_REFUSALS } from './idle-agents.constants.js';
 
 /** Why the never-forget check refused a sub-agent (`FORGET_REFUSALS`). */
 export type ForgetRefusal = (typeof FORGET_REFUSALS)[number];
 
-/** Why a sub-agent is being forgotten (`FORGET_REASONS`). */
-export type ForgetReason = (typeof FORGET_REASONS)[number];
+/**
+ * Why a sub-agent is being forgotten: its owner's count of idle sub-agents was over its cap, it
+ * was idle for too long, or the conversation was short of nodes. It is the runtime's
+ * `ClosedNodeReason` (`CLOSED_NODE_REASONS`), the reasons a model may be told, so the two cannot
+ * drift; `owner` and `conversation_cap` were removed on purpose, since nothing explains them to a
+ * model.
+ */
+export type ForgetReason = ClosedNodeReason;
 
 /** The answer of the never-forget check. */
 export type ForgetCheck = { ok: true } | { ok: false; reason: ForgetRefusal };
@@ -17,6 +25,7 @@ export type ForgetCheck = { ok: true } | { ok: false; reason: ForgetRefusal };
  */
 export type ClosedAgent = {
   id: SessionId;
+  nodeId: NodeId;
   title: string;
   ownerId: SessionId;
   reason: ForgetReason;

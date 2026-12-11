@@ -75,7 +75,12 @@ supplies is untrusted: a title, status, command and error is one escaped line, a
 output keep their lines with their tags swapped, as `formatTask` and `read_output` do, between two
 lines of dashes longer than any run in the body, so none can close the envelope it is shown in,
 imitate a notice header or pass a forged line off as the tool's own. An id of another branch, a released
-node and one that never was read alike (`not_found`).
+node and one that never was read alike (`not_found`), except an id a host closed to keep within a
+limit: for the agent that started it and its ancestors `inspect` and `control` (and only they:
+`await_tasks` and `cancel_task` answer with the generic task text) give one fixed sentence for the
+reason, that it was closed to stay within that limit, that its history can still be searched with
+`search_history` and that `start_agent` starts a new sub-agent (`closedNodePrompt`, through
+`missingNodeError`), never with its title.
 
 `inspect` also takes `activity` (add what the sub-agent did) and `since` (with `activity`, only
 entries after that entry number). The section is read from the sub-agent's stored history through

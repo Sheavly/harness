@@ -1,4 +1,5 @@
 import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
+import type { ClosedNodeLookup } from '@sheavly/runtime/nodes/node-reader.types';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { TaskControl } from '@sheavly/runtime/tasks/task-scope.types';
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
@@ -15,9 +16,10 @@ export function controlToolOf(
   sessions: SessionRegistry,
   tasks: TaskRegistry,
   taskControl: TaskControl = controlOf(tasks),
+  closed?: ClosedNodeLookup,
 ) {
   return createControlTool({
-    nodes: new NodeReader({ nodes: sessions.nodes, sessions, tasks }),
+    nodes: new NodeReader({ nodes: sessions.nodes, sessions, tasks, ...(closed && { closed }) }),
     sessions,
     children: { send: (params) => sessions.send(params), close: (id) => sessions.closeAgent(id) },
     taskControl,

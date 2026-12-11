@@ -10,13 +10,13 @@ import type { RegistryScopesOptions } from './registry-scopes.types.js';
  * the child's tasks when it ends, however it ends.
  */
 export function registryScopes(options: RegistryScopesOptions): SubAgentScopes {
-  const { sessions, tasks, runAgent } = options;
+  const { sessions, tasks, runAgent, closed } = options;
 
   return {
     sessions,
     tasks,
     taskControl: controlOf(tasks),
-    nodes: new NodeReader({ nodes: sessions.nodes, sessions, tasks }),
+    nodes: new NodeReader({ nodes: sessions.nodes, sessions, tasks, ...(closed && { closed }) }),
     children: {
       startChild: (params) => sessions.startChild(params),
       setModel: (params) => sessions.setModel(params),

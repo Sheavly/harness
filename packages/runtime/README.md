@@ -123,7 +123,9 @@ a node of another branch still reads as unknown. `NodeReader` (`nodes/`), `new N
 sessions, tasks })`, reads for a session its own node and everything under it (`list` without
 itself, `subtree` with it at depth 0, `get` one node with its task and report), siblings running
 first and then the most recently active, and nothing else: another branch's node, a released one and
-one that never was read alike. It is what the `nodes` run service answers through (see
+one that never was read alike. With an optional `closed` lookup, `closedReason({ sessionId, id })`
+gives the reason a host closed a gone sub-agent for (`CLOSED_NODE_REASONS`), only to the session
+that owned it and its ancestors. It is what the `nodes` run service answers through (see
 [scoped services](docs/scopes.md#nodes)).
 
 `NodeCommands` (`nodes/`), `new NodeCommands({ sessions, tasks })`, is what a command to a node by

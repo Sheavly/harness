@@ -81,7 +81,10 @@ import type { BackgroundTaskScope } from '@sheavly/extension/run-services/run-se
 `run-services.utils` holds `INSTRUCTIONS` (`instructions`), `MAIN_SESSION` (`main-session`),
 `APPROVALS` (`approvals`), `SESSION_INFO` (`session-info`), `CHILD_SESSIONS` (`child-sessions`),
 `BACKGROUND_TASKS` (`background-tasks`), `TASK_CONTROL` (`task-control`), `NODES` (`nodes`:
-the nodes under a session, read only, grant `node:read`), `HISTORY` (`history`: the stored
+the nodes under a session, read only, grant `node:read` for `list`, `subtree`, `get` and
+`closedReason`, the reason a host closed a gone sub-agent for: as wide as `get` and `list`, the
+caller's `sessionId` is a parameter as for the other node reads, answered only for that session
+and its ancestors at the time of the close), `HISTORY` (`history`: the stored
 history of a session and of every session under it, read only, grant `history:read`), `OUTPUT_READER`
 (`output-reader`), `OUTPUT_CAPTURE` (`output-capture`), `ATTACHMENTS` (`attachments`) and `MODEL`
 (`model`). The name is what a

@@ -14,12 +14,8 @@ import {
   MAX_NODE_DEPTH,
   MS_PER_MINUTE,
 } from './nodes.constants.js';
-import {
-  inspectPrompts,
-  missingNodeMessage,
-  nodesPrompts,
-  sinceNeedsActivityMessage,
-} from './nodes.prompt.js';
+import { missingNodeError } from './nodes-missing.helper.js';
+import { inspectPrompts, nodesPrompts, sinceNeedsActivityMessage } from './nodes.prompt.js';
 import { firstReportLine, formatNodeDetail, formatNodeList, nodeKindOf } from './nodes.utils.js';
 
 /** Lists the nodes below the calling session as a tree, bounded, with a marker for what is left out. */
@@ -99,9 +95,7 @@ function createInspectTool(params: { nodes: NodeInspection; history: HistoryRead
       const sessionId = requireTaskSession({ context, tool: 'inspect' });
       const detail = nodes.get({ sessionId, id });
 
-      if (!detail) {
-        throw new ToolCallError({ reason: 'not_found', message: missingNodeMessage(id) });
-      }
+      if (!detail) throw missingNodeError({ nodes, sessionId, id });
 
       if (since !== undefined && !activity) {
         throw new ToolCallError({ reason: 'invalid_input', message: sinceNeedsActivityMessage });

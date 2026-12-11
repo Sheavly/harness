@@ -74,7 +74,15 @@ sub-agent on one task, `{ title, task, attachments? }`.
 `cancel_task`. `id` is a node id (`c3`, `a2`), not a session or task id: `start_agent` answers
 `(node cN, depth D)` and the agent finds others with `nodes`. A released sub-agent has no node, so
 it answers as for a node that was never there ("No node X below you: it does not exist, belongs
-to another agent, or was released").
+to another agent, or was released"). One a host closed on its own to keep within a limit (the cap
+on idle sub-agents an agent keeps, the idle time or the limit on nodes in the conversation) is
+answered, to the agent that started it and its ancestors, with one fixed sentence for that
+reason: it was closed to stay within that limit, its history can still be searched with
+`search_history` (a closed sub-agent is released, and a search without a `session` covers released
+sessions under the caller, each hit naming the session id) and `start_agent` starts a new
+sub-agent for more work. The sentence holds no title and no text a model wrote; any other caller
+gets the generic answer. Only `control` and `inspect` say it: `await_tasks` and `cancel_task`
+answer an id they no longer hold with the generic task text.
 
 - `cancel` stops the running work of a command, a service or a sub-agent by the id of its node.
   It is silent for the agent that asks, waits until the work has exited, and only the agent that

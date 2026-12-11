@@ -33,4 +33,10 @@ export class NodesScope implements NodeInspection {
 
     return this.#reader.get(params);
   };
+
+  closedReason: NodeInspection['closedReason'] = (params) => {
+    this.#guard.enter('closedReason');
+
+    return this.#reader.closedReason(params);
+  };
 }
