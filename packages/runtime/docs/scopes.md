@@ -35,6 +35,9 @@ not what Node code can do: this is least privilege, not a sandbox.
 - A scope holds at most `MAX_SCOPE_CHILDREN` (250) sub-agents that are not yet released
   (`@sheavly/host`, `ScopeLimitError`): a quarter of the nodes a conversation holds, so one
   extension, or the sub-agent tool, cannot take them all. A child released elsewhere stops counting.
+  At the limit the host first closes the least recently active idle sub-agent that nothing
+  protects, among those this scope started under the starter, and fails only when none can be
+  closed.
 - No scoped service hands out `publish`, `queueNotice` or `subscribeRun`. `send` and `report` do
   produce session updates, and a child's loop publishes its events.
 

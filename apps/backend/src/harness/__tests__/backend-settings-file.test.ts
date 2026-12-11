@@ -11,6 +11,8 @@ const home = useSettingsHome();
 
 const RUN_VALUES = [
   ['backend.max-turns', 12, 'maxTurns', 12],
+  ['backend.max-idle-sub-agents', 4, 'maxIdleSubAgents', 4],
+  ['backend.max-idle-sub-agents', 0, 'maxIdleSubAgents', 0],
   ['backend.summary', false, 'summary', false],
   ['backend.web-fetch', false, 'webFetch', false],
   ['backend.web-search', false, 'webSearch', false],
@@ -21,6 +23,8 @@ const RUN_VALUES = [
 const RUN_INVALID = [
   ['backend.max-turns', DISTINCTIVE],
   ['backend.max-turns', 0],
+  ['backend.max-idle-sub-agents', DISTINCTIVE],
+  ['backend.max-idle-sub-agents', -987_654_321],
   ['backend.summary', DISTINCTIVE],
   ['backend.web-fetch', DISTINCTIVE],
   ['backend.web-search', 987_654_321],
@@ -46,6 +50,7 @@ describe('the backend’s run settings in the global settings file', () => {
   it('uses the defaults when there is no file', async () => {
     expect(await home.read()).toMatchObject({
       maxTurns: undefined,
+      maxIdleSubAgents: 16,
       summary: true,
       webFetch: true,
       webSearch: true,
@@ -71,6 +76,12 @@ describe('the order: the file, then the environment', () => {
     await home.write({ 'backend.max-turns': 5 });
 
     expect((await home.read({ MAX_TURNS: '9' })).maxTurns).toBe(9);
+  });
+
+  it('lets the environment turn the cap on idle sub-agents off over a file that sets it', async () => {
+    await home.write({ 'backend.max-idle-sub-agents': 8 });
+
+    expect((await home.read({ MAX_IDLE_SUB_AGENTS: '0' })).maxIdleSubAgents).toBe(0);
   });
 
   it.each([[''], [undefined]])('does not let %j in the environment override', async (value) => {

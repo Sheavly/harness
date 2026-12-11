@@ -9,6 +9,7 @@ export const BACKEND_SETTING_PREFIX = 'backend.';
  */
 export const BACKEND_SETTINGS = [
   { key: 'backend.max-turns', env: 'MAX_TURNS', list: false },
+  { key: 'backend.max-idle-sub-agents', env: 'MAX_IDLE_SUB_AGENTS', list: false },
   { key: 'backend.summary', env: 'SUMMARY', list: false },
   { key: 'backend.web-fetch', env: 'WEB_FETCH', list: false },
   { key: 'backend.web-search', env: 'WEB_SEARCH', list: false },

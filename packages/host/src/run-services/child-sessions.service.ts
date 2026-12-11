@@ -1,6 +1,9 @@
 import type { RunAttachments } from '@sheavly/core/attachment/attachment.types';
 import type { ChildSessionScope } from '@sheavly/extension/run-services/run-services.types';
+import type { CallId } from '@sheavly/protocol/message/message.types';
+import { MAX_TREE_NODES } from '@sheavly/protocol/node/node.constants';
 import type { SessionId, SessionRef } from '@sheavly/protocol/session/session.types';
+import { NodeError } from '@sheavly/runtime/errors/nodes.errors';
 import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
 import type { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
@@ -8,6 +11,7 @@ import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { ChildRunningError, ScopeLimitError } from '../errors/scopes.errors.js';
 import { runChildLoop } from './child-run.helper.js';
 import type { IdleAgents } from './idle-agents.service.js';
+import type { IdleLimits } from './idle-limits.service.js';
 import { requireOpenSession } from './open-session.helper.js';
 import { MAX_SCOPE_CHILDREN } from './run-services.constants.js';
 import type { RunLoop } from './run-services.types.js';
@@ -33,6 +37,8 @@ export class ChildSessionsScope implements ChildSessionScope {
   readonly #owned = new Map<SessionId, SessionRef>();
   /** The shared IdleAgents: idle times and the runs in flight of every extension's scope. */
   readonly #idle: IdleAgents;
+  /** The shared idle limits: what makes room at a limit, and keeps an owner within its cap. */
+  readonly #limits: IdleLimits;
   /** The children this extension has started, shared with its `background-tasks` scope. */
   readonly #started: Set<SessionId>;
 
@@ -49,8 +55,11 @@ export class ChildSessionsScope implements ChildSessionScope {
     started?: Set<SessionId>;
     /** The run's shared idle-agents service, whose running set `runChild` uses. */
     idle: IdleAgents;
+    /** The run's shared idle limits, built over the same registry and `idle`. */
+    limits: IdleLimits;
   }) {
     this.#idle = params.idle;
+    this.#limits = params.limits;
     this.#channels = params.channels;
     this.#attachments = params.attachments;
     this.#started = params.started ?? new Set();
@@ -69,9 +78,10 @@ export class ChildSessionsScope implements ChildSessionScope {
 
     if (parentId !== this.#main.id) this.#requireOwned(parentId);
 
-    this.#requireRoom();
+    this.#limits.keepWithinCap({ ownerId: parentId, among: this.#started });
+    this.#requireRoom(parentId);
 
-    const child = this.#registry.startChild({ parentId, startedByCall, title });
+    const child = this.#startChildMakingRoom({ parentId, startedByCall, title });
 
     this.#owned.set(child.id, Object.freeze({ ...child }));
     this.#started.add(child.id);
@@ -177,25 +187,55 @@ export class ChildSessionsScope implements ChildSessionScope {
   };
 
   /**
-   * Refuses a new child when the scope holds `MAX_SCOPE_CHILDREN` already. A child released
-   * elsewhere (the loop releases an ended sub-agent) is forgotten first, so it stops counting. A
-   * sub-agent that stayed idle is not released by its delivery, so at the limit the oldest idle
-   * ones are closed to make room, so many idle sub-agents never block a new one. The oldest is the
-   * only rule for which to close; nothing weighs how useful an idle one still is. One with work in
-   * hand is never closed: a run in flight, work running under it, or a task of it whose report has
-   * not been delivered (closing it would lose the report, or cut off a run a message just started).
+   * Refuses a new child under `parentId` when the scope holds `MAX_SCOPE_CHILDREN` already. A
+   * child released elsewhere (the loop releases an ended sub-agent) is forgotten first, so it stops
+   * counting. A sub-agent that stayed idle is not released by its delivery, so at the limit the
+   * least recently active idle one `parentId` started is closed to make room (`IdleLimits`, which
+   * never closes one with work in hand or a report owed). Only what this scope started under
+   * `parentId` is closed: with none of it closable the start fails, even when other owners' or
+   * other extensions' idle agents are there, since closing those frees nothing in this scope.
    */
-  #requireRoom(): void {
+  #requireRoom(parentId: SessionId): void {
     this.#forgetReleased();
 
-    for (const id of [...this.#owned.keys()]) {
-      if (this.#owned.size < MAX_SCOPE_CHILDREN) break;
+    if (this.#owned.size < MAX_SCOPE_CHILDREN) return;
 
-      if (this.#closable(id) && this.#registry.closeAgent(id)) this.#forgetReleased();
-    }
+    this.#limits.closeLeastRecent({ ownerId: parentId, reason: 'node_cap', among: this.#started });
+    this.#forgetReleased();
 
     if (this.#owned.size >= MAX_SCOPE_CHILDREN) {
       throw new ScopeLimitError({ limit: MAX_SCOPE_CHILDREN, what: 'sub-agents' });
+    }
+  }
+
+  /**
+   * Starts the child in the registry. When the conversation holds `MAX_TREE_NODES` nodes, closes
+   * the least recently active closable idle agent this scope started under the starter, and tries
+   * once more; with none
+   * closable it fails as `ScopeLimitError`. A second refusal is thrown as it is: nothing loops.
+   * Commands and services have no such step and keep the registry's own error.
+   */
+  #startChildMakingRoom(params: {
+    parentId: SessionId;
+    startedByCall: CallId;
+    title: string;
+  }): SessionRef {
+    try {
+      return this.#registry.startChild(params);
+    } catch (caughtError) {
+      if (!(caughtError instanceof NodeError) || caughtError.reason !== 'too_many_nodes') {
+        throw caughtError;
+      }
+
+      const made = this.#limits.closeLeastRecent({
+        ownerId: params.parentId,
+        reason: 'node_cap',
+        among: this.#started,
+      });
+
+      if (!made) throw new ScopeLimitError({ limit: MAX_TREE_NODES, what: 'nodes' });
+
+      return this.#registry.startChild(params);
     }
   }
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { UnknownArgumentError } from '../../errors/arguments.errors.js';
-import { DEFAULT_WEB_SEARCH_BACKENDS, REQUEST, SERVER } from '../harness.constants.js';
+import {
+  DEFAULT_MAX_IDLE_SUB_AGENTS,
+  DEFAULT_WEB_SEARCH_BACKENDS,
+  MAX_IDLE_SUB_AGENTS_CEILING,
+  REQUEST,
+  SERVER,
+} from '../harness.constants.js';
 import {
   parseCliSettings,
   parseRequestEnv,
@@ -183,6 +189,7 @@ describe('parseRunEnv', () => {
   it('reads the run limits and files with their default switches', () => {
     expect(parseRunEnv({})).toEqual({
       maxTurns: undefined,
+      maxIdleSubAgents: DEFAULT_MAX_IDLE_SUB_AGENTS,
       modelCallsFile: undefined,
       exitWithParent: false,
       webFetch: true,
@@ -199,6 +206,7 @@ describe('parseRunEnv', () => {
       }),
     ).toEqual({
       maxTurns: 5,
+      maxIdleSubAgents: DEFAULT_MAX_IDLE_SUB_AGENTS,
       modelCallsFile: '/tmp/calls.jsonl',
       exitWithParent: false,
       webFetch: true,
@@ -209,6 +217,27 @@ describe('parseRunEnv', () => {
     });
     expect(parseRunEnv({ MAX_TURNS: '' }).maxTurns).toBeUndefined();
     expect(() => parseRunEnv({ MAX_TURNS: '0' })).toThrow();
+  });
+
+  it('keeps 16 idle sub-agents per agent by default, takes any whole number, and 0 turns the cap off', () => {
+    expect(DEFAULT_MAX_IDLE_SUB_AGENTS).toBe(16);
+    expect(parseRunEnv({ MAX_IDLE_SUB_AGENTS: '' }).maxIdleSubAgents).toBe(16);
+    expect(parseRunEnv({ MAX_IDLE_SUB_AGENTS: '4' }).maxIdleSubAgents).toBe(4);
+    expect(parseRunEnv({ MAX_IDLE_SUB_AGENTS: '40' }).maxIdleSubAgents).toBe(40);
+    expect(parseRunEnv({ MAX_IDLE_SUB_AGENTS: '0' }).maxIdleSubAgents).toBe(0);
+
+    for (const value of ['-1', '1.5', 'many']) {
+      expect(() => parseRunEnv({ MAX_IDLE_SUB_AGENTS: value })).toThrow();
+    }
+  });
+
+  it('takes the most one scope of the host holds for the cap on idle sub-agents, and no more', () => {
+    // The host's scope holds 250 sub-agents: the literal, so the ceiling cannot drift unseen.
+    expect(MAX_IDLE_SUB_AGENTS_CEILING).toBe(250);
+    expect(parseRunEnv({ MAX_IDLE_SUB_AGENTS: '250' }).maxIdleSubAgents).toBe(250);
+    expect(() => parseRunEnv({ MAX_IDLE_SUB_AGENTS: '251' })).toThrow(
+      'Set MAX_IDLE_SUB_AGENTS to at most 250',
+    );
   });
 
   it('enables web_fetch by default and validates an explicit switch', () => {

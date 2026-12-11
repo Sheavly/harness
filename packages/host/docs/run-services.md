@@ -241,8 +241,7 @@ through the place holds them.
 
 ## The idle sub-agents the host tracks
 
-Internal to the host: no extension sees it, and nothing calls the close function yet (a later host
-policy will).
+Internal to the host: no extension sees it. `IdleLimits` is the one caller of the close function.
 
 - **One `IdleAgents` per `runServices` call**, passed to every extension's `child-sessions` scope.
   It holds the running set (the children with a `runChild` in flight, which is what refuses a second
@@ -277,8 +276,42 @@ policy will).
   (`owner_cap`, `idle_time` or `node_cap`) and the owner's lineage as `ownerIds`, read before the
   close, so the owner and its ancestors may ask and no one else; a refusal records nothing. It is
   memory only: a reopened conversation starts with an empty record and answers as for any
-  missing node. Nothing calls the close yet, so nothing is recorded yet.
-- `ChildSessionsScope.close` and its room rule keep their own rules for now.
+  missing node.
+- **The limits** (`IdleLimits`, one per `runServices` call, built after `IdleAgents`) are when the
+  host closes an idle sub-agent by itself, always through `closeForgettable` and only the ones the
+  starter itself started, and of those only the ones started through the same extension's
+  `child-sessions` scope: the caller names the candidates (`among`), a scope its own set of
+  started children, so one extension's starts never close another extension's agents, even under
+  the same owner. It picks the least recently active by idle-since (never by start time;
+  ties keep the order they started in) and, when the never-forget rules protect that one, takes the
+  next. Two things use it:
+  - **The per-owner cap** (`maxIdleSubAgents` of `runServices`, `MAX_IDLE_SUB_AGENTS` of the
+    backend, 16 there and at most 250; 0 or none is off). The cap is per owner and per extension:
+    an agent keeps at most that many idle sub-agents of each extension that it started
+    (the extension that started the one that went idle, from the scopes' started sets; an agent no
+    extension has adopted yet, a restored one, counts with all of the owner's), restored ones
+    included; past it the least recently active are closed as `owner_cap`
+    until it holds or none left can be closed (it then stays over the cap and tries again at the
+    next idle or start; it never fails anything). It is checked when one of an owner's sub-agents
+    goes idle, in a microtask, so closing never sends the closed sessions' updates to listeners
+    that have not heard of that idle yet, and again at each `startChild` of that owner.
+  - **The hard limits**, always on, replace a failure. At `MAX_SCOPE_CHILDREN` in a scope, or at
+    `MAX_TREE_NODES` in the conversation (the registry's `too_many_nodes`), `startChild` closes the
+    least recently active closable idle agent that scope started under the starter as `node_cap`
+    and, for the node limit, tries the registry once more (a second refusal is thrown as it is:
+    the registry's own error, not the message below; closing and starting are synchronous, so it
+    is a limit that does not arise in practice). With none to close it fails with a
+    `ScopeLimitError` that says to close one first, even when other owners' or other extensions'
+    idle agents could be closed: closing those frees nothing in this scope, and no extension may
+    close another's. Only a sub-agent start does this: a command or a service at the node limit
+    keeps the registry's error.
+  - **Known limits.** A scope still holds the id of an agent the host closed until its next sweep
+    of released children: `send` and `report` on it say the session was released, `runChild` that
+    it is unknown (`SessionError`s, pinned by `idle-limits-scopes.test.ts`). A message to a restored
+    agent that is being prepared (its history read before its next run) when the host closes the
+    agent reads as 'started another run': the message was not sent and nothing was started, and
+    the model starts a new sub-agent; the wording is not specific to this cause.
+- `ChildSessionsScope.close` (the `control` tool's `close`) keeps its own rules.
 
 ## Testing a scope
 

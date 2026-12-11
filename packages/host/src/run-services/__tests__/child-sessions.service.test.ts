@@ -8,6 +8,7 @@ import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { SessionError } from '@sheavly/runtime/errors/sessions.errors';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
+import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { ScopeLimitError } from '../../errors/scopes.errors.js';
 import { scopeRun } from '../../testing/scope-run.fake.js';
 import { MAX_SCOPE_CHILDREN } from '../run-services.constants.js';
@@ -16,6 +17,9 @@ import { MAX_SCOPE_CHILDREN } from '../run-services.constants.js';
 const PUBLISHERS = Object.getOwnPropertyNames(SessionRegistry.prototype).filter((name) =>
   name.startsWith('publish'),
 );
+
+const clock = useFixedClock();
+const STEP_MS = 1000;
 
 const call = (id: string) => callIdSchema.parse(id);
 // Typed as a session id, the value is the one a user's message carries.
@@ -178,9 +182,15 @@ async function fullScope() {
 
   const idOf = (index: number) => children[index]?.id ?? parentId;
   const sessions = run.harness.sessions;
-  /** The children at `indexes` finish a run and stay idle; the others go on running. */
+  /**
+   * The children at `indexes` finish a run and stay idle, in the order given and a step apart, so
+   * the first is the least recently active; the others go on running.
+   */
   const finishRuns = (...indexes: number[]) => {
-    for (const index of indexes) sessions.idle({ id: idOf(index), outcome: 'completed' });
+    for (const index of indexes) {
+      clock.advance(STEP_MS);
+      sessions.idle({ id: idOf(index), outcome: 'completed' });
+    }
   };
   /** Takes one more child, so the scope has to make room, and answers whether it was started. */
   const startFresh = () => sessions.get(start('fresh').id)?.title === 'fresh';
@@ -267,19 +277,20 @@ describe('the child-sessions service: closing a sub-agent', () => {
 });
 
 describe('the child-sessions service: sub-agents that stayed idle', () => {
-  it('closes the oldest idle ones to make room at the limit, and never one that is running', async () => {
+  it('closes the least recently active idle ones to make room at the limit, and never one that is running', async () => {
     const { sessions, start, idOf, finishRuns, startFresh } = await fullScope();
 
-    // The oldest is running and the next two have finished a run and stayed idle.
-    finishRuns(1, 2);
+    // The first is running. The third went idle before the second: it started later but was
+    // active less recently, so it is the one that goes first.
+    finishRuns(2, 1);
 
     expect(startFresh()).toBe(true);
-    expect(sessions.isReleased(idOf(1))).toBe(true);
+    expect(sessions.isReleased(idOf(2))).toBe(true);
     expect(sessions.get(idOf(0))?.state).toBe('running');
     // One closed made room for one: the next idle one is still there until room is needed again.
-    expect(sessions.get(idOf(2))?.state).toBe('idle');
+    expect(sessions.get(idOf(1))?.state).toBe('idle');
     expect(() => start('no room')).not.toThrow();
-    expect(sessions.isReleased(idOf(2))).toBe(true);
+    expect(sessions.isReleased(idOf(1))).toBe(true);
     expect(() => start('and now none idle is left')).toThrow(ScopeLimitError);
   });
 

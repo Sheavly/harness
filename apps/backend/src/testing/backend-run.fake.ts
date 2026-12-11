@@ -65,6 +65,8 @@ export function openBackendRun(params: {
   instructions?: string | undefined;
   baseInstructions?: string | undefined;
   omitInstructionSections?: readonly string[] | undefined;
+  /** The most idle sub-agents each agent keeps (`BackendHarnessOptions`); none, no cap. */
+  maxIdleSubAgents?: number | undefined;
   /** `resume` carries on a stored conversation. */
   resume?: StoredLog;
   /** Where the run's node, tree and usage channels are stored: the wire a client reads. */
@@ -94,6 +96,7 @@ export function openBackendRun(params: {
     instructions: params.instructions,
     baseInstructions: params.baseInstructions,
     omitInstructionSections: params.omitInstructionSections,
+    maxIdleSubAgents: params.maxIdleSubAgents,
     resume: params.resume,
     channels: params.channels,
   });

@@ -86,8 +86,11 @@ export class NodeFieldInvalidError extends Error {
 }
 
 /**
- * A scope already holds the most it may (`MAX_SCOPE_CHILDREN` sub-agents not yet released): the
- * limit keeps one extension from filling the nodes the whole conversation shares.
+ * A sub-agent cannot be started: a scope already holds the most it may (`MAX_SCOPE_CHILDREN`
+ * sub-agents not yet released, a limit that keeps one extension from filling the nodes the whole
+ * conversation shares) or the conversation holds the most nodes it may (`MAX_TREE_NODES`), and the
+ * host could close none of the starter's idle sub-agents to make room. The text is fixed, so the
+ * model that reads it is told what to do and nothing written by a model or a user.
  */
 export class ScopeLimitError extends Error {
   override name = 'ScopeLimitError';
@@ -95,7 +98,7 @@ export class ScopeLimitError extends Error {
 
   constructor(params: { limit: number; what: string }) {
     super(
-      `This scope already holds ${String(params.limit)} ${params.what}: wait for some to be released`,
+      `No room to start another sub-agent: the limit of ${String(params.limit)} ${params.what} is reached and none of the ones you started can be closed now. Close one first (control with action close; only an idle one whose report has arrived can be closed), or wait for one to finish.`,
     );
     this.limit = params.limit;
   }

@@ -447,7 +447,14 @@ for `MODEL_RETRIES`, and so on; the environment overrides it), as
   See
   [sending a call](../../../packages/providers/docs/backends.md#sending-a-call-timeouts-and-retries).
 - `parseServerEnv` and `parseRunEnv`: where it listens, and how each conversation runs
-  ([serve.md](serve.md#settings)).
+  ([serve.md](serve.md#settings)). `MAX_IDLE_SUB_AGENTS` (`backend.max-idle-sub-agents`, default
+  16, `0` for no cap, at most 250) is the most idle sub-agents each agent keeps of those it
+  started, for each extension on its own (one extension's starts never close another's): past it
+  the host closes the least recently active one that nothing protects (a running one, one with a
+  report owed, an approval or a queued message is never closed), and a closed one is told to the
+  model on later use of its id. It is passed as `maxIdleSubAgents` to `createBackendHarness`,
+  which gives it to the host's `runServices`; an app that does not pass it has no cap. The
+  host's own closing when a start finds no room needs no setting.
 - `harness.constants.ts`: the request policy. A run has no turn limit unless `MAX_TURNS` sets one.
 
 No package has any of these: another backend reads its own settings and composes its own run.

@@ -8,7 +8,7 @@
 // host's `Harness` type imports its registries from (`harness-registry-types.utils.js`), plus the
 // host helper that builds a harness, the node registry's entry quota (`REGISTRY_PARTS`) and the
 // host's idle-forgetting policy (`IDLE_POLICY_MODULES`: close-forgettable, never-forget,
-// subtree-of, idle-agents service/types/constants), which closes sub-agents with no authority
+// subtree-of, idle-agents service/types/constants, idle-limits service), which closes sub-agents with no authority
 // beyond an owner id; type-only imports of those stay allowed like the registries'. A relative path into a workspace's `src/` and a package
 // specifier with `..` segments are resolved to the module they reach first. Not covered: files
 // under `testing/` and `__tests__` (exempt by file kind), and value imports of the loop's runner
@@ -38,6 +38,7 @@ const IDLE_POLICY_MODULES = [
   '@sheavly/host/run-services/never-forget.helper',
   '@sheavly/host/run-services/subtree-of.helper',
   '@sheavly/host/run-services/idle-agents.service',
+  '@sheavly/host/run-services/idle-limits.service',
   '@sheavly/host/run-services/idle-agents.types',
   '@sheavly/host/run-services/idle-agents.constants',
 ];

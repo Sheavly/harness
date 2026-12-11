@@ -51,6 +51,8 @@ export function scopeRun(
     attachments?: RunAttachments;
     attachmentAccess?: AttachmentAccess;
     historyAccess?: HistoryAccess;
+    /** The most idle sub-agents an owner keeps (`runServices`); none, no cap. */
+    maxIdleSubAgents?: number;
     /** A reopened conversation: the stored log to carry on from, and the counter its store left. */
     reopened?: { resume: StoredLog; ids: NodeIds };
   } = {},
@@ -98,6 +100,7 @@ export function scopeRun(
           attachments: options.attachments,
           attachmentAccess: options.attachmentAccess,
           historyAccess: options.historyAccess,
+          maxIdleSubAgents: options.maxIdleSubAgents,
         }),
       });
       const result = await host.activate({ signal: new AbortController().signal });

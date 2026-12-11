@@ -3,7 +3,9 @@ import { contextWindowSchema } from '@sheavly/protocol/model/model.validator';
 import { isHostName } from '../api/request-origin.utils.js';
 import { UnknownArgumentError } from '../errors/arguments.errors.js';
 import {
+  DEFAULT_MAX_IDLE_SUB_AGENTS,
   DEFAULT_WEB_SEARCH_BACKENDS,
+  MAX_IDLE_SUB_AGENTS_CEILING,
   MAX_RETRIES,
   REQUEST,
   SERVER,
@@ -31,7 +33,10 @@ const list = (params: { message: string; valid: (entry: string) => boolean }) =>
     )
     .pipe(z.array(z.string().refine(params.valid, { error: params.message })));
 
-/** A whole number of milliseconds or retries from env, or the default when it is unset. */
+/**
+ * A whole number from env (a count of milliseconds, retries or sub-agents, 0 or more), or the
+ * default when it is unset or empty.
+ */
 const count = (fallback: number) =>
   z
     .string()
@@ -175,7 +180,8 @@ export function parseServerEnv(env: Record<string, string | undefined>) {
 
 /**
  * How the backend runs each conversation, from its environment: `MAX_TURNS` (no limit unless
- * set), `MODEL_CALLS_FILE` (each model call's full request appended there, one JSON line each),
+ * set), `MAX_IDLE_SUB_AGENTS` (the idle sub-agents an agent keeps of those it started, 16 unless
+ * set, 0 for no cap), `MODEL_CALLS_FILE` (each model call's full request appended there, one JSON line each),
  * `SERVER_EXIT_WITH_PARENT` (stop when stdin closes: the UI that started it is gone),
  * `SUMMARY` (summarize a long history when the context nears the window; on unless "false") and
  * `CONTEXT_WINDOW` (the window every model is told it has, instead of its file's: for a check
@@ -187,6 +193,15 @@ const runEnvSchema = z.object({
     .optional()
     .transform((value) => (value === undefined || value === '' ? undefined : Number(value)))
     .pipe(z.number().int().min(1).optional()),
+  /** A whole number up to what a scope holds; 0 is off. */
+  MAX_IDLE_SUB_AGENTS: count(DEFAULT_MAX_IDLE_SUB_AGENTS).pipe(
+    z
+      .number()
+      .max(
+        MAX_IDLE_SUB_AGENTS_CEILING,
+        `Set MAX_IDLE_SUB_AGENTS to at most ${String(MAX_IDLE_SUB_AGENTS_CEILING)}`,
+      ),
+  ),
   MODEL_CALLS_FILE: optionalSetting,
   SERVER_EXIT_WITH_PARENT: optionalSetting,
   WEB_FETCH: optionalSetting.pipe(z.enum(['true', 'false']).default('true')),
@@ -221,6 +236,7 @@ export function parseRunEnv(env: Record<string, string | undefined>) {
 
   return {
     maxTurns: parsed.MAX_TURNS,
+    maxIdleSubAgents: parsed.MAX_IDLE_SUB_AGENTS,
     modelCallsFile: parsed.MODEL_CALLS_FILE,
     exitWithParent: parsed.SERVER_EXIT_WITH_PARENT === 'true',
     webFetch: parsed.WEB_FETCH === 'true',

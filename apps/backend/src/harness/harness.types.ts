@@ -114,6 +114,11 @@ export type BackendHarnessOptions = Pick<
    * reference the model reads is one of this conversation's. Default: an in-memory store.
    */
   attachmentStore?: AttachmentStore | undefined;
+  /**
+   * The most idle sub-agents each agent keeps of those it started: past it the least recently
+   * active is closed. 0 or none is no cap; a served conversation passes `MAX_IDLE_SUB_AGENTS`.
+   */
+  maxIdleSubAgents?: number | undefined;
   /** Keeps each sub-agent's history durably (see `SubAgentOptions.keepHistory`); none keeps nothing. */
   keepAgentHistory?: Parameters<typeof createSubAgentTool>[0]['keepHistory'];
   /**
