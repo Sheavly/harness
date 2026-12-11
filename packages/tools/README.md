@@ -24,7 +24,8 @@ The compact child role covers assignment scope, status reporting, parent steerin
 handoff. Shared guidance is injected once rather than repeated in that role.
 
 ```ts
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
+import { createAwaitTasksTool } from '@sheavly/tools/tasks/await-tasks.tool';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { createWebFetchTool } from '@sheavly/tools/web-fetch/web-fetch.tool';
 import { createWebSearchTool } from '@sheavly/tools/web-search/web-search.tool';
@@ -34,7 +35,8 @@ const tools = [
   createWebFetchTool(),
   // The app explicitly selects a backend; the search tool has no default.
   createWebSearchTool({ backend: createTavilySearchBackend() }),
-  ...createTaskTools(harness.tasks),
+  // Groups work by node id, through a `NodeWorkControl` over the run's task registry.
+  createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks: harness.tasks }) }),
   // `scopes` are the run's session and task scopes (see docs/sub-agents.md), not its registries.
   createSubAgentTool({ scopes, provider, tools: [] }),
 ];
@@ -42,7 +44,7 @@ const tools = [
 
 | Module                 | Tools                                                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tasks/`               | `task_status`, `await_tasks`: inspect and group background tasks, by task id or node id                                                    |
+| `tasks/`               | `await_tasks`: group the completions of background work, by node id                                                                        |
 | `nodes/`               | `nodes`, `inspect`: list the nodes below the calling session as a bounded tree, and look into one, with its activity on request            |
 | `control/`             | `control`: cancel, message, interrupt or close a node by its id, the one tool to stop or steer running work                                |
 | `output/`              | `read_output`, `search_output`: read ranges of, and search, a command's stored complete output                                             |
@@ -77,12 +79,12 @@ been idle and the first line of its last report. `inspect` shows one node: its f
 runs it, its report (cut at 4,000 characters, marked) and the end of its output (2,000, with the
 `output_ref` to read the rest). Every title, status, command, error, report and output a node
 supplies is untrusted: a title, status, command and error is one escaped line, and a report and an
-output keep their lines with their tags swapped, as `formatTask` and `read_output` do, between two
+output keep their lines with their tags swapped, as `read_output` does, between two
 lines of dashes longer than any run in the body, so none can close the envelope it is shown in,
 imitate a notice header or pass a forged line off as the tool's own. An id of another branch, a released
 node and one that never was read alike (`not_found`), except an id a host closed to keep within a
 limit: for the agent that started it and its ancestors `inspect` and `control` (and only they:
-`await_tasks` and `cancel_task` answer with the generic task text) give one fixed sentence for the
+`await_tasks` answers with the generic task text) give one fixed sentence for the
 reason, that it was closed to stay within that limit, that its history can still be searched with
 `search_history` and that `start_agent` starts a new sub-agent (`closedNodePrompt`, through
 `missingNodeError`), never with its title.
@@ -96,16 +98,17 @@ escaped and the block between two lines of dashes. Entry numbers are the log's o
 node that is no sub-agent or keeps no stored history, a note replaces the section. A released
 sub-agent has no node, so `inspect` cannot address it; `search_history` still reaches its history.
 
-`task_status` returns an immediate snapshot for inspection, not a wait. Running snapshots remind
-the agent to finish independent work and yield without tool calls rather than poll. Required task
-results arrive automatically through the loop; services need not exit before a prompt finishes.
-`await_tasks({ ids, reason })` registers a group immediately and holds its completion notices until
+Required task results arrive automatically through the loop, and the running-tasks notice tells
+the agent to finish independent work and yield without tool calls rather than poll; services need
+not exit before a prompt finishes. `await_tasks({ ids, reason })` takes node ids (the ones
+`start_agent`, `run_command` and `nodes` show), acts through a `NodeControl`, registers a group
+immediately and holds its completion notices until
 all members finish. Its required reason explains the dependent decision or next step to the agent's
 future self after a summary, rather than merely saying "waiting for results". A task whose notice
 was already delivered is refused with an error result: finished work reaches the model once.
 
 `read_output` and `search_output` (`createOutputTools(store)`) read a command's complete stored
-output by `output_ref`, which `run_command`, `task_status` and the task-finished notice print next
+output by `output_ref`, which `run_command` and the task-finished notice print next
 to the bounded preview. Give them the one conversation's `OutputStore`: a reference that is not in
 it is `not_found`, so a call cannot reach another conversation's logs, and a reference is a UUID,
 never a path. `read_output` returns up to 64 KiB from a byte offset on character boundaries with

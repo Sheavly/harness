@@ -42,7 +42,7 @@ runner itself. It then composes:
 | `read_attachment`                                     | `@sheavly/attachments` | Pages through the text of a file of this conversation (the rest of a cut file), in every run; text only, never bytes                                                  |
 | `attach_file`                                         | `@sheavly/attachments` | Brings one file of the workspace in as an attachment (a screenshot), with the confinement of `read_file`; a kind the run's types do not take is refused               |
 | `run_command`                                         | `@sheavly/coding`      | Commands, piped and chained without a shell; the user is asked before any they have not allowed                                                                       |
-| `task_status`, `await_tasks`                          | `@sheavly/tools`       | Inspect background work, or group its completions with a reason                                                                                                       |
+| `await_tasks`                                         | `@sheavly/tools`       | Group the completions of background work, by node id, with a reason                                                                                                   |
 | `control`                                             | `@sheavly/tools`       | Cancel a command, service or sub-agent by its node id; message, interrupt or close a sub-agent                                                                        |
 | `start_agent`                                         | `@sheavly/tools`       | Sub-agents get file tools, `read_skill`, the run's task registry (scoped to their session) and `run_command`, plus the shared hooks                                   |
 | The AGENTS.md hook                                    | `@sheavly/coding`      | First, so the project's rules apply from the first call                                                                                                               |
@@ -109,8 +109,8 @@ type has checked the bytes. Sub-agents do not get these two tools: `attachments`
 with them.
 
 Sub-agents receive the same file tools, including `glob`, `grep` and `delete_file`, and enabled web
-tools as the main agent. Their `task_status`, `control` and `await_tasks` operate on their own
-task registry, including at the nesting limit; only further delegation is disabled there.
+tools as the main agent. Their `control` and `await_tasks` operate on the work of their own
+session, including at the nesting limit; only further delegation is disabled there.
 Sub-agents run commands on their own task registries with the same workspace permissions and
 approvals as the parent. They receive the same hooks, including `.sheavly/` hooks only when the
 workspace is trusted. A child's finite work keeps that child active before it reports to its parent.
@@ -152,7 +152,7 @@ keys are exported by `@sheavly/extension/run-services/run-services.utils`:
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | `INSTRUCTIONS`, `MAIN_SESSION`                   | The system prompt (a live read-only view) and the run's main session                         |
 | `SESSION_INFO`, `CHILD_SESSIONS`                 | Read-only session metadata; the sub-agents the extension started                             |
-| `BACKGROUND_TASKS`, `TASK_CONTROL`               | The tasks the extension started; any task of the calling session                             |
+| `BACKGROUND_TASKS`, `NODE_CONTROL`               | The tasks the extension started; any node's work of the calling session, by node id          |
 | `NODES`                                          | The nodes under the calling session at any depth, read only (`node:read`)                    |
 | `HISTORY`                                        | The stored history of the calling session and what is under it, read only (`history:read`)   |
 | `MODEL`                                          | The run's provider, for model calls                                                          |
@@ -166,8 +166,8 @@ registry. `MAIN_SESSION` is a frozen copy, and what a scope returns or shares is
 `APPROVALS` builds the request itself: attributed to the extension, no `keeps`, no `always_allow`,
 so an answer never becomes an allow rule, unless the manifest declares `approval:as-tool` (the
 request may name a tool the extension contributes) or `approval:keep` (it may offer to
-keep an answer, shown to the user). `TASK_CONTROL` trusts the `sessionId` it is given, so
-`task:*-any` lets an extension name any session of the run. The `sub-agents` service `agents`
+keep an answer, shown to the user). `NODE_CONTROL` trusts the `sessionId` it is given, so
+`node:control` lets an extension name any session of the run. The `sub-agents` service `agents`
 provides is write-only (`share`). This is least privilege, not a sandbox (see
 [scoped run services](../../../packages/host/docs/run-services.md)); an extension gets its
 configuration from its settings (see "Layered extension settings" below), not from the

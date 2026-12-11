@@ -103,12 +103,12 @@ like `read:sed *` names a command `read:sed` and matches nothing real.
 
 ### Background lifecycle
 
-`background: true` returns a task id immediately. It is always finite work, such as a build, test
+`background: true` returns the node id of the work immediately. It is always finite work, such as a build, test
 run or CI wait: the tool starts it with `commandTaskWork`, so the loop keeps the calling prompt
 alive until it delivers the result. The model does not choose the kind.
 The agent finishes independent work and ends its turn without tool calls. Completion is
 delivered automatically and wakes it, so the launch result tells it not to call `await_tasks` for
-one task; `task_status` is for requested inspection or diagnosis, not polling.
+one task; `nodes` and `inspect` are for requested inspection or diagnosis, not polling.
 
 Use `start_service({ command, cwd? })` for a persistent server or watcher. It parses, approves and
 captures output exactly like `run_command` (both share `command-launch.helper.ts`), but starts
@@ -118,8 +118,8 @@ it with `control` (action `cancel`) when finished. A `backgroundKind` sent to `r
 Only when several results must be read together to make one decision, `await_tasks({ ids, reason })` registers a completion
 group immediately: the registry holds their notices until all members finish, then delivers them
 together with the reason. Explain the dependent decision or next step for your future self after
-a summary, not just "waiting for results". Grouping does not block the tool call or make
-`task_status` a wait tool.
+a summary, not just "waiting for results". Grouping does not block the tool call, and the ids are
+node ids.
 
 `background: true` calls start required finite work; persistent processes use `start_service`.
 Interrupting a run stops its wait and cancels its background work; closing a conversation

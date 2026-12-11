@@ -40,8 +40,10 @@ import type { Provider } from '@sheavly/core/provider/provider.types';
 Completion notices render timing, intervening user-message counts and an optional starting tool
 call ID alongside a fenced agent-authored reason; grouped completions keep one wrapper wait-reason
 block and per-member context.
-Transient `running-tasks` snapshots render total/omitted counts, escaped one-line task IDs, titles
-and scalar group IDs, epoch start times and individually fenced agent-authored reasons as DATA.
+Transient `running-tasks` snapshots render total/omitted counts, escaped one-line node IDs
+(`nodeId`, and `groupNode` for the group), titles, epoch start times and individually fenced
+agent-authored reasons as DATA. The wire-only task `id` and `group` are never shown to the model;
+an entry without `nodeId` renders without an id.
 The formatter supplies the no-polling/wait handling policy, never commands or task output.
 Authored notice and checkpoint handling policies and the shared tool call-description guidance
 live in adjacent internal `*.prompt.ts` files, alongside pure typed renderers for the complete

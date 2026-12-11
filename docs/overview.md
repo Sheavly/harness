@@ -137,7 +137,7 @@ A new workspace comes from `npm run new` (README, "Workspace layout"); the `shea
 | `packages/runtime/src/`   | `@sheavly/runtime`, the generic services a run uses: `sessions/`, `tasks/` (background tasks), `approvals/`, `locks/` (`KeyedLocks`, serialized changes per key), and their errors; `errors/errors.utils.ts`; fakes for them in `testing/`                                                                                                                                                 |
 | `packages/process/src/`   | `@sheavly/process`, the process runner: `process/` (`ProcessRunner`, `runScript`, deadlines, secret-scrubbed env), `ProcessKillError` and `ProcessInterruptedError` (`errors/`), the `testProcesses` fake (`testing/`)                                                                                                                                                                     |
 | `packages/workspace/src/` | `@sheavly/workspace` (coding): the project on disk. `workspace/` (path confinement), `working-root/`, `file-reads/`, `scratch/`, their errors, and the fake `useTempWorkspace` (`testing/`)                                                                                                                                                                                                |
-| `packages/tools/src/`     | `@sheavly/tools`, the generic tools: `sub-agent/` (`start_agent`, `report_status`), `control/` (`control`), `tasks/` (`task_status`, `await_tasks`)                                                                                                                                                                                                                                        |
+| `packages/tools/src/`     | `@sheavly/tools`, the generic tools: `sub-agent/` (`start_agent`, `report_status`), `control/` (`control`), `tasks/` (`await_tasks`)                                                                                                                                                                                                                                                       |
 | `packages/loop/src/`      | `@sheavly/loop`: `streamAgent` / `runAgent`, events, the ordered queue, abort helpers, hooks; `HookError` and `StreamEndedError` (`errors/`)                                                                                                                                                                                                                                               |
 | `packages/host/src/`      | `@sheavly/host`: `createHarness`, the registries one run shares around the provider a UI picked, and `runServices` (`run-services/`), which hands them to every extension. No tools, hooks or settings of its own, and no UI                                                                                                                                                               |
 | `extensions/coding/src/`  | `@sheavly/coding` (coding): the coding tools (`files/`, `read-file/`, `write-file/`, `edit-file/`, `run-command/`) and `createCodingExtension` (`extension/`: coding as an extension of a run, which opens its own workspace and process runner); the coding policy: `trust/`, `project-hooks/` (`.sheavly/`), `agents-md/`, `skills/`; their errors and `CommandRefusedError` (`errors/`) |
@@ -161,7 +161,7 @@ a tool or a hook for it.
 | `createHarness` (`@sheavly/host`)           | Any LLM project: text parsing and extraction, chat wrappers, no repo | The session, task and approval registries a run shares, around the provider the UI picked. Opens no workspace and reads no file                |
 | `createCodingExtension` (`@sheavly/coding`) | A coding agent in a repo                                             | An extension on a harness's run services: it opens its own `Workspace`, file reads and `ProcessRunner`, and takes the `KeyedLocks` it is given |
 
-The UI builds its tools and hooks on those: `createTaskTools(tasks)`, `createSubAgentTool({ … })`
+The UI builds its tools and hooks on those: `createAwaitTasksTool({ nodeControl })`, `createSubAgentTool({ … })`
 and `createMessageAgentTool` (`@sheavly/tools`); a coding UI's `createReadFileTool({ workspace })`,
 `createRunCommandTool({ processes, … })` and the rest (`@sheavly/coding`); `agentsMdSource` (built with
 `createInstructionHook` from `@sheavly/core`) and, if it trusts the workspace, `loadProjectHooks` (both `@sheavly/coding`). The backend app does
@@ -174,7 +174,10 @@ const harness = createHarness({ provider, title: prompt });
 for await (const event of streamAgent({
   provider: harness.provider,
   instructions: harness.instructions,
-  tools: [extractTool, ...createTaskTools(harness.tasks)],
+  tools: [
+    extractTool,
+    createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks: harness.tasks }) }),
+  ],
   hooks: [],
   messages: [{ role: 'user', content: prompt }],
   tasks: harness.tasks,

@@ -80,7 +80,7 @@ import type { BackgroundTaskScope } from '@sheavly/extension/run-services/run-se
 
 `run-services.utils` holds `INSTRUCTIONS` (`instructions`), `MAIN_SESSION` (`main-session`),
 `APPROVALS` (`approvals`), `SESSION_INFO` (`session-info`), `CHILD_SESSIONS` (`child-sessions`),
-`BACKGROUND_TASKS` (`background-tasks`), `TASK_CONTROL` (`task-control`), `NODES` (`nodes`:
+`BACKGROUND_TASKS` (`background-tasks`), `NODE_CONTROL` (`node-control`: grant `node:control`, see below), `NODES` (`nodes`:
 the nodes under a session, read only, grant `node:read` for `list`, `subtree`, `get` and
 `closedReason`, the reason a host closed a gone sub-agent for: as wide as `get` and `list`, the
 caller's `sessionId` is a parameter as for the other node reads, answered only for that session
@@ -91,10 +91,19 @@ history of a session and of every session under it, read only, grant `history:re
 manifest lists in `services.requires` or `optional`, so it is a contract: a test pins each one.
 The doc comment of each key says which grants apply. A service matches by name, not by key object.
 
+`NODE_CONTROL` (`NodeControl`) is what an agent does to the work of a node it started, by NODE id:
+`cancel`, `interrupt` (stop to correct, not to end) and `group` (the completion group `await_tasks`
+registers), all behind the one grant `node:control`, whatever extension started the work. No call
+takes or returns a task id: the host resolves the node to its work. Every call names the
+`sessionId` it is about and acts only on a node whose work that session started; another
+session's node, a released one and one with no work read alike, as nothing. The service cannot
+know the caller, so it trusts the `sessionId` it is given and one without it is refused: the
+grant lets an extension name any session of the run.
+
 `run-services.types` defines `ApprovalRequester`, `ExtensionApprovalRequest` and
 `SystemPromptView`, and re-exports as types the views the keys carry, which the runtime and core
 define: `SessionInfoView`, `SessionLifecycleUpdate`, `ChildSessionScope`, `RunChildParams`,
-`RunChildResult`, `BackgroundTaskScope`, `TaskStarter`, `TaskControl`, `NodeInspection`,
+`RunChildResult`, `BackgroundTaskScope`, `TaskStarter`, `NodeControl`, `NodeInspection`,
 `HistoryReader`, `OutputReader`,
 `OutputCapture`, `AttachmentReader` and `AttachmentTextRead`. They are imported with `import type`, so the package depends on
 `@sheavly/runtime` for types only. The values are still made by `@sheavly/host`. A

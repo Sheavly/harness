@@ -2,14 +2,14 @@
 
 Sub-agents, the background task tools, command output reading and history search, as one extension that other extensions share their tools with.
 
-`createAgentsExtension` adds the task tools (`task_status`, `await_tasks`), `nodes`
+`createAgentsExtension` adds the task tool (`await_tasks`), `nodes`
 and `inspect` (the nodes below the calling session), `read_output` and `search_output` (when the
 host supplies an output store), `start_agent` with
 `control` (cancel, message, interrupt or close a node by its id) and the history tools (when the host supplies the `history` service). It is generic: nothing here knows about files
 or commands. It reads the run's scoped services from the run services
 (`@sheavly/extension/run-services/run-services.utils`) in `activate`, as any extension can, so the host
 must supply them (`runServices`): `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`,
-`TASK_CONTROL`, `NODES`, `MODEL`, `INSTRUCTIONS` and, with an output store, `OUTPUT_READER`, and,
+`NODE_CONTROL`, `NODES`, `MODEL`, `INSTRUCTIONS` and, with an output store, `OUTPUT_READER`, and,
 when the app keeps attachments, `ATTACHMENTS`, which lets `start_agent` hand a sub-agent files of
 the conversation by reference (without it a call that names files is refused, saying the run
 keeps none). It holds no
@@ -43,13 +43,13 @@ or a tool its history called is gone (a call to a tool that never existed is ign
 selector throws. One message starts it at a time; a second meanwhile is refused. Without `history` the adopted ones cannot be run (nothing was kept
 to run them from): they stay idle, `control` cannot reach them, and only ending the conversation
 closes them. Its `sheavly.json` declares the services it requires
-(`session-info`, `child-sessions`, `background-tasks`, `task-control`, `nodes`, `model`,
+(`session-info`, `child-sessions`, `background-tasks`, `nodes`, `node-control`, `model`,
 `instructions`),
 reads optionally (`output-reader`, `attachments`, `history`) and provides (`sub-agents`, with the grant it
 understands, `sub-agent:share`, under `services.grants`), every grant it uses
 (`session:read`, `sub-agent:create`, `sub-agent:message`, `sub-agent:observe`,
-`sub-agent:report`, `task:start`, `task:read`, `task:cancel`, `task:read-any`,
-`task:cancel-any`, `node:read`, `history:read`, `model:call`, `output:read`, `attachment:read`: what each allows is in
+`sub-agent:report`, `task:start`, `task:read`, `task:cancel`, `node:read`,
+`node:control`, `history:read`, `model:call`, `output:read`, `attachment:read`: what each allows is in
 [scoped run services](../../packages/host/docs/run-services.md)), its setting
 (`agents.allowed-sub-agents`) and every tool it can contribute under any option; the host holds it
 to that.

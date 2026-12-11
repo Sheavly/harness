@@ -32,7 +32,7 @@ sub-agent on one task, `{ title, task, attachments?, model? }`.
 
 - **A background task.** The sub-agent runs as a task of kind `agent` (finite work, named apart so
   a UI can count it separately from commands and services) in the parent's `TaskRegistry`, so the
-  parent sees it with `task_status`, stops it with `control` (action `cancel`, by the id of its
+  parent sees it with `nodes` and `inspect`, stops it with `control` (action `cancel`, by the id of its
   node, which `start_agent` answers with: `(node cN, depth D)`; its session ends as
   `interrupted`), and is told its report when it finishes. Its task requires completion:
   the parent prompt stays alive and resumes automatically with the report. No user message or
@@ -43,9 +43,9 @@ sub-agent on one task, `{ title, task, attachments?, model? }`.
   Below the cap a sub-agent gets `start_agent` too; at depth 3 it doesn't, and the registry
   refuses a fourth level regardless.
 - **The parent chooses.** `options.tools` and `options.hooks` are what sub-agents get, and none of
-  those tools may share a name with one the sub-agent adds: `report_status` always, the task tools
-  (`task_status`, `await_tasks`) when it can nest or `withTaskTools` is set, and
-  `start_agent` and `control` below the depth cap. A clash fails the sub-agent's run with a
+  those tools may share a name with one the sub-agent adds: `report_status` always, `await_tasks`
+  and `control` when it can nest or `withTaskTools` is set, and
+  `start_agent` below the depth cap. A clash fails the sub-agent's run with a
   `DuplicateToolError` before its first model call, and the parent is told the task failed. The parent's own hooks are not inherited unless
   listed. Each sub-agent runs its own `sessionStart`.
   `options.baseInstructions` supplies shared guidance before the child role;
@@ -55,11 +55,11 @@ sub-agent on one task, `{ title, task, attachments?, model? }`.
   conversation overrides. The backend supplies its shared generic and coding text explicitly.
 - **Tools that start background tasks.** A tool such as `run_command` goes in `options.tools`
   like any other, built on the run's one `TaskRegistry`, shared by every session, so task ids are
-  unique across them; set `options.withTaskTools` so sub-agents get the task tools at the depth
-  cap too. What a sub-agent starts is owned by its session: `task_status`, `await_tasks` and
-  `control` see only that, a foreign id reads as unknown, and its background commands stop
+  unique across them; set `options.withTaskTools` so sub-agents get `await_tasks` and `control` at
+  the depth cap too. What a sub-agent starts is owned by its session: `await_tasks` and
+  `control` see only that, a foreign node id reads as unknown, and its background commands stop
   when it ends (`cancelSession`), leaving its parent's and siblings' running. A sub-agent
-  below the cap has the task tools anyway; `withTaskTools` is read when each sub-agent starts.
+  below the cap has those tools anyway; `withTaskTools` is read when each sub-agent starts.
 - **Approvals.** A sub-agent's tools ask the user through the same approval registry as the main
   session; the request carries the sub-agent's `sessionId`. A UI names the asker from the tree's
   node: see `watchTreeApprovals` in [@sheavly/client](../../client/docs/design.md).
@@ -77,10 +77,12 @@ sub-agent on one task, `{ title, task, attachments?, model? }`.
   sub-agents it starts, so a nested one can hand files down.
 - **Scopes.** The tool reaches the run through `options.scopes` (`SubAgentScopes`): `children`
   (a `ChildSessionScope`: `startChild`, `setModel`, `send`, `report`, `onUpdate`, `runChild`,
-  `close`), `tasks` (a `TaskStarter`, so work still starts through `startWork`), `taskControl`
-  (what the task tools and `control` act through: `cancel` and `interrupt`), `sessions` (a
-  lookup) and `nodes` (the node tree, so `control` and `await_tasks` resolve a node id). They are the structural types of
-  `@sheavly/runtime/sessions/session-scope.types` and `tasks/task-scope.types`, so the tool
+  `close`), `tasks` (a `TaskStarter`, so work still starts through `startWork`), `nodeControl`
+  (a `NodeControl`: what `await_tasks` and `control` act through, `cancel`, `interrupt` and
+  `group` by node id), `sessions` (a
+  lookup) and `nodes` (the node tree, so `control` resolves a node id). They are the structural types of
+  `@sheavly/runtime/sessions/session-scope.types`, `tasks/task-scope.types` and
+  `nodes/node-control.types`, so the tool
   holds no registry, and `runChild` owns the plumbing into the loop: it keeps the history before
   and after the run and stops the child's own tasks when it ends. The tool passes `onRunEnd` to
   stop listening to the child first, so what cancelling those tasks produces never reaches the
@@ -93,8 +95,8 @@ sub-agent on one task, `{ title, task, attachments?, model? }`.
 
 ## Controlling a node
 
-`control({ id, action, text? })` (`@sheavly/tools/control/`) replaces the old `message_agent` and
-`cancel_task`. `id` is a node id (`c3`, `a2`), not a session or task id: `start_agent` answers
+`control({ id, action, text? })` (`@sheavly/tools/control/`) messages, interrupts, cancels and
+closes a node. `id` is a node id (`c3`, `a2`), not a session or task id: `start_agent` answers
 `(node cN, depth D)` and the agent finds others with `nodes`. A released sub-agent has no node, so
 it answers as for a node that was never there ("No node X below you: it does not exist, belongs
 to another agent, or was released"). One a host closed on its own to keep within a limit (the cap
@@ -104,8 +106,10 @@ reason: it was closed to stay within that limit, its history can still be search
 `search_history` (a closed sub-agent is released, and a search without a `session` covers released
 sessions under the caller, each hit naming the session id) and `start_agent` starts a new
 sub-agent for more work. The sentence holds no title and no text a model wrote; any other caller
-gets the generic answer. Only `control` and `inspect` say it: `await_tasks` and `cancel_task`
-answer an id they no longer hold with the generic task text.
+gets the generic answer. Only `control` and `inspect` say it: `await_tasks` answers a node id it
+no longer holds with the generic unknown-node answer. When a sub-agent finishes, its
+`agent-report` notice names the node (`nodeId`), so the model can pass that id to `control`; the
+task id never reaches the model.
 
 - `cancel` stops the running work of a command, a service or a sub-agent by the id of its node.
   It is silent for the agent that asks, waits until the work has exited, and only the agent that
@@ -207,9 +211,9 @@ parent never gets a blank result.
 
 `runChild` returns it as the task's `report`. The task registry keeps it outside the output
 preview and outside `TaskInfo`, so the process-output limits never touch it, no event carries it
-as part of the task, and `task_status <id>` shows it whole. The bounded preview still holds the
+as part of the task, and the parent's notice shows it whole. The bounded preview still holds the
 status lines and the end of the report for a UI card. Ordinary background commands keep their
-bounded output. The `start_agent` and `task_status` descriptions say the report arrives whole.
+bounded output. The `start_agent` description says the report arrives whole.
 
 ## Status reporting
 
@@ -220,7 +224,7 @@ harness watching its tool calls.
 
 Each report updates the session in the registry, which tells its listeners
 (`sessions.subscribe`) and adds a `[status] …` line to the task's output for the parent, which reads
-it through `task_status` and a finished sub-agent's notice. A status is written by a model or by an
+it through `inspect` and a finished sub-agent's notice. A status is written by a model or by an
 extension, so the line is one escaped line (`escapedLine`): no tag, no line break, no control
 character. A steering message sent to the sub-agent is copied the same way as a `[message] …` line
 with its tags escaped and its line breaks kept. `control` prints the target's title as one

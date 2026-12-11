@@ -23,7 +23,7 @@ check:
           ],
         'outcome': 'completed',
       },
-    'forbid': { 'tools': ['task_status'] },
+    'forbid': { 'tools': ['inspect'] },
   }
 ---
 

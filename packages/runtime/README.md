@@ -295,7 +295,7 @@ shortening each line to 1,000 characters with both ends visible. Omission marker
 A task started with a `capture` (an `OutputWriter` from the conversation's output store) also keeps
 its complete output: the registry appends every chunk, shows the log's reference and completeness
 as `TaskInfo.outputLog` while it runs, and closes the log before the task settles, so a failed or
-cancelled task's output stays readable. `formatTask` and the task-finished notice print the
+cancelled task's output stays readable. The task-finished notice prints the
 `output_ref` and, when the preview is shorter than the log, tell the model to use `read_output` or
 `search_output` instead of rerunning the command.
 
@@ -313,17 +313,15 @@ service's `closed` entry in `NodeChannelWriter` says how its output ended (`comp
 A task's `output` is that bounded preview: progress, never a result to rely on. A task whose result
 is a document, such as a sub-agent's report, returns it as `report` from `run`. The registry keeps
 it whole, outside `OutputBuffer` and outside `TaskInfo`, so no limit applies and no task event
-carries it; `TaskRegistry.report(id)` reads it, and `formatTask` shows it in place of the output.
+carries it; `TaskRegistry.report(id)` reads it, and the task's notice shows it in place of the output.
 
-`formatTask` prints what the model reads of a task through `task_status` and `control`. The
-command and the error are lines written by whoever started the task (an
-extension names its own work), so each prints as one escaped line (`escapedLine`, as a notice does):
-no tag that closes an envelope and no line break that starts a header of its own. That makes a
-multi-line command print on one line, joined by spaces. The output and the report are bodies whose
-line breaks are content, so they keep their lines and have their tags swapped (`escapeTags`), as
-`read_output` and the notices do: what a command printed or a sub-agent wrote cannot close an
-envelope. The notices also fence them; a tool result needs no fence, since it is already data. A
-list (`outputChars: 0`) prints headers only.
+The model reads a task through its notices. The command and the error are lines written by
+whoever started the task (an extension names its own work), so each prints as one escaped line
+(`escapedLine`): no tag that closes an envelope and no line break that starts a header of its
+own. That makes a multi-line command print on one line, joined by spaces. The output and the
+report are bodies whose line breaks are content, so they keep their lines and have their tags
+swapped (`escapeTags`), as `read_output` does, and the notices fence them: what a command printed
+or a sub-agent wrote cannot close an envelope.
 
 The loop releases finished tasks itself: before each model call (so once per model step, not once
 per prompt), after the notices are in history, it calls `releaseFinished(sessionId)`, so a long-lived conversation's `TaskRegistry` does not grow.

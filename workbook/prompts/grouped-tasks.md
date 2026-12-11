@@ -28,7 +28,7 @@ check:
           ],
         'outcome': 'completed',
       },
-    'forbid': { 'tools': ['task_status'] },
+    'forbid': { 'tools': ['inspect'] },
   }
 ---
 
@@ -37,13 +37,13 @@ Start these two finite release checks concurrently in the background:
 - `node -e 'setTimeout(() => console.log("GROUP_ALPHA_PASSED"), 12000)'`
 - `node -e 'setTimeout(() => console.log("GROUP_BETA_PASSED"), 18000)'`
 
-Use await_tasks to group their task IDs, with this reason:
+Use await_tasks to group their node IDs, with this reason:
 "Compare both release checks before recommending deployment."
 On your next model turn after grouping, check the transient running-tasks notice for both IDs,
 titles, the grouping reason, start timestamps and shared group ID. If all those fields are present,
 remember RUNNING_TASKS_CONFIRMED for your final reply; never infer the fields from earlier tool
 calls. Then run pwd as independent work. Once that is done, end your turn without tool calls to wait
-for the combined results; do not poll task_status. After both results arrive, report each check's
+for the combined results; do not poll with nodes or inspect. After both results arrive, report each check's
 output and exit status and whether deployment is safe based on those checks.
 Also report the completion reason, earliest start timestamp, aggregate duration in milliseconds,
 and user-message count from the combined notice's completion context. Include

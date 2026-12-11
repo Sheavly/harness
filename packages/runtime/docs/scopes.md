@@ -46,14 +46,17 @@ not what Node code can do: this is least privilege, not a sandbox.
 | Type                  | Service            | Grants checked                                                                                              | What it omits                                                                 |
 | --------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `BackgroundTaskScope` | `background-tasks` | `task:start` (`start`), `task:read` (`get`, `report`, `list`, `observe`), `task:cancel` (`cancel`, `group`) | other extensions' tasks, `cancelAll`, `cancelSession`, deliveries, `release*` |
-| `TaskControl`         | `task-control`     | `task:read-any` (`getOwned`, `list`, `report`), `task:cancel-any` (`cancel`, `interrupt`, `group`)          | `start`, `cancelAll`, `cancelSession`, deliveries, `release*`                 |
+| `NodeControl`         | `node-control`     | `node:control` (`cancel`, `interrupt`, `group`), each by node id                                            | `start`, `cancelAll`, `cancelSession`, deliveries, `release*`, task ids       |
 
-`TaskControl` is what the `task_status`, `control` and `await_tasks` tools do to every task of
-the calling session, whatever started it. `interrupt` is a cancel with `TASK_INTERRUPT_REASON` as
-the abort reason, which `control`'s `interrupt` uses to stop a sub-agent's run for a correction. Its `sessionId` is always required, because
-`TaskRegistry` reads an absent one as every task of the run. The scope cannot know the calling
-session: the `-any` verbs trust the `sessionId` passed, so `task:*-any` lets an extension name any
-session of the run.
+`NodeControl` (`nodes/node-control.types.ts`) is what the `control` and `await_tasks` tools do to
+the work of every node of the calling session, whatever started it. `NodeWorkControl`
+(`nodes/node-work-control.service.ts`) is its logic over a `TaskRegistry`: it resolves the node to
+its task with `taskIdOf`, checks that the session owns it, and answers nothing for a node that is
+not the session's. `interrupt` is a cancel with `TASK_INTERRUPT_REASON` as the abort reason, which
+`control`'s `interrupt` uses to stop a sub-agent's run for a correction. Its `sessionId` is always
+required, because `TaskRegistry` reads an absent one as every task of the run. The host scope
+cannot know the calling session: it trusts the `sessionId` passed, so `node:control` lets an
+extension name any session of the run.
 
 ## Nodes
 

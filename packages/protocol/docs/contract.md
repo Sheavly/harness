@@ -264,8 +264,11 @@ most 2^53-1 (a larger one would lose precision when compared), and the generated
   update and restart the server, or update this client.
 - **A wire-breaking change is a major bump** (a minor bump while below 1.0.0), written in its
   changeset: a change a client or server of the previous version, or a stored conversation,
-  cannot read. Adding an optional field is not breaking. Nothing yet checks that a breaking change
-  was bumped as one; the changeset is where it is said.
+  cannot read. Adding an optional field is not breaking, and consumers must tolerate unknown
+  optional fields. The one exception today is a strict object (`runningTaskSchema`), which an older
+  schema rejects once it carries the optional `nodeId` or `groupNode`; the line is unpublished and
+  every client of this repository moves together, so the version does not change for it. Nothing
+  yet checks that a breaking change was bumped as one; the changeset is where it is said.
 - **How the code gets it.** `src/version/protocol-version.constants.ts` is generated. Running
   `npm run schema -w @sheavly/protocol` writes it from `package.json` together with the two JSON
   files, so nothing reads a file at run time and it works in a browser. Never edit it, and rerun
@@ -564,6 +567,14 @@ string characters (UTF-16 code units). `total` and `omitted` are nonnegative int
 commands and output. `RunningTask` and `RunningTasksNotice` are inferred protocol types. The count
 equality is enforced by zod parsing; standard generated JSON Schema describes the field bounds
 but cannot express this cross-field arithmetic invariant.
+
+`id` and `group` are wire-only: the model reads the node (`nodeId`, `groupNode`). Consumers must
+tolerate unknown optional fields. `runningTaskSchema` is a closed (strict) object, so a consumer
+built from an older schema rejects a notice that carries the new optional `nodeId` or
+`groupNode`. That is accepted: the line is unpublished and every client of this repository moves
+together, which is why the version does not change. An old stored `agent-report`,
+`task-finished` or running task without `nodeId` renders without an id; that is the limit for old
+histories.
 
 Every kind has a lifetime, declared once in `NOTICE_LIFETIMES` (`notice/notice.constants.ts`); the
 formatter, history, the loop and the channel writers read it through `isPersistentNotice` and
