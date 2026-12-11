@@ -314,7 +314,12 @@ changes who writes the next summary; a sub-agent's uses its pinned model.
 does not move it. A sub-agent restored from a stored conversation runs on the model and effort it
 was stored on (`pinnedProvider`): it is selected from `models.choices` without switching the active
 model, and when it is no longer there the message that wakes the sub-agent is refused with a clear
-answer and nothing starts, never a silent fallback to another model.
+answer and nothing starts, never a silent fallback to another model. A session can also start a
+sub-agent on another model by name: `start_agent` takes a `model`, one of the `name`s of
+`models.choices` (`namedModels`), matched ignoring case and outer whitespace, and the sub-agent runs
+on that model at the effort its choice carries (medium when it has none), again without switching
+the active model. A name two choices share is not offered, so it is neither listed in the tool nor
+selectable; unique names are the way to offer a model for delegation.
 
 **Closing.** A conversation's `close()` leaves its main session idle, so the extensions are not
 stopped by the session ending. `BackendHarness.shutdown` stops them once (a second call waits for

@@ -31,7 +31,7 @@ import { workspacePermissions } from './permissions.helper.js';
 import type { PlacedConversationStore } from '../profiles/placed-conversation-store.service.js';
 import type { Profiles } from '../profiles/profiles.service.js';
 import type { WorkspaceModels } from '../profiles/profiles.types.js';
-import { pinnedProvider, selectedProvider } from './selected-provider.helper.js';
+import { namedModels, pinnedProvider, selectedProvider } from './selected-provider.helper.js';
 
 /**
  * One conversation as the backend serves it: placed in a folder on a profile (what the start asked
@@ -140,6 +140,7 @@ export async function servedConversation(params: {
       pin
         ? pinnedProvider({ models: workspace.models, onModelCall, pin })
         : selectedProvider({ models: workspace.models, onModelCall }),
+    subAgentModels: namedModels({ models: workspace.models, onModelCall }),
     workspaceRoot: placement.workspace,
     scratchRoot: sharedScratchRoot(),
     fileLocks,

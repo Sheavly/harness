@@ -9,6 +9,8 @@ import type { SubAgentOptions } from '@sheavly/tools/sub-agent/sub-agent.types';
  */
 export type AgentsExtensionOptions = {
   subAgentProvider?: SubAgentOptions['selectProvider'] | undefined;
+  /** The models `start_agent` may start a sub-agent on, chosen by name. None: it offers no choice. */
+  subAgentModels?: SubAgentOptions['models'] | undefined;
   summarizeWith?: SubAgentOptions['summarizeWith'] | undefined;
   keepAgentHistory?: SubAgentOptions['keepHistory'] | undefined;
 };

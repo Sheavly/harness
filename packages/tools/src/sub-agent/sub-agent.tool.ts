@@ -4,11 +4,17 @@ import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@sheavly/protocol/attachment/attachment.constants';
 import { MAX_SESSION_DEPTH } from '@sheavly/runtime/sessions/sessions.constants';
 import { attachmentsFor } from './sub-agent-attachments.helper.js';
-import { MAX_REFERENCE_CHARS } from './sub-agent.constants.js';
+import { MAX_MODEL_NAME_CHARS, MAX_REFERENCE_CHARS } from './sub-agent.constants.js';
 import { launcherFor } from './sub-agent-launch.helper.js';
+import { providerForNewAgent } from './sub-agent-model.helper.js';
 import { pinProvider } from './sub-agent-tools.helper.js';
 import { toolsFor } from './sub-agent-toolset.tool.js';
-import { subAgentDescription, subAgentPrompts, startedSubAgentPrompt } from './sub-agent.prompt.js';
+import {
+  modelInputPrompt,
+  subAgentDescription,
+  subAgentPrompts,
+  startedSubAgentPrompt,
+} from './sub-agent.prompt.js';
 import type { SubAgentOptions } from './sub-agent.types.js';
 
 /**
@@ -32,8 +38,19 @@ export function createSubAgentTool(options: SubAgentOptions) {
         .max(MAX_ATTACHMENTS_PER_MESSAGE)
         .optional()
         .describe(subAgentPrompts.attachments),
+      model: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_MODEL_NAME_CHARS)
+        .optional()
+        .describe(modelInputPrompt(options.models?.names ?? [])),
     }),
-    execute: async ({ input: { title, task, attachments: references = [] }, context, signal }) => {
+    execute: async ({
+      input: { title, task, attachments: references = [], model },
+      context,
+      signal,
+    }) => {
       if (!context.session) {
         throw new ToolCallError({
           reason: 'unavailable',
@@ -44,13 +61,15 @@ export function createSubAgentTool(options: SubAgentOptions) {
       // Before the child exists: a reference that is wrong refuses the call and starts nothing.
       const files = await attachmentsFor({ reader: options.attachments, references, signal });
 
+      // Before the child exists: a model that is not on offer refuses the call and starts nothing.
+      const selected = providerForNewAgent({ options, model });
+
       // Throws for an unknown or ended parent, and at the depth cap: no session floats free.
       const child = wiring.children.startChild({
         parentId: context.session.id,
         startedByCall: context.callId,
         title,
       });
-      const selected = options.selectProvider?.() ?? { provider: options.provider };
 
       if (selected.selection) {
         wiring.children.setModel({ id: child.id, ...selected.selection });
