@@ -122,8 +122,8 @@ is split by responsibility only when it does several jobs, not to fit a number. 
   (`REGISTRY_PARTS` in the rule, listed only while `NodeRegistry` is denied) and tested the same
   way. The host's idle-forgetting policy is denied the same way (`IDLE_POLICY_MODULES` in the rule):
   `@sheavly/host/run-services/` `close-forgettable.helper`, `never-forget.helper`,
-  `subtree-of.helper`, `idle-agents.service`, `idle-limits.service`, `idle-agents.types` and
-  `idle-agents.constants` (the
+  `subtree-of.helper`, `idle-agents.service`, `idle-limits.service`, `idle-sweeper.service`,
+  `idle-agents.types` and `idle-agents.constants` (the
   last is not in the host's exports map, so only a relative path reaches it, resolved first). It
   closes sub-agents with no authority beyond an owner id, so only the host may use it; the message
   says to use the scoped run services. A type-only import stays allowed, as for the registries.
