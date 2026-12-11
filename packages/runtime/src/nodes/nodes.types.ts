@@ -260,6 +260,11 @@ export type ResumedTree =
        * sessions of a reopened conversation are read from it.
        */
       agents: AgentNodeView[];
+      /**
+       * When each agent node entered the state its newest entry holds (`StoredTree.stateSince`):
+       * for an idle one, since when it has been idle. A node a channel does not time is absent.
+       */
+      stateSince?: ReadonlyMap<NodeId, number>;
     }
   | { failure: StoreError };
 
@@ -270,12 +275,14 @@ export type AgentNodeView = Extract<TreeView['nodes'][number], { kind: 'agent' }
  * What reading the stored tree channel folds: the tree, the releases it recorded and the agent
  * nodes, by node id, in the order the nodes first appeared (a map keeps that order when a node's
  * entry replaces an earlier one). The list and the map are added to in place as the entries are
- * folded (`foldStoredTree`).
+ * folded (`foldStoredTree`). `stateSince` holds, for each agent node, the `at` of the newest entry
+ * that gave it its current state (or opened it): a title, status or model change does not move it.
  */
 export type StoredTree = {
   tree: TreeView;
   released: ReleasedSession[];
   agents: Map<NodeId, AgentNodeView>;
+  stateSince: Map<NodeId, number>;
 };
 
 /**

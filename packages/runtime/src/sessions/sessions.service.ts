@@ -90,7 +90,10 @@ export class SessionRegistry {
         })
       : [];
 
-    this.#restoredAgents = new RestoredAgents(goingOn.map(refOf));
+    this.#restoredAgents = new RestoredAgents({
+      agents: goingOn.map(refOf),
+      idleSince: resume?.idleSince,
+    });
   }
 
   /**
@@ -491,6 +494,16 @@ export class SessionRegistry {
    */
   takeRestoredAgents(accept?: (agent: SessionRef) => boolean): SessionRef[] {
     return this.#restoredAgents.take(accept);
+  }
+
+  /**
+   * Since when a sub-agent a reopen went on with had been idle, as the stored tree says (the time
+   * of the entry that idled it), however often the conversation was reopened. Undefined for any
+   * other session, and for one that was running when the process ended: its reopen idles it now,
+   * and the next reopen reads that time. Still answers after the agent was claimed.
+   */
+  restoredIdleSince(id: SessionId): number | undefined {
+    return this.#restoredAgents.idleSince(id);
   }
 
   #require(id: SessionId): SessionInfo {

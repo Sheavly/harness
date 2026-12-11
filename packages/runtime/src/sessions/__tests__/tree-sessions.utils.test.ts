@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import type { NodeId } from '@sheavly/protocol/node/node.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -39,9 +40,11 @@ const released = (...ids: string[]) => ids.map((id) => ({ id: session(id), start
 function restored(params: {
   nodes: Node[];
   released?: { id: SessionId; parentId?: SessionId; startedAt: number }[];
+  stateSince?: ReadonlyMap<NodeId, number>;
 }) {
   return sessionsOfTree({
     agents: params.nodes,
+    stateSince: params.stateSince,
     released: params.released ?? [],
     freshMainId: () => FRESH,
   });
@@ -243,6 +246,36 @@ describe('the sessions a reopen goes on with', () => {
         agent({ id: 'a4', session: 'ended', parent: 'a1' }),
       ]),
     ).toEqual(['main=a1', 'running=a2', 'idle=a3']);
+  });
+
+  it('say since when each idle one has been idle, by its newest node, and say nothing of a running one, an ended one or one with no stored time', () => {
+    const nodeId = (id: string) => nodeIdSchema.parse(id);
+    const { idleSince } = restored({
+      nodes: [
+        agent({ id: 'a1', session: 'main', state: 'idle' }),
+        agent({ id: 'a2', session: 'idle', parent: 'a1', state: 'idle' }),
+        agent({ id: 'a3', session: 'running', parent: 'a1', state: 'running' }),
+        agent({ id: 'a4', session: 'ended', parent: 'a1' }),
+        agent({ id: 'a5', session: 'untimed', parent: 'a1', state: 'idle' }),
+      ],
+      stateSince: new Map([
+        [nodeId('a1'), 10],
+        [nodeId('a2'), 20],
+        [nodeId('a3'), 30],
+        [nodeId('a4'), 40],
+      ]),
+    });
+
+    expect([...idleSince]).toEqual([
+      ['main', 10],
+      ['idle', 20],
+    ]);
+  });
+
+  it('say no time without the stored times', () => {
+    expect(
+      restored({ nodes: [agent({ id: 'a1', session: 'main', state: 'idle' })] }).idleSince.size,
+    ).toBe(0);
   });
 
   it('go on with a sub-agent under a sub-agent that goes on, and leave out one under a sub-agent that ended', () => {

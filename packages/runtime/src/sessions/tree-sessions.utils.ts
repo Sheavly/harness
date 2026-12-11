@@ -203,6 +203,27 @@ function hangsFromOpenParent(params: {
 }
 
 /**
+ * Since when each session in `openNodes` whose node is idle has been: the stored time its node took
+ * that state. One that was running has none, since only the reopen idles it (and writes that down).
+ */
+function idleSinceOf(params: {
+  openNodes: ReadonlyMap<SessionId, NodeId>;
+  latest: ReadonlyMap<SessionId, AgentNode>;
+  stateSince: ReadonlyMap<NodeId, number> | undefined;
+}): Map<SessionId, number> {
+  const { openNodes, latest, stateSince } = params;
+  const idleSince = new Map<SessionId, number>();
+
+  for (const [id, nodeId] of openNodes) {
+    const since = stateSince?.get(nodeId);
+
+    if (since !== undefined && latest.get(id)?.state === 'idle') idleSince.set(id, since);
+  }
+
+  return idleSince;
+}
+
+/**
  * The number of an agent's node id (`a3`: 3), or none for an id that is not of the counter form or
  * has another kind's letter: such a node cannot be put back under its id, since a registry only
  * adopts an agent's id with the agent's letter. Numbers are compared, not texts, since `a3` and `x3`
@@ -240,6 +261,8 @@ export function sessionsOfTree(params: {
   agents: readonly AgentNode[];
   released: readonly ReleasedSession[];
   freshMainId: () => SessionId;
+  /** `ResumedTree.stateSince`: without it no session has an idle time. */
+  stateSince?: ReadonlyMap<NodeId, number> | undefined;
 }): TreeSessions {
   const { agents } = params;
   const mainId = mainSessionId({ agents, fresh: params.freshMainId });
@@ -271,17 +294,19 @@ export function sessionsOfTree(params: {
   releasedInfos.push(...releasedWithParent({ infos, releasedIds }));
 
   const live = parentsFirst([...infos.values()].filter(({ id }) => !releasedIds.has(id)));
+  const openNodes = openNodesOf({
+    infos: new Map(live.map((info) => [info.id, info])),
+    latest,
+    sessionIdOf,
+    releasedIds,
+  });
 
   return {
     sessions: live,
     released: releasedInfos,
     nodesOf: new Map(live.map(({ id }) => [id, nodesOf.get(id) ?? []])),
-    openNodes: openNodesOf({
-      infos: new Map(live.map((info) => [info.id, info])),
-      latest,
-      sessionIdOf,
-      releasedIds,
-    }),
+    openNodes,
+    idleSince: idleSinceOf({ openNodes, latest, stateSince: params.stateSince }),
     // A session the release entry puts back is not lost, whatever its node held.
     lost:
       agents.filter((node) => !sessionIdOf.has(node.id)).length +

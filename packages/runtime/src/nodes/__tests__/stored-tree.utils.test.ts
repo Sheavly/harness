@@ -67,6 +67,29 @@ describe('the stored tree a reopen folds from the tree channel', () => {
     ]);
   });
 
+  it('keeps the time each agent took its current state: a change of state moves it, a title or status change and a command do not', () => {
+    const idleChild = agentNode({ id: 'a2', session: 'child', parent: 'a1', state: 'idle' });
+    const entries = [
+      entry({ type: 'node_opened', node: agentNode({ id: 'a1', session: 'main' }) }),
+      entry({ type: 'node_opened', node: agentNode({ id: 'a2', session: 'child', parent: 'a1' }) }),
+      entry({ type: 'node_updated', node: idleChild }),
+      entry({ type: 'node_updated', node: { ...idleChild, status: 'waiting' } }),
+      entry({ type: 'node_closed', node: commandNode('c1') }),
+      entry({
+        type: 'node_updated',
+        node: agentNode({ id: 'a1', session: 'main', state: 'idle' }),
+      }),
+      entry({ type: 'node_updated', node: agentNode({ id: 'a1', session: 'main' }) }),
+    ];
+    const { stateSince } = fold(entries);
+
+    // a2 went idle at its third entry and its status change moved nothing; a1 ran again at its last.
+    expect([...stateSince]).toEqual([
+      ['a1', entries[6]?.at],
+      ['a2', entries[2]?.at],
+    ]);
+  });
+
   it('keeps every release as it was written, with its parent and start, and a session that has no node too', () => {
     const { released, agents } = fold([
       entry({
@@ -104,6 +127,8 @@ describe('the stored tree a reopen folds from the tree channel', () => {
 
     expect(view.agents).toBe(start.agents);
     expect(view.released).toBe(start.released);
+    expect(view.stateSince).toBe(start.stateSince);
+    expect(view.stateSince.size).toBe(agentCount);
     expect(view.agents.size).toBe(agentCount);
     expect(view.released).toHaveLength(1000);
     expect([...view.agents.keys()].slice(0, 2)).toEqual(['a0', 'a1']);

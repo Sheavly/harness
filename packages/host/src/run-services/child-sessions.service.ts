@@ -7,10 +7,12 @@ import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service
 import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { ChildRunningError, ScopeLimitError } from '../errors/scopes.errors.js';
 import { runChildLoop } from './child-run.helper.js';
+import type { IdleAgents } from './idle-agents.service.js';
 import { requireOpenSession } from './open-session.helper.js';
 import { MAX_SCOPE_CHILDREN } from './run-services.constants.js';
 import type { RunLoop } from './run-services.types.js';
 import type { ScopeGuard } from './scope-guard.service.js';
+import { subtreeOf } from './subtree-of.helper.js';
 
 /**
  * `ChildSessionScope` for one extension. It remembers the sub-agents it started, and those it
@@ -29,8 +31,8 @@ export class ChildSessionsScope implements ChildSessionScope {
   readonly #attachments: RunAttachments | undefined;
   /** Private frozen records: only copies of them ever leave the scope. */
   readonly #owned = new Map<SessionId, SessionRef>();
-  /** The children with a `runChild` in flight: a second run on one is refused. */
-  readonly #running = new Set<SessionId>();
+  /** The shared IdleAgents: idle times and the runs in flight of every extension's scope. */
+  readonly #idle: IdleAgents;
   /** The children this extension has started, shared with its `background-tasks` scope. */
   readonly #started: Set<SessionId>;
 
@@ -45,7 +47,10 @@ export class ChildSessionsScope implements ChildSessionScope {
     /** The conversation's node channels, when it keeps them: each child's says what it was asked. */
     channels?: NodeChannelWriter | undefined;
     started?: Set<SessionId>;
+    /** The run's shared idle-agents service, whose running set `runChild` uses. */
+    idle: IdleAgents;
   }) {
+    this.#idle = params.idle;
     this.#channels = params.channels;
     this.#attachments = params.attachments;
     this.#started = params.started ?? new Set();
@@ -117,9 +122,9 @@ export class ChildSessionsScope implements ChildSessionScope {
 
     requireOpenSession({ sessions: this.#registry, id: child.id, refused: 'it cannot run' });
 
-    if (this.#running.has(child.id)) throw new ChildRunningError({ sessionId: child.id });
+    if (this.#idle.isRunning(child.id)) throw new ChildRunningError({ sessionId: child.id });
 
-    this.#running.add(child.id);
+    this.#idle.markRunning(child.id);
 
     try {
       return await runChildLoop({
@@ -132,7 +137,7 @@ export class ChildSessionsScope implements ChildSessionScope {
         channels: this.#channels,
       });
     } finally {
-      this.#running.delete(child.id);
+      this.#idle.unmarkRunning(child.id);
     }
   };
 
@@ -199,25 +204,13 @@ export class ChildSessionsScope implements ChildSessionScope {
    * a session under it, since closing it closes them too and a report they owe would be lost.
    */
   #closable(id: SessionId): boolean {
-    if (this.#registry.get(id)?.state !== 'idle' || this.#running.has(id)) return false;
+    if (this.#registry.get(id)?.state !== 'idle' || this.#idle.isRunning(id)) return false;
 
-    const members = this.#subtree(id);
+    const members = subtreeOf({ id, registry: this.#registry });
 
     return !this.#tasks
       .list()
       .some((task) => task.agentSessionId !== undefined && members.has(task.agentSessionId));
-  }
-
-  /** `id` and every session started under it, at any depth. */
-  #subtree(id: SessionId): Set<SessionId> {
-    // The registry lists a parent before every session it started, so one pass finds them all.
-    const members = new Set<SessionId>([id]);
-
-    for (const session of this.#registry.list()) {
-      if ('parentId' in session && members.has(session.parentId)) members.add(session.id);
-    }
-
-    return members;
   }
 
   /** Stops counting the children the registry no longer has. */

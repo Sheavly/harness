@@ -6,7 +6,10 @@
 // Type-only imports (`import type`, `import { type X }`, `export type`) are fine, and so are the
 // work factories (`tasks/work.utils`, `tasks/work.types`). The denied modules are the ones the
 // host's `Harness` type imports its registries from (`harness-registry-types.utils.js`), plus the
-// host helper that builds a harness, and the node registry's entry quota (`REGISTRY_PARTS`). A relative path into a workspace's `src/` and a package
+// host helper that builds a harness, the node registry's entry quota (`REGISTRY_PARTS`) and the
+// host's idle-forgetting policy (`IDLE_POLICY_MODULES`: close-forgettable, never-forget,
+// subtree-of, idle-agents service/types/constants), which closes sub-agents with no authority
+// beyond an owner id; type-only imports of those stay allowed like the registries'. A relative path into a workspace's `src/` and a package
 // specifier with `..` segments are resolved to the module they reach first. Not covered: files
 // under `testing/` and `__tests__` (exempt by file kind), and value imports of the loop's runner
 // or of host `*Scope` classes. The rule has no exceptions. Not a sandbox: an extension is Node
@@ -24,6 +27,20 @@ import { literalText } from './literal.utils.js';
 
 /** The host helper whose `createHarness` builds the registries. */
 const HOST_HELPER = '@sheavly/host/host/host.helper';
+
+/**
+ * The host's idle-forgetting policy: it closes sub-agents with no caller authority beyond an
+ * `ownerId`, so only the host may use it. The constants module is not in the host's exports map
+ * and is reachable only by a relative path, which is resolved to this name first.
+ */
+const IDLE_POLICY_MODULES = [
+  '@sheavly/host/run-services/close-forgettable.helper',
+  '@sheavly/host/run-services/never-forget.helper',
+  '@sheavly/host/run-services/subtree-of.helper',
+  '@sheavly/host/run-services/idle-agents.service',
+  '@sheavly/host/run-services/idle-agents.types',
+  '@sheavly/host/run-services/idle-agents.constants',
+];
 
 /**
  * Modules a registry owns that the `Harness` type does not name, denied with it: the node
@@ -130,7 +147,7 @@ export const extensionNoRuntimeRegistries = {
     schema: [LAYOUT_RULE_OPTIONS],
     messages: {
       runtime:
-        'An extension does not value-import `{{module}}`: it holds the full registries (or builds a harness), which skips the per-extension scoping and grants. Read the scoped services with `services.get(KEY)` in `activate` (session-info, child-sessions, background-tasks, task-control, output-reader, output-capture, approvals) and start work through a work factory (`@sheavly/runtime/tasks/work.utils`). A type-only import is fine.',
+        'An extension does not value-import `{{module}}`: it holds the full registries, builds a harness, or is the idle-forgetting policy of the host (which closes sub-agents with no authority beyond an owner id), and all of that skips the per-extension scoping and grants: use the scoped run services instead; the idle policy belongs to the host. Read the scoped services with `services.get(KEY)` in `activate` (session-info, child-sessions, background-tasks, task-control, output-reader, output-capture, approvals) and start work through a work factory (`@sheavly/runtime/tasks/work.utils`). A type-only import is fine.',
       unreadable:
         "This rule could not read the host's `Harness` type from `{{file}}` (missing, a syntax error, or no member typed from a `*.service` module imported by name), so it cannot tell which modules are denied. Restore that form, or update `harness/extension-no-runtime-registries`, so extensions stay checked.",
     },
@@ -149,7 +166,7 @@ export const extensionNoRuntimeRegistries = {
     return visitorsFor({
       context,
       root,
-      denied: new Set([HOST_HELPER, ...registries.values(), ...parts]),
+      denied: new Set([HOST_HELPER, ...IDLE_POLICY_MODULES, ...registries.values(), ...parts]),
     });
   },
 };

@@ -776,7 +776,11 @@ it is the `nodes` member of `Harness`, so the rule reads it from the host's type
 registry's entry quota goes with it. An extension starts a node and sets what it shows through the
 scoped `background-tasks` service (`BackgroundTaskScope`), never through the registry. The rule's
 tests pin it: the set read from the real `Harness` type must hold `NodeRegistry`, and value
-imports of it and of the quota fail in each form. A type-only import stays allowed. And
+imports of it and of the quota fail in each form. The host's idle-forgetting policy
+(`run-services/close-forgettable.helper`, `never-forget.helper`, `subtree-of.helper`,
+`idle-agents.service`, `idle-agents.types`, `idle-agents.constants`) is denied the same way: it
+closes sub-agents with no authority beyond an owner id, so only the host uses it. A type-only
+import stays allowed. And
 `harness/extension-declares-grants`: a call to a method of a scoped run service whose grant the
 workspace's `sheavly.json` lacks fails lint, for the forms the rule follows (see "Run services and
 grants"); the converse, a declared grant no call uses, is not reported. It has no exception list: no

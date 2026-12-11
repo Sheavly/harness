@@ -99,6 +99,11 @@ export type StoredLog = {
    * which has no nodes: every open sub-agent then ends as before.
    */
   openNodes?: ReadonlyMap<SessionId, NodeId>;
+  /**
+   * Since when each of those sessions that was idle when the process ended had been (`TreeSessions.idleSince`),
+   * as the stored tree's `at`. A session that was running has none: its reopen is what idles it.
+   */
+  idleSince?: ReadonlyMap<SessionId, number>;
   /** What a restore from the channels could not put back or read; absent when it lost nothing. */
   gaps?: RestoreGaps;
 };
@@ -126,6 +131,8 @@ export type TreeSessions = {
   released: SessionInfo[];
   nodesOf: Map<SessionId, NodeId[]>;
   openNodes: Map<SessionId, NodeId>;
+  /** Of the `openNodes` sessions whose node is idle, the time of the entry that made it so. */
+  idleSince: Map<SessionId, number>;
   lost: number;
 };
 
