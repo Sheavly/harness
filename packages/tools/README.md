@@ -13,6 +13,9 @@ instead, without changing the active one, and answers nothing when the model is 
 that wakes the restored sub-agent is then refused, as it is when the selector throws or no model was
 stored (`rememberRestored`; one message at a time starts it, see
 [sub-agents](docs/sub-agents.md#after-a-reopen)).
+`models` (the names the parent may choose, and a `select` for each) lets `start_agent` take a
+`model` by name and run that sub-agent on it, without changing the active model
+([sub-agents](docs/sub-agents.md)).
 Pass `baseInstructions` to share host guidance before the child role. Child `instructions` remain
 extras after that role; the factory neither imports host prompt text nor copies parent history.
 The compact child role covers assignment scope, status reporting, parent steering and a useful

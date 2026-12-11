@@ -5,7 +5,21 @@ The `start_agent`, `report_status` and `control` tools. The session tree, inboxe
 ## Sub-agents
 
 `createSubAgentTool(options)` (`@sheavly/tools/sub-agent/`) is the `start_agent` tool: it starts a
-sub-agent on one task, `{ title, task, attachments? }`.
+sub-agent on one task, `{ title, task, attachments?, model? }`.
+
+- **The model, by name.** `options.models` (`SubAgentModels`: the `names` it can choose and a
+  `select(name)` that answers the provider and the model and effort to pin) lets the parent pass
+  `model`, for example an Opus session starting a sub-agent on `Sonnet 5.5`. The sub-agent runs on
+  that model and records it like any selected model, so a restored one is woken on the same model;
+  the model the user has active does not change. Without `model` it runs on the parent's model
+  (`selectProvider`). A name `select` does not answer, or any `model` when the app gave no
+  `models`, refuses the call before a session exists (`invalid_input`), naming the names on offer.
+  The `model` input's text lists the names the app gave, and the input is trimmed and at most
+  `MAX_MODEL_NAME_CHARS` (80) characters, the most a listing shows. An app offers only names that
+  `offerableModelName` accepts (not blank, not longer, and unchanged when printed as one escaped
+  line), so every name listed is one the model can send back. Descendants keep `options.models`, so a
+  nested `start_agent` can choose too, and a nested sub-agent started without `model` stays on the
+  model of the one that started it.
 
 - **A background task.** The sub-agent runs as a task of kind `agent` (finite work, named apart so
   a UI can count it separately from commands and services) in the parent's `TaskRegistry`, so the

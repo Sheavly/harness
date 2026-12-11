@@ -1,5 +1,6 @@
+import { escapedLine } from '@sheavly/core/text/text.utils';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
-import { NO_REPLY } from './sub-agent.constants.js';
+import { MAX_MODEL_NAME_CHARS, NO_REPLY } from './sub-agent.constants.js';
 
 /**
  * What a sub-agent reported: its final answer, whole. That is the unbroken run of assistant
@@ -32,6 +33,20 @@ function isTextOnlyReply(
   message: HistoryMessage | undefined,
 ): message is Extract<HistoryMessage, { role: 'assistant' }> {
   return message?.role === 'assistant' && message.toolCalls.length === 0;
+}
+
+/**
+ * `name` as `start_agent` can be asked for it: trimmed, or nothing when it is blank, longer than
+ * `MAX_MODEL_NAME_CHARS` or would not read back the same once printed as one escaped line (a line
+ * break, a control character, a tag). An app offers only names that pass, so every name listed to
+ * the model is one it can send back.
+ */
+export function offerableModelName(name: string): string | undefined {
+  const trimmed = name.trim();
+
+  if (trimmed === '' || trimmed.length > MAX_MODEL_NAME_CHARS) return undefined;
+
+  return escapedLine(trimmed) === trimmed ? trimmed : undefined;
 }
 
 /** Shared base, child role, then child extras. Blank sections are skipped. */

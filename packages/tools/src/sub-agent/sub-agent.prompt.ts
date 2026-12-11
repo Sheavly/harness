@@ -11,6 +11,29 @@ export const subAgentPrompts = {
     'Files of this conversation to hand the sub-agent, by reference (the attachment=<id> beside a file you were shown): it sees them in its first message. A file you do not name here is not visible to it.',
 };
 
+/** The names a call may use, each as one escaped, cut line in quotes: they come from the user's config. */
+function quotedNames(names: readonly string[]): string {
+  return names.map((name) => `"${shownReference(name)}"`).join(', ');
+}
+
+/** The `model` input's guidance: the names it can take, as the app gave them (none: not offered). */
+export function modelInputPrompt(names: readonly string[]): string {
+  if (names.length === 0) return 'No other model is offered here: leave it out.';
+
+  return `The model the sub-agent runs on, by name: one of ${quotedNames(names)}. Leave it out to run it on your own model.`;
+}
+
+/** Why `start_agent` refused a `model`: the name is not one it can choose. */
+export function unknownModelRefusal(params: { name: string; names: readonly string[] }): string {
+  const { name, names } = params;
+
+  if (names.length === 0) {
+    return 'No other model is offered here: start the sub-agent without `model`.';
+  }
+
+  return `${shownReference(name)} is not a model you can choose: use one of ${quotedNames(names)}, or start the sub-agent without \`model\`.`;
+}
+
 export function subAgentDescription(maxSessionDepth: number): string {
   return (
     'Start a sub-agent on a self-contained task. It runs in the background; its complete ' +

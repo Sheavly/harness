@@ -59,6 +59,16 @@ export type SelectedProvider = { provider: Provider; selection?: ModelSelection 
 /** The model (and effort, when one was recorded) a stored sub-agent was running on. */
 export type ModelPin = { modelId: ModelId; effort?: ModelEffort | undefined };
 
+/**
+ * The models a parent may choose for the sub-agents it starts, by name. `names` are the ones it
+ * can choose (what the tool tells the model); `select` answers the provider and pin for one of
+ * them, or nothing for a name that is not choosable.
+ */
+export type SubAgentModels = {
+  names: readonly string[];
+  select: (name: string) => SelectedProvider | undefined;
+};
+
 /** The two things `control` reads about a session before it acts. */
 export type SessionLookup = Pick<SessionInfoView, 'get' | 'isReleased'>;
 
@@ -95,6 +105,12 @@ export type SubAgentOptions = {
    * a pin it always answers (or throws).
    */
   selectProvider?: (pin?: ModelPin) => SelectedProvider | undefined;
+  /**
+   * The models `start_agent` may start a sub-agent on, chosen by name through its `model` input,
+   * without changing the one the user has active. Without it `start_agent` refuses a `model` and
+   * a sub-agent runs on the parent's model. Passed on to the sub-agents it starts.
+   */
+  models?: SubAgentModels | undefined;
   /**
    * Looks up files of the conversation by reference, so `start_agent` can hand some to the
    * sub-agent it starts (its first message carries them). Without it `start_agent` refuses an
