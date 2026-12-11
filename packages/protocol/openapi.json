@@ -1456,10 +1456,12 @@
         "type": "object",
         "properties": {
           "id": { "$ref": "#/components/schemas/TaskId" },
+          "nodeId": { "$ref": "#/components/schemas/NodeId" },
           "title": { "type": "string", "maxLength": 200 },
           "reason": { "type": "string", "maxLength": 1000 },
           "startedAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-          "group": { "$ref": "#/components/schemas/TaskId" }
+          "group": { "$ref": "#/components/schemas/TaskId" },
+          "groupNode": { "$ref": "#/components/schemas/NodeId" }
         },
         "required": ["id", "title", "reason", "startedAt"],
         "additionalProperties": false
@@ -1490,6 +1492,7 @@
                   "kind": { "type": "string", "const": "agent-report" },
                   "agent": { "$ref": "#/components/schemas/AgentInfo" },
                   "taskId": { "$ref": "#/components/schemas/TaskId" },
+                  "nodeId": { "$ref": "#/components/schemas/NodeId" },
                   "outcome": { "$ref": "#/components/schemas/RunOutcome" },
                   "report": { "type": "string" },
                   "context": { "$ref": "#/components/schemas/TaskCompletionContext" }
@@ -1554,6 +1557,7 @@
                         "kind": { "type": "string", "const": "agent-report" },
                         "agent": { "$ref": "#/components/schemas/AgentInfo" },
                         "taskId": { "$ref": "#/components/schemas/TaskId" },
+                        "nodeId": { "$ref": "#/components/schemas/NodeId" },
                         "outcome": { "$ref": "#/components/schemas/RunOutcome" },
                         "report": { "type": "string" },
                         "context": { "$ref": "#/components/schemas/TaskCompletionContext" }
@@ -2872,6 +2876,7 @@
           "id": { "$ref": "#/components/schemas/TaskId" },
           "callId": { "$ref": "#/components/schemas/CallId" },
           "agentSessionId": { "$ref": "#/components/schemas/SessionId" },
+          "nodeId": { "$ref": "#/components/schemas/NodeId" },
           "command": { "type": "string" },
           "description": { "type": "string" },
           "kind": { "type": "string", "enum": ["task", "agent", "service"] },

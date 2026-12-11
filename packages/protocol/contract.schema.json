@@ -85,10 +85,12 @@
       "type": "object",
       "properties": {
         "id": { "$ref": "#/$defs/TaskId" },
+        "nodeId": { "$ref": "#/$defs/NodeId" },
         "title": { "type": "string", "maxLength": 200 },
         "reason": { "type": "string", "maxLength": 1000 },
         "startedAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "group": { "$ref": "#/$defs/TaskId" }
+        "group": { "$ref": "#/$defs/TaskId" },
+        "groupNode": { "$ref": "#/$defs/NodeId" }
       },
       "required": ["id", "title", "reason", "startedAt"],
       "additionalProperties": false
@@ -119,6 +121,7 @@
                 "kind": { "type": "string", "const": "agent-report" },
                 "agent": { "$ref": "#/$defs/AgentInfo" },
                 "taskId": { "$ref": "#/$defs/TaskId" },
+                "nodeId": { "$ref": "#/$defs/NodeId" },
                 "outcome": { "$ref": "#/$defs/RunOutcome" },
                 "report": { "type": "string" },
                 "context": { "$ref": "#/$defs/TaskCompletionContext" }
@@ -183,6 +186,7 @@
                       "kind": { "type": "string", "const": "agent-report" },
                       "agent": { "$ref": "#/$defs/AgentInfo" },
                       "taskId": { "$ref": "#/$defs/TaskId" },
+                      "nodeId": { "$ref": "#/$defs/NodeId" },
                       "outcome": { "$ref": "#/$defs/RunOutcome" },
                       "report": { "type": "string" },
                       "context": { "$ref": "#/$defs/TaskCompletionContext" }
@@ -1452,6 +1456,7 @@
         "id": { "$ref": "#/$defs/TaskId" },
         "callId": { "$ref": "#/$defs/CallId" },
         "agentSessionId": { "$ref": "#/$defs/SessionId" },
+        "nodeId": { "$ref": "#/$defs/NodeId" },
         "command": { "type": "string" },
         "description": { "type": "string" },
         "kind": { "type": "string", "enum": ["task", "agent", "service"] },

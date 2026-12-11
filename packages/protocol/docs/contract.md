@@ -476,7 +476,9 @@ to the child's channel with it. Every event the loop sends has it; it is optiona
 so that a conversation stored before it existed still reads. A reader treats the id as a hint for
 linking a card to a channel, and checks it against the node tree before acting on it. A
 sub-agent's `TaskInfo` also carries `agentSessionId`, the session it runs, which is checked the
-same way.
+same way. Every `TaskInfo` may carry `nodeId`, the node the task is (optional: a snapshot stored
+before it has none). Adding these optional fields is not a wire break, so the protocol version
+does not change.
 
 ## Reasoning activity
 
@@ -546,7 +548,9 @@ spends none of the output limit's allowance. Context and recovery notices each h
 There is no separate continuation event: a log holding the old `output_continuation` entry no longer parses.
 
 `running-tasks` carries a bounded live snapshot: `{ kind: 'running-tasks', tasks, total, omitted }`.
-Each task is `{ id: TaskId, title, reason, startedAt, group?: TaskId }`; `startedAt` is epoch
+Each task is `{ id: TaskId, nodeId?: NodeId, title, reason, startedAt, group?: TaskId,
+groupNode?: NodeId }`; `nodeId` and `groupNode` are the nodes of the task and of the group's first
+member, which the model is shown instead of the task ids (an older snapshot has none); `startedAt` is epoch
 milliseconds and `reason` is calling-agent-authored data. `group` is a scalar stable identifier:
 the first member ID requested when forming the delivery group, not an array of member IDs. Runtime
 supplies it; the first member need not be present in this bounded snapshot.
@@ -574,6 +578,7 @@ read it from either and decides whether and how to show it.
 
 - `agent-report`: a sub-agent finished. `agent` is its `AgentInfo` snapshot (id, title, parent,
   root, depth, model, last reported status, times), `taskId` the background task it ran as,
+  `nodeId` the node of the sub-agent, which the model addresses it by (absent from an older report),
   `outcome` how it ended (`RunOutcome`) and `report` what it wrote, whole and unbounded.
 - `task-finished`: a background task finished. `task` is its `TaskInfo`, whose `output` is still
   the bounded preview. A sub-agent that failed or was stopped has no report, so this is its notice,

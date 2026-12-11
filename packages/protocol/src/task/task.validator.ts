@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { callIdSchema } from '../message/message.validator.js';
+import { nodeIdSchema } from '../node/node.validator.js';
 import { outputLogSchema } from '../output/output.validator.js';
 import { sessionIdSchema } from '../session/session.validator.js';
 import { TASK_STATUSES } from '../status/status.constants.js';
@@ -31,6 +32,11 @@ export const taskInfoSchema = z.object({
    * agent by it. A task that runs no session has none.
    */
   agentSessionId: sessionIdSchema.exactOptional(),
+  /**
+   * The node the task is, the id an agent addresses its work by (`control`, `await_tasks`). Absent
+   * from a snapshot stored before nodes carried it.
+   */
+  nodeId: nodeIdSchema.exactOptional(),
   command: z.string(),
   description: z.string(),
   kind: taskKindSchema,
