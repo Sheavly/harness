@@ -24,6 +24,22 @@ useFixedClock();
 const folderOf = (params: { workspace: string; id: ConversationId }) =>
   path.join(params.workspace, 'conversations', params.id);
 
+/** The version file of conversation `id`, as `bytesOf` keys it. */
+const versionFileOf = (id: ConversationId) => path.join('conversations', id, 'format.json');
+
+/** Expects that the chain wrote the version file, at the version this program reads, and nothing else. */
+function expectOnlyVersionWritten(params: {
+  id: ConversationId;
+  before: Record<string, string>;
+  after: Record<string, string>;
+}): void {
+  const { id, before, after } = params;
+  const version = versionFileOf(id);
+
+  expect(JSON.parse(after[version] ?? '')).toEqual({ version: 4 });
+  expect({ ...after, [version]: '' }).toEqual({ ...before, [version]: '' });
+}
+
 /**
  * The files of conversation `id` under `workspace` but the tree, the version file and the `.idx`
  * caches a read of a long channel leaves, as bytes.
@@ -70,7 +86,7 @@ describe('the chain and the old path on a conversation with channels and a strea
     expect(await withoutTree({ workspace: chain, id })).toEqual(untouched);
   });
 
-  it('give the tree the pristine conversation had: restores equal, the old path with no format.json and the chain with version 3', async () => {
+  it('give the tree the pristine conversation had: restores equal, the old path with no format.json and the chain with version 4', async () => {
     const { id, pristine, oldPath, chain } = await treelessWorld();
 
     await migrateBothWays({ id, oldPath, chain });
@@ -84,7 +100,7 @@ describe('the chain and the old path on a conversation with channels and a strea
     const written = await bytesOf(folderOf({ workspace: chain, id }));
 
     expect(await bytesOf(folderOf({ workspace: oldPath, id }))).not.toHaveProperty('format.json');
-    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 3 });
+    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 4 });
   });
 
   it('change nothing in a second run, leave no staging folder, and the host then finds the conversation has its channels', async () => {
@@ -103,20 +119,15 @@ describe('a conversation that already has its tree', () => {
   it('is not changed by the chain but for its version file: it reads as version 2, and only the last step, which finds its agent channels in the item form, writes it', async () => {
     const { id, pristine } = await treelessWorld();
     const before = await bytesOf(pristine);
-    const version = path.join('conversations', id, 'format.json');
 
-    expect(before).not.toHaveProperty(version);
+    expect(before).not.toHaveProperty(versionFileOf(id));
     expect(await chainStore({ workspace: pristine }).channels(id)).toContain('tree');
-
-    const after = await bytesOf(pristine);
-
-    expect(JSON.parse(after[version] ?? '')).toEqual({ version: 3 });
-    expect({ ...after, [version]: '' }).toEqual({ ...before, [version]: '' });
+    expectOnlyVersionWritten({ id, before, after: await bytesOf(pristine) });
   });
 });
 
 describe('the half form: channels and no tree and no stream, which no step can repair', () => {
-  it('is left as it was and still opens: the chain writes nothing, and the host has nothing to migrate', async () => {
+  it("is left as it was and still opens: the chain writes only the version file (its index is in today's shape), and the host has nothing to migrate", async () => {
     const { id, chain } = await treelessWorld();
 
     await rm(path.join(folderOf({ workspace: chain, id }), 'stream.jsonl'));
@@ -127,7 +138,10 @@ describe('the half form: channels and no tree and no stream, which no step can r
       outcome: 'has_channels',
     });
     expect(await chainStore({ workspace: chain }).channels(id)).not.toContain('tree');
-    expect(await bytesOf(chain)).toEqual(before);
+
+    // It has an index and no tree, so it reads as version 3 and only the index step is asked,
+    // which finds the index in today's shape and moves the version.
+    expectOnlyVersionWritten({ id, before, after: await bytesOf(chain) });
   });
 });
 

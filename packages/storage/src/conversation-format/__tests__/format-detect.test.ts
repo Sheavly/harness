@@ -14,12 +14,17 @@ const evidenceOf = (...names: string[]): FormatEvidence => ({ names: new Set(nam
 const has = (name: string) => (evidence: FormatEvidence) => evidence.names.has(name);
 
 describe('the detector of an unversioned conversation', () => {
-  it('has three rules: a stream and no channel is version 0, a stream and channels with no tree is version 1, a tree is version 2, every other form is the latest', () => {
-    expect(DETECTION_RULES.map(({ version }) => version)).toEqual([0, 1, 2]);
+  it('has four rules: a stream and no channel is version 0, a stream and channels with no tree is version 1, a tree is version 2, any other with an index is version 3, a folder with no index is the latest', () => {
+    expect(DETECTION_RULES.map(({ version }) => version)).toEqual([0, 1, 2, 3]);
 
     const cases: [string, FormatEvidence, number][] = [
-      ['a new empty conversation', evidenceOf('index.json'), 3],
-      ['nothing at all', evidenceOf(), 3],
+      [
+        'a new empty conversation: the index is the one thing the last step reads',
+        evidenceOf('index.json'),
+        3,
+      ],
+      ['nothing at all: no index for the last step to read', evidenceOf(), 4],
+      ['channels and no index', evidenceOf('channels', 'channels/main.jsonl'), 4],
       ['the oldest history alone', evidenceOf('index.json', 'history.json'), 3],
       ['a stream only', evidenceOf('index.json', 'stream.jsonl'), 0],
       ['a stream and an empty channels folder', evidenceOf('stream.jsonl', 'channels'), 0],
@@ -54,7 +59,7 @@ describe('the detector of an unversioned conversation', () => {
     ];
 
     for (const [label, evidence, version] of cases) {
-      expect(detectFormat({ evidence, latest: 3 }), label).toBe(version);
+      expect(detectFormat({ evidence, latest: 4 }), label).toBe(version);
     }
   });
 

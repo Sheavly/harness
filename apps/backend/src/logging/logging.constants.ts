@@ -17,6 +17,7 @@ export const LOG_EVENT = {
   FAILURE_LOG_FAILED: 'conversation.failure_log_failed',
   FORMAT_UPGRADED: 'conversation.format_upgraded',
   FORMAT_REFUSED: 'conversation.format_refused',
+  FORMAT_STEP_SKIPPED: 'conversation.format_step_skipped',
 } as const;
 
 /** @public Read as text by the log-event catalogue suite, never imported. */
@@ -49,4 +50,6 @@ export const LOG_EVENT_MEANING = {
     'A stored conversation was brought to the stored form this program reads, step by step, before it was first read or written (fields: conversationId, fromVersion and toVersion the format versions it had and has, count how many steps ran, durationMs); counts only, never stored text.',
   FORMAT_REFUSED:
     'A stored conversation was not opened because of the form it is stored in, and nothing of it was changed, so this is told in the server log, not in a log of the conversation: its version is newer than this program reads, its format.json cannot be read, or an upgrade step failed or failed its check (fields: conversationId, reason the closed reason newer_version, unreadable_version_file, upgrade_failed or step_check_failed); never a path or stored text.',
+  FORMAT_STEP_SKIPPED:
+    'An optional upgrade step failed (a folder it could not write, a full disk) and the conversation was opened as it is, still in the older form, which stays readable; the step is asked again when the files change or after a while, and this is told once for the conversation, in the server log (fields: conversationId, code the step name, fromVersion the format version it stays at); never a path or stored text.',
 } satisfies Record<keyof typeof LOG_EVENT, string>;

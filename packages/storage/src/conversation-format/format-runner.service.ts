@@ -29,6 +29,9 @@ import { readFormatVersion, writeFormatVersion } from './format-version.helper.j
 /** Which step is being run on which conversation, for the errors and the progress it reports. */
 type Running = { id: ConversationId; folder: string; step: FormatStep };
 
+/** What came of one step: its version moved, it had nothing to do yet, or an optional one failed. */
+type StepResult = 'moved' | 'not_due' | 'skipped';
+
 /**
  * Makes a conversation current: reads its version, refuses one newer than the steps lead to, and
  * runs the steps from its version up, in order. For each step the order is fixed: `run`, then
@@ -106,7 +109,13 @@ export class FormatRunner {
     if (from > this.#latest) throw newerVersion({ id, found: from, latest: this.#latest });
 
     for (const step of this.#steps.slice(from)) {
-      if (!(await this.#attempt({ id, folder, step }))) {
+      const result = await this.#attempt({ id, folder, step });
+
+      if (result === 'skipped') {
+        return { from, to: step.from, steps: step.from - from, current: false, skipped: step.name };
+      }
+
+      if (result === 'not_due') {
         return { from, to: step.from, steps: step.from - from, current: false };
       }
     }
@@ -120,23 +129,29 @@ export class FormatRunner {
   }
 
   /**
-   * One step, answering `false` when it has nothing to do yet (nothing was written) and `true`
-   * when it ran and moved the version. A step that failed is remembered with what its files looked
+   * One step, answering `not_due` when it has nothing to do yet (nothing was written), `moved`
+   * when it ran and moved the version, and `skipped` when an `optional` step failed (remembered
+   * like any failure, the version left where it was). A step that failed is remembered with what its files looked
    * like before it ran, and answered with the same refusal while they look the same (see
    * `FailedUpgradeMemory`), so a damaged conversation is not read again at every access.
    */
-  async #attempt(running: Running): Promise<boolean> {
-    const { id, folder } = running;
+  async #attempt(running: Running): Promise<StepResult> {
+    const { id, folder, step } = running;
     const evidence = await this.#evidenceOf({ id, folder });
     const remembered = this.#failures.recall({ id, evidence });
 
-    if (remembered) throw remembered;
+    // An optional step's remembered failure is not a refusal: the conversation opens as it is.
+    if (remembered) {
+      if (step.optional) return 'skipped';
+      throw remembered;
+    }
 
     try {
       return await this.#applyIfDue(running);
     } catch (caughtError) {
       if (caughtError instanceof ConversationFormatError) {
         this.#failures.remember({ id, evidence, error: caughtError });
+        if (step.optional) return 'skipped';
       }
 
       throw caughtError;
@@ -157,22 +172,22 @@ export class FormatRunner {
    * with no run and no check, as after a run; one whose input is missing is left, and the chain
    * stops.
    */
-  async #applyIfDue(running: Running): Promise<boolean> {
+  async #applyIfDue(running: Running): Promise<StepResult> {
     const { step } = running;
 
     if (step.applies && !(await this.#asked({ running, question: 'applies' }))) {
       if (!step.satisfied || !(await this.#asked({ running, question: 'satisfied' }))) {
-        return false;
+        return 'not_due';
       }
 
       await this.#moveVersion(running);
 
-      return true;
+      return 'moved';
     }
 
     await this.#apply(running);
 
-    return true;
+    return 'moved';
   }
 
   /** One of a step's questions about the conversation's files; a question that throws fails the step. */

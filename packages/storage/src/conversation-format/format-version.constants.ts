@@ -12,6 +12,9 @@ export const MAX_FORMAT_FILE_BYTES = 1024;
 /** The most a step may write when it replaces one file of a conversation: 16 GiB, past any real log. */
 export const MAX_REPLACED_FILE_BYTES = 16 * 1024 ** 3;
 
+/** The most a step reads of a JSON document (`readJsonDocument`): one is read whole, and an index is a few hundred bytes. A bigger file is `unreadable`. */
+export const MAX_JSON_DOCUMENT_BYTES = 1024 * 1024;
+
 /** The most parts a step's file name may have (`agents/<session>.history.jsonl` is two). */
 export const MAX_FILE_NAME_PARTS = 2;
 

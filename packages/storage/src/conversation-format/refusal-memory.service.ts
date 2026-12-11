@@ -2,6 +2,9 @@ import type { FormatReason } from '@sheavly/core/store/format.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { MAX_REMEMBERED_REFUSALS } from './format-chain.constants.js';
 
+/** What is told once: a refusal's reason, or `skipped:<step>` for an optional step that failed. */
+type Told = FormatReason | `skipped:${string}`;
+
 /**
  * Which refusals were already told, per conversation, so a conversation that is asked for again and
  * again (a UI that polls it) is told once for each reason, not at every call. Refusals are not
@@ -10,10 +13,10 @@ import { MAX_REMEMBERED_REFUSALS } from './format-chain.constants.js';
  * only tell a reason once more.
  */
 export class RefusalMemory {
-  readonly #told = new Map<ConversationId, Set<FormatReason>>();
+  readonly #told = new Map<ConversationId, Set<Told>>();
 
   /** Whether `reason` for conversation `id` is new, remembering it either way. */
-  isFirst(params: { id: ConversationId; reason: FormatReason }): boolean {
+  isFirst(params: { id: ConversationId; reason: Told }): boolean {
     const { id, reason } = params;
     const reasons = this.#told.get(id) ?? this.#add(id);
 
@@ -29,12 +32,12 @@ export class RefusalMemory {
     this.#told.delete(id);
   }
 
-  #add(id: ConversationId): Set<FormatReason> {
+  #add(id: ConversationId): Set<Told> {
     const oldest = this.#told.keys().next();
 
     if (this.#told.size >= MAX_REMEMBERED_REFUSALS && !oldest.done) this.#told.delete(oldest.value);
 
-    const reasons = new Set<FormatReason>();
+    const reasons = new Set<Told>();
 
     this.#told.set(id, reasons);
 

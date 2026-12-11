@@ -305,7 +305,7 @@ about the channel: it is not due and not satisfied, so nothing is stamped and it
 the next access. `satisfied` is true when there is a tree and no head failed to be read: asked only
 after `applies` said no, it means every agent channel is in the item form or the record names the
 rest, and the version moves to 3 with no run and no check. A conversation with no tree is not
-stamped (the detector reads one with no tree and no stream as the latest version, so the step is
+stamped (the detector reads one with no tree and no stream as version 3 or 4, so the step is
 asked only for one stamped 2 with no tree, which is the tree step's to answer). `verify` checks
 what the run changed: each channel it converted starts in the item form, every channel it changed
 (those, and the commands and services whose `spawnedAt` it moved) has its original kept in
@@ -348,6 +348,86 @@ opened by a release with the old path): one listing, one read of the first entry
 the tree and the usage (closed after it), and `format.json` written; no channel is read to its end
 and none is written.
 
+## The index effort step of the format chain
+
+The fourth step, `IndexEffortStep` (`format-steps/index-effort/`, version 3 to 4), makes the old
+read-time mapping of a conversation's `index.json` a step: an older index holds `mode` where today's
+holds `effort` (the same four values, `low`, `medium`, `high`, `extreme`, so no value is mapped), and
+the step renames the key. The host's keeper wrote the new form at the next save of the index; the
+step does it once, at the conversation's first access.
+
+- **Frozen shapes.** The step folder holds its own zod copies of the old index and of today's
+  (`index-effort-forms.validator.ts`), and imports no live schema and not `legacy-effort`. The
+  written form is frozen too: the live index schema may change, and a check against it would then
+  drift with it. The pin test (`index-effort-pin.test.ts`) fails a folder that imports a validator
+  of another folder or reaches any live runtime code (it reaches none), and a hash pins the folder's
+  content; the golden output is the index the step writes on the fixture `v3/old-index`, byte for
+  byte.
+- **What changes, and what does not.** Only the key `mode` becomes `effort`, at the same place among
+  the keys and with the same value. Every other key (`updatedAt` and `title` above all, so the
+  conversation keeps its place in the listing; `titleSource`, ids, workspace, profile, model) is
+  written as it was read, from the parsed file itself, never from a re-serialised record. The file is
+  replaced whole through the port (`replaceJsonDocument`: a temporary file beside it that is synced,
+  one rename, then the folder synced, as the other steps' replacements are), in the format the
+  store writes (two-space indent, a final newline), so the bytes are what the keeper would have
+  written at its next save. About two thousand indexes can be rewritten in a short while, so the
+  sync is not optional: without it a power loss after the batch could leave an empty `index.json` on
+  a file system that allocates late, and the conversation would drop out of the listing. A crash
+  leaves the old index or a whole new one. `run` reads the file back and fails when it is not what
+  it wrote (something wrote the file between the write and the read-back); `verify` checks the
+  frozen current shape and that no `mode` is left. A document bigger than `MAX_JSON_DOCUMENT_BYTES`
+  (1 MiB) is `unreadable`, so a huge `index.json` is neither read whole nor rewritten.
+- **The step is optional (`FormatStep.optional`).** The old index stays fully readable (the listing's
+  peek and the keeper read `mode`), so the rename is a convenience: when the write fails (a read-only
+  folder, a full disk, no permission to make the temporary file) or the check fails, the
+  conversation is NOT refused. It stays at version 3, opens as it is, the failure is remembered
+  like any failed step (the same evidence, so fifty accesses attempt the rewrite once, and it is
+  tried again when the files the steps read change or after `FAILED_UPGRADE_MEMORY_MS`), and one
+  content-free `conversation.format_step_skipped` event (step name and version, in the server log)
+  tells it once for the conversation. A step is optional only when the earlier form stays readable
+  by the live readers. The other steps are not, each for its own reason: `stream-to-channels`
+  makes the channels and `tree-for-channels` the tree, which the live readers need (a conversation
+  stored as a stream alone, or with no tree, is not one they open); and
+  `item-model-for-agent-channels` rewrites agent channels in place under a marker, so a failed run
+  can leave a replacement cut short (the marker, the originals aside), a state only the step's own
+  resume reads whole, and opening the conversation over it would be reading a half-moved set. A step
+  that is not optional behaves as it always did (`index-effort-optional.test.ts` pins both).
+- **`applies`, `satisfied`, damaged input.** `applies`: the index parses in the old shape and has no
+  `effort`. `satisfied`: it parses in today's shape (the normal case: every conversation saved since
+  the rename, which only has its `format.json` moved 3 to 4; an index with both keys too, where the new
+  key has always won, and which is left as it is). A missing, damaged or other-shaped index (garbage,
+  a list, an invalid `mode`) is neither: nothing is written, no version 4 is stamped, nothing is
+  refused. The step does not judge a damaged file: `get` and `list` report it as they always did.
+  Such a conversation is stuck at 3 (or unstamped) and is re-evaluated at EVERY call: a listing of
+  its folder, a read of `format.json` and a parse of the one small index; cheap, and it is stamped 4
+  the access after the index is repaired. An index with both keys whose values differ keeps the stale
+  `mode` for good: the live reader's `effort` wins, and `verify` only runs after a step run, so the
+  last layer, which replaces the peek, must decide what becomes of such a `mode`.
+- **The detector.** A conversation with no `format.json` and a tree reads 2 (the item model step
+  looks at it, then the index step); one with an index and none of the earlier forms (a new empty
+  one, the oldest history alone, the half form) reads 3, so the index step is asked; a folder with no
+  index at all reads 4 and no step is asked. Nothing is written for a folder with no index.
+- **`list` and `get` keep the tolerant reader.** Upgrading thousands of conversations at a listing is
+  not viable, so the decorated store passes `list` and `get` through and they read the index with
+  `legacy-effort`, which therefore stays until the last layer: it is the one deliberate exception to
+  "no reader sees an old form" (the listing's peek). A listing of old-index conversations returns the
+  same records as before, writes nothing and makes no `format.json`
+  (`index-effort-listing.test.ts`). The last layer replaces the peek: the step folder exports one
+  reader of the old shape (live code does not copy a step's shape), `list` and `get` read the index
+  with it, and `legacy-effort`'s index reader goes; its profile and stream readers are other steps'.
+  The listing keeps reading one file per conversation.
+- **A conversation stuck at an earlier step.** A step that does not apply and is not satisfied stops
+  the chain for that conversation, so one stuck at version 0 or 1 (a stream with no entry, or only a
+  torn line) never reaches this step even though this step reads one small file and depends on no
+  earlier one; a conversation with no readable index never reaches it anyway. Such a conversation keeps
+  its old index until it is repaired, and until then the listing's peek reads it. The last layer must
+  not delete the peek before it has decided what a stuck conversation becomes (the same question as
+  for the item model step above): it either lets a step declare that it does not depend on the earlier
+  ones, or refuses such a conversation with a closed reason.
+- **Cost.** For a conversation whose index is already in today's shape (every one saved since the
+  rename), one read of `index.json` and `format.json` written; for one with the old shape, one
+  read, one small replace and the version file.
+
 # Building the channels of a conversation stored before the channel layout
 
 A conversation kept before the channel layout has `stream.jsonl` (one global `seq`), `history.jsonl`,
@@ -377,18 +457,27 @@ The tree for a conversation that has agent channels and no tree (`ExistingChanne
 to 2), wrapped the same way: the hash pins the step folder, the golden output of the step on the
 `v1/channels-no-tree` fixture pins what the tree builder writes. What the versions mean:
 
-| Version | The conversation                                                                                                                   | How it is told                                                                                                                                             |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0       | stored as a stream: a `stream.jsonl` and no channel                                                                                | the detector (names only), or a `format.json` of 0 never written                                                                                           |
-| 1       | has channels, a `stream.jsonl` and no `tree` channel                                                                               | the detector, or `format.json` `{ "version": 1 }`                                                                                                          |
-| 2       | has a `tree` channel, or has no stream to make one from                                                                            | the detector (a tree), or `format.json` `{ "version": 2 }`                                                                                                 |
-| 3       | every agent channel is in the item form, but for the ones the record of unreadable channels names and the ones held back with them | `format.json` `{ "version": 3 }`, written by the item model step, or by the detector for a conversation with no tree, which is read as 3 and never stamped |
+| Version | The conversation                                                                                                                   | How it is told                                                                                                                                                                       |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0       | stored as a stream: a `stream.jsonl` and no channel                                                                                | the detector (names only), or a `format.json` of 0 never written                                                                                                                     |
+| 1       | has channels, a `stream.jsonl` and no `tree` channel                                                                               | the detector, or `format.json` `{ "version": 1 }`                                                                                                                                    |
+| 2       | has a `tree` channel, or has no stream to make one from                                                                            | the detector (a tree), or `format.json` `{ "version": 2 }`                                                                                                                           |
+| 3       | every agent channel is in the item form, but for the ones the record of unreadable channels names and the ones held back with them | `format.json` `{ "version": 3 }`, written by the item model step, or the detector for an unversioned conversation that has an index and none of the forms above (no tree, no stream) |
+| 4       | its index, when there is a readable one, is in today's shape (`effort`, not `mode`)                                                | `format.json` `{ "version": 4 }`, written by the index effort step, or by the detector for a folder with no index at all, which is never stamped                                     |
+
+Every conversation with a readable index ends at `{ "version": 4 }`; these do not: a folder with no
+index (it reads 4 and no step runs, so nothing is written: it has no `format.json`, or keeps the one it
+had), a conversation with a damaged or other-shaped index (stuck at 3, or unstamped), one whose
+earlier steps stop it (version 0, 1 or 2 until repaired), and one whose optional index step failed
+(at 3, told once). This step writes only the index and the version file; "nothing else changes" holds
+for it, not for the earlier steps, whose own stamps (1, 2, 3) and files are written when they run.
 
 The detector reads folder listings only; whether the stream has an entry is the step's `applies`
 (one line of the stream, only for a conversation that has channels and no tree). A conversation
 with channels, no tree and no `stream.jsonl` is the half form: no step can repair it (there is
-nothing to build a tree from), so it reads as the latest version (no rule matches: only a tree is
-version 2), nothing is written for it and it opens as it always did (the host's old path answers
+nothing to build a tree from), so it reads as version 3 (no rule before the index rule matches: only a
+tree is version 2), so only the index effort step is asked, which stamps 4 when its index is readable
+and leaves everything else as it was; it opens as it always did (the host's old path answers
 `has_channels`). A conversation with a stream file that has no
 entry reads as version 1 and is asked again at each access, unstamped. `applies` is true only for the
 exact state (channels, no tree, a stream with an entry). When it is false the step says why through

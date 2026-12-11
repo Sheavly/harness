@@ -13,6 +13,7 @@ import {
   CHANNEL_TEMP_SUFFIX,
 } from '../../conversation-store/conversation-store.constants.js';
 import { FAILED_UPGRADE_MEMORY_MS } from '../format-chain.constants.js';
+import { FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 import { REPLACE_SUFFIX } from '../format-version.constants.js';
 import { readUpgradeEvidence } from '../upgrade-evidence.helper.js';
@@ -95,8 +96,11 @@ describe('an item model step that keeps failing after it wrote its temporary log
     lift();
     clock.advance(FAILED_UPGRADE_MEMORY_MS);
 
-    expect(await world.runner.makeCurrent(world.id)).toMatchObject({ to: 3, current: true });
-    expect(await readFormatVersion({ folder: world.folder })).toBe(3);
+    expect(await world.runner.makeCurrent(world.id)).toMatchObject({
+      to: FORMAT_VERSION,
+      current: true,
+    });
+    expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
   });
 
   it('is tried again at once when a channel file changes', async () => {

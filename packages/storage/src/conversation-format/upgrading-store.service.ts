@@ -292,10 +292,15 @@ export class UpgradingConversationStore implements ConversationStore {
     const started = now();
 
     try {
-      const { from, to, steps, current } = await this.#runner.makeCurrent(id);
+      const { from, to, steps, current, skipped } = await this.#runner.makeCurrent(id);
 
       if (steps > 0) {
         this.#onFormat?.({ kind: 'upgraded', id, from, to, steps, durationMs: now() - started });
+      }
+
+      // Told once per conversation, as a refusal is: the next access finds the failure remembered.
+      if (skipped !== undefined && this.#refusals.isFirst({ id, reason: `skipped:${skipped}` })) {
+        this.#onFormat?.({ kind: 'step_skipped', id, step: skipped, from: to });
       }
 
       return current;

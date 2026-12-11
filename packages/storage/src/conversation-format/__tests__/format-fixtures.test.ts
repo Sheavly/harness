@@ -28,18 +28,21 @@ const PINNED = new Map([
   ['v0/stream-only', '287d9fea7c122176851f280363d23a65e3e9e3daf73d431d66953c4383114cb9'],
   ['v1/channels-no-tree', 'ceb26e7cc28766a10e3ce7a450bb2274f4018dd16798194bd44f357e098d42a6'],
   ['v2/event-form-agents', '13b3b5b9a43be6d60f9bcf4e1e596694d65d8f63cb43fdab6dedcb91b298b7b1'],
+  ['v3/old-index', '04c7695a0b47ac2e95a7fce29736d68a9842efde0e61d1842b9782a83e16c925'],
 ]);
 
 /**
  * The version the detector places each fixture at, by `v<n>/<name>`, when it has no version file.
  * A fixture holds the form it stands for: `current-form` has channels and a tree, so it reads as
- * version 2 and only the last step looks at it.
+ * version 2 and only the last steps look at it. `old-index` has a tree and an index that holds
+ * `mode`, so it reads as 2 too (a tree is evidence enough), and the last step rewrites the index.
  */
 const STARTS = new Map([
   ['v0/current-form', 2],
   ['v0/stream-only', 0],
   ['v1/channels-no-tree', 1],
   ['v2/event-form-agents', 2],
+  ['v3/old-index', 2],
 ]);
 
 /**

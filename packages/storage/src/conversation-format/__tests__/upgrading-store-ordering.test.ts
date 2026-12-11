@@ -20,7 +20,14 @@ async function recordingWorld<TRunner extends FormatRunner>(
 ) {
   const world = await openFormatWorld({ root: temp.path(), steps: [] });
   const raw = new RecordingStore({ folder: temp.path(), onProblem: () => undefined });
-  const runner = make({ store: raw, conversations: world.conversations, steps: [] });
+  // With no steps and no rules a conversation with no version file reads as the latest version,
+  // whatever its index holds: the shipped detector would read the seeded index as version 3.
+  const runner = make({
+    store: raw,
+    conversations: world.conversations,
+    steps: [],
+    rules: [],
+  });
   const upgrading = new UpgradingConversationStore({ store: raw, runner });
 
   return { world, raw, runner, upgrading };

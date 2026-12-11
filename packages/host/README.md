@@ -295,13 +295,19 @@ main session that title, so every place it is shown agrees. `migrateStored(id)` 
 stored before the channel layout its channels, or one that has agent channels and no tree its
 tree, without reopening it (`StoredAccess`, through `StoredOperations`): it runs only the
 pre-channel migration, so no live conversation, agent, history entry or repair is made and the
-index (its `updatedAt`), stream, histories and outputs are not touched; the format chain of the store
-the backend gives the host writes `format.json` (version 3) and also converts the conversation's agent
-channels of the earlier form at that first access, rewriting them in place (keeping the originals in
-`channels.before-items/`, and naming what it could not read in `channels.unreadable.json`), which the
-reopen's own migration then finds done. EVERY conversation gets a `format.json` `{"version":3}` written
-at its first access, whatever the call: a write to every conversation folder, and for one already in the
-item form nothing else changes. A conversation that has channels whose item model step fails is
+stream, histories and outputs are not touched, and the index keeps every field (its `updatedAt`);
+the format chain of the store the backend gives the host writes `format.json` (version 4) and also
+converts the conversation's agent channels of the earlier form at that first access, rewriting them in
+place (keeping the originals in `channels.before-items/`, and naming what it could not read in
+`channels.unreadable.json`), which the reopen's own migration then finds done, and renames the `mode` of
+an index an older version wrote to `effort` with the same value, in one durable atomic replace of
+the file (a failed write does not refuse the conversation: it opens as it is, at version 3, and the
+step is tried again later).
+EVERY conversation with a readable index ends at `format.json` `{"version":4}` after its first
+access, whatever the call: a write to every such conversation folder. A folder with no index is
+never stamped 4, and one with a damaged index stays at 3 (or unstamped), asked again at each call
+(a listing, a read of `format.json`, a parse of the index). For a conversation already in the item
+form with an index in today's shape, this step changes nothing else. A conversation that has channels whose item model step fails is
 answered `failed` (a closed reason), where it was answered `has_channels`. Apart from that the answer
 does not change: only an upgrade that
 gave the conversation its channels or its tree counts as `migrated` (the app tells the host's watch only

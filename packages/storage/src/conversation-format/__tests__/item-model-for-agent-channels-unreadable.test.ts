@@ -15,7 +15,7 @@ import {
 import { settledSnapshotOf } from '../../testing/settled-snapshot.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { conversationFilesOf } from '../conversation-files.helper.js';
-import { FORMAT_STEPS } from '../format-steps.helper.js';
+import { FORMAT_STEPS, FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('item-model-for-agent-channels-unreadable-');
@@ -33,12 +33,12 @@ async function damagedWorld(name: string) {
 }
 
 describe('a conversation with an agent channel that cannot be read', () => {
-  it('is not refused: the step finishes, the version is 3 and the conversation opens', async () => {
+  it('is not refused: the step finishes, the version is 4 and the conversation opens', async () => {
     const world = await damagedWorld('opens');
     const before = await settledSnapshotOf(world.folder);
 
     expect(await world.runner.makeCurrent(world.id)).toEqual(ITEM_STEP_UPGRADE);
-    expect(await readFormatVersion({ folder: world.folder })).toBe(3);
+    expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
     expect(world.events.filter(({ kind }) => kind === 'refused')).toEqual([]);
 
     // Every channel is as it was: it converted nothing, and only the record of what it found is new.
@@ -96,7 +96,11 @@ describe('a conversation with an agent channel that cannot be read', () => {
     // The held channels are earlier-form channels the record does not name: the step is asked
     // again at a conversation stamped 2, finds nothing it can convert and stamps it again.
     await writeFile(world.formatFile, '{"version":2}\n');
-    expect(await world.runner.makeCurrent(world.id)).toMatchObject({ from: 2, to: 3, steps: 1 });
+    expect(await world.runner.makeCurrent(world.id)).toMatchObject({
+      from: 2,
+      to: FORMAT_VERSION,
+      steps: 2,
+    });
     expect(await settledSnapshotOf(world.folder)).toEqual(settled);
   });
 });
@@ -132,7 +136,7 @@ describe('a conversation whose migration failed as a whole in the old path', () 
 
     expect(await world.runner.makeCurrent(world.id)).toMatchObject({
       from: 2,
-      to: 3,
+      to: FORMAT_VERSION,
       current: true,
     });
     expect(await world.store.channels(world.id)).toContain('a1');

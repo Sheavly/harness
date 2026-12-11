@@ -17,6 +17,7 @@ import {
 } from '../../testing/item-world.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { conversationFilesOf } from '../conversation-files.helper.js';
+import { FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('item-model-for-agent-channels-heads-');
@@ -64,7 +65,7 @@ describe('an agent channel whose first entry cannot be told: damaged or empty', 
       );
 
       expect(await world.runner.makeCurrent(world.id)).toEqual(ITEM_STEP_UPGRADE);
-      expect(await readFormatVersion({ folder: world.folder })).toBe(3);
+      expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
       expect(await world.store.migrateChannels(world.id).unreadable()).toBeUndefined();
       expect(world.events.filter(({ kind }) => kind === 'refused')).toEqual([]);
       await expectSecondRunWritesNothing(world);

@@ -11,7 +11,7 @@ import { openItemWorld } from '../../testing/item-world.fake.js';
 import { settledSnapshotOf } from '../../testing/settled-snapshot.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import type { MigrationStep } from '../../conversation-store/channel-migration.types.js';
-import { FORMAT_STEPS } from '../format-steps.helper.js';
+import { FORMAT_STEPS, FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('item-model-for-agent-channels-crash-');
@@ -67,7 +67,7 @@ async function restartedReachesCleanEnd(name: string): Promise<ItemWorld> {
   expect(await channelShapeOf({ store: restarted.store, id: restarted.id })).toEqual(
     await cleanShape(),
   );
-  expect(await readFormatVersion({ folder: restarted.folder })).toBe(3);
+  expect(await readFormatVersion({ folder: restarted.folder })).toBe(FORMAT_VERSION);
   expect(await filesOf(restarted.folder)).not.toContain('channels.migrating.json');
 
   const settled = await settledSnapshotOf(restarted.folder);
@@ -217,6 +217,6 @@ describe('the version file', () => {
     expect(seen[0]?.version).toBeUndefined();
     expect(seen[0]?.files).toContain('channels.before-items/a1.jsonl');
     expect(seen[0]?.files).not.toContain('channels.migrating.json');
-    expect(await readFormatVersion({ folder })).toBe(3);
+    expect(await readFormatVersion({ folder })).toBe(FORMAT_VERSION);
   });
 });
