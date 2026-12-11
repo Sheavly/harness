@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { visibleWidth } from '@earendil-works/pi-tui';
+import { fakeSourcePort } from '@sheavly/ui-runtime/testing/source-port.fake';
 import { HOSTILE_VIEW_TEXTS, strayCharactersOf } from '../../testing/hostile-view-texts.fake.js';
 import {
   barOps,
@@ -16,6 +17,34 @@ import { classicViewsWorld } from '../testing/classic-views.fake.js';
 useFakeViewTimers();
 
 const WIDTHS = [120, 80, 40, 20, 10, 5, 3];
+
+describe('a log bound to a node on the classic screen', () => {
+  const boundLog = { type: 'log', title: 'Output', source: { kind: 'node-output', node: 'c1' } };
+
+  it('shows the lines of the node in the footer as they come, and writes the tail once it is over', async () => {
+    const fake = fakeSourcePort();
+    const world = await classicViewsWorld({ sources: fake.port });
+
+    world.put({ root: boundLog, key: 'out' });
+    await world.advance(VIEWS_REDRAW_MS);
+    expect(world.text()).toContain('(waiting for output)');
+
+    fake.outputs[0]?.push(new TextEncoder().encode('compiling\nlinking\n'));
+    await world.advance(VIEWS_REDRAW_MS);
+    expect(world.text()).toContain('linking');
+
+    await world.advance(VIEW_IDLE_MS * 3);
+    expect(world.text().match(/Output/g)).toHaveLength(1);
+
+    fake.outputs[0]?.end();
+    await world.advance(0);
+    await world.advance(VIEW_IDLE_MS + VIEWS_REDRAW_MS);
+
+    expect(world.text().match(/linking/g)).toHaveLength(1);
+    expect(fake.outputs).toHaveLength(1);
+    expect(fake.outputs[0]?.released()).toBe(true);
+  });
+});
 
 describe('the live views on the classic screen', () => {
   it('draw a progress view in the footer as it changes and write it once, with how often it changed', async () => {

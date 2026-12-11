@@ -215,6 +215,7 @@ export async function startScreenChat(params: {
     write: screen.write,
     notice: (text) => screen.notice(text),
     anchorTitle: (node) => nodeTitles.titleOf(node),
+    sources: conversation.sourcePort(),
   });
 
   // Lines queued before a restart are shown as waiting and not sent: reopening never runs them.

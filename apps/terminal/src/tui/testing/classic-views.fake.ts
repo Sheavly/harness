@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { onTestFinished, vi } from 'vitest';
 import { TuiMainScreen } from '@earendil-works/pi-tui';
+import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
 import { fakeTerminal } from '../../testing/terminal.fake.js';
 import { fakeViewsWatcher } from '../../testing/views-watcher.fake.js';
 import { ChatScreen } from '../chat-screen.service.js';
@@ -28,6 +29,8 @@ export async function classicViewsWorld(
     status?: Partial<StatusInfo>;
     bare?: boolean;
     unsupported?: boolean;
+    /** Where the output of the nodes the views' logs bind comes from; none follows nothing. */
+    sources?: SourcePort;
   } = {},
 ) {
   const { columns = 80, rows = 24 } = params;
@@ -69,6 +72,7 @@ export async function classicViewsWorld(
           notices.push(text);
           screen.notice(text);
         },
+        ...(params.sources && { sources: params.sources }),
       });
 
   screen.start();

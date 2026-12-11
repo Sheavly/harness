@@ -11,7 +11,8 @@ import { followViews } from '../tui/follow-views.helper.js';
  * shown and not written; one whose anchor moves off `node` reads as removed, so its last state is
  * written. No optional surface is announced, as a follower has no status line to
  * spare for a status view, so a status or a panel view anchored to `node` is a transcript view
- * here and is not lost. One `notice` says that the feed was lost; a backend with no views channel
+ * here and is not lost. A log such a view binds to a node shows the lines of that node, which is
+ * one more read of the conversation, made only while the view is live. One `notice` says that the feed was lost; a backend with no views channel
  * says nothing. Follows at once; call `close()` of the result to write what is live and stop.
  */
 export function followNodeViews(params: {
@@ -29,6 +30,7 @@ export function followNodeViews(params: {
     write,
     notice,
     surfaces: [],
+    sources: conversation.sourcePort(),
     accept: (views) => views.filter((candidate) => candidate.anchor?.node === node),
   });
 }

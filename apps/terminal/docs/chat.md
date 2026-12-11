@@ -203,6 +203,33 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     tick are not written, and one line, `… N views not shown`, says how many. A flood of views
     put and removed therefore costs the scrollback a bounded number of rows, not one block each.
 
+  - **A log bound to a node.** A `log` whose `source` is a command's output or an extension
+    node's entries ([views](views.md), "A log bound to a source") shows the lines of that node, not
+    lines the extension put: the chat reads the node's own channel (from its last 64 KiB of output
+    or its last 1,000 entries; the first line may be cut short) and the view's revision does not
+    change while the lines do. Every live bound view is followed, whether the footer has room to
+    draw it or not, so the block written later has the lines. At most 16 sources are read at once,
+    and **a source that never ends holds its view and one of those 16 slots for as long as the
+    chat runs**: a command that is silent but alive is still live, and there is no age limit.
+    Sixteen such views use every slot, and a log that comes after them says
+    `(live log: <node>, not available: too many live logs)`, in the footer and in the block
+    written for it later (the plain chat prints the same words under the block): that node's output
+    was not read here and is not in the scrollback; it is in the node's own channel. A slot is free
+    again when a source ends or its view's block is written, and a log that waited then opens. A
+    node with no output of its own (an agent) is not followed for output: its log says
+    `(no output)`. In the footer a log is given the
+    rows left under its own header (the footer keeps the first rows of a view, and the newest lines
+    are the ones to show), redrawn on the same 100 ms timer however fast the lines come. **A view
+    whose source is being read is not idle**: it is written only when it is removed, the run ends
+    or the chat is left, and 10 s after its source ended it counts as quiet like any other view.
+    What is written is the tail the log holds at that moment: its last `tail` lines, at most 190
+    rows (`COMMIT_LOG_ROWS`); two such blocks in one tick exceed the 400 rows a tick writes, and the
+    second is told as `… N views not shown`. The reading stops once the block is written or dropped,
+    and a view that changes again afterwards is followed again from the node's tail. A log draws
+    plain words: a colour a line asks for (`ansi: sgr`) changes nothing visible in this version.
+    The plain line chat prints nothing of such a view while its command runs, and one block when it
+    is final; the `classic` screen shows it as the Ink screen does.
+
   - **Anchored to a node.** A transcript view that names a node (`anchor`) stays where every
     transcript view is: live in the footer, in the order the runtime holds the views, and written
     to the scrollback by the same triggers. It is not moved under the node's card, which is a line

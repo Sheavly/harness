@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
+import { fakeSourcePort } from '@sheavly/ui-runtime/testing/source-port.fake';
 import { barOps, barRoot, textRoot } from '../../testing/views-footer.fake.js';
 import { HOSTILE_VIEW_TEXTS } from '../../testing/hostile-view-texts.fake.js';
 import { fakeViewsWatcher } from '../../testing/views-watcher.fake.js';
@@ -14,15 +16,20 @@ afterEach(() => {
 });
 
 /** Plain views on a hand-driven watcher, writing to `text()`; `reply` streams a reply's words. */
-async function plainWorld(params: { unsupported?: boolean } = {}) {
-  const watcher = fakeViewsWatcher(params);
+async function plainWorld(params: { unsupported?: boolean; sources?: SourcePort } = {}) {
+  const watcher = fakeViewsWatcher(params.unsupported ? { unsupported: true } : {});
   const written: string[] = [];
   let open = false;
   const write = (text: string) => {
     if (text !== '') open = !text.endsWith('\n');
     written.push(text);
   };
-  const views = startPlainViews({ watch: watcher.watch, write, lineOpen: () => open });
+  const views = startPlainViews({
+    watch: watcher.watch,
+    write,
+    lineOpen: () => open,
+    ...(params.sources && { sources: params.sources }),
+  });
 
   await vi.advanceTimersByTimeAsync(0);
 
@@ -35,6 +42,67 @@ async function plainWorld(params: { unsupported?: boolean } = {}) {
     tick: (ms = VIEWS_REDRAW_MS) => vi.advanceTimersByTimeAsync(ms),
   };
 }
+
+describe('the plain views of a log bound to a node', () => {
+  const boundLog = { type: 'log', title: 'Output', source: { kind: 'node-output', node: 'c1' } };
+  const encode = (text: string) => new TextEncoder().encode(text);
+
+  /** A plain world with the bound log put, and the command having printed `first`. */
+  async function runningWith(first: string) {
+    const fake = fakeSourcePort();
+    const world = await plainWorld({ sources: fake.port });
+
+    world.put({ root: boundLog, key: 'out' });
+    await world.tick();
+    fake.outputs[0]?.push(encode(first));
+
+    return { fake, world };
+  }
+
+  it('print nothing while the command runs, however long, and then one block with the tail', async () => {
+    const { fake, world } = await runningWith('compiling\nlinking\n');
+
+    await world.tick(VIEW_IDLE_MS * 6);
+
+    expect(world.text()).toBe('');
+
+    fake.outputs[0]?.push(encode('done\n'));
+    fake.outputs[0]?.end();
+    await world.tick(0);
+    await world.tick(VIEW_IDLE_MS + VIEWS_REDRAW_MS);
+
+    const text = world.text();
+
+    expect(text.match(/Output/g)).toHaveLength(1);
+    expect(text).toContain('compiling');
+    expect(text).toContain('linking');
+    expect(text).toContain('done');
+    expect(text).not.toContain('(live log');
+    expect(text).not.toContain('\u001b');
+    expect(fake.outputs[0]?.released()).toBe(true);
+  });
+
+  it('print the lines it has when the run ends or the view is removed, and stop reading', async () => {
+    const { fake, world } = await runningWith('so far\n');
+
+    await world.tick();
+    world.views.commitLive();
+    await world.tick(0);
+
+    expect(world.text()).toContain('so far');
+    expect(fake.outputs[0]?.released()).toBe(true);
+  });
+
+  it('print the name of the node when no sources are given', async () => {
+    const world = await plainWorld();
+
+    world.put({ root: boundLog, key: 'out' });
+    await world.tick();
+    world.views.commitLive();
+
+    expect(world.text()).toContain('(live log: c1)');
+  });
+});
 
 describe('the plain views', () => {
   it('print a keyed progress view once, updated five times and then removed, never its intermediate states', async () => {

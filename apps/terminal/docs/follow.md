@@ -47,8 +47,11 @@ that is already running: set `BACKEND_URL` and `BACKEND_TOKEN`. It never starts 
 
 ## Read-only
 
-It reads and sends nothing: only the tree, the views, the usage and the agent's channel are read,
-and it never sets `approvals` on the tree, so it is never the client an approval waits for. There
+It reads and sends nothing: only the tree, the views, the usage and the agent's channel are read
+(and, while a view anchored to the agent is live, the channel of the node its log binds to: any
+node's output, from its last 64 KiB, which a view may name, after one read of the tree to know
+whether the node is a command or a service, the only kinds that have output), and it never sets
+`approvals` on the tree, so it is never the client an approval waits for. There
 is no editor, no prompt and no approval to answer. Ctrl+C and Ctrl+D leave, and no other key does anything; leaving
 stops its own reads and restores the terminal. They never stop, interrupt or close the conversation
 or the agent. A hangup, an interrupt or a terminate signal from outside leaves the same way, while

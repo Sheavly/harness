@@ -219,7 +219,15 @@ of a log that comes after another.
 | live or ended   | the lines, and no row of their own                    |
 
 A log of entries says `not available: too many live logs, or entries it does not own`, as an
-extension's view may follow only the entry types of its own.
+extension's view may follow only the entry types of its own. A node with no output of its own (an
+agent) is not followed for output, and its log says `(no output)`.
+
+The screen that follows holds the view of a source that is live: a bound view is not idle while its
+source is read, and at most 16 sources are read at once, so a source that never ends keeps its view
+and a slot for the life of the chat. Sixteen such views use every slot and the logs after them say
+`not available: too many live logs`, also in a block written for them later (the plain chat prints
+the same reason under the block), where the output they would have shown was not read. There is no
+age limit: a command that is silent but alive stays held ([chat](chat.md), "Extension views").
 
 Every line is untrusted output. It goes through the protocol's `sgrToRuns` in the log's `ansi`
 mode (`strip` when absent), is read as plain words, and then through `cutLine` like any text of a
@@ -333,7 +341,10 @@ first of a text has two, a nested list more), so only the label is at column 0. 
 placing decides when a view is final and the chat prints it then ([chat](chat.md), "Extension
 views"). `textOfViews(runtime)`, `renderTextUi(runtime)` escaped by `plainTerminalText`, is the
 same idea for a whole runtime; no screen calls it. `conformance-plain.test.ts` runs the
-conformance kit through it.
+conformance kit through it. A log bound to a source shows the newest lines `drawViewsAsText` is
+given as `live` (a reader and the most rows, as the Ink views are), read by the text UI through
+`sgrToRuns`, and the name of its node without it; the live fixtures run through it with the lines
+followed in a runtime other than the one it draws with.
 
 ## The conformance test
 

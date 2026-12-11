@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { commandOpened, outputText } from '@sheavly/client/testing/frames.fake';
+import { MAX_TAIL_BYTES } from '@sheavly/protocol/subscription/subscription.constants';
 import { HOSTILE_VIEW_TEXTS, strayCharactersOf } from '../../testing/hostile-view-texts.fake.js';
 import { until } from '../../testing/tree-feed.fake.js';
 import { viewsFeed } from '../../testing/views-feed.fake.js';
@@ -233,6 +235,37 @@ describe('a followed sub-agent when the views cannot be followed', () => {
 
     expect(outputs[0]).toContain('Hello there.');
     expect(steady(outputs[1] ?? '')).toBe(steady(outputs[0] ?? ''));
+  });
+});
+
+describe('a log bound to a node in a view of a followed sub-agent', () => {
+  const boundLog = {
+    type: 'log',
+    title: 'Command output',
+    source: { kind: 'node-output', node: 'c3' },
+  };
+
+  it('shows the output of that node and reads it only from its tail, while the view is live', async () => {
+    const views = viewsFeed();
+    const { world, shown } = await started(views);
+    const command = world.channels.of('c3');
+
+    command.raw(commandOpened('c3'));
+    command.raw(outputText({ name: 'c3', offset: 0, text: 'built a\nbuilt b\n' }));
+    views.put({ key: 'cmd', content: 'x', extra: { ...anchoredTo('helper'), root: boundLog } });
+    await until(() => shown.text().includes('built b'));
+    await leave(shown);
+
+    const asked = world
+      .subscriptions()
+      .flatMap(({ subscriptions }) => subscriptions)
+      .filter(({ channel }) => channel === 'c3');
+
+    expect(asked).toEqual([{ channel: 'c3', from: `tail:${String(MAX_TAIL_BYTES)}` }]);
+    expect(world.subscriptions().every(({ approvals }) => approvals === undefined)).toBe(true);
+    // Reads only: the channels, and the tree once to know what kind of node the log binds.
+    expect(new Set(world.routes())).toEqual(new Set(['streamChannels', 'getTree']));
+    expect(world.routes().filter((route) => route === 'getTree')).toHaveLength(1);
   });
 });
 

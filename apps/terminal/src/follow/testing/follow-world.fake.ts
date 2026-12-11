@@ -49,6 +49,8 @@ export function followWorld(
   const server = fakeServer({
     streamChannels: (call) =>
       routeChannels({ call, tree, nodes: channels, usage, ...(views && { views }) }),
+    // A read of the tree as it stands: what a source of a bound log asks to know a node's kind.
+    getTree: () => tree.snapshot(),
     ...params.handlers,
   });
 
