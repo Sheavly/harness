@@ -8,6 +8,7 @@ import { SessionRegistry } from '../../sessions/sessions.service.js';
 import { startControlledTask } from '../../testing/controlled-task.fake.js';
 import { TaskRegistry } from '../../tasks/tasks.service.js';
 import { NodeReader } from '../node-reader.service.js';
+import type { ClosedNodeLookup } from '../node-reader.types.js';
 
 const CALL = callIdSchema.parse('call_1');
 
@@ -202,5 +203,58 @@ describe('inspecting one node', () => {
     if (found) found.node.title = 'changed';
 
     expect(sessions.nodes.get(nodeOf(left))?.title).toBe('left');
+  });
+});
+
+describe('why a host closed a node', () => {
+  const gone = nodeIdSchema.parse('zz9');
+
+  function closedWorld() {
+    const built = world();
+    const { sessions, tasks, main, left, nodeOf } = built;
+    const closed: ClosedNodeLookup = (id) =>
+      id === gone || id === nodeOf(left)
+        ? { reason: 'idle_time', ownerIds: [left.id, main.id] }
+        : undefined;
+    const reader = new NodeReader({ nodes: sessions.nodes, sessions, tasks, closed });
+
+    return { ...built, reader };
+  }
+
+  it('tells the owner of the closed node the reason', () => {
+    const { reader, left } = closedWorld();
+
+    expect(reader.closedReason({ sessionId: left.id, id: gone })).toBe('idle_time');
+  });
+
+  it('tells an ancestor of the owner the reason too', () => {
+    const { reader, main } = closedWorld();
+
+    expect(reader.closedReason({ sessionId: main.id, id: gone })).toBe('idle_time');
+  });
+
+  it('tells another branch nothing', () => {
+    const { reader, right } = closedWorld();
+
+    expect(reader.closedReason({ sessionId: right.id, id: gone })).toBeUndefined();
+  });
+
+  it('tells nothing for a node still in the registry, even one the lookup knows', () => {
+    const { reader, main, left, nodeOf } = closedWorld();
+
+    expect(reader.closedReason({ sessionId: main.id, id: nodeOf(left) })).toBeUndefined();
+  });
+
+  it('tells nothing for an id the lookup does not know', () => {
+    const { reader, main } = closedWorld();
+    const unknown = nodeIdSchema.parse('zz8');
+
+    expect(reader.closedReason({ sessionId: main.id, id: unknown })).toBeUndefined();
+  });
+
+  it('tells nothing without a lookup', () => {
+    const { reader, main } = world();
+
+    expect(reader.closedReason({ sessionId: main.id, id: gone })).toBeUndefined();
   });
 });

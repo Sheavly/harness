@@ -173,5 +173,11 @@ export const RESTORED_AGENT_FIELDS = [
  */
 export const RESUMED_TAIL_ENTRIES = 32;
 
+/**
+ * Why a host closes an idle sub-agent on its own: the cap on idle sub-agents one agent keeps, how
+ * long it sat idle, and the cap on the nodes of a conversation.
+ */
+export const CLOSED_NODE_REASONS = ['owner_cap', 'idle_time', 'node_cap'] as const;
+
 /** The largest byte offset a cursor may hold: fifteen digits, so it reads back exactly. */
 export const MAX_BYTE_OFFSET = 999_999_999_999_999;
