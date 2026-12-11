@@ -42,7 +42,7 @@ function closedBy(params: {
  * titles are read before closing, since a released session is gone from the registry. After a
  * successful close each closed agent's node and reason go into `closed`, readable by the owner and
  * its ancestors; a refusal records nothing. Synchronous, so nothing can start work on the agent
- * between the check and the close. Nothing in the host calls it yet.
+ * between the check and the close. `IdleLimits` is its caller.
  *
  * Should the registry still decline after the check passed, it is reported as `running`: the
  * registry's own refusal is a member running or work open below, which the check covers, so this

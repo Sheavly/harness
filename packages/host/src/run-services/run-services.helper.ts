@@ -27,6 +27,7 @@ import { ChildSessionsScope } from './child-sessions.service.js';
 import { ClosedAgents } from './closed-agents.service.js';
 import { HistoryScope } from './history.service.js';
 import { IdleAgents } from './idle-agents.service.js';
+import { IdleLimits } from './idle-limits.service.js';
 import { ModelScope } from './model.service.js';
 import { NodesScope } from './nodes.service.js';
 import { OutputCaptureScope, OutputReaderScope } from './output-scopes.service.js';
@@ -68,11 +69,17 @@ export function runServices(params: {
    * conversations gives none, and the service reads as not provided, like the output pair.
    */
   historyAccess?: HistoryAccess | undefined;
+  /**
+   * The most idle sub-agents each agent keeps of those it started: past it the least recently
+   * active is closed. A whole number; 0 or none means no cap. The host's own limits at the
+   * child and node caps need no setting and are always on.
+   */
+  maxIdleSubAgents?: number | undefined;
 }): HostService[] {
   const { harness, outputs, runSession, attachments, attachmentAccess, historyAccess } = params;
   const { sessions, tasks, mainSession, approvals } = harness;
   // The reasons the host closed sub-agents for, which `NODES` tells the owner and its ancestors.
-  // Memory only, so a reopened conversation starts with none. Nothing writes it yet.
+  // Memory only, so a reopened conversation starts with none.
   const closedAgents = new ClosedAgents();
   const reader = new NodeReader({
     nodes: harness.nodes,
@@ -87,6 +94,17 @@ export function runServices(params: {
   // One per run, shared by every extension's child-sessions scope: it holds the sub-agents'
   // idle-since clock and the children with a run in flight. Internal to the host.
   const idle = new IdleAgents({ registry: sessions });
+  // After `idle`, whose clock it reads: closes the least recently active idle sub-agents, an
+  // extension's only among the ones that extension started.
+  const limits = new IdleLimits({
+    registry: sessions,
+    tasks,
+    approvals,
+    agents: idle,
+    closed: closedAgents,
+    maxIdlePerOwner: params.maxIdleSubAgents,
+    peersOf: (id) => [...startedChildren.values()].find((started) => started.has(id)),
+  });
   const startedBy = (extension: string): Set<SessionId> => {
     const known = startedChildren.get(extension) ?? new Set<SessionId>();
 
