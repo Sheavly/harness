@@ -94,6 +94,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
           return prompt.text;
         },
         ...(options.subAgentProvider && { selectProvider: options.subAgentProvider }),
+        ...(options.subAgentModels && { models: options.subAgentModels }),
         ...(options.summarizeWith && { summarizeWith: options.summarizeWith }),
         ...(options.keepAgentHistory && { keepHistory: options.keepAgentHistory }),
         // A copy per sub-agent, taken when it starts: a later revocation edits the shared

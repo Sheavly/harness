@@ -16,7 +16,7 @@ keeps none). It holds no
 registry and does not import the loop: `CHILD_SESSIONS` runs a sub-agent's loop. `INSTRUCTIONS`
 is a live view of the system prompt, read when each sub-agent starts, so sub-agents get the
 sections other extensions contribute. Its options are
-the embedding app's choices only: `subAgentProvider`, `summarizeWith`, and `keepAgentHistory`. It provides `SUB_AGENTS`, a write-only service with one scope per consumer: an extension
+the embedding app's choices only: `subAgentProvider`, `subAgentModels` (the models `start_agent` may start a sub-agent on, chosen by name through its `model` input), `summarizeWith`, and `keepAgentHistory`. It provides `SUB_AGENTS`, a write-only service with one scope per consumer: an extension
 that depends on `agents`, requires `sub-agents` and declares the `sub-agent:share` grant shares the
 tools and hooks its sub-agents get with `share`, and cannot read or change the lists through the
 service; without the grant `share` throws an `ExtensionUndeclaredError`, and after the consumer or
