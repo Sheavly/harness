@@ -616,8 +616,10 @@ else from now, a stored time kept within the agent's life). Beside it sit a neve
 and `closeForgettable({ id, ownerId, reason, ... })`, which closes an idle agent and its subtree
 only for the session that started it (`not_owner` otherwise) and only when nothing is owed. The
 check is stricter than the scope's own `close`: any non-idle member, an ended descendant not
-released yet included, refuses. They are host-internal, not an extension API, and nothing calls
-them yet. See [the run services docs](docs/run-services.md).
+released yet included, refuses. After a successful close `closeForgettable` writes each closed
+agent into a `ClosedAgents` record (the newest 256 node ids, in memory only, so a reopened
+conversation starts empty), which the `nodes` service reads through `closedReason` for the owner
+and its ancestors. They are host-internal, not an extension API, and nothing calls them yet. See [the run services docs](docs/run-services.md).
 
 ## Docs
 

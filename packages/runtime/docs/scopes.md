@@ -54,10 +54,10 @@ session of the run.
 
 ## Nodes
 
-| Type             | Service   | Grants checked                                      | What it omits                                          |
-| ---------------- | --------- | --------------------------------------------------- | ------------------------------------------------------ |
-| `NodeInspection` | `nodes`   | `node:read` (`list`, `subtree`, `get`), all of them | every write, `release`, the registries, other branches |
-| `HistoryReader`  | `history` | `history:read` (`sessions`, `log`), all of them     | every write, the registries, other branches, ancestors |
+| Type             | Service   | Grants checked                                                      | What it omits                                          |
+| ---------------- | --------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
+| `NodeInspection` | `nodes`   | `node:read` (`list`, `subtree`, `get`, `closedReason`), all of them | every write, `release`, the registries, other branches |
+| `HistoryReader`  | `history` | `history:read` (`sessions`, `log`), all of them                     | every write, the registries, other branches, ancestors |
 
 `HistoryReader` is what the history tools and `inspect`'s activity section read through.
 `sessions(sessionId)` answers the session and every session started under it, at any depth,
@@ -74,6 +74,14 @@ runs it and its whole report. Siblings read running first, then the most recentl
 another branch, a released one and one that never was read alike, as nothing. This is the
 visibility `NodeRegistry.list(caller)` has too: the nodes under the caller at any depth, and the
 nodes nobody started, where it once showed only the nodes the caller started itself.
+
+`closedReason({ sessionId, id })` is the one answer about a node that is gone: the bare reason
+(`CLOSED_NODE_REASONS`: `owner_cap`, `idle_time`, `node_cap`) a host closed a sub-agent for, or
+nothing. `NodeReader` takes an optional `closed` lookup (`ClosedNodeLookup`, `id` to the reason and
+the `ownerIds` allowed to ask) and answers only when the node is no longer in the registry and
+`sessionId` is one of the `ownerIds`: the owner and its ancestors when it was closed. Without a
+lookup, for a live node, for another branch and for an id never recorded it is nothing, so an id
+reveals no more than before.
 
 ## Starting work
 
