@@ -1,6 +1,12 @@
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
 import type { ModelSelection } from '@sheavly/protocol/model/model.types';
-import type { ModelPin, SelectedProvider } from '@sheavly/tools/sub-agent/sub-agent.types';
+import type { ModelChoice } from '@sheavly/protocol/server/server.types';
+import { offerableModelName } from '@sheavly/tools/sub-agent/sub-agent.utils';
+import type {
+  ModelPin,
+  SelectedProvider,
+  SubAgentModels,
+} from '@sheavly/tools/sub-agent/sub-agent.types';
 import { SetupError } from '../errors/setup.errors.js';
 import type { ModelSwitch } from './harness.types.js';
 
@@ -46,6 +52,53 @@ export function pinnedProvider(params: {
     onModelCall,
     selection: { modelId: pin.modelId, effort: pin.effort ?? 'medium' },
   });
+}
+
+/**
+ * The models a session may start a sub-agent on by name: each of `models.choices` by its `name`,
+ * matched ignoring case and outer whitespace. A name two models share is not offered (a name
+ * must pick one model), and neither is one `offerableModelName` refuses (blank, too long, or not
+ * the same once printed as one line), so it is neither listed nor selectable. A sub-agent runs at
+ * the effort the choice carries, else medium, and the active model and effort are left as they are.
+ */
+export function namedModels(params: {
+  models: ModelSwitch;
+  onModelCall: ((request: ProviderRequest) => void) | undefined;
+}): SubAgentModels {
+  const { models, onModelCall } = params;
+  const byName = new Map<string, ModelChoice[]>();
+
+  // Read once: a conversation's choices are not changed after it starts.
+  for (const choice of models.choices) {
+    const offerable = offerableModelName(choice.name);
+
+    if (offerable === undefined) continue;
+
+    const key = nameKey(offerable);
+
+    byName.set(key, [...(byName.get(key) ?? []), choice]);
+  }
+
+  const offered = [...byName.values()].flatMap((same) => (same.length === 1 ? same : []));
+
+  return {
+    names: offered.map(({ name }) => name.trim()),
+    select: (name) => {
+      const choice = offered.find((each) => nameKey(each.name) === nameKey(name));
+
+      if (!choice) return undefined;
+
+      return providerFor({
+        models,
+        onModelCall,
+        selection: { modelId: choice.id, effort: choice.effort ?? 'medium' },
+      });
+    },
+  };
+}
+
+function nameKey(name: string): string {
+  return name.trim().toLowerCase();
 }
 
 /** The provider that stays on `selection`'s model, at its effort, and reports each call it makes. */

@@ -68,6 +68,8 @@ export type BackendHarnessOptions = Pick<
 > & {
   provider: Provider;
   subAgentProvider?: Parameters<typeof createSubAgentTool>[0]['selectProvider'];
+  /** The models `start_agent` may start a sub-agent on, chosen by name; none offers no choice. */
+  subAgentModels?: Parameters<typeof createSubAgentTool>[0]['models'];
   /** Public web reading, default on; false omits it for the main run and every sub-agent. */
   webFetch?: false | Parameters<typeof createWebFetchTool>[0];
   /**

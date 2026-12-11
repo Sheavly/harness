@@ -86,6 +86,7 @@ export async function createBackendHarness(
     permissions,
     home,
     subAgentProvider,
+    subAgentModels,
     webFetch = {},
     webSearch = { backend: createTavilySearchBackend() },
     summarizeWith,
@@ -110,7 +111,7 @@ export async function createBackendHarness(
   } = options;
   const allExtensions = [
     createWebExtension({ webFetch, webSearch }),
-    createAgentsExtension({ subAgentProvider, summarizeWith, keepAgentHistory }),
+    createAgentsExtension({ subAgentProvider, subAgentModels, summarizeWith, keepAgentHistory }),
     // For every run, coding or not. The folder it may import from is the one coding confines the
     // file tools to, read when the tool runs (coding has activated by then).
     createAttachmentsExtension({
