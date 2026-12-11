@@ -105,6 +105,7 @@ export async function createBackendHarness(
     pdfReader,
     spreadsheetReader,
     workerPool,
+    maxIdleSubAgents,
     ...harnessOptions
   } = options;
   const allExtensions = [
@@ -171,6 +172,7 @@ export async function createBackendHarness(
       runSession,
       attachmentAccess: attachmentAccess.access,
       historyAccess: logOf && { logOf },
+      maxIdleSubAgents,
     }),
     settings: layered.values,
     settingSources: layered.sources,

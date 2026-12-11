@@ -146,6 +146,7 @@ export async function servedConversation(params: {
     pdfReader,
     spreadsheetReader,
     workerPool,
+    maxIdleSubAgents: settings.maxIdleSubAgents,
     permissions,
     title: 'Conversation',
     trustStore,

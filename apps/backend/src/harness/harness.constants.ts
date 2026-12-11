@@ -21,6 +21,20 @@ export const REQUEST = {
 };
 
 /**
+ * How many idle sub-agents each agent keeps of those it started, unless `MAX_IDLE_SUB_AGENTS`
+ * says otherwise: past it the least recently active is closed. `MAX_IDLE_SUB_AGENTS=0` switches
+ * the cap off (the host still closes an idle one when a start finds no room).
+ */
+export const DEFAULT_MAX_IDLE_SUB_AGENTS = 16;
+
+/**
+ * The most `MAX_IDLE_SUB_AGENTS` takes: what one scope of the host may hold of sub-agents at all
+ * (`MAX_SCOPE_CHILDREN`), so a larger number could never be reached. The host's constant is not
+ * exported, so this one repeats it; a drift only makes the ceiling looser or tighter than needed.
+ */
+export const MAX_IDLE_SUB_AGENTS_CEILING = 250;
+
+/**
  * Where `npm run serve` listens when the environment says nothing: this machine only (the server
  * runs commands for whoever reaches it), on a port unlikely to be taken.
  */
