@@ -85,7 +85,16 @@ snapshots with `Object.is`, so an unstable one would re-render on every read.
   fails. Not exercised by the fixtures: the components a table or a `kv` holds, which a component
   draws with `context.render`, not as children. How an app does the same for its catalogue is in
   the [binding guide](binding-guide.md).
-- **Not here yet:** `useLocal`, `useAction`, `useLive` and `useAttachment` wait for the runtime's
-  local state, actions and live sources (#685, #687).
+- **`useLive` follows a bound log's source for the view it is drawn in.** A component of the
+  catalogue that draws a `log` with a `source` calls `useLive({ source, tail? })`: it subscribes to
+  `runtime.live()` while mounted (a `useSyncExternalStore` over the runtime's own snapshot, the same
+  object until the source changes) and the last component to unmount lets the source go, which is
+  also what StrictMode's double mount does and undoes. Whose view it is comes from a context that
+  only `ViewFrame` sets, so a component cannot name another owner: the runtime lets an extension's
+  view follow its own entry types only. The lines are raw text; a component draws one only through
+  `sgrToRuns` (the minimal catalogue does it through the text UI's `withLiveLogs`). Used outside a
+  frame it throws a `MissingViewOwnerError` naming the hook.
+- **Not here yet:** `useLocal`, `useAction` and `useAttachment` wait for the runtime's local state,
+  actions and attachments (#685).
 - **No `react-dom`, `ink` or `@sheavly/client`**, and `react` is a peer dependency: the binding must
   run under any React renderer.

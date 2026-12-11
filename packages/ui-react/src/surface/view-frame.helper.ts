@@ -1,6 +1,7 @@
 import { createElement, memo, useMemo, type ReactNode } from 'react';
 import { attributionOf } from '@sheavly/ui-runtime/attribution/attribution.utils';
 import { renderTree } from '@sheavly/ui-runtime/render/render.utils';
+import { ViewOwnerContext } from '../live/view-owner.helper.js';
 import { useUiRuntimeContext } from '../provider/provider.helper.js';
 import type { ViewFrameProps } from './surface.types.js';
 import { ViewBoundary } from './view-boundary.service.js';
@@ -13,10 +14,13 @@ const ViewBody = memo(function ViewBody(props: ViewFrameProps): ReactNode {
   const { runtime, catalogue } = useUiRuntimeContext('ViewFrame');
   const { view } = props;
 
-  return useMemo(
+  const tree = useMemo(
     () => renderTree({ catalogue, root: view.root, widthClass: runtime.widthClass() }),
     [view, catalogue, runtime],
   );
+
+  // The owner is what `useLive` follows a source on behalf of: only a frame sets it.
+  return createElement(ViewOwnerContext, { value: view.owner }, tree);
 });
 
 /**

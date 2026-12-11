@@ -2,6 +2,9 @@ import { Children, createElement, Fragment, type ReactNode } from 'react';
 import { viewText } from '@sheavly/protocol/view/view-text.utils';
 import type { ViewComponent, ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import type { Catalogue } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { BoundLog } from '@sheavly/ui-runtime/live/live.types';
+import { withLiveLogs } from '@sheavly/ui-runtime/text/text-live.utils';
+import { useLive } from '../live/live.helper.js';
 import type { ReactCatalogueProps } from '../react-catalogue/react-catalogue.types.js';
 import { defineReactCatalogue } from '../react-catalogue/react-catalogue.utils.js';
 
@@ -13,6 +16,27 @@ import { defineReactCatalogue } from '../react-catalogue/react-catalogue.utils.j
  */
 function CanonicalText(props: ReactCatalogueProps<ViewComponent>): ReactNode {
   return viewText(props.component);
+}
+
+/** A log bound to a node: it follows the source while mounted and draws the lines it has, as the text UI does. */
+function BoundLogView(props: ReactCatalogueProps<BoundLog>): ReactNode {
+  const { component } = props;
+  const snapshot = useLive({
+    source: component.source,
+    ...(component.tail !== undefined && { tail: component.tail }),
+  });
+
+  return viewText(withLiveLogs({ component, live: { snapshot: () => snapshot } }));
+}
+
+/** An inline log is its canonical text; a bound one follows its source (a component of its own, for its hook). */
+function Log(props: ReactCatalogueProps<ViewComponentOf<'log'>>): ReactNode {
+  const { component } = props;
+  const { source } = component;
+
+  if (!source) return viewText(component);
+
+  return createElement(BoundLogView, { ...props, component: { ...component, source } });
 }
 
 /** The rendered children, each with a key, as React wants a list of nodes. */
@@ -103,7 +127,7 @@ export function minimalReactCatalogue(): Catalogue<ReactNode> {
     progress: CanonicalText,
     link: CanonicalText,
     image: CanonicalText,
-    log: CanonicalText,
+    log: Log,
     button: CanonicalText,
     form: CanonicalText,
     choice: CanonicalText,
