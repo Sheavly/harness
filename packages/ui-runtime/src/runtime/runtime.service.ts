@@ -2,7 +2,11 @@ import { VIEW_SURFACES } from '@sheavly/protocol/views/views.constants';
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
 import type { ViewRecord } from '@sheavly/protocol/views/views.types';
 import type { UiCapabilities, ViewSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import { viewIndexOf } from '../action/view-index.utils.js';
+import type { ViewIndex } from '../action/view-index.types.js';
 import type { LiveSources, SourcePort } from '../live/live.types.js';
+import { LocalStateService } from '../local/local-state.service.js';
+import type { LocalState } from '../local/local.types.js';
 import { LiveSourcesService } from '../live/live-sources.service.js';
 import { countUnknownComponents } from '../resolve/resolve-unknown.utils.js';
 import { resolve } from '../resolve/resolve.utils.js';
@@ -37,6 +41,7 @@ export class UiRuntimeService implements UiRuntime {
   readonly #store = new ViewsStore();
   readonly #resolved = new WeakMap<ViewRecord, ResolvedView>();
   readonly #byId = new Map<string, ResolvedView>();
+  readonly #indexes = new WeakMap<ResolvedView, ViewIndex>();
   /** For each held view, the unknown nodes already counted in it. */
   readonly #degradedCounted = new Map<string, number>();
   readonly #bySurface = new Map<ViewSurface, readonly ResolvedView[]>();
@@ -47,6 +52,7 @@ export class UiRuntimeService implements UiRuntime {
   #closed = false;
 
   readonly #live: LiveSourcesService;
+  readonly #local: LocalStateService;
 
   constructor(params: {
     feed: ViewFeed;
@@ -60,6 +66,16 @@ export class UiRuntimeService implements UiRuntime {
       ...(sources && { port: sources }),
       onThrow: (throwParams) => {
         this.#store.countThrow(throwParams);
+      },
+    });
+    this.#local = new LocalStateService({
+      indexOf: (ref) => {
+        const view = this.#byId.get(viewId(ref));
+
+        return view && this.#indexes.get(view);
+      },
+      onThrow: (thrown) => {
+        this.#store.countThrow({ kind: 'listenerErrors', thrown });
       },
     });
     this.#feed = feed;
@@ -147,9 +163,14 @@ export class UiRuntimeService implements UiRuntime {
     return this.#live;
   }
 
+  local(): LocalState {
+    return this.#local;
+  }
+
   close(): void {
     this.#closed = true;
     this.#live.close();
+    this.#local.close();
     this.#stop?.();
     this.#stop = undefined;
     this.#viewListeners.clear();
@@ -246,6 +267,7 @@ export class UiRuntimeService implements UiRuntime {
     };
 
     this.#resolved.set(record, view);
+    this.#indexes.set(view, viewIndexOf({ authored: record.root, resolved: root }));
 
     return view;
   }
@@ -263,6 +285,8 @@ export class UiRuntimeService implements UiRuntime {
     for (const id of this.#degradedCounted.keys()) {
       if (!this.#byId.has(id)) this.#degradedCounted.delete(id);
     }
+
+    this.#local.reconcile({ touched: change.touched, removed: change.removed });
 
     const affected = [...change.touched, ...change.removed].map(viewId);
     const pending = [

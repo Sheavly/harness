@@ -151,6 +151,7 @@ describe('surfaceText and renderTextUi', () => {
       resync: () => runtime.resync(),
       diagnostics: () => runtime.diagnostics(),
       live: () => runtime.live(),
+      local: () => runtime.local(),
       close: () => runtime.close(),
     };
 

@@ -7,6 +7,7 @@ import type {
 } from '@sheavly/protocol/views/views.types';
 import type { UiCapabilities, ViewSurface, WidthClass } from '../catalogue/catalogue.types.js';
 import type { LiveSources } from '../live/live.types.js';
+import type { LocalState } from '../local/local.types.js';
 
 /**
  * What a feed delivers, as untrusted values: the views channel's snapshot, or one of its entries.
@@ -183,6 +184,13 @@ export type UiRuntime = {
    * subscribes while it draws a bound log and leaves when it stops; `close()` stops them all.
    */
   live(): LiveSources;
+  /**
+   * What the user changed in the components of the views held, kept per component and dropped with
+   * it: the values typed into a form (a field the user edited keeps them whatever its default
+   * becomes), a choice's picks, a section's state and a table's sort. Nothing here is ever sent:
+   * a form's values go out only when it is submitted.
+   */
+  local(): LocalState;
   /**
    * Stops listening to the feed and drops every listener; what the feed delivers after is ignored.
    * Called inside a notification, it stops the rest of that round.
