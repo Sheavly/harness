@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Fixture } from '@sheavly/ui-runtime/conformance/conformance.types';
 import { conformanceFixtures } from '@sheavly/ui-runtime/testing/conformance-fixtures.fake';
+import { liveFixtures } from '@sheavly/ui-runtime/testing/conformance-live.fake';
+import {
+  liveConformanceResults,
+  runLiveConformance,
+} from '@sheavly/ui-runtime/testing/conformance-live-run.fake';
 import {
   conformanceResults,
   runConformance,
@@ -21,6 +26,19 @@ const mount = mountInkWith({ catalogue: terminalCatalogue, columns: columnsOf })
 
 // Every fixture of the kit, no override: a feed fixture through the real provider and `Surface`.
 runConformance({ name: 'terminal-ink', mount });
+
+// The live fixtures: the lines of a bound log are followed by the mount, as a screen follows them.
+runLiveConformance({ name: 'terminal-ink', mount });
+
+describe('the terminal catalogue under the live conformance kit', () => {
+  it('passes every live fixture, and there are some', async () => {
+    const results = await liveConformanceResults({ mount });
+
+    expect(results.length).toBe(liveFixtures().length);
+    expect(results.length).toBeGreaterThan(5);
+    expect(results.filter(({ problems }) => problems.length > 0)).toEqual([]);
+  });
+});
 
 describe('the terminal catalogue under the conformance kit', () => {
   it('passes every fixture of the kit, and there are some', () => {

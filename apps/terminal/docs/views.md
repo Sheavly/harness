@@ -187,11 +187,47 @@ sets it apart.
 | `progress` | `[███░░░] 50% label (running)`: a bar of 4 to 20 cells, the number (`?` and a `▒` bar when there is no value) and the state's word always written, and the state as a tone.                                                                                   |
 | `link`     | The label underlined and the destination in `<>` after it, always both (`attachment:`, `node:`, `view:` for those targets). An OSC 8 link only for a URL the protocol's check passes and a terminal that opens links.                                         |
 | `image`    | `▨ [image: alt]` and a dim line naming the attachment. Never fetched.                                                                                                                                                                                         |
-| `log`      | A title and the last lines (see the bounds), one row each, cut with `…`, a tone's mark in front. A log bound to a `source` shows `(live log: node)`.                                                                                                          |
+| `log`      | A title and the last lines (see the bounds), one row each, cut with `…`, a tone's mark in front. A log bound to a `source` draws the lines the screen follows for it (see "A log bound to a source"), or `(live log: node)` when it is given none.            |
 | `button`   | `[ Label ]`, with the style's mark (`▸` primary, `·` subtle, `✗` danger). Inert.                                                                                                                                                                              |
 | `form`     | Title, description, each field as labelled rows (text, number, toggle, select, multiselect), then the submit and cancel buttons. Inert.                                                                                                                       |
 | `choice`   | The prompt, then one row per option: `( )` for one pick, `[ ]` for several, the tone's mark, the label and ` — description`. Inert.                                                                                                                           |
 | `confirm`  | The tone's mark (`⚠` or `✗`) and a bold title, the message, the child it gates set in, then the confirm button (danger style for a danger) and the cancel button. Inert: the child's action is out of reach, which a gate asks of a UI that cannot honour it. |
+
+### A log bound to a source
+
+A bound `log` carries no lines: the screen follows the node it names and hands the lines in
+(`LiveLinesProvider`, `drawViews({ live })`: a reader of `LiveParams` and the most rows a log may
+draw), and the log reads them for the owner of its view (`ViewOwnerContext`, set by the frame), so
+it can never read another owner's. Outside a frame, or with no provider, it is drawn as before, as
+`(live log: node)`. The lines are the newest up to the log's `tail` and the rows it has (the footer
+gives a log the rows left under its own header, and a block written to the scrollback at most 190),
+`▸ N earlier lines` above them when some are left out, and a dim row under them that says where the
+source stands in plain words. The marker counts only the lines the rows hide inside the `tail`
+window the runtime keeps: a line that left the window (a log of 1,000 lines with `tail` 200) is not
+counted, and the footer's height can hide more than a written block's. The rows are one budget for
+each log: a view with other components above its log, or with two bound logs, gives each log the
+same budget, so the footer (which keeps the first rows of what it draws) can cut the newest lines
+of a log that comes after another.
+
+| Source          | Drawn                                                 |
+| --------------- | ----------------------------------------------------- |
+| not followed    | `(live log: node)`                                    |
+| cannot follow   | `(live log: node, not available: too many live logs)` |
+| live, no lines  | `(waiting for output)`                                |
+| ended, no lines | `(no output)`                                         |
+| failed          | the lines it gave, then `(source failed)`             |
+| live or ended   | the lines, and no row of their own                    |
+
+A log of entries says `not available: too many live logs, or entries it does not own`, as an
+extension's view may follow only the entry types of its own.
+
+Every line is untrusted output. It goes through the protocol's `sgrToRuns` in the log's `ansi`
+mode (`strip` when absent), is read as plain words, and then through `cutLine` like any text of a
+view. **`ansi: 'sgr'` draws no style in the terminal in this version**: the tones are parsed and
+dropped, so a log in `sgr` mode looks the same as one in `strip` mode. An escape sequence,
+a link, a bidi or a zero-width character never reaches the terminal, a line is one row cut with
+`…`, and only the lines drawn are parsed. `bound-log.component.test.tsx` draws each state and
+hostile lines (escapes, a 5 MB line, 20,000 lines) at 20 to 120 columns with colour on and off.
 
 ### Tables
 
@@ -315,6 +351,12 @@ that feeds the runtime goes through the real provider, `Surface` and frame. It d
 for a `narrow` fixture, 80 for a `medium` one and 120 for a `wide` one, so the runtime's class and
 Ink's layout agree. One fixture, `attribution/awkward-title-follows-the-owner`, is drawn at 200
 columns: its label is 125 cells, which no row holds, and Ink would break it inside a word.
+
+The same file runs `runLiveConformance` over the live fixtures (a log bound to a node's output or
+an extension's entries). The mount follows the sources of a live fixture with `followBoundLogs`,
+waits for them (`settled`) and draws once the lines are in, so nothing relies on a subscription
+made while Ink renders. `conformance-ink-leaks.test.tsx` draws them too, with colour forced on, and
+expects no control, bidi, zero-width or lookalike character and no colour a line asked for.
 
 ## Known gaps
 

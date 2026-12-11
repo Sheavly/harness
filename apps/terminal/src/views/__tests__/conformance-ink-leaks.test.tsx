@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Fixture } from '@sheavly/ui-runtime/conformance/conformance.types';
 import { conformanceFixtures } from '@sheavly/ui-runtime/testing/conformance-fixtures.fake';
+import { liveFixtures } from '@sheavly/ui-runtime/testing/conformance-live.fake';
 
 const injectionOfKit = conformanceFixtures().filter(({ name }) => name.startsWith('injection/'));
 
@@ -99,6 +100,57 @@ async function rawFramesWithColour(fixtures: Fixture[]) {
     };
   });
 }
+
+/** The raw frame of each live fixture, once the mount has followed its sources, colour forced on. */
+async function liveFramesWithColour() {
+  vi.stubEnv('FORCE_COLOR', '3');
+  vi.resetModules();
+
+  const { mountInkRawWith } = await import('../testing/ink-mount.fake.js');
+  const { withoutOwnEscapes } = await import('../testing/draw-view.fake.js');
+  const { terminalCatalogue } = await import('../terminal-catalogue.utils.js');
+  const { strayControls } = await import('../../markdown/testing/terminal-escapes.fake.js');
+  const { strayLookalikes } = await import('../testing/lookalike-characters.fake.js');
+  const mount = mountInkRawWith({ catalogue: terminalCatalogue });
+  const frames: { name: string; raw: string; stray: string[]; lookalikes: string[] }[] = [];
+
+  for (const fixture of liveFixtures()) {
+    const mounted = mount(fixture);
+
+    await mounted.settled?.();
+
+    const raw = mounted.visibleText();
+    const shown = withoutOwnEscapes(raw);
+
+    mounted.unmount();
+    frames.push({
+      name: fixture.name,
+      raw,
+      stray: strayControls(shown),
+      lookalikes: strayLookalikes(shown),
+    });
+  }
+
+  return frames;
+}
+
+describe('the lines of a bound log through the whole Ink catalogue, colour forced on', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('leaves no control, bidi, zero-width or lookalike character, nor a colour a line asked for', async () => {
+    const frames = await liveFramesWithColour();
+
+    expect(frames.map(({ name }) => name)).toContain('source/node-output-escape-sequences');
+    expect(frames.some(({ raw }) => raw.includes('red text'))).toBe(true);
+    expect(frames.map(({ name, stray, lookalikes }) => ({ name, stray, lookalikes }))).toEqual(
+      frames.map(({ name }) => ({ name, stray: [], lookalikes: [] })),
+    );
+    expect(frames.filter(({ raw }) => raw.includes('\u001b[31m'))).toEqual([]);
+  });
+});
 
 describe('hostile strings through the whole Ink catalogue, colour forced on', () => {
   afterEach(() => {
