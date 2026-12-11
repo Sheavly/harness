@@ -46,6 +46,14 @@ function inOrder(params: { visible: string; order: readonly string[] }): boolean
   return true;
 }
 
+/** What a mounted fixture shows now, against what the fixture expects; the problems name only the fixture's strings. */
+export function resultOfMounted(params: { fixture: Fixture; mounted: Mounted }): ConformanceResult {
+  const { fixture, mounted } = params;
+  const visible = collapsed(mounted.visibleText());
+
+  return { name: fixture.name, problems: problemsOf({ fixture, visible }) };
+}
+
 /**
  * Mounts a fixture in the UI, checks what it shows against what the fixture expects, and
  * unmounts it. The problems name the fixture's own strings, never what the UI drew. A `mount`
@@ -59,9 +67,7 @@ export function checkFixture(params: {
   const mounted = mount(fixture);
 
   try {
-    const visible = collapsed(mounted.visibleText());
-
-    return { name: fixture.name, problems: problemsOf({ fixture, visible }) };
+    return resultOfMounted({ fixture, mounted });
   } finally {
     mounted.unmount();
   }

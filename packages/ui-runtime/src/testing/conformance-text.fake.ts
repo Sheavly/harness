@@ -3,6 +3,7 @@ import type { Fixture, Mounted } from '../conformance/conformance.types.js';
 import { textCatalogue } from '../text/text-catalogue.utils.js';
 import { renderTextUi } from '../text/text-ui.utils.js';
 import { fixtureRuntime, renderFixture } from './conformance-adapter.fake.js';
+import { followBoundLogs } from './conformance-live-port.fake.js';
 
 /**
  * The mount of the text UI, the reference adapter the conformance suite runs first: a fixture
@@ -22,12 +23,21 @@ export function textMountWith(
       catalogue,
       ...(options.widthClass && { widthClass: options.widthClass }),
     });
-    const text =
+    const following = fixture.input.kind === 'live' ? followBoundLogs(runtime) : undefined;
+    // Drawn when asked, not at mount: a live fixture's lines arrive after it.
+    const text = () =>
       fixture.input.kind === 'tree'
         ? renderFixture({ fixture, catalogue, runtime }).join('\n')
         : renderTextUi(runtime);
 
-    return { visibleText: () => afterwards(text), unmount: () => runtime.close() };
+    return {
+      visibleText: () => afterwards(text()),
+      ...(following && { settled: () => following.settled() }),
+      unmount: () => {
+        following?.stop();
+        runtime.close();
+      },
+    };
   };
 }
 

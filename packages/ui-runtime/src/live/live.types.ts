@@ -4,6 +4,9 @@ import type { ViewOwner } from '@sheavly/protocol/views/views.types';
 /** The live data a `log` component binds to, as the wire says it (a `node-output` or `node-entries` reference). */
 export type LiveSource = NonNullable<ViewComponentOf<'log'>['source']>;
 
+/** A `log` that is bound to a source, which is what a UI follows while it draws it. */
+export type BoundLog = ViewComponentOf<'log'> & { source: LiveSource };
+
 /** One entry of an extension node's sequence, as a source delivers it. */
 export type LiveEntry = { type: string; text: string };
 
