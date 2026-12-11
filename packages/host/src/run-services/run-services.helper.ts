@@ -133,6 +133,7 @@ export function runServices(params: {
           channels: harness.nodeChannels,
           started: startedBy(guard.extension),
           idle,
+          limits,
         }),
     }),
     scopedService({

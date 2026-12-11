@@ -4,6 +4,7 @@ import { fakeExtension } from '@sheavly/extension/testing/extension.fake';
 import { messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import { ChildSessionsScope } from '../run-services/child-sessions.service.js';
+import { IdleLimits } from '../run-services/idle-limits.service.js';
 import { ScopeGuard } from '../run-services/scope-guard.service.js';
 import type { idleWorld } from './idle-world.fake.js';
 
@@ -12,7 +13,18 @@ import type { idleWorld } from './idle-world.fake.js';
  * `IdleAgents`, as `runServices` builds one. Its loop stays in flight until `release`, then idles
  * the session as the real loop does for a run that is kept open.
  */
-export function scopeOver(world: ReturnType<typeof idleWorld>) {
+export function scopeOver(
+  world: ReturnType<typeof idleWorld>,
+  options: { maxIdlePerOwner?: number } = {},
+) {
+  const limits = new IdleLimits({
+    registry: world.registry,
+    tasks: world.tasks,
+    approvals: world.approvals,
+    agents: world.agents,
+    closed: world.closed,
+    maxIdlePerOwner: options.maxIdlePerOwner,
+  });
   let release: () => void = () => undefined;
   const extension = fakeExtension({ name: 'a', grants: ['sub-agent:create'] });
   const main = world.registry.get(world.main);
@@ -41,9 +53,10 @@ export function scopeOver(world: ReturnType<typeof idleWorld>) {
       return { reason: 'completed', messages: options.messages };
     },
     idle: world.agents,
+    limits,
   });
 
-  return { scope, release: () => release() };
+  return { scope, limits, release: () => release() };
 }
 
 /** The params of one run of `child`, whose loop is the scope's own. */
