@@ -1,7 +1,7 @@
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
 import type { ModelSelection } from '@sheavly/protocol/model/model.types';
 import type { ModelChoice } from '@sheavly/protocol/server/server.types';
-import { offerableModelName } from '@sheavly/tools/sub-agent/sub-agent.utils';
+import { modelNameKey, offerableModelName } from '@sheavly/tools/sub-agent/sub-agent.utils';
 import type {
   ModelPin,
   SelectedProvider,
@@ -74,17 +74,19 @@ export function namedModels(params: {
 
     if (offerable === undefined) continue;
 
-    const key = nameKey(offerable);
+    const key = modelNameKey(offerable);
 
     byName.set(key, [...(byName.get(key) ?? []), choice]);
   }
 
   const offered = [...byName.values()].flatMap((same) => (same.length === 1 ? same : []));
+  const choiceOf = (name: string) =>
+    offered.find((each) => modelNameKey(each.name) === modelNameKey(name));
 
   return {
     names: offered.map(({ name }) => name.trim()),
     select: (name) => {
-      const choice = offered.find((each) => nameKey(each.name) === nameKey(name));
+      const choice = choiceOf(name);
 
       if (!choice) return undefined;
 
@@ -94,11 +96,8 @@ export function namedModels(params: {
         selection: { modelId: choice.id, effort: choice.effort ?? 'medium' },
       });
     },
+    idOf: (name) => choiceOf(name)?.id,
   };
-}
-
-function nameKey(name: string): string {
-  return name.trim().toLowerCase();
 }
 
 /** The provider that stays on `selection`'s model, at its effort, and reports each call it makes. */

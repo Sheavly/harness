@@ -224,7 +224,8 @@ public exports, called over HTTP by the real client.
 | workspace | `<project>/.sheavly/settings.json`       | `createBackendHarness` itself (`resolveSettings`)              |
 
 `~/.sheavly` is `SHEAVLY_HOME`. A file is `{ "settings": { "<extension>.<setting>": value } }`
-with string, number or boolean values and nothing else at the top level. A value the user's own
+with values of a [setting type](../../../packages/extension/docs/manifest.md#setting-types) (a
+string, a number, a boolean or a list of strings) and nothing else at the top level. A value the user's own
 global or profile file sets wins over the workspace's, so a repository can never override the
 user. `createBackendHarness` takes the two already-read user layers as `settingLayers`,
 layers them with the workspace file before it builds the
@@ -319,7 +320,23 @@ sub-agent on another model by name: `start_agent` takes a `model`, one of the `n
 `models.choices` (`namedModels`), matched ignoring case and outer whitespace, and the sub-agent runs
 on that model at the effort its choice carries (medium when it has none), again without switching
 the active model. A name two choices share is not offered, so it is neither listed in the tool nor
-selectable; unique names are the way to offer a model for delegation.
+selectable; unique names are the way to offer a model for delegation. `namedModels` also says the id
+a name stands for (`idOf`), which the `agents` extension needs to apply its setting
+`agents.allowed-sub-agents`.
+
+**Which models may be sub-agents.** `agents.allowed-sub-agents` is a list of model names a
+sub-agent may run on (empty allows every model). It is set in the global `~/.sheavly/settings.json`,
+in the profile's, or in the workspace's `.sheavly/settings.json`, and the most specific layer that
+sets it replaces the others whole: the workspace's list beats the profile's, which beats the
+global one. A workspace's list counts only while the workspace is trusted (the setting is
+`restricted`), and it replaces the user's list whole, so a trusted project's empty list allows every
+model: trusting a project lets it widen the list as well as narrow it. In an untrusted one it is left out, reported in `ignoredSettings` as `restricted`,
+and the profile's or global list applies. The list narrows the names `namedModels` offers: only
+those are listed and selectable, a `start_agent` call with no `model` is refused when the
+conversation's own model is not allowed (the refusal names the allowed ones), a restored sub-agent
+stored on a model that is not allowed is not run when messaged, and a list that names no model the
+profile has allows none. A name matches as `start_agent` matches it, ignoring case and outer
+whitespace. The setting is listed in the run's `settings` with its `source`.
 
 **Closing.** A conversation's `close()` leaves its main session idle, so the extensions are not
 stopped by the session ending. `BackendHarness.shutdown` stops them once (a second call waits for
