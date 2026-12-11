@@ -32,38 +32,25 @@ function withControl(sessions: SessionRegistry) {
 /** The node the task `t1` is. */
 const nodeOfT1 = () => tasks.nodeIdOf(taskIdSchema.parse('t1')) ?? 'none';
 
-describe('task tools on a registry shared by sessions', () => {
-  it('lists only the tasks the calling session started', async () => {
-    const { parent, child } = twoSessions();
-
-    await parent('p1', 'start_task', { ms: 5_000 });
-    await child('c1', 'start_task', { ms: 5_000 });
-
-    const list = await child('c2', 'task_status', {});
-
-    expect(list.role === 'tool' && list.content).toContain('[task t2 · running');
-    expect(list.role === 'tool' && list.content).not.toContain('[task t1');
-  });
-
-  it('answers a foreign task as unknown, for status and for control cancel', async () => {
+describe('node tools on a registry shared by sessions', () => {
+  it('answers a foreign node as unknown, for control cancel and for await_tasks', async () => {
     const { parent, child } = twoSessions();
 
     await parent('p1', 'start_task', { ms: 5_000 });
 
-    const status = await child('c1', 'task_status', { id: 't1' });
-    const cancel = await child('c2', 'control', { id: nodeOfT1(), action: 'cancel' });
+    const cancel = await child('c1', 'control', { id: nodeOfT1(), action: 'cancel' });
+    const group = await child('c2', 'await_tasks', { ids: [nodeOfT1()], reason: 'Check it.' });
 
-    expect(status).toMatchObject({ isError: true });
-    expect(status.role === 'tool' && status.content).toContain('No task with id t1');
     expect(cancel).toMatchObject({ isError: true });
     expect(cancel.role === 'tool' && cancel.content).toContain(`No node ${nodeOfT1()} below you`);
+    expect(group).toMatchObject({ isError: true });
+    expect(group.role === 'tool' && group.content).toContain(`node ${nodeOfT1()}`);
     expect(tasks.get(taskIdSchema.parse('t1'))?.status).toBe('running');
   });
 
   it.each([
-    ['task_status', {}],
     ['control', { id: 'c1', action: 'cancel' }],
-    ['await_tasks', { ids: ['t1'], reason: 'Check the run.' }],
+    ['await_tasks', { ids: ['c1'], reason: 'Check the run.' }],
   ])('refuses %s without a session, so it cannot see every session', async (name, input) => {
     const run = toolRunner(withControl(new SessionRegistry()));
 
@@ -78,23 +65,26 @@ describe('task tools on a registry shared by sessions', () => {
     expect(tasks.get(taskIdSchema.parse('t1'))?.status).toBe('running');
   });
 
-  it('answers a released id of another session like an unknown one', async () => {
+  it('answers the node of a released task of another session like an unknown one', async () => {
     const { parent, child } = twoSessions();
 
     await parent('p1', 'start_task', { ms: 0 });
+
+    const released = nodeOfT1();
+
     await until(() => tasks.runningCount === 0);
     tasks.takeUnreported();
     tasks.release(taskIdSchema.parse('t1'));
 
-    const released = await child('c1', 'task_status', { id: 't1' });
-    const unknown = await child('c2', 'task_status', { id: 't9' });
-    const words = (message: typeof released, id: string) =>
-      (message.role === 'tool' ? message.content : '').replaceAll(id, 'tN');
+    const gone = await child('c1', 'await_tasks', { ids: [released], reason: 'Check it.' });
+    const unknown = await child('c2', 'await_tasks', { ids: ['c99'], reason: 'Check it.' });
+    const words = (message: typeof gone, id: string) =>
+      (message.role === 'tool' ? message.content : '').replaceAll(id, 'cN');
 
-    expect(words(released, 't1')).toBe(words(unknown, 't9'));
+    expect(words(gone, released)).toBe(words(unknown, 'c99'));
   });
 
-  it('lets a session cancel its own task', async () => {
+  it('lets a session cancel its own work', async () => {
     const { child } = twoSessions();
 
     await child('c1', 'start_task', { ms: 5_000 });

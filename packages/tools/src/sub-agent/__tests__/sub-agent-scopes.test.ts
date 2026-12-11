@@ -5,11 +5,11 @@ import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
 import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
 import type { ChildSessionScope } from '@sheavly/runtime/sessions/session-scope.types';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { createControlTool } from '../../control/control.tool.js';
-import { controlOf } from '../../tasks/task-control.utils.js';
 import { createReportStatusTool } from '../report-status.tool.js';
 import { createSubAgentTool } from '../sub-agent.tool.js';
 import type { SubAgentScopes } from '../sub-agent.types.js';
@@ -35,7 +35,7 @@ function scopesOver(params: {
   const scopes: SubAgentScopes = {
     sessions,
     tasks,
-    taskControl: controlOf(tasks),
+    nodeControl: new NodeWorkControl({ tasks }),
     nodes: new NodeReader({ nodes: sessions.nodes, sessions, tasks }),
     children: {
       startChild,
@@ -118,7 +118,7 @@ async function messageChild(params: {
     nodes,
     sessions: { get: (id) => sessions.get(id), isReleased: (id) => sessions.isReleased(id) },
     children: { send: params.send, close: (id) => sessions.closeAgent(id) },
-    taskControl: controlOf(tasks),
+    nodeControl: new NodeWorkControl({ tasks }),
   });
   const result = await runTool({
     tools: [tool],
@@ -155,12 +155,11 @@ describe('start_agent through scopes', () => {
     expect(tasks.report(taskIdSchema.parse('t1'))).toBe('all done');
   });
 
-  it('gives the child report_status, the task tools, control and start_agent below the cap', async () => {
+  it('gives the child report_status, await_tasks, control and start_agent below the cap', async () => {
     const { run } = await startedWith(() => completing('ok'));
 
     expect(run.mock.calls[0]![0].tools.map((tool) => tool.name)).toEqual([
       'report_status',
-      'task_status',
       'await_tasks',
       'control',
       'start_agent',

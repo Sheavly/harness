@@ -95,13 +95,13 @@ function scriptFor(actor: string, scripts: Script[]) {
   return { main: [startChild, say('finished')], child: [...scripts, say('child finished')] };
 }
 
-function taskFrom(request: ProviderRequest, callId: string): string {
+function nodeFrom(request: ProviderRequest, callId: string): string {
   const result = request.messages.find(
     (message) => message.role === 'tool' && message.toolCallId === callId,
   );
-  const match = result?.content.match(/background task (t\d+)/);
+  const match = result?.content.match(/\(node (\w+),/);
 
-  if (!match) throw new Error(`No task id in result of ${callId}`);
+  if (!match) throw new Error(`No node id in result of ${callId}`);
 
   return match[1]!;
 }
@@ -251,12 +251,11 @@ describe('backend child state isolation', () => {
     expect(await readFile(path.join(temp.root, 'ledger.ts'), 'utf8')).toBe('two\n');
   });
 
-  it('uses the child registry for actual status and grouping despite overlapping task ids', async () => {
+  it('groups by node id in the session that started the work, never by a task id', async () => {
     const requests = await runPrompt({
       scripts: {
-        main: [startChild, step('parent-status', 'task_status'), say('finished')],
+        main: [startChild, say('finished')],
         child: [
-          step('child-empty-status', 'task_status'),
           step('start-leaf', 'start_agent', { title: 'Leaf', task: 'leaf' }),
           (request) =>
             calls(
@@ -264,41 +263,24 @@ describe('backend child state isolation', () => {
                 id: 'child-group',
                 name: 'await_tasks',
                 input: {
-                  ids: [taskFrom(request, 'start-leaf')],
+                  ids: [nodeFrom(request, 'start-leaf')],
                   reason: 'Leaf evidence belongs to child',
                 },
               }),
             )(request),
-          (request) =>
-            calls(
-              toolCall({
-                id: 'child-status',
-                name: 'task_status',
-                input: { id: taskFrom(request, 'start-leaf') },
-              }),
-            )(request),
+          // Task ids are not what a model is shown, and a group refuses one that is no node of its own.
+          step('child-task-id', 'await_tasks', { ids: ['t1'], reason: 'No such node' }),
           say('child finished'),
         ],
-        leaf: [step('leaf-empty-status', 'task_status'), say('leaf finished')],
+        leaf: [say('leaf finished')],
       },
     });
     const results = resultsSeen(requests);
 
-    expect(results.get('child-empty-status')).toMatchObject({
-      isError: false,
-      content: 'No background tasks.',
-    });
-    expect(results.get('leaf-empty-status')).toMatchObject({
-      isError: false,
-      content: 'No background tasks.',
-    });
-    expect(results.get('parent-status')).toMatchObject({ isError: false });
-    expect(results.get('parent-status')?.content).toContain('sub-agent: Child');
-    expect(results.get('parent-status')?.content).not.toContain('sub-agent: Leaf');
     expect(results.get('child-group')).toMatchObject({ isError: false });
     expect(results.get('child-group')?.content).toContain('Leaf evidence belongs to child');
-    expect(results.get('child-status')).toMatchObject({ isError: false });
-    expect(results.get('child-status')?.content).toContain('sub-agent: Leaf');
-    expect(results.get('child-status')?.content).not.toContain('sub-agent: Child');
+    expect(results.get('child-group')?.content).toMatch(/^Grouped nodes \w+\./);
+    expect(results.get('child-task-id')).toMatchObject({ isError: true });
+    expect(results.get('child-task-id')?.content).toContain('No work to group at node t1');
   });
 });

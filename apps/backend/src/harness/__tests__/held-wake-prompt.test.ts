@@ -48,7 +48,7 @@ describe('a line sent while the conversation waits on grouped work it started it
         name: 'start_agent',
         args: { title: 'Second', task: 'SECOND_REVIEW' },
       }),
-      calling({ id: 'wait', name: 'await_tasks', args: { ids: ['t2'], reason: 'Need it' } }),
+      calling({ id: 'wait', name: 'await_tasks', args: { ids: ['a3'], reason: 'Need it' } }),
       saying('Waiting for the second review.'),
       saying('Both reviews are in.'),
       saying('Answering the line.'),

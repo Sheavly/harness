@@ -41,8 +41,9 @@ function guardedCalls(params: { probe: ReturnType<typeof scopeProbe>; main: Sess
     ['task:start', () => probe.startWaiting(id)],
     ['task:read', () => tasks.list()],
     ['task:cancel', () => tasks.cancel('x' as never)],
-    ['task:read-any', () => control.list(id)],
-    ['task:cancel-any', () => control.cancel({ id: 'x' as never, sessionId: id })],
+    ['node:control', () => control.cancel({ id: 'c1' as never, sessionId: id })],
+    ['node:control', () => control.interrupt({ id: 'c1' as never, sessionId: id })],
+    ['node:control', () => control.group({ ids: [], reason: 'x', sessionId: id })],
     ['model:call', () => model.stream(noRequest)],
     ['output:read', () => reader?.read(noRequest)],
     ['output:capture', () => capture?.create()],
@@ -98,7 +99,7 @@ describe.each(PROBE_KINDS)('$label extension', ({ origin }) => {
       origin,
       manifest: manifestOf({
         name: 'lonely',
-        grants: ['task:cancel-any'],
+        grants: ['node:control'],
         services: { requires: [BACKGROUND_TASKS.name] },
       }),
       activate: () => ({}),
@@ -107,7 +108,7 @@ describe.each(PROBE_KINDS)('$label extension', ({ origin }) => {
     await expect(open({ extensions: [lonely] })).rejects.toMatchObject({
       name: 'ExtensionGrantError',
       extension: 'lonely',
-      grant: 'task:cancel-any',
+      grant: 'node:control',
     });
   });
 
@@ -166,7 +167,7 @@ describe.each(PROBE_KINDS)('$label extension', ({ origin }) => {
       () => info.get(id),
       () => child.startChild({ parentId: id, startedByCall: callIdSchema.parse('c'), title: 't' }),
       () => tasks.list(),
-      () => control.list(id),
+      () => control.group({ ids: [], reason: 'x', sessionId: id }),
       () => approvals.canAsk,
       () => model.stream(noRequest),
     ];

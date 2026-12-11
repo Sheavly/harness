@@ -127,7 +127,7 @@ function restoredWorld(params: {
     nodes,
     sessions,
     children: scopes.children,
-    taskControl: scopes.taskControl,
+    nodeControl: scopes.nodeControl,
     resumes,
   });
   const node = sessions.nodeIdOf(child.id) ?? '';

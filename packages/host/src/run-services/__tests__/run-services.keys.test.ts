@@ -16,11 +16,11 @@ const PINNED_NAMES = [
   'instructions',
   'main-session',
   'model',
+  'node-control',
   'nodes',
   'output-capture',
   'output-reader',
   'session-info',
-  'task-control',
 ];
 
 function isServiceKey(value: unknown): value is { name: string } {

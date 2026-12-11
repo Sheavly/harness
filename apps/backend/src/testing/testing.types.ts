@@ -4,10 +4,10 @@ import type {
   ApprovalRequester,
   BackgroundTaskScope,
   ChildSessionScope,
+  NodeControl,
   OutputCapture,
   OutputReader,
   SessionInfoView,
-  TaskControl,
 } from '@sheavly/extension/run-services/run-services.types';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { AttachedSource } from '@sheavly/client/attach/attach.types';
@@ -35,7 +35,7 @@ export type ProbeScopes = {
   info: SessionInfoView;
   child: ChildSessionScope;
   tasks: BackgroundTaskScope;
-  control: TaskControl;
+  control: NodeControl;
   approvals: ApprovalRequester;
   model: Provider;
   main: SessionRef;

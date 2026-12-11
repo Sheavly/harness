@@ -52,24 +52,3 @@ export type BackgroundTaskScope = TaskStarter & {
     text?: string | undefined;
   }): void;
 };
-
-/**
- * What the task tools do to every task of a session whatever started it, for the
- * `task:read-any` (`getOwned`, `list`, `report`) and `task:cancel-any` (`cancel`, `group`) grants.
- * `sessionId` is always required: `TaskRegistry` reads an absent one as every task of the run.
- */
-export type TaskControl = {
-  /** The task if the session owns it (or it has no owner); anything else reads as unknown. */
-  getOwned(params: { id: TaskId; sessionId: SessionId }): TaskInfo | undefined;
-  list(sessionId: SessionId): TaskInfo[];
-  report(id: TaskId, sessionId: SessionId): string | undefined;
-  /** Stops a task the session owns; undefined when it does not. */
-  cancel(params: { id: TaskId; sessionId: SessionId }): Promise<TaskInfo | undefined>;
-  /**
-   * Stops a task the session owns to correct it, not to end it (`TaskRegistry.interrupt`): a
-   * sub-agent's run then leaves its node open, with the history it had. Undefined when the session
-   * does not own it.
-   */
-  interrupt(params: { id: TaskId; sessionId: SessionId }): Promise<TaskInfo | undefined>;
-  group(params: { ids: TaskId[]; reason: string; sessionId: SessionId }): void;
-};

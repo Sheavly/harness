@@ -45,7 +45,9 @@ describe('start_service', () => {
     const start = vi.spyOn(tasks, 'start');
     const result = await run('s1', 'start_service', { command: 'sleep 5' });
 
-    expect(result.role === 'tool' && result.content).toContain('Started background task t1');
+    expect(result.role === 'tool' && result.content).toMatch(
+      /^Started background work at node s\d+: \$ sleep 5/,
+    );
     expect(result.role === 'tool' && result.content).toContain('does not keep this prompt alive');
     expect(start.mock.calls[0]?.[0]).toMatchObject({ backgroundKind: 'service' });
     expect(tasks.runningCount).toBe(1);

@@ -17,6 +17,7 @@ const agentReport = {
     lastOutcome: 'completed',
   },
   taskId: 't1',
+  nodeId: 'c1',
   outcome: 'completed',
   report: 'REPORT-BEGIN\n'.concat('Finding: x\n'.repeat(900), 'REPORT-END'),
   context: { reason: 'Research', startedAt: 10, durationMs: 0, userMessagesSinceStart: 0 },
@@ -25,6 +26,7 @@ const taskFinished = {
   kind: 'task-finished',
   task: {
     id: 't2',
+    nodeId: 'c2',
     command: 'npm test',
     description: 'running tests',
     kind: 'task',
@@ -80,7 +82,7 @@ describe('formatHarnessNotice: finished task groups', () => {
     expect(text).toContain(taskText.split('\n').slice(1, -1).join('\n'));
     expect(text).toContain(agentReport.report);
     expect(text).toContain('output (a bounded preview)');
-    expect(text.indexOf('REPORT-END')).toBeLessThan(text.indexOf('[task t2'));
+    expect(text.indexOf('REPORT-END')).toBeLessThan(text.indexOf('[node c2'));
     expect(text.match(/<harness-notice /g)).toHaveLength(1);
     expect(text.match(/<\/harness-notice>/g)).toHaveLength(1);
   });
@@ -129,7 +131,7 @@ describe('formatHarnessNotice: finished task groups', () => {
       notices: [{ ...taskFinished, task: { ...taskFinished.task, output: '' } }],
     });
 
-    expect(text).toContain('[task t2');
+    expect(text).toContain('[node c2');
     expect(text).not.toContain('output (a bounded preview)');
     expect(text.match(/<harness-notice /g)).toHaveLength(1);
   });

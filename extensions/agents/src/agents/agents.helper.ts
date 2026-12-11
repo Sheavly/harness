@@ -8,10 +8,10 @@ import {
   HISTORY,
   INSTRUCTIONS,
   MODEL,
+  NODE_CONTROL,
   NODES,
   OUTPUT_READER,
   SESSION_INFO,
-  TASK_CONTROL,
 } from '@sheavly/extension/run-services/run-services.utils';
 import { createControlTool } from '@sheavly/tools/control/control.tool';
 import { createHistoryTools } from '@sheavly/tools/history/history.tool';
@@ -24,7 +24,7 @@ import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import type { SubAgentOptions } from '@sheavly/tools/sub-agent/sub-agent.types';
 import { restrictModels } from '@sheavly/tools/sub-agent/sub-agent.utils';
 import { createOutputTools } from '@sheavly/tools/output/output.tool';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { createAwaitTasksTool } from '@sheavly/tools/tasks/await-tasks.tool';
 import type { AgentsExtensionOptions } from './agents.types.js';
 import { createConsumerScope, createSubAgentScope, SUB_AGENTS } from './agents.utils.js';
 
@@ -39,14 +39,14 @@ const ALLOWED_SUB_AGENTS = settingKey({
 });
 
 /**
- * The extension for sub-agents and the background work around them: the task tools, `nodes` and
+ * The extension for sub-agents and the background work around them: `await_tasks`, `nodes` and
  * `inspect` (the nodes below the calling session), `control` (cancel, message, interrupt or close
  * a node by its id), `read_output` and `search_output` (when the host supplies `OUTPUT_READER`),
  * `start_agent`, and the history tools (when the host supplies `HISTORY`). Generic: nothing here
  * knows about files or commands.
  *
  * It reads the run's scoped services from the host in `activate` (session info, child sessions,
- * background tasks, task control, the model, the instructions, the output reader, the attachments
+ * background tasks, node control, the model, the instructions, the output reader, the attachments
  * and the stored histories, the last three when the app has them), so the host
  * must supply them (`runServices`) and its `sheavly.json` must declare the grants it uses. It
  * holds no registry and does not import the loop: `child-sessions` runs a sub-agent's loop.
@@ -68,7 +68,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       const sessions = services.get(SESSION_INFO);
       const children = services.get(CHILD_SESSIONS);
       const tasks = services.get(BACKGROUND_TASKS);
-      const taskControl = services.get(TASK_CONTROL);
+      const nodeControl = services.get(NODE_CONTROL);
       const nodes = services.get(NODES);
       const provider = services.get(MODEL);
       const prompt = services.get(INSTRUCTIONS);
@@ -98,7 +98,7 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       // Shared by `start_agent` and the sub-agents a reopened conversation went on with: both read
       // the lists below when a run starts, so what an extension shares after this is built counts.
       const subAgentOptions: SubAgentOptions = {
-        scopes: { sessions, children, tasks, taskControl, nodes },
+        scopes: { sessions, children, tasks, nodeControl, nodes },
         resumes,
         provider,
         attachments,
@@ -145,10 +145,10 @@ export function createAgentsExtension(options: AgentsExtensionOptions = {}): Ext
       return {
         tools: [
           ...outputTools,
-          ...createTaskTools({ tasks: taskControl, nodes }),
+          createAwaitTasksTool({ nodeControl }),
           ...createNodeTools({ nodes, history }),
           createSubAgentTool(subAgentOptions),
-          createControlTool({ nodes, sessions, children, taskControl, resumes }),
+          createControlTool({ nodes, sessions, children, nodeControl, resumes }),
           ...(history ? createHistoryTools({ history }) : []),
         ],
       };

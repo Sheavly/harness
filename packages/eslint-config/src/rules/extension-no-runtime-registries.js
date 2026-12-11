@@ -149,7 +149,7 @@ export const extensionNoRuntimeRegistries = {
     schema: [LAYOUT_RULE_OPTIONS],
     messages: {
       runtime:
-        'An extension does not value-import `{{module}}`: it holds the full registries, builds a harness, or is the idle-forgetting policy of the host (which closes sub-agents with no authority beyond an owner id), and all of that skips the per-extension scoping and grants: use the scoped run services instead; the idle policy belongs to the host. Read the scoped services with `services.get(KEY)` in `activate` (session-info, child-sessions, background-tasks, task-control, output-reader, output-capture, approvals) and start work through a work factory (`@sheavly/runtime/tasks/work.utils`). A type-only import is fine.',
+        'An extension does not value-import `{{module}}`: it holds the full registries, builds a harness, or is the idle-forgetting policy of the host (which closes sub-agents with no authority beyond an owner id), and all of that skips the per-extension scoping and grants: use the scoped run services instead; the idle policy belongs to the host. Read the scoped services with `services.get(KEY)` in `activate` (session-info, child-sessions, background-tasks, node-control, output-reader, output-capture, approvals) and start work through a work factory (`@sheavly/runtime/tasks/work.utils`). A type-only import is fine.',
       unreadable:
         "This rule could not read the host's `Harness` type from `{{file}}` (missing, a syntax error, or no member typed from a `*.service` module imported by name), so it cannot tell which modules are denied. Restore that form, or update `harness/extension-no-runtime-registries`, so extensions stay checked.",
     },

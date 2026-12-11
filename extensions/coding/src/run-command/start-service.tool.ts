@@ -53,7 +53,7 @@ export function createStartServiceTool({
       });
 
       return backgroundStartedPrompt({
-        taskId: task.id,
+        nodeId: task.nodeId,
         command,
         finite: false,
         outputLines: startedOutputLines({ capture, log: task.outputLog }),

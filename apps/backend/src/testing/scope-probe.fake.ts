@@ -10,10 +10,10 @@ import {
   CHILD_SESSIONS,
   MAIN_SESSION,
   MODEL,
+  NODE_CONTROL,
   OUTPUT_CAPTURE,
   OUTPUT_READER,
   SESSION_INFO,
-  TASK_CONTROL,
 } from '@sheavly/extension/run-services/run-services.utils';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { finiteWork } from '@sheavly/runtime/tasks/work.utils';
@@ -68,7 +68,7 @@ export function scopeProbe(params: {
           SESSION_INFO.name,
           CHILD_SESSIONS.name,
           BACKGROUND_TASKS.name,
-          TASK_CONTROL.name,
+          NODE_CONTROL.name,
           APPROVALS.name,
           MODEL.name,
           MAIN_SESSION.name,
@@ -83,7 +83,7 @@ export function scopeProbe(params: {
           info: services.get(SESSION_INFO),
           child: services.get(CHILD_SESSIONS),
           tasks: services.get(BACKGROUND_TASKS),
-          control: services.get(TASK_CONTROL),
+          control: services.get(NODE_CONTROL),
           approvals: services.get(APPROVALS),
           model: services.get(MODEL),
           main: services.get(MAIN_SESSION),

@@ -101,7 +101,7 @@ async function restoredToolNames(depth: number): Promise<string[]> {
     nodes: new NodeReader({ nodes: world.sessions.nodes, sessions: world.sessions, tasks }),
     sessions: world.sessions,
     children: world.scopes.children,
-    taskControl: world.scopes.taskControl,
+    nodeControl: world.scopes.nodeControl,
     resumes: world.resumes,
   });
 

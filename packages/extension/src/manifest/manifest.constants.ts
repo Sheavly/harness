@@ -6,7 +6,7 @@ import type { SettingLayerName } from '../host/setting-layers.types.js';
  */
 export const MANIFEST_SCHEMA_FILE = 'sheavly.schema.json';
 
-/** A grant is `<noun>:<verb>`, each part lowercase words joined by hyphens (`task:cancel-any`). */
+/** A grant is `<noun>:<verb>`, each part lowercase words joined by hyphens (`approval:as-tool`). */
 export const GRANT_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*:[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 /** The namespace of what the core provides itself (`core.image`): no extension names its contributions in it. */

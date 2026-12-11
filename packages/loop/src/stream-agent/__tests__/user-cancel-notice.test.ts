@@ -68,7 +68,7 @@ describe('a task the user cancels while the agent waits on it', () => {
     expect(noticeKinds(result.messages)).toEqual(['task-finished']);
     expect(world.requests).toHaveLength(2);
     expect(before).not.toContain('task-finished');
-    expect(after?.match(/\[task t1 · cancelled/g)).toHaveLength(1);
+    expect(after?.match(/\[node c\d+ · cancelled/g)).toHaveLength(1);
     // The command line is escaped as in every notice: its markup cannot close the envelope.
     expect(after).not.toContain('<b>');
     expect(world.tasks.list()).toEqual([]);

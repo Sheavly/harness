@@ -92,10 +92,10 @@ describe('RUN_SERVICE_GRANTS is frozen when its module loads', () => {
     const [name = 'missing'] = Object.keys(target);
 
     expect(() => {
-      target[name] = 'task:read-any';
+      target[name] = 'node:read';
     }).toThrow(TypeError);
     expect(() => {
-      target.added = 'task:read-any';
+      target.added = 'node:read';
     }).toThrow(TypeError);
     // A value no entry holds: redefining a property with its own value is not a change.
     expect(() => Object.defineProperty(target, name, { value: 'other:grant' })).toThrow(TypeError);
@@ -107,12 +107,12 @@ describe('RUN_SERVICE_GRANTS is frozen when its module loads', () => {
   });
 
   it('keeps the grant a refused mutation aimed at', () => {
-    const members: Record<string, unknown> = table['task-control'] ?? {};
+    const members: Record<string, unknown> = table['node-control'] ?? {};
 
     expect(() => {
-      members.cancel = 'task:read-any';
+      members.cancel = 'node:read';
     }).toThrow(TypeError);
-    expect(grantOf({ service: 'task-control', member: 'cancel' })).toBe('task:cancel-any');
+    expect(grantOf({ service: 'node-control', member: 'cancel' })).toBe('node:control');
   });
 });
 

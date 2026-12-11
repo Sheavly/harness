@@ -92,6 +92,10 @@ export class TaskRegistry {
       nodeShape,
     });
 
+    // The task's own snapshot says which node it is, so a tool that is handed the task names the
+    // node to the agent and never the task.
+    info.nodeId = entry.nodeId;
+
     // The id is spent only once the node is open: a refused start (a bad or a past-the-limit node)
     // leaves no task and takes no id.
     this.#nextId++;

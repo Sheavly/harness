@@ -149,36 +149,42 @@ describe.each(PROBE_KINDS)('$label extension with every grant', ({ origin }) => 
       await other?.scopes().tasks.cancel(foreign.id);
     });
 
-    it('cancels it only through task-control, and only in the calling session', async () => {
+    it('cancels it only through node-control, and only for the calling session', async () => {
       const { probe, foreign, harness } = await openWithForeignTask();
       const { control, child } = probe.scopes();
+      const node = harness.tasks.nodeIdOf(foreign.id);
       const stranger = child.startChild({
         parentId: harness.mainSession.id,
         startedByCall: call('c1'),
         title: 'child',
       });
 
+      if (node === undefined) throw new Error('the task has no node');
+
+      await expect(control.cancel({ id: node, sessionId: stranger.id })).resolves.toBeUndefined();
       await expect(
-        control.cancel({ id: foreign.id, sessionId: stranger.id }),
+        control.interrupt({ id: node, sessionId: stranger.id }),
       ).resolves.toBeUndefined();
+      expect(() => control.group({ ids: [node], reason: 'x', sessionId: stranger.id })).toThrow(
+        TaskError,
+      );
       expect(harness.tasks.get(foreign.id)?.status).toBe('running');
 
-      await control.cancel({ id: foreign.id, sessionId: harness.mainSession.id });
+      await control.cancel({ id: node, sessionId: harness.mainSession.id });
 
       expect(harness.tasks.get(foreign.id)?.status).toBe('cancelled');
     });
 
-    it('never reads an absent session as every session: each task-control call needs one', async () => {
+    it('never reads an absent session as every session: each node-control call needs one', async () => {
       const { probe, harness } = await openProbe();
       const { control } = probe.scopes();
       const noSession = undefined as never;
+      const node = 'c1' as never;
 
-      await expect(control.cancel({ id: 'x' as never, sessionId: noSession })).rejects.toThrow(
+      await expect(control.cancel({ id: node, sessionId: noSession })).rejects.toThrow(
         ScopeArgumentError,
       );
-      expect(() => control.list(noSession)).toThrow(ScopeArgumentError);
-      expect(() => control.report('x' as never, noSession)).toThrow(ScopeArgumentError);
-      expect(() => control.getOwned({ id: 'x' as never, sessionId: noSession })).toThrow(
+      await expect(control.interrupt({ id: node, sessionId: noSession })).rejects.toThrow(
         ScopeArgumentError,
       );
       expect(() => control.group({ ids: [], reason: 'x', sessionId: noSession })).toThrow(

@@ -1,7 +1,8 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
-import type { BackgroundTaskScope, TaskControl, TaskStarter } from '../task-scope.types.js';
+import type { NodeControl } from '../../nodes/node-control.types.js';
+import type { BackgroundTaskScope, TaskStarter } from '../task-scope.types.js';
 import type { TaskRegistry } from '../tasks.service.js';
 
 describe('the task scope contracts', () => {
@@ -10,18 +11,16 @@ describe('the task scope contracts', () => {
     expectTypeOf<BackgroundTaskScope>().toExtend<TaskStarter>();
   });
 
-  it('never reads an absent session as every task: TaskControl always takes a sessionId', () => {
-    expectTypeOf<Parameters<TaskControl['list']>[0]>().toEqualTypeOf<SessionId>();
-    expectTypeOf<Parameters<TaskControl['report']>[1]>().toEqualTypeOf<SessionId>();
-    expectTypeOf<Parameters<TaskControl['getOwned']>[0]['sessionId']>().toEqualTypeOf<SessionId>();
-    expectTypeOf<Parameters<TaskControl['cancel']>[0]['sessionId']>().toEqualTypeOf<SessionId>();
-    expectTypeOf<Parameters<TaskControl['group']>[0]['sessionId']>().toEqualTypeOf<SessionId>();
+  it('never reads an absent session as every node: NodeControl always takes a sessionId', () => {
+    expectTypeOf<Parameters<NodeControl['cancel']>[0]['sessionId']>().toEqualTypeOf<SessionId>();
+    expectTypeOf<Parameters<NodeControl['interrupt']>[0]['sessionId']>().toEqualTypeOf<SessionId>();
+    expectTypeOf<Parameters<NodeControl['group']>[0]['sessionId']>().toEqualTypeOf<SessionId>();
   });
 
   it('keeps the registry-wide verbs out of both scopes', () => {
     expectTypeOf<BackgroundTaskScope>().not.toHaveProperty('cancelAll');
     expectTypeOf<BackgroundTaskScope>().not.toHaveProperty('cancelSession');
-    expectTypeOf<TaskControl>().not.toHaveProperty('start');
+    expectTypeOf<NodeControl>().not.toHaveProperty('start');
     expectTypeOf<Parameters<BackgroundTaskScope['get']>[0]>().toEqualTypeOf<TaskId>();
   });
 });

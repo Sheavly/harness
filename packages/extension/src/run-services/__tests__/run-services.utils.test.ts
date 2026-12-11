@@ -10,11 +10,11 @@ import {
   INSTRUCTIONS,
   MAIN_SESSION,
   MODEL,
+  NODE_CONTROL,
   NODES,
   OUTPUT_CAPTURE,
   OUTPUT_READER,
   SESSION_INFO,
-  TASK_CONTROL,
 } from '../run-services.utils.js';
 
 const signal = new AbortController().signal;
@@ -30,8 +30,8 @@ const KEYS = [
   { export: 'SESSION_INFO', key: SESSION_INFO, name: 'session-info' },
   { export: 'CHILD_SESSIONS', key: CHILD_SESSIONS, name: 'child-sessions' },
   { export: 'BACKGROUND_TASKS', key: BACKGROUND_TASKS, name: 'background-tasks' },
-  { export: 'TASK_CONTROL', key: TASK_CONTROL, name: 'task-control' },
   { export: 'NODES', key: NODES, name: 'nodes' },
+  { export: 'NODE_CONTROL', key: NODE_CONTROL, name: 'node-control' },
   { export: 'OUTPUT_READER', key: OUTPUT_READER, name: 'output-reader' },
   { export: 'OUTPUT_CAPTURE', key: OUTPUT_CAPTURE, name: 'output-capture' },
   { export: 'MODEL', key: MODEL, name: 'model' },

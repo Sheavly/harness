@@ -1,6 +1,6 @@
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { isOpenState } from '@sheavly/runtime/nodes/nodes.utils';
-import { requireOwner, subAgentOf } from './control-agent.helper.js';
+import { subAgentOf } from './control-agent.helper.js';
 import {
   alreadyEndedPrompt,
   cancelledPrompt,
@@ -14,10 +14,9 @@ import type { ControlRequest } from './control.types.js';
 
 /**
  * Stops the running work of a node, whatever it is (a command, a service or a sub-agent), and
- * waits until it has exited. It is silent: the agent that asks knows. Only
- * the session that owns the task, the one that started it, can (`task:cancel-any` refuses any
- * other). An idle sub-agent has nothing running, a node that ended has nothing to cancel, and a
- * node with no work (the caller's own) is refused.
+ * waits until it has exited. It is silent: the agent that asks knows. Only the session that started
+ * the node can (the node control refuses any other). An idle sub-agent has nothing running, a node
+ * that ended has nothing to cancel, and a node with no work (the caller's own) is refused.
  */
 export async function cancelNode(request: ControlRequest): Promise<string> {
   const { options, caller, node } = request;
@@ -29,9 +28,7 @@ export async function cancelNode(request: ControlRequest): Promise<string> {
     return isOpenState(state) ? noWorkPrompt(id) : alreadyEndedPrompt({ id, state });
   }
 
-  requireOwner({ request, task: node.task });
-
-  const stopped = await options.taskControl.cancel({ id: node.task.id, sessionId: caller });
+  const stopped = await options.nodeControl.cancel({ sessionId: caller, id });
 
   if (!stopped) {
     throw new ToolCallError({ reason: 'forbidden', message: notTheStarterPrompt(id) });

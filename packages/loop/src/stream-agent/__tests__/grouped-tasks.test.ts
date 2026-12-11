@@ -7,13 +7,13 @@ import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { registryScopes } from '@sheavly/tools/testing/registry-scopes.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { runSession, streamAgent } from '../stream-agent.helper.js';
 import { assertValidHistory } from '../../history/history.utils.js';
 import { viewOf } from '../../summary/summary.utils.js';
+import { awaitTasksTool } from '../../testing/flow.fake.js';
 
 const reason = 'Compare both reviews before deciding whether to ship the release.';
 const registries: TaskRegistry[] = [];
@@ -141,7 +141,7 @@ function options(tasks: TaskRegistry, provider: Provider) {
   return {
     tasks,
     provider,
-    tools: createTaskTools(tasks),
+    tools: [awaitTasksTool(tasks)],
     messages: [{ role: 'user' as const, content: 'Review the release.' }],
   };
 }
@@ -154,7 +154,7 @@ describe('grouped task delivery in the loop', () => {
     const independent = Promise.withResolvers<undefined>();
     const events: AgentEvent[] = [];
     const { provider, requests } = recordingProvider([
-      toolTurn('await_tasks', { ids: [last.task.id, first.task.id], reason }),
+      toolTurn('await_tasks', { ids: [last.task.nodeId, first.task.nodeId], reason }),
       async () => {
         await independent.promise;
 
@@ -361,7 +361,7 @@ describe('grouped task delivery in the loop', () => {
         await tasks.cancel(id);
 
         return [
-          call('await_tasks', { ids: [id], reason }),
+          call('await_tasks', { ids: [target.task.nodeId], reason }),
           { type: 'done', stopReason: 'tool_use' },
         ];
       },
@@ -466,7 +466,12 @@ describe('grouped task delivery in the loop', () => {
     const sibling = controlledTask(tasks, 'sibling', { sessionId: ref.id });
     const { provider } = recordingProvider([
       toolTurn('start_agent', { title: 'Review', task: 'Review with a descendant' }),
-      toolTurn('await_tasks', { ids: [sibling.task.id, 't2'], reason }),
+      // The review's task is the registry's second, started by the call before this turn.
+      async () =>
+        toolTurn('await_tasks', {
+          ids: [sibling.task.nodeId, tasks.list()[1]?.nodeId],
+          reason,
+        }),
       say('Waiting for the grouped review.'),
     ]);
     const running = collect(
@@ -475,7 +480,7 @@ describe('grouped task delivery in the loop', () => {
         signal: controller.signal,
         session: { registry: sessions, ref },
         tools: [
-          ...createTaskTools(tasks),
+          awaitTasksTool(tasks),
           createSubAgentTool({
             scopes: registryScopes({ sessions, tasks, runAgent: runSession }),
             provider: childProvider,

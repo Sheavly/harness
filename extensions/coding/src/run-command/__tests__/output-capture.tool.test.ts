@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
-import { formatTask } from '@sheavly/runtime/tasks/tasks.utils';
 import { OutputError } from '@sheavly/core/errors/output.errors';
+import { outputReferenceLines } from '@sheavly/core/output/output.utils';
 import { findOutputRefs } from '@sheavly/protocol/output/output.utils';
 import { MemoryOutputStore } from '@sheavly/testing/store/memory-output.fake';
 import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
@@ -102,7 +102,7 @@ describe('run_command output capture', () => {
     const task = tasks.list()[0]!;
 
     expect(task.outputLog).toMatchObject({ ref, status: 'complete' });
-    expect(formatTask({ task, now: task.endedAt ?? task.startedAt })).toContain(
+    expect(outputReferenceLines({ log: task.outputLog, shown: task.output }).join('\n')).toContain(
       `output_ref=${ref}`,
     );
     expect(textOf(await run('b3', 'read_output', { ref }))).toContain('early');

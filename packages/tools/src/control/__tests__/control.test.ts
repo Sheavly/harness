@@ -10,7 +10,7 @@ import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.f
 import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
 import { createAgentResumes } from '../../sub-agent/sub-agent-resumes.helper.js';
 import { createSubAgentTool } from '../../sub-agent/sub-agent.tool.js';
-import { createTaskTools } from '../../tasks/tasks.tool.js';
+import { createAwaitTasksTool } from '../../tasks/await-tasks.tool.js';
 import { registryScopes } from '../../testing/registry-scopes.fake.js';
 import type { RunWithRegistries } from '../../testing/registry-scopes.types.js';
 import { createControlTool } from '../control.tool.js';
@@ -75,11 +75,11 @@ function world(options: { withResumes?: boolean; hold?: boolean } = {}) {
     nodes,
     sessions,
     children: scopes.children,
-    taskControl: scopes.taskControl,
+    nodeControl: scopes.nodeControl,
     ...(resumes && { resumes }),
   });
-  const waiting = createTaskTools({ tasks: scopes.taskControl, nodes });
-  const as = (session: SessionRef) => toolRunner([start, control, ...waiting], session);
+  const waiting = createAwaitTasksTool({ nodeControl: scopes.nodeControl });
+  const as = (session: SessionRef) => toolRunner([start, control, waiting], session);
 
   return { sessions, seen, as, release, main: sessions.startMain({ title: 'Main' }) };
 }
@@ -139,6 +139,17 @@ const controlAs = (w: World, from: SessionRef) => {
   return (node: string, action: string, text?: string) =>
     run(`k${String((calls += 1))}`, 'control', { id: node, action, ...(text && { text }) });
 };
+
+/** Main's interrupt of `node` as an error that leaves `child` running; gives the error's text. */
+async function interruptRefused(params: { w: World; child: SessionRef; node: string }) {
+  const { w, child, node } = params;
+  const refused = await controlAs(w, w.main)(node, 'interrupt', 'Correction');
+
+  expect(refused).toMatchObject({ isError: true });
+  expect(w.sessions.get(child.id)?.state).toBe('running');
+
+  return answerOf(refused);
+}
 
 /** A sub-agent of main that has finished its first run, whose report main has taken: idle. */
 async function startIdleAgent(w: World) {
@@ -330,15 +341,17 @@ describe('control: interrupt', () => {
     expect(tasks.takeUnreported().map((task) => task.status)).toEqual(['completed']);
   });
 
-  it('needs text, has nothing to stop in an idle sub-agent, and is the starter’s alone', async () => {
+  it('needs text, and refuses one above the starter before it stops anything', async () => {
     const w = world({ hold: true });
-    const { node } = await startAgentViaMiddle(w);
+    const { child, node } = await startAgentViaMiddle(w);
     const control = controlAs(w, w.main);
 
     expect(answerOf(await control(node, 'interrupt'))).toContain('interrupt needs text');
+    // Only the starter may interrupt, so the refusal names that and comes first.
     expect(answerOf(await control(node, 'interrupt', 'x'))).toContain(
       'Only the agent that started node',
     );
+    expect(w.sessions.get(child.id)?.state).toBe('running');
 
     await releaseAndSettle(w);
   });
@@ -390,34 +403,55 @@ describe('control: interrupt, again', () => {
 
     await w.as(w.main)('a1', 'await_tasks', { ids: [node], reason: 'review the cache' });
 
-    const refused = await controlAs(w, w.main)(node, 'interrupt', 'Correction');
+    const refused = await interruptRefused({ w, child, node });
 
-    expect(refused).toMatchObject({ isError: true });
-    expect(answerOf(refused)).toContain('await_tasks group');
-    expect(w.sessions.get(child.id)?.state).toBe('running');
+    expect(refused).toContain('await_tasks group');
+    await releaseAndSettle(w);
+  });
+
+  it('answers an ancestor that did not start a grouped sub-agent as any non-starter, never naming the group', async () => {
+    const w = world({ hold: true });
+    const { middle, child, node } = await startAgentViaMiddle(w);
+
+    await w.as(middle)('a1', 'await_tasks', { ids: [node], reason: 'review the cache' });
+
+    const refused = await interruptRefused({ w, child, node });
+
+    expect(refused).toContain('Only the agent that started node');
+    expect(refused).not.toContain('await_tasks group');
+    await releaseAndSettle(w);
+  });
+
+  it('answers an ancestor that did not start an ungrouped sub-agent with the same refusal, and stops nothing', async () => {
+    const w = world({ hold: true });
+    const { child, node } = await startAgentViaMiddle(w);
+
+    expect(await interruptRefused({ w, child, node })).toContain('Only the agent that started');
     await releaseAndSettle(w);
   });
 });
 
 describe('await_tasks by node id', () => {
-  it('reads a node whose task another agent owns as an id that never was, and never names that task', async () => {
+  it('reads a node whose work another agent started as one that never was, and never names a task', async () => {
     const w = world({ hold: true });
     const { node } = await startAgentViaMiddle(w);
     const refused = await w.as(w.main)('a1', 'await_tasks', { ids: [node], reason: 'nothing' });
 
     expect(refused).toMatchObject({ isError: true });
-    expect(answerOf(refused)).toContain(`No task with id ${node}`);
+    expect(answerOf(refused)).toContain(`No work to group at node ${node}`);
+    expect(answerOf(refused)).not.toMatch(/\bt\d+\b/);
     await releaseAndSettle(w);
   });
 
-  it('groups the task of a node named by its id, and still refuses an id that is neither', async () => {
+  it('groups the work of a node named by its id, and still refuses an id that is no node of the caller', async () => {
     const w = world({ hold: true });
     const { node } = await startAgent(w);
     const run = w.as(w.main);
     const grouped = await run('a1', 'await_tasks', { ids: [node], reason: 'review the cache' });
     const unknown = await run('a2', 'await_tasks', { ids: ['c999'], reason: 'nothing' });
 
-    expect(answerOf(grouped)).toContain('Grouped tasks t1');
+    expect(answerOf(grouped)).toContain(`Grouped nodes ${node}.`);
+    expect(answerOf(grouped)).not.toMatch(/\bt\d+\b/);
     expect(unknown).toMatchObject({ isError: true });
 
     w.release.resolve(undefined);

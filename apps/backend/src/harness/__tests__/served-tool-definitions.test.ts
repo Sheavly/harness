@@ -26,7 +26,6 @@ const sharedNames = [
   'start_service',
   'read_output',
   'search_output',
-  'task_status',
   'control',
   'await_tasks',
 ];

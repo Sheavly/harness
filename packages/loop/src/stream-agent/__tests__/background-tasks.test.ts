@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { startTaskTool } from '@sheavly/runtime/testing/start-task.fake';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { awaitTasksTool } from '../../testing/flow.fake.js';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import { streamAgent } from '../stream-agent.helper.js';
@@ -58,7 +58,7 @@ function recordingProvider(turns: StreamEvent[][]) {
 function options(provider: Provider, extra: Partial<AgentOptions> = {}): AgentOptions {
   return {
     provider,
-    tools: [startTaskTool(tasks), ...createTaskTools(tasks)],
+    tools: [startTaskTool(tasks), awaitTasksTool(tasks)],
     messages: [{ role: 'user', content: 'go' }],
     tasks,
     ...extra,
@@ -158,7 +158,7 @@ describe('background tasks in the loop', () => {
       exitCode: 0,
     });
     expect(lastUserMessage(requests[2])?.content).toMatch(
-      /^<harness-notice kind="task-finished">\n[^\n]*\n\[task t1 · completed · exit code 0/,
+      /^<harness-notice kind="task-finished">\n[^\n]*\n\[node c\d+ · completed · exit code 0/,
     );
     expect(lastUserMessage(requests[2])?.content).toContain('built');
 
@@ -178,7 +178,7 @@ describe('background tasks in the loop', () => {
     );
   });
 
-  it('repeated status snapshots guide yielding without consuming the required completion', async () => {
+  it('repeated tool calls while work runs do not consume the required completion', async () => {
     tasks = new TaskRegistry();
     const finish = Promise.withResolvers<undefined>();
 
@@ -192,13 +192,14 @@ describe('background tasks in the loop', () => {
         return { exitCode: 0 };
       },
     });
+    // A tool call that gets an answer at once, so each one is a turn boundary while the work runs.
     const status = (id: string): StreamEvent[] => [
       {
         type: 'tool_call',
         call: {
           id: callIdSchema.parse(id),
-          name: 'task_status',
-          input: { id: 't1', description: 'Wait for CI' },
+          name: 'await_tasks',
+          input: { ids: ['c99'], reason: 'Wait for CI', description: 'Wait for CI' },
         },
       },
       { type: 'done', stopReason: 'tool_use' },
@@ -214,11 +215,6 @@ describe('background tasks in the loop', () => {
     for await (const event of streamAgent(options(provider))) {
       events.push(event);
       if (event.type === 'turn_end' && event.turn === 3) finish.resolve(undefined);
-    }
-
-    for (const messages of requests.slice(1, 3)) {
-      expect(messages.at(-1)?.content).toContain('Do not poll');
-      expect(messages.at(-1)?.content).toContain('end your turn without tool calls');
     }
 
     expect(requests).toHaveLength(4);
@@ -265,7 +261,7 @@ describe('background tasks in the loop', () => {
       'turn_end',
       'done',
     ]);
-    expect(lastUserMessage(second.requests[0])?.content).toContain('[task t1 · completed');
+    expect(lastUserMessage(second.requests[0])?.content).toMatch(/\[node s\d+ · completed/);
   });
 
   it('multiple tasks run concurrently, and their completions serialize through the queue', async () => {
@@ -310,8 +306,8 @@ describe('background tasks in the loop', () => {
           type: 'tool_call',
           call: {
             id: callIdSchema.parse('c2'),
-            name: 'task_status',
-            input: { description: 'check it' },
+            name: 'await_tasks',
+            input: { ids: ['c99'], reason: 'check it', description: 'check it' },
           },
         },
         { type: 'done', stopReason: 'tool_use' },

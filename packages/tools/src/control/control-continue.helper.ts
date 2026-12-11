@@ -44,7 +44,7 @@ export async function continueIdleAgent(params: {
 
   const resumable = requireResumable({ request, agent });
   const hasTask = () =>
-    options.taskControl.list(caller).some((task) => task.agentSessionId === agent.sessionId);
+    options.nodes.get({ sessionId: caller, id: agent.nodeId })?.task !== undefined;
 
   if (hasTask()) {
     throw new ToolCallError({ reason: 'unavailable', message: reportPendingPrompt(agent.nodeId) });

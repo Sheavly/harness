@@ -157,13 +157,14 @@ describe('the agents extension on a reopened conversation', () => {
 });
 
 describe('the agents extension', () => {
-  it('contributes the task and node tools, control and start_agent from the run services', async () => {
+  it('contributes await_tasks, the node tools, control and start_agent from the run services', async () => {
     const { names, result } = await activate({});
 
     expect(result.failed).toEqual([]);
     expect(names).toEqual(
-      expect.arrayContaining(['task_status', 'nodes', 'inspect', 'control', 'start_agent']),
+      expect.arrayContaining(['await_tasks', 'nodes', 'inspect', 'control', 'start_agent']),
     );
+    expect(names).not.toContain('task_status');
     // Stopping and messaging are `control`'s, not tools of their own.
     expect(names).not.toContain('cancel_task');
     expect(names).not.toContain('message_agent');
@@ -334,7 +335,7 @@ describe('the agents extension', () => {
       expect(hooks.map((hook) => hook.name)).toEqual(['h']);
     });
 
-    it.each(['report_status', 'start_agent', 'control', 'task_status'])(
+    it.each(['report_status', 'start_agent', 'control', 'await_tasks'])(
       'the name %s, which every sub-agent already gets',
       async (name) => {
         const { share } = await shareWith();
@@ -386,8 +387,8 @@ describe('the agents extension', () => {
           'session-info',
           'child-sessions',
           'background-tasks',
-          'task-control',
           'nodes',
+          'node-control',
           'model',
           'instructions',
         ],

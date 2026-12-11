@@ -6,7 +6,7 @@ import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { startTaskTool } from '@sheavly/runtime/testing/start-task.fake';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { awaitTasksTool } from '../../testing/flow.fake.js';
 import { runSession } from '../stream-agent.helper.js';
 
 let tasks: TaskRegistry;
@@ -34,7 +34,7 @@ function run(params: { turns: StreamEvent[][]; yieldSignal: AbortSignal }) {
 
   return runSession({
     provider: scriptedProvider(params.turns),
-    tools: [startTaskTool(tasks), ...createTaskTools(tasks)],
+    tools: [startTaskTool(tasks), awaitTasksTool(tasks)],
     messages: [{ role: 'user', content: 'go' }],
     tasks,
     session: { registry, ref },
@@ -79,7 +79,7 @@ describe('yieldSignal', () => {
     };
     const options = {
       provider: recording,
-      tools: [startTaskTool(tasks), ...createTaskTools(tasks)],
+      tools: [startTaskTool(tasks), awaitTasksTool(tasks)],
       tasks,
       session: { registry, ref },
       keepSession: true,

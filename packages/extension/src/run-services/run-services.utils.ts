@@ -6,11 +6,12 @@ import type {
   ChildSessionScope,
   SessionInfoView,
 } from '@sheavly/runtime/sessions/session-scope.types';
-import type { BackgroundTaskScope, TaskControl } from '@sheavly/runtime/tasks/task-scope.types';
+import type { BackgroundTaskScope } from '@sheavly/runtime/tasks/task-scope.types';
 import { defineService } from '../extension/extension.utils.js';
 import type {
   ApprovalRequester,
   HistoryReader,
+  NodeControl,
   NodeInspection,
   SystemPromptView,
 } from './run-services.types.js';
@@ -41,11 +42,14 @@ export const CHILD_SESSIONS = defineService<ChildSessionScope>('child-sessions')
 /** The background tasks an extension started, and only those. Grants `task:start|read|cancel`. */
 export const BACKGROUND_TASKS = defineService<BackgroundTaskScope>('background-tasks');
 
-/** Reading and cancelling any task of a given session, whatever started it. Grants `task:read-any|cancel-any`. */
-export const TASK_CONTROL = defineService<TaskControl>('task-control');
-
 /** The nodes under the calling session, read only: its own node and everything below it. Grant `node:read`. */
 export const NODES = defineService<NodeInspection>('nodes');
+
+/**
+ * Stopping, interrupting and grouping the work of the nodes the calling session started, by node
+ * id, whatever extension started the work. Grant `node:control`.
+ */
+export const NODE_CONTROL = defineService<NodeControl>('node-control');
 
 /**
  * The stored histories of the calling session and every session below it, read only. Provided

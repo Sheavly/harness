@@ -20,8 +20,8 @@ const inputPrompts = {
     'Folder to run in, absolute or relative to the workspace root (default: the root). ' +
     'It must be inside the workspace or a sibling git worktree of its repo.',
   background:
-    'Return a task id immediately. Finite work keeps this prompt alive until its result is delivered, and you are woken then. ' +
-    'Finish independent work, then end your turn without tool calls. Do not poll task_status or call await_tasks for one task.',
+    'Return a node id immediately. Finite work keeps this prompt alive until its result is delivered, and you are woken then. ' +
+    'Finish independent work, then end your turn without tool calls. Do not poll or call await_tasks for one task.',
 };
 
 describe('run_command prompt output equivalence', () => {
@@ -35,15 +35,41 @@ describe('run_command prompt output equivalence', () => {
   it.each([
     [
       true,
-      'This finite task keeps this prompt alive until its result is delivered automatically, and you are woken then. Finish independent work, then end your turn without tool calls. Do not poll task_status, call await_tasks for it alone, or repeat the command. To stop it, find its node with nodes and use control with action cancel.',
+      'This finite task keeps this prompt alive until its result is delivered automatically, and you are woken then. Finish independent work, then end your turn without tool calls. Do not poll, call await_tasks for it alone, or repeat the command. To stop it, use control with action cancel on that node id.',
     ],
     [
       false,
-      'This service does not keep this prompt alive. Use task_status only to inspect readiness or diagnose a problem, not to wait for exit. When finished, find its node with nodes and stop it with control (action cancel).',
+      'This service does not keep this prompt alive. Use nodes or inspect only to check readiness or diagnose a problem, not to wait for exit. When finished, stop it with control (action cancel) on that node id.',
     ],
   ] as const)('preserves the launch instructions verbatim (finite: %s)', (finite, guidance) => {
-    expect(backgroundStartedPrompt({ taskId: 't7', command: 'echo "hello"', finite })).toBe(
-      `Started background task t7: $ echo "hello"\n${guidance}`,
+    expect(backgroundStartedPrompt({ nodeId: 'c7', command: 'echo "hello"', finite })).toBe(
+      `Started background work at node c7: $ echo "hello"\n${guidance}`,
     );
   });
+
+  it('names no id when the work has no node', () => {
+    expect(
+      backgroundStartedPrompt({ nodeId: undefined, command: 'echo hi', finite: true }),
+    ).toContain('Started background work: $ echo hi\n');
+  });
+
+  it.each([
+    [true, 'To stop it, find its node with nodes and use control with action cancel.'],
+    [false, 'When finished, find its node with nodes and stop it with control (action cancel).'],
+  ] as const)('keeps the find-the-node wording without a node id (finite: %s)', (finite, tail) => {
+    const text = backgroundStartedPrompt({ nodeId: undefined, command: 'echo hi', finite });
+
+    expect(text.endsWith(tail)).toBe(true);
+    expect(text).not.toContain('that node id');
+  });
+
+  it.each([true, false])(
+    'never tells the model to find the node when it has an id (finite: %s)',
+    (finite) => {
+      const text = backgroundStartedPrompt({ nodeId: 'c7', command: 'echo hi', finite });
+
+      expect(text).not.toContain('find its node');
+      expect(text.endsWith('on that node id.')).toBe(true);
+    },
+  );
 });

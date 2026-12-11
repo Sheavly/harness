@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { ProviderMessage } from '@sheavly/core/attachment/attachment.types';
 import { runSession } from '@sheavly/loop/stream-agent/stream-agent.helper';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { createAwaitTasksTool } from '@sheavly/tools/tasks/await-tasks.tool';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
 import { registryScopes } from '@sheavly/tools/testing/registry-scopes.fake';
 import {
@@ -29,6 +30,10 @@ const LAST_HALF = 'LAST-HALF: checks and blockers';
 
 const stop = (stopReason: 'max_tokens' | 'end_turn'): StreamEvent => ({ type: 'done', stopReason });
 const text = (content: string): StreamEvent => ({ type: 'text_delta', text: content });
+
+/** `await_tasks` over a real node control on the registry. */
+const awaitTool = (tasks: TaskRegistry) =>
+  createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks }) });
 
 /** Runs a main session that starts one sub-agent, and keeps what its next model call was sent. */
 async function handoff(child: Script[]) {
@@ -56,7 +61,7 @@ async function handoff(child: Script[]) {
   const main = sessions.startMain({ title: 'Main' });
   const result = await runSession({
     provider,
-    tools: [tool, ...createTaskTools(tasks)],
+    tools: [tool, awaitTool(tasks)],
     messages: [{ role: 'user', content: 'Main' }],
     tasks,
     session: { registry: sessions, ref: main },
@@ -128,14 +133,14 @@ describe('a sub-agent report reaches its parent whole', () => {
     expect(sentToParent).not.toContain('[status]');
   });
 
-  it('says a delivered report was released: the notice in history is where it stays readable', async () => {
+  it('reads a delivered report’s node as gone: the notice in history is where it stays readable', async () => {
     const { tasks, notice, main } = await handoff([say(MULTILINE)]);
-    const run = toolRunner(createTaskTools(tasks), main);
-    const shown = await run('c1', 'task_status', { id: 't1' });
+    const run = toolRunner([awaitTool(tasks)], main);
+    const shown = await run('c1', 'await_tasks', { ids: ['c2'], reason: 'again' });
 
     expect(notice?.role === 'notice' && notice.notice).toMatchObject({ report: MULTILINE });
     expect(shown).toMatchObject({ isError: true });
-    expect(shown.role === 'tool' && shown.content).toContain('already reported and released');
+    expect(shown.role === 'tool' && shown.content).toContain('node c2');
   });
 
   it('puts the card data in the typed notice, for a UI to render from', async () => {
@@ -159,33 +164,5 @@ describe('a sub-agent report reaches its parent whole', () => {
         depth: 2,
       },
     });
-  });
-});
-
-describe('ordinary background tasks keep their bounded preview', () => {
-  it('still shortens a shell task’s long output to a preview, and has no report', async () => {
-    const tasks = new TaskRegistry();
-
-    tasks.start({
-      command: 'build',
-      description: 'build',
-      run: async ({ onOutput }) => {
-        onOutput(`${`${'x'.repeat(99)}\n`.repeat(200)}END`);
-
-        return { exitCode: 0 };
-      },
-    });
-    await tasks.nextSettled();
-
-    const run = toolRunner(
-      createTaskTools(tasks),
-      new SessionRegistry().startMain({ title: 'Main' }),
-    );
-    const shown = await run('c1', 'task_status', { id: 't1' });
-    const content = shown.role === 'tool' ? shown.content : '';
-
-    expect(tasks.report(tasks.list()[0]?.id ?? ('' as never))).toBeUndefined();
-    expect(content).toContain('[…]');
-    expect(content.length).toBeLessThan(4_300);
   });
 });

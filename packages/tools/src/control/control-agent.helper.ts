@@ -1,8 +1,7 @@
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { attributeValue } from '@sheavly/core/text/text.utils';
 import type { ControlRequest, SubAgentTarget } from './control.types.js';
-import type { TaskInfo } from '@sheavly/protocol/task/task.types';
-import { needsTextPrompt, notSubAgentPrompt, notTheStarterPrompt } from './control.prompt.js';
+import { needsTextPrompt, notSubAgentPrompt } from './control.prompt.js';
 
 /**
  * The sub-agent the request's node is, with who started it as the registry records it. Throws a
@@ -26,21 +25,6 @@ export function subAgentOf(request: ControlRequest): SubAgentTarget {
     title: attributeValue(session?.title ?? node.title),
     starter: session && 'parentId' in session ? session.parentId : undefined,
   };
-}
-
-/**
- * Refuses (`forbidden`) unless the caller owns `task`, the task of the node, as the one that
- * started it: it is the only one that may stop it. The task control checks it too (`task:cancel-any`
- * acts for the session it is given), but the rule is this tool's, so it holds over a task control
- * that does not, and the caller is told why, not that the task is unknown.
- */
-export function requireOwner(params: { request: ControlRequest; task: TaskInfo }): void {
-  const { request, task } = params;
-  const { options, caller, node } = request;
-
-  if (options.taskControl.getOwned({ id: task.id, sessionId: caller })) return;
-
-  throw new ToolCallError({ reason: 'forbidden', message: notTheStarterPrompt(node.node.id) });
 }
 
 /** The request's text, which `message` and `interrupt` need. Throws `invalid_input` without it. */

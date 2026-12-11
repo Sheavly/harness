@@ -19,11 +19,13 @@ import type { WorkKind } from '../../testing/work-kinds.types.js';
 afterEach(cancelOpenFlows);
 
 const t1 = taskIdSchema.parse('t1');
-const awaitFirst = toolTurn({
-  id: 'w1',
-  name: 'await_tasks',
-  input: { ids: ['t1'], reason: 'Need its result.' },
-});
+/** The call that groups the first piece of work `kind` starts, by the node it is. */
+const awaitFirstOf = (kind: WorkKind) =>
+  toolTurn({
+    id: 'w1',
+    name: 'await_tasks',
+    input: { ids: [kind.node], reason: 'Need its result.' },
+  });
 const background = WORK_KINDS.filter((kind) => kind.background);
 const awaitable = WORK_KINDS.filter((kind) => kind.background && kind.finite);
 
@@ -76,7 +78,7 @@ describe.each(background)('flow rules 1 and 4 — $name', (kind) => {
 describe.each(awaitable)('flow rules 2 and 3 — $name', (kind) => {
   const waiting = (speed: 'slow' | 'quick') => [
     kind.start({ speed, id: 'c1' }),
-    awaitFirst,
+    awaitFirstOf(kind),
     say('Waiting.'),
     say('Saw it.'),
   ];
@@ -201,13 +203,14 @@ describe.each(WORK_KINDS.filter((kind) => kind.background && !kind.finite))(
     it('rule 6: only finite work can be awaited', async () => {
       const { run } = startRun({
         kind,
-        turns: [kind.start({ speed: 'slow', id: 'c1' }), awaitFirst, say('Done.')],
+        turns: [kind.start({ speed: 'slow', id: 'c1' }), awaitFirstOf(kind), say('Done.')],
       });
       const result = await run;
       const refusal = result.messages.find((m) => m.role === 'tool' && m.toolCallId === 'w1');
 
       expect(refusal).toMatchObject({ isError: true });
-      expect(JSON.stringify(refusal)).toContain('service');
+      expect(JSON.stringify(refusal)).toContain('is a service and cannot be awaited in a group');
+      expect(JSON.stringify(refusal)).not.toMatch(/\bt\d+\b/);
     });
   },
 );

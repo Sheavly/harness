@@ -18,6 +18,8 @@ export type WorkKind = {
   background: boolean;
   /** Finite work can be awaited and holds its session; a service does neither. */
   finite: boolean;
+  /** The node the first piece of work is in a fresh flow, below the main session's node `a1`. */
+  node?: string;
   tools(env: WorkEnv): Tool[];
   /** The model turn that starts one piece of work. `id` names the call. */
   start(params: { speed: WorkSpeed; id: string }): StreamEvent[];

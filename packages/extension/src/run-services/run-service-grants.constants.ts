@@ -45,19 +45,16 @@ export const RUN_SERVICE_GRANTS = {
     cancel: 'task:cancel',
     group: 'task:cancel',
   },
-  'task-control': {
-    getOwned: 'task:read-any',
-    list: 'task:read-any',
-    report: 'task:read-any',
-    cancel: 'task:cancel-any',
-    interrupt: 'task:cancel-any',
-    group: 'task:cancel-any',
-  },
   nodes: {
     list: 'node:read',
     subtree: 'node:read',
     get: 'node:read',
     closedReason: 'node:read',
+  },
+  'node-control': {
+    cancel: 'node:control',
+    interrupt: 'node:control',
+    group: 'node:control',
   },
   history: {
     sessions: 'history:read',

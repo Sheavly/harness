@@ -1,16 +1,22 @@
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { createAwaitTasksTool } from '@sheavly/tools/tasks/await-tasks.tool';
 import { runSession } from '../stream-agent/stream-agent.helper.js';
 import { say } from './work-kinds.fake.js';
 import type { WorkKind, WorkSpeed } from './work-kinds.types.js';
 
 const open: TaskRegistry[] = [];
+
+/** `await_tasks` over a real node control on `tasks`, as the host wires it. */
+export function awaitTasksTool(tasks: TaskRegistry) {
+  return createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks }) });
+}
 
 export const userPrompt = (content = 'go'): HistoryMessage[] => [{ role: 'user', content }];
 
@@ -20,14 +26,14 @@ export async function cancelOpenFlows(): Promise<void> {
 }
 
 /**
- * A main session with the kind's tools and the task tools, on registries of their own. `options`
+ * A main session with the kind's tools and `await_tasks`, on registries of their own. `options`
  * is what the loop needs to run it; the caller adds the provider and the messages.
  */
 export function startFlow(kind: WorkKind) {
   const sessions = new SessionRegistry();
   const tasks = new TaskRegistry(sessions.nodeOwners);
   const ref = sessions.startMain({ title: 'Chat' });
-  const tools = [...kind.tools({ tasks, sessions }), ...createTaskTools(tasks)];
+  const tools = [...kind.tools({ tasks, sessions }), awaitTasksTool(tasks)];
 
   open.push(tasks);
 
