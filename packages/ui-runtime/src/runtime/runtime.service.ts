@@ -2,6 +2,8 @@ import { VIEW_SURFACES } from '@sheavly/protocol/views/views.constants';
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
 import type { ViewRecord } from '@sheavly/protocol/views/views.types';
 import type { UiCapabilities, ViewSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import type { LiveSources, SourcePort } from '../live/live.types.js';
+import { LiveSourcesService } from '../live/live-sources.service.js';
 import { countUnknownComponents } from '../resolve/resolve-unknown.utils.js';
 import { resolve } from '../resolve/resolve.utils.js';
 import { callListeners, listenersOf, register } from './runtime-listeners.utils.js';
@@ -49,9 +51,22 @@ export class UiRuntimeService implements UiRuntime {
   #stop: (() => void) | undefined;
   #closed = false;
 
-  constructor(params: { feed: ViewFeed; capabilities: UiCapabilities; widthClass: WidthClass }) {
-    const { feed, capabilities, widthClass } = params;
+  readonly #live: LiveSourcesService;
 
+  constructor(params: {
+    feed: ViewFeed;
+    capabilities: UiCapabilities;
+    widthClass: WidthClass;
+    sources?: SourcePort;
+  }) {
+    const { feed, capabilities, widthClass, sources } = params;
+
+    this.#live = new LiveSourcesService({
+      ...(sources && { port: sources }),
+      onThrow: (throwParams) => {
+        this.#store.countThrow(throwParams);
+      },
+    });
     this.#feed = feed;
     this.#capabilities = {
       components: [...capabilities.components],
@@ -133,8 +148,13 @@ export class UiRuntimeService implements UiRuntime {
     return this.#store.diagnostics();
   }
 
+  live(): LiveSources {
+    return this.#live;
+  }
+
   close(): void {
     this.#closed = true;
+    this.#live.close();
     this.#stop?.();
     this.#stop = undefined;
     this.#viewListeners.clear();

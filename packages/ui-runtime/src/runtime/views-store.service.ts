@@ -48,6 +48,7 @@ export class ViewsStore {
     staleEntries: 0,
     snapshotRequestErrors: 0,
     listenerErrors: 0,
+    sourceErrors: 0,
     errors: 0,
   };
 
@@ -73,7 +74,7 @@ export class ViewsStore {
    * as its message may hold what a feed or a listener held.
    */
   countThrow(params: {
-    kind: 'errors' | 'listenerErrors' | 'snapshotRequestErrors';
+    kind: 'errors' | 'listenerErrors' | 'snapshotRequestErrors' | 'sourceErrors';
     thrown: unknown;
   }): void {
     this.#diagnostics[params.kind] += 1;

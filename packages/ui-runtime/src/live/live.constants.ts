@@ -1,3 +1,18 @@
+/** The lines a live log keeps when its `tail` is absent. */
+export const DEFAULT_LIVE_TAIL = 200;
+
+/**
+ * The most sources one runtime reads at once. A source asked for past it is `unavailable`, so a
+ * view that binds many nodes cannot open as many subscriptions.
+ */
+export const MAX_LIVE_SOURCES = 16;
+
+/**
+ * The most chunks the runtime reads from a source before it yields to the event loop, so a source
+ * that always has the next chunk ready cannot hold it for ever.
+ */
+export const CHUNKS_PER_TURN = 256;
+
 /**
  * The most characters (UTF-16 units) the lines a live log keeps hold together: the oldest lines go
  * first, so a tail of very long lines cannot grow past it however large `tail` is.

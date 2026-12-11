@@ -6,6 +6,7 @@ import type {
   ViewsChannelEntry,
 } from '@sheavly/protocol/views/views.types';
 import type { UiCapabilities, ViewSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import type { LiveSources } from '../live/live.types.js';
 
 /**
  * What a feed delivers, as untrusted values: the views channel's snapshot, or one of its entries.
@@ -136,6 +137,8 @@ export type RuntimeDiagnostics = {
   snapshotRequestErrors: number;
   /** Times a listener threw. */
   listenerErrors: number;
+  /** Times a live source's port threw, or its iterable did while it was read (the source is `failed` or `unavailable`). */
+  sourceErrors: number;
   /** Times handling a feed event threw unexpectedly, the event dropped. */
   errors: number;
 };
@@ -174,6 +177,12 @@ export type UiRuntime = {
   /** Asks the feed for the snapshot again and enters `resyncing`; a no-op once closed. */
   resync(): void;
   diagnostics(): RuntimeDiagnostics;
+  /**
+   * The live data bound views follow (a `log` bound to a node): the lines of each source from the
+   * port the app gave, kept as a tail. Without a port every source is `unavailable`. A UI
+   * subscribes while it draws a bound log and leaves when it stops; `close()` stops them all.
+   */
+  live(): LiveSources;
   /**
    * Stops listening to the feed and drops every listener; what the feed delivers after is ignored.
    * Called inside a notification, it stops the rest of that round.

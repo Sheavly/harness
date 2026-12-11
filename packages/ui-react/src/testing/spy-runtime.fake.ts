@@ -34,6 +34,7 @@ export function spyRuntime(runtime: UiRuntime): { runtime: UiRuntime; active: ()
       runtime.resync();
     },
     diagnostics: () => runtime.diagnostics(),
+    live: () => runtime.live(),
     close: () => {
       runtime.close();
     },
