@@ -1,5 +1,5 @@
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
-import { requiredText, requireOwner, subAgentOf } from './control-agent.helper.js';
+import { requiredText, subAgentOf } from './control-agent.helper.js';
 import { continueIdleAgent, requireResumable } from './control-continue.helper.js';
 import {
   alreadyEndedPrompt,
@@ -31,7 +31,7 @@ export async function messageNode(request: ControlRequest): Promise<string> {
   const started = idle ? await continueIdleAgent({ request, agent, text }) : undefined;
 
   if (started) {
-    return continuedAgentPrompt({ title: agent.title, id: agent.nodeId, taskId: started.id });
+    return continuedAgentPrompt({ title: agent.title, id: agent.nodeId });
   }
 
   options.children.send({ id: agent.sessionId, content: text, from: caller });
@@ -43,9 +43,10 @@ export async function messageNode(request: ControlRequest): Promise<string> {
 
 /**
  * Stops the work a running sub-agent is doing and gives it `text` as the prompt of its next run,
- * keeping the history it has. Only the session that owns its task, the one that started it, can
- * (`task:cancel-any` refuses any other). A sub-agent that is not running has nothing to stop, and
- * one that ended instead of staying open cannot take the correction.
+ * keeping the history it has. Only the session that started it can: any other is refused here,
+ * before anything else is checked, and the node control enforces the same ownership when it
+ * stops the work. A sub-agent that is not running has nothing to stop, and one that ended
+ * instead of staying open cannot take the correction.
  */
 export async function interruptNode(request: ControlRequest): Promise<string> {
   const { options, caller, node } = request;
@@ -59,7 +60,12 @@ export async function interruptNode(request: ControlRequest): Promise<string> {
       : alreadyEndedPrompt({ id: agent.nodeId, state: node.node.state });
   }
 
-  requireOwner({ request, task });
+  // Only the starter may interrupt, and only the starter may learn of its group: a session above
+  // it would otherwise see another session's await group. The check comes first, so nothing else
+  // is answered to a non-starter and nothing is stopped.
+  if (agent.starter !== caller) {
+    throw new ToolCallError({ reason: 'forbidden', message: notTheStarterPrompt(agent.nodeId) });
+  }
 
   // A task in an await_tasks group is held until the group is delivered, so it cannot be released
   // for the correction's run to take its node.
@@ -74,7 +80,7 @@ export async function interruptNode(request: ControlRequest): Promise<string> {
   // sub-agent could not take the correction.
   requireResumable({ request, agent });
 
-  const stopped = await options.taskControl.interrupt({ id: task.id, sessionId: caller });
+  const stopped = await options.nodeControl.interrupt({ sessionId: caller, id: agent.nodeId });
 
   if (!stopped) {
     throw new ToolCallError({ reason: 'forbidden', message: notTheStarterPrompt(agent.nodeId) });
@@ -88,5 +94,5 @@ export async function interruptNode(request: ControlRequest): Promise<string> {
     return interruptedEndedPrompt({ id: agent.nodeId, state: after?.state ?? 'released' });
   }
 
-  return interruptedPrompt({ title: agent.title, id: agent.nodeId, taskId: started.id });
+  return interruptedPrompt({ title: agent.title, id: agent.nodeId });
 }

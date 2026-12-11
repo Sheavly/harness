@@ -62,7 +62,7 @@ export const extensionOptionsUseServices = {
       runState:
         '`{{property}}` is run state the host supplies as the {{key}} service (`{{type}}`): read it with `services.get({{key}})` in `activate` instead of taking it as an option, so a built-in extension gets no more access than a third party.',
       registry:
-        "`{{property}}` is the full `{{type}}` registry the host's `Harness` carries: an extension never takes one as an option. Read the scoped service in `activate` (`services.get(KEY)`: session-info, child-sessions, background-tasks, task-control, output-reader, output-capture, approvals), built for this extension and limited to what its manifest grants, so a built-in extension gets no more access than a third party.",
+        "`{{property}}` is the full `{{type}}` registry the host's `Harness` carries: an extension never takes one as an option. Read the scoped service in `activate` (`services.get(KEY)`: session-info, child-sessions, background-tasks, node-control, output-reader, output-capture, approvals), built for this extension and limited to what its manifest grants, so a built-in extension gets no more access than a third party.",
       unreadable:
         "This rule could not read the host's run services from `{{file}}`: it exists but has no `export const KEY = defineService<Type>(…)` with a named type (was `defineService` renamed or wrapped?). Restore that form, or update `harness/extension-options-use-services`, so `*ExtensionOptions` stay checked.",
       unreadableHarness:

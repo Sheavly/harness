@@ -20,7 +20,7 @@ a tool or a hook for it.
 | `createHarness` (`@sheavly/host`)           | Any LLM project: text parsing and extraction, chat wrappers, no repo | The session, task and approval registries a run shares, around the provider the UI picked. Opens no workspace and reads no file                |
 | `createCodingExtension` (`@sheavly/coding`) | A coding agent in a repo                                             | An extension on a harness's run services: it opens its own `Workspace`, file reads and `ProcessRunner`, and takes the `KeyedLocks` it is given |
 
-The UI builds its tools and hooks on those: `createTaskTools(tasks)`, `createSubAgentTool({ … })`
+The UI builds its tools and hooks on those: `createAwaitTasksTool({ nodeControl })`, `createSubAgentTool({ … })`
 and `createMessageAgentTool` (`@sheavly/tools`); a coding UI's `createReadFileTool({ workspace })`,
 `createRunCommandTool({ processes, … })` and the rest (`@sheavly/coding`); `agentsMdSource` (built with
 `createInstructionHook` from `@sheavly/core`) and, if it trusts the workspace, `loadProjectHooks` (`@sheavly/workspace`). The backend does it in
@@ -32,7 +32,10 @@ const harness = createHarness({ provider, title: prompt });
 for await (const event of streamAgent({
   provider: harness.provider,
   instructions: harness.instructions,
-  tools: [extractTool, ...createTaskTools(harness.tasks)],
+  tools: [
+    extractTool,
+    createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks: harness.tasks }) }),
+  ],
   hooks: [],
   messages: [{ role: 'user', content: prompt }],
   tasks: harness.tasks,
@@ -61,7 +64,7 @@ for `ExtensionHostOptions.services`. Every extension then reads it in `activate`
 | `SESSION_INFO`             | Read-only session metadata, no message content                                                           |
 | `CHILD_SESSIONS`           | The sub-agents the extension started, and only those                                                     |
 | `BACKGROUND_TASKS`         | The background tasks the extension started, and only those                                               |
-| `TASK_CONTROL`             | Reading and cancelling any task of a given session, whatever started it                                  |
+| `NODE_CONTROL`             | Cancelling, interrupting and grouping the work of a node of a given session, by node id                  |
 | `NODES`                    | Reading the nodes under a given session at any depth, and nothing else; read only                        |
 | `HISTORY`                  | Reading the stored history of a given session and those under it; not provided without a `historyAccess` |
 | `OUTPUT_READER`            | Reading the complete command output; not provided when the app has no output store                       |

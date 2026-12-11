@@ -188,13 +188,13 @@ describe('RUN_SERVICE_GRANTS against the scopes the host builds', () => {
 });
 
 describe('an extension that imports the public table', () => {
-  const cancel = { id: 'task-1', sessionId: 'session-1' };
+  const cancel = { id: 'c2', sessionId: 'session-1' };
 
-  it('cannot change what the host checks: the write throws and cancel still needs task:cancel-any', async () => {
-    const control = await callerOf({ service: 'task-control', grants: ['task:read-any'] });
-    const refusal = /caller.*task:cancel-any/s;
+  it('cannot change what the host checks: the write throws and cancel still needs node:control', async () => {
+    const control = await callerOf({ service: 'node-control', grants: [] });
+    const refusal = /caller.*node:control/s;
     const attack = (): void => {
-      Object.defineProperty(table['task-control'] ?? {}, 'cancel', { value: 'task:read-any' });
+      Object.defineProperty(table['node-control'] ?? {}, 'cancel', { value: 'node:read' });
     };
 
     await expect(callMember({ scope: control, member: 'cancel', input: cancel })).rejects.toThrow(

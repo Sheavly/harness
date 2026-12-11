@@ -96,7 +96,8 @@ export function createSubAgentTool(options: SubAgentOptions) {
             startAgent: createSubAgentTool,
           }),
       });
-      const started = launch({
+
+      launch({
         message: task,
         files,
         callId: context.callId,
@@ -119,7 +120,6 @@ export function createSubAgentTool(options: SubAgentOptions) {
 
       return startedSubAgentPrompt({
         title,
-        taskId: started.id,
         nodeId: node?.node.id,
         depth: child.depth,
       });

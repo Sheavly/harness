@@ -3,12 +3,13 @@ import type { Hook } from '@sheavly/core/hook/hook.types';
 import type { Provider } from '@sheavly/core/provider/provider.types';
 import type { SummaryOptions } from '@sheavly/core/summary/summary.types';
 import type { Tool } from '@sheavly/core/tool/tool.types';
+import type { NodeControl } from '@sheavly/runtime/nodes/node-control.types';
 import type { NodeInspection } from '@sheavly/runtime/nodes/node-reader.types';
 import type {
   ChildSessionScope,
   SessionInfoView,
 } from '@sheavly/runtime/sessions/session-scope.types';
-import type { TaskControl, TaskStarter } from '@sheavly/runtime/tasks/task-scope.types';
+import type { TaskStarter } from '@sheavly/runtime/tasks/task-scope.types';
 import type { AgentResumes } from './sub-agent-resumes.service.js';
 import type { StoredAttachment } from '@sheavly/protocol/attachment/attachment.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
@@ -90,14 +91,14 @@ export type ReportStatusOptions = { children: Pick<ChildSessionScope, 'report'> 
 /**
  * What the sub-agent tool starts, runs and steers through, as scopes an extension holds:
  * `children` starts, runs and observes the sub-agents the extension owns, `tasks` starts their
- * work, `taskControl` is what their task tools and `control` act through, `nodes` reads the nodes
+ * work, `nodeControl` is what their task tools and `control` act through, `nodes` reads the nodes
  * below a session (`control` finds its node there), and `sessions` looks sessions up.
  */
 export type SubAgentScopes = {
   sessions: SessionLookup;
   children: ChildSessionScope;
   tasks: TaskStarter;
-  taskControl: TaskControl;
+  nodeControl: NodeControl;
   nodes: NodeInspection;
 };
 

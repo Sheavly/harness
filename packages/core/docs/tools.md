@@ -19,9 +19,9 @@ A tool is a folder with a `<name>.tool.ts` that returns
   parent, main session and depth; see [sessions](../../runtime/docs/sessions.md)).
 - Pass `signal` to every async operation, so an interrupt stops the tool.
 - A tool's `name` is what the model calls, so names are unique within a run, compared exactly
-  (`Read` and `read` are two tools). A sub-agent's run adds `report_status` always, the task
-  tools (`task_status`, `await_tasks`) when it can nest or `withTaskTools` is set,
-  and `start_agent` and `control` below the depth cap, to its parent's tools, so a parent
+  (`Read` and `read` are two tools). A sub-agent's run adds `report_status` always, `await_tasks`
+  and `control` when it can nest or `withTaskTools` is set,
+  and `start_agent` below the depth cap, to its parent's tools, so a parent
   tool with one of those names clashes there. The loop refuses a run with two tools of one name
   before its first model call, with a `DuplicateToolError` naming the tool (the run fails like a
   miswired hook: `run_failed`, then its one `done`). It checks the list the run starts with,

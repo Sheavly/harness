@@ -5,8 +5,8 @@ import type { AgentEvent } from '@sheavly/protocol/event/event.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { callIdSchema, summarySectionIdSchema } from '@sheavly/protocol/message/message.validator';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
 import { until } from '@sheavly/testing/wait/until.fake';
+import { awaitTasksTool } from '../../testing/flow.fake.js';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { viewOf } from '../../summary/summary.utils.js';
 
@@ -47,7 +47,7 @@ it('delivers the group reason after its await_tasks call has been summarized out
         name: 'await_tasks',
         input: {
           description: 'Group release reviews',
-          ids: members.map((task) => task.id),
+          ids: members.map((task) => task.nodeId),
           reason,
         },
       },
@@ -93,7 +93,7 @@ it('delivers the group reason after its await_tasks call has been summarized out
     const result = await runSession({
       tasks,
       provider,
-      tools: [...createTaskTools(tasks), probe],
+      tools: [awaitTasksTool(tasks), probe],
       messages: initialHistory,
       summary: {
         summarizer: {

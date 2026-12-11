@@ -6,7 +6,7 @@ import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { startTaskTool } from '@sheavly/runtime/testing/start-task.fake';
 import { scriptedProvider } from '@sheavly/testing/provider/scripted-provider.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { awaitTasksTool } from '../../testing/flow.fake.js';
 import { streamAgent } from '../stream-agent.helper.js';
 
 let tasks: TaskRegistry;
@@ -41,7 +41,7 @@ function start(turns: StreamEvent[][]) {
   const finished = (async () => {
     const stream = streamAgent({
       provider: scriptedProvider(turns),
-      tools: [startTaskTool(tasks), ...createTaskTools(tasks)],
+      tools: [startTaskTool(tasks), awaitTasksTool(tasks)],
       messages: [{ role: 'user', content: 'go' }],
       tasks,
       session: { registry, ref },

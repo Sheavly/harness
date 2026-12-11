@@ -18,7 +18,7 @@ check:
         'reply': ['SERVICE_STOPPED'],
         'outcome': 'completed',
       },
-    'forbid': { 'tools': ['task_status'] },
+    'forbid': { 'tools': ['inspect'] },
   }
 ---
 

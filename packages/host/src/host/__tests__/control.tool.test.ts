@@ -3,6 +3,7 @@ import type { Provider, ProviderRequest } from '@sheavly/core/provider/provider.
 import type { StreamEvent } from '@sheavly/core/message/message.types';
 import { runSession, streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
 import { MAX_QUEUED_MESSAGES } from '@sheavly/runtime/sessions/sessions.constants';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
@@ -21,7 +22,6 @@ import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
-import { controlOf } from '@sheavly/tools/tasks/task-control.utils';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 
 const callId = callIdSchema.parse('c');
@@ -58,14 +58,14 @@ function gatedProvider(scripts: Record<string, { wait?: Promise<void>; reply: Sc
 
 /** `control` over a registry pair, the way the host wires it. */
 function controlOver(sessions: SessionRegistry, tasks: TaskRegistry) {
-  const taskControl = controlOf(tasks);
+  const nodeControl = new NodeWorkControl({ tasks });
   const nodes = new NodeReader({ nodes: sessions.nodes, sessions, tasks });
   const children = {
     send: sessions.send.bind(sessions),
     close: sessions.closeAgent.bind(sessions),
   };
 
-  return createControlTool({ sessions, nodes, children, taskControl });
+  return createControlTool({ sessions, nodes, children, nodeControl });
 }
 
 /** The node id of a session that is a node. */

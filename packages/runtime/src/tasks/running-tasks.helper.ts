@@ -40,29 +40,36 @@ export function groupedPendingOf(params: {
 }
 
 /**
- * Fresh metadata-only snapshots of the running tasks `owns` lets through, in start order. A group's
- * first id is given only when `ownsDelivery` says the caller owns every member, so a group that
- * reaches into another session shows its tasks with their descriptions and nothing of the group.
- * Each group's ownership is checked once, not once per running member.
+ * Fresh metadata-only snapshots of the running tasks `owns` lets through, in start order, each with
+ * the node it is. A group's first id (and its node) is given only when `ownsDelivery` says the
+ * caller owns every member, so a group that reaches into another session shows its tasks with
+ * their descriptions and nothing of the group. Each group's ownership is checked once, not once
+ * per running member.
  */
 export function runningTasksOf(params: {
   entries: Iterable<Entry>;
   owns: (entry: Entry) => boolean;
   ownsDelivery: (delivery: Delivery) => boolean;
 }): RunningTask[] {
-  const { entries, owns, ownsDelivery } = params;
+  const { ownsDelivery, owns } = params;
+  const entries = [...params.entries];
+  const nodeOfTask = new Map(entries.map((entry) => [entry.info.id, entry.nodeId]));
   const visibility = new Map<Delivery, boolean>();
 
-  return [...entries]
+  return entries
     .filter((entry) => entry.info.status === 'running' && owns(entry))
     .map((entry) => {
       const { info, group } = entry;
 
       if (group && !visibility.has(group)) visibility.set(group, ownsDelivery(group));
 
+      const first = group && visibility.get(group) ? group.ids[0] : undefined;
+
       return runningTaskOf({
         info,
-        group: group && visibility.get(group) ? group.ids[0] : undefined,
+        nodeId: entry.nodeId,
+        group: first,
+        groupNode: first === undefined ? undefined : nodeOfTask.get(first),
       });
     });
 }

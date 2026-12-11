@@ -15,7 +15,7 @@ describe('the manifest grants field', () => {
     expect(extensionManifestSchema.parse({ name: 'notes' })).not.toHaveProperty('grants');
   });
 
-  it.each([['sub-agent:create'], ['task:cancel-any'], ['output:read'], ['model:call']])(
+  it.each([['sub-agent:create'], ['approval:as-tool'], ['output:read'], ['model:call']])(
     'accepts the grant %s',
     (grant) => {
       expect(extensionManifestSchema.parse({ name: 'notes', grants: [grant] }).grants).toEqual([

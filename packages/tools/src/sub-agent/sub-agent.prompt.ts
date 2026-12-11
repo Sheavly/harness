@@ -86,11 +86,10 @@ export function unreadableAttachmentRefusal(reference: string): string {
 /** `nodeId` is the id `control` takes; with none the text says to find it with `nodes` instead. */
 export function startedSubAgentPrompt(params: {
   title: string;
-  taskId: string;
   nodeId: string | undefined;
   depth: number;
 }): string {
-  const { title, taskId, nodeId, depth } = params;
+  const { title, nodeId, depth } = params;
   const where = nodeId === undefined ? `depth ${depth}` : `node ${nodeId}, depth ${depth}`;
   const control =
     nodeId === undefined
@@ -98,9 +97,9 @@ export function startedSubAgentPrompt(params: {
       : 'Use control with its node id to message, interrupt, cancel or close it.';
 
   return (
-    `Started sub-agent "${title}" as background task ${taskId} ` +
+    `Started sub-agent "${title}" ` +
     `(${where}). Its complete report comes to you automatically: ` +
-    "don't poll task_status for it, and don't call await_tasks for it alone; once you have nothing else to do, end your turn and you will be woken. " +
+    "don't call await_tasks for it alone; once you have nothing else to do, end your turn and you will be woken. " +
     control
   );
 }

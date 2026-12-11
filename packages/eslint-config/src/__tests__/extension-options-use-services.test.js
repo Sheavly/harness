@@ -326,7 +326,7 @@ describe('the service types are read from the run-services file, not listed', ()
     const types = readRunServiceTypes(REPO_ROOT);
 
     expect(types.get('SessionInfoView')).toBe('SESSION_INFO');
-    expect(types.get('TaskControl')).toBe('TASK_CONTROL');
+    expect(types.get('NodeControl')).toBe('NODE_CONTROL');
     expect(types.get('Provider')).toBe('MODEL');
     expect(types.get('OutputReader')).toBe('OUTPUT_READER');
   });

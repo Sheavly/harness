@@ -17,6 +17,22 @@ import {
 const task = { id: 't1', title: 'Check schemas', reason: 'Need validation results', startedAt: 0 };
 const notice = { kind: 'running-tasks', tasks: [task], total: 1, omitted: 0 };
 
+describe('the node fields of a running task', () => {
+  it('are optional, kept when given, and node ids', () => {
+    const withNodes = { ...task, nodeId: 'c3', group: 't1', groupNode: 'c2' };
+
+    expect(runningTaskSchema.parse(withNodes)).toEqual(withNodes);
+    expect(runningTaskSchema.parse(task)).not.toHaveProperty('nodeId');
+    expect(runningTaskSchema.parse(task)).not.toHaveProperty('groupNode');
+  });
+
+  it('are named in the generated contract', () => {
+    const json = JSON.stringify(contractJsonSchema());
+
+    expect(json).toContain('groupNode');
+  });
+});
+
 describe('transient running-task snapshots', () => {
   it('publishes literal bounds and accepts their exact boundaries', () => {
     expect([

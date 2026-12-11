@@ -87,9 +87,11 @@ contains no model instructions or UI presentation. Completion notices share `Tas
 (`reason`, `startedAt`, `durationMs`, `userMessagesSinceStart`, optional `callId`). Their `context`
 field is required. `TaskInfo.reason` is the explicit `await_tasks` reason retained per grouped
 task, absent on ungrouped tasks.
-`running-tasks` is a transient, nonempty snapshot with at most 10 entries: task ID, title (max 200
-characters), agent-authored reason (max 1000 characters), epoch `startedAt`, and optional scalar
-`group` (the first requested member ID). `total` equals shown entries plus `omitted`; commands and
+`running-tasks` is a transient, nonempty snapshot with at most 10 entries: wire-only task `id`,
+title (max 200 characters), agent-authored reason (max 1000 characters), epoch `startedAt`, and
+optional `nodeId`, scalar `group` (the first requested member's task id, wire-only) and
+`groupNode` (that member's node). The model is shown `nodeId` and `groupNode`, not `id` or
+`group`. `total` equals shown entries plus `omitted`; commands and
 output are forbidden. Limits are published in `notice/notice.constants.ts`; inferred types are
 `RunningTask` and `RunningTasksNotice`. Persistent history rejects this kind.
 See [harness notices](docs/contract.md#harness-notices).

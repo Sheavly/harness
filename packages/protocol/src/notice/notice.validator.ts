@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { callIdSchema } from '../message/message.validator.js';
 import { contextWindowSchema } from '../model/model.validator.js';
+import { nodeIdSchema } from '../node/node.validator.js';
 import { timestampSchema } from '../time/time.validator.js';
 import { agentInfoSchema, runOutcomeSchema } from '../session/session.validator.js';
 import { taskIdSchema, taskInfoSchema } from '../task/task.validator.js';
@@ -20,10 +21,14 @@ import {
 /** A live task summary with no command or output; group is the first requested member's ID. */
 export const runningTaskSchema = z.strictObject({
   id: taskIdSchema,
+  /** The node the task is, which the model addresses it by; the model is never shown `id`. */
+  nodeId: nodeIdSchema.exactOptional(),
   title: z.string().max(MAX_RUNNING_TASK_TITLE_CHARS),
   reason: z.string().max(MAX_RUNNING_TASK_REASON_CHARS),
   startedAt: timestampSchema,
   group: taskIdSchema.exactOptional(),
+  /** The node of the group's first requested member, given with `group`. */
+  groupNode: nodeIdSchema.exactOptional(),
 });
 
 /** A bounded snapshot, not a durable completion fact. */
@@ -95,6 +100,8 @@ const individualPersistentNoticeSchema = z.discriminatedUnion('kind', [
      * conversation was reopened: task ids restart then, so none would name the original task.
      */
     taskId: taskIdSchema.exactOptional(),
+    /** The node of the sub-agent, which the model addresses it by. Absent from an older report. */
+    nodeId: nodeIdSchema.exactOptional(),
     outcome: runOutcomeSchema,
     /** What the sub-agent reported, whole: its final answer and nothing else. */
     report: z.string(),

@@ -1,5 +1,5 @@
 import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
-import { controlOf } from '../tasks/task-control.utils.js';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
 import type { SubAgentScopes } from '../sub-agent/sub-agent.types.js';
 import type { RegistryScopesOptions } from './registry-scopes.types.js';
 
@@ -15,7 +15,7 @@ export function registryScopes(options: RegistryScopesOptions): SubAgentScopes {
   return {
     sessions,
     tasks,
-    taskControl: controlOf(tasks),
+    nodeControl: new NodeWorkControl({ tasks }),
     nodes: new NodeReader({ nodes: sessions.nodes, sessions, tasks, ...(closed && { closed }) }),
     children: {
       startChild: (params) => sessions.startChild(params),

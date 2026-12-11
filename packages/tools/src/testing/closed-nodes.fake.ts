@@ -40,7 +40,7 @@ export function closedNodeWorld() {
   const closed = (id: NodeId) => records.get(id);
   const reader = new NodeReader({ nodes: sessions.nodes, sessions, tasks, closed });
   const nodeTools = createNodeTools({ nodes: reader });
-  const control = controlToolOf(sessions, tasks, undefined, closed);
+  const control = controlToolOf(sessions, tasks, closed);
   const nodeOf = (session: typeof main) => nodeIdSchema.parse(sessions.nodeIdOf(session.id));
 
   return {

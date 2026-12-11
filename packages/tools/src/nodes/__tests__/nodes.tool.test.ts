@@ -161,6 +161,9 @@ describe('the inspect tool', () => {
 
     expect(shown).toContain(`[node ${id} · agent ·`);
     expect(shown).toContain('exit code 0');
+    // The task's own line names its outcome and command, never its task id.
+    expect(shown).toMatch(/^completed · exit code 0 · \$ sub-agent: writer$/m);
+    expect(shown).not.toMatch(/\bt\d+\b/);
     expect(shown).toContain('sub-agent: writer');
     expect(shown).toContain('--- report ---\nAll done.\n--- end of report ---');
   });

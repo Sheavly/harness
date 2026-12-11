@@ -29,7 +29,7 @@ manifest declares, like a third-party one.
 | `SESSION_INFO`             | `session-info`     | `session:read`: `get`, `list`, `isReleased`, `releasedStarts`, `onLifecycle`                                                                                                                                                                           | message content, inboxes, every write, the registry                                                                                                                                                                        |
 | `CHILD_SESSIONS`           | `child-sessions`   | `sub-agent:create`: `startChild`, `setModel`, `runChild`, `adoptRestored`; `sub-agent:message`: `send`; `sub-agent:observe`: `onUpdate`; `sub-agent:report`: `report`                                                                                  | `publish*`, `end`, `idle`, `resume`, `release*`, `subscribe`, `subscribeRun`, notices, inboxes, `'user'` as a sender, any session it did not start                                                                         |
 | `BACKGROUND_TASKS`         | `background-tasks` | `task:start`: `start`, `setNode`; `task:read`: `get`, `report`, `list`, `observe`, `nodeOf`; `task:cancel`: `cancel`, `group`                                                                                                                          | other extensions' tasks, `cancelAll`, `cancelSession`, deliveries, `release*`                                                                                                                                              |
-| `TASK_CONTROL`             | `task-control`     | `task:read-any`: `getOwned`, `list`, `report`; `task:cancel-any`: `cancel`, `group`                                                                                                                                                                    | `start`, `cancelAll`, `cancelSession`, deliveries, `release*`; every call needs a `sessionId`                                                                                                                              |
+| `NODE_CONTROL`             | `node-control`     | `node:control`: `cancel`, `interrupt`, `group`, each by node id                                                                                                                                                                                        | `start`, `cancelAll`, `cancelSession`, deliveries, `release*`, task ids; every call needs a `sessionId`                                                                                                                    |
 | `NODES`                    | `nodes`            | `node:read`: `list`, `subtree`, `get`, `closedReason`, each for the `sessionId` it is given: that session's node and everything under it, at any depth                                                                                                 | the registries, `release`, every write; another branch's node, a released one and one that never was read alike, as nothing; every call needs a `sessionId`                                                                |
 | `HISTORY`                  | `history`          | `history:read`: `sessions`, `log`, each for the `sessionId` it is given: that session and every session under it, at any depth, released ones included; `log` is read only (`read`)                                                                    | writes, the registries; a session of another branch, an ancestor and one that never was read alike, as nothing; every call needs a `sessionId`; reads as not provided (`find` answers undefined) without a `historyAccess` |
 | `OUTPUT_READER`            | `output-reader`    | `output:read`: `log`, `read`, `search`                                                                                                                                                                                                                 | `create`; absent when the app has no output store                                                                                                                                                                          |
@@ -75,9 +75,9 @@ sub-agent) sees them.
 - **Ownership.** `CHILD_SESSIONS` and `BACKGROUND_TASKS` remember the ids of what the extension
   started in a private set, so two extensions with the same grants own different things, and an
   id that is not yours behaves as an unknown one (a `SessionError` `unknown_session`, an
-  `undefined` task, a `TaskError` `unknown_task` for a group). `TASK_CONTROL` owns nothing: the
-  `sessionId` of each call is its scope, because the task tools act on every task of the calling
-  session whatever started it. That `sessionId` is required, since the task registry reads an absent
+  `undefined` task, a `TaskError` `unknown_task` for a group). `NODE_CONTROL` owns nothing: the
+  `sessionId` of each call is its scope, because the tools act on the work of every node of the
+  calling session whatever started it. That `sessionId` is required, since the task registry reads an absent
   one as every task of the run. `SESSION_INFO` is not scoped to what you started, and holds no
   message content; the stored histories are read through `HISTORY`, which is scoped to the calling
   session's subtree.
@@ -189,9 +189,14 @@ sub-agent) sees them.
   loop publishes its events.
 - **`output:read`** reads the complete output of every command of the run, which can hold secrets;
   grant it as you would the right to read those commands.
-- **`task:*-any`.** `TASK_CONTROL` cannot know which session is calling: the `-any` verbs trust
-  the `sessionId` passed (agents' tools pass the calling one), so an extension with
-  `task:read-any` or `task:cancel-any` can name any session of the run.
+- **`node:control`.** `NODE_CONTROL` takes node ids, never task ids: `NodeWorkControl`
+  (`@sheavly/runtime/nodes/node-work-control.service`) resolves the node to its task with
+  `TaskRegistry.taskIdOf` and checks that the calling session owns the task (`getOwned`), then
+  cancels, interrupts or groups it. A node of another session, a released one and one with no
+  work read alike, as nothing. The scope cannot know which session is calling: it trusts the
+  `sessionId` passed (agents' tools pass the calling one), and a call with no `sessionId` is
+  refused (`ScopeArgumentError`), since the registry would read it as every task of the run. So an
+  extension with `node:control` can name any session of the run.
 - **`sub-agents`** is provided by `agents`, not by the host, and write-only: `share` copies the
   arrays and validates each entry (an object with a non-empty string `name`; no duplicate, no name
   a sub-agent already gets), but does not freeze the tool and hook objects, which are held by

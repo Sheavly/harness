@@ -632,5 +632,5 @@ linked to the right prompt. Providers never send these IDs to the model.
 - [The services a run shares](docs/harness.md): what `createHarness` makes, and how a UI composes
   a run on it.
 - [Scoped run services](docs/run-services.md): the per-extension services extensions read
-  (`session-info`, `child-sessions`, `background-tasks`, `task-control`, `output-reader`,
+  (`session-info`, `child-sessions`, `background-tasks`, `node-control`, `output-reader`,
   `output-capture`, `attachments`, `model`), the grant each method checks and what each leaves out.

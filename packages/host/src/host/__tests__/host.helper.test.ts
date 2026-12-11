@@ -7,9 +7,10 @@ import { defineHook } from '@sheavly/core/hook/hook.utils';
 import type { ProviderRequest } from '@sheavly/core/provider/provider.types';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
 import { runAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { approveEverything } from '@sheavly/runtime/testing/approvals.fake';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { createAwaitTasksTool } from '@sheavly/tools/tasks/await-tasks.tool';
 import {
   calls,
   routedProvider,
@@ -104,7 +105,10 @@ describe('createHarness', () => {
 
     const messages = await runAgent({
       provider: harness.provider,
-      tools: [extract, ...createTaskTools(harness.tasks)],
+      tools: [
+        extract,
+        createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks: harness.tasks }) }),
+      ],
       hooks: [note],
       messages: [{ role: 'user', content: 'parse it' }],
       tasks: harness.tasks,

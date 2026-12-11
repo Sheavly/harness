@@ -49,6 +49,7 @@ export type ApprovalRequester = {
  */
 export type SystemPromptView = { readonly text: string };
 
+export type { NodeControl } from '@sheavly/runtime/nodes/node-control.types';
 export type { NodeInspection } from '@sheavly/runtime/nodes/node-reader.types';
 export type {
   ChildSessionScope,
@@ -58,11 +59,7 @@ export type {
   SessionInfoView,
   SessionLifecycleUpdate,
 } from '@sheavly/runtime/sessions/session-scope.types';
-export type {
-  BackgroundTaskScope,
-  TaskControl,
-  TaskStarter,
-} from '@sheavly/runtime/tasks/task-scope.types';
+export type { BackgroundTaskScope, TaskStarter } from '@sheavly/runtime/tasks/task-scope.types';
 export type { OutputCapture, OutputReader } from '@sheavly/core/output/output.types';
 export type {
   AttachmentReader,

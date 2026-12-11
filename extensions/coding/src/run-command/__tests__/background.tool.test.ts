@@ -7,7 +7,6 @@ import { useTempWorkspace } from '@sheavly/workspace/testing/temp-workspace.fake
 import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { runTool } from '@sheavly/core/tool/tool.helper';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
 import { AskQueue } from '../ask-queue.service.js';
 import { createRunCommandTool } from '../run-command.tool.js';
 import { createStartServiceTool } from '../start-service.tool.js';
@@ -45,7 +44,6 @@ function setup() {
           askQueue: new AskQueue(),
           tasks,
         }),
-        ...createTaskTools(tasks),
       ],
       session,
     ),
@@ -53,7 +51,7 @@ function setup() {
 }
 
 describe('background run_command', () => {
-  it('returns immediately with a task id while the command keeps running', async () => {
+  it('returns immediately with a node id while the command keeps running', async () => {
     const { run } = setup();
     const started = performance.now();
     const result = await run('c1', 'run_command', {
@@ -63,7 +61,10 @@ describe('background run_command', () => {
 
     expect(performance.now() - started).toBeLessThan(500);
     expect(result).toMatchObject({ role: 'tool', isError: false });
-    expect(result.role === 'tool' && result.content).toContain('Started background task t1');
+    expect(result.role === 'tool' && result.content).toMatch(
+      /^Started background work at node c\d+: \$ sleep 2 && echo late/,
+    );
+    expect(result.role === 'tool' && result.content).not.toMatch(/\bt1\b/);
     expect(tasks.get(t1)).toMatchObject({
       id: 't1',
       callId: 'c1',

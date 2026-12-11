@@ -1,5 +1,5 @@
 ---
-description: run_command, a background task, and task_status
+description: run_command, a background task, and inspect
 workspace: basic
 check:
   {
@@ -11,12 +11,8 @@ check:
         'packages/process/src/process',
       ],
     'expect':
-      {
-        'tools': ['run_command', 'task_status'],
-        'events': ['task_running'],
-        'outcome': 'completed',
-      },
+      { 'tools': ['run_command', 'inspect'], 'events': ['task_running'], 'outcome': 'completed' },
   }
 ---
 
-Run pwd. Also start 'ls -la src' as a background task, then check its status with task_status and tell me what it printed.
+Run pwd. Also start 'ls -la src' as a background task, then check its status with inspect on its node and tell me what it printed.

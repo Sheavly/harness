@@ -50,6 +50,7 @@ describe('running task metadata snapshots', () => {
     const member = runningTask({ registry });
     const expected = {
       id: member.task.id,
+      nodeId: member.task.nodeId,
       title: 'Task title',
       reason: 'Task title',
       startedAt: clock.at,
@@ -93,19 +94,29 @@ describe('running task metadata snapshots', () => {
     expect(registry.runningTasks()).toEqual([
       {
         id: first.task.id,
+        nodeId: registry.nodeIdOf(first.task.id),
         title: 'Started first',
         reason: 'Compare results',
         startedAt: clock.at,
         group: anchor.task.id,
+        groupNode: registry.nodeIdOf(anchor.task.id),
       },
       {
         id: anchor.task.id,
+        nodeId: registry.nodeIdOf(anchor.task.id),
         title: 'Requested first',
         reason: 'Compare results',
         startedAt: clock.at,
         group: anchor.task.id,
+        groupNode: registry.nodeIdOf(anchor.task.id),
       },
-      { id: single.task.id, title: 'Ungrouped', reason: 'Ungrouped', startedAt: clock.at },
+      {
+        id: single.task.id,
+        nodeId: registry.nodeIdOf(single.task.id),
+        title: 'Ungrouped',
+        reason: 'Ungrouped',
+        startedAt: clock.at,
+      },
     ]);
     await anchor.complete();
     expect(registry.runningTasks()[0]?.group).toBe(anchor.task.id);
@@ -209,12 +220,14 @@ describe('running task session visibility', () => {
     expect(registry.runningTasks(parent)).toEqual([
       {
         id: generic.task.id,
+        nodeId: registry.nodeIdOf(generic.task.id),
         title: 'Shared work',
         reason: 'Shared work',
         startedAt: generic.task.startedAt,
       },
       {
         id: owned.task.id,
+        nodeId: registry.nodeIdOf(owned.task.id),
         title: 'Parent work',
         reason: 'Parent work',
         startedAt: owned.task.startedAt,
@@ -256,6 +269,7 @@ describe('running task session visibility', () => {
     expect(registry.runningTasks(child)).toEqual([
       {
         id: generic.task.id,
+        nodeId: registry.nodeIdOf(generic.task.id),
         title: 'Task title',
         reason: 'Task title',
         startedAt: generic.task.startedAt,

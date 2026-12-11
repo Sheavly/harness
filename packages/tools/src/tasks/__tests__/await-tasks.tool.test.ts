@@ -1,24 +1,54 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runTool } from '@sheavly/core/tool/tool.helper';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
-import { sessionRefSchema } from '@sheavly/protocol/session/session.validator';
+import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import { taskIdSchema } from '@sheavly/protocol/task/task.validator';
+import { NodeWorkControl } from '@sheavly/runtime/nodes/node-work-control.service';
 import { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { startTaskTool } from '@sheavly/runtime/testing/start-task.fake';
 import { toolRunner } from '@sheavly/testing/tool/tool-runner.fake';
-import { createTaskTools } from '../tasks.tool.js';
+import { createAwaitTasksTool } from '../await-tasks.tool.js';
 
 let tasks: TaskRegistry;
 
-/** The tools, called as one session: the task tools refuse a call that has none. */
+/** A main session and one sub-agent session of it, with the tools called as either. */
 function setup() {
-  tasks = new TaskRegistry();
+  const sessions = new SessionRegistry();
 
-  const session = new SessionRegistry().startMain({ title: 'Main' });
+  tasks = new TaskRegistry(sessions.nodeOwners);
 
-  return toolRunner([startTaskTool(tasks), ...createTaskTools(tasks)], session);
+  const main = sessions.startMain({ title: 'Main' });
+  const other = sessions.startChild({
+    parentId: main.id,
+    startedByCall: callIdSchema.parse('c1'),
+    title: 'Other',
+  });
+  const tools = [
+    startTaskTool(tasks),
+    createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks }) }),
+  ];
+  const runAs = (session: SessionRef) => toolRunner(tools, session);
+
+  return { run: runAs(main), runAs, main, other };
 }
+
+/** Starts a timed task as the main session and gives the node it is. */
+async function startNode(run: ReturnType<typeof setup>['run'], id: string, ms = 5_000) {
+  await run(id, 'start_task', { ms });
+
+  const task = tasks.list().at(-1);
+  const node = task && tasks.nodeIdOf(task.id);
+
+  if (!task || !node) throw new Error('the task did not start');
+
+  return { task, node };
+}
+
+const textOf = (result: { role: string; content?: unknown }) =>
+  result.role === 'tool' && typeof result.content === 'string' ? result.content : '';
+
+/** A task id as the model would have read it before groups took node ids. */
+const TASK_ID_SHAPE = /\bt\d+\b/;
 
 afterEach(async () => {
   await tasks.cancelAll();
@@ -26,204 +56,243 @@ afterEach(async () => {
 });
 
 describe('await_tasks', () => {
-  it('registers a group immediately without waiting for its running members', async () => {
-    const run = setup();
-
-    await run('start1', 'start_task', { ms: 5_000 });
-    await run('start2', 'start_task', { ms: 5_000 });
+  it('registers a group immediately, by node id, without waiting for its running members', async () => {
+    const { run, main } = setup();
+    const first = await startNode(run, 'start1');
+    const second = await startNode(run, 'start2');
     const group = vi.spyOn(tasks, 'group');
     const nextSettled = vi.spyOn(tasks, 'nextSettled');
     const started = performance.now();
     const result = await run('group', 'await_tasks', {
-      ids: ['t1', 't2'],
+      ids: [first.node, second.node],
       reason: '  Compare lint and tests before deciding whether the patch is ready.  ',
     });
 
     expect(performance.now() - started).toBeLessThan(500);
     expect(result).toMatchObject({ isError: false });
-    expect(group).toHaveBeenCalledOnce();
-    expect(group.mock.calls[0]?.[0]).toMatchObject({
-      ids: [taskIdSchema.parse('t1'), taskIdSchema.parse('t2')],
+    expect(group).toHaveBeenCalledExactlyOnceWith({
+      ids: [first.task.id, second.task.id],
       reason: 'Compare lint and tests before deciding whether the patch is ready.',
+      sessionId: main.id,
     });
     expect(nextSettled).not.toHaveBeenCalled();
     expect(tasks.runningCount).toBe(2);
-    expect(result.content).toBe(
-      'Grouped tasks t1, t2. Their results will be delivered together when all members finish.\n' +
+    expect(textOf(result)).toBe(
+      `Grouped nodes ${first.node}, ${second.node}. Their results will be delivered together when all members finish.\n` +
         'Reason: Compare lint and tests before deciding whether the patch is ready.\n' +
-        'Finish independent work, then end your turn without tool calls; the grouped results wake you once every member has finished. Do not poll task_status.',
+        'Finish independent work, then end your turn without tool calls; the grouped results wake you once every member has finished. Do not poll.',
     );
+    expect(textOf(result)).not.toMatch(TASK_ID_SHAPE);
   });
 
-  it('passes the calling session id to the registry', async () => {
-    setup();
+  it("refuses another session's node without grouping it, and groups it for its starter", async () => {
+    const { run, runAs, other } = setup();
+    const { node } = await startNode(run, 'start1');
     const group = vi.spyOn(tasks, 'group');
-    const session = sessionRefSchema.parse({ id: 'main', rootId: 'main', depth: 1 });
+    const input = { ids: [node], reason: 'Use tests to verify the fix.' };
+    const refused = await runAs(other)('foreign', 'await_tasks', input);
 
-    // Started by the session that then groups it: another session's task cannot be grouped.
-    tasks.start({
-      command: 'check',
-      description: 'Verify the patch',
-      sessionId: session.id,
-      run: async () => ({ exitCode: 0 }),
-    });
-
-    const result = await runTool({
-      tools: createTaskTools(tasks),
-      call: {
-        id: callIdSchema.parse('group'),
-        name: 'await_tasks',
-        input: { description: 'Group checks', ids: ['t1'], reason: 'Use tests to verify the fix.' },
-      },
-      signal: new AbortController().signal,
-      session,
-    });
-
-    expect(result.isError).toBe(false);
-    expect(group).toHaveBeenCalledExactlyOnceWith({
-      ids: [taskIdSchema.parse('t1')],
-      reason: 'Use tests to verify the fix.',
-      sessionId: session.id,
-    });
+    expect(refused).toMatchObject({ isError: true });
+    expect(textOf(refused)).toContain(`node ${node}`);
+    expect(group).not.toHaveBeenCalled();
+    expect(await run('own', 'await_tasks', input)).toMatchObject({ isError: false });
   });
 
-  it("returns an error for another session's task without grouping it", async () => {
-    setup();
-    const owner = sessionRefSchema.parse({ id: 'owner', rootId: 'owner', depth: 1 });
-    const other = sessionRefSchema.parse({ id: 'other', rootId: 'other', depth: 1 });
-
-    tasks.start({
-      command: 'check',
-      description: 'Verify the patch',
-      sessionId: owner.id,
-      run: async () => ({ exitCode: 0 }),
+  it('refuses a task id, which is no node, and groups nothing', async () => {
+    const { run } = setup();
+    const { task, node } = await startNode(run, 'start1');
+    const group = vi.spyOn(tasks, 'group');
+    // A task id is shaped like a node id, so the schema takes it and the node control refuses it.
+    const refused = await run('task-id', 'await_tasks', {
+      ids: [node, task.id],
+      reason: 'Verify the patch.',
     });
-    const call = {
-      id: callIdSchema.parse('group'),
-      name: 'await_tasks',
-      input: { description: 'Group checks', ids: ['t1'], reason: 'Use tests to verify the fix.' },
-    };
-    const tools = createTaskTools(tasks);
-    const signal = new AbortController().signal;
 
-    expect(await runTool({ tools, call, signal, session: other })).toMatchObject({ isError: true });
-    expect(await runTool({ tools, call, signal, session: owner })).toMatchObject({
-      isError: false,
-    });
-  });
-
-  it('returns an error result for a task whose notice was already delivered', async () => {
-    const run = setup();
-
-    await run('start', 'start_task', { ms: 0 });
-    await tasks.nextSettled();
-    expect(tasks.takeDeliveries()).toHaveLength(1);
-
-    const result = await run('late', 'await_tasks', { ids: ['t1'], reason: 'Too late.' });
-
-    expect(result).toMatchObject({ isError: true });
-    expect(result.content).toContain('Task t1 was already reported and cannot be grouped');
-    expect(tasks.hasDeliveries()).toBe(false);
+    expect(taskIdSchema.parse(task.id)).toBe(task.id);
+    expect(refused).toMatchObject({ isError: true });
+    expect(textOf(refused)).toContain('No work to group');
+    expect(group).not.toHaveBeenCalled();
+    expect(
+      await run('valid', 'await_tasks', { ids: [node], reason: 'Verify the patch.' }),
+    ).toMatchObject({ isError: false });
   });
 
   it.each([undefined, '', '   ', '\n\t', 42])('requires a nonempty reason: %s', async (reason) => {
-    const run = setup();
+    const { run } = setup();
+    const { node } = await startNode(run, 'start1');
     const group = vi.spyOn(tasks, 'group');
-    const result = await run('invalid', 'await_tasks', { ids: ['t1'], reason });
+    const result = await run('invalid', 'await_tasks', { ids: [node], reason });
 
     expect(result.isError).toBe(true);
     expect(group).not.toHaveBeenCalled();
   });
 
-  it('requires at least one task id', async () => {
-    const run = setup();
+  it('requires at least one node id, and refuses a value that is no id at all', async () => {
+    const { run } = setup();
     const group = vi.spyOn(tasks, 'group');
-    const result = await run('empty', 'await_tasks', { ids: [], reason: 'Verify the patch.' });
 
-    expect(result.isError).toBe(true);
+    for (const ids of [[], ['C 1'], [7]]) {
+      const result = await run('bad', 'await_tasks', { ids, reason: 'Verify the patch.' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).not.toMatch(TASK_ID_SHAPE);
+    }
+
     expect(group).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['t1', 'missing'],
-    ['t1', 't1'],
-  ])('returns a registry error for invalid ids atomically: %s', async (...ids) => {
-    const run = setup();
+  it('rejects already grouped nodes without claiming any other member', async () => {
+    const { run } = setup();
+    const first = await startNode(run, 'start1');
+    const second = await startNode(run, 'start2');
 
-    await run('start', 'start_task', { ms: 5_000 });
-    expect(await run('invalid', 'await_tasks', { ids, reason: 'Verify the patch.' })).toMatchObject(
-      {
-        isError: true,
-      },
-    );
     expect(
-      await run('valid', 'await_tasks', { ids: ['t1'], reason: 'Verify the patch.' }),
-    ).toMatchObject({
-      isError: false,
-    });
-  });
-
-  it('rejects already grouped ids without claiming any other member', async () => {
-    const run = setup();
-
-    await run('start1', 'start_task', { ms: 5_000 });
-    await run('start2', 'start_task', { ms: 5_000 });
-    expect(
-      await run('first', 'await_tasks', { ids: ['t1'], reason: 'Review the first check.' }),
+      await run('first', 'await_tasks', { ids: [first.node], reason: 'Review the first check.' }),
     ).toMatchObject({ isError: false });
     expect(
-      await run('overlap', 'await_tasks', { ids: ['t2', 't1'], reason: 'Review both checks.' }),
+      await run('overlap', 'await_tasks', {
+        ids: [second.node, first.node],
+        reason: 'Review both checks.',
+      }),
     ).toMatchObject({ isError: true });
     expect(
-      await run('second', 'await_tasks', { ids: ['t2'], reason: 'Review the second check.' }),
+      await run('second', 'await_tasks', { ids: [second.node], reason: 'Review the second.' }),
     ).toMatchObject({ isError: false });
   });
 
   it('holds the group until its last member is cancelled', async () => {
-    const run = setup();
+    const { run } = setup();
+    const first = await startNode(run, 'start1');
+    const second = await startNode(run, 'start2');
 
-    await run('start1', 'start_task', { ms: 5_000 });
-    await run('start2', 'start_task', { ms: 5_000 });
     await run('group', 'await_tasks', {
-      ids: ['t1', 't2'],
+      ids: [first.node, second.node],
       reason: 'Use the checks to verify the fix.',
     });
-    const cancel = vi.spyOn(tasks, 'cancel');
-    const result = await tasks.cancel(taskIdSchema.parse('t1'));
 
-    expect(result).toMatchObject({ id: 't1', status: 'cancelled' });
-    expect(cancel).toHaveBeenCalledExactlyOnceWith(taskIdSchema.parse('t1'));
+    expect(await tasks.cancel(first.task.id)).toMatchObject({ status: 'cancelled' });
     expect(tasks.takeDeliveries()).toEqual([]);
-    await tasks.cancel(taskIdSchema.parse('t2'));
+    await tasks.cancel(second.task.id);
     expect(tasks.takeDeliveries()).toEqual([
       {
         reason: 'Use the checks to verify the fix.',
         tasks: [
-          expect.objectContaining({ id: 't1', status: 'cancelled' }),
-          expect.objectContaining({ id: 't2', status: 'cancelled' }),
+          expect.objectContaining({ id: first.task.id, status: 'cancelled' }),
+          expect.objectContaining({ id: second.task.id, status: 'cancelled' }),
         ],
       },
     ]);
   });
+});
+
+describe('await_tasks refusals name the node, never a task', () => {
+  /** Each reason the group refuses, with how to set it up and the node ids to ask for. */
+  const reasons = [
+    {
+      reason: 'empty',
+      ids: async () => [],
+      expected: undefined,
+    },
+    {
+      reason: 'unknown',
+      ids: async () => ['c999'],
+      expected: 'No work to group at node c999',
+    },
+    {
+      reason: 'duplicate',
+      ids: async (w: ReturnType<typeof setup>) => {
+        const { node } = await startNode(w.run, 'dup');
+
+        return [node, node];
+      },
+      expected: 'Duplicate node',
+    },
+    {
+      reason: 'grouped',
+      ids: async (w: ReturnType<typeof setup>) => {
+        const { node } = await startNode(w.run, 'grp');
+
+        await w.run('first', 'await_tasks', { ids: [node], reason: 'First group.' });
+
+        return [node];
+      },
+      expected: 'already belongs to a group',
+    },
+    {
+      reason: 'service',
+      ids: async (w: ReturnType<typeof setup>) => {
+        const service = tasks.start({
+          command: 'serve',
+          description: 'serves',
+          sessionId: w.main.id,
+          backgroundKind: 'service',
+          run: ({ signal }) =>
+            new Promise((resolve) =>
+              signal.addEventListener('abort', () => resolve({ exitCode: 1 })),
+            ),
+        });
+
+        return [service.nodeId ?? ''];
+      },
+      expected: 'is a service and cannot be awaited in a group',
+    },
+    {
+      reason: 'delivered',
+      ids: async (w: ReturnType<typeof setup>) => {
+        const { node } = await startNode(w.run, 'done', 0);
+
+        await tasks.nextSettled();
+        expect(tasks.takeDeliveries()).toHaveLength(1);
+
+        return [node];
+      },
+      expected: 'was already reported and cannot be grouped',
+    },
+  ];
+
+  it.each(reasons)('for a $reason group', async ({ ids, expected }) => {
+    const w = setup();
+    const asked = await ids(w);
+    const result = await w.run('refused', 'await_tasks', { ids: asked, reason: 'Check it.' });
+    const text = textOf(result);
+
+    expect(result).toMatchObject({ isError: true });
+    expect(text).not.toMatch(TASK_ID_SHAPE);
+
+    if (expected !== undefined) expect(text).toContain(expected);
+
+    for (const node of asked) {
+      expect(text.includes(node)).toBe(true);
+    }
+  });
+});
+
+describe('the await_tasks description', () => {
+  const tool = () => createAwaitTasksTool({ nodeControl: new NodeWorkControl({ tasks }) });
 
   it('says results arrive without it, so one task never needs a group', () => {
     setup();
-    const tool = createTaskTools(tasks).find((candidate) => candidate.name === 'await_tasks')!;
 
-    expect(tool.description.startsWith('Optional, and rarely needed:')).toBe(true);
-    expect(tool.description).toContain('finite background task is delivered to you automatically');
-    expect(tool.description).toContain('never call this for one task or just to wait');
-    expect(tool.description).toContain('two or more results must reach you together');
+    expect(tool().description.startsWith('Optional, and rarely needed:')).toBe(true);
+    expect(tool().description).toContain(
+      'finite background task is delivered to you automatically',
+    );
+    expect(tool().description).toContain('never call this for one task or just to wait');
+    expect(tool().description).toContain('two or more results must reach you together');
+    expect(tool().description).toContain('Inspect nodes only for requested updates or diagnosis.');
+    expect(tool().description).not.toContain('task_status');
   });
 
-  it('guides useful reasons without policing their wording', () => {
+  it('guides useful reasons without policing their wording, and asks for node ids', () => {
     setup();
-    const tool = createTaskTools(tasks).find((candidate) => candidate.name === 'await_tasks')!;
 
-    expect(tool.description).toContain('future self');
-    expect(tool.description).toContain('after a summary');
-    expect(tool.description).toContain('Do not use a generic reason');
-    expect(tool.inputSchema.parse({ ids: ['t1'], reason: 'waiting for results' })).toMatchObject({
+    expect(tool().description).toContain('future self');
+    expect(tool().description).toContain('after a summary');
+    expect(tool().description).toContain('Do not use a generic reason');
+    expect(tool().inputSchema.shape.ids.description).toBe(
+      'Node ids (e.g. c3, from start_agent, run_command or nodes) of the work to group; each must be a node you started, with work still to report, and not already in a group.',
+    );
+    expect(tool().inputSchema.parse({ ids: ['c1'], reason: 'waiting for results' })).toMatchObject({
       reason: 'waiting for results',
     });
   });

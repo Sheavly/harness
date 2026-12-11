@@ -35,8 +35,13 @@ const agentTask = (extra: Record<string, unknown> = {}) =>
   task({ kind: 'agent', callId: 'call-1', agentSessionId: 'sub-1', ...extra });
 
 /** The registries a notice reads: the task's report, and the sessions by id. */
-const registries = (params: { report: string | undefined; sessions: object[] }) => ({
-  tasks: { report: () => params.report } as unknown as TaskRegistry,
+const registries = (params: {
+  report: string | undefined;
+  sessions: object[];
+  /** The node the registry knows the task as, when its snapshot does not carry one. */
+  node?: string;
+}) => ({
+  tasks: { report: () => params.report, nodeIdOf: () => params.node } as unknown as TaskRegistry,
   sessions: {
     get: (id: string) => params.sessions.find((session) => 'id' in session && session.id === id),
   } as unknown as SessionRegistry,
@@ -56,6 +61,19 @@ describe('finishedTaskNotice', () => {
       taskId: 't1',
       report: 'THE WHOLE REPORT',
     });
+  });
+
+  it('names the node of the sub-agent: the task’s own, else the registry’s, else none', () => {
+    const noticeFor = (extra: Record<string, unknown>, node?: string) =>
+      finishedTaskNotice({
+        task: agentTask(extra),
+        parent: PARENT,
+        ...registries({ report: 'r', sessions: [CHILD], ...(node && { node }) }),
+      });
+
+    expect(noticeFor({ nodeId: 'c3' }, 'c9')).toMatchObject({ nodeId: 'c3' });
+    expect(noticeFor({}, 'c9')).toMatchObject({ nodeId: 'c9' });
+    expect(noticeFor({})).not.toHaveProperty('nodeId');
   });
 
   it('is a task-finished when the task runs no session, it has no report, or the session is not its own', () => {

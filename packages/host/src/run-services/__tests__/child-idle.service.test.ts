@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { RunChildParams } from '@sheavly/extension/run-services/run-services.types';
-import { CHILD_SESSIONS, TASK_CONTROL } from '@sheavly/extension/run-services/run-services.utils';
+import { CHILD_SESSIONS, NODE_CONTROL } from '@sheavly/extension/run-services/run-services.utils';
+import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import { callIdSchema, messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
@@ -45,14 +46,14 @@ function loopEndingWith(reason: RunOutcome, states: string[] = []): RunLoop {
 }
 
 /**
- * One extension, `owner`, that may start sub-agents and act on the tasks of a session (what
+ * One extension, `owner`, that may start sub-agents and act on the work of their nodes (what
  * `control` does), and a child of the main session it started.
  */
 async function withChild(loop: RunLoop) {
   const owner = {
     name: 'owner',
-    requires: [CHILD_SESSIONS.name, TASK_CONTROL.name],
-    grants: ['sub-agent:create', 'task:read-any', 'task:cancel-any'],
+    requires: [CHILD_SESSIONS.name, NODE_CONTROL.name],
+    grants: ['sub-agent:create', 'node:control'],
   };
   const run = scopeRun({ runSession: loop });
 
@@ -70,7 +71,7 @@ async function withChild(loop: RunLoop) {
     run,
     scope,
     child,
-    taskControl: run.servicesOf(owner.name).get(TASK_CONTROL),
+    nodeControl: run.servicesOf(owner.name).get(NODE_CONTROL),
     stateOf: () => run.harness.sessions.get(child.id),
   };
 }
@@ -126,7 +127,7 @@ describe('a sub-agent after a run', () => {
     expect(stateOf()).toMatchObject({ state: 'idle', lastOutcome: 'completed' });
   });
 
-  it('is interrupted through the task control and left idle, its stopped task released so the correction’s run takes the same node, as often as it is asked', async () => {
+  it('is interrupted through the node control and left idle, its stopped task released so the correction’s run takes the same node, as often as it is asked', async () => {
     // A loop that runs until it is stopped, then ends as the real one does when asked to keep the session.
     const waiting: RunLoop = async (options) => {
       await new Promise((resolve) => options.signal?.addEventListener('abort', resolve));
@@ -137,7 +138,7 @@ describe('a sub-agent after a run', () => {
 
       return { reason: 'interrupted', messages: options.messages };
     };
-    const { run, scope, child, taskControl, stateOf } = await withChild(waiting);
+    const { run, scope, child, nodeControl, stateOf } = await withChild(waiting);
     const main = run.harness.mainSession.id;
     const startRun = (id: string) =>
       run.harness.tasks.start({
@@ -153,13 +154,13 @@ describe('a sub-agent after a run', () => {
           return { exitCode: 0, report: ended.reason };
         },
       });
-    const node = run.harness.sessions.nodeIdOf(child.id);
+    const node = nodeIdSchema.parse(run.harness.sessions.nodeIdOf(child.id));
 
     for (const id of ['first', 'second']) {
       const task = startRun(id);
 
       expect(run.harness.tasks.nodeIdOf(task.id)).toBe(node);
-      await taskControl.interrupt({ id: task.id, sessionId: main });
+      await nodeControl.interrupt({ id: node, sessionId: main });
 
       expect(stateOf()).toMatchObject({ state: 'idle', lastOutcome: 'interrupted' });
       expect(run.harness.tasks.get(task.id)).toBeUndefined();

@@ -100,7 +100,6 @@ describe('createBackendHarness: what a backend run includes', () => {
     // Extension order: agents (which web and coding depend on to share with sub-agents), web,
     // attachments (for every run), coding.
     expect(harness.tools.map((tool) => tool.name)).toEqual([
-      'task_status',
       'await_tasks',
       'nodes',
       'inspect',
@@ -192,7 +191,6 @@ describe('createBackendHarness: what a backend run includes', () => {
       'web_search',
       'run_command',
       'start_service',
-      'task_status',
       'control',
       'await_tasks',
     ];

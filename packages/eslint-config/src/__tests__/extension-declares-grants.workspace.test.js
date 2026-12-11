@@ -48,7 +48,7 @@ tester.run('extension-declares-grants: the manifest', rule, {
 
 tester.run('extension-declares-grants: a declared grant no call needs is not reported', rule, {
   valid: [
-    grantCase({ code: CALL, grants: ['session:read', 'model:call', 'task:cancel-any'] }),
+    grantCase({ code: CALL, grants: ['session:read', 'model:call', 'node:control'] }),
     grantCase({ code: 'export const nothing = 1;', grants: ['model:call', 'session:read'] }),
   ],
   invalid: [],

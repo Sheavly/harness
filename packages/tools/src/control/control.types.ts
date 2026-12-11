@@ -1,9 +1,9 @@
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
+import type { NodeControl } from '@sheavly/runtime/nodes/node-control.types';
 import type { NodeDetail, NodeInspection } from '@sheavly/runtime/nodes/node-reader.types';
 import type { ChildSessionScope } from '@sheavly/runtime/sessions/session-scope.types';
-import type { TaskControl } from '@sheavly/runtime/tasks/task-scope.types';
 import type { AgentResumes } from '../sub-agent/sub-agent-resumes.service.js';
 import type { SessionLookup } from '../sub-agent/sub-agent.types.js';
 import type { CONTROL_ACTIONS } from './control.constants.js';
@@ -13,15 +13,15 @@ export type ControlAction = (typeof CONTROL_ACTIONS)[number];
 
 /**
  * What `control` acts through: the nodes below the calling session (`node:read`), the session
- * lookup and the child scope (`sub-agent:message`, `sub-agent:create`), and the task control
- * (`task:cancel-any`). With `resumes` (the object `start_agent` was given) it also continues a
+ * lookup and the child scope (`sub-agent:message`, `sub-agent:create`), and the node control
+ * (`node:control`). With `resumes` (the object `start_agent` was given) it also continues a
  * sub-agent that stayed idle; without it an idle sub-agent cannot be messaged to run again.
  */
 export type ControlOptions = {
   nodes: NodeInspection;
   sessions: SessionLookup;
   children: Pick<ChildSessionScope, 'send' | 'close'>;
-  taskControl: TaskControl;
+  nodeControl: NodeControl;
   resumes?: AgentResumes;
 };
 

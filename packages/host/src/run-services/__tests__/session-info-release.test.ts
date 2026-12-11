@@ -10,7 +10,6 @@ import {
   toolCall,
 } from '@sheavly/testing/provider/routed-provider.fake';
 import { createSubAgentTool } from '@sheavly/tools/sub-agent/sub-agent.tool';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
 import { registryScopes } from '@sheavly/tools/testing/registry-scopes.fake';
 import { scopeRun } from '../../testing/scope-run.fake.js';
 
@@ -71,7 +70,7 @@ describe('a release an extension is told of, from the run that makes it', () => 
 
     await runSession({
       provider,
-      tools: [tool, ...createTaskTools(tasks)],
+      tools: [tool],
       messages: [{ role: 'user', content: 'Main' }],
       tasks,
       session: { registry: sessions, ref: mainSession },

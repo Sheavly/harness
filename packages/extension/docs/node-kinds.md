@@ -165,8 +165,8 @@ emit.entry({ node, type: 'notes.progress', data: { done: 5 }, text: 'Five notes 
   the model.** Today the model does see text an extension's work sets: a work kind's `command` and
   `description` are in the running-tasks and task-finished notices, where the title and command
   are only escaped and kept to one line (`escapeTags`) and the output and a report are fenced as
-  data. The task tools (`task_status`, `await_tasks`) return a task as a plain, unfenced tool
-  result, and a sub-agent's last status and report reach its parent the same way. The loop and the
+  data. The `await_tasks` tool answers in plain, unfenced tool
+  text, and a sub-agent's last status and report reach its parent the same way. The loop and the
   tools still read a task, not a node, so what an extension sets with `setNode` reaches no prompt.
   When they read a node, its title and status text written by an extension are untrusted data in
   each of those places, and **must be escaped at least as they are today, and fenced where a body
@@ -243,8 +243,8 @@ and its tree entry as `lost`, as for any node.
 
 **No new grant.** Starting a node of the extension's own kind is `task:start`, and so is
 `setNode`, which shapes the node it started; naming a node (`nodeOf`) and reading its own tasks is
-`task:read`; cancelling its own is `task:cancel`. Reading or cancelling another extension's nodes
-is `task:read-any` and `task:cancel-any`, as today. `emit.entry` needs no grant, as `emit.event`
+`task:read`; cancelling its own is `task:cancel`. Cancelling, interrupting or grouping the work
+of a node another extension started, by its node id, is `node:control`. `emit.entry` needs no grant, as `emit.event`
 needs none: it is gated by the manifest's `emits`. A new grant is added only when a kind does
 something these do not, and as a new capability, never a widened one.
 

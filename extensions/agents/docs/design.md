@@ -4,15 +4,15 @@ How the agents extension works, and why sub-agents get their tools this way.
 
 ## It gets what any extension gets
 
-The session metadata, the sub-agents it owns, its background tasks, the task control, the model,
+The session metadata, the sub-agents it owns, its background tasks, the node control, the model,
 the composed instructions and the optional output reader reach `activate` as scoped run services:
-`services.get(SESSION_INFO)`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`, `TASK_CONTROL`, `MODEL`,
+`services.get(SESSION_INFO)`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`, `NODE_CONTROL`, `MODEL`,
 `INSTRUCTIONS` and `services.find(OUTPUT_READER)`, all keys of
 `@sheavly/extension/run-services/run-services.utils`. The app supplies them with `runServices`; nothing
 is injected into this extension that a third-party extension could not read the same way, and
 what each can do for it is what its `sheavly.json` `grants` list: `session:read`,
 `sub-agent:create|message|observe|report`, `task:start|read|cancel` (the tasks it started),
-`task:read-any|cancel-any` (any task of the calling session, which is what the task tools and `control`'s cancel and interrupt do),
+`node:control` (cancel, interrupt or group the work of any node of the calling session, by node id, which is what `await_tasks` and `control` do),
 `model:call` and `output:read`. The extension never holds a registry or the loop:
 `child-sessions` builds the session and passes the run's full registries to the loop itself, keeps
 the sub-agent's history and stops the sub-agent's own tasks when it ends. Another extension's

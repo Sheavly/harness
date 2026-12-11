@@ -7,7 +7,7 @@ import { createSubAgentTool } from '../sub-agent.tool.js';
 import { createControlTool } from '../../control/control.tool.js';
 import { createReportStatusTool } from '../report-status.tool.js';
 import { subAgentDescription } from '../sub-agent.prompt.js';
-import { createTaskTools } from '../../tasks/tasks.tool.js';
+import { createAwaitTasksTool } from '../../tasks/await-tasks.tool.js';
 import { registryScopes } from '../../testing/registry-scopes.fake.js';
 import { createWebFetchTool } from '../../web-fetch/web-fetch.tool.js';
 import { createWebSearchTool } from '../../web-search/web-search.tool.js';
@@ -36,10 +36,10 @@ function definitions() {
       nodes: scopes.nodes,
       sessions,
       children: scopes.children,
-      taskControl: scopes.taskControl,
+      nodeControl: scopes.nodeControl,
     }),
     createReportStatusTool({ children: sessions }),
-    ...createTaskTools({ tasks, nodes: scopes.nodes }),
+    createAwaitTasksTool({ nodeControl: scopes.nodeControl }),
   ].map(toDefinition);
 }
 
@@ -87,23 +87,15 @@ const expected = [
     parameters: { status: 'What you are doing now, present tense' },
   },
   {
-    name: 'task_status',
-    description:
-      "Show background tasks. With an id: that task's status and recent output, or, for a sub-agent, its complete report. Without: all tasks. " +
-      'Inspection only, for requested updates or diagnosis, not a wait tool. Do not poll: finished tasks are reported automatically (grouped results arrive together). ' +
-      'Finish independent work, then end your turn without tool calls to wait for required task results.',
-    parameters: { id: 'Task id, e.g. t1. Omit to list all tasks.' },
-  },
-  {
     name: 'await_tasks',
     description:
       'Optional, and rarely needed: every finished finite background task is delivered to you automatically and wakes you, so never call this for one task or just to wait. ' +
       'Use it only when two or more results must reach you together before you can act: it holds their results back until every member finishes. ' +
       'Returns immediately; it does not block this call or poll. Then finish independent work and end your turn without tool calls. ' +
       'Give your future self enough context to use the results after a summary: explain what decision or next step depends on them. ' +
-      'Do not use a generic reason such as "waiting for results". Inspect task_status only for requested updates or diagnosis.',
+      'Do not use a generic reason such as "waiting for results". Inspect nodes only for requested updates or diagnosis.',
     parameters: {
-      ids: 'Task ids (e.g. t1) or node ids (e.g. c3, from start_agent or nodes) to group; each must exist and not already belong to a group.',
+      ids: 'Node ids (e.g. c3, from start_agent, run_command or nodes) of the work to group; each must be a node you started, with work still to report, and not already in a group.',
       reason:
         'Required context for your future self after a summary: why these results belong together and what to do with them. ' +
         'Explain the dependent decision or next step, not merely "waiting for results".',

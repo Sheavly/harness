@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { TaskRegistry } from '../tasks.service.js';
-import { formatTask } from '../tasks.utils.js';
 
 /** 80 lines of 100 characters each: past the 4,000-character tail and every preview limit. */
 const MULTILINE =
@@ -82,35 +81,5 @@ describe('a task report', () => {
     await tasks.nextSettled();
     expect(tasks.report(started.id)).toBeUndefined();
     expect(tasks.get(started.id)?.error).toBe('boom');
-  });
-});
-
-describe('formatTask with a report', () => {
-  it('shows the report whole, with no tail cut and no omission marker', async () => {
-    const { tasks, id } = await finished({ report: MULTILINE, output: '[status] working\n' });
-    const task = tasks.get(id);
-
-    expect(task).toBeDefined();
-
-    const text = formatTask({ task: task!, now: 0, report: tasks.report(id) });
-
-    expect(MULTILINE.length).toBeGreaterThan(4_000);
-    expect(text).toContain(MULTILINE);
-    expect(text).not.toContain('[…]');
-    expect(text).not.toContain('[status]');
-  });
-
-  it('keeps a shell task’s bounded tail as it was', async () => {
-    // 200 lines of 100 characters: the buffer keeps about 100 of them, past the 4,000-character tail.
-    const { tasks, id } = await finished({ output: `${`${'x'.repeat(99)}\n`.repeat(200)}END` });
-    const task = tasks.get(id);
-
-    expect(task).toBeDefined();
-
-    const text = formatTask({ task: task!, now: 0 });
-
-    expect(text).toContain('[…]');
-    expect(text.endsWith('END')).toBe(true);
-    expect(text.length).toBeLessThan(4_200);
   });
 });

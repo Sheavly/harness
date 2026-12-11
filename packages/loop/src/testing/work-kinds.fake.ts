@@ -92,6 +92,7 @@ export const WORK_KINDS: WorkKind[] = [
     name: `background command (${backgroundKind})`,
     background: true,
     finite: isFiniteKind(backgroundKind),
+    node: backgroundKind === 'task' ? 'c2' : 's2',
     tools: ({ tasks }) => [startTaskTool(tasks)],
     start: ({ speed, id }) =>
       toolTurn({
@@ -109,6 +110,7 @@ export const WORK_KINDS: WorkKind[] = [
     name: 'sub-agent',
     background: true,
     finite: true,
+    node: 'a2',
     tools: (env) => [subAgentTool(env)],
     start: ({ speed, id }) =>
       toolTurn({ id, name: 'start_agent', input: { title: `Agent ${id}`, task: `${speed} job` } }),

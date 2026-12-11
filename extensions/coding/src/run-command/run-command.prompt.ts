@@ -30,33 +30,41 @@ export function runCommandPrompts(params: {
       'Folder to run in, absolute or relative to the workspace root (default: the root). ' +
       'It must be inside the workspace or a sibling git worktree of its repo.',
     background:
-      'Return a task id immediately. Finite work keeps this prompt alive until its result is delivered, and you are woken then. ' +
-      'Finish independent work, then end your turn without tool calls. Do not poll task_status or call await_tasks for one task.',
+      'Return a node id immediately. Finite work keeps this prompt alive until its result is delivered, and you are woken then. ' +
+      'Finish independent work, then end your turn without tool calls. Do not poll or call await_tasks for one task.',
   };
 }
 
-/** Receives launch facts after the task has been started by runtime code. */
+/** Receives launch facts after the work has been started by runtime code. */
 export function backgroundStartedPrompt(params: {
-  taskId: string;
+  /** The node the work is; absent when the registry gave none, and the text names no id. */
+  nodeId: string | undefined;
   command: string;
   /** Whether the work keeps the prompt alive (`isFiniteKind` of its kind); a service does not. */
   finite: boolean;
   outputLines?: readonly string[];
 }): string {
-  const { taskId, command, finite, outputLines = [] } = params;
-  const started = [`Started background task ${taskId}: $ ${command}`, ...outputLines, ''].join(
-    '\n',
-  );
+  const { nodeId, command, finite, outputLines = [] } = params;
+  const where = nodeId === undefined ? '' : ` at node ${nodeId}`;
+  const started = [`Started background work${where}: $ ${command}`, ...outputLines, ''].join('\n');
+
+  const known = nodeId !== undefined;
 
   if (finite) {
     return (
       started +
-      'This finite task keeps this prompt alive until its result is delivered automatically, and you are woken then. Finish independent work, then end your turn without tool calls. Do not poll task_status, call await_tasks for it alone, or repeat the command. To stop it, find its node with nodes and use control with action cancel.'
+      'This finite task keeps this prompt alive until its result is delivered automatically, and you are woken then. Finish independent work, then end your turn without tool calls. Do not poll, call await_tasks for it alone, or repeat the command. ' +
+      (known
+        ? 'To stop it, use control with action cancel on that node id.'
+        : 'To stop it, find its node with nodes and use control with action cancel.')
     );
   }
 
   return (
     started +
-    'This service does not keep this prompt alive. Use task_status only to inspect readiness or diagnose a problem, not to wait for exit. When finished, find its node with nodes and stop it with control (action cancel).'
+    'This service does not keep this prompt alive. Use nodes or inspect only to check readiness or diagnose a problem, not to wait for exit. ' +
+    (known
+      ? 'When finished, stop it with control (action cancel) on that node id.'
+      : 'When finished, find its node with nodes and stop it with control (action cancel).')
   );
 }

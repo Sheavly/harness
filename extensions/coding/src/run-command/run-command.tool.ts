@@ -58,7 +58,7 @@ export function createRunCommandTool({
         });
 
         return backgroundStartedPrompt({
-          taskId: task.id,
+          nodeId: task.nodeId,
           command,
           finite: true,
           outputLines: startedOutputLines({ capture, log: task.outputLog }),

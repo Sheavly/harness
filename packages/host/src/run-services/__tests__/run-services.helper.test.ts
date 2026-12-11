@@ -9,11 +9,11 @@ import {
   INSTRUCTIONS,
   MAIN_SESSION,
   MODEL,
+  NODE_CONTROL,
   NODES,
   OUTPUT_CAPTURE,
   OUTPUT_READER,
   SESSION_INFO,
-  TASK_CONTROL,
 } from '@sheavly/extension/run-services/run-services.utils';
 import { runSession } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { MemoryOutputStore } from '@sheavly/testing/store/memory-output.fake';
@@ -81,8 +81,8 @@ describe('runServices', () => {
       'sub-agent:report',
     ]);
     expect(grants.get(BACKGROUND_TASKS.name)).toEqual(['task:start', 'task:read', 'task:cancel']);
-    expect(grants.get(TASK_CONTROL.name)).toEqual(['task:read-any', 'task:cancel-any']);
     expect(grants.get(NODES.name)).toEqual(['node:read']);
+    expect(grants.get(NODE_CONTROL.name)).toEqual(['node:control']);
     expect(grants.get(OUTPUT_READER.name)).toEqual(['output:read']);
     expect(grants.get(OUTPUT_CAPTURE.name)).toEqual(['output:capture']);
     expect(grants.get(MODEL.name)).toEqual(['model:call']);
@@ -148,7 +148,7 @@ describe('the scoped services of one run', () => {
           SESSION_INFO.name,
           CHILD_SESSIONS.name,
           BACKGROUND_TASKS.name,
-          TASK_CONTROL.name,
+          NODE_CONTROL.name,
           MODEL.name,
           OUTPUT_READER.name,
           OUTPUT_CAPTURE.name,
@@ -163,7 +163,7 @@ describe('the scoped services of one run', () => {
       services.get(SESSION_INFO),
       services.get(CHILD_SESSIONS),
       services.get(BACKGROUND_TASKS),
-      services.get(TASK_CONTROL),
+      services.get(NODE_CONTROL),
       services.get(MODEL),
       services.get(OUTPUT_READER),
       services.get(OUTPUT_CAPTURE),

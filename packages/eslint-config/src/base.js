@@ -269,6 +269,17 @@ export function baseConfig(params) {
           },
         ]
       : []),
+    // --- A tool takes a node id, never a task id or a session id; the tools package and the
+    // extensions are where tools are written ---
+    ...(isExtension || workspaceOf(tsconfigRootDir) === 'packages/tools'
+      ? [
+          {
+            files: ['src/**/*.tool.ts'],
+            ignores: testFiles,
+            rules: { 'harness/tool-schema-node-ids': 'error' },
+          },
+        ]
+      : []),
     // --- Instruction context is appended by the instruction-hook factory only ---
     {
       files: SOURCE_FILES,

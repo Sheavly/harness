@@ -27,7 +27,7 @@ function held(channels: readonly (ConversationChannel | undefined)[]): Conversat
  * The services one run shares, for any LLM project: the provider the UI picked (seen by
  * `onModelCall` on every call, main session and sub-agents alike) and the session, task and
  * approval registries. It adds no tools and no hooks: the UI composes those from the packages'
- * factories (`createTaskTools`, `createSubAgentTool`, a coding UI's file tools) on these services.
+ * factories (`createAwaitTasksTool`, `createSubAgentTool`, a coding UI's file tools) on these services.
  */
 export function createHarness(options: HarnessOptions): Harness {
   const { title, onModelCall } = options;

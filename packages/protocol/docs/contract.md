@@ -264,8 +264,11 @@ most 2^53-1 (a larger one would lose precision when compared), and the generated
   update and restart the server, or update this client.
 - **A wire-breaking change is a major bump** (a minor bump while below 1.0.0), written in its
   changeset: a change a client or server of the previous version, or a stored conversation,
-  cannot read. Adding an optional field is not breaking. Nothing yet checks that a breaking change
-  was bumped as one; the changeset is where it is said.
+  cannot read. Adding an optional field is not breaking, and consumers must tolerate unknown
+  optional fields. The one exception today is a strict object (`runningTaskSchema`), which an older
+  schema rejects once it carries the optional `nodeId` or `groupNode`; the line is unpublished and
+  every client of this repository moves together, so the version does not change for it. Nothing
+  yet checks that a breaking change was bumped as one; the changeset is where it is said.
 - **How the code gets it.** `src/version/protocol-version.constants.ts` is generated. Running
   `npm run schema -w @sheavly/protocol` writes it from `package.json` together with the two JSON
   files, so nothing reads a file at run time and it works in a browser. Never edit it, and rerun
@@ -476,7 +479,9 @@ to the child's channel with it. Every event the loop sends has it; it is optiona
 so that a conversation stored before it existed still reads. A reader treats the id as a hint for
 linking a card to a channel, and checks it against the node tree before acting on it. A
 sub-agent's `TaskInfo` also carries `agentSessionId`, the session it runs, which is checked the
-same way.
+same way. Every `TaskInfo` may carry `nodeId`, the node the task is (optional: a snapshot stored
+before it has none). Adding these optional fields is not a wire break, so the protocol version
+does not change.
 
 ## Reasoning activity
 
@@ -546,7 +551,9 @@ spends none of the output limit's allowance. Context and recovery notices each h
 There is no separate continuation event: a log holding the old `output_continuation` entry no longer parses.
 
 `running-tasks` carries a bounded live snapshot: `{ kind: 'running-tasks', tasks, total, omitted }`.
-Each task is `{ id: TaskId, title, reason, startedAt, group?: TaskId }`; `startedAt` is epoch
+Each task is `{ id: TaskId, nodeId?: NodeId, title, reason, startedAt, group?: TaskId,
+groupNode?: NodeId }`; `nodeId` and `groupNode` are the nodes of the task and of the group's first
+member, which the model is shown instead of the task ids (an older snapshot has none); `startedAt` is epoch
 milliseconds and `reason` is calling-agent-authored data. `group` is a scalar stable identifier:
 the first member ID requested when forming the delivery group, not an array of member IDs. Runtime
 supplies it; the first member need not be present in this bounded snapshot.
@@ -561,6 +568,14 @@ commands and output. `RunningTask` and `RunningTasksNotice` are inferred protoco
 equality is enforced by zod parsing; standard generated JSON Schema describes the field bounds
 but cannot express this cross-field arithmetic invariant.
 
+`id` and `group` are wire-only: the model reads the node (`nodeId`, `groupNode`). Consumers must
+tolerate unknown optional fields. `runningTaskSchema` is a closed (strict) object, so a consumer
+built from an older schema rejects a notice that carries the new optional `nodeId` or
+`groupNode`. That is accepted: the line is unpublished and every client of this repository moves
+together, which is why the version does not change. An old stored `agent-report`,
+`task-finished` or running task without `nodeId` renders without an id; that is the limit for old
+histories.
+
 Every kind has a lifetime, declared once in `NOTICE_LIFETIMES` (`notice/notice.constants.ts`); the
 formatter, history, the loop and the channel writers read it through `isPersistentNotice` and
 `noticeLifetime`, never by listing kinds. Adding a kind is its schema plus one registry entry
@@ -574,6 +589,7 @@ read it from either and decides whether and how to show it.
 
 - `agent-report`: a sub-agent finished. `agent` is its `AgentInfo` snapshot (id, title, parent,
   root, depth, model, last reported status, times), `taskId` the background task it ran as,
+  `nodeId` the node of the sub-agent, which the model addresses it by (absent from an older report),
   `outcome` how it ended (`RunOutcome`) and `report` what it wrote, whole and unbounded.
 - `task-finished`: a background task finished. `task` is its `TaskInfo`, whose `output` is still
   the bounded preview. A sub-agent that failed or was stopped has no report, so this is its notice,

@@ -16,7 +16,7 @@ import type { EventRecord } from '@sheavly/runtime/sessions/sessions.types';
 import { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
-import { createTaskTools } from '@sheavly/tools/tasks/tasks.tool';
+import { awaitTasksTool } from '../../testing/flow.fake.js';
 import { history, probe, recording, toolTurn } from '../../testing/summary-run.fake.js';
 import { answer, overflow } from '../../testing/summary-run.constants.js';
 import { runSession } from '../stream-agent.helper.js';
@@ -347,6 +347,8 @@ it('rebuilds running tasks for a retry after an overflow summary', async () => {
     expect(runningNotice(requests[1])?.tasks[0]).toMatchObject({
       reason: 'Watch for rollback errors.',
       group: service.task.id,
+      nodeId: service.task.nodeId,
+      groupNode: service.task.nodeId,
     });
   } finally {
     await tasks.cancelAll();
@@ -369,7 +371,7 @@ it('keeps the task reason visible across a summary between its start and complet
         call: {
           id: callIdSchema.parse('group-review'),
           name: 'await_tasks',
-          input: { description: 'Wait for review', ids: [review.task.id], reason },
+          input: { description: 'Wait for review', ids: [review.task.nodeId], reason },
         },
       },
       ...toolTurn(95_000).filter((event) => event.type === 'done'),
@@ -385,7 +387,7 @@ it('keeps the task reason visible across a summary between its start and complet
     const result = await runSession({
       provider,
       tasks,
-      tools: [...createTaskTools(tasks), probe],
+      tools: [awaitTasksTool(tasks), probe],
       messages: [
         { role: 'user', content: 'Start a review.' },
         { role: 'assistant', content: '', toolCalls: [startingCall] },
@@ -431,10 +433,12 @@ it('keeps the task reason visible across a summary between its start and complet
     expect(runningNotice(requests[2])?.tasks).toEqual([
       {
         id: review.task.id,
+        nodeId: review.task.nodeId,
         title: 'Check deployment safety',
         reason,
         startedAt: 1_000,
         group: review.task.id,
+        groupNode: review.task.nodeId,
       },
     ]);
     expect(runningNotice(requests[3])).toBeUndefined();

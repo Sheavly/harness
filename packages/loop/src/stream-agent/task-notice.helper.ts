@@ -45,10 +45,13 @@ export function finishedTaskNotice(params: {
     return { kind: 'task-finished', task, context };
   }
 
+  const nodeId = task.nodeId ?? tasks.nodeIdOf(task.id);
+
   return {
     kind: 'agent-report',
     agent,
     taskId: task.id,
+    ...(nodeId !== undefined && { nodeId }),
     outcome: outcomeOf({ task, lastOutcome: agent.lastOutcome }),
     report,
     context,

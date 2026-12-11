@@ -4,8 +4,8 @@ export const awaitTasksPrompts = {
     'Use it only when two or more results must reach you together before you can act: it holds their results back until every member finishes. ' +
     'Returns immediately; it does not block this call or poll. Then finish independent work and end your turn without tool calls. ' +
     'Give your future self enough context to use the results after a summary: explain what decision or next step depends on them. ' +
-    'Do not use a generic reason such as "waiting for results". Inspect task_status only for requested updates or diagnosis.',
-  ids: 'Task ids (e.g. t1) or node ids (e.g. c3, from start_agent or nodes) to group; each must exist and not already belong to a group.',
+    'Do not use a generic reason such as "waiting for results". Inspect nodes only for requested updates or diagnosis.',
+  ids: 'Node ids (e.g. c3, from start_agent, run_command or nodes) of the work to group; each must be a node you started, with work still to report, and not already in a group.',
   reason:
     'Required context for your future self after a summary: why these results belong together and what to do with them. ' +
     'Explain the dependent decision or next step, not merely "waiting for results".',
@@ -16,8 +16,8 @@ export function groupedTasksPrompt(params: { ids: readonly string[]; reason: str
   const { ids, reason } = params;
 
   return (
-    `Grouped tasks ${ids.join(', ')}. Their results will be delivered together when all members finish.\n` +
+    `Grouped nodes ${ids.join(', ')}. Their results will be delivered together when all members finish.\n` +
     `Reason: ${reason}\n` +
-    'Finish independent work, then end your turn without tool calls; the grouped results wake you once every member has finished. Do not poll task_status.'
+    'Finish independent work, then end your turn without tool calls; the grouped results wake you once every member has finished. Do not poll.'
   );
 }

@@ -183,7 +183,7 @@ function taskFacts(detail: NodeDetail): string[] {
     report === undefined || shownReport === undefined ? 0 : report.length - shownReport.length;
 
   return [
-    `task ${task.id} · ${header.filter(Boolean).join(' · ')} · $ ${lineOf({ text: task.command })}`,
+    `${header.filter(Boolean).join(' · ')} · $ ${lineOf({ text: task.command })}`,
     task.error === undefined ? '' : `error: ${lineOf({ text: task.error })}`,
     // The report and the output are bodies whose line breaks are content, so each is fenced.
     shownReport === undefined ? '' : fenced({ label: 'report', body: shownReport }),

@@ -377,13 +377,7 @@ describe('start_agent', () => {
     });
     await tasks.nextSettled();
 
-    expect(seenTools[0]).toEqual([
-      'await_tasks',
-      'control',
-      'report_status',
-      'shell',
-      'task_status',
-    ]);
+    expect(seenTools[0]).toEqual(['await_tasks', 'control', 'report_status', 'shell']);
   });
 
   it('cancels a command the sub-agent started with a tool that starts work when the sub-agent is cancelled', async () => {

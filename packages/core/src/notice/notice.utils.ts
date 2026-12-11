@@ -68,9 +68,9 @@ function formatRunningTask(task: RunningTask): string {
   const reason = escapeTags(task.reason);
 
   return renderRunningTask({
-    id: line(task.id),
+    nodeId: task.nodeId === undefined ? undefined : line(task.nodeId),
     title: line(task.title),
-    group: task.group === undefined ? undefined : line(task.group),
+    groupNode: task.groupNode === undefined ? undefined : line(task.groupNode),
     startedAt: String(task.startedAt),
     reason,
     fence: fenceDashes(reason),
@@ -83,13 +83,12 @@ function formatRunningTask(task: RunningTask): string {
  * the rest is left as the sub-agent wrote it.
  */
 function formatAgentReport(notice: Extract<HarnessNotice, { kind: 'agent-report' }>): string {
-  const { agent, taskId, outcome, report } = notice;
+  const { agent, nodeId, outcome, report } = notice;
   const body = escapeTags(report);
 
   return renderAgentReport({
     title: line(agent.title),
-    id: line(agent.id),
-    taskId: taskId === undefined ? undefined : line(taskId),
+    nodeId: nodeId === undefined ? undefined : line(nodeId),
     outcome: line(outcome),
     status: agent.status ? line(agent.status) : undefined,
     idle: agent.state === 'idle',
@@ -110,7 +109,7 @@ function formatTaskFinished(notice: Extract<HarnessNotice, { kind: 'task-finishe
   const body = escapeTags([task.error, task.output.trimEnd()].filter(Boolean).join('\n'));
 
   return renderTaskFinished({
-    id: line(task.id),
+    nodeId: task.nodeId === undefined ? undefined : line(task.nodeId),
     status: line(task.status),
     exitCode: task.exitCode === undefined ? undefined : String(task.exitCode ?? 'unknown'),
     elapsed: Math.max(0, elapsed).toFixed(1),

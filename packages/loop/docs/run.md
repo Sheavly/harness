@@ -191,8 +191,11 @@ when its group's completion notice is delivered.
 
 The snapshot keeps the 10 most recent tasks by start time, with later registration breaking a tie.
 It reports `total` and `omitted`, so a large registry never silently loses the remaining count.
-Each entry carries `id`, a launch `title` (at most 200 characters), `reason` (at most 1,000),
-`startedAt` in epoch milliseconds, and optional `group`, the first requested member's task ID.
+Each entry carries `id` (the task id, wire-only), a launch `title` (at most 200 characters),
+`reason` (at most 1,000), `startedAt` in epoch milliseconds, and optional `nodeId` (the node of
+the task) and `group` (the first requested member's task id, wire-only) with `groupNode`, that
+member's node. The model is shown `nodeId` and `groupNode`, never `id` or `group`; an entry from
+an old snapshot without `nodeId` renders without an id.
 Long titles and reasons end in an ellipsis within their limit. Reasons use the stored wait reason
 when the entire group is compatible with the caller, otherwise the launch description. If any
 member is owned by another session, the shared group reference and reason are hidden; compatible

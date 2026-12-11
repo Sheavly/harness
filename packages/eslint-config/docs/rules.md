@@ -785,6 +785,24 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   `AbortSignal['timeout']` and a `timeout` option handed to a child process are not caught. It
   covers the process folder only: other command timeouts (the `timeout:` of the checkout and
   worktree helpers) are review too.
+- **Tool inputs** (`harness/tool-schema-node-ids`, the `*.tool.ts` files of `packages/tools/src`
+  and the extensions' `src`, enabled by `baseConfig` for those workspaces; none in tests): no
+  `taskIdSchema` or `sessionIdSchema` anywhere in the file, and no `taskId`, `task_id`,
+  `sessionId`, `session_id` or `session` field in the inline object argument of `z.object`,
+  `z.strictObject`, `z.looseObject`, `.extend({ … })` or `.merge(z.object({ … }))`. `task` is not
+  a key: the sub-agent tool takes the text of the work under that name. A tool addresses work by
+  node id (`nodeIdSchema`): a task id or a session id is an internal id the model never holds.
+  `baseConfig` (`base.js`) enables the rule for `packages/tools` and the extensions; the one
+  `files:` override, in `packages/tools/eslint.config.js`, exempts
+  `packages/tools/src/history/history.tool.ts`: `search_history` and `read_history_entry` take a
+  `session` id because search hits show session ids, and moving them to node ids is a separate
+  change. `tool-schema-node-ids.test.js` pins where the rule is on and off. No rule hint
+  (`rule-hints.js`) was added: the hint test fails for a rule that is off in its probe workspace.
+  Not covered:
+  - a shape built outside `z.object` (a variable passed in);
+  - an `id: z.string()` field that the handler treats as a task id;
+  - schemas outside `*.tool.ts` files, and `apps/*`;
+  - a schema fragment imported from another file.
 - **Ctrl+C** (`harness/no-adhoc-ctrl-c`, the terminal app's source, enabled in
   `apps/terminal/eslint.config.js`): no `.on('SIGINT', …)`, `.once`, `.addListener` or
   `.prependListener`. A press is `interruptOnCtrlC`'s

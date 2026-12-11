@@ -11,11 +11,11 @@ import {
   INSTRUCTIONS,
   MAIN_SESSION,
   MODEL,
+  NODE_CONTROL,
   NODES,
   OUTPUT_CAPTURE,
   OUTPUT_READER,
   SESSION_INFO,
-  TASK_CONTROL,
 } from '@sheavly/extension/run-services/run-services.utils';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { NodeReader } from '@sheavly/runtime/nodes/node-reader.service';
@@ -30,18 +30,18 @@ import { IdleAgents } from './idle-agents.service.js';
 import { IdleLimits } from './idle-limits.service.js';
 import { IdleSweeper } from './idle-sweeper.service.js';
 import { ModelScope } from './model.service.js';
+import { NodeControlScope } from './node-control.service.js';
 import { NodesScope } from './nodes.service.js';
 import { OutputCaptureScope, OutputReaderScope } from './output-scopes.service.js';
 import type { AttachmentAccess, HistoryAccess, RunLoop } from './run-services.types.js';
 import { scopedService } from './scoped-service.helper.js';
 import { SessionInfoScope } from './session-info.service.js';
-import { TaskControlScope } from './task-control.service.js';
 
 /**
  * The run services as `ExtensionHostOptions.services`, for every extension to read without a
  * dependency. Every one that can act on the run is built per extension and checks the grants its
- * manifest declares: `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`, `TASK_CONTROL`,
- * `NODES`, `HISTORY`, `OUTPUT_READER`, `OUTPUT_CAPTURE`, `ATTACHMENTS`, `MODEL` and `APPROVALS`. The
+ * manifest declares: `SESSION_INFO`, `CHILD_SESSIONS`, `BACKGROUND_TASKS`,
+ * `NODES`, `NODE_CONTROL`, `HISTORY`, `OUTPUT_READER`, `OUTPUT_CAPTURE`, `ATTACHMENTS`, `MODEL` and `APPROVALS`. The
  * output pair reads as not provided (`find` answers `undefined`) when the app has no output store,
  * `ATTACHMENTS` when it gives no `attachmentAccess` and `HISTORY` when it gives no `historyAccess`,
  * though their grants stay known. `INSTRUCTIONS` (a read-only view that composes the prompt at each read) and
@@ -176,14 +176,14 @@ export function runServices(params: {
         }),
     }),
     scopedService({
-      key: TASK_CONTROL,
-      service: 'task-control',
-      build: (guard) => new TaskControlScope({ guard, tasks }),
-    }),
-    scopedService({
       key: NODES,
       service: 'nodes',
       build: (guard) => new NodesScope({ guard, reader }),
+    }),
+    scopedService({
+      key: NODE_CONTROL,
+      service: 'node-control',
+      build: (guard) => new NodeControlScope({ guard, tasks }),
     }),
     // Without a store (an app that keeps no conversations) it reads as not provided, like outputs.
     scopedService({

@@ -75,29 +75,25 @@ export function sentToIdlePrompt(params: { title: string; id: string }): string 
 }
 
 /** The answer for a message that started the next run of an idle sub-agent. */
-export function continuedAgentPrompt(params: {
-  title: string;
-  id: string;
-  taskId: string;
-}): string {
-  const { title, id, taskId } = params;
+export function continuedAgentPrompt(params: { title: string; id: string }): string {
+  const { title, id } = params;
 
   return (
-    `Continuing idle sub-agent "${title}" (node ${id}) as background task ${taskId}: ` +
+    `Continuing idle sub-agent "${title}" (node ${id}): ` +
     'your message is the prompt of its next run, and it keeps what it already read. Its report ' +
-    "comes to you automatically, as before: don't poll task_status for it; once you have nothing " +
+    "comes to you automatically, as before: don't poll for it; once you have nothing " +
     'else to do, end your turn and you will be woken.'
   );
 }
 
 /** The answer for an interrupt: the run stopped and the correction started the next one. */
-export function interruptedPrompt(params: { title: string; id: string; taskId: string }): string {
-  const { title, id, taskId } = params;
+export function interruptedPrompt(params: { title: string; id: string }): string {
+  const { title, id } = params;
 
   return (
     `Interrupted sub-agent "${title}" (node ${id}) and gave it your correction as the prompt of ` +
-    `its next run, background task ${taskId}. It keeps what it already read. Its report comes to ` +
-    "you automatically: don't poll task_status for it; once you have nothing else to do, end " +
+    'its next run. It keeps what it already read. Its report comes to ' +
+    "you automatically: don't poll for it; once you have nothing else to do, end " +
     'your turn and you will be woken.'
   );
 }
@@ -122,7 +118,7 @@ export function reportPendingPrompt(id: string): string {
  * the message was being prepared. Nothing was started for the message.
  */
 export function startedMeanwhilePrompt(id: string): string {
-  return `Sub-agent node ${id} started another run while this message was being prepared, so it was not sent and no task was started for it. Wait for that run's report, then message the sub-agent again.`;
+  return `Sub-agent node ${id} started another run while this message was being prepared, so it was not sent and no run was started for it. Wait for that run's report, then message the sub-agent again.`;
 }
 
 /** Why a sub-agent cannot be continued or corrected from this tool (nothing remembers how to run it). */
