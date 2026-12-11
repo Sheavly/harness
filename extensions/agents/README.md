@@ -16,7 +16,16 @@ keeps none). It holds no
 registry and does not import the loop: `CHILD_SESSIONS` runs a sub-agent's loop. `INSTRUCTIONS`
 is a live view of the system prompt, read when each sub-agent starts, so sub-agents get the
 sections other extensions contribute. Its options are
-the embedding app's choices only: `subAgentProvider`, `subAgentModels` (the models `start_agent` may start a sub-agent on, chosen by name through its `model` input), `summarizeWith`, and `keepAgentHistory`. It provides `SUB_AGENTS`, a write-only service with one scope per consumer: an extension
+the embedding app's choices only: `subAgentProvider`, `subAgentModels` (the models `start_agent` may start a sub-agent on, chosen by name through its `model` input), `summarizeWith`, and `keepAgentHistory`. One setting is the user's: `agents.allowed-sub-agents`, a list of model
+names a sub-agent may run on (empty allows every model). It is a `project` setting, `restricted`
+to a trusted workspace, whose `precedence` is `workspace`, so the global, the profile and the
+workspace `settings.json` can each set it and the most specific one that does replaces the others
+whole: in a trusted workspace a project's list, an empty one included, replaces the user's, so
+trusting a project lets it widen the list as well as narrow it (an untrusted project's list is
+ignored). `activate` narrows `subAgentModels` by it (`restrictModels`): `start_agent` lists and
+accepts only the allowed names, refuses a call with no `model` when the session's own model is not
+allowed, and a restored sub-agent whose stored model is not allowed is not run when messaged; a
+list with no `subAgentModels` to name allows nothing. It provides `SUB_AGENTS`, a write-only service with one scope per consumer: an extension
 that depends on `agents`, requires `sub-agents` and declares the `sub-agent:share` grant shares the
 tools and hooks its sub-agents get with `share`, and cannot read or change the lists through the
 service; without the grant `share` throws an `ExtensionUndeclaredError`, and after the consumer or
@@ -41,8 +50,9 @@ understands, `sub-agent:share`, under `services.grants`), every grant it uses
 (`session:read`, `sub-agent:create`, `sub-agent:message`, `sub-agent:observe`,
 `sub-agent:report`, `task:start`, `task:read`, `task:cancel`, `task:read-any`,
 `task:cancel-any`, `node:read`, `history:read`, `model:call`, `output:read`, `attachment:read`: what each allows is in
-[scoped run services](../../packages/host/docs/run-services.md)) and every tool it can contribute
-under any option; the host holds it to that.
+[scoped run services](../../packages/host/docs/run-services.md)), its setting
+(`agents.allowed-sub-agents`) and every tool it can contribute under any option; the host holds it
+to that.
 
 ```ts
 import { createAgentsExtension } from '@sheavly/agents/agents/agents.helper';

@@ -6,6 +6,7 @@ import { UNKNOWN_TOOL_PREFIX } from './sub-agent.constants.js';
 import {
   restoredHistoryGonePrompt,
   restoredModelGonePrompt,
+  restoredModelNotAllowedPrompt,
   restoredModelUnknownPrompt,
   restoredToolsGonePrompt,
 } from './sub-agent-restore.prompt.js';
@@ -86,13 +87,27 @@ export function selectedFor(params: {
 }) {
   const { options, child, pin } = params;
 
-  if (!options.selectProvider) return { provider: options.provider };
+  const allows = options.models?.allows;
+
+  // Nothing to judge or select: the app neither restricts the models nor picks them.
+  if (!allows && !options.selectProvider) return { provider: options.provider };
 
   const id = nodeIdOf({ options, child });
 
   if (!pin) {
     throw new ToolCallError({ reason: 'unavailable', message: restoredModelUnknownPrompt(id) });
   }
+
+  // A restriction is judged before the selector, and even without one, so an app that restricts
+  // the models cannot run a restored sub-agent on one that is not allowed.
+  if (allows && !allows(pin.modelId)) {
+    throw new ToolCallError({
+      reason: 'unavailable',
+      message: restoredModelNotAllowedPrompt({ id, modelId: pin.modelId }),
+    });
+  }
+
+  if (!options.selectProvider) return { provider: options.provider };
 
   const selected = trySelect({ select: options.selectProvider, pin });
 

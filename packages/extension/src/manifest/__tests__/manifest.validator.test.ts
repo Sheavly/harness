@@ -48,6 +48,7 @@ describe('the extension manifest schema', () => {
           description: 'How many to keep',
           scope: 'project',
           restricted: true,
+          precedence: 'workspace',
         },
         {
           name: 'notes.title',
@@ -56,6 +57,7 @@ describe('the extension manifest schema', () => {
           description: 'A title',
           scope: 'user',
           restricted: false,
+          precedence: 'user',
         },
         {
           name: 'notes.loud',
@@ -64,6 +66,16 @@ describe('the extension manifest schema', () => {
           description: 'Shout',
           scope: 'project',
           restricted: false,
+          precedence: 'user',
+        },
+        {
+          name: 'notes.skip',
+          type: 'string-list',
+          default: ['a'],
+          description: 'What to skip',
+          scope: 'user',
+          restricted: false,
+          precedence: 'user',
         },
       ],
       tools: ['add_note'],

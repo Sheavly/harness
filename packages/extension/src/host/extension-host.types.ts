@@ -23,6 +23,7 @@ import type {
   SettingValue,
   WorkKindContribution,
 } from '../extension/extension.types.js';
+import type { SettingPrecedence, SettingType } from '../manifest/manifest.types.js';
 import type { ExtensionViewsSink } from '../ui/ui.types.js';
 import type { SettingSource } from './setting-layers.types.js';
 
@@ -122,6 +123,8 @@ export type SettingInfo = {
   extension: string;
   name: string;
   description: string;
+  /** The declared type, so a UI knows how to show or edit the value. */
+  type: SettingType;
   default: SettingValue;
   /** The user's value if the host was given one, otherwise the default. */
   value: SettingValue;
@@ -131,6 +134,8 @@ export type SettingInfo = {
   scope: 'user' | 'project';
   /** Whether a workspace may set it only while it is trusted. */
   restricted: boolean;
+  /** Which layer decides when several set it. */
+  precedence: SettingPrecedence;
 };
 
 /**

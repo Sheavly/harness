@@ -77,6 +77,7 @@ export function fakeSetting(params: {
   description?: string;
   scope?: SettingManifest['scope'];
   restricted?: boolean;
+  precedence?: SettingManifest['precedence'];
 }): SettingManifest {
   const {
     name,
@@ -84,14 +85,17 @@ export function fakeSetting(params: {
     description = `Fake setting ${name}`,
     scope = 'user',
     restricted = false,
+    precedence = 'user',
   } = params;
-  const base = { name, description, scope, restricted };
+  const base = { name, description, scope, restricted, precedence };
 
   if (typeof value === 'string') return { ...base, type: 'string', default: value };
 
   if (typeof value === 'number') return { ...base, type: 'number', default: value };
 
-  return { ...base, type: 'boolean', default: value };
+  if (typeof value === 'boolean') return { ...base, type: 'boolean', default: value };
+
+  return { ...base, type: 'string-list', default: value };
 }
 
 /** The names a `contributes` holds, one list per kind, to declare them. */

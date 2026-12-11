@@ -62,11 +62,20 @@ export type ModelPin = { modelId: ModelId; effort?: ModelEffort | undefined };
 /**
  * The models a parent may choose for the sub-agents it starts, by name. `names` are the ones it
  * can choose (what the tool tells the model); `select` answers the provider and pin for one of
- * them, or nothing for a name that is not choosable.
+ * them, or nothing for a name that is not choosable; `idOf` the id of the model a name stands for,
+ * which a restriction needs to tell which models are allowed (without it none can be).
  */
 export type SubAgentModels = {
   names: readonly string[];
   select: (name: string) => SelectedProvider | undefined;
+  idOf?: ((name: string) => ModelId | undefined) | undefined;
+  /**
+   * Whether a sub-agent may run on the model `modelId`, when the models are restricted (`restrictModels`):
+   * it is asked for the parent's own model when a call names none, and for the model a restored
+   * sub-agent was stored on. Absent: any model. A restricted list that allows no model refuses
+   * every start.
+   */
+  allows?: ((modelId: ModelId) => boolean) | undefined;
 };
 
 /** The two things `control` reads about a session before it acts. */

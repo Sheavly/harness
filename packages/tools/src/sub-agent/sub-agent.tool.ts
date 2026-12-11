@@ -69,11 +69,9 @@ export function createSubAgentTool(options: SubAgentOptions) {
         parentId: context.session.id,
         startedByCall: context.callId,
         title,
+        // The node starts on its model, so the card that announces the start can say it.
+        ...(selected.selection && { model: selected.selection }),
       });
-
-      if (selected.selection) {
-        wiring.children.setModel({ id: child.id, ...selected.selection });
-      }
 
       // Spreading reads the `tools` and `hooks` getters once: what this sub-agent runs with is
       // what was shared now, even if something is revoked while it runs.

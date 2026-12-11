@@ -93,8 +93,8 @@ describe('the follow command refuses what it cannot follow', () => {
 
     expectOneLine(refused, 'is not running');
     expect(refused.said[0]).toContain(WORLD_CONVERSATION);
-    // Only the read it asked for was made: no reopen, resume, prompt, stop or close.
-    expect(world.routes()).toEqual(['streamChannels']);
+    // Only reads were made (the model names, then the tree): no reopen, resume, prompt, stop or close.
+    expect(world.routes()).toEqual(['getConversation', 'streamChannels']);
     expect(shown.drawn()).toBe('');
   });
 

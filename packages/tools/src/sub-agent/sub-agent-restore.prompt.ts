@@ -15,6 +15,21 @@ export function restoredModelGonePrompt(params: { id: string; modelId: string })
 }
 
 /**
+ * What a message to a restored sub-agent answers when the model it ran on is not one a sub-agent
+ * may run on here now (the allowed models changed since it was stored). The model id is
+ * configuration, shown as data on one escaped line. Nothing was started and the sub-agent was not
+ * moved to another model.
+ */
+export function restoredModelNotAllowedPrompt(params: { id: string; modelId: string }): string {
+  return (
+    `Node ${params.id} was restored from a stored conversation, and the model it ran on ` +
+    `(${escapedLine(params.modelId)}) is not one a sub-agent may run on here now, so it was not ` +
+    `run and no task was started. It keeps its history and was not moved to another model. ` +
+    `Start a new sub-agent with start_agent for this work.`
+  );
+}
+
+/**
  * What a message to a restored sub-agent answers when no model was stored for it, so there is none
  * to run it on. Nothing was started and it was not run on the model that is active now.
  */

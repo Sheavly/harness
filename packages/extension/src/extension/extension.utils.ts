@@ -57,12 +57,14 @@ function extensionFrom(params: {
     name: manifest.name,
     dependsOn: manifest.dependsOn,
     settings: deepFreeze(
-      manifest.settings.map(({ name, description, default: value, scope, restricted }) => ({
-        name,
-        description,
-        default: value,
-        scope,
-        restricted,
+      manifest.settings.map((setting) => ({
+        name: setting.name,
+        description: setting.description,
+        type: setting.type,
+        default: setting.default,
+        scope: setting.scope,
+        restricted: setting.restricted,
+        precedence: setting.precedence,
       })),
     ),
     origin: code.origin,
@@ -167,9 +169,11 @@ export function settingKey<TType extends SettingType>(params: {
   return {
     name,
     description: declared.description,
+    type,
     default: declared.default as SettingTypes[TType],
     scope: declared.scope,
     restricted: declared.restricted,
+    precedence: declared.precedence,
   };
 }
 

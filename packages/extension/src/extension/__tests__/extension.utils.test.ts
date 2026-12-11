@@ -25,9 +25,11 @@ describe('defineExtension', () => {
       {
         name: 'notes.level',
         description: 'How deep',
+        type: 'number',
         default: 3,
         scope: 'user',
         restricted: false,
+        precedence: 'user',
       },
     ]);
   });
@@ -137,10 +139,30 @@ describe('settingKey', () => {
     expect(settingKey({ manifest, name: 'notes.level', type: 'number' })).toEqual({
       name: 'notes.level',
       description: 'How deep',
+      type: 'number',
       default: 3,
       scope: 'user',
       restricted: false,
+      precedence: 'user',
     });
+  });
+
+  it('carries the manifest’s precedence', () => {
+    const first = manifestOf({
+      settings: [
+        fakeSetting({
+          name: 'notes.level',
+          default: 3,
+          scope: 'project',
+          restricted: true,
+          precedence: 'workspace',
+        }),
+      ],
+    });
+
+    expect(settingKey({ manifest: first, name: 'notes.level', type: 'number' }).precedence).toBe(
+      'workspace',
+    );
   });
 
   it('carries the manifest’s scope and restricted', () => {

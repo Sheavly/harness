@@ -53,7 +53,11 @@ export function useWorkbookRunEnvironment() {
 }
 
 /** The details a fake backend returns for its conversation, running in `workspace`. */
-export function fakeConversationDetails(workspace: string) {
+export function fakeConversationDetails(
+  workspace: string,
+  /** A model the conversation can use besides the one in use, listed by name. */
+  also?: { id: string; name: string },
+) {
   return conversationDetailsSchema.parse({
     id: FAKE_CONVERSATION,
     title: 'fixture',
@@ -68,7 +72,7 @@ export function fakeConversationDetails(workspace: string) {
       adapter: 'openai',
       model: 'fake',
     },
-    models: [],
+    models: also ? [{ ...also, adapter: 'openai', model: 'fake' }] : [],
     projectTrust: 'no_hooks',
     permissionMode: 'ask',
   });

@@ -98,8 +98,16 @@ export type ExtensionNodeRow = {
   preview: string;
 };
 
-/** The sub-agent a line is about: its title and id, and the indent for how deep it is. */
-type SubAgent = { indent: string; title: string; id: SessionId | NodeId };
+/**
+ * The sub-agent a line is about: its title and id, and the indent for how deep it is. `model` is
+ * the name of the model it runs on (one escaped line), when the screen knows it.
+ */
+type SubAgent = {
+  indent: string;
+  title: string;
+  id: SessionId | NodeId;
+  model?: string | undefined;
+};
 
 /**
  * How a conversation's events read on screen. The `Renderer` decides what to show and in what

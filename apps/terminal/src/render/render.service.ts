@@ -8,6 +8,7 @@ import { ApprovalWaits } from './approval-waits.service.js';
 import { extensionEventFields, extensionNodeRow } from './extension-node.utils.js';
 import { ItemDrawing } from './item-drawing.service.js';
 import { logLook } from './log-look.utils.js';
+import type { ModelNames } from './model-names.service.js';
 import type { Expandable, Look, ReplySink, RunningTool, Section, Write } from './render.types.js';
 import { noticeLine } from './notice-line.utils.js';
 import {
@@ -67,8 +68,10 @@ export class Renderer {
     private readonly write: Write,
     private readonly look: Look = logLook,
     private readonly reply: ReplySink = { write, end: () => undefined },
+    /** The names of the models a sub-agent's card says; none, and a card says no model. */
+    names?: ModelNames,
   ) {
-    this.#agents = new SubAgentRows(look);
+    this.#agents = new SubAgentRows(look, names);
     this.#items = new ItemDrawing({
       look,
       changes: this.changes,

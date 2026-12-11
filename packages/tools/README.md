@@ -14,7 +14,9 @@ that wakes the restored sub-agent is then refused, as it is when the selector th
 stored (`rememberRestored`; one message at a time starts it, see
 [sub-agents](docs/sub-agents.md#after-a-reopen)).
 `models` (the names the parent may choose, and a `select` for each) lets `start_agent` take a
-`model` by name and run that sub-agent on it, without changing the active model
+`model` by name and run that sub-agent on it, without changing the active model;
+`restrictModels` narrows them to the names an app allows, and `start_agent` then also refuses a
+call that would run on the parent's own model when it is not allowed
 ([sub-agents](docs/sub-agents.md)).
 Pass `baseInstructions` to share host guidance before the child role. Child `instructions` remain
 extras after that role; the factory neither imports host prompt text nor copies parent history.

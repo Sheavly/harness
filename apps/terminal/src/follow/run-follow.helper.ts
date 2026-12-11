@@ -1,5 +1,6 @@
 import type { Terminal } from '@earendil-works/pi-tui';
 import { createClient } from '@sheavly/client/client/client.helper';
+import { AnswerError, RefusedError } from '@sheavly/client/errors/client.errors';
 import { connectBackend } from '../client/backend.helper.js';
 import type { Backend, FoundBackend } from '../client/client.types.js';
 import { attachedTo } from '../client/session.helper.js';
@@ -9,6 +10,7 @@ import { ReactView } from '../react-screen/react-view.service.js';
 import type { ViewsFooter } from '../react-screen/views-footer.service.js';
 import { closeViewsThen } from '../tui/follow-views.helper.js';
 import { createChatLook } from '../render/chat-look.utils.js';
+import { ModelNames } from '../render/model-names.service.js';
 import { Renderer } from '../render/render.service.js';
 import { paletteFromEnv } from '../theme/theme.helper.js';
 import { ScrollbackTerminal } from '../tui/scrollback-terminal.service.js';
@@ -50,11 +52,16 @@ export async function showSubAgent(params: {
     ...(stdout && { stdout }),
   });
   const screen = new FollowScreen({ view, status: FIRST_STATUS });
+  // What a model's id is called: the conversation lists its models by name, read before the node
+  // is shown so the status line and the cards never say an id.
+  const names = new ModelNames();
+  const conversation = RemoteConversation.at({ backend, id: target.conversation });
   const session = new FollowSession({
     renderer: new Renderer(
       screen.write,
       createChatLook({ palette, columns: () => harnessColumns(view.columns) }),
       screen.reply,
+      names,
     ),
     write: screen.write,
     hooks: {
@@ -82,35 +89,38 @@ export async function showSubAgent(params: {
   const stopLeavingOnSignals = leaveOnSignals(screen);
 
   try {
-    const connecting = followSubAgent({
-      client: createClient(backend),
-      target,
-      signal: watching.signal,
-      handlers: {
-        session,
-        onNode: (node) => screen.setStatus(nodeStatusOf(node)),
-        onUsage: (usage) => screen.setStatus(usageStatusOf(usage)),
-        // Not after a leave: a screen the user already left must not start.
-        onReady: () => {
-          if (watching.signal.aborted || screen.left) return;
+    // Part of connecting, so a leave while the backend has not answered ends the wait as before.
+    const connecting = fillNames({ conversation, names, signal: watching.signal }).then(() =>
+      followSubAgent({
+        client: createClient(backend),
+        target,
+        signal: watching.signal,
+        handlers: {
+          session,
+          onNode: (node) => screen.setStatus(nodeStatusOf({ node, names })),
+          onUsage: (usage) => screen.setStatus(usageStatusOf(usage)),
+          // Not after a leave: a screen the user already left must not start.
+          onReady: () => {
+            if (watching.signal.aborted || screen.left) return;
 
-          screen.start();
-          views = followNodeViews({
-            conversation: RemoteConversation.at({ backend, id: target.conversation }),
-            view,
-            node: target.node,
-            write: screen.write,
-            notice: (text) => screen.notice(text),
-          });
+            screen.start();
+            views = followNodeViews({
+              conversation,
+              view,
+              node: target.node,
+              write: screen.write,
+              notice: (text) => screen.notice(text),
+            });
+          },
+          onTrouble: (text) => {
+            // A clean end wins: the conversation closing after it is not a loss, and says nothing.
+            if (session.hasEnded) return;
+            troubled = true;
+            screen.notice(text);
+          },
         },
-        onTrouble: (text) => {
-          // A clean end wins: the conversation closing after it is not a loss, and says nothing.
-          if (session.hasEnded) return;
-          troubled = true;
-          screen.notice(text);
-        },
-      },
-    });
+      }),
+    );
 
     // A leave (a key or a signal) ends the wait for a backend that does not answer: the race
     // also handles what `connecting` fails with after it lost.
@@ -130,6 +140,30 @@ export async function showSubAgent(params: {
         screen.stop();
       },
     });
+  }
+}
+
+/**
+ * Reads the names of the conversation's models into `names`. A conversation the backend refuses
+ * or cannot answer for says no names (the status line then says the model is unknown, as it does
+ * for a model the conversation does not list), and `followSubAgent` that follows fails with the
+ * reason it always did; any other failure is a bug and goes on.
+ */
+async function fillNames(params: {
+  conversation: RemoteConversation;
+  names: ModelNames;
+  signal: AbortSignal;
+}): Promise<void> {
+  const { conversation, names, signal } = params;
+
+  try {
+    const details = await conversation.details(signal);
+
+    names.fill([details.model, ...details.models]);
+  } catch (caughtError) {
+    if (!(caughtError instanceof RefusedError || caughtError instanceof AnswerError)) {
+      throw caughtError;
+    }
   }
 }
 

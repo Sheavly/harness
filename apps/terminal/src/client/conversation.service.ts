@@ -268,8 +268,9 @@ export class RemoteConversation {
     return sourcePortOf({ client: this.#client, id: this.id });
   }
 
-  details(): Promise<ConversationDetails> {
-    return this.#client.call('getConversation', { id: this.id });
+  /** The conversation's details; a `signal` that aborts cancels the request. */
+  details(signal?: AbortSignal): Promise<ConversationDetails> {
+    return this.#client.call('getConversation', { id: this.id, ...(signal && { signal }) });
   }
 
   /** The skills a prompt can run, all or those `search` matches (name or description). */

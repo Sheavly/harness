@@ -1,20 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { extensionManifestSchema } from '../manifest.validator.js';
-
-const setting = (fields: Record<string, unknown>) => ({
-  name: 'notes.max',
-  type: 'number',
-  default: 5,
-  description: 'How many',
-  ...fields,
-});
-
-/** The messages of every problem in a manifest declaring `settings`. */
-function problems(settings: unknown[]): string[] {
-  const parsed = extensionManifestSchema.safeParse({ name: 'notes', settings });
-
-  return parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
-}
+import {
+  manifestProblems as problems,
+  settingDeclaration as setting,
+} from '../../testing/manifest-settings.fake.js';
 
 /** The path of every problem, dotted. */
 function problemPaths(settings: unknown[]): string[] {

@@ -47,6 +47,35 @@ describe('a session’s model', () => {
     ]);
   });
 
+  it('can be given when a sub-agent starts, so the node and the start announcement already carry it', () => {
+    const sessions = new SessionRegistry();
+    const main = sessions.startMain({ title: 'Chat' });
+    const started: { modelId?: string | undefined; effort?: string | undefined }[] = [];
+
+    sessions.subscribe((update: SessionUpdate) => {
+      if (update.type === 'session_started' && 'parentId' in update.session) {
+        started.push({ modelId: update.session.modelId, effort: update.session.effort });
+      }
+    });
+
+    const child = sessions.startChild({
+      parentId: main.id,
+      startedByCall: STARTED_BY,
+      title: 'Agent',
+      model: { modelId: BORA, effort: 'low' },
+    });
+
+    expect(started).toEqual([{ modelId: BORA, effort: 'low' }]);
+    expect(sessions.get(child.id)).toMatchObject({ modelId: BORA, effort: 'low' });
+    // The main session is not touched, and a child with no model starts with none.
+    expect(sessions.get(main.id)?.modelId).toBeUndefined();
+    expect(
+      sessions.get(
+        sessions.startChild({ parentId: main.id, startedByCall: STARTED_BY, title: 'Plain' }).id,
+      )?.modelId,
+    ).toBeUndefined();
+  });
+
   it('is one session’s: a sub-agent’s model never moves the main session’s, nor the reverse', () => {
     const { sessions, main, child, models } = agents();
 

@@ -43,7 +43,7 @@ every other field defaults to empty.
 | `services.optional`           | Service names it reads with `services.find`. A name is not both required and optional.                                                                                                                                                                                                                                                                                                                    |
 | `services.provides`           | Service names it gives with `services.provide`.                                                                                                                                                                                                                                                                                                                                                           |
 | `services.grants`             | Optional. An object from a service this extension provides to the `<noun>:<verb>` grants that service understands (`{ "sub-agents": ["sub-agent:share"] }`); keys must be in `services.provides`. See [`services.grants`](#servicesgrants).                                                                                                                                                               |
-| `settings`                    | `{ name, type, default, description, scope, restricted }` per setting. `name` is `<extension>.<setting>` and its prefix is the manifest name; `type` is `string`, `number` or `boolean`, and `default` has that type. `scope`, `restricted` and the refused credential-looking names: see [Settings](#settings).                                                                                          |
+| `settings`                    | `{ name, type, default, description, scope, restricted }` per setting. `name` is `<extension>.<setting>` and its prefix is the manifest name; `type` is one of the [setting types](#setting-types) (`string`, `number`, `boolean`, `string-list`), and `default` has that type. `scope`, `restricted` and the refused credential-looking names: see [Settings](#settings).                                |
 | `tools`, `hooks`, `workKinds` | The names the extension contributes (`Contributions.tools[].name`, `hooks[].name`, `workKinds[].name`; a placed hook by its inner hook's name). No duplicates. A declared name may go unused: an extension can contribute some only under options. An entry ending in `*` is a [wildcard](#wildcards-names-not-known-in-advance).                                                                         |
 | `instructions`                | The names of the system-prompt sections it may contribute (`Contributions.instructions[].name`), by exact name: no `*`, no duplicates, and not `baseInstructions`, which is reserved for the replacement base (the app uses it to omit the replacement). A declared name may go unused. Contributing any needs the `system-prompt:extend` grant; see [`system-prompt:extend`](#the-system-prompt-grants). |
 | `attachmentTypes`             | The attachment types it may contribute (`Contributions.attachmentTypes[].name`), by exact name `<extension>.<name>`: inside the extension's own namespace, no `*`, no duplicates. A declared name may go unused. See [Attachment types](contributions.md#attachment-types).                                                                                                                               |
@@ -287,7 +287,8 @@ passed in afterwards changes nothing, and a manifest that is not an object throw
 ## Settings
 
 Each entry of `settings` declares one setting the user can change. Besides `name`, `type`,
-`default` and `description` it has two optional fields that say who may change it:
+`default` and `description` it has three optional fields that say who may change it and whose
+value counts:
 
 - `scope`: `"user"` (the default) or `"project"`. A `user` setting is set only from the user's own
   files (the global and the profile layer). A `project` setting may also be set from a
@@ -296,6 +297,16 @@ Each entry of `settings` declares one setting the user can change. Besides `name
   while the workspace is trusted. `restricted: true` with `scope: "user"` is rejected, because a
   `user` setting is never read from a workspace, so the flag would promise a protection that does
   nothing; a restricted setting must say `"scope": "project"`.
+- `precedence`: a key of the layer-order table `LAYER_ORDERS`
+  (`src/manifest/manifest.constants.ts`), `"user"` by default. It is the order the layers are read
+  in, strongest first, and the first that sets the setting decides it, whole: `"user"` reads the
+  global layer, then the profile's, then the workspace's, so a repository's file never overrides
+  the user's own; `"workspace"` reads the workspace, then the profile, then the global layer, so the
+  most specific layer wins and the others only fill in where it says nothing. An order that reads
+  the workspace before one of the user's own layers is only allowed for a setting that is `project`
+  and `restricted` (the manifest is rejected otherwise), so an untrusted repository can never
+  override the user: its value is left out, reported as `restricted`, and the next layer decides.
+  The check is derived from the table, so a new order needs no change to it.
 
 ```json
 {
@@ -315,6 +326,15 @@ Each entry of `settings` declares one setting the user can change. Besides `name
       "description": "Where notes are exported, inside the project",
       "scope": "project",
       "restricted": true
+    },
+    {
+      "name": "notes.skip-folders",
+      "type": "string-list",
+      "default": [],
+      "description": "Folders notes never read; a project's own list replaces the user's",
+      "scope": "project",
+      "restricted": true,
+      "precedence": "workspace"
     }
   ]
 }
@@ -325,6 +345,29 @@ it only if a hostile repository setting it is harmless. A `project` string setti
 repository controls: an extension that uses it as a path or a URL must confine it itself, or
 declare it `restricted`. How the layers combine, and what happens to a workspace value that is not
 allowed, is in [lifecycle](lifecycle.md#where-setting-values-come-from).
+
+### Setting types
+
+A setting's `type` is a key of one table, `settingTypes` in
+`src/manifest/setting-types.validator.ts`, and its `default` must be a value of that type:
+
+| Type          | A value is                                                           | A TypeScript value is |
+| ------------- | -------------------------------------------------------------------- | --------------------- |
+| `string`      | a string, at most 1000 characters in a settings file                 | `string`              |
+| `number`      | a number                                                             | `number`              |
+| `boolean`     | `true` or `false`                                                    | `boolean`             |
+| `string-list` | a list of strings (at most 1000, each at most 1000 characters), `[]` | `readonly string[]`   |
+
+A list is one value: the layer that sets it sets all of it, and an empty list is a value (it
+overrides what the layers below set), not an absence. A list read by an extension is frozen.
+
+**Adding a type** is one entry in that table: what a settings file may hold (`value`) and what a
+manifest may declare as its default (`default`). The manifest schema, the settings-file schema,
+the check of a value against its declaration, the message that names a type, the JSON Schema
+(`npm run schema -w @sheavly/extension`) and the TypeScript types (`SettingTypes`, `SettingValue`,
+`SettingManifest`) are all derived from it. The compiler then points at the one test that must
+learn the type (`manifest-setting-types.validator.test.ts` holds a sample default for every
+type) and at the fake that builds a declaration from a value (`fakeSetting`).
 
 ### No credential settings
 

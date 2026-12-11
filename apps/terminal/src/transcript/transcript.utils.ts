@@ -166,6 +166,7 @@ function cardOf(params: {
     parent,
     root: chain.at(-1) ?? parent,
     ...(node.status !== undefined && { status: node.status }),
+    ...(node.modelId !== undefined && { modelId: node.modelId }),
     state: node.state,
     ...(node.lastOutcome !== undefined && { outcome: node.lastOutcome }),
     ...(node.spawnedBy !== undefined && { spawnedBy: node.spawnedBy }),

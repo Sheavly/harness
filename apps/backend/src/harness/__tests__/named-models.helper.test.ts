@@ -73,6 +73,16 @@ describe('namedModels', () => {
     expect(active.active).toBe(OPUS);
   });
 
+  it('says the id of the model a name stands for, matched as a name is, and none for a name not offered', () => {
+    const { models } = world([]);
+    const named = namedModels({ models, onModelCall: undefined });
+
+    expect(named.idOf?.('sonnet 5.5')).toBe(SONNET);
+    expect(named.idOf?.(' Opus 5.5 ')).toBe(OPUS);
+    expect(named.idOf?.('Haiku 5.5')).toBeUndefined();
+    expect(named.idOf?.('Gemini')).toBeUndefined();
+  });
+
   it('runs at medium when the choice carries no effort', () => {
     const { models } = world([]);
 

@@ -3,6 +3,7 @@ import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import { entryEventSchema } from '@sheavly/protocol/event/event.validator';
 import { callIdSchema, messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
+import type { ModelId } from '@sheavly/protocol/model/model.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
@@ -24,6 +25,8 @@ type CardParams = {
   status?: string;
   state?: SubAgentCard['state'];
   outcome?: RunOutcome;
+  /** The id of the model it runs on, as the tree records it. */
+  modelId?: ModelId;
 };
 
 /**
@@ -171,6 +174,7 @@ export function feedItems() {
         status,
         state,
         outcome,
+        modelId,
       } = params;
 
       return {
@@ -184,6 +188,7 @@ export function feedItems() {
           root: nodeIdSchema.parse('main'),
           state: state ?? 'running',
           ...(status !== undefined && { status }),
+          ...(modelId !== undefined && { modelId }),
           ...(outcome !== undefined && { outcome }),
           ...(spawnedBy !== undefined && { spawnedBy: callIdSchema.parse(spawnedBy) }),
         },

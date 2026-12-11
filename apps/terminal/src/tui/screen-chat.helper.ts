@@ -14,6 +14,7 @@ import type { AskedApproval } from '../client/client.types.js';
 import type { RemoteConversation } from '../client/conversation.service.js';
 import { configureHyperlinks, createFileLinker } from '../links/links.helper.js';
 import { createChatLook } from '../render/chat-look.utils.js';
+import { ModelNames } from '../render/model-names.service.js';
 import type { ApprovalWaits } from '../render/approval-waits.service.js';
 import { Renderer } from '../render/render.service.js';
 import { ReactView } from '../react-screen/react-view.service.js';
@@ -103,10 +104,16 @@ export async function startScreenChat(params: {
     onQuit: () => leave('detach'),
     onExpand: () => session.describeLatest(),
   });
+  // The names of the conversation's models, for the cards of its sub-agents.
+  const names = new ModelNames();
+
+  names.fill([details.model, ...details.models]);
+
   const renderer = new Renderer(
     screen.write,
     createChatLook({ palette, columns: () => harnessColumns(view.columns) }),
     screen.reply,
+    names,
   );
   // The live views of the screen, drawn in its footer and its status line.
   // Held in an object: the session below is made first and its callbacks read it when called.

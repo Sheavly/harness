@@ -73,6 +73,7 @@ function restoredWorld(params: {
   /** What the app shares, read afresh each time like a live getter: a function can change it. */
   tools?: SubAgentOptions['tools'] | (() => SubAgentOptions['tools']);
   selectProvider?: SubAgentOptions['selectProvider'];
+  models?: SubAgentOptions['models'];
   readHistory?: () => Promise<readonly HistoryMessage[] | undefined>;
   modelStored?: boolean;
 }) {
@@ -110,6 +111,7 @@ function restoredWorld(params: {
       return typeof shared === 'function' ? shared() : shared;
     },
     ...(params.selectProvider && { selectProvider: params.selectProvider }),
+    ...(params.models && { models: params.models }),
   };
 
   rememberRestored({
@@ -198,6 +200,50 @@ describe('a restored idle sub-agent that is messaged', () => {
     expect(world.runs).toEqual([]);
     // Nothing is kept of the failed attempt: it can be messaged again.
     expect(world.sessions.get(world.child.id)?.state).toBe('idle');
+  });
+
+  it.each([
+    ['is not run when the model it was stored on is no longer allowed', false],
+    ['is run on its stored model when that model is allowed', true],
+  ])('%s: the selector is asked only when it is', async (_what, allowed) => {
+    const selectProvider = vi.fn(() => ({ provider }));
+    const world = restoredWorld({
+      selectProvider,
+      models: { names: [], select: () => undefined, allows: (id) => allowed && id === MODEL },
+    });
+    const answer = await world.message('go on');
+
+    // A refused message starts no task, so there is nothing to settle.
+    if (allowed) await settled();
+
+    expect(selectProvider).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(world.runs).toHaveLength(allowed ? 1 : 0);
+    expect(answer.includes('is not one a sub-agent may run on here now')).toBe(!allowed);
+    expect(world.sessions.get(world.child.id)?.state).toBe('idle');
+  });
+
+  it('is judged against the allowed models even when the app has no selector, and refused', async () => {
+    const world = restoredWorld({
+      models: { names: [], select: () => undefined, allows: () => false },
+    });
+    const answer = await world.message('go on');
+
+    expect(answer).toContain('is not one a sub-agent may run on here now');
+    expect(world.runs).toEqual([]);
+  });
+
+  it('is not run on a restriction when no model was stored for it, with or without a selector', async () => {
+    for (const selectProvider of [undefined, () => ({ provider })]) {
+      const world = restoredWorld({
+        ...(selectProvider && { selectProvider }),
+        modelStored: false,
+        models: { names: [], select: () => undefined, allows: () => true },
+      });
+      const answer = await world.message('go on');
+
+      expect(answer).toContain('no model was stored');
+      expect(world.runs).toEqual([]);
+    }
   });
 
   it('is not run when a tool its history called is gone: the answer names the tool, and no task starts', async () => {

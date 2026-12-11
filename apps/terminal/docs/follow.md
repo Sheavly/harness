@@ -35,8 +35,10 @@ that is already running: set `BACKEND_URL` and `BACKEND_TOKEN`. It never starts 
   no views channel says nothing.
 - The status line: `working` while the agent runs, `ready` while it is idle between prompts, `ended`
   once it has ended; the model it runs on and its effort; `mode: read-only`; and the agent's own usage
-  (its cost and how full its context is), not the conversation's. The model is its id, as the tree
-  carries it.
+  (its cost and how full its context is), not the conversation's. The model is its name, as the
+  conversation lists its models (read once, before the agent is found, through `ModelNames`); a
+  model the conversation does not list, or a conversation whose details cannot be read, says
+  `model unknown`, never an id.
 - When the agent ends, everything is drawn, the end is said (`sub-agent ended: <state>`), and the
   screen stays until you leave, and leaving exits 0. If the conversation closes after the agent
   ended, nothing changes (nothing more is drawn) and Ctrl+C exits 0. If the tree, the usage or the

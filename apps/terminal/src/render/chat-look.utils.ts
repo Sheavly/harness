@@ -14,6 +14,9 @@ import { resultRow } from './result-row.utils.js';
  */
 const nested = (indent: string) => indent.slice(2);
 
+/** The small text a sub-agent's card ends with when its model's name is known: ` · <name>`. */
+const onModel = (model: string | undefined) => (model === undefined ? '' : ` · ${model}`);
+
 /** Everything the chat look says except how it shows a file change, a failure or an output. */
 function stepsOf(params: {
   palette: Palette;
@@ -118,15 +121,15 @@ function stepsOf(params: {
     },
     // `indent` is two columns per level with the main agent's children at one level; a direct
     // sub-agent's lines sit at column 0 like any step, and each level deeper is two more.
-    subAgentStarted: ({ indent, title }) =>
-      `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary('started')}\n`,
+    subAgentStarted: ({ indent, title, model }) =>
+      `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary(`started${onModel(model)}`)}\n`,
     subAgentStatus: ({ indent, title, status }) =>
       `${nested(indent)}  ${paint.text.secondary(`⎿ ${title}: ${status}`)}\n`,
     subAgentEnded: ({ indent, title, state }) =>
       `${nested(indent)}${paint.identity.agent('◆')} ${title} ${state === 'completed' ? paint.status.success(state) : paint.status.warning(state)}\n`,
     subAgentRows: {
-      running: ({ indent, title, taskId }) =>
-        `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary(`· running as ${taskId}`)}\n`,
+      running: ({ indent, title, taskId, model }) =>
+        `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary(`· running as ${taskId}${onModel(model)}`)}\n`,
       // The task's id is on both rows, so sub-agents with one title can be told apart.
       finished: ({ indent, title, taskId, elapsed, output }) => {
         const head = `${nested(indent)}${paint.identity.agent('◆')} ${title} ${paint.text.secondary('·')} ${paint.status.success('completed')} ${paint.text.secondary(`${taskId} · ${elapsed}`)}\n`;

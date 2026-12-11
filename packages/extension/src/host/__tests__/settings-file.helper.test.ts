@@ -4,6 +4,7 @@ import {
   MAX_SETTINGS_FILE_CHARS,
   MAX_SETTINGS_FILE_ENTRIES,
 } from '../settings-file.constants.js';
+import { MAX_LIST_SIZE } from '../../manifest/manifest.constants.js';
 import { parseSettingsFile } from '../settings-file.helper.js';
 
 const SOURCE = '/home/user/.sheavly/settings.json';
@@ -34,6 +35,39 @@ describe('parseSettingsFile', () => {
     expect(result.ok && Object.isFrozen(result.values)).toBe(true);
   });
 
+  it('accepts a list of strings, empty or not, frozen', () => {
+    const result = parseSettingsFile({
+      text: JSON.stringify({ settings: { 'notes.names': ['a', 'b'], 'notes.none': [] } }),
+      source: SOURCE,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      values: { 'notes.names': ['a', 'b'], 'notes.none': [] },
+    });
+    expect(result.ok && Object.isFrozen(result.values['notes.names'])).toBe(true);
+  });
+
+  it('holds a parsed list so it cannot be changed by whoever reads it', () => {
+    const result = parseSettingsFile({
+      text: JSON.stringify({ settings: { 'notes.names': ['a'] } }),
+      source: SOURCE,
+    });
+    const names = result.ok ? result.values['notes.names'] : undefined;
+
+    expect(() => (names as string[]).push('b')).toThrow(TypeError);
+    expect(names).toEqual(['a']);
+  });
+
+  it('refuses a list over the item cap and one with a string over the cap', () => {
+    const items = (size: number) => Array.from({ length: size }, () => 'x');
+    const list = (values: string[]) => JSON.stringify({ settings: { 'notes.a': values } });
+
+    expect(parseSettingsFile({ text: list(items(MAX_LIST_SIZE)), source: SOURCE }).ok).toBe(true);
+    expect(problemOf(list(items(MAX_LIST_SIZE + 1)))).toMatch(/one of the types/);
+    expect(problemOf(list(['x'.repeat(MAX_SETTING_VALUE_CHARS + 1)]))).toMatch(/at most/);
+  });
+
   it('accepts an empty settings object', () => {
     expect(parseSettingsFile({ text: '{"settings":{}}', source: SOURCE })).toEqual({
       ok: true,
@@ -50,7 +84,9 @@ describe('parseSettingsFile', () => {
     ['a settings array', '{"settings":[]}'],
     ['a settings string', '{"settings":"x"}'],
     ['a null value', '{"settings":{"notes.a":null}}'],
-    ['an array value', '{"settings":{"notes.a":[1]}}'],
+    ['a list of numbers', '{"settings":{"notes.a":[1]}}'],
+    ['a list holding a list', '{"settings":{"notes.a":[["x"]]}}'],
+    ['a list holding null', '{"settings":{"notes.a":[null]}}'],
     ['an object value', '{"settings":{"notes.a":{"b":1}}}'],
     ['a name without an extension', '{"settings":{"max":1}}'],
     ['an uppercase name', '{"settings":{"notes.Max":1}}'],
@@ -117,7 +153,11 @@ describe('parseSettingsFile', () => {
   });
 
   it.each([
-    ['a value of the wrong kind', `{"settings":{"notes.a":["${SECRET}"]}}`],
+    ['a value of the wrong kind', `{"settings":{"notes.a":["${SECRET}",1]}}`],
+    [
+      'a list with a secret over the item cap',
+      `{"settings":{"notes.a":["${SECRET.repeat(100)}"]}}`,
+    ],
     ['a secret in an unknown top-level key', `{"settings":{},"token":"${SECRET}"}`],
     ['a secret as an entry name', `{"settings":{"${SECRET}":1}}`],
     ['a secret in an object value', `{"settings":{"notes.a":{"k":"${SECRET}"}}}`],

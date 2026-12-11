@@ -20,11 +20,15 @@ import {
 } from './manifest-names.utils.js';
 import {
   CREDENTIAL_WORDS,
+  DEFAULT_SETTING_PRECEDENCE,
   GRANT_PATTERN,
   MAX_LIST_SIZE,
   MAX_TEXT_LENGTH,
 } from './manifest.constants.js';
-import type { Problem } from './manifest.types.js';
+import type { Problem, SettingManifest, SettingPrecedence } from './manifest.types.js';
+import { settingPrecedenceNames, workspaceOutranksUser } from './setting-precedence.utils.js';
+import { nonEmpty } from './setting-types.utils.js';
+import { settingTypes } from './setting-types.validator.js';
 
 /** What the cross-field checks read: the manifest as the object schema parsed it. */
 type Fields = {
@@ -36,7 +40,12 @@ type Fields = {
     provides: string[];
     grants?: Record<string, string[]> | undefined;
   };
-  settings: { name: string; scope: 'user' | 'project'; restricted: boolean }[];
+  settings: {
+    name: string;
+    scope: 'user' | 'project';
+    restricted: boolean;
+    precedence: SettingPrecedence;
+  }[];
   tools: string[];
   hooks: string[];
   instructions: string[];
@@ -91,18 +100,23 @@ const settingBase = {
   scope: z.enum(['user', 'project']).default('user'),
   /** A `project` setting a workspace may set only when the workspace is trusted. */
   restricted: z.boolean().default(false),
+  /** Which layer decides when several set it: a key of the layer-order table, `user` by default. */
+  precedence: z.enum(nonEmpty(settingPrecedenceNames())).default(DEFAULT_SETTING_PRECEDENCE),
 };
 
-/** A setting's declaration: its `default` must be of its `type`, so the two are one union. */
-const settingSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    ...settingBase,
-    type: z.literal('string'),
-    default: z.string().max(MAX_TEXT_LENGTH),
-  }),
-  z.strictObject({ ...settingBase, type: z.literal('number'), default: z.number() }),
-  z.strictObject({ ...settingBase, type: z.literal('boolean'), default: z.boolean() }),
-]);
+/**
+ * A setting's declaration: its `default` must be of its `type`, so the two are one union, with a
+ * member for each type of the setting-type table. The cast gives the union the type written out
+ * in `SettingManifest`: a schema built from a table cannot infer one.
+ */
+const settingSchema = z.discriminatedUnion(
+  'type',
+  nonEmpty(
+    Object.entries(settingTypes).map(([type, schemas]) =>
+      z.strictObject({ ...settingBase, type: z.literal(type), default: schemas.default }),
+    ),
+  ),
+) as z.ZodType<SettingManifest>;
 
 /**
  * Names listed twice, or wildcards written wrongly, in tools, hooks, instructions, work kinds and
@@ -234,7 +248,25 @@ function restrictedProblems(settings: Fields['settings']): Problem[] {
   );
 }
 
-/** Settings are named `<extension>.<setting>`, once each, and `restricted` only on a `project` one. */
+/**
+ * A precedence that reads the workspace before the user's own layers lets a repository's file
+ * override the user, so it is only for a setting a workspace may set at all (`project`) and only
+ * while it is trusted (`restricted`).
+ */
+function precedenceProblems(settings: Fields['settings']): Problem[] {
+  return settings.flatMap(({ precedence, restricted, scope }, index) =>
+    workspaceOutranksUser(precedence) && !(restricted && scope === 'project')
+      ? [
+          {
+            path: ['settings', index, 'precedence'],
+            message: `precedence "${precedence}" reads the workspace before the user's own settings, so the setting must have scope "project" and be restricted: an untrusted repository must not override the user`,
+          },
+        ]
+      : [],
+  );
+}
+
+/** Settings are named `<extension>.<setting>`, once each, `restricted` only on a `project` one, and a precedence that lets a workspace win only on a restricted one. */
 function settingProblems(fields: Fields): Problem[] {
   const list = fields.settings.map((setting) => setting.name);
 
@@ -243,6 +275,7 @@ function settingProblems(fields: Fields): Problem[] {
     ...repeats({ path: ['settings'], list }),
     ...credentialNameProblems(fields.settings),
     ...restrictedProblems(fields.settings),
+    ...precedenceProblems(fields.settings),
   ];
 }
 
