@@ -5,12 +5,13 @@ describe('closing a forgettable sub-agent', () => {
   it('closes an idle subtree and lists each agent with its title, owner and reason', () => {
     const world = idleWorld();
     const { agent, child } = world.idleChain(['Reader', 'Helper']);
+    const [agentNode, childNode] = [agent, child].map(world.nodeOf);
     const outcome = world.close(agent, 'idle_time');
 
     expect(outcome).toEqual({
       closed: [
-        { id: agent, title: 'Reader', ownerId: world.main, reason: 'idle_time' },
-        { id: child, title: 'Helper', ownerId: agent, reason: 'idle_time' },
+        { id: agent, nodeId: agentNode, title: 'Reader', ownerId: world.main, reason: 'idle_time' },
+        { id: child, nodeId: childNode, title: 'Helper', ownerId: agent, reason: 'idle_time' },
       ],
     });
     // Released: gone from the registry, so a start's re-check of `idle` finds nothing to run on.
@@ -61,7 +62,7 @@ describe('who may close a sub-agent', () => {
     const other = world.idleAgent();
     const before = world.registry.list().map((session) => ({ ...session }));
 
-    expect(world.close(agent, 'owner', other)).toEqual({ refused: 'not_owner' });
+    expect(world.close(agent, 'owner_cap', other)).toEqual({ refused: 'not_owner' });
     expect(world.registry.list()).toEqual(before);
   });
 
@@ -69,8 +70,8 @@ describe('who may close a sub-agent', () => {
     const world = idleWorld();
     const { agent, child } = world.idleChain();
 
-    expect(world.close(child, 'owner', child)).toEqual({ refused: 'not_owner' });
-    expect(world.close(child, 'owner', world.main)).toEqual({ refused: 'not_owner' });
+    expect(world.close(child, 'owner_cap', child)).toEqual({ refused: 'not_owner' });
+    expect(world.close(child, 'owner_cap', world.main)).toEqual({ refused: 'not_owner' });
     expect(world.registry.get(child)).toBeDefined();
     expect(world.registry.get(agent)).toBeDefined();
   });
@@ -79,8 +80,12 @@ describe('who may close a sub-agent', () => {
     const world = idleWorld();
     const { agent, child } = world.idleChain();
 
-    expect(world.close(child, 'owner', agent)).toEqual({
-      closed: [{ id: child, title: 'Child', ownerId: agent, reason: 'owner' }],
+    const childNode = world.nodeOf(child);
+
+    expect(world.close(child, 'owner_cap', agent)).toEqual({
+      closed: [
+        { id: child, nodeId: childNode, title: 'Child', ownerId: agent, reason: 'owner_cap' },
+      ],
     });
     expect(world.registry.get(child)).toBeUndefined();
   });
@@ -91,7 +96,7 @@ describe('who may close a sub-agent', () => {
 
     world.close(gone);
 
-    expect(world.close(gone, 'owner', world.main)).toEqual({ refused: 'unknown' });
+    expect(world.close(gone, 'owner_cap', world.main)).toEqual({ refused: 'unknown' });
   });
 });
 

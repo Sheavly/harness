@@ -24,6 +24,7 @@ import { ApprovalsScope } from './approvals.service.js';
 import { AttachmentReaderScope } from './attachment-reader.service.js';
 import { BackgroundTasksScope } from './background-tasks.service.js';
 import { ChildSessionsScope } from './child-sessions.service.js';
+import { ClosedAgents } from './closed-agents.service.js';
 import { HistoryScope } from './history.service.js';
 import { IdleAgents } from './idle-agents.service.js';
 import { ModelScope } from './model.service.js';
@@ -70,7 +71,15 @@ export function runServices(params: {
 }): HostService[] {
   const { harness, outputs, runSession, attachments, attachmentAccess, historyAccess } = params;
   const { sessions, tasks, mainSession, approvals } = harness;
-  const reader = new NodeReader({ nodes: harness.nodes, sessions, tasks });
+  // The reasons the host closed sub-agents for, which `NODES` tells the owner and its ancestors.
+  // Memory only, so a reopened conversation starts with none. Nothing writes it yet.
+  const closedAgents = new ClosedAgents();
+  const reader = new NodeReader({
+    nodes: harness.nodes,
+    sessions,
+    tasks,
+    closed: (id) => closedAgents.lookup(id),
+  });
   // The sub-agents each extension's child-sessions scope started, which its own background-tasks
   // scope may pair a task with (`StartTask.agentSessionId`): the harness's sub-agent tool starts a
   // child and its task through the one extension, and no extension can name another's child.
