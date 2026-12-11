@@ -263,8 +263,11 @@ describe('a log bound to a node in a view of a followed sub-agent', () => {
 
     expect(asked).toEqual([{ channel: 'c3', from: `tail:${String(MAX_TAIL_BYTES)}` }]);
     expect(world.subscriptions().every(({ approvals }) => approvals === undefined)).toBe(true);
-    // Reads only: the channels, and the tree once to know what kind of node the log binds.
-    expect(new Set(world.routes())).toEqual(new Set(['streamChannels', 'getTree']));
+    // Reads only: the model names, the channels, and the tree once to know what kind of node the
+    // log binds.
+    expect(new Set(world.routes())).toEqual(
+      new Set(['getConversation', 'streamChannels', 'getTree']),
+    );
     expect(world.routes().filter((route) => route === 'getTree')).toHaveLength(1);
   });
 });

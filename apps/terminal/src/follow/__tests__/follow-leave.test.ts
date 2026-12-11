@@ -46,7 +46,8 @@ describe('a signal while the backend has not answered', () => {
       const { world, requests } = recordedWorld({ silentTree: true });
       const shown = showing({ world, node: 'helper' });
 
-      await until(() => requests.length >= 1);
+      // The model names answer at once; the tree is the request that never does.
+      await until(() => requests.length >= 2);
       process.emit(signal);
       await shown.done;
 
@@ -55,8 +56,8 @@ describe('a signal while the backend has not answered', () => {
       expect(shown.drawn()).toBe('');
       expect(shown.terminal.stopped).toBe(false);
       expect(listeners()).toEqual(before);
-      // Only the tree was ever asked for: the follower never got as far as the agent.
-      expect(world.routes()).toEqual(['streamChannels']);
+      // The model names, then only the tree: the follower never got as far as the agent.
+      expect(world.routes()).toEqual(['getConversation', 'streamChannels']);
     },
   );
 });

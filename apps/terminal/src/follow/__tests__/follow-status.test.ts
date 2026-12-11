@@ -7,8 +7,21 @@ import { followedAgentOf } from '../follow-target.utils.js';
 import { nodeStatusOf, usageStatusOf } from '../follow-status.utils.js';
 import { showing } from '../testing/follow-show.fake.js';
 import { followWorld, HELPER } from '../testing/follow-world.fake.js';
+import { MODEL_NAME, NO_MODEL } from '../follow.constants.js';
+import { ModelNames } from '../../render/model-names.service.js';
+import { MAX_CARD_MODEL_CHARS } from '../../render/render.constants.js';
 
 const CTRL_C = '\u0003';
+
+/** The names a conversation gives its models: the helper's model is the one in `MODEL_NAME`. */
+function namesOf(): ModelNames {
+  const names = new ModelNames();
+
+  names.fill([{ id: HELPER.modelId as never, name: MODEL_NAME }]);
+
+  return names;
+}
+
 const MAIN = { kind: 'agent', id: 'main', title: 'main', state: 'running', startedAt: 1 };
 
 /** The sub-agent `helper` as the tree holds it, in `state`. */
@@ -31,13 +44,34 @@ describe('the status line of a followed sub-agent', () => {
     ['completed', 'ended'],
     ['failed', 'ended'],
   ] as const)('says a %s agent is %s, read-only, on its model and effort', (state, shown) => {
-    expect(nodeStatusOf(helperIn(state))).toEqual({
+    expect(nodeStatusOf({ node: helperIn(state), names: namesOf() })).toEqual({
       state: shown,
-      model: '4b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a31',
+      model: MODEL_NAME,
       modelEffort: 'medium',
       mode: 'read-only',
       tasks: 0,
     });
+  });
+
+  it('shows a hostile model name as one bounded line: no line break, no escape, cut short', () => {
+    const names = new ModelNames();
+
+    names.fill([
+      { id: HELPER.modelId as never, name: `bad\nname\u001b[31m\u202e${'x'.repeat(200)}` },
+    ]);
+
+    const { model } = nodeStatusOf({ node: helperIn('running'), names });
+
+    for (const hostile of ['\n', '\u001b', '\u202e']) expect(model).not.toContain(hostile);
+
+    // The cap, and the short marker `modelLine` adds where it cut.
+    expect(model.length).toBeLessThanOrEqual(MAX_CARD_MODEL_CHARS + 20);
+  });
+
+  it('never shows an id for a model the conversation does not list', () => {
+    const status = nodeStatusOf({ node: helperIn('running'), names: new ModelNames() });
+
+    expect(status.model).toBe(NO_MODEL);
   });
 
   it('shows the node’s usage and context, and none before it has a record', () => {
@@ -69,7 +103,8 @@ describe('the status line of a followed sub-agent', () => {
         .findLast((row) => row.includes('read-only')) ?? '';
 
     expect(status).toContain('working');
-    expect(status).toContain('4b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a31');
+    expect(status).toContain(MODEL_NAME);
+    expect(status).not.toContain('4b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a31');
     expect(status).toContain('medium');
     expect(status).toContain('mode: read-only');
     // The node's four calls (~$0.04), not the conversation's total of five.

@@ -3,10 +3,12 @@ import type { FakeHandlers } from '@sheavly/client/testing/testing.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { subscribeRequestSchema } from '@sheavly/protocol/subscription/subscription.validator';
 import { nodeFeeds, routeChannels } from '../../testing/channels-feed.fake.js';
+import { fakeConversationDetails } from '../../testing/workbook-run.fake.js';
 import { backendOver } from '../../testing/remote-conversation.fake.js';
 import { childNode, treeFeed } from '../../testing/tree-feed.fake.js';
 import { usageFeed } from '../../testing/usage-feed.fake.js';
 import { viewsFeed } from '../../testing/views-feed.fake.js';
+import { MODEL_NAME } from '../follow.constants.js';
 import { parseFollowArgs } from '../follow-args.utils.js';
 
 export const WORLD_CONVERSATION = conversationIdSchema.parse(
@@ -47,6 +49,7 @@ export function followWorld(
   const usage = params.usage ?? usageFeed();
   const views = params.views === null ? undefined : (params.views ?? viewsFeed());
   const server = fakeServer({
+    getConversation: () => fakeConversationDetails('/work', { id: MODEL, name: MODEL_NAME }),
     streamChannels: (call) =>
       routeChannels({ call, tree, nodes: channels, usage, ...(views && { views }) }),
     // A read of the tree as it stands: what a source of a bound log asks to know a node's kind.

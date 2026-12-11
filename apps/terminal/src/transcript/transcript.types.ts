@@ -2,6 +2,7 @@ import type { RunStartCause } from '@sheavly/protocol/channel/channel.types';
 import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { ItemEvent } from '@sheavly/protocol/item/item.types';
 import type { CallId, MessageId } from '@sheavly/protocol/message/message.types';
+import type { ModelId } from '@sheavly/protocol/model/model.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { TreeChannelEntry, TreeView } from '@sheavly/protocol/tree/tree.types';
@@ -28,6 +29,8 @@ export type SubAgentCard = {
   parent: NodeId;
   root: NodeId;
   status?: string;
+  /** The model it runs on, as the tree records it (a UI turns it into a name). */
+  modelId?: ModelId;
   state: TreeView['nodes'][number]['state'];
   outcome?: RunOutcome;
   spawnedBy?: CallId;

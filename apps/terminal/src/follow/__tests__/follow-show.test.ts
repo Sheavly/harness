@@ -139,7 +139,11 @@ describe('following one sub-agent', () => {
     await shown.type(CTRL_C);
     await shown.done;
 
-    expect(world.routes()).toEqual(Array.from({ length: 4 }, () => 'streamChannels'));
+    // The conversation's model names, then the four reads of the tree, views, usage and channel.
+    expect(world.routes()).toEqual([
+      'getConversation',
+      ...Array.from({ length: 4 }, () => 'streamChannels'),
+    ]);
     expect(world.subscriptions().map(({ subscriptions }) => subscriptions)).toEqual([
       [{ channel: 'tree', from: 'snapshot' }],
       [{ channel: 'views', from: 'snapshot' }],

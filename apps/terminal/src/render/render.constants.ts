@@ -34,6 +34,9 @@ export const EXTENSION_NODE_PREVIEW_MAX = 120;
  */
 export const MAX_TRACKED_ITEMS = 1000;
 
+/** The most characters of a model's name a sub-agent's card shows; a longer name is cut. */
+export const MAX_CARD_MODEL_CHARS = 40;
+
 /** The most causes of a failure that are followed to say it: a longer chain is not shown past it. */
 export const MAX_FAILURE_CAUSES = 8;
 

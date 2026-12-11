@@ -109,6 +109,13 @@ start it in (the default workspace), and calls the real API, so it costs money. 
     refusal, or a client's edit of the queue that took it out. Waiting for the chat to be idle (the
     end of piped input) waits for those, so two identical lines are told apart and a wake run's
     `done` pays nothing.
+  - A sub-agent's card says, in a small text after `started` (and on the `running as` row of one
+    started in the background), the name of the model it runs on, as the conversation lists its
+    models (`ModelNames`, filled from the conversation's details; `◆ Review started · Sonnet 5.5`).
+    The name is one escaped line cut to `MAX_CARD_MODEL_CHARS`; a model the conversation does not
+    list is left out, so an id is never shown, and the plain log look is unchanged. Only the screen
+    chat and `follow` are given the names: the line chat, the demo, the workbook and replay draw
+    their cards without a model.
   - A sub-agent's card is drawn where the main agent calls the tool that started it: a card of a
     sub-agent of the main agent is held until the main agent shows that call, with what comes about
     that sub-agent after it, in order. A card with no call, one of a deeper sub-agent and one whose

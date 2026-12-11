@@ -2,6 +2,7 @@ import type { EntryEvent } from '@sheavly/protocol/event/event.types';
 import type { CallId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { TaskId } from '@sheavly/protocol/task/task.types';
+import type { ModelNames } from './model-names.service.js';
 import { DIRECT_SUB_AGENT_DEPTH, MAX_TRACKED_ITEMS } from './render.constants.js';
 import type { AgentCard, Look } from './render.types.js';
 import { shownTaskId } from './render.utils.js';
@@ -39,13 +40,17 @@ export class SubAgentRows {
   /** The calls whose step is drawn, oldest first: a start card that names one has nothing to wait for. */
   readonly #shown = new Set<CallId>();
 
-  constructor(look: Look) {
+  /** The names of the models a card says, when the screen knows them. */
+  readonly #names: ModelNames | undefined;
+
+  constructor(look: Look, names?: ModelNames) {
     this.#look = look;
+    this.#names = names;
   }
 
   /** A card of the feed: drawn now, held for what completes it, or left out as redundant. */
   card(item: AgentCard): string {
-    if (!this.#look.subAgentRows) return cardLine({ look: this.#look, item });
+    if (!this.#look.subAgentRows) return this.#line(item);
 
     const { agent } = item;
 
@@ -53,7 +58,7 @@ export class SubAgentRows {
 
     // A card about an agent whose start still waits for its call: it is not launched, say so first.
     const released = this.#releaseStartOf(agent.id);
-    const line = cardLine({ look: this.#look, item });
+    const line = this.#line(item);
 
     if (item.change === 'status') return released + line;
 
@@ -94,7 +99,7 @@ export class SubAgentRows {
     // One launch is one card's: a card the same call id names again stays for the step's end.
     this.#started = this.#started.filter((held) => held !== card);
 
-    const fields = cardFields(card.agent);
+    const fields = cardFields({ agent: card.agent, names: this.#names });
 
     this.#launched.set(card.agent.id, { taskId, fields, finished: false });
 
@@ -136,7 +141,7 @@ export class SubAgentRows {
     if (!clean) {
       this.#launched.delete(agentId);
 
-      return { text: card ? cardLine({ look: this.#look, item: card }) : '', consumed: false };
+      return { text: card ? this.#line(card) : '', consumed: false };
     }
 
     const { elapsed, output } = taskFacts({ task, at });
@@ -158,7 +163,7 @@ export class SubAgentRows {
     for (const { agent } of ended) this.#launched.delete(agent.id);
     this.#ended.clear();
 
-    return started + ended.map((item) => cardLine({ look: this.#look, item })).join('');
+    return started + ended.map((item) => this.#line(item)).join('');
   }
 
   /**
@@ -176,7 +181,7 @@ export class SubAgentRows {
       this.#shown.has(spawnedBy) ||
       this.#started.length >= MAX_TRACKED_ITEMS
     ) {
-      return cardLine({ look: this.#look, item });
+      return this.#line(item);
     }
 
     this.#started.push(item);
@@ -190,7 +195,12 @@ export class SubAgentRows {
 
     this.#started = this.#started.filter((card) => !drawn.includes(card));
 
-    return drawn.map((item) => cardLine({ look: this.#look, item })).join('');
+    return drawn.map((item) => this.#line(item)).join('');
+  }
+
+  /** The row a card says, with the name of its model when the screen knows it. */
+  #line(item: AgentCard): string {
+    return cardLine({ look: this.#look, item, names: this.#names });
   }
 
   /** Notes that the step of `callId` is drawn, forgetting the oldest past the cap. */
