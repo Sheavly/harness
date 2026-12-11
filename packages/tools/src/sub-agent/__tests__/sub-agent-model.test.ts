@@ -33,27 +33,28 @@ const models: SubAgentModels = {
 
 describe('start_agent model by name', () => {
   it('runs the sub-agent on the named model and records it', async () => {
-    const { result, runAgent, setModel } = await startAgent({
+    const { result, runAgent, startChild } = await startAgent({
       options: { models },
       input: { model: 'sonnet 5.5' },
     });
 
     expect(result.isError).toBe(false);
     expect(runAgent.mock.calls[0]![0].provider).toBe(sonnet.provider);
-    expect(setModel).toHaveBeenCalledWith(
-      expect.objectContaining({ modelId: SONNET, effort: 'medium' }),
+    // The child starts on its model, so its node and its start announcement carry it.
+    expect(startChild).toHaveBeenCalledWith(
+      expect.objectContaining({ model: { modelId: SONNET, effort: 'medium' } }),
     );
   });
 
   it("runs the sub-agent on the parent's model without a name", async () => {
-    const { runAgent, setModel } = await startAgent({ options: { models } });
+    const { runAgent, startChild } = await startAgent({ options: { models } });
 
     expect(runAgent.mock.calls[0]![0].provider).toBe(parentModel.provider);
-    expect(setModel).toHaveBeenCalledWith(expect.objectContaining({ modelId: OPUS }));
+    expect(startChild.mock.calls[0]![0].model?.modelId).toBe(OPUS);
   });
 
   it('refuses a name that is not on offer, naming the ones that are, and starts nothing', async () => {
-    const { result, runAgent, setModel } = await startAgent({
+    const { result, runAgent, startChild } = await startAgent({
       options: { models },
       input: { model: 'gpt-9' },
     });
@@ -62,7 +63,7 @@ describe('start_agent model by name', () => {
     expect(result.content).toContain('gpt-9 is not a model you can choose');
     expect(result.content).toContain('"Sonnet 5.5"');
     expect(runAgent).not.toHaveBeenCalled();
-    expect(setModel).not.toHaveBeenCalled();
+    expect(startChild).not.toHaveBeenCalled();
   });
 
   it('refuses a name when the app offers no models', async () => {

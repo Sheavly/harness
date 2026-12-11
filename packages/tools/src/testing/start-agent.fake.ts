@@ -41,7 +41,7 @@ export async function cancelStartedAgents(): Promise<void> {
 /**
  * Calls `start_agent` from a main session with `options` (the parent's provider and model are
  * Opus unless given) and `input`, and answers the result, the run it started (none for a refused
- * call) and what it recorded as the sub-agent's model.
+ * call) and the `startChild` spy, which shows the model the sub-agent was started on.
  */
 export async function startAgent(params: {
   options?: Partial<SubAgentOptions>;
@@ -51,7 +51,7 @@ export async function startAgent(params: {
   const sessions = new SessionRegistry();
   const parent = sessions.startMain({ title: 'Main' });
   const runAgent = vi.fn<RunWithRegistries>(async () => ({ reason: 'completed', messages: [] }));
-  const setModel = vi.spyOn(sessions, 'setModel');
+  const startChild = vi.spyOn(sessions, 'startChild');
   const result = await runTool({
     tools: [
       createSubAgentTool({
@@ -76,5 +76,5 @@ export async function startAgent(params: {
   // A refused call starts no task, so there is nothing to settle.
   if (!result.isError) await tasks.nextSettled();
 
-  return { result, runAgent, setModel };
+  return { result, runAgent, startChild };
 }
