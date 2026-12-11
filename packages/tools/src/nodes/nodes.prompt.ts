@@ -1,3 +1,5 @@
+import type { ClosedNodeReason } from '@sheavly/runtime/nodes/node-reader.types';
+
 export const nodesPrompts = {
   description:
     'List the nodes below you: the sub-agents you started, the commands and services they and you ' +
@@ -63,6 +65,25 @@ export function activityFooter(params: { last: number; more: boolean }): string 
   return more
     ? `more entries follow: call inspect with since ${String(last)}`
     : `that is the latest entry so far: for what comes next, call inspect with since ${String(last)}`;
+}
+
+const closedLimits: Record<ClosedNodeReason, string> = {
+  owner_cap: 'the cap on idle sub-agents each agent keeps',
+  idle_time: 'the time a sub-agent may stay idle',
+  node_cap: 'the limit on nodes in the conversation',
+};
+
+/**
+ * What the model is told about the id of a sub-agent the host closed on its own: one fixed
+ * sentence per reason, with no title and no text a model wrote.
+ */
+export function closedNodePrompt(params: { id: string; reason: ClosedNodeReason }): string {
+  const { id, reason } = params;
+
+  return (
+    `Sub-agent ${id} was closed to stay within ${closedLimits[reason]}. Its history can still be ` +
+    'searched with search_history, and a new sub-agent can be started with start_agent for more work.'
+  );
 }
 
 /** What the model is told about an id it has no node for: unknown, another branch's or released. */

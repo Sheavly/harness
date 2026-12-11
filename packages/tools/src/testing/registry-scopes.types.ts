@@ -1,3 +1,4 @@
+import type { ClosedNodeLookup } from '@sheavly/runtime/nodes/node-reader.types';
 import type { RunChildParams, RunChildResult } from '@sheavly/runtime/sessions/session-scope.types';
 import type { SessionRegistry } from '@sheavly/runtime/sessions/sessions.service';
 import type { RunSession } from '@sheavly/runtime/sessions/sessions.types';
@@ -16,4 +17,6 @@ export type RegistryScopesOptions = {
   sessions: SessionRegistry;
   tasks: TaskRegistry;
   runAgent: RunWithRegistries;
+  /** What the host remembers of the sub-agents it closed, as the node reader is given it. */
+  closed?: ClosedNodeLookup;
 };
