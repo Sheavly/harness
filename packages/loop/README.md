@@ -63,7 +63,8 @@ Finished-task notices retain their reason, start time, duration and the count of
 messages since the task began. Group deliveries include both aggregate and per-member context;
 ungrouped tasks use their launch description when no grouping reason was supplied. Counts come
 from append-only history, not the shortened model view. Starting-call references are shown only
-while that assistant tool call remains in the view; stored notice snapshots are never rewritten.
+while that assistant tool call remains in the view; the loop never rewrites a stored notice
+snapshot (the storage format chain's last step does, once, for one an older version wrote).
 
 Internal (closed in `exports`): `attachments/` (`presentForProvider`, the one place references
 become bytes or file text, and `keepToolAttachments`, which stores what a tool returned),

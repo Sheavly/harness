@@ -2,11 +2,13 @@ import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { errorCode } from '@sheavly/runtime/errors/errors.utils';
 import {
+  AGENT_HISTORY_LOG_SUFFIX,
+  AGENTS_FOLDER,
   CHANNEL_LOG_SUFFIX,
   CHANNELS_FOLDER,
 } from '../conversation-store/conversation-store.constants.js';
 import { asStoreError } from '../conversation-store/conversation-store.utils.js';
-import { UPGRADE_EVIDENCE_FILES } from './format-chain.constants.js';
+import { MAX_EVIDENCE_AGENT_HISTORIES, UPGRADE_EVIDENCE_FILES } from './format-chain.constants.js';
 
 /**
  * What a repair of the conversation in `folder` would change: the size and modification time of
@@ -22,18 +24,28 @@ export async function readUpgradeEvidence(folder: string): Promise<string> {
     ),
   );
 
-  return [...found, `${CHANNELS_FOLDER}:${await channelEvidence(folder)}`].join('|');
+  return [
+    ...found,
+    `${CHANNELS_FOLDER}:${await logsEvidence({ directory: path.join(folder, CHANNELS_FOLDER), suffix: CHANNEL_LOG_SUFFIX })}`,
+    `${AGENTS_FOLDER}:${await logsEvidence({ directory: path.join(folder, AGENTS_FOLDER), suffix: AGENT_HISTORY_LOG_SUFFIX, limit: MAX_EVIDENCE_AGENT_HISTORIES })}`,
+  ].join('|');
 }
 
 /**
- * The channel logs of `folder` (the names that end in `CHANNEL_LOG_SUFFIX`), sorted, each with its
- * size and modification time. The folder's own time is not part of it and neither is any other
- * name: a step that writes a temporary log beside the channels and removes it (the replacement's
- * `<channel>.replace`, which does not end in `.jsonl`) moves the folder's time without changing a
- * channel, and a failed step would never be remembered. A log added or removed changes the list.
+ * The logs of `directory` (the names that end in `suffix`), sorted, each with its size and
+ * modification time; with a `limit`, the first that many and the number left out. The folder's own
+ * time is not part of it and neither is any other name: a step that writes a temporary log beside
+ * the logs and removes it (the replacement's `<log>.replace`, which does not end in the suffix)
+ * moves the folder's time without changing a log, and a failed step would never be remembered. A log
+ * added or removed changes the list, and so does a backup kept beside a history: it does not end
+ * in the suffix, so it does not.
  */
-async function channelEvidence(folder: string): Promise<string> {
-  const directory = path.join(folder, CHANNELS_FOLDER);
+async function logsEvidence(params: {
+  directory: string;
+  suffix: string;
+  limit?: number;
+}): Promise<string> {
+  const { directory, suffix, limit = Infinity } = params;
   let names: string[];
 
   try {
@@ -49,12 +61,16 @@ async function channelEvidence(folder: string): Promise<string> {
     throw asStoreError(caughtError);
   }
 
-  const logs = names.filter((name) => name.endsWith(CHANNEL_LOG_SUFFIX)).toSorted();
+  const logs = names.filter((name) => name.endsWith(suffix)).toSorted();
   const stats = await Promise.all(
-    logs.map(async (name) => `${name}=${await fingerprintOf(path.join(directory, name))}`),
+    logs
+      .slice(0, limit)
+      .map(async (name) => `${name}=${await fingerprintOf(path.join(directory, name))}`),
   );
 
-  return stats.join(',');
+  return logs.length > limit
+    ? `${stats.join(',')},+${String(logs.length - limit)}`
+    : stats.join(',');
 }
 
 async function fingerprintOf(file: string): Promise<string> {

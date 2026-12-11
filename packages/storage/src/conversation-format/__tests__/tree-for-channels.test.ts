@@ -54,11 +54,11 @@ describe('the tree for channels step, the second of the chain', () => {
 
     expect(await world.store.channels(world.id)).not.toContain('tree');
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
-    // The two steps after it find the agent channels in the item form and the index in today's shape, and move the version on.
+    // The three steps after it find the agent channels in the item form, the index in today's shape and the notices in their current shape, and move the version on.
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 1,
-      to: 4,
-      steps: 3,
+      to: 5,
+      steps: 4,
       current: true,
     });
     expect(await world.store.channels(world.id)).toContain('tree');
@@ -81,7 +81,7 @@ registerStepContract({
   index: 1,
   open: openChannelsWorld,
   root,
-  upgraded: { from: 1, to: 4, steps: 3 },
+  upgraded: { from: 1, to: 5, steps: 4 },
   channel: 'a1',
   added: ['channels/tree.jsonl', 'format.json'],
 });
@@ -93,7 +93,7 @@ describe('the conversations the tree step has nothing to do for', () => {
     await expectOnlyVersionFileWritten({ world, from: 2 });
   });
 
-  it('moves one stamped version 1 that already has its tree to 4 without running a step: only the version file is written', async () => {
+  it('moves one stamped version 1 that already has its tree to 5 without running a step: only the version file is written', async () => {
     const world = await convertedWithoutVersionFile('stamped-one');
 
     await writeFile(world.formatFile, '{"version":1}\n');
@@ -102,13 +102,13 @@ describe('the conversations the tree step has nothing to do for', () => {
 
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 1,
-      to: 4,
-      steps: 3,
+      to: 5,
+      steps: 4,
       current: true,
     });
     expect(world.progress).toEqual([]);
     expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({
-      version: 4,
+      version: 5,
     });
     expect({ ...(await snapshotOf(world.folder)), 'format.json': '' }).toEqual({
       ...before,
@@ -169,7 +169,7 @@ describe('the conversations the tree step has nothing to do for', () => {
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
 
     await writeFile(index, saved);
-    await expectTreeGiven(world);
+    await expectTreeGiven({ world, version: 4 });
   });
 });
 
@@ -185,8 +185,8 @@ describe('a conversation stored as a stream only, which goes through every step'
 
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 0,
-      to: 4,
-      steps: 4,
+      to: 5,
+      steps: 5,
       current: true,
     });
     expect(points.filter((point) => point.endsWith(':before_run'))).toEqual([
@@ -197,10 +197,11 @@ describe('a conversation stored as a stream only, which goes through every step'
       'tree-for-channels:before_version',
       'item-model-for-agent-channels:before_version',
       'index-effort:before_version',
+      'history-notice-shapes:before_version',
     ]);
     expect(world.progress.every(({ from }) => from === 0)).toBe(true);
     expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({
-      version: 4,
+      version: 5,
     });
   });
 });

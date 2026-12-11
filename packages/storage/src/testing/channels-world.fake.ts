@@ -21,14 +21,19 @@ function fixtureNamed(params: { version: number; name: string }) {
 }
 
 /**
- * Test-only: the world's conversation is given its tree at the next access, and stamped with the
- * version the chain ends at.
+ * Test-only: the world's conversation is given its tree at the next access, and stamped with
+ * `version`: the one the chain ends at by default, and the one before its last step for a
+ * conversation that was let through in this process (that step rewrites a log a writer may hold,
+ * so it waits for the next process).
  */
-export async function expectTreeGiven(
-  world: Pick<Awaited<ReturnType<typeof openChannelsWorld>>, 'id' | 'folder' | 'upgrading'>,
-): Promise<void> {
+export async function expectTreeGiven(params: {
+  world: Pick<Awaited<ReturnType<typeof openChannelsWorld>>, 'id' | 'folder' | 'upgrading'>;
+  version?: number;
+}): Promise<void> {
+  const { world, version = FORMAT_VERSION } = params;
+
   expect(await world.upgrading.channels(world.id)).toContain('tree');
-  expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
+  expect(await readFormatVersion({ folder: world.folder })).toBe(version);
 }
 
 /**

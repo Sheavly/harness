@@ -1,7 +1,9 @@
 import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import {
+  AGENTS_FOLDER,
   CHANNEL_LOG_SUFFIX,
   CHANNELS_FOLDER,
+  HISTORY_LOG_FILE,
   INDEX_FILE,
   STREAM_FILE,
 } from '../conversation-store/conversation-store.constants.js';
@@ -43,6 +45,16 @@ export function hasTreeChannel(evidence: FormatEvidence): boolean {
  */
 export function hasIndex(evidence: FormatEvidence): boolean {
   return evidence.names.has(INDEX_FILE);
+}
+
+/**
+ * Whether a conversation with no version file has a history to look at: a `history.jsonl` or an
+ * `agents` folder (the sub-agents' histories). After the rules before it, the form whose histories
+ * the last step reads for a notice in an older shape. A folder with none has nothing for that step
+ * to read, so it reads as the latest version.
+ */
+export function hasHistory(evidence: FormatEvidence): boolean {
+  return evidence.names.has(HISTORY_LOG_FILE) || evidence.names.has(AGENTS_FOLDER);
 }
 
 /**

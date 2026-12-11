@@ -1,0 +1,12 @@
+{
+  "id": "00000000-0000-4000-8000-0000000000a1",
+  "title": "Old notices chat",
+  "titleSource": "prompt",
+  "modelId": "4b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a31",
+  "effort": "high",
+  "workspace": "/work/old",
+  "profile": "9d2c7e10-6a4b-4f38-b1e5-5c0a8d3f2b98",
+  "status": "closed",
+  "startedAt": 1100,
+  "updatedAt": 2300
+}

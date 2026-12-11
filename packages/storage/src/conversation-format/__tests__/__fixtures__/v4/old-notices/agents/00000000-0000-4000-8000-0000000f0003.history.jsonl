@@ -1,0 +1,2 @@
+{"seq":0,"entry":{"role":"user","content":"Invented task for a second sub-agent"}}
+{"seq":1,"entry":{"role":"notice","notice":{"kind":"hook-failed","hook":"after-run","handler":"cleanup","error":"the hook failed"},"at":61}}

@@ -7,7 +7,6 @@ import { countedSteps } from '../../testing/format-steps.fake.js';
 import { openFormatWorld } from '../../testing/format-world.fake.js';
 import { openStreamWorld } from '../../testing/stream-world.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
-import { FORMAT_VERSION } from '../format-steps.helper.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('stream-to-channels-skip-');
@@ -34,8 +33,10 @@ describe('a conversation the stream step has nothing to do for yet', () => {
 
     await world.store.writeIndex(indexOf(world.id, 1));
 
+    // Opened while the stream step had nothing to do: the history step, which rewrites a log a
+    // writer may hold, is not asked in this process, so the version is the one before it.
     expect(await world.upgrading.channels(world.id)).toContain('tree');
-    expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
+    expect(await readFormatVersion({ folder: world.folder })).toBe(4);
     expect(world.events.filter(({ kind }) => kind === 'upgraded')).toHaveLength(1);
   });
 

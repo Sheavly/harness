@@ -75,7 +75,7 @@ describe('a conversation whose tree cannot be made because two channels fit one 
     await rm(path.join(channels, 'zz9.jsonl'));
     // A repair within the same millisecond of the refusal would leave the folder's time as it was.
     await utimes(channels, 1_000_000_000, 1_000_000_000);
-    await expectTreeGiven(world);
+    await expectTreeGiven({ world });
   });
 });
 

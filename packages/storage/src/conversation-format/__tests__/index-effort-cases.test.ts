@@ -57,7 +57,7 @@ describe('a conversation whose index the step cannot move', () => {
 });
 
 describe('a conversation whose index is already in the shape this program writes', () => {
-  it('is stamped 4 with no run, and only format.json is written (the case of a conversation saved since)', async () => {
+  it('is stamped 5 with no run, and only format.json is written (the case of a conversation saved since)', async () => {
     const world = await openIndexWorld({ root: temp.path() });
     const text = (await indexTextOf(world.folder)).replace(FIXED, '"effort": "high"');
     const current = await openIndexWorld({ root: path.join(temp.path(), 'c'), index: text });
@@ -65,14 +65,14 @@ describe('a conversation whose index is already in the shape this program writes
 
     expect(await current.runner.makeCurrent(current.id)).toMatchObject({
       from: 2,
-      to: 4,
-      steps: 2,
+      to: 5,
+      steps: 3,
     });
     expect(await snapshotOf(current.folder)).toEqual({
       ...before,
       'format.json': (await snapshotOf(current.folder))['format.json'],
     });
-    expect(await readFormatVersion({ folder: current.folder })).toBe(4);
+    expect(await readFormatVersion({ folder: current.folder })).toBe(5);
     expect(await indexTextOf(current.folder)).toBe(text);
   });
 
@@ -84,7 +84,7 @@ describe('a conversation whose index is already in the shape this program writes
     );
     const held = await openIndexWorld({ root: path.join(temp.path(), 'd'), index: both });
 
-    expect(await held.runner.makeCurrent(held.id)).toMatchObject({ to: 4, current: true });
+    expect(await held.runner.makeCurrent(held.id)).toMatchObject({ to: 5, current: true });
     expect(await indexTextOf(held.folder)).toBe(both);
     expect(await held.store.get(held.id)).toMatchObject({ effort: 'high' });
   });

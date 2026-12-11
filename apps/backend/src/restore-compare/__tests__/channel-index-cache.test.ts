@@ -75,7 +75,7 @@ describe('the index cache of a channel of more than one index block', () => {
     // The chain's first access also wrote the version file, and no other file but the cache.
     const { 'format.json': version = '', ...others } = await settledBytesOf(folder);
 
-    expect(JSON.parse(version)).toEqual({ version: 4 });
+    expect(JSON.parse(version)).toEqual({ version: 5 });
     expect(others).toEqual(
       Object.fromEntries(Object.entries(before).filter(([name]) => !isChannelIndexCache(name))),
     );

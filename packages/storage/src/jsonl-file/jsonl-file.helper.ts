@@ -54,20 +54,78 @@ export async function* readJsonLinesAt<TSchema extends z.ZodType>(params: {
   start?: number;
   firstLine?: number;
 }): AsyncGenerator<{ value: z.infer<TSchema>; offset: number }> {
-  const { file, schema, maxLineChars = MAX_LINE_CHARS, start = 0, firstLine = 1 } = params;
+  const { file, schema } = params;
+
+  for await (const { text, offset, lineNumber, terminated } of readTextLinesAt(params)) {
+    // A last line with no newline is a write cut off: it is not read.
+    if (!terminated) return;
+
+    yield { value: parseLine({ text, schema, file, where: `line ${String(lineNumber)}` }), offset };
+  }
+}
+
+/**
+ * A line of a text file: its text and its bytes as the file has them (a byte that is not UTF-8 is
+ * one replacement character in `text`, so only `raw` copies it exactly), where it starts, its
+ * number, and whether a newline ends it. `raw` is a view of the read buffer, valid until the next
+ * line is asked for.
+ */
+type TextLine = {
+  text: string;
+  raw: Buffer;
+  offset: number;
+  lineNumber: number;
+  terminated: boolean;
+};
+
+/**
+ * The lines of `file` as the text they hold, newline left out, read as a stream so a long file is
+ * never held whole, one line at a time. No file yields nothing. A last line with no newline after
+ * it is yielded with `terminated: false` (the write that was cut off), so the caller decides what it
+ * is. A line longer than `maxLineChars` (default `MAX_LINE_CHARS`, in bytes) is refused with a
+ * `StorageFileError` before more of it is read. `start` and `firstLine` are as for
+ * `readJsonLinesAt`.
+ */
+export async function* readTextLinesAt(params: {
+  file: string;
+  maxLineChars?: number;
+  start?: number;
+  firstLine?: number;
+}): AsyncGenerator<TextLine> {
+  const { file, maxLineChars = MAX_LINE_CHARS, start = 0, firstLine = 1 } = params;
   // The bytes of the line being read, as the file has them: a line's place is counted in them, so it
   // is exact whatever the text is (a byte that is not UTF-8 is read as one replacement character, and
   // counting that character would put every later place wrong).
   let pending = Buffer.alloc(0);
   let lineNumber = firstLine - 1;
   let offset = start;
-  // Where the next newline search starts: bytes before it are already known to hold none, so a very
-  // long line is scanned once rather than again for every chunk that extends it.
-  let searchFrom = 0;
+  // Chunks read since the last newline that hold none, and their length.
+  const extension: Buffer[] = [];
+  let extended = 0;
 
   try {
     for await (const chunk of createReadStream(file, { start })) {
-      pending = Buffer.concat([pending, asBuffer(chunk)]);
+      const bytes = asBuffer(chunk);
+
+      // A chunk with no newline only extends the line: it is kept apart, and joined once the line
+      // ends, so a very long line is copied once and not again for every chunk that extends it.
+      if (!bytes.includes(NEWLINE)) {
+        extension.push(bytes);
+        extended += bytes.length;
+        assertShortLine({
+          length: pending.length + extended,
+          maxLineChars,
+          file,
+          where: `line ${String(lineNumber + 1)}`,
+        });
+        continue;
+      }
+
+      // The newline search starts after what is already known to hold none.
+      const searchFrom = pending.length + extended;
+
+      pending = Buffer.concat([pending, ...extension.splice(0), bytes]);
+      extended = 0;
 
       for (
         let end = pending.indexOf(NEWLINE, searchFrom);
@@ -75,26 +133,33 @@ export async function* readJsonLinesAt<TSchema extends z.ZodType>(params: {
         end = pending.indexOf(NEWLINE)
       ) {
         lineNumber += 1;
+        assertShortLine({ length: end, maxLineChars, file, where: `line ${String(lineNumber)}` });
 
-        const where = `line ${String(lineNumber)}`;
+        const raw = pending.subarray(0, end);
 
-        assertShortLine({ length: end, maxLineChars, file, where });
-
-        const text = pending.toString('utf8', 0, end);
-
-        yield { value: parseLine({ text, schema, file, where }), offset };
+        yield { text: raw.toString('utf8'), raw, offset, lineNumber, terminated: true };
         offset += end + 1;
         pending = pending.subarray(end + 1);
-        searchFrom = 0;
       }
 
-      searchFrom = pending.length;
       assertShortLine({
         length: pending.length,
         maxLineChars,
         file,
         where: `line ${String(lineNumber + 1)}`,
       });
+    }
+
+    pending = Buffer.concat([pending, ...extension]);
+
+    if (pending.length > 0) {
+      yield {
+        text: pending.toString('utf8'),
+        raw: pending,
+        offset,
+        lineNumber: lineNumber + 1,
+        terminated: false,
+      };
     }
   } catch (caughtError) {
     if (isMissingPath(caughtError)) return;

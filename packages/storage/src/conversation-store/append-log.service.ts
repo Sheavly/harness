@@ -7,12 +7,13 @@ import { asStoreError } from './conversation-store.utils.js';
 type Numbered = { seq: number };
 
 /**
- * An append-only JSON-lines file of items in `seq` order with no gaps, never rewritten: the one
- * rule behind a session's history logs. The next `seq` is counted from the file once (after a line
- * cut off by a crash is trimmed), then kept; appends go one at a time through a queue, so the count
- * is the file's. `append` takes only the next `seq`, so a lost write can never be hidden by a later
- * one. One process owns a log's file: two writing it would each count on their own and both think
- * they were next.
+ * An append-only JSON-lines file of items in `seq` order with no gaps, never rewritten by the log:
+ * the one rule behind a session's history logs. (The format chain's last step rewrites a history
+ * once, before any log is opened over it, keeping every `seq`.) The next `seq` is counted from the
+ * file once (after a line cut off by a crash is trimmed), then kept; appends go one at a time
+ * through a queue, so the count is the file's. `append` takes only the next `seq`, so a lost write
+ * can never be hidden by a later one. One process owns a log's file: two writing it would each
+ * count on their own and both think they were next.
  */
 export class AppendLog<T extends Numbered> {
   readonly #file: string;

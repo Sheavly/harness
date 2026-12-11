@@ -28,11 +28,11 @@ describe('the index effort step on the fixture v3/old-index', () => {
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 2,
       to: FORMAT_VERSION,
-      steps: 2,
+      steps: 3,
       current: true,
     });
-    expect(FORMAT_VERSION).toBe(4);
-    expect(await readFormatVersion({ folder: world.folder })).toBe(4);
+    expect(FORMAT_VERSION).toBe(5);
+    expect(await readFormatVersion({ folder: world.folder })).toBe(5);
     expect(await indexTextOf(world.folder)).toBe(
       await readFile(path.join(fixturesFolder(), 'golden', 'index-effort.json'), 'utf8'),
     );
@@ -68,13 +68,13 @@ describe('the index effort step on the fixture v3/old-index', () => {
     expect(await snapshotOf(world.folder)).toEqual(settled);
   });
 
-  it('is run by the decorated store at the first access, which tells the two steps it ran', async () => {
+  it('is run by the decorated store at the first access, which tells the three steps it ran', async () => {
     const world = await openIndexWorld({ root: temp.path() });
 
     await world.upgrading.channels(world.id);
 
     expect(world.events.filter(({ kind }) => kind === 'upgraded')).toMatchObject([
-      { from: 2, to: 4, steps: 2 },
+      { from: 2, to: 5, steps: 3 },
     ]);
     expect(await indexTextOf(world.folder)).toContain('"effort": "high"');
   });

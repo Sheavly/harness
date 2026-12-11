@@ -44,8 +44,12 @@ private: review logs before sharing.
 `FileConversationStore.history({ id, session? })` is a session's durable history: an append-only
 `history.jsonl` (the main session's) or `agents/<session-id>.history.jsonl` (a sub-agent's), one
 record a line, `{ seq, entry }`. `seq` starts at 0, has no gaps and names an entry for good, so a
-checkpoint can say what it covers and a lost write shows as a gap. Entries are never rewritten or
-removed, so original messages stay retrievable after a summary.
+checkpoint can say what it covers and a lost write shows as a gap. Entries are never removed, so
+original messages stay retrievable after a summary, and the store never rewrites one: the one
+exception is the format chain's last step, which writes a history again once, at the conversation's
+first access and before anything can append to it, when a notice in it has a shape an older version
+wrote (see `history-notice-shapes` below). It changes only the nested notice object of those lines;
+`seq`, the number of lines and every other line stay as they were.
 
 `HistoryFile` is an `AppendLog` (`conversation-store/append-log.service.ts`; the stream's file was one
 too, until nothing wrote a stream):
@@ -71,8 +75,11 @@ notice, or one inside a `tasks-finished` notice, whose task snapshot names no `k
 `task`, the way the stream's legacy readers read it (`old-notice-shape.utils.ts` holds the one
 mapping both use). It applies to `history.jsonl` and to every `agents/<session-id>.history.jsonl`,
 so the model, the restore of a conversation and the report a sub-agent owes (`owedAgentReports`)
-all see the notice as the current shape. Nothing is dropped, so no `seq` moves, and the file is
-never rewritten: the next read maps it again. Everything else is as strict as it was: a snapshot
+all see the notice as the current shape. Nothing is dropped, so no `seq` moves. The reader does not
+write: a history the chain has not rewritten (a conversation stuck at an earlier step, one with a
+damaged line, one whose rewrite failed) is mapped again at every read, and the mapping stays until
+the layer that removes the workarounds. A conversation at version 5 has had its histories
+rewritten, so the mapping finds nothing to map in them. Everything else is as strict as it was: a snapshot
 with a `kind` that is not one, a snapshot or notice missing a field, a malformed user message or an
 unknown notice kind still fails the read with a `StoreError` that never shows what the file holds.
 What is written is held to the current schema, so only a conversation an older version wrote holds
@@ -420,8 +427,9 @@ The caller is the host's reopen of a conversation stored before the channel layo
 user messages (`userMessagesForMigration`) with `PreChannelBuilder`, reading the stream through
 `streamForMigration` (`@sheavly/runtime`, see its
 [migration](../../runtime/docs/migration.md)) and creates it before anything reads the channels.
-The stream, the histories and `outputs/` stay where they are and are never modified, which
-`createChannels` guarantees by writing nothing but `channels/`. A set that could not be created
+The stream, the histories and `outputs/` stay where they are and are not modified by this build,
+which `createChannels` guarantees by writing nothing but `channels/` (the chain's last step may
+rewrite a history later, once, for an old notice shape). A set that could not be created
 leaves the conversation without channels, and the reopen goes on as it did before the layout; the
 next open finds channels (the reopen writes its own) and does not try again. A conversation with
 channels, whatever they hold, is not given a set.
@@ -507,7 +515,9 @@ does not know. A conversation with no `format.json` is placed by what its folder
 and no channel) is version 0, one with channels, a `stream.jsonl` and no `tree` channel is version 1,
 one with a `tree` channel is version 2, every other one that has an `index.json` (a new empty one,
 the oldest history alone, the half form with channels and neither tree nor stream) is version 3, so
-the last step is asked about its index, and a folder with no index at all is version 4, the latest.
+the index step is asked about its index, one with no index and a `history.jsonl` or an `agents`
+folder is version 4, so the history step is asked about its histories, and a folder with neither is
+version 5, the latest.
 The detector never reads a channel: what an agent channel's first entry says is the item model step's
 to find out. Nothing is written for a conversation at the latest version, and for one at an earlier
 version only when a step moves it, so an existing conversation is read as it always was.
@@ -529,7 +539,7 @@ version only when a step moves it, so an existing conversation is read as it alw
   conversation only through `ConversationFiles` (named files of its folder, read as streamed JSON
   lines or as one small JSON document and replaced whole by a staged write and one rename, plus the
   store's own channel creation), and is idempotent: it may be cut short anywhere and is run again from
-  the start. The chain has four steps, in the runtime's `format-steps/`. `stream-to-channels` (0 to 1) gives a conversation
+  the start. The chain has five steps, in the runtime's `format-steps/`. `stream-to-channels` (0 to 1) gives a conversation
   stored as a stream its channels and tree through `createChannels`, the one rename that makes the
   set. Besides the files it reads the conversation's index, its stream and its user messages through
   the port, which is the store's legacy-aware reader, so a step holds no copy of the stream schema yet.
@@ -574,6 +584,30 @@ version only when a step moves it, so an existing conversation is read as it alw
   damaged or in neither shape is neither (the store's own readers judge it as they do today): nothing
   is written and no version is stamped. The four values of `mode` are the four of `effort`, so no value
   is mapped.
+  `history-notice-shapes` (4 to 5) rewrites a history (`history.jsonl` and each
+  `agents/<session>.history.jsonl`) that holds a notice in the shape an older version wrote (a task
+  snapshot with no `kind`, in a `task-finished` notice or in the `notices` of a `tasks-finished` one) to
+  today's, the one rewrite in place of a large file in the chain. It scans each history line by line,
+  one line held at a time, parsing only the lines that name a notice, and writes a file only when a
+  line needs it: the file goes through the port's `rewriteTextLines` (a temporary file beside it,
+  synced, the original kept as `<history>.before-5`, a second name of the same bytes made with a hard
+  link so nothing is copied, or a copy when the file system cannot link (`keepFileOnce`), one rename
+  over the history, the folder synced). A line that needs no
+  change is copied as the bytes it has, a line that does is written again from its JSON with only the
+  snapshots changed (`kind: 'task'` last in the snapshot), so `seq`, the line count and the order of
+  the keys are what they were; a last line with no newline (a crash cut a write off) is copied
+  without one, for the writer to trim. A history that changed while it was rewritten (an append) is
+  not replaced, and one that is a symbolic link is not rewritten. The backup is kept until the user
+  removes it (nothing runs again for a conversation at version 5) and can be older than the history.
+  The step is NOT optional: a failed rewrite refuses the conversation, which is opened only once the
+  rewrite can be made. It carries `rewritesWritableFiles`: once the runner let a conversation
+  through un-upgraded in this process, a writer may hold its history, and the runner does not ask
+  the step again until a restart. A conversation
+  with a damaged history (a line that names a notice and is not a JSON record, or is past the line
+  limit, or a main history that is a link) is not touched, refused or stamped: the tolerant reader reads it as before. A conversation
+  with no history, or with none in the old shape, is stamped 5 and nothing is written. The step
+  carries a frozen copy of the old shape and its mapping and imports no live schema or reader; the
+  readers keep the live mapping until the layer that removes the workarounds.
 - **The listing's peek (the one reader that still sees an old form).** `list` and `get` pass through
   the decorated store without upgrading, since a listing must not upgrade every conversation it names.
   They read each index with the tolerant reader (`legacy-effort`), which stays until the last layer

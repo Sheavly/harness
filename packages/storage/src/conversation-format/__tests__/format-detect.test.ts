@@ -14,8 +14,8 @@ const evidenceOf = (...names: string[]): FormatEvidence => ({ names: new Set(nam
 const has = (name: string) => (evidence: FormatEvidence) => evidence.names.has(name);
 
 describe('the detector of an unversioned conversation', () => {
-  it('has four rules: a stream and no channel is version 0, a stream and channels with no tree is version 1, a tree is version 2, any other with an index is version 3, a folder with no index is the latest', () => {
-    expect(DETECTION_RULES.map(({ version }) => version)).toEqual([0, 1, 2, 3]);
+  it('has five rules: a stream and no channel is version 0, a stream and channels with no tree is version 1, a tree is version 2, any other with an index is version 3, one with no index and a history is version 4, a folder with neither is the latest', () => {
+    expect(DETECTION_RULES.map(({ version }) => version)).toEqual([0, 1, 2, 3, 4]);
 
     const cases: [string, FormatEvidence, number][] = [
       [
@@ -23,8 +23,10 @@ describe('the detector of an unversioned conversation', () => {
         evidenceOf('index.json'),
         3,
       ],
-      ['nothing at all: no index for the last step to read', evidenceOf(), 4],
-      ['channels and no index', evidenceOf('channels', 'channels/main.jsonl'), 4],
+      ['nothing at all: no history for the last step to read', evidenceOf(), 5],
+      ['channels and no index', evidenceOf('channels', 'channels/main.jsonl'), 5],
+      ['a history and no index', evidenceOf('history.jsonl'), 4],
+      ['sub-agent histories and no index', evidenceOf('agents'), 4],
       ['the oldest history alone', evidenceOf('index.json', 'history.json'), 3],
       ['a stream only', evidenceOf('index.json', 'stream.jsonl'), 0],
       ['a stream and an empty channels folder', evidenceOf('stream.jsonl', 'channels'), 0],
@@ -59,7 +61,7 @@ describe('the detector of an unversioned conversation', () => {
     ];
 
     for (const [label, evidence, version] of cases) {
-      expect(detectFormat({ evidence, latest: 4 }), label).toBe(version);
+      expect(detectFormat({ evidence, latest: 5 }), label).toBe(version);
     }
   });
 

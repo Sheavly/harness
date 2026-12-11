@@ -33,7 +33,7 @@ async function damagedWorld(name: string) {
 }
 
 describe('a conversation with an agent channel that cannot be read', () => {
-  it('is not refused: the step finishes, the version is 4 and the conversation opens', async () => {
+  it('is not refused: the step finishes, the version is 5 and the conversation opens', async () => {
     const world = await damagedWorld('opens');
     const before = await settledSnapshotOf(world.folder);
 
@@ -99,7 +99,7 @@ describe('a conversation with an agent channel that cannot be read', () => {
     expect(await world.runner.makeCurrent(world.id)).toMatchObject({
       from: 2,
       to: FORMAT_VERSION,
-      steps: 2,
+      steps: 3,
     });
     expect(await settledSnapshotOf(world.folder)).toEqual(settled);
   });

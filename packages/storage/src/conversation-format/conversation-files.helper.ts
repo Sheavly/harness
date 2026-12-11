@@ -1,31 +1,27 @@
-import { stat } from 'node:fs/promises';
-import path from 'node:path';
+import { lstat, stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationFiles, JsonDocument } from '@sheavly/core/store/format.types';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
-import { isMissingPath } from '@sheavly/runtime/errors/errors.utils';
+import { errorCode, isMissingPath } from '@sheavly/runtime/errors/errors.utils';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { isRegularFile } from '../conversation-store/channel-migration.helper.js';
 import { asStoreError } from '../conversation-store/conversation-store.utils.js';
 import { PRIVATE_FILE_MODE } from '../json-file/json-file.constants.js';
-import {
-  jsonDocumentText,
-  readJsonFile,
-  removeTextFile,
-  replaceFile,
-} from '../json-file/json-file.helper.js';
+import { jsonDocumentText, readJsonFile } from '../json-file/json-file.helper.js';
 import { StorageFileError } from '../errors/storage.errors.js';
-import { readJsonLines } from '../jsonl-file/jsonl-file.helper.js';
-import { createFileOnce, syncFolder, writeNewJsonLog } from '../jsonl-file/new-file.helper.js';
+import { readFolderEntries } from '../listing/listing.helper.js';
+import { readJsonLines, readTextLinesAt } from '../jsonl-file/jsonl-file.helper.js';
+import { createFileOnce, writeNewJsonLog } from '../jsonl-file/new-file.helper.js';
 import { namedPath } from '../safe-path/safe-path.helper.js';
 import { conversationFileNameSchema } from './file-name.validator.js';
 import {
   MAX_FILE_NAME_PARTS,
   MAX_JSON_DOCUMENT_BYTES,
   MAX_REPLACED_FILE_BYTES,
-  REPLACE_SUFFIX,
 } from './format-version.constants.js';
+import { replaceDurably } from './replace-durably.helper.js';
+import { rewriteLines } from './rewrite-lines.helper.js';
 
 /**
  * The files of ONE conversation as a migration step may reach them (`ConversationFiles`): the
@@ -45,8 +41,13 @@ export function conversationFilesOf(params: {
   return {
     id,
     exists: async (name) => isRegularFile(fileOf(name)),
+    isLink: async (name) => isLinkAt(fileOf(name)),
     readJsonLines: (name) => readLines(() => fileOf(name)),
     replaceJsonLines: async ({ name, values }) => replaceLines({ file: fileOf(name), values }),
+    listFiles: async (folderName) => listFilesIn(fileOf(folderName)),
+    readTextLines: (name) => textLines(() => fileOf(name)),
+    rewriteTextLines: async ({ name, backup, change }) =>
+      rewriteLines({ file: fileOf(name), backup: fileOf(backup), change }),
     readJsonDocument: async (name) => readDocument(fileOf(name)),
     replaceJsonDocument: async ({ name, value }) => replaceDocument({ file: fileOf(name), value }),
     channels: async () => store.channels(id),
@@ -89,6 +90,17 @@ function fileInFolder(params: { folder: string; name: string }): string {
   }
 }
 
+/** Whether `file` is a symbolic link (not followed); a file that is not there is not one. */
+async function isLinkAt(file: string): Promise<boolean> {
+  try {
+    return (await lstat(file)).isSymbolicLink();
+  } catch (caughtError) {
+    if (isMissingPath(caughtError)) return false;
+
+    throw asStoreError(new StorageFileError({ file, cause: caughtError }));
+  }
+}
+
 const anyValue = z.unknown();
 
 /** The lines of the file `fileOf` names as parsed JSON; the name is checked when the read starts. */
@@ -96,6 +108,38 @@ async function* readLines(fileOf: () => string): AsyncGenerator {
   try {
     yield* readJsonLines({ file: fileOf(), schema: anyValue });
   } catch (caughtError) {
+    throw asStoreError(caughtError);
+  }
+}
+
+/** The lines of the file `fileOf` names as text; the name is checked when the read starts. */
+async function* textLines(
+  fileOf: () => string,
+): AsyncGenerator<{ text: string; terminated: boolean }> {
+  try {
+    for await (const { text, terminated } of readTextLinesAt({ file: fileOf() })) {
+      yield { text, terminated };
+    }
+  } catch (caughtError) {
+    throw asStoreError(caughtError);
+  }
+}
+
+/**
+ * The names of the regular files in `folder`, sorted: none when it is not there, and none when it
+ * is a file and no folder, which holds no file of its own to list.
+ */
+async function listFilesIn(folder: string): Promise<string[]> {
+  try {
+    return (await readFolderEntries(folder))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .toSorted();
+  } catch (caughtError) {
+    if (caughtError instanceof StorageFileError && errorCode(caughtError.cause) === 'ENOTDIR') {
+      return [];
+    }
+
     throw asStoreError(caughtError);
   }
 }
@@ -169,28 +213,4 @@ async function replaceLines(params: {
       });
     },
   });
-}
-
-/**
- * Replaces `file` with what `write` makes at the temporary file `<file>.replace` (an earlier,
- * cut-short attempt's is removed first, and `write` must sync the file it writes): the file is
- * renamed over `file` and then the folder is synced, so a crash leaves the old file or the whole
- * new one and never an empty one. An attempt that fails removes its own temporary file.
- */
-async function replaceDurably(params: {
-  file: string;
-  write: (temp: string) => Promise<unknown>;
-}): Promise<void> {
-  const { file, write } = params;
-  const temp = `${file}${REPLACE_SUFFIX}`;
-
-  try {
-    await removeTextFile({ file: temp });
-    await write(temp);
-    await replaceFile({ from: temp, to: file });
-    await syncFolder(path.dirname(file));
-  } catch (caughtError) {
-    await removeTextFile({ file: temp });
-    throw asStoreError(caughtError);
-  }
 }
