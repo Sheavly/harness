@@ -29,6 +29,7 @@ const PINNED = new Map([
   ['v1/channels-no-tree', 'ceb26e7cc28766a10e3ce7a450bb2274f4018dd16798194bd44f357e098d42a6'],
   ['v2/event-form-agents', '13b3b5b9a43be6d60f9bcf4e1e596694d65d8f63cb43fdab6dedcb91b298b7b1'],
   ['v3/old-index', '04c7695a0b47ac2e95a7fce29736d68a9842efde0e61d1842b9782a83e16c925'],
+  ['v4/old-notices', 'ff43651b9b4f09c86871c597877f9b99870b99178bf70546f90afb34c2e094ad'],
 ]);
 
 /**
@@ -36,6 +37,8 @@ const PINNED = new Map([
  * A fixture holds the form it stands for: `current-form` has channels and a tree, so it reads as
  * version 2 and only the last steps look at it. `old-index` has a tree and an index that holds
  * `mode`, so it reads as 2 too (a tree is evidence enough), and the last step rewrites the index.
+ * `old-notices` carries a `format.json` of 4, so only the last step looks at it, and rewrites its
+ * histories.
  */
 const STARTS = new Map([
   ['v0/current-form', 2],
@@ -43,6 +46,7 @@ const STARTS = new Map([
   ['v1/channels-no-tree', 1],
   ['v2/event-form-agents', 2],
   ['v3/old-index', 2],
+  ['v4/old-notices', 4],
 ]);
 
 /**
@@ -100,7 +104,12 @@ describe.each(listFixtures())('the fixture v$version/$name', (fixture) => {
 
     const agents = path.join(folder, 'agents');
 
-    for (const name of existsSync(agents) ? await readdir(agents) : []) {
+    // A history the step rewrote has its original beside it (`.before-5`), which is no history.
+    const histories = (existsSync(agents) ? await readdir(agents) : []).filter((name) =>
+      name.endsWith('.history.jsonl'),
+    );
+
+    for (const name of histories) {
       const session = sessionIdSchema.parse(name.replace('.history.jsonl', ''));
 
       expect((await collect(store.history({ id, session }).read())).length).toBe(

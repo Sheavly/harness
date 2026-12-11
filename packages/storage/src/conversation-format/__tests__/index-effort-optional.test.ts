@@ -78,6 +78,8 @@ describe('an index that cannot be rewritten', () => {
     expect(world.events).toEqual([{ kind: 'step_skipped', id: world.id, step: STEP, from: 3 }]);
   });
 
+  // The conversation was opened while the step was skipped, so the history step, which rewrites a
+  // log a writer may hold, is not asked in this process: the version is the index step's, 4.
   it('is rewritten and stamped 4 at the next access once the memory has expired', async () => {
     const { world, runs } = await stampedWorld('expired');
     const blocker = await blockTheWrite(world);

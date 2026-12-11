@@ -53,6 +53,42 @@ export type ConversationFiles = {
    */
   replaceJsonLines(params: { name: string; values: AsyncIterable<unknown> }): Promise<void>;
   /**
+   * The names of the regular files in `folder`, one folder of the conversation's own (`agents`),
+   * sorted; none when it is not there. Only names: nothing is read.
+   */
+  listFiles(folder: string): Promise<string[]>;
+  /**
+   * The lines of the file `name` as text, oldest first, one held at a time so a long file is never
+   * held whole; a file that is not there yields nothing. `terminated` is false only for a last line
+   * with no newline after it (a write cut off by a crash), which is yielded so a step can tell it
+   * from a line that was committed: it is not part of the file's records until a writer trims it
+   * at its next open, so a step looks at the terminated lines only. A line past the store's line
+   * limit rejects, naming the file and never the line.
+   */
+  readTextLines(name: string): AsyncIterable<{ text: string; terminated: boolean }>;
+  /**
+   * Whether `name` is a symbolic link (not followed). `exists` is false for one, so this tells it
+   * from a file that is not there: a step leaves a link alone, since a rename over it would replace
+   * the link and leave its target as it was.
+   */
+  isLink(name: string): Promise<boolean>;
+  /**
+   * Rewrites the file `name` line by line through `change`, which gets a line's text and answers
+   * the text it becomes, or `undefined` to keep the line as the bytes it has (a line is never
+   * decoded and encoded again unless it changes). The new file is written beside the old one, made
+   * durable and renamed over it, so a crash leaves the old file or the whole new one; the old bytes
+   * stay as `backup` (a name of the same folders), a second name of the same file when the file
+   * system can link and a copy when it cannot, kept when it is there (so it can be older than the
+   * file). A last line with no newline (a write cut off) is copied as the bytes it has, without one,
+   * and `change` is not asked about it. Rejects, leaving the file as it was, when the file changed
+   * while it was being rewritten or is a link, or when neither the link nor the copy can be made.
+   */
+  rewriteTextLines(params: {
+    name: string;
+    backup: string;
+    change: (text: string) => string | undefined;
+  }): Promise<void>;
+  /**
    * The file `name` as ONE parsed JSON document (a small file such as `index.json`, read whole):
    * `missing` when it is not there, `unreadable` when it cannot be read or is not JSON (what it
    * holds is never reported: it may hold secrets), else `found` with the value for the step to
@@ -145,6 +181,16 @@ export type FormatStep = {
    * that failing to write loses no access. A step without it refuses the conversation when it fails.
    */
   readonly optional?: true;
+  /**
+   * The step rewrites a file that a writer appends to (a history log). A conversation that was let
+   * through un-upgraded (a step before this one, or this one, had nothing to do yet, or an optional
+   * one failed) is opened as it is stored, so a writer may exist for it from then on: the runner
+   * never asks such a step about that conversation again until the process restarts, since a
+   * rewrite that renames a new file over the log would lose what the writer appends meanwhile. It
+   * also stops the step from reading every such file at every access. Only a step that replaces a
+   * file a writer holds open needs it; one that replaces a small document written whole does not.
+   */
+  readonly rewritesWritableFiles?: true;
   applies?(files: ConversationFiles): Promise<boolean>;
   satisfied?(files: ConversationFiles): Promise<boolean>;
   run(params: { files: ConversationFiles; context: StepContext }): Promise<void>;

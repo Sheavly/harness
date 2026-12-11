@@ -5,10 +5,11 @@ import { storedHistoryRecordSchema } from './stored-history.validator.js';
 
 /**
  * One session's history log, `history.jsonl`: a record a line, in `seq` order with no gaps, never
- * rewritten. The next `seq` is counted from the file once (after a line cut off by a crash is
- * trimmed) and then kept, and appends go one at a time through a queue. A line is read as the
- * current shape even when an older version wrote it (`storedHistoryRecordSchema`); the file itself
- * is never rewritten.
+ * rewritten by the log. The next `seq` is counted from the file once (after a line cut off by a
+ * crash is trimmed) and then kept, and appends go one at a time through a queue. A line is read as
+ * the current shape even when an older version wrote it (`storedHistoryRecordSchema`); the log
+ * does not write it again: the format chain's last step does, once, before the log is opened, and
+ * a history it has not rewritten is mapped at every read.
  */
 export class HistoryFile implements HistoryLog {
   readonly #log: AppendLog<HistoryRecord>;

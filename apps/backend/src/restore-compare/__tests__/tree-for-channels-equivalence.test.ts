@@ -36,7 +36,7 @@ function expectOnlyVersionWritten(params: {
   const { id, before, after } = params;
   const version = versionFileOf(id);
 
-  expect(JSON.parse(after[version] ?? '')).toEqual({ version: 4 });
+  expect(JSON.parse(after[version] ?? '')).toEqual({ version: 5 });
   expect({ ...after, [version]: '' }).toEqual({ ...before, [version]: '' });
 }
 
@@ -100,7 +100,7 @@ describe('the chain and the old path on a conversation with channels and a strea
     const written = await bytesOf(folderOf({ workspace: chain, id }));
 
     expect(await bytesOf(folderOf({ workspace: oldPath, id }))).not.toHaveProperty('format.json');
-    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 4 });
+    expect(JSON.parse(written['format.json'] ?? '')).toEqual({ version: 5 });
   });
 
   it('change nothing in a second run, leave no staging folder, and the host then finds the conversation has its channels', async () => {

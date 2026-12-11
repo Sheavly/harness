@@ -295,17 +295,24 @@ main session that title, so every place it is shown agrees. `migrateStored(id)` 
 stored before the channel layout its channels, or one that has agent channels and no tree its
 tree, without reopening it (`StoredAccess`, through `StoredOperations`): it runs only the
 pre-channel migration, so no live conversation, agent, history entry or repair is made and the
-stream, histories and outputs are not touched, and the index keeps every field (its `updatedAt`);
-the format chain of the store the backend gives the host writes `format.json` (version 4) and also
+stream and outputs are not touched, and the index keeps every field (its `updatedAt`); the histories
+are not touched either, but for the format chain's last step, which writes a history that holds a
+notice in an older shape once, at that first access and before any writer exists, with the original
+kept beside it as `<history>.before-5` (a second name of the same bytes, or a copy where the file
+system cannot link). A conversation the store let through un-upgraded stays as it is until the
+server restarts: the step is not asked again while a writer may hold the history. The host's history readers keep the mapping of the old
+shape until the layer that removes the workarounds. The format chain of the store the backend
+gives the host writes `format.json` (version 5) and also
 converts the conversation's agent channels of the earlier form at that first access, rewriting them in
 place (keeping the originals in `channels.before-items/`, and naming what it could not read in
 `channels.unreadable.json`), which the reopen's own migration then finds done, and renames the `mode` of
 an index an older version wrote to `effort` with the same value, in one durable atomic replace of
 the file (a failed write does not refuse the conversation: it opens as it is, at version 3, and the
 step is tried again later).
-EVERY conversation with a readable index ends at `format.json` `{"version":4}` after its first
-access, whatever the call: a write to every such conversation folder. A folder with no index is
-never stamped 4, and one with a damaged index stays at 3 (or unstamped), asked again at each call
+EVERY conversation with a readable index and no damaged history ends at `format.json`
+`{"version":5}` after its first access, whatever the call: a write to every such conversation
+folder. A folder with no index and no history is never stamped, one with a damaged history stays
+at 4, and one with a damaged index stays at 3 (or unstamped), asked again at each call
 (a listing, a read of `format.json`, a parse of the index). For a conversation already in the item
 form with an index in today's shape, this step changes nothing else. A conversation that has channels whose item model step fails is
 answered `failed` (a closed reason), where it was answered `has_channels`. Apart from that the answer

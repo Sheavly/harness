@@ -27,11 +27,11 @@ describe('the stream to channels step, the first of the chain', () => {
     expect(await world.store.channels(world.id)).toEqual([]);
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
     // The step wrote the tree with the channels and the agent channels in the item form, so the
-    // three steps after it have nothing to do: their work is already there and the version moves past them.
+    // four steps after it have nothing to do: their work is already there and the version moves past them.
     expect(await world.runner.makeCurrent(world.id)).toEqual({
       from: 0,
-      to: 4,
-      steps: 4,
+      to: 5,
+      steps: 5,
       current: true,
     });
 
@@ -47,7 +47,7 @@ describe('the stream to channels step, the first of the chain', () => {
     await world.runner.makeCurrent(world.id);
 
     expect(JSON.parse(await readFile(world.formatFile, 'utf8'))).toEqual({
-      version: 4,
+      version: 5,
     });
   });
 
@@ -92,7 +92,7 @@ registerStepContract({
   index: 0,
   open: openStreamWorld,
   root,
-  upgraded: { from: 0, to: 4, steps: 4 },
+  upgraded: { from: 0, to: 5, steps: 5 },
   channel: 'tree',
   added: ['channels/tree.jsonl', 'format.json'],
 });
@@ -131,11 +131,11 @@ describe('a process that dies while the step runs', () => {
     // that has a tree: the stream step does not run again, and the version is written.
     expect(await restarted.runner.makeCurrent(restarted.id)).toEqual({
       from: 2,
-      to: 4,
-      steps: 2,
+      to: 5,
+      steps: 3,
       current: true,
     });
-    expect(await readFormatVersion({ folder: restarted.folder })).toBe(4);
+    expect(await readFormatVersion({ folder: restarted.folder })).toBe(5);
     expect(await restarted.store.channels(restarted.id)).toContain('tree');
   });
 });

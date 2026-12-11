@@ -10,9 +10,9 @@ import { readFormatVersion } from '../format-version.helper.js';
 const temp = useTempFolder('index-effort-check-');
 const keyed = z.record(z.string(), z.unknown());
 
-/** The shipped chain with the last step's work left undone but its check kept, or its work done wrongly. */
+/** The shipped chain with the index effort step's work left undone but its check kept, or its work done wrongly. */
 function chainWith(change: (step: FormatStep) => Partial<FormatStep>): FormatStep[] {
-  const step = FORMAT_STEPS.at(-1);
+  const step = FORMAT_STEPS.find(({ name }) => name === 'index-effort');
 
   if (!step) return [];
 
@@ -27,7 +27,7 @@ function chainWith(change: (step: FormatStep) => Partial<FormatStep>): FormatSte
     verify: async (files) => step.verify(files),
   };
 
-  return [...FORMAT_STEPS.slice(0, -1), { ...kept, ...change(step) }];
+  return FORMAT_STEPS.map((each) => (each === step ? { ...kept, ...change(step) } : each));
 }
 
 describe('the check of the index effort step', () => {

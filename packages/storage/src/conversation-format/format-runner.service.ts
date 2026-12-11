@@ -54,6 +54,15 @@ export class FormatRunner {
   readonly #rules: readonly DetectionRule[];
   readonly #readFolder: ReadFolder | undefined;
   readonly #failures = new FailedUpgradeMemory();
+  /**
+   * The conversations this process let through un-upgraded: a run that stopped at a step with
+   * nothing to do yet, or at an optional step that failed, answers `current: false`, and the
+   * caller goes on as the raw store would, so a writer may hold the conversation's files from
+   * then on. A step that rewrites such files (`FormatStep.rewritesWritableFiles`) is not asked
+   * again about the conversation until the process restarts. One process serves a home, so no
+   * other writer is a concern.
+   */
+  readonly #letThrough = new Set<ConversationId>();
 
   /**
    * `conversations` is the folder the conversations are kept in, one folder each, named by id.
@@ -109,13 +118,22 @@ export class FormatRunner {
     if (from > this.#latest) throw newerVersion({ id, found: from, latest: this.#latest });
 
     for (const step of this.#steps.slice(from)) {
+      // Not asked: a writer may hold this conversation's files (see `#letThrough`).
+      if (step.rewritesWritableFiles && this.#letThrough.has(id)) {
+        return { from, to: step.from, steps: step.from - from, current: false };
+      }
+
       const result = await this.#attempt({ id, folder, step });
 
       if (result === 'skipped') {
+        this.#letThrough.add(id);
+
         return { from, to: step.from, steps: step.from - from, current: false, skipped: step.name };
       }
 
       if (result === 'not_due') {
+        this.#letThrough.add(id);
+
         return { from, to: step.from, steps: step.from - from, current: false };
       }
     }
@@ -123,9 +141,10 @@ export class FormatRunner {
     return { from, to: this.#latest, steps: this.#latest - from, current: true };
   }
 
-  /** Forgets the failed upgrade remembered for conversation `id`, as when it is deleted. */
+  /** Forgets what is remembered of conversation `id` (a failed upgrade, a let-through), as when it is deleted. */
   forget(id: ConversationId): void {
     this.#failures.forget(id);
+    this.#letThrough.delete(id);
   }
 
   /**

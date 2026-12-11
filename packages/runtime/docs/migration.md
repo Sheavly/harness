@@ -428,7 +428,106 @@ step does it once, at the conversation's first access.
   rename), one read of `index.json` and `format.json` written; for one with the old shape, one
   read, one small replace and the version file.
 
-# Building the channels of a conversation stored before the channel layout
+## The history notice shapes step of the format chain
+
+The fifth step, `HistoryNoticeShapesStep` (`format-steps/history-notice-shapes/`, version 4 to 5),
+makes the last read-time mapping outside the chain a step: an older history holds `notice` records
+whose task snapshots have no `kind` (the first versions had only commands, so a snapshot never named
+one), in a `task-finished` notice (`task`) or in the `notices` of a `tasks-finished` one (each a
+notice, which may carry its own `task`). The history reader maps them while reading
+(`old-notice-shape.utils.ts`, shared with the stream readers); the step writes the files again once,
+at the conversation's first access, to `history.jsonl` and every `agents/<session>.history.jsonl`.
+
+- **The decision: a rewrite in place of the files that need it, and only those.** The alternative, a
+  no-op marker that keeps the mapping for ever, leaves the last workaround in the readers for good.
+  The cost of the rewrite is what keeps it safe: a history is the one large file of a conversation
+  (tens of MB, a few GB at most), so the step reads each file once, line by line with one line held,
+  and parses only the lines that name a notice (the key `notice`: a line without it is passed over
+  unparsed); a file with no old line is never written, copied or touched (same inode, same time), which
+  is nearly every one. The first access of a conversation pays one streaming scan of its histories,
+  once: at version 5 no step runs again.
+- **What is written.** Only the lines in the old shape: re-serialised from their own JSON with the
+  snapshot given `kind: 'task'` as its last key. Every other line is copied as the bytes it has (not
+  decoded and encoded again), so no key moves, no number is formatted again and a byte that is not
+  UTF-8 stays; `seq` is in the line and is never touched, so the line count, the order and every `seq`
+  are what they were. The mapping is a frozen copy in the step folder
+  (`history-notice-shapes-line.utils.ts`) and the step imports no live schema and not the reader's
+  mapping; its tests compare it with the live mapping over every shape the reader handles (the old
+  path is the reference) and with a hand-written line for each. The written shape is frozen too:
+  `verify` checks it (no snapshot without a kind, `seq` as it was, every other line as it was) and
+  does not follow a change of the live schema; the tests read the result with the live strict reader.
+- **The file.** Written whole beside itself (`<name>.replace`, any earlier one is removed first), made
+  durable, and renamed over the old file, then the folder is synced (the port's `rewriteTextLines`,
+  which has the durability of `replaceJsonLines` and no 16 GiB buffer: it streams). Before the
+  rename the file is looked at again, and one that changed since the rewrite began (an append) is not
+  replaced. The original is kept as `<name>.before-5`, made before the rename: **a hard link of the
+  same bytes when the file system links** (nothing is copied; the disk use doubles only for a file
+  that was rewritten, until the backup is removed), **else a copy** (written beside it as
+  `<name>.before-5.copy`, synced and renamed; FAT and exFAT, some network and bind mounts, another
+  device refuse the link with `EPERM`, `EXDEV`, `ENOTSUP`, `EOPNOTSUPP`, `ENOSYS` or `EMLINK`), which
+  costs the file's size again for the rewritten files only. A link that fails for another reason, or
+  a copy that fails too, fails the step as any failure. **The backup is kept until the user removes
+  it**: nothing runs again for a conversation at version 5, so no later open could remove it. A backup
+  that is already there is kept and **can be older than the file the run read** (a rerun after
+  appends, a copy the user kept): `verify` compares only a backup the run made, and otherwise checks
+  the line count the run read. A cleanup (`sheavly` removing `*.before-5`) is a later task. A history
+  name that ends `.before-5` is never read as a history. A last line with no newline (a write cut off
+  by a crash, which the writer trims at its next open) is not a record: it is copied as the bytes it
+  has, without a newline. A history that is a symbolic link is never rewritten (a rename would
+  replace the link and leave its target as it was).
+- **Not optional, and why.** A failed rewrite refuses the conversation (`upgrade_failed`): it stays
+  at version 4, nothing is opened, and it is asked again when the files change or after the memory
+  expires (the evidence lists `agents/*.history.jsonl` too, up to `MAX_EVIDENCE_AGENT_HISTORIES`).
+  The old shape would still be readable, so `optional` would be allowed by that rule alone; it is not
+  used, and the rule below (not asking again in the same process) is what would make it safe, so it
+  stays a choice: a persistent failure (a read-only disk, a quota) then refuses the conversation
+  though the old reader could still read it, an accepted availability cost, instead of leaving it
+  open at version 4 for good. The 53 real conversations with an old shape are the ones that cost.
+  Histories are written one after the other, each by its own temporary file; a failure on a later one
+  leaves the earlier ones whole and rewritten, and the next run finishes the rest.
+- **Never a live file: `rewritesWritableFiles`.** A conversation that was let through un-upgraded
+  (a step before this one, or this one, had nothing to do yet, or an optional step failed) is opened
+  as it is stored, so a writer may append to its history from then on. The runner keeps, per
+  process, the conversations it let through and does not ask a step that carries
+  `FormatStep.rewritesWritableFiles` about them again until the process restarts: a rename of a new
+  file over a log a writer holds would lose what is appended meanwhile (into the old inode, which
+  the backup names). The same rule stops a damaged conversation's histories from being read again at
+  every access. A fresh process over the same folder asks the step again and may rewrite. Only this
+  step carries the flag: the index step replaces a small document written whole, and the keeper
+  writes it from its own current-form entry only through the decorated store, so once it has
+  written, the step no longer applies (the one window left is a read followed by a rename of one
+  small document, with a metadata update at risk, no log line). The channel steps are not flagged
+  either: the item model step does replace agent channels, and whether a writer can hold one then
+  is not settled by this task (a follow-up may flag it). A conversation let through in this process therefore stays at version 4 until the
+  next process even when what stopped it is repaired.
+- **`applies`, `satisfied`, damaged input.** `applies`: some history has a line in the old shape and
+  none is damaged. `satisfied`: no history has one (a conversation with no history at all too: nothing to
+  scan, so it is stamped 5). A history is damaged when a line that names a notice is not a JSON
+  record, or a line is past the line limit, or the main history is a symbolic link: such a
+  conversation is not touched at all, neither rewritten, refused nor stamped; it stays at 4 and the
+  reader maps what it can, as it did. A last line with no newline is not damage: it is not looked at. A damaged line that does not name a notice is not looked at (it is copied as it is when another
+  line makes the file be rewritten, and stays as damaged as it was). A conversation like that is
+  scanned once in a process: it is let through, and the step is not asked again until a restart. A resumed run needs no case of its own: a crash after the backup and
+  before the rename leaves the original (still old: `applies`), one after the rename leaves the new file
+  (current: `satisfied`, the version moves).
+- **The detector.** One more rule: a conversation with no `format.json`, no index and a `history.jsonl`
+  or an `agents` folder reads 4, so this step is asked; one with an index reads 3 as before and goes
+  through the index step first; a folder with neither reads 5 and nothing is written.
+- **The stuck-chain rule.** The step is last and no step follows it, but it is reached only through the
+  earlier ones: a conversation an earlier step stops (version 0, 1 or 2 until repaired, a damaged
+  index at 3) is not scanned and keeps its old notices, which the reader's mapping reads. That is
+  the one case the layer that removes the workaround must decide, as for the index peek: it either
+  lets a step declare that it does not depend on the earlier ones, or refuses such a conversation.
+- **What the layer after the steps must do (the work that removes the workarounds).** Delete
+  `old-notice-shape.utils.ts` and the `z.preprocess` in `stored-history.validator.ts` (so
+  `history()` validates with the strict schema), and the stream readers' sharing of the mapping
+  (`legacy-effort/legacy-task.utils.ts`); only after deciding what becomes of a history that is
+  damaged (version 4 for good) and of a conversation stuck at an earlier step, whose histories still
+  hold old notices; and decide when to remove the `.before-5` backups.
+- **Cost.** A conversation with no history in the old shape (nearly every one): one streaming read of
+  each history, parsing only the lines that name a notice, then `format.json`. One with an old shape:
+  that read, a second one and the write of each file with an old line, a read of both for `verify`, and
+  the version file. Memory is a block of the file and one line, whatever the size.
 
 A conversation kept before the channel layout has `stream.jsonl` (one global `seq`), `history.jsonl`,
 `agents/<session>.history.jsonl` and `outputs/<ref>.log`, and no `channels/`: no tree channel, no
@@ -463,21 +562,24 @@ to 2), wrapped the same way: the hash pins the step folder, the golden output of
 | 1       | has channels, a `stream.jsonl` and no `tree` channel                                                                               | the detector, or `format.json` `{ "version": 1 }`                                                                                                                                    |
 | 2       | has a `tree` channel, or has no stream to make one from                                                                            | the detector (a tree), or `format.json` `{ "version": 2 }`                                                                                                                           |
 | 3       | every agent channel is in the item form, but for the ones the record of unreadable channels names and the ones held back with them | `format.json` `{ "version": 3 }`, written by the item model step, or the detector for an unversioned conversation that has an index and none of the forms above (no tree, no stream) |
-| 4       | its index, when there is a readable one, is in today's shape (`effort`, not `mode`)                                                | `format.json` `{ "version": 4 }`, written by the index effort step, or by the detector for a folder with no index at all, which is never stamped                                     |
+| 4       | its index, when there is a readable one, is in today's shape (`effort`, not `mode`)                                                | `format.json` `{ "version": 4 }`, written by the index effort step, or the detector for an unversioned folder with no index and a history (`history.jsonl` or `agents/`)             |
+| 5       | no history (`history.jsonl`, `agents/<session>.history.jsonl`) holds a notice in an older shape, but for one that is damaged       | `format.json` `{ "version": 5 }`, written by the history notice shapes step, or by the detector for a folder with no index and no history, which is never stamped                    |
 
-Every conversation with a readable index ends at `{ "version": 4 }`; these do not: a folder with no
-index (it reads 4 and no step runs, so nothing is written: it has no `format.json`, or keeps the one it
-had), a conversation with a damaged or other-shaped index (stuck at 3, or unstamped), one whose
-earlier steps stop it (version 0, 1 or 2 until repaired), and one whose optional index step failed
-(at 3, told once). This step writes only the index and the version file; "nothing else changes" holds
-for it, not for the earlier steps, whose own stamps (1, 2, 3) and files are written when they run.
+Every conversation with a readable index and no damaged history ends at `{ "version": 5 }`; these do
+not: a folder with no index and no history (it reads 5 and no step runs, so nothing is written: it has
+no `format.json`, or keeps the one it had), a conversation with a damaged or other-shaped index (stuck
+at 3, or unstamped), one whose earlier steps stop it (version 0, 1 or 2 until repaired), one with a
+damaged history (stuck at 4), and one whose optional index step failed (at 3, told once). The index
+step writes only the index and the version file; "nothing else changes" holds for it, not for the
+earlier steps, whose own stamps (1, 2, 3) and files are written when they run.
 
 The detector reads folder listings only; whether the stream has an entry is the step's `applies`
 (one line of the stream, only for a conversation that has channels and no tree). A conversation
 with channels, no tree and no `stream.jsonl` is the half form: no step can repair it (there is
 nothing to build a tree from), so it reads as version 3 (no rule before the index rule matches: only a
-tree is version 2), so only the index effort step is asked, which stamps 4 when its index is readable
-and leaves everything else as it was; it opens as it always did (the host's old path answers
+tree is version 2), so only the index effort and history notice shapes steps are asked, which stamp 4
+when its index is readable and 5 when no history is damaged, and leave everything else as it was
+(a history with an old notice is rewritten); it opens as it always did (the host's old path answers
 `has_channels`). A conversation with a stream file that has no
 entry reads as version 1 and is asked again at each access, unstamped. `applies` is true only for the
 exact state (channels, no tree, a stream with an entry). When it is false the step says why through

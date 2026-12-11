@@ -1,0 +1,2 @@
+{"seq":0,"entry":{"role":"user","content":"Invented task for a sub-agent"}}
+{"seq":1,"entry":{"role":"notice","notice":{"kind":"task-finished","task":{"id":"task-3","command":"make pack","description":"Pack the project","status":"completed","startedAt":40,"endedAt":50,"exitCode":0,"output":"packed","kind":"task"},"context":{"reason":"waiting for the pack","startedAt":40,"durationMs":10,"userMessagesSinceStart":0}},"at":60}}

@@ -63,21 +63,21 @@ async function bodyOf(response: Response): Promise<{ code: string; message: stri
 
 describe('a stored conversation refused for its form', () => {
   it('is answered storage_failed with the one line when its version is newer, and left byte for byte', async () => {
-    const { id, conversation, backend, before } = await plantedConversation('{"version":5}');
+    const { id, conversation, backend, before } = await plantedConversation('{"version":6}');
     const reopened = await backend.call(`/stored-conversations/${id}/reopen`, { method: 'POST' });
     const answer = await bodyOf(reopened);
 
     expect(reopened.status).toBe(507);
     expect(answer.code).toBe('storage_failed');
     expect(answer.message).toBe(
-      `Conversation ${id} is stored in format 5, newer than the format ${String(FORMAT_VERSION)} this program reads: update the program to open it. It was not changed`,
+      `Conversation ${id} is stored in format 6, newer than the format ${String(FORMAT_VERSION)} this program reads: update the program to open it. It was not changed`,
     );
     expect(answer.message).not.toContain('/');
     expect(await hashesOf(conversation)).toEqual(before);
   });
 
   it('is answered the same by a second reopen, a migrate and a rename, and none changes it', async () => {
-    const { id, conversation, backend, before } = await plantedConversation('{"version":5}');
+    const { id, conversation, backend, before } = await plantedConversation('{"version":6}');
     const calls = [
       () => backend.call(`/stored-conversations/${id}/reopen`, { method: 'POST' }),
       () => backend.call(`/stored-conversations/${id}/migrate`, { method: 'POST' }),
@@ -112,7 +112,7 @@ describe('a stored conversation refused for its form', () => {
   );
 
   it('is still listed, and can be deleted', async () => {
-    const { id, backend } = await plantedConversation('{"version":5}');
+    const { id, backend } = await plantedConversation('{"version":6}');
     const listed = await backend.call('/stored-conversations', { method: 'QUERY', body: {} });
     const removed = await backend.call(`/stored-conversations/${id}`, { method: 'DELETE' });
 

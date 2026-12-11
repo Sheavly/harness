@@ -106,13 +106,13 @@ describe('the item model for agent channels step, the third of the chain', () =>
     ]);
   });
 
-  it('is run by the decorated store at the first access, and told as one upgrade from 2 to 4', async () => {
+  it('is run by the decorated store at the first access, and told as one upgrade from 2 to 5', async () => {
     const world = await openItemWorld({ root: root('decorated') });
 
     expect(await world.upgrading.channels(world.id)).toContain('a1');
     expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
     expect(world.events.filter(({ kind }) => kind === 'upgraded')).toMatchObject([
-      { from: 2, to: FORMAT_VERSION, steps: 2 },
+      { from: 2, to: FORMAT_VERSION, steps: 3 },
     ]);
   });
 });

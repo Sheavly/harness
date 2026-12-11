@@ -25,7 +25,7 @@ async function expectRestartReachesEnd(root: string): Promise<void> {
 
   expect(await indexTextOf(restarted.folder)).toContain('"effort": "high"');
   expect(await indexTextOf(restarted.folder)).not.toContain('"mode"');
-  expect(await readFormatVersion({ folder: restarted.folder })).toBe(4);
+  expect(await readFormatVersion({ folder: restarted.folder })).toBe(5);
 
   const settled = await snapshotOf(restarted.folder);
 

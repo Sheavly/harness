@@ -1,10 +1,18 @@
-import { link, lstat, mkdir, open, rmdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile, link, lstat, mkdir, open, rmdir } from 'node:fs/promises';
+import path from 'node:path';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import { errorCode, isMissingPath } from '@sheavly/runtime/errors/errors.utils';
 import { StorageFileError } from '../errors/storage.errors.js';
 import { PRIVATE_FILE_MODE, PRIVATE_FOLDER_MODE } from '../json-file/json-file.constants.js';
-import { removeTextFile } from '../json-file/json-file.helper.js';
-import { NEW_LOG_BLOCK_CHARS } from './jsonl-file.constants.js';
+import { removeTextFile, replaceFile } from '../json-file/json-file.helper.js';
+import {
+  COPY_SUFFIX,
+  LINK_UNSUPPORTED_CODES,
+  NEW_LOG_BLOCK_CHARS,
+} from './jsonl-file.constants.js';
+
+const NEWLINE_BYTE = Buffer.from('\n');
 
 /** Runs a file system call, and gives a failure of it as a `StorageFileError` naming `file`. */
 async function onFile<TResult>(params: {
@@ -33,16 +41,52 @@ export async function writeNewJsonLog(params: {
   values: AsyncIterable<unknown>;
   maxBytes: number;
 }): Promise<number> {
-  const { file, mode, values, maxBytes } = params;
+  const { values, ...rest } = params;
+
+  return writeNewTextLog({ ...rest, lines: jsonLinesOf(values) });
+}
+
+/** The values as the text of a JSON line each, taken one at a time. */
+async function* jsonLinesOf(values: AsyncIterable<unknown>): AsyncGenerator<string> {
+  for await (const value of values) yield JSON.stringify(value);
+}
+
+/** A line that is the last of a file and has no newline after it: a write that was cut off. */
+type UnterminatedLine = { unterminated: Buffer };
+
+/**
+ * `writeNewJsonLog` for lines that are already made (no newline in them): every `lines` item is
+ * written as it is, a newline after it, so a line given as bytes is copied byte for byte. An item
+ * `{ unterminated }` is written with no newline and must be the last: a cut-off write is not given
+ * a newline, which would make it a line of its own, and stays for the writer that trims it.
+ */
+export async function writeNewTextLog(params: {
+  file: string;
+  mode: number;
+  lines: AsyncIterable<string | Buffer | UnterminatedLine>;
+  maxBytes: number;
+}): Promise<number> {
+  const { file, mode, lines, maxBytes } = params;
   const handle = await onFile({ file, run: async () => open(file, 'wx', mode) });
-  let pending = '';
+  let pending: Buffer[] = [];
+  let pendingBytes = 0;
   let bytes = 0;
+  let ended = false;
 
   try {
-    for await (const value of values) {
-      const line = `${JSON.stringify(value)}\n`;
+    for await (const line of lines) {
+      if (ended) {
+        throw new StoreError({
+          reason: 'failed',
+          message: 'A line with no newline can only be the last line of a new log',
+        });
+      }
 
-      bytes += Buffer.byteLength(line);
+      const made = bytesOfLine(line);
+      const added = made.length + (isUnterminated(line) ? 0 : 1);
+
+      ended = isUnterminated(line);
+      bytes += added;
 
       if (bytes > maxBytes) {
         throw new StoreError({
@@ -51,18 +95,25 @@ export async function writeNewJsonLog(params: {
         });
       }
 
-      pending += line;
+      pending.push(made);
 
-      if (pending.length >= NEW_LOG_BLOCK_CHARS) {
-        await onFile({ file, run: async () => handle.writeFile(pending) });
-        pending = '';
+      if (!ended) pending.push(NEWLINE_BYTE);
+
+      pendingBytes += added;
+
+      if (pendingBytes >= NEW_LOG_BLOCK_CHARS) {
+        const block = Buffer.concat(pending);
+
+        await onFile({ file, run: async () => handle.writeFile(block) });
+        pending = [];
+        pendingBytes = 0;
       }
     }
 
     await onFile({
       file,
       run: async () => {
-        await handle.writeFile(pending);
+        await handle.writeFile(Buffer.concat(pending));
         await handle.sync();
         await handle.chmod(mode);
       },
@@ -72,6 +123,16 @@ export async function writeNewJsonLog(params: {
   }
 
   return bytes;
+}
+
+function isUnterminated(line: string | Buffer | UnterminatedLine): line is UnterminatedLine {
+  return typeof line === 'object' && 'unterminated' in line;
+}
+
+function bytesOfLine(line: string | Buffer | UnterminatedLine): Buffer {
+  if (isUnterminated(line)) return line.unterminated;
+
+  return typeof line === 'string' ? Buffer.from(line) : line;
 }
 
 /**
@@ -118,6 +179,75 @@ export async function linkFileOnce(params: { from: string; to: string }): Promis
     if (errorCode(caughtError) === 'EEXIST') return false;
 
     throw new StorageFileError({ file: to, cause: caughtError });
+  }
+}
+
+/**
+ * Keeps the bytes of the file `from` as `to`, only if nothing is at `to`: a second name of the same
+ * file when the file system can link (`linkFileOnce`), and when it cannot (`LINK_UNSUPPORTED_CODES`)
+ * a copy, written beside `to`, made durable and renamed to it (`copyFileOnce`). Answers `false`
+ * when `to` was taken, having changed nothing. A link that fails for another reason, and a copy
+ * that fails, throw a `StorageFileError` naming `to` and leave nothing behind.
+ */
+export async function keepFileOnce(params: { from: string; to: string }): Promise<boolean> {
+  try {
+    return await linkFileOnce(params);
+  } catch (caughtError) {
+    const code = caughtError instanceof StorageFileError ? errorCode(caughtError.cause) : undefined;
+
+    if (code === undefined || !LINK_UNSUPPORTED_CODES.includes(code)) throw caughtError;
+
+    return copyFileOnce(params);
+  }
+}
+
+/**
+ * `keepFileOnce` by a copy: the bytes of `from` go to `<to>.copy` (one left by a cut-short attempt
+ * is removed first), which is synced and renamed to `to`, so `to` is never part of a copy. Answers
+ * `false` when `to` was taken.
+ */
+async function copyFileOnce(params: { from: string; to: string }): Promise<boolean> {
+  const { from, to } = params;
+
+  if (await isTaken(to)) return false;
+
+  const temp = `${to}${COPY_SUFFIX}`;
+
+  try {
+    await removeTextFile({ file: temp });
+    await onFile({ file: to, run: async () => copyFile(from, temp, constants.COPYFILE_EXCL) });
+    await onFile({
+      file: to,
+      run: async () => {
+        const handle = await open(temp, 'r+');
+
+        try {
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+      },
+    });
+    await replaceFile({ from: temp, to });
+    await syncFolder(path.dirname(to));
+  } catch (caughtError) {
+    await removeTextFile({ file: temp });
+    throw caughtError;
+  }
+
+  return true;
+}
+
+/** Whether anything (a file, a link, a folder) is at `file`; a link is not followed. */
+async function isTaken(file: string): Promise<boolean> {
+  try {
+    await lstat(file);
+
+    return true;
+  } catch (caughtError) {
+    if (isMissingPath(caughtError)) return false;
+
+    throw new StorageFileError({ file, cause: caughtError });
   }
 }
 
