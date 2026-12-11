@@ -12,6 +12,8 @@ type Instance = {
   /** When the terminal's clock last saw the view change (or first saw it). */
   changedAt: number;
   updates: number;
+  /** Whether the view is busy: it is never idle while it is, and counts as quiet from when it stops. */
+  held: boolean;
 };
 
 /**
@@ -32,12 +34,39 @@ type Instance = {
 export class ViewPlacer {
   readonly #now: () => number;
   readonly #idleMs: number;
+  readonly #isHeld: (view: ResolvedView) => boolean;
   readonly #instances = new Map<string, Instance>();
   #liveViews: readonly PlacedView[] | undefined = [];
 
-  constructor(params: { now: () => number; idleMs?: number }) {
+  /**
+   * `held` says whether a view is busy (its live log is still being read): a held view is never
+   * idle, so it is written only when it is removed or the run ends, and it counts as quiet from the
+   * moment it stops being held. It is asked again at each `refreshHolds`, `tick` and `nextIdleIn`.
+   */
+  constructor(params: {
+    now: () => number;
+    idleMs?: number;
+    held?: (view: ResolvedView) => boolean;
+  }) {
     this.#now = params.now;
     this.#idleMs = params.idleMs ?? VIEW_IDLE_MS;
+    this.#isHeld = params.held ?? (() => false);
+  }
+
+  /**
+   * Asks `held` of every live view again. Call it when what holds a view may have changed, so the
+   * quiet of a view that just stopped being held is counted from now and not from a later call.
+   */
+  refreshHolds(): void {
+    const now = this.#now();
+
+    for (const instance of this.#instances.values()) {
+      const held = this.#isHeld(instance.view);
+
+      if (instance.held && !held) instance.changedAt = now;
+
+      instance.held = held;
+    }
   }
 
   /**
@@ -68,11 +97,16 @@ export class ViewPlacer {
     return inPlacement(written);
   }
 
-  /** The views to write because they have not changed for `idleMs`, which are then no longer live. */
+  /**
+   * The views to write because they have not changed for `idleMs`, which are then no longer live.
+   * A held view is not idle.
+   */
   tick(): PlacedView[] {
+    this.refreshHolds();
+
     const now = this.#now();
 
-    return this.#write((instance) => now - instance.changedAt >= this.#idleMs);
+    return this.#write((instance) => !instance.held && now - instance.changedAt >= this.#idleMs);
   }
 
   /** Every live view, to write: the run has ended, or the chat is being left. */
@@ -96,14 +130,17 @@ export class ViewPlacer {
 
   /**
    * How many milliseconds until the first live view is idle (0 when one already is), or `undefined`
-   * with no live view: what the screen sets its one timer to, so nothing polls.
+   * with no live view that can become idle: what the screen sets its one timer to, so nothing
+   * polls. A held view has no time: it is armed again when it stops being held.
    */
   nextIdleIn(): number | undefined {
+    this.refreshHolds();
+
     const now = this.#now();
     let soonest: number | undefined;
 
     for (const instance of this.#instances.values()) {
-      if (!isLive(instance)) continue;
+      if (!isLive(instance) || instance.held) continue;
 
       const left = Math.max(0, instance.changedAt + this.#idleMs - now);
 
@@ -123,6 +160,7 @@ export class ViewPlacer {
         committedRev: undefined,
         changedAt: this.#now(),
         updates: 0,
+        held: this.#isHeld(view),
       });
       this.#liveViews = undefined;
 
