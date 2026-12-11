@@ -55,6 +55,8 @@ What is not here, on purpose:
   written. The same goes for a `diff` given as before/after or unified text.
 - **The wire `log` takes run lines only** (`lines: { text: Run[], tone?, at? }[]`), lines the host
   already made safe, or a bound `source`. A string line, which could carry escapes, is refused.
+  A bound log with no `tail` shows its last 200 lines and with no `ansi` is drawn in `strip`
+  mode (a runtime's default, not a schema default: the wire carries neither field when absent).
 - **The extended components** (`row`, `columns`, `group`, `badge`, `metric`, `tree`, `tabs`,
   `diff`, `chart`, `media`, `embed`) are reserved by name in `EXTENDED_COMPONENT_TYPES` and are
   not in the union yet. To this version they are components of an unknown type (below). A `kv` value or a table

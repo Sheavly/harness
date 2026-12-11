@@ -1,16 +1,21 @@
 import { viewText } from '@sheavly/protocol/view/view-text.utils';
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
-import type { Catalogue } from '../catalogue/catalogue.types.js';
+import type { Catalogue, RenderContext } from '../catalogue/catalogue.types.js';
 import { defineCatalogue } from '../catalogue/catalogue.utils.js';
+import { withLiveLogs } from './text-live.utils.js';
 
 /**
  * Every renderer of the text catalogue is the protocol's `viewText`: the canonical text of a
  * component is defined once, with its subtree, so this draws a whole subtree at its root and never
  * asks for the children (the lazy `children()` is what lets it). A rule of the text therefore
- * changes in the protocol and nowhere else.
+ * changes in the protocol and nowhere else. A bound log in the subtree is first replaced by an
+ * inline log of the lines the context's reader has for its source, which the same `viewText` draws.
  */
-function canonicalText(params: { component: ViewComponent }): string {
-  return viewText(params.component);
+function canonicalText(params: {
+  component: ViewComponent;
+  context: RenderContext<string>;
+}): string {
+  return viewText(withLiveLogs({ component: params.component, live: params.context.live }));
 }
 
 /**

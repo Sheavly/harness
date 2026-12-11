@@ -1,6 +1,9 @@
 /** The lines a live log keeps when its `tail` is absent. */
 export const DEFAULT_LIVE_TAIL = 200;
 
+/** How a bound log treats colour when its `ansi` is absent: the styles are removed. */
+export const DEFAULT_LIVE_ANSI = 'strip';
+
 /**
  * The most sources one runtime reads at once. A source asked for past it is `unavailable`, so a
  * view that binds many nodes cannot open as many subscriptions.

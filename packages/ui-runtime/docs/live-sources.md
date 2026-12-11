@@ -61,6 +61,22 @@ are raw text**: an escape sequence stays in the line until a UI draws it through
 `sgrToRuns`, the one rule for what survives (SGR only; every other escape and control character is
 removed). A UI never draws a line by any other route.
 
+## Drawing a bound log
+
+`renderTree` takes an optional `live` reader (`LiveReader`: `snapshot({ source, tail? })`) and hands
+it to every renderer as `context.live`; `liveReaderOf({ live, owner })` makes one for a view's
+owner. A renderer only reads: following a source is the app's, so a drawing never starts a node's
+output. A bound `log` is drawn from the snapshot while the source is `live`, `ended` or `failed`
+and has lines (a failed one shows what it had); with no reader, no lines yet, or an `idle` or
+`unavailable` source it is drawn as before (the text UI's `(live log: <node>)`).
+
+**Every line goes through `sgrToRuns`** in the log's `ansi` mode (`strip` when absent) before it is
+drawn, so a hostile line shows only its text and, in `sgr` mode, its tones. The text UI does this by
+replacing each bound log with an inline log of those runs and letting the protocol's `viewText`
+draw it (`withLiveLogs`), wherever the log is in the view: it draws no tones, and a failed source
+adds the line `(source failed)`. A binding that draws per component (React, Ink) reads
+`context.live` the same way and draws the runs.
+
 ## Bounds
 
 Output is untrusted and may never stop, so everything is bounded.

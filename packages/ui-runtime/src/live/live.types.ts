@@ -63,6 +63,15 @@ export type LiveSnapshot = {
   version: number;
 };
 
+/**
+ * What a renderer reads a bound log's lines through: the snapshot of a source for the view being
+ * drawn, whose owner it already knows. It only reads: following a source is the app's business
+ * (`LiveSources.subscribe`), so a renderer never starts or stops a node's output.
+ */
+export type LiveReader = {
+  snapshot(params: { source: LiveSource; tail?: number }): LiveSnapshot;
+};
+
 /** The live sources of one runtime. */
 export type LiveSources = {
   /**

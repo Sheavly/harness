@@ -8,6 +8,7 @@ import { countUnknownComponents } from '../resolve/resolve-unknown.utils.js';
 import { resolve } from '../resolve/resolve.utils.js';
 import { callListeners, listenersOf, register } from './runtime-listeners.utils.js';
 import { byPlacement, placeOn, viewId } from './runtime-placement.utils.js';
+import { sameElements } from './same-elements.utils.js';
 import type {
   ListenerRegistry,
   PendingNotification,
@@ -20,12 +21,6 @@ import type {
   ViewRef,
 } from './runtime.types.js';
 import { ViewsStore } from './views-store.service.js';
-
-function sameElements(params: { a: readonly unknown[]; b: readonly unknown[] }): boolean {
-  const { a, b } = params;
-
-  return a.length === b.length && a.every((element, index) => element === b[index]);
-}
 
 /**
  * The runtime of one UI: the views store behind a feed, each view resolved for the UI's

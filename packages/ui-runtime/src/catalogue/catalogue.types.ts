@@ -6,6 +6,7 @@ import type {
   ViewComponentOf,
 } from '@sheavly/protocol/view/view.types';
 import type { VIEW_SURFACES } from '@sheavly/protocol/views/views.constants';
+import type { LiveReader } from '../live/live.types.js';
 import type { OPTIONAL_SURFACES } from './catalogue.constants.js';
 
 /** How wide the place a view is drawn in is: a UI maps its own measure (columns, pixels) to one. */
@@ -36,6 +37,13 @@ export type RenderContext<Out> = {
   widthClass: WidthClass;
   /** Renders any resolved component with the same catalogue: a table cell, a `kv` value, a section action. */
   render(component: ViewComponent): Out;
+  /**
+   * The lines of the live sources the view being drawn binds to, when the caller gave a reader;
+   * absent for a caller that follows none. A renderer for a bound `log` draws `snapshot(...)`'s
+   * raw lines through `sgrToRuns` and nothing else, and shows what it has while the source is
+   * `live`, `ended` or `failed`.
+   */
+  live?: LiveReader;
 };
 
 /** What a renderer is called with: the resolved component, its resolved children and the context. */
