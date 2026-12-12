@@ -717,7 +717,10 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     and decorates it) and the store's own folder (`src/conversation-store/**`); in the backend, the
     restore comparison (`src/restore-compare/**`), whose read counting store extends the raw store
     to prove a restore reads no more than it must, which a decorated store would blur, and which is
-    deleted with that comparison.
+    deleted with that comparison; and the format census's read-only view
+    (`apps/backend/src/format-census/read-only-store.service.ts`, that one file), which reads through the raw
+    store and throws on every write, since a decorated store would upgrade the conversation before
+    the steps' checks look at it.
   - **What it can't see:** a type reached by inference (`ReturnType<…>`), a specifier built at run
     time, `createRequire`, a subclass of the raw store that is imported under an
     allowed path and handed on, and a store built in a test and passed into application code (tests

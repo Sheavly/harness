@@ -9,8 +9,10 @@ import type {
   DocumentStore,
   HistoryLog,
   LegacyStream,
+  MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
+import { madeCurrentAsItWas } from '@sheavly/core/store/store.utils';
 import { MemoryChannels } from './memory-channels.fake.js';
 import { MemoryOutputStore } from './memory-output.fake.js';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -210,6 +212,10 @@ export class MemoryConversationStore implements ConversationStore {
     this.#attachments.set(id, store);
 
     return store;
+  }
+
+  async makeCurrent(_id: ConversationId): Promise<MadeCurrent> {
+    return madeCurrentAsItWas();
   }
 
   async list(): Promise<StoredConversation[]> {

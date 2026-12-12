@@ -9,8 +9,10 @@ import type {
   DocumentStore,
   HistoryLog,
   LegacyStream,
+  MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
+import { madeCurrentAsItWas } from '@sheavly/core/store/store.utils';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
 import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
@@ -305,6 +307,11 @@ export class FileConversationStore implements ConversationStore {
     this.#queues.set(id, queue);
 
     return queue;
+  }
+
+  /** The raw store runs no format chain (the decorated store does), so it changes nothing. */
+  async makeCurrent(): Promise<MadeCurrent> {
+    return madeCurrentAsItWas();
   }
 
   /**

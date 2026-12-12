@@ -17,9 +17,11 @@ import type { StoredAccess } from './stored-access.service.js';
  * `onProblem` as the reopen's is; it leaves no channels, so a later migration or reopen tries again
  * (a failed reopen writes its own channels instead).
  *
- * A store that runs the format chain makes the conversation current on the first call that reads
- * it, which is inside this migration: the channels then exist when the migration looks, and what it
- * finds is `has_channels`. With `watch` (what the app tells of that store's upgrades) the migration
+ * The migration asks the store to make the conversation current first (`makeCurrent`: a store that
+ * runs the format chain upgrades it through its steps), then looks as it always did: the channels
+ * then exist when it looks, and what it finds is `has_channels`; the host's own migration is the
+ * second line for what the chain left. A conversation the chain refuses is refused as it always
+ * was. With `watch` (what the app tells of that store's upgrades) the migration
  * follows the upgrade of `id`: its counts are the progress, and an upgrade that finished while the
  * migration ran is the migration, answered `migrated`. A conversation an earlier call already
  * upgraded is `has_channels`, as one the reopen migrated always was.
@@ -52,7 +54,14 @@ export async function migrateStoredConversation(params: {
       let upgraded: boolean;
 
       try {
-        result = await migratePreChannelConversation({ store, id, onProblem, progress });
+        // The chain first: the migration below is a second line that finds what the chain left.
+        result = await migratePreChannelConversation({
+          store,
+          id,
+          onProblem,
+          progress,
+          beforeLooking: async () => store.makeCurrent(id),
+        });
       } finally {
         upgraded = following?.stop() ?? false;
       }

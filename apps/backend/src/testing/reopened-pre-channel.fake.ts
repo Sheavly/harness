@@ -56,6 +56,8 @@ export function useReopenedPreChannel() {
   }
 
   return {
+    /** A new backend over `home` and `project` (its folders), closed after the test: a new process. */
+    backendOn,
     /** The conversation as the earlier releases left it, with a new backend over its folders that has not opened it. */
     async unopened(params: { oldest: boolean }) {
       const world = await preChannelConversation({ run: await runs.ranFirst() });

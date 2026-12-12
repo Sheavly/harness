@@ -86,6 +86,7 @@ describe('where the rule applies', () => {
     ['packages/host', 'src/conversations/conversations.service.ts'],
     ['packages/runtime', 'src/sessions/sessions.service.ts'],
     ['apps/terminal', 'src/replay/replay.helper.ts'],
+    [BACKEND, 'src/format-census/scan-format-census.helper.ts'],
   ])('is on for application code: %s %s', async (workspace, file) => {
     expect(await applies({ workspace, file })).toBe(true);
   });
@@ -94,6 +95,7 @@ describe('where the rule applies', () => {
     ['packages/storage', 'src/conversation-format/open-conversation-store.helper.ts'],
     ['packages/storage', 'src/conversation-store/conversation-channels.service.ts'],
     [BACKEND, 'src/restore-compare/read-counting-store.service.ts'],
+    [BACKEND, 'src/format-census/read-only-store.service.ts'],
   ])('is off for the files that must build the raw store: %s %s', async (workspace, file) => {
     expect(await applies({ workspace, file })).toBe(false);
   });

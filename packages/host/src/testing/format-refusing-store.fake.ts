@@ -26,6 +26,12 @@ export class FormatRefusingStore extends MemoryConversationStore {
     return super.channels(id);
   }
 
+  override async makeCurrent(id: ConversationId) {
+    this.#refuseWhenAsked(id);
+
+    return super.makeCurrent(id);
+  }
+
   override async rename(params: { id: ConversationId; title: string }): Promise<void> {
     this.#refuseWhenAsked(params.id);
     await super.rename(params);
