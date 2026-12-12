@@ -122,11 +122,13 @@ export const READERS_OF_THE_OLD_FORMS = {
     'src/conversations/pre-channel-migration.helper.ts',
     'src/conversations/restore-compare.*',
   ],
-  // The backend compares restores of stored conversations, and its placed store serves both readers.
+  // The backend compares restores of stored conversations, its placed store serves both readers,
+  // and the format census's read-only view hands the steps' own checks the readers they ask for.
   'apps/backend': [
     'src/compare-restores.ts',
     'src/restore-compare/**',
     'src/profiles/placed-conversation-store.service.ts',
+    'src/format-census/read-only-store.service.ts',
   ],
 };
 

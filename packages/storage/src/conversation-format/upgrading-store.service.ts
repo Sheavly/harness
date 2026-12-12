@@ -15,10 +15,12 @@ import type {
   DocumentStore,
   HistoryLog,
   LegacyStream,
+  MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
+import { madeCurrentAsItWas } from '@sheavly/core/store/store.utils';
 import type { FormatRunner } from './format-runner.service.js';
-import type { FormatEvent } from './format-upgrade.types.js';
+import type { FormatEvent, FormatUpgrade } from './format-upgrade.types.js';
 import { RefusalMemory } from './refusal-memory.service.js';
 import {
   readAfter,
@@ -30,6 +32,9 @@ import {
   upgradingMigrations,
   upgradingOutputs,
 } from './upgrading-handles.helper.js';
+
+/** One caller waiting for an upgrade: told what the run did, or why it was refused. */
+type Waiter = { resolve: (upgrade: MadeCurrent) => void; reject: (caughtError: unknown) => void };
 
 /** A conversation store that also says where a conversation's own log goes (`FileConversationStore`). */
 type LoggingStore = ConversationStore & { logSink(id: ConversationId): LogSink };
@@ -61,7 +66,7 @@ export class UpgradingConversationStore implements ConversationStore {
   /** The upgrade under way of each conversation; it never rejects, `delete` waits for it. */
   readonly #upgrades = new Map<ConversationId, Promise<void>>();
   /** The callers waiting for the upgrade under way, in the order they asked. */
-  readonly #waiting = new Map<ConversationId, PromiseWithResolvers<undefined>[]>();
+  readonly #waiting = new Map<ConversationId, Waiter[]>();
   readonly #refusals = new RefusalMemory();
 
   /**
@@ -214,6 +219,23 @@ export class UpgradingConversationStore implements ConversationStore {
   }
 
   /**
+   * Makes conversation `id` current and says what the upgrade did: the version it had and has, the
+   * steps that ran, a step it stopped at with nothing to do yet (`current: false`), an optional
+   * step that failed (`skipped`). A conversation already current answers `steps: 0`. Rejects as
+   * `ensureCurrent` does, and joins an upgrade already under way, so the answer is that run's: it
+   * is handed to the callers that waited for it and kept nowhere.
+   */
+  makeCurrent(id: ConversationId): Promise<MadeCurrent> {
+    if (this.#current.has(id)) return Promise.resolve(madeCurrentAsItWas());
+
+    const waiter = Promise.withResolvers<MadeCurrent>();
+
+    this.#join({ id, waiter });
+
+    return waiter.promise;
+  }
+
+  /**
    * What a handle waits for before each call: nothing once the conversation is current, so a call
    * on a current conversation costs no more than it did on the raw store.
    */
@@ -230,6 +252,18 @@ export class UpgradingConversationStore implements ConversationStore {
    */
   #wait(id: ConversationId): Promise<void> {
     const waiter = Promise.withResolvers<undefined>();
+
+    this.#join({
+      id,
+      waiter: { resolve: () => waiter.resolve(undefined), reject: waiter.reject },
+    });
+
+    return waiter.promise;
+  }
+
+  /** Puts `waiter` at the end of the queue of `id`'s upgrade, starting that upgrade when none is under way. */
+  #join(params: { id: ConversationId; waiter: Waiter }): void {
+    const { id, waiter } = params;
     const queue = this.#waiting.get(id);
 
     if (queue) {
@@ -238,13 +272,11 @@ export class UpgradingConversationStore implements ConversationStore {
       this.#waiting.set(id, [waiter]);
       this.#startUpgrade(id);
     }
-
-    return waiter.promise;
   }
 
   #startUpgrade(id: ConversationId): void {
     const upgrade = this.#upgrade(id).then(
-      (current) => this.#settle({ id, current }),
+      (upgrade) => this.#settle({ id, upgrade }),
       (caughtError: unknown) => this.#refuse({ id, caughtError }),
     );
 
@@ -256,17 +288,17 @@ export class UpgradingConversationStore implements ConversationStore {
    * not remembered as current, so its next call asks again; its waiters proceed as they would on
    * the raw store, the conversation being as it was stored.
    */
-  #settle(params: { id: ConversationId; current: boolean }): void {
-    const { id, current } = params;
+  #settle(params: { id: ConversationId; upgrade: FormatUpgrade }): void {
+    const { id, upgrade } = params;
 
     this.#upgrades.delete(id);
 
-    if (current) {
+    if (upgrade.current) {
       this.#current.add(id);
       this.#refusals.forget(id);
     }
 
-    for (const waiter of this.#waiting.get(id) ?? []) waiter.resolve(undefined);
+    for (const waiter of this.#waiting.get(id) ?? []) waiter.resolve(upgrade);
 
     this.#waiting.delete(id);
   }
@@ -288,11 +320,12 @@ export class UpgradingConversationStore implements ConversationStore {
    * told once for each reason until the conversation becomes current or is deleted: a refused
    * conversation is asked for at every call, and a UI that polls one must not flood the log.
    */
-  async #upgrade(id: ConversationId): Promise<boolean> {
+  async #upgrade(id: ConversationId): Promise<FormatUpgrade> {
     const started = now();
 
     try {
-      const { from, to, steps, current, skipped } = await this.#runner.makeCurrent(id);
+      const upgrade = await this.#runner.makeCurrent(id);
+      const { from, to, steps, skipped } = upgrade;
 
       if (steps > 0) {
         this.#onFormat?.({ kind: 'upgraded', id, from, to, steps, durationMs: now() - started });
@@ -303,7 +336,7 @@ export class UpgradingConversationStore implements ConversationStore {
         this.#onFormat?.({ kind: 'step_skipped', id, step: skipped, from: to });
       }
 
-      return current;
+      return upgrade;
     } catch (caughtError) {
       if (
         caughtError instanceof ConversationFormatError &&

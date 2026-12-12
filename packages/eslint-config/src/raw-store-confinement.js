@@ -48,8 +48,11 @@ export const RAW_STORE_USERS = {
   // class in their documentation only.
   'packages/storage': ['src/conversation-format/**', 'src/conversation-store/**'],
   // The restore comparison counts the reads of the raw store to prove a restore reads no more than
-  // it must, which a decorated store would only blur; it goes with the comparison.
-  'apps/backend': ['src/restore-compare/**'],
+  // it must, which a decorated store would only blur; it goes with the comparison. The format
+  // census asks the steps' own checks about a conversation as it is stored, through a view that
+  // throws on every write (`read-only-store.service.ts`), which a decorated store would upgrade
+  // first and so hide what it is there to count.
+  'apps/backend': ['src/restore-compare/**', 'src/format-census/read-only-store.service.ts'],
 };
 
 /**

@@ -10,9 +10,10 @@ import type {
   DocumentStore,
   HistoryLog,
   LegacyStream,
+  MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
-import { assertChannelName } from '@sheavly/core/store/store.utils';
+import { assertChannelName, madeCurrentAsItWas } from '@sheavly/core/store/store.utils';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
 import type { FormatEvent } from '@sheavly/storage/conversation-format/format-upgrade.types';
 import type { UpgradingConversationStore } from '@sheavly/storage/conversation-format/upgrading-store.service';
@@ -289,6 +290,13 @@ export class PlacedConversationStore implements ConversationStore {
     const home = await this.#homeOf(params.id);
 
     if (home) yield* home.store.streamForMigration(params);
+  }
+
+  /** Makes a conversation current wherever it is kept; one nobody kept has nothing to change. */
+  async makeCurrent(id: ConversationId): Promise<MadeCurrent> {
+    const home = await this.#homeOf(id);
+
+    return home ? home.store.makeCurrent(id) : madeCurrentAsItWas();
   }
 
   /** Every kept conversation of every profile and folder, oldest first. */

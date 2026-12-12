@@ -9,7 +9,15 @@ import {
 import { channelLogSchema, channelNameSchema } from '@sheavly/protocol/channel/channel.validator';
 import { cursorSchema } from '@sheavly/protocol/channel/cursor.validator';
 import { MAX_TAIL } from '@sheavly/protocol/subscription/subscription.constants';
-import type { ChannelEntry, ChannelFrom, ChannelLimits } from './store.types.js';
+import type { ChannelEntry, ChannelFrom, ChannelLimits, MadeCurrent } from './store.types.js';
+
+/**
+ * What `ConversationStore.makeCurrent` answers for a store that keeps no versions, or for a
+ * conversation it has nothing to change for: the form was not touched and counts as current.
+ */
+export function madeCurrentAsItWas(): MadeCurrent {
+  return { from: 0, to: 0, steps: 0, current: true };
+}
 
 /** Why `entry` cannot open a channel, or `undefined` when it can: `opened`, at the start. */
 function firstProblem(entry: ChannelHead): string | undefined {

@@ -527,7 +527,11 @@ version only when a step moves it, so an existing conversation is read as it alw
   every conversation is made current before any call that reads or writes it (`history`, `channel`,
   `channels`, `migrateChannels`, `createChannels`, `addChannel`, `shell`, `queue`, `outputs`,
   `attachments`, `legacyStream`, `streamForMigration`, `userMessagesForMigration`, `writeIndex`,
-  `rename`); `delete` waits for an upgrade under way and then deletes, whether or not that upgrade
+  `rename`); `makeCurrent(id)` asks for exactly that and nothing else, and answers what the run
+  did (`MadeCurrent`: the version it had and has, the steps that ran, whether it stopped at a step
+  with nothing to do yet, the optional step that failed), so a caller that migrates on request
+  (the host's migrate) can make the chain run first; `delete` waits for an upgrade under way and
+  then deletes, whether or not that upgrade
   worked; `list`, `get` and `logSink` pass through, since a listing must not upgrade every
   conversation it names. Handles that are given at once (`channel()`, `history()`, `shell()` …) wrap
   each call, as the backend's placed store does. One upgrade runs per conversation at a time:

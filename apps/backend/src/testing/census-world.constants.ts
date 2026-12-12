@@ -1,0 +1,23 @@
+/** The forms a conversation folder can be in, by the files that make them (`census-world.fake.ts`). */
+export const CENSUS_FORMS = [
+  'current',
+  'stream-only',
+  'stream-only-no-index',
+  'stream-only-torn',
+  'stream-bad-first-line',
+  'channels-no-tree',
+  'channels-no-tree-no-index',
+  'event-form',
+  'tree-no-stream',
+  'half',
+  'stamped-2-no-tree',
+  'stamped-future',
+  'bad-version-file',
+  'linked-history',
+  'damaged-index',
+  'index-no-shape',
+  'damaged-history',
+  'torn-tree',
+  'damaged-tree',
+  'empty',
+] as const;
