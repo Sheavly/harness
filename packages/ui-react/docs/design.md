@@ -15,6 +15,8 @@ elements (`renderTree` with the catalogue). It owns no state of its own: the run
 - `views/`: the hooks an app that places views itself calls.
 - `surface/`: `Surface`, the default way to draw a surface, `ViewFrame`, which draws one view in
   the frame (what an app that places views itself draws), and the per-view error boundary.
+- `view-ref/`, `action/`, `local/`: the hooks a catalogue component calls to act (`useViewRef`,
+  `useAction`, `useLocal`), each a subscription to the runtime's own state for one component.
 
 The components are function components in `*.helper.ts` files written with `createElement`, not
 `*.component.tsx`: the layout check lets a package export only plain `.ts` kinds (a React view is
@@ -94,7 +96,46 @@ snapshots with `Object.is`, so an unstable one would re-render on every read.
   view follow its own entry types only. The lines are raw text; a component draws one only through
   `sgrToRuns` (the minimal catalogue does it through the text UI's `withLiveLogs`). Used outside a
   frame it throws a `MissingViewOwnerError` naming the hook.
-- **Not here yet:** `useLocal`, `useAction` and `useAttachment` wait for the runtime's local state,
-  actions and attachments (#685).
+- **A component acts only on its own view.** `ViewFrame` also sets a `ViewRefContext` holding the
+  view's owner (the one the host stamped) and key, and `useViewRef` reads it: a hook that acts for a
+  view never takes a view from its caller, so no prop, no value in a view body and no argument can
+  point a component at another view. The ref is kept as the same object while the owner and key are
+  the same (state adjusted while rendering, as `useLive` does for its request), so a view put again
+  does not give its components a new subscription dependency. Used outside a frame the hook throws a
+  `MissingViewRefError` naming it. The context itself is exported from `view-ref.helper`, like
+  `ViewOwnerContext` (the terminal reads that one), and the exports map makes every helper reachable,
+  so a component of the app's own catalogue could wrap another in a provider of its own; wire views
+  carry data, never components, so that is the app's trusted code and not an extension's.
+- **`useAction` sends a component's action and says what it is doing.** `useAction({ id })` reads
+  `runtime.actions().state` through `useSyncExternalStore` (the runtime hands out the same state
+  object until it changes, so only a component whose action changed re-renders) and returns
+  `{ state, dispatch, confirm }`. `dispatch` and `confirm` take only what a gesture adds (`selected`,
+  `page`, `sortBy`) and name the view and the id themselves, the gesture spread first so that
+  whatever JavaScript puts in it cannot replace them. Both resolve with what the runtime did and
+  never reject; the messages in `state` are the runtime's fixed ones, never the server's text. The
+  handle is the same object until the state changes. Unmounting aborts nothing: a request in flight
+  finishes, its state stays with the runtime, and only closing the runtime aborts what is in flight.
+- **`useLocal` holds what the user changed in a component.** `useLocal({ id })` returns the
+  runtime's `LocalSnapshot` for the component (a form's values and the names of the fields the user
+  edited, a choice's picks, a section's `open`, a table's sort, `none` for any other component) with
+  the writers `fill`, `select`, `setOpen`, `sortBy` and `reset`, bound to the view the component is
+  drawn in. The state is the runtime's, not React's: it outlives the component, and a field the user
+  edited keeps its value when a put changes the form's default. The writers are the same functions
+  for as long as the runtime, the view and the id are; they answer a refusal (`wrong_kind`,
+  `unknown_field`, `invalid_value`, `pending`) as a value and never throw. Nothing a writer changes is
+  sent: a form's values go out only when `dispatch` submits it.
+- **Proof of the hooks.** `minimalReactCatalogue` registers the `useAction` and `useLocal` handles of
+  its button, form, choice, confirm and table with a mount that asks for them (a context the mount
+  provides, absent anywhere else), and `mountReactWith` performs each step of an interaction fixture
+  with those handles inside `act`, under the view the frame gave each (two views may hold the same
+  id; a step that names an id held by two views is refused rather than guessed). Those components
+  also draw what their action is doing (`pending`, the fixed error, the fixed message of each field)
+  into their own output, and the mount reads a step's `error` and `fieldErrors` back from that text,
+  not from the hook's handle: the fixtures check that a component displays the messages, not only
+  that the hook has them. The binding passes `runInteractionConformance`, in `StrictMode` too and
+  with no subscription left after unmount. A catalogue that does not use the hooks, a form that drops
+  what is typed, and components that take the hooks but draw no state fail the fixtures by name. How
+  well a real component draws the messages (layout, colour) is not checked.
+- **Not here yet:** `useAttachment` waits for the runtime's attachments.
 - **No `react-dom`, `ink` or `@sheavly/client`**, and `react` is a peer dependency: the binding must
   run under any React renderer.

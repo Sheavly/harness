@@ -144,6 +144,78 @@ unique only within its owner, so `extension:a/main` and `extension:b/main` would
 protocol forbids `/` in keys and in extension names, so the pair cannot be ambiguous.) A view is
 not drawn bare: `Surface` and `ViewFrame` both draw it in the frame (spec §8.3).
 
+## Acting on a view: `actions`, `useAction` and `useLocal`
+
+An interactive component (a button, a form, a choice, a `confirm`, a table that pages or sorts) draws
+two things the runtime keeps and sends one: what its action is doing, what the user changed in it,
+and the gesture that sends. It reads the first two and makes the third with two hooks, given the
+component's id (`component.id`; a component without one is not interactive). Neither hook takes a
+view: the frame says which one the component is drawn in, so a component can only act on its own.
+
+```tsx
+// The form entry of the catalogue; `id` is the component's id, which an interactive one has.
+function FormView({ component, id }: { component: ViewComponentOf<'form'>; id: ComponentId }) {
+  const { state, dispatch } = useAction({ id });
+  const { local, fill } = useLocal({ id });
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void dispatch();
+      }}
+    >
+      {component.fields.map((field) => (
+        <input
+          key={field.name}
+          disabled={state.status === 'pending'}
+          value={String(local.kind === 'form' ? (local.values[field.name] ?? '') : '')}
+          onChange={(event) => fill({ field: field.name, value: event.target.value })}
+        />
+      ))}
+      {state.error && <p role="alert">{state.error}</p>}
+    </form>
+  );
+}
+```
+
+A catalogue entry is itself a function component, so it may call the hooks; the example is a
+component of its own because the catalogue entry only has to pass it the component and its id
+(`form: ({ component }) => component.id && <FormView component={component} id={component.id} />`).
+
+- `state` is `{ status: 'idle' | 'pending' | 'error', error?, fieldErrors }`: draw the component
+  disabled while `pending`, `error` as the form-level message and `fieldErrors[name]` next to the
+  field. The messages are the runtime's fixed ones (`invalid input`, `action not available`, `action
+failed`), never the server's text.
+- `dispatch()` sends a button, a form or a choice, `dispatch({ page: 'next' })` a table's paging and
+  `dispatch({ sortBy: key })` its sort, `confirm()` the confirming gesture of a `confirm`. Each
+  resolves with `{ sent: true, outcome }` or `{ sent: false, reason }` and never rejects; a
+  component held by a `confirm` is refused as `confirm_required` until its `confirm` is pressed.
+- `local` is the runtime's snapshot (`form`, `choice`, `section`, `table`, or `none`), and the
+  writers `fill`, `select`, `setOpen`, `sortBy` and `reset` change it. A field the user edited keeps
+  its value when a put changes the form's default. Nothing a writer changes is sent until `dispatch`.
+
+**The app wires the port.** The runtime sends through an `ActionPort` the app gives it, never the
+client; without one every dispatch is refused as `no_port` and the component shows
+`action not available`. It is a few lines from the client (the terminal and the web UI ship their own
+adapters with their apps; this package and the runtime ship none, so they import no client code):
+
+```ts
+const runtime = createUiRuntime({
+  feed: viewFeedOf(client),
+  capabilities: capabilitiesOf({ catalogue }),
+  actions: {
+    extension: ({ extension, action, body, signal }) =>
+      client.extension({ id, name: extension }).call(action, body, { signal }),
+    harness: ({ call, signal }) => harnessCall({ client, id, call, signal }), // a switch over HarnessCall
+  },
+});
+```
+
+The port owns any deadline: unmounting a component aborts nothing, and only `runtime.close()` aborts
+what is in flight. The runtime's [actions guide](../../ui-runtime/docs/actions.md) has the port's
+contract, the fixed messages and the closed table of harness actions.
+
 ## When something throws
 
 A catalogue component that throws is caught per view: the frame stays, `failed` is drawn, and
@@ -183,6 +255,19 @@ import { mountReactWith } from '@sheavly/ui-react/testing/conformance-react.fake
 
 runConformance({ name: 'web-ui', mount: mountReactWith({ catalogue, frame }) });
 ```
+
+The interaction fixtures (a click, typing into a form, a choice, a confirm, paging, sorting, and
+what reaches the port for each) are a second suite, `runInteractionConformance` from
+`@sheavly/ui-runtime/testing/conformance-interaction-run.fake`. `mountReactWith` gives an interaction
+fixture a scripted port and performs each step with the handles the hooks gave the catalogue's
+components, so it fits a catalogue that registers them: the minimal one does, through
+`withGestures` (`testing/gesture-handles.fake`), which an app's own components can wrap the same way.
+Those components also draw `pending`, the fixed error and the fixed field messages, and the step's
+`error` and `fieldErrors` are read back from the drawn text (`testing/drawn-state.fake`), so a
+catalogue whose components take the hooks but draw no state fails the fixtures that expect a message.
+Handles are registered under their view as well as their id; a step that names an id two views
+share is refused. `strict: true` mounts in `StrictMode`, and `observe` hands the test the subscriptions React still
+holds on the runtime, which are none once the mount is unmounted.
 
 An app needs `react-test-renderer` and `vitest` as dev dependencies to reuse these fakes (both are
 optional peer dependencies of this package; `react` is the only required one). The test renderer is

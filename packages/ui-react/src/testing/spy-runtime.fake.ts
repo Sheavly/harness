@@ -40,8 +40,21 @@ export function spyRuntime(runtime: UiRuntime): { runtime: UiRuntime; active: ()
       isLive: (params) => runtime.live().isLive(params),
       hasLive: () => runtime.live().hasLive(),
     }),
-    local: () => runtime.local(),
-    actions: () => runtime.actions(),
+    local: () => ({
+      read: (ref) => runtime.local().read(ref),
+      fill: (params) => runtime.local().fill(params),
+      select: (params) => runtime.local().select(params),
+      setOpen: (params) => runtime.local().setOpen(params),
+      sortBy: (params) => runtime.local().sortBy(params),
+      reset: (ref) => runtime.local().reset(ref),
+      subscribe: (params) => counted(runtime.local().subscribe(params)),
+    }),
+    actions: () => ({
+      dispatch: (request) => runtime.actions().dispatch(request),
+      confirm: (request) => runtime.actions().confirm(request),
+      state: (params) => runtime.actions().state(params),
+      subscribe: (params) => counted(runtime.actions().subscribe(params)),
+    }),
     close: () => {
       runtime.close();
     },
