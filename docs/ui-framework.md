@@ -774,6 +774,41 @@ frame.
   path when they match a field name, else a form-level "invalid input"; `404` → "action not
   available"; `500` → "action failed". A UI never sees raw server messages beyond those mapped.
 
+**As built, where it differs from the text above.** The runtime's dispatch and local state are in
+`@sheavly/ui-runtime` (see [its actions guide](../packages/ui-runtime/docs/actions.md)); this is
+what a UI can rely on and where it departs from the sketch:
+
+- **Object parameters.** Every function takes one params object, the repository's rule:
+  `runtime.actions().dispatch({ view, id, selected?, page?, sortBy? })`, `confirm({ view, id })`,
+  `state({ view, id })` and `subscribe({ view, id, listener })`, with `view` the `{ owner, key }` of
+  a held view. A dispatch never rejects: it resolves `{ sent: true, outcome: 'ok' | 'failed', … }` or
+  `{ sent: false, reason }` (`confirm_required`, `pending`, `invalid`, `no_port`, …). Nothing is sent
+  for a refusal.
+- **The harness table has four actions**: `answer-approval`, `cancel-node`, `message-node` and
+  `stop`, each with its arguments checked exactly. `answer-prompt` has no route to call yet and is not
+  in the table; a harness view that names it, or any other name, is refused as
+  `unknown_harness_action` and the port is not called.
+- **What a table sends.** Paging sends the reference's `payload` alone, with the table's id as the
+  `component`; a sort through `paging.sortAction` sends `values: { by: <column key>, dir: 'asc' |
+'desc' }`. The spec was silent on both; the interaction fixtures record them. A table with no
+  `sortAction` sorts locally, and nothing is sent.
+- **A form's edited values are cleared after a successful submit**, and kept after a failure or a
+  local refusal, since the extension owns what the view shows once it answered (a "send message"
+  form must be able to empty itself). The spec was silent on this.
+- **A 400 surfaces only a field name and a fixed message.** The extension's issues are read only for
+  the names of the form's own fields; a field named in a 400 shows the fixed `invalid input`, and a
+  400 that names none shows it on the component. The server's own text never reaches a UI. Any other
+  status, and any rejection that cannot be read, shows `action failed`; a 404 shows `action not
+available`; a dispatch with no port wired shows `action not available`.
+- **One request in flight for each component**, until it settles: a second gesture is refused as
+  `pending` and a form that is sending is not edited, even if the view was put again meanwhile and
+  the component's id came back. At most 16 requests are in flight in a runtime (`busy`).
+- **A multiple choice's words differ between two oracles**: the protocol's constraint language says
+  `select at least N`, which the runtime uses, and `simulate` in `@sheavly/ui` says `choose at least
+N` for the same rule; a test holds them to the same decisions.
+- **Unmounting a component aborts nothing**: the state belongs to the runtime, and only
+  `runtime.close()` aborts what is in flight.
+
 ### 7.2 Local state
 
 Held by the runtime per `(owner, key, component id)`: field values, table sort/page-local,
@@ -1253,10 +1288,15 @@ folded `ViewsState`: `subscribe(listener)` delivers `{ type: 'snapshot' | 'entry
 untrusted values (the runtime validates them) and `requestSnapshot()` asks for the snapshot again
 on a refusal that says so. The source port is built (a `sources` option of `createUiRuntime` and `runtime.live()`; see
 [live sources](../packages/ui-runtime/docs/live-sources.md): its chunks are bytes, its methods
-return async iterables, and its `from` is the runtime's business); the action and attachment ports
-are not built yet (#685).
+return async iterables, and its `from` is the runtime's business). The action port is built too (an
+`actions` option of `createUiRuntime`, and `runtime.actions()`): its methods take one params object
+(`extension({ extension, action, body, signal })` and `harness({ call, signal })`, where `call` is
+the closed table's `HarnessCall`), not the positional sketch above, and the runtime ships no adapter,
+so each app writes its few lines from the client (the terminal and the web UI with their apps).
+Without a port every dispatch is refused as `no_port`. The attachment port is not built yet.
 `runtime.views(surface)`, `view(ref)`, `resolve(node)`, `subscribeView`, `subscribeSurface`,
-`state()`, `subscribeState`, `resync()`, `diagnostics()` and `close()` are the surface; see
+`state()`, `subscribeState`, `resync()`, `diagnostics()`, `live()`, `local()`, `actions()` and
+`close()` are the surface; see
 [the runtime's docs](../packages/ui-runtime/docs/views-store.md). The runtime is `resyncing` from
 a refusal that asks for the snapshot until one arrives; it has no timers, so the app owns any
 timeout and calls `resync()`. A view holding a component this version does not know is **kept**:
@@ -1287,8 +1327,8 @@ the user sees what it falls back to**; the runtime counts the nodes it degraded 
     data and call the same `normaliseView` from `@sheavly/ui` on their own output, so the reference
     runtime carries the normaliser for them, never for stored views.
 - **Dispatches** actions (§7.1) with pending/error state per component; enforces `confirm`
-  (a confirm's child cannot be dispatched without `runtime.confirm(id)` first); rate-limits media
-  input.
+  (a confirm's child cannot be dispatched without `runtime.actions().confirm({ view, id })`
+  first); rate-limits media input.
 - **Holds local state** (§7.2) with dirty tracking.
 - **Manages sources**: subscribe on mount/visibility, unsubscribe on unmount, ring buffers,
   latest-wins frames, decoded once.
@@ -1304,6 +1344,16 @@ the user sees what it falls back to**; the runtime counts the nodes it degraded 
 So a UI that does not use the reference runtime implements: the fold rule, the fallback algorithm
 and degradation table, the SGR rule for bound sources, local state, dispatch with the closed
 harness action table, drawing, and (for built-ins) the presenters.
+
+**As built, dispatch and local state** (see [the runtime's actions
+guide](../packages/ui-runtime/docs/actions.md)). Both are `runtime.actions()` and `runtime.local()`,
+and a UI draws what they say and sends the gestures: it never builds an invocation and never names
+an extension. The owner an action reaches is the one the host stamped on the held view; a payload,
+a value or a forged body never picks it. An action's state (`idle`, `pending`, `error`, with the fixed
+messages) and a component's local snapshot are each the same object until they change, so a UI reads
+them as store snapshots. The extension name and the harness table are the runtime's: an app only
+wires the port. The one departure from the text above is that `RenderContext` has no `dispatch`,
+`pending`, `error` or `local`: a binding gives its components those its own way (hooks, in React).
 
 ### 11.3 The registry a UI fills (compile-time completeness)
 
@@ -1354,8 +1404,8 @@ modules, so the components are function components in `*.helper.ts` files writte
 `createElement` (`provider.helper`, `surface.helper`), not `.tsx` (the layout check lets a package
 export no `component` kind). Exists now: `UiRuntimeProvider`, `Surface`, `useViews(surface)`,
 `useView({ owner, key })` (one params object, like the runtime's `view(ref)`), `useWidthClass()`
-and `defineReactCatalogue(components)`; `useLocal`, `useAction`, `useLive` and `useAttachment`
-wait for #685 and #687. `defineReactCatalogue` is not curried (`defineReactCatalogue<{…}>()` in
+and `defineReactCatalogue(components)`, and the hooks below (`useLive`, `useViewRef`, `useAction`
+and `useLocal`); `useAttachment` waits for the runtime's attachments. `defineReactCatalogue` is not curried (`defineReactCatalogue<{…}>()` in
 the sketch): it takes the map of components, each a component receiving
 `{ component, children, context }` (the runtime renderer's parameters, with `children` already
 rendered), and is a thin adapter over `defineCatalogue`, so the runtime's rule that every core
@@ -1375,6 +1425,19 @@ conformance kit passes through `minimalReactCatalogue` (containers composed from
 (`reactBindingConfinement`) refuses `react-dom`, `ink`, `react-native`, `react-reconciler` and the
 client in its source. See
 [the package's docs](../packages/ui-react/docs/binding-guide.md).
+
+**As built, the hooks that act.** `ViewFrame` sets the view's `{ owner, key }` (the owner the host
+stamped) in a context, and `useViewRef` reads it, so no hook takes a view from its caller and a
+component can only act on the view it is drawn in. `useAction({ id })` returns `{ state, dispatch,
+confirm }`: `state` is the runtime's action state for the component, `dispatch(gesture?)` and
+`confirm(gesture?)` take only what a gesture adds (`selected`, `page`, `sortBy`) and resolve with what
+the runtime did, never rejecting. `useLocal({ id })` returns the runtime's local snapshot with the
+writers `fill({ field, value })`, `select(values)`, `setOpen(open)`, `sortBy(by)` and `reset()`. Both
+take one params object (the sketch's `useLocal(id)` is not the repository's shape), re-render only
+the component they are used in, read the runtime through `useSyncExternalStore` and return the same
+object until the state changes. A component that has no id is not interactive. An unmount aborts
+nothing. The app wires the runtime's `actions` port; the conformance kit's interaction fixtures pass
+through `mountReactWith`, which performs each step with the hooks' own handles, in `StrictMode` too.
 
 **As built (#683).** The terminal's catalogue is in `apps/terminal/src/views/`: `terminalCatalogue`
 (`defineReactCatalogue` of the 16 core components, one `*.component.tsx` each) and `terminalFrame`
@@ -1474,14 +1537,32 @@ an unknown type in a container is kept by the fold, so the `fallback/feed-*` fix
 through a feed, snapshot, put and patch) instead of `entries`; `capabilities` is
 `{ surfaces }` (components are derived from the catalogue); `expect` adds `order`; the width
 classes are `narrow | medium | wide`; `covers` holds the `CATALOGUE` entries and rules
-(`patch/replace`). `Mounted` is `{ visibleText(), unmount() }`: `interact`, `sent` and the
-`interactions` of a fixture arrive with actions (#685). The extended components are reserved
+(`patch/replace`). `Mounted` is `{ visibleText(), unmount() }` plus, for a UI that takes
+gestures, the optional `interact` and `sent`, described below. The extended components are reserved
 without schemas, so there are no native extended fixtures: every extended name is one fixture's
 degraded case. The fixtures are also written to `conformance-fixtures.json` in the package root
 (not an `exports` entry: the layout check allows only whole file kinds; a test holds the file's
 text equal to the generator's output). `covers` is self-declared: the coverage check proves each
 entry is claimed by a fixture, not that the fixture exercises it. See
 [the author's guide](../packages/ui-runtime/docs/ui-authors-guide.md).
+
+**As built, interaction fixtures.** They are a second kit, `interactionFixtures()` and
+`runInteractionConformance({ name, mount })`, which a UI with no input does not run (they are not in
+`conformanceFixtures()` or the JSON file). A fixture has an `input` of `{ kind: 'interaction',
+events, steps }`; a step is a gesture (`click`, `fill`, `submit`, `choose`, `confirm`, `page`, `sort`,
+named by the component's id; `expand` and `input` come with the components that have them), an
+optional scripted `answer` from the extension, and what it must come to (the call that reached the
+port, or why nothing did, the fixed messages shown). `Mounted` gains `interact({ step, answer? }):
+Promise<StepOutcome>` and `sent(): PortCall[]`, not `interact(i): Promise<void>` and
+`sent(): ActionInvocation[]`: a `PortCall` is `{ by: 'extension', extension, action, body }` or
+`{ by: 'harness', call }`, because the extension's name, which the stamped owner alone decides, is
+not in the invocation, and a harness call has none. Each step's problems name the step and the
+fixture's own words, never a value of the UI. The text renderer, which has no gestures, performs a
+step through `runtime.actions()` and `runtime.local()`; the React binding performs it with the
+handles `useAction` and `useLocal` return and reads the fixed messages a step expects back from
+the text its components drew for them, so a component that takes the hooks and draws no state fails;
+the same fixtures run against both, in `StrictMode` and with a check that nothing is left
+subscribed after unmount.
 
 ### 12.3 ACP editors (#57) without our catalogue
 
