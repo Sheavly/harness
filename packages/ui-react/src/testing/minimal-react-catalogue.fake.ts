@@ -7,6 +7,7 @@ import { withLiveLogs } from '@sheavly/ui-runtime/text/text-live.utils';
 import { useLive } from '../live/live.helper.js';
 import type { ReactCatalogueProps } from '../react-catalogue/react-catalogue.types.js';
 import { defineReactCatalogue } from '../react-catalogue/react-catalogue.utils.js';
+import { withGestures } from './gesture-handles.fake.js';
 
 /**
  * The canonical text of a component with no children of its own to draw: a leaf, and a
@@ -112,7 +113,9 @@ function Confirm(props: ReactCatalogueProps<ViewComponentOf<'confirm'>>): ReactN
  * list, a confirm) are composed from the children the runtime rendered, so the binding (the
  * provider, the surface, one subscription for each view, the catalogue adapter and how children
  * reach a component) is what a conformance run exercises. An app proves its own catalogue the
- * same way, with `mountReactWith`.
+ * same way, with `mountReactWith`. A button, form, choice, confirm and table inside a mount that
+ * gives it handles also take `useAction` and `useLocal` for their id, which is how a mount
+ * performs the gestures of an interaction fixture; drawn without a mount they only draw.
  */
 export function minimalReactCatalogue(): Catalogue<ReactNode> {
   return defineReactCatalogue({
@@ -122,15 +125,15 @@ export function minimalReactCatalogue(): Catalogue<ReactNode> {
     text: CanonicalText,
     code: CanonicalText,
     list: List,
-    table: CanonicalText,
+    table: withGestures<ViewComponentOf<'table'>>(CanonicalText),
     kv: CanonicalText,
     progress: CanonicalText,
     link: CanonicalText,
     image: CanonicalText,
     log: Log,
-    button: CanonicalText,
-    form: CanonicalText,
-    choice: CanonicalText,
-    confirm: Confirm,
+    button: withGestures<ViewComponentOf<'button'>>(CanonicalText),
+    form: withGestures<ViewComponentOf<'form'>>(CanonicalText),
+    choice: withGestures<ViewComponentOf<'choice'>>(CanonicalText),
+    confirm: withGestures<ViewComponentOf<'confirm'>>(Confirm),
   });
 }
