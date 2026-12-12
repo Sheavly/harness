@@ -29,6 +29,7 @@ export function ownerInteractionFixtures(): Fixture[] {
   };
   const harnessView = stack(
     button('approve', action('answer-approval', approval)),
+    button('cancel', action('cancel-node', { node: 'agent-2' })),
     button('halt', action('stop')),
     button('format', action('format-disk')),
     form(
@@ -75,6 +76,12 @@ export function ownerInteractionFixtures(): Fixture[] {
         {
           do: click('approve'),
           expect: { sent: harnessCall(approve) },
+        },
+        {
+          do: click('cancel'),
+          expect: {
+            sent: harnessCall({ name: 'cancel-node', node: nodeIdSchema.parse('agent-2') }),
+          },
         },
         { do: click('halt'), expect: { sent: harnessCall({ name: 'stop' }) } },
         { do: click('format'), expect: { blocked: 'unknown_harness_action' } },

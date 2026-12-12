@@ -66,6 +66,15 @@ it imports no `react`, `react-dom`, `ink` or `node:` module in its source.
   `write-fixtures.mjs` is outside `src/`.
 - **The conformance JSON is the generator's exact output.** A test compares the file's text with
   what `write-fixtures.mjs` writes (one shared serialization), key order and formatting included.
+- **The harness action table is closed.** `harness-actions-closed.test.ts` holds the names of
+  `HARNESS_ACTIONS`, the runtime's readers and the interaction fixtures to each other
+  (`harnessActionProblems`: a name with no reader, no fixture or listed twice, and a fixture that
+  sends a name outside the table), refuses a name outside the table at the type level and at runtime
+  (a harness view naming it gets nothing sent, and the set of names a harness view can send is
+  exactly the table's), and keeps an extension's view from reaching the table. Its failing cases
+  feed the guard a table with an extra name, a table that lists one twice, a fixture set without one
+  action and a fixture that sends a stranger. It does not check that a call maps to the right client
+  call: that is the test of the app that wires the port.
 
 ## Deliberately not here
 
