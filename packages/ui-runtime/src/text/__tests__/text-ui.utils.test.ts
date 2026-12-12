@@ -152,6 +152,7 @@ describe('surfaceText and renderTextUi', () => {
       diagnostics: () => runtime.diagnostics(),
       live: () => runtime.live(),
       local: () => runtime.local(),
+      actions: () => runtime.actions(),
       close: () => runtime.close(),
     };
 

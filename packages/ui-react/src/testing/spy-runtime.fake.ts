@@ -41,6 +41,7 @@ export function spyRuntime(runtime: UiRuntime): { runtime: UiRuntime; active: ()
       hasLive: () => runtime.live().hasLive(),
     }),
     local: () => runtime.local(),
+    actions: () => runtime.actions(),
     close: () => {
       runtime.close();
     },

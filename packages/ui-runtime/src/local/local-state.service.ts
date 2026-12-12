@@ -35,6 +35,8 @@ function keyOf(ref: LocalRef): string {
 export class LocalStateService implements LocalState {
   readonly #indexOf: LocalStateParams['indexOf'];
   readonly #onThrow: LocalStateParams['onThrow'];
+  readonly #isLocked: LocalStateParams['isLocked'];
+  readonly #onFill: LocalStateParams['onFill'];
   readonly #slots = new Map<string, Map<ComponentId, LocalSlot>>();
   readonly #seen = new Map<string, Map<ComponentId, LocalCacheEntry>>();
   readonly #listeners: ListenerRegistry<string> = new Map();
@@ -43,6 +45,8 @@ export class LocalStateService implements LocalState {
   constructor(params: LocalStateParams) {
     this.#indexOf = params.indexOf;
     this.#onThrow = params.onThrow;
+    this.#isLocked = params.isLocked;
+    this.#onFill = params.onFill;
   }
 
   read(ref: LocalRef): LocalSnapshot {
@@ -74,10 +78,14 @@ export class LocalStateService implements LocalState {
   }
 
   fill(params: LocalRef & { field: string; value: unknown }): LocalResult {
-    return this.#write({
+    const result = this.#write({
       ref: params,
       write: { kind: 'fill', field: params.field, value: params.value },
     });
+
+    if (result.ok) this.#onFill({ view: params.view, id: params.id, field: params.field });
+
+    return result;
   }
 
   select(params: LocalRef & { values: readonly string[] }): LocalResult {
@@ -96,6 +104,8 @@ export class LocalStateService implements LocalState {
     const target = this.#indexOf(ref.view)?.targets.get(ref.id);
 
     if (target === undefined) return { ok: false, reason: 'unknown_component' };
+
+    if (this.#isLocked(ref)) return { ok: false, reason: 'pending' };
 
     if (snapshotOf({ target, slot: undefined }).kind === 'none') {
       return { ok: false, reason: 'not_local' };
@@ -143,6 +153,9 @@ export class LocalStateService implements LocalState {
 
   #write(params: { ref: LocalRef; write: LocalWrite }): LocalResult {
     const { ref, write } = params;
+
+    if (this.#isLocked(ref)) return { ok: false, reason: 'pending' };
+
     const target = this.#indexOf(ref.view)?.targets.get(ref.id);
     const written = writeSlot({
       target,

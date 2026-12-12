@@ -33,9 +33,12 @@ export type LocalSnapshot =
   | { kind: 'section'; open: boolean }
   | { kind: 'table'; sort: LocalSort | undefined };
 
-/** Why a write to local state was refused: nothing changed. */
+/**
+ * Why a write to local state was refused: nothing changed. `pending`: the component's action is in
+ * flight, and a component that is sending is not edited.
+ */
 export type LocalRefusal =
-  'unknown_component' | 'wrong_kind' | 'unknown_field' | 'invalid_value' | 'not_local';
+  'unknown_component' | 'wrong_kind' | 'unknown_field' | 'invalid_value' | 'not_local' | 'pending';
 
 /** One change a user makes to a component. */
 export type LocalWrite =
@@ -98,4 +101,8 @@ export type LocalStateParams = {
   indexOf: (view: ViewRef) => ViewIndex | undefined;
   /** A listener that threw: only that it happened. */
   onThrow: (thrown: unknown) => void;
+  /** Whether the component's action is in flight: its state is then not to be changed. */
+  isLocked: (ref: LocalRef) => boolean;
+  /** Told after a field was edited, so what was said about it is no longer shown. */
+  onFill: (params: LocalRef & { field: string }) => void;
 };

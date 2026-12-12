@@ -1,6 +1,7 @@
 import { MAX_FIELD_TEXT_CHARS } from '@sheavly/protocol/view/field.constants';
 import { componentIdSchema } from '@sheavly/protocol/view/view.validator';
 import { describe, expect, it, vi } from 'vitest';
+import { sortableTable } from '../../testing/interaction-views.fake.js';
 import {
   entryEvent,
   patchEntry,
@@ -335,16 +336,7 @@ describe('refusals and bounds', () => {
 });
 
 describe('local state of a choice, a section and a table', () => {
-  const sorted = (extras: object = {}) => ({
-    type: 'table',
-    id: 'tbl',
-    columns: [
-      { key: 'name', label: 'Name', sortable: true },
-      { key: 'size', label: 'Size' },
-    ],
-    rows: [],
-    ...extras,
-  });
+  const sorted = sortableTable;
   const root = (table: object) => ({
     type: 'stack',
     id: 'root',

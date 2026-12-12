@@ -1,6 +1,8 @@
 import type { ApprovalResponse } from '@sheavly/protocol/approval/approval.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
+import type { ComponentId } from '@sheavly/protocol/view/view.types';
 import type { ActionInvocation } from '@sheavly/ui/invocation/invocation.types';
+import type { ViewRef } from '../runtime/runtime.types.js';
 import type { HARNESS_ACTIONS } from './harness-actions.constants.js';
 
 /** The name of one action of the closed harness table. */
@@ -32,6 +34,82 @@ export type FormSubmission =
  */
 export type ChoiceSelection =
   { ok: true; values: Record<string, string[]> } | { ok: false; message: string };
+
+/**
+ * What a UI asks the runtime to send: the component by view and id, and for the gestures that need
+ * more, `selected` for a choice (what the local state holds when absent), `page` for a table's
+ * paging and `sortBy` for a table that sorts through its `sortAction`. A form is sent with what
+ * the local state holds, so a UI writes the fields with `runtime.local()` first.
+ */
+export type ActionRequest = {
+  view: ViewRef;
+  id: ComponentId;
+  selected?: readonly string[];
+  page?: 'next' | 'prev';
+  sortBy?: string;
+};
+
+/**
+ * Why nothing was sent. `unknown_component`: the view or the id is not held. `not_interactive`: the
+ * component is not one a user acts on this way. `confirm_required`: the component is held by a
+ * `confirm`, is one, or is a dangerous button outside one: it is sent by `confirm()` only.
+ * `pending`: its action is in flight. `busy`: too many actions are in flight. `no_port`: the app
+ * wired no port. `invalid`: the form, the selection or the invocation is not valid, and the
+ * component's state says why. `unknown_harness_action`: a harness view named something outside
+ * the closed table, or with arguments the table's entry does not take. `closed`: the runtime is
+ * closed.
+ */
+export type DispatchRefusal =
+  | 'unknown_component'
+  | 'not_interactive'
+  | 'confirm_required'
+  | 'pending'
+  | 'busy'
+  | 'no_port'
+  | 'invalid'
+  | 'unknown_harness_action'
+  | 'closed';
+
+/**
+ * What a dispatch comes to; it never rejects. `error` is one of the fixed messages (`invalid
+ * input`, `action not available`, `action failed`), never the server's own text.
+ */
+export type DispatchResult =
+  | { sent: true; outcome: 'ok' }
+  | { sent: true; outcome: 'failed'; error: string }
+  | { sent: false; reason: DispatchRefusal };
+
+/**
+ * What a component's action is doing, for a UI to draw: `pending` while it is in flight (the UI
+ * disables the component), `error` after it failed or was refused locally, with the fixed
+ * message in `error` and the fixed message of each field in `fieldErrors`, else `idle`. The same
+ * object until it changes, so it is a store snapshot. A `confirm` has the state of the component
+ * it holds.
+ */
+export type ActionState = {
+  status: 'idle' | 'pending' | 'error';
+  error?: string;
+  fieldErrors: Readonly<Record<string, string>>;
+};
+
+/** The actions of one runtime: what a UI sends through and reads the state of. */
+export type ViewActions = {
+  /**
+   * Sends the action of a button, a form, a choice or a table's paging or sort. A component a
+   * `confirm` holds, a `confirm`, and a dangerous button outside one are refused as
+   * `confirm_required`: they are sent by `confirm`.
+   */
+  dispatch(request: ActionRequest): Promise<DispatchResult>;
+  /**
+   * The confirming gesture of the `confirm` named by `request.id`: sends the action of the
+   * component it holds, once. Each send needs its own `confirm`.
+   */
+  confirm(request: ActionRequest): Promise<DispatchResult>;
+  /** What the component's action is doing now; `idle` while nothing. */
+  state(params: { view: ViewRef; id: ComponentId }): ActionState;
+  /** Calls `listener` when `state` changes for the component; returns the unsubscribe. */
+  subscribe(params: { view: ViewRef; id: ComponentId; listener: () => void }): () => void;
+};
 
 /**
  * What a UI wires from its transport (the client's extension and harness calls, a test); this
