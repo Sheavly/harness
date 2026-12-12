@@ -1,3 +1,4 @@
+import type { ActionPort } from '../action/action.types.js';
 import type { Catalogue, WidthClass } from '../catalogue/catalogue.types.js';
 import { capabilitiesOf } from '../catalogue/catalogue.utils.js';
 import type { Fixture } from '../conformance/conformance.types.js';
@@ -13,14 +14,16 @@ import { replayFeed } from './view-feed.fake.js';
  * announces what the UI's catalogue registers and the surfaces the fixture says the UI draws, in
  * the fixture's width class (`widthClass` overrides it, for a deliberately broken adapter).
  * Overrides are never registered in a conformance run. A `live` fixture's runtime also has a port
- * that serves the fixture's sources; following them is the adapter's (`followBoundLogs`).
+ * that serves the fixture's sources; following them is the adapter's (`followBoundLogs`). An
+ * `interaction` fixture's actions go through `actions`, the port the adapter gives.
  */
 export function fixtureRuntime<Out>(params: {
   fixture: Fixture;
   catalogue: Catalogue<Out>;
   widthClass?: WidthClass;
+  actions?: ActionPort;
 }): UiRuntime {
-  const { fixture, catalogue, widthClass = fixture.widthClass } = params;
+  const { fixture, catalogue, widthClass = fixture.widthClass, actions } = params;
   const events: ViewFeedEvent[] = fixture.input.kind === 'tree' ? [] : fixture.input.events;
 
   return createUiRuntime({
@@ -28,6 +31,7 @@ export function fixtureRuntime<Out>(params: {
     capabilities: capabilitiesOf({ catalogue, surfaces: fixture.capabilities?.surfaces ?? [] }),
     ...(widthClass && { widthClass }),
     ...(fixture.input.kind === 'live' && { sources: fixturePort(fixture.input.sources) }),
+    ...(actions && { actions }),
   });
 }
 

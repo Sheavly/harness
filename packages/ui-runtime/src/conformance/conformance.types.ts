@@ -1,3 +1,4 @@
+import type { DispatchRefusal, PortCall } from '../action/action.types.js';
 import type { OptionalSurface, WidthClass } from '../catalogue/catalogue.types.js';
 import type { LiveEntry } from '../live/live.types.js';
 import type { ViewFeedEvent } from '../runtime/runtime.types.js';
@@ -13,7 +14,51 @@ import type { ViewFeedEvent } from '../runtime/runtime.types.js';
 export type FixtureInput =
   | { kind: 'feed'; events: ViewFeedEvent[] }
   | { kind: 'tree'; root: unknown }
-  | { kind: 'live'; events: ViewFeedEvent[]; sources: LiveFixtureSource[] };
+  | { kind: 'live'; events: ViewFeedEvent[]; sources: LiveFixtureSource[] }
+  | { kind: 'interaction'; events: ViewFeedEvent[]; steps: InteractionStep[] };
+
+/**
+ * One thing a user does to a component of the fixture's one view, by the component's id (`component`):
+ * press a button, type into a field of a form, submit it, pick options of a choice, confirm a
+ * `confirm`, turn a table's page, sort a table by a column.
+ */
+export type Interaction =
+  | { do: 'click'; component: string }
+  | { do: 'fill'; component: string; field: string; value: unknown }
+  | { do: 'submit'; component: string }
+  | { do: 'choose'; component: string; values: string[] }
+  | { do: 'confirm'; component: string; values?: string[] }
+  | { do: 'page'; component: string; direction: 'next' | 'prev' }
+  | { do: 'sort'; component: string; key: string };
+
+/** What the extension answers an action with: it went through (`ok`), or was refused with a status. */
+export type InteractionAnswer = 'ok' | { status: number; message?: string };
+
+/**
+ * What a step must come to. `sent`: exactly the call that reached the port (nothing reached it when
+ * absent). `blocked`: the UI refused to send, with the runtime's reason. `fieldErrors` and `error`:
+ * what the component shows afterwards, the fixed messages (none when absent).
+ */
+export type StepExpectation = {
+  sent?: PortCall;
+  blocked?: DispatchRefusal;
+  fieldErrors?: Record<string, string>;
+  error?: string;
+};
+
+/** One step of an interaction fixture: what the user does, what the extension answers, what must follow. */
+export type InteractionStep = {
+  do: Interaction;
+  answer?: InteractionAnswer;
+  expect: StepExpectation;
+};
+
+/** What a UI reports of a step it performed: why it sent nothing, and what the component shows. */
+export type StepOutcome = {
+  refused?: DispatchRefusal;
+  fieldErrors: Record<string, string>;
+  error?: string;
+};
 
 /** One chunk of a node's output: text, or raw bytes where the fixture cuts a character in two. */
 export type LiveFixtureChunk = { text: string } | { bytes: number[] };
@@ -62,6 +107,13 @@ export type Mounted = {
    * and drawn; `runLiveConformance` waits for it before it asks `visibleText()`. Other UIs omit it.
    */
   settled?(): Promise<void>;
+  /**
+   * A UI that takes the gestures of an interaction fixture (`runInteractionConformance`) performs
+   * one and reports what it came to; `answer` is what the extension answers if the step sends.
+   */
+  interact?: (params: { step: Interaction; answer?: InteractionAnswer }) => Promise<StepOutcome>;
+  /** Every call that reached the UI's action port so far, in order. */
+  sent?: () => PortCall[];
   unmount(): void;
 };
 

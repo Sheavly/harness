@@ -6,7 +6,9 @@ import type {
   ViewsChannelEntry,
 } from '@sheavly/protocol/views/views.types';
 import type { UiCapabilities, ViewSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import type { ViewActions } from '../action/action.types.js';
 import type { LiveSources } from '../live/live.types.js';
+import type { LocalState } from '../local/local.types.js';
 
 /**
  * What a feed delivers, as untrusted values: the views channel's snapshot, or one of its entries.
@@ -141,6 +143,10 @@ export type RuntimeDiagnostics = {
   sourceErrors: number;
   /** Times handling a feed event threw unexpectedly, the event dropped. */
   errors: number;
+  /** Actions the runtime refused to send (a confirm that was not given, an invalid form, a second click). */
+  actionsRefused: number;
+  /** Actions the port failed, whatever the reason; only counted, the server's text is never kept. */
+  actionsFailed: number;
 };
 
 /** Whether the views held are the feed's latest word (`live`) or the runtime waits for a snapshot. */
@@ -183,6 +189,20 @@ export type UiRuntime = {
    * subscribes while it draws a bound log and leaves when it stops; `close()` stops them all.
    */
   live(): LiveSources;
+  /**
+   * What the user changed in the components of the views held, kept per component and dropped with
+   * it: the values typed into a form (a field the user edited keeps them whatever its default
+   * becomes), a choice's picks, a section's state and a table's sort. Nothing here is ever sent:
+   * a form's values go out only when it is submitted.
+   */
+  local(): LocalState;
+  /**
+   * Sends the actions of the views held through the port the app gave (`createUiRuntime({ actions })`)
+   * and says what each component's action is doing. The owner an action is sent to is the one the
+   * host stamped on the view; without a port every dispatch is refused as `no_port`. `close()`
+   * aborts what is in flight.
+   */
+  actions(): ViewActions;
   /**
    * Stops listening to the feed and drops every listener; what the feed delivers after is ignored.
    * Called inside a notification, it stops the rest of that round.
