@@ -1,5 +1,5 @@
-import type { ActionPort } from '../action/action.types.js';
-import type { FakeActionPort, FakeAnswer, SentCall } from './action-port.types.js';
+import type { ActionPort, PortCall } from '../action/action.types.js';
+import type { FakeActionPort, FakeAnswer } from './action-port.types.js';
 
 /**
  * A fake port: each call is recorded with the signal it was given and answered by `answer`, which
@@ -8,11 +8,11 @@ import type { FakeActionPort, FakeAnswer, SentCall } from './action-port.types.j
  */
 export function fakeActionPort(params: { answer?: FakeAnswer } = {}): FakeActionPort {
   const { answer = () => Promise.resolve({}) } = params;
-  const sent: SentCall[] = [];
+  const sent: PortCall[] = [];
   const signals: AbortSignal[] = [];
 
   // Not async: an `answer` that throws makes the port throw at once, as a broken port can.
-  const take = (call: SentCall, signal: AbortSignal): Promise<unknown> => {
+  const take = (call: PortCall, signal: AbortSignal): Promise<unknown> => {
     sent.push(call);
     signals.push(signal);
 

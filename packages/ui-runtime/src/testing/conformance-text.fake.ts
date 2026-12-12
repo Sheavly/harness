@@ -4,6 +4,7 @@ import { textCatalogue } from '../text/text-catalogue.utils.js';
 import { renderTextUi } from '../text/text-ui.utils.js';
 import { fixtureRuntime, renderFixture } from './conformance-adapter.fake.js';
 import { followBoundLogs } from './conformance-live-port.fake.js';
+import { interactionsOf, scriptedPort } from './conformance-interact.fake.js';
 
 /**
  * The mount of the text UI, the reference adapter the conformance suite runs first: a fixture
@@ -18,11 +19,14 @@ export function textMountWith(
 
   return (fixture) => {
     const catalogue = textCatalogue();
+    const scripted = fixture.input.kind === 'interaction' ? scriptedPort() : undefined;
     const runtime = fixtureRuntime({
       fixture,
       catalogue,
       ...(options.widthClass && { widthClass: options.widthClass }),
+      ...(scripted && { actions: scripted.fake.port }),
     });
+    const interactions = scripted && interactionsOf({ runtime, scripted });
     const following = fixture.input.kind === 'live' ? followBoundLogs(runtime) : undefined;
     // Drawn when asked, not at mount: a live fixture's lines arrive after it.
     const text = () =>
@@ -33,6 +37,7 @@ export function textMountWith(
     return {
       visibleText: () => afterwards(text()),
       ...(following && { settled: () => following.settled() }),
+      ...interactions,
       unmount: () => {
         following?.stop();
         runtime.close();

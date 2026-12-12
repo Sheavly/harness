@@ -112,6 +112,14 @@ export type ViewActions = {
 };
 
 /**
+ * What reached a port: an extension's action with the one invocation it was sent, or a call of the
+ * closed harness table. It is what a test of an adapter reads back to see exactly what was sent.
+ */
+export type PortCall =
+  | { by: 'extension'; extension: string; action: string; body: ActionInvocation }
+  | { by: 'harness'; call: HarnessCall };
+
+/**
  * What a UI wires from its transport (the client's extension and harness calls, a test); this
  * package never imports the client. Each method resolves with the opaque answer and rejects on
  * failure; a rejection that carries a numeric `status` and a text `message` (what the client's
