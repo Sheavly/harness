@@ -3,6 +3,7 @@ import { attributionOf } from '@sheavly/ui-runtime/attribution/attribution.utils
 import { renderTree } from '@sheavly/ui-runtime/render/render.utils';
 import { ViewOwnerContext } from '../live/view-owner.helper.js';
 import { useUiRuntimeContext } from '../provider/provider.helper.js';
+import { useHeldViewRef, ViewRefContext } from '../view-ref/view-ref.helper.js';
 import type { ViewFrameProps } from './surface.types.js';
 import { ViewBoundary } from './view-boundary.service.js';
 
@@ -19,8 +20,15 @@ const ViewBody = memo(function ViewBody(props: ViewFrameProps): ReactNode {
     [view, catalogue, runtime],
   );
 
-  // The owner is what `useLive` follows a source on behalf of: only a frame sets it.
-  return createElement(ViewOwnerContext, { value: view.owner }, tree);
+  const ref = useHeldViewRef({ owner: view.owner, key: view.key });
+
+  // The owner is what `useLive` follows a source on behalf of, and the ref is the view a component
+  // acts on: only a frame sets them, so a component cannot name another view.
+  return createElement(
+    ViewRefContext,
+    { value: ref },
+    createElement(ViewOwnerContext, { value: view.owner }, tree),
+  );
 });
 
 /**
