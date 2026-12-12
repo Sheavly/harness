@@ -7,15 +7,17 @@ per-extension code, and "works in any UI" is a test from the first runtime on.
 
 ## Layers
 
-| Folder         | Responsibility                                                                                              | Depends on                                    |
-| -------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `catalogue/`   | `Catalogue<Out>`, the renderer types, capabilities derived from the registered keys                         | protocol                                      |
-| `resolve/`     | the fallback algorithm and the width class's structural rule                                                | `catalogue/`, protocol                        |
-| `render/`      | drawing a resolved tree with a catalogue                                                                    | `catalogue/`                                  |
-| `runtime/`     | the `ViewFeed` port, the views store (the protocol's fold), placement, per-view notification                | `catalogue/`, `resolve/`, protocol            |
-| `text/`        | the text UI: a `Catalogue<string>` (every renderer is `viewText`) and every surface as text                 | `catalogue/`, `render/`, `runtime/`, protocol |
-| `conformance/` | the types of the conformance kit: `Fixture`, `Mounted`                                                      | `catalogue/`, `runtime/`                      |
-| `testing/`     | the fixtures (data), the runner (`runConformance`), the text UI's mount, and the fakes for a UI's own tests | all of the above                              |
+| Folder         | Responsibility                                                                                              | Depends on                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `catalogue/`   | `Catalogue<Out>`, the renderer types, capabilities derived from the registered keys                         | protocol                                                |
+| `resolve/`     | the fallback algorithm and the width class's structural rule                                                | `catalogue/`, protocol                                  |
+| `render/`      | drawing a resolved tree with a catalogue                                                                    | `catalogue/`                                            |
+| `runtime/`     | the `ViewFeed` port, the views store (the protocol's fold), placement, per-view notification                | `catalogue/`, `resolve/`, `action/`, `local/`, protocol |
+| `action/`      | the `ActionPort`, the closed harness table, the index of a view's components, the dispatcher                | `local/`, `runtime/`, protocol, ui                      |
+| `local/`       | what the user changed per component (dirty tracking), reconciled when the views change                      | `action/`, `runtime/`, protocol                         |
+| `text/`        | the text UI: a `Catalogue<string>` (every renderer is `viewText`) and every surface as text                 | `catalogue/`, `render/`, `runtime/`, protocol           |
+| `conformance/` | the types of the conformance kit: `Fixture`, `Mounted`, the interaction steps                               | `catalogue/`, `runtime/`, `action/`                     |
+| `testing/`     | the fixtures (data), the runner (`runConformance`), the text UI's mount, and the fakes for a UI's own tests | all of the above                                        |
 
 Dependencies are `@sheavly/protocol` and `@sheavly/ui` only. The runtime never depends on
 `@sheavly/client` (a transport: only an app may), so what it consumes is a port an app wires, and
@@ -37,6 +39,9 @@ it imports no `react`, `react-dom`, `ink` or `node:` module in its source.
   UI runs the same fixtures with no overrides, and a UI that is not TypeScript reads
   `conformance-fixtures.json` ([the author's guide](ui-authors-guide.md)). The text UI is the
   reference adapter, and a meta-test breaks it on purpose to show the suite can fail.
+- **The owner of a view is the only routing input.** An action reaches the extension that owns the
+  held view, or the closed harness table for a harness view; a payload, a value or a forged body never
+  picks either, and only fixed messages reach a screen ([actions](actions.md)).
 - **No clock, no timers, no I/O.** Anything that needs time or scheduling is injected.
 
 ## What is enforced
@@ -64,8 +69,11 @@ it imports no `react`, `react-dom`, `ink` or `node:` module in its source.
 
 ## Deliberately not here
 
-- Overrides (per-extension renderers), actions and local state, live sources and presenters: later
-  issues (#685, #687, #691). The runtime has no `dispatch`, `local` or `live`.
+- Overrides (per-extension renderers) and presenters (views a host writes itself).
+- A way for a catalogue renderer to reach `dispatch` and `local` through its `RenderContext`: a
+  binding hands them to its components its own way, so the context stays what a non-interactive UI
+  needs.
+- An adapter from the `ActionPort` to the client: an app wires the port ([actions](actions.md)).
 - The native path for an extended component: the protocol reserves the names and has no schemas
   or degradation rules for them yet. So spec §9.3 rule 1 (an extended component a UI registered is
   kept by `resolve`) is not implemented.

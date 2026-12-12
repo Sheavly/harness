@@ -168,7 +168,57 @@ last `tail` lines show, a source that failed keeps what it gave, and an extensio
 its own entries. They are not part of `conformanceFixtures()` or the JSON file yet: a UI opts in by
 running them.
 
-## 4. The fixtures as JSON
+## 4. Actions and local state
+
+A UI that lets a user act on a view gives the runtime a port and sends gestures through it
+([actions and local state](actions.md) has the rest):
+
+```ts
+const runtime = createUiRuntime({
+  feed,
+  capabilities,
+  actions: {
+    extension: ({ extension, action, body, signal }) =>
+      client.extension({ id, name: extension }).call(action, body, { signal }),
+    harness: ({ call, signal }) => harnessCall({ client, id, call, signal }), // a switch over HarnessCall
+  },
+});
+```
+
+- **Write fields with `runtime.local()`, send with `runtime.actions()`.** A form's fields are
+  `local().fill`ed as the user types and the form is `dispatch`ed on submit; a choice is `dispatch`ed
+  with its `selected`; a table with `page` or `sortBy`; a `confirm` with `confirm`, after your own
+  explicit gesture. A refusal comes back as a value (`confirm_required`, `invalid`, `pending`, ...)
+  and the component's `state()` says why.
+- **Draw `state()` and `read()`.** A component whose `state().status` is `pending` is disabled; one in
+  `error` shows `error` and the fixed message of each field in `fieldErrors`, never the server's own
+  text. What the user typed is `read().values`, whatever the view's default became meanwhile.
+- **Never build an invocation or name an extension.** The runtime derives both: the extension is the
+  owner the host stamped on the view, and a UI cannot pick another.
+
+### Interaction fixtures
+
+A UI that takes gestures runs a third suite: `runInteractionConformance({ name, mount })`
+(`conformance-interaction-run.fake`). Its fixtures (`interactionFixtures()`) have an `input` of
+`kind: 'interaction'`: the events of a views channel and the `steps` a user takes, each a gesture
+(`click`, `fill`, `submit`, `choose`, `confirm`, `page`, `sort`), what the extension answers, and what
+must follow: the exact call that reached the port (`sent`), why nothing did (`blocked`), the fixed
+messages the component shows (`error`, `fieldErrors`). The mount returns two more methods besides
+`visibleText`: `interact({ step, answer })` performs one gesture and reports what it came to, and
+`sent()` lists every call that reached the UI's action port. A mount that draws through a runtime
+builds both with `interactionsOf({ runtime, scripted })` (the text UI's does, as `conformance-text.fake`
+shows); a UI with its own input wires them to its own events.
+
+The fixtures check that a click sends the action's payload, a form sends what was typed and nothing
+when a field breaks a constraint, a choice sends its selection, a confirm sends nothing until it is
+confirmed, paging and sort send what [the actions doc](actions.md) records, a failure shows only the
+fixed messages, a view that names an extension in its body is never held, and an extension's action
+reaches the extension that owns the view whatever it is named or its payload says. They are not part
+of `conformanceFixtures()` or the JSON file: a UI that takes gestures opts in by running them. Broken
+adapters (one that reports no refusal, one that takes the extension from a payload, one that drops
+values) fail them by name, so the suite can fail.
+
+## 5. The fixtures as JSON
 
 A UI that is not TypeScript runs the same fixtures from `conformance-fixtures.json`, in the
 package root and in its published files. It is the array of fixtures above, written by `npm run
@@ -180,8 +230,11 @@ layout check allows only whole file kinds, so read it by path.
 
 ## What is deliberately not here
 
-- Actions, local state and `dispatch` (#685) and the built-in presenters (#691): the runtime has
-  none of them, and the fixtures hold no interaction.
+- Built-in presenters (a view a host writes itself): the runtime has none.
+- A way for a catalogue renderer to reach `dispatch` and `local` through its `context`: a binding
+  hands them to its components its own way.
+- Input of its own: the text UI has no gestures, so its mount performs each one of an interaction
+  fixture through the runtime. A UI with real input wires its own events to the same two methods.
 - Overrides: a per-extension renderer for a view kind. They are optional, never required and never
   registered in a conformance run.
 - The native path for an extended component: the protocol reserves the names without schemas or a

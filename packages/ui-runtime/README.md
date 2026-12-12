@@ -77,5 +77,8 @@ runtime.close();
   per-view notification, surfaces a UI does not draw.
 - [Live sources](docs/live-sources.md): the `SourcePort`, what `runtime.live()` keeps, and the
   bounds on untrusted output.
+- [Actions and local state](docs/actions.md): the `ActionPort`, what a gesture comes to, who an action
+  reaches, the closed harness table, forms and choices, the fixed error messages, local state with
+  dirty tracking, and the bounds.
 - [A UI author's guide](docs/ui-authors-guide.md): the catalogue, the feed port, `runConformance`,
-  the fixtures as JSON, and what is deliberately not here.
+  actions and the interaction fixtures, the fixtures as JSON, and what is deliberately not here.
