@@ -116,6 +116,7 @@ export function interceptedCalls(): [string, Call][] {
     ['legacyStream.read', ({ store, id }) => drain(store.legacyStream(id).read())],
     ['streamForMigration', ({ store, id }) => drain(store.streamForMigration({ id }))],
     ['userMessagesForMigration', ({ store, id }) => drain(store.userMessagesForMigration(id))],
+    ['makeCurrent', async ({ store, id }) => store.makeCurrent(id)],
     ['writeIndex', async ({ store, id }) => store.writeIndex(indexOf(id, 1))],
     ['rename', async ({ store, id }) => store.rename({ id, title: 'Renamed' })],
   ];

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect } from 'vitest';
 import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
 import type { FormatStep } from '@sheavly/core/store/format.types';
+import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { first } from '@sheavly/testing/store/channel-entries.fake';
 import { indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { FORMAT_FILE } from '../conversation-format/format-version.constants.js';
@@ -60,6 +61,28 @@ export async function plantVersionFile(params: {
 export const plainNotes = () => [{ text: 'one' }, { text: 'two' }, { text: 'three' }];
 
 /**
+ * Test-only: conversation `id` kept in `store` (under `conversations`) in the form before the test
+ * steps: an index and a notes file.
+ */
+export async function seedConversation(params: {
+  store: FileConversationStore;
+  conversations: string;
+  id: ConversationId;
+}): Promise<void> {
+  const { store, conversations, id } = params;
+  const folder = path.join(conversations, id);
+
+  await store.writeIndex(indexOf(id, 1));
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    path.join(folder, notesFile()),
+    `${plainNotes()
+      .map((line) => JSON.stringify(line))
+      .join('\n')}\n`,
+  );
+}
+
+/**
  * Test-only: a raw store on `root` with conversation `first` kept in it (an index and a notes file
  * in the form before the test steps), and a runner over `steps`. Each call is a process: a runner
  * and a store that have loaded nothing, over the same folder.
@@ -88,16 +111,7 @@ export async function openFormatWorld(params: {
     onProgress: (each) => progress.push(each),
   });
 
-  if (seed) {
-    await store.writeIndex(indexOf(first, 1));
-    await mkdir(folder, { recursive: true });
-    await writeFile(
-      path.join(folder, notesFile()),
-      `${plainNotes()
-        .map((line) => JSON.stringify(line))
-        .join('\n')}\n`,
-    );
-  }
+  if (seed) await seedConversation({ store, conversations, id: first });
 
   const events: FormatEvent[] = [];
   const upgrading = new UpgradingConversationStore({
