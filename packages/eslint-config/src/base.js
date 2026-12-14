@@ -32,6 +32,9 @@ export { transcriptFeedConfinement, viewsFeedConfinement } from './transcript-fe
 // The terminal app's rule that every string a view draws is `SafeText`, made in one file, and that
 // a view draws no Ink `<Text>` of its own (but for a short list) and reads no input.
 export { safeTextConfinement } from './safe-text-confinement.js';
+// The web UI's rules that its source writes no HTML from a string, no code from a string and no
+// web storage.
+export { webUiConfinement } from './web-ui-confinement.js';
 // The launcher's rule that systemd's programs are run only behind `SystemTools`, created in cli.ts.
 export { systemdConfinement } from './systemd-confinement.js';
 // The launcher's rule that only src/cli.ts imports the module that starts a server in the process.
