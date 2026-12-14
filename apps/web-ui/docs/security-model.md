@@ -210,3 +210,72 @@ The limit is the literal token. An echo that is encoded (base64, hex, URL escape
 reordered by the backend, or compressed, is not found; the proxy asks the backend for no
 compression, but cannot make it comply. What the scan guarantees is that the headers the backend
 sends cannot reach the page by being echoed verbatim, which is how a careless backend leaks.
+
+## The gateway as a whole
+
+`startGateway` (`src/gateway/start-gateway.helper.ts`) composes the parts above and adds what only
+the whole has.
+
+- **Where it listens.** On 127.0.0.1 and a port the system picks, never on another address, so no
+  other host can reach it and no other program knows its port beforehand. `gateway.bound` is what
+  `server.address()` says the socket is bound to, and the origin is built from it, so a test asserts
+  the real address (`127.0.0.1`, IPv4, a port) and cannot pass on a bind the code only meant. A test
+  also connects to the machine's other address and is refused; on a machine with no address but
+  loopback that part has nothing to try.
+- **What it is given.** The backend's URL and token, the folder of the built page and a callback,
+  as arguments. It reads no environment variable, no discovery file and no other file than the
+  page, and the token is never written anywhere: not a log line (the gateway prints nothing), not
+  an error message, not `process.argv`, not a child's environment, not a response. It refuses a
+  backend that is not on this machine before it listens. That the backend is the verified one is
+  the caller's to prove before it hands over the token.
+- **The order.** The request checks, then the session, then the route. A refusal before the
+  route is one fixed 403 whatever failed, so what a hostile page learns from a refusal is nothing.
+  The route-table test sends each defect (no session, a forged one, another site, a same-site
+  page on another port, a navigation, a foreign Host, a DNS-rebound name, a doubled Host, a foreign
+  or null Origin, no Origin on a write, an expired session) to every route of the API, forwarded or
+  withheld, and asserts the backend was asked nothing.
+- **What it refuses to be.** An upgrade request is dropped with no answer, so no protocol the
+  checks never saw can start on the socket, and so is a CONNECT (Node destroys the socket of a
+  CONNECT nothing listens for; a test sends one and gets no byte). A request behind a refused one
+  is not served, because the connection closes after every fixed answer. node:http answers a
+  malformed request (two lengths, a length with a chunked framing, a folded header) with a bare 400
+  before any gateway code runs, and the backend hears of none of them.
+- **`Expect: 100-continue`.** The server listens for `checkContinue`, so Node does not send `100
+Continue` by itself. The gateway sends it only once a request has passed the checks, has a live
+  session, names a forwarded route and has a body its route accepts (or is a code exchange); a
+  request that is refused gets its fixed answer and was never invited to send a body.
+- **Time and size.** By default a connection has 10 seconds to send its headers, a request 125
+  seconds to arrive (the backend's own limits), and an idle connection 5 seconds of keep-alive; a
+  request may carry 2000 headers, and the server looks for connections past a limit every second.
+  All five come from `startGateway`'s `limits` (`headersTimeoutMs`, `requestTimeoutMs`,
+  `keepAliveTimeoutMs`, `maxHeadersCount`, `connectionsCheckIntervalMs`), so a test gives them
+  small values and sees each act: a socket that sends a header byte every 100 ms or says nothing at
+  all is closed, a body that drips is closed with a 408, an idle connection is closed, and a request
+  past the header count is refused by Node with a 431 before any gateway code sees it. That 431,
+  like a 408 from the timeouts and Node's bare 400, carries none of the gateway's security headers.
+  A sweep every minute ends the sessions past their limits and the streams of ended sessions; an
+  open stream counts as activity.
+- **Time that is measured.** Session and code lifetimes are measured with `performance.now()`,
+  which does not count the time a laptop spends asleep. A suspended machine therefore stretches
+  them: the 120-second window of a code and the twelve hours of a session each run on awake time. A
+  wall clock would fix that, but the repository's lint rule forbids reading one outside the shared
+  clock helper, which this workspace does not depend on; `now` is injectable, so a launcher that
+  wants wall time can pass it. The limits shorten the exposure of a stolen cookie, they do not
+  bound it by the calendar.
+- **When something unexpected happens.** What a request's handling throws that no check expected
+  ends that request with a fixed 500 and goes to the callback the caller gave; the gateway keeps
+  serving. A callback that throws changes nothing: every report goes through one wrapper that
+  swallows the callback's failure, so the 500 is still sent and no rejection or exception reaches
+  the process. A browser that leaves in the middle of its body is not such a failure: the exchange
+  ends with no result, which a test observes on the promise of the exchange itself.
+- **Closing.** `close` stops listening, destroys every connection and every stream, and forgets
+  every session and the code. It is safe to call again.
+
+## What this does not cover
+
+An `Authorization` echoed by a backend is cut by the response scan only in its literal form: the
+token encoded, split up or compressed by the backend would pass. A session cookie can be replayed
+by another local server the browser contacts (cookies ignore ports). A request whose connection
+node:http refuses (a bare 400, a 431, a 408 from a timeout) never reaches the checks, so its answer
+has none of the security headers. No real browser has driven this gateway yet: the tests send HTTP
+by hand, which proves the bytes and not how each browser treats them.

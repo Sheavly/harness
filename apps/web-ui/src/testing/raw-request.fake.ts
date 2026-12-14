@@ -1,4 +1,5 @@
 import { request } from 'node:http';
+import { ANSWER_TIMEOUT_MS } from './raw-request.constants.js';
 
 /**
  * Sends one request to 127.0.0.1 with exactly the method, target and headers given and reads the
@@ -38,6 +39,10 @@ export function sendRaw(params: {
     );
 
     outgoing.on('error', reject);
+    // A request that gets no answer fails the test at once instead of hanging until its timeout.
+    outgoing.setTimeout(ANSWER_TIMEOUT_MS, () => {
+      outgoing.destroy(new Error('No answer from the server'));
+    });
     outgoing.end(body);
   });
 }

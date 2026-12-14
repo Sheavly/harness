@@ -2,6 +2,11 @@ import type { ClientRequest, IncomingMessage } from 'node:http';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startProxyFixture } from '../../testing/proxy-fixture.fake.js';
+import {
+  answerWhenUploadComplete,
+  holdAndReadStream,
+  threeBytesArrived,
+} from '../../testing/stream-scenarios.fake.js';
 
 let fixture: Awaited<ReturnType<typeof startProxyFixture>> | undefined;
 
@@ -85,43 +90,18 @@ describe('an event stream', () => {
 
   it('reaches the browser event by event, while the backend still holds the stream open', async () => {
     const { backend, open } = await start();
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
+    const { first, headers, rest } = await holdAndReadStream({
+      backend,
+      openSubscription: () => subscribe(open),
     });
 
-    backend.handle(({ response }) => {
-      response.writeHead(200, { 'content-type': 'text/event-stream', 'x-accel-buffering': 'no' });
-      response.write('data: {"n":1}\n\n');
-      void held.then(() => {
-        response.write(': heartbeat\n\n');
-        response.write('data: {"n":2}\n\n');
-        response.end();
-      });
-    });
-
-    const call = subscribe(open);
-
-    const response = await call.response;
-    const chunks = response[Symbol.asyncIterator]();
-    const first = ((await chunks.next()).value as Buffer).toString('utf8');
-
-    // The first event is here although the backend has not finished: nothing was buffered.
+    // The first event came while the backend still had more to send: nothing was buffered.
     expect(first).toBe('data: {"n":1}\n\n');
-    expect(response.headers['content-type']).toBe('text/event-stream');
-    expect(response.headers['content-length']).toBeUndefined();
+    expect(rest).toBe(': heartbeat\n\ndata: {"n":2}\n\n');
+    expect(headers['content-type']).toBe('text/event-stream');
+    expect(headers['content-length']).toBeUndefined();
     expect(backend.requests[0]?.url).toBe('/conversations/c1/subscribe');
     expect(backend.requests[0]?.method).toBe('QUERY');
-
-    release();
-
-    let rest = '';
-
-    for await (const chunk of { [Symbol.asyncIterator]: () => chunks }) {
-      rest += (chunk as Buffer).toString('utf8');
-    }
-
-    expect(rest).toBe(': heartbeat\n\ndata: {"n":2}\n\n');
   });
 
   it('ends at the backend when the browser leaves, within moments', async () => {
@@ -171,8 +151,6 @@ describe('an upload', () => {
   const UPLOAD = '/api/conversations/c1/attachments?name=a.bin';
   const HEADERS = ['Content-Type', 'application/octet-stream', 'Content-Length', '6'];
 
-  type RecordingBackend = Awaited<ReturnType<typeof startProxyFixture>>['backend'];
-
   /** An upload of six bytes, three of them sent. */
   function startUpload(open: Awaited<ReturnType<typeof startProxyFixture>>['open']) {
     const call = open({ method: 'POST', target: UPLOAD, extra: HEADERS });
@@ -182,26 +160,10 @@ describe('an upload', () => {
     return call;
   }
 
-  function threeBytesArrived(backend: RecordingBackend): boolean {
-    const [seen] = backend.requests;
-
-    return seen !== undefined && backend.bodyOf(seen).length === 3;
-  }
-
-  function answerWhenComplete(backend: RecordingBackend) {
-    backend.handle(({ request, response }) => {
-      request.on('end', () => {
-        response.writeHead(200, { 'content-type': 'application/json' });
-        response.end('{"stored":true}');
-      });
-      request.resume();
-    });
-  }
-
   it('reaches the backend as it is sent, before the browser has finished sending it', async () => {
     const { backend, open } = await start();
 
-    answerWhenComplete(backend);
+    answerWhenUploadComplete(backend);
 
     const call = startUpload(open);
 
@@ -256,7 +218,7 @@ describe('an upload', () => {
   it('ends at the backend, incomplete, when the browser drops the upload', async () => {
     const { backend, open } = await start();
 
-    answerWhenComplete(backend);
+    answerWhenUploadComplete(backend);
 
     const call = startUpload(open);
 
@@ -273,7 +235,7 @@ describe('an upload', () => {
       limits: { connectMs: 1_000, responseMs: 5_000, bodyIdleMs: 100 },
     });
 
-    answerWhenComplete(backend);
+    answerWhenUploadComplete(backend);
 
     const call = startUpload(open);
 

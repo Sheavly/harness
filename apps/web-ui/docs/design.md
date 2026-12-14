@@ -3,3 +3,78 @@
 How this workspace works inside, why it is built this way, and how to extend it. Keep the README
 to what it is for, its public API and an example; what goes deeper goes here, one topic per file,
 each linked from the README.
+
+## Why a gateway
+
+A browser can be reached by anything the user visits, and the backend's token opens an agent that
+runs commands in the user's workspace. So the page never holds the token: a small Node gateway
+serves the built page and forwards a short list of API routes to the backend, adding the token on
+its own side. The page reaches the gateway with a session cookie it earned by trading a one-time
+code; the gateway reaches the backend with the token. What each part defends is
+[the security model](security-model.md); this page is how the parts fit.
+
+## The pipeline
+
+`createRequestHandler` (`src/gateway/request-handler.helper.ts`) runs every request through three
+stages, in this order and no other:
+
+1. **The checks** (`checkRequest`): the target is a plain path, the Host is `127.0.0.1:<port>`, the
+   method suits the class of the path, Sec-Fetch-Site and Origin say the page itself sent it. The
+   answer is a class (`page`, `login`, `logout`, `api-read`, `api-write`) and whether it needs a
+   session, or the one fixed 403.
+2. **The session**, for a class that needs one: the cookie names a live session or the answer is
+   the same fixed 403. The page and the code exchange need none.
+3. **The route of the class**: the page from the fixed list of files; the exchange and the logout;
+   or, for the API, `matchRoute` against the allow-list and then `forwardRequest`.
+
+Nothing reaches the file list, a session or the backend before the first two stages have said yes,
+and no stage learns more about a request than the one before it let through. The pipeline is the
+only place that decides what runs next; the modules it calls do not call each other.
+
+## Parts and what they own
+
+- **`startGateway`** builds every part from its arguments (it reads no environment and no file but
+  the page), starts the listener and returns `{ origin, bound, issueLaunchUrl, close }`. A bad
+  backend URL, a missing page or a listen failure throws before anything listens. Every report of
+  an unexpected error goes through one wrapper, so a callback that throws cannot end the process.
+- **`GatewayServer`** owns what has a lifetime: the `node:http` server, the timer that sweeps
+  sessions, and the shutdown. It listens on 127.0.0.1, port 0, drops every upgrade without an
+  answer (Node drops a CONNECT itself), answers `Expect: 100-continue` only for a request that
+  passed its checks, and takes its timeouts and header count from `limits`, which default to the
+  backend's own values.
+- **`SessionStore`** owns the code and the sessions; **`LiveStreams`** owns the event streams that
+  are open and ends them when their session ends (logout, its absolute limit, the gateway closing).
+  A stream counts as activity, so an open stream keeps its session from going idle.
+- **`BackendTarget`** owns the token and the backend's address; **`forwardRequest`** owns one
+  forwarded exchange from start to end, including its clocks and what happens when either side
+  leaves.
+- **`ROUTE_ACCESS`** owns which routes pass. It is typed over the protocol's route names.
+
+State with a lifetime lives in those classes and nowhere at module level, so two gateways in one
+process (a test starts several) share nothing.
+
+## Time
+
+Session lifetimes are durations, so the gateway reads a monotonic clock (`performance.now`) that a
+changed system clock cannot move; a test passes its own `now`. The limits of a forwarded request
+are `PROXY_LIMITS`, which a test can replace with small ones.
+
+## Adding to it
+
+- **A new API route** is a type error in `ROUTE_ACCESS` until it is classified `forward` or
+  `withhold`. Forwarding it is a one-line, reviewed change: nothing else needs to know, since the
+  matcher, the body rules and the size limit come from the route table, and the route-table test
+  then drives it with a valid session and with every defect.
+- **A new header the proxy passes** is an entry in `PASSED_RESPONSE_HEADERS`; the request headers
+  are built in `upstreamHeaders` and a header is added there, never copied.
+- **A new class of request** is a row in `ROUTE_RULES` and a case in the pipeline, with a test in
+  `gateway-origin-check.test.ts` that sends it every defect.
+
+## Tests
+
+Tests start the real listener on a free port in front of a recording backend (`src/testing/`) and
+send raw requests, so Node's own parsing is part of what is tested. `gateway-route-table.test.ts`
+drives every route of the API; `no-token-leak.test.ts` records a whole session and scans every
+byte for the token in nine forms; `gateway-smuggling.test.ts` writes requests node's client will
+not; `gateway-streaming.test.ts` and `proxy-streaming.test.ts` hold the first bytes of a stream
+and an upload against the other side still going.

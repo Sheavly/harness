@@ -33,3 +33,11 @@ export class BodyTooLargeError extends Error {
 export class BodyIdleError extends Error {
   override name = 'BodyIdleError';
 }
+
+/**
+ * The gateway could not start listening. The message names no address; the cause is the system's
+ * error, which holds none of the gateway's secrets either.
+ */
+export class GatewayStartError extends Error {
+  override name = 'GatewayStartError';
+}

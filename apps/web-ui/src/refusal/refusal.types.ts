@@ -11,7 +11,9 @@ export type FixedAnswerName =
   /** The backend could not be reached, or answered what the gateway never passes on. */
   | 'backend_unavailable'
   /** The backend did not answer in time. */
-  | 'backend_timeout';
+  | 'backend_timeout'
+  /** The gateway itself failed on one request, in a way no check or limit expected. */
+  | 'internal';
 
 /** One fixed answer: its status and its whole body. */
 export type FixedAnswer = { status: number; body: string };

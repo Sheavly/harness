@@ -10,6 +10,7 @@ import {
   BodyTooLargeError,
   TokenInResponseError,
 } from '../errors/gateway.errors.js';
+import { acknowledgeExpect } from '../http-headers/expect-continue.helper.js';
 import { sendFixed } from '../refusal/refusal.helper.js';
 import type { FixedAnswerName } from '../refusal/refusal.types.js';
 import type { MatchedRoute } from '../route-access/route-access.types.js';
@@ -229,6 +230,8 @@ export function forwardRequest(params: {
 
     return;
   }
+
+  acknowledgeExpect({ request, response });
 
   const headers = upstreamHeaders({
     rawHeaders: request.rawHeaders,

@@ -12,6 +12,7 @@ export const FIXED_ANSWERS: Record<FixedAnswerName, FixedAnswer> = {
   payload_too_large: { status: 413, body: '{"error":{"code":"payload_too_large"}}' },
   backend_unavailable: { status: 502, body: '{"error":{"code":"backend_unavailable"}}' },
   backend_timeout: { status: 504, body: '{"error":{"code":"backend_timeout"}}' },
+  internal: { status: 500, body: '{"error":{"code":"internal"}}' },
 };
 
 /** The type of every fixed answer's body. */
