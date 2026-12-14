@@ -84,6 +84,19 @@ A cookie is port-agnostic and any local server the browser contacts at 127.0.0.1
 hostile local process can replay it from outside a browser. The session limits (idle, absolute,
 logout, ending with the gateway) shorten that, and cannot remove it.
 
+The launcher (`sheavly web`) opens the browser with the launch link as an element of the opener
+program's argument list (`apps/sheavly/src/web/open-browser.helper.ts`: an argument list and no
+shell, the link built from the gateway's own origin and code), so for the moment before the page
+trades it the code is in that process's arguments. On Linux another local user can read them in
+`/proc/<pid>/cmdline` and race the exchange. That is a residual risk, detected and not prevented:
+if the other user wins, the user's own page says the link was already used and the command is
+run again, and a code works once and for 120 seconds only. The token is not in those arguments
+(the launcher passes it to the gateway as an argument of a function, and never as an environment
+variable, a command-line argument or a file), and the same user could read it from the discovery
+file anyway. A launch file with mode 0600 that the page posts to the gateway would keep the code
+out of every argument list, at the price of a file write and of one cross-site exception in the
+checks; it is not built.
+
 ## The page
 
 The built page is served from a fixed list, not from a folder. `loadStaticManifest()`

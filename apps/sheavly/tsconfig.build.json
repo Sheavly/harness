@@ -13,6 +13,7 @@
   "references": [
     { "path": "../backend/tsconfig.build.json" },
     { "path": "../terminal/tsconfig.build.json" },
+    { "path": "../web-ui/tsconfig.build.json" },
     { "path": "../../packages/client/tsconfig.build.json" },
     { "path": "../../packages/runtime/tsconfig.build.json" },
     { "path": "../../packages/storage/tsconfig.build.json" }

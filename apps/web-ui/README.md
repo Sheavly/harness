@@ -25,6 +25,7 @@ await gateway.close(); // stops listening, ends every stream, forgets every sess
 | Module                                               | What it does                                                                                                                                                                                                                 |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/gateway/start-gateway.helper.ts`                | `startGateway()`: the composition root; returns `{ origin, bound, issueLaunchUrl, close }`                                                                                                                                   |
+| `src/gateway/client-dir.helper.ts`                   | `builtClientDir()`: where `npm run build` writes the built page, from source or from `dist`                                                                                                                                  |
 | `src/gateway/gateway.service.ts`                     | `GatewayServer`: the listener, the sweep timer and the shutdown                                                                                                                                                              |
 | `src/gateway/request-handler.helper.ts`              | `createRequestHandler()`: the pipeline, checks then session then route                                                                                                                                                       |
 | `src/gateway/live-streams.service.ts`                | `LiveStreams`: the open event streams, ended with the session that opened them                                                                                                                                               |
@@ -142,7 +143,15 @@ says what it defends and what it does not.
 | `src/dev-server/dev-server.constants.ts`     | The headers passed to and from the dev server, its time limits and the handshake shapes    |
 | `src/dev-server/dev-server.types.ts`         | `DevServerTarget`, `DevAllowEntry` and `DevSocketLimits`                                   |
 
-Nothing here is a public API yet: no other workspace imports this one.
+One workspace imports this one: the `sheavly` launcher, which runs it with `sheavly web`
+([the command](../sheavly/docs/design.md#the-commands)). The package exports four entry files for
+it and no others (the layout check holds that to the reviewed `LAUNCHER_ENTRIES`):
+`@sheavly/web-ui/gateway/start-gateway.helper` (`startGateway`), `gateway/gateway.types` (its
+options and the running gateway), `gateway/client-dir.helper` (`builtClientDir`) and
+`dev-server/dev-server-target.utils` (`parseDevServerUrl`, so the launcher refuses a bad dev
+server address before it looks for anything). The launcher finds the server and proves it first,
+passes its URL and token as arguments, and opens the browser on `issueLaunchUrl()` without a
+shell.
 
 ## Docs
 

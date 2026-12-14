@@ -55,6 +55,14 @@ export class ConversationsError extends Error {
 }
 
 /**
+ * `sheavly web` could not show the page: no browser could be started for the link. One line saying
+ * what to do instead; it never holds the link, which carries the one-time code, nor the token.
+ */
+export class WebError extends Error {
+  override name = 'WebError';
+}
+
+/**
  * A command that has already printed everything the user needs to see ends with `code` and no
  * further line: a run that counted failures (1) or was interrupted (130).
  */

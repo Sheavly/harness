@@ -6,10 +6,11 @@
  *   node apps/sheavly/dist/cli.js      after `npm run build`
  *
  * `sheavly --version`, `sheavly --help`, `sheavly serve`, `sheavly service`, `sheavly chat`,
- * `sheavly connection`, `sheavly conversations` (`migrate` listens for the first Ctrl+C), `sheavly setup` and `sheavly doctor`: see apps/sheavly/docs/design.md. An
+ * `sheavly connection`, `sheavly conversations` (`migrate` listens for the first Ctrl+C), `sheavly setup`, `sheavly doctor` and `sheavly web`: see apps/sheavly/docs/design.md. An
  * uncaught error is one line and a non-zero exit code; the stack only with SHEAVLY_DEBUG set. This
  * file wires the commands to the process; the table, the help and the exit codes are `dispatch`.
  */
+import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { startEmbeddedServer } from '@sheavly/backend/run-server/embedded-server.helper';
@@ -17,6 +18,9 @@ import { runServer } from '@sheavly/backend/run-server/run-server.helper';
 import { reportChatFailure } from '@sheavly/terminal/chat/chat-failure.helper';
 import { runTerminalChat } from '@sheavly/terminal/chat/start.helper';
 import { runTerminalSetup } from '@sheavly/terminal/setup/run-setup.helper';
+import { parseDevServerUrl } from '@sheavly/web-ui/dev-server/dev-server-target.utils';
+import { builtClientDir } from '@sheavly/web-ui/gateway/client-dir.helper';
+import { startGateway } from '@sheavly/web-ui/gateway/start-gateway.helper';
 import { createChatCommand } from './chat/chat.helper.js';
 import { findChatServer, findVerifiedServer } from './chat/find-server.helper.js';
 import { createConnectionCommand } from './connection/connection.helper.js';
@@ -30,6 +34,10 @@ import { createServiceCommand } from './service/service.helper.js';
 import { createSystemTools } from './service/system.helper.js';
 import { createSetupCommand } from './setup/setup.helper.js';
 import { readCliVersion } from './version/version.helper.js';
+import { createBrowserOpener } from './web/open-browser.helper.js';
+import { probeDevServer } from './web/probe-dev-server.helper.js';
+import { watchStop } from './web/watch-stop.helper.js';
+import { createWebCommand } from './web/web.helper.js';
 
 // npm runs a script inside its workspace's folder; work from the folder it was started in (npm's
 // INIT_CWD), so the default workspace is the user's.
@@ -99,6 +107,22 @@ const code = await dispatch({
       startServer: startEmbeddedServer,
       interactive: process.stdin.isTTY && process.stdout.isTTY,
       reportFailure: reportChatFailure,
+      streams,
+    }),
+    createWebCommand({
+      findServer: findVerifiedServer,
+      startGateway,
+      openBrowser: createBrowserOpener({
+        platform: process.platform,
+        spawn,
+        env: process.env,
+      }),
+      parseDevServer: parseDevServerUrl,
+      probeDevServer,
+      clientDir: builtClientDir,
+      watchStop,
+      // A stop that cuts a start-up step short ends the process at once (see `createWebCommand`).
+      exit: (code) => process.exit(code),
       streams,
     }),
   ],
