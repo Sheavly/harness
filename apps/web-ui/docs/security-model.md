@@ -271,6 +271,24 @@ Continue` by itself. The gateway sends it only once a request has passed the che
 - **Closing.** `close` stops listening, destroys every connection and every stream, and forgets
   every session and the code. It is safe to call again.
 
+## The bundle
+
+The page's policy allows scripts and styles only from the gateway's own origin, so the build
+(`vite.config.mjs`) must produce files and nothing else. `index.html` holds one external module
+script and no inline script, style or event handler; Vite writes hashed files into `dist/client`
+and adds no code to the page; no asset is inlined as a `data:` URL; the preload polyfill (extra
+script in the entry) is off; and no source map is written, since the gateway would serve it to
+anyone who can load the page. `bundle-build.test.ts` builds the page with the real configuration
+and asserts each of these, and that the static server lists every file the build wrote, so a file
+it would silently skip (a new extension, a name outside the plain set) fails the test, not the
+launch.
+
+`react` and `react-dom` are run-time dependencies because the bundle contains them, so they pass
+the repository's licence check; Vite and its React plugin only build the page and are development
+dependencies. Whether the bundle loads in a browser under this policy, Trusted Types included, is
+a property of the browser, not of the files: the build test proves the files have no inline code,
+not that the page runs.
+
 ## What this does not cover
 
 An `Authorization` echoed by a backend is cut by the response scan only in its literal form: the

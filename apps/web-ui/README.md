@@ -69,6 +69,18 @@ await gateway.close(); // stops listening, ends every stream, forgets every sess
 | `src/session/read-body.helper.ts`                    | `readLimitedBody()`: a request body as text, up to a limit, or nothing when it is larger or the browser left                                                                                                                 |
 | `src/session/exchange.routes.ts`                     | `handleLogin()` and `handleLogout()`: the code exchange (`POST /session`) and the logout                                                                                                                                     |
 
+The page is built apart from the gateway: `npm run build -w @sheavly/web-ui` compiles the gateway
+with `tsc -b` and then, through the npm `postbuild` hook, bundles the page with Vite into
+`dist/client`, the folder `startGateway` serves. Vite is a development dependency only; the
+bundle is plain files and the gateway needs no Vite to serve it.
+
+| Page file                                  | What it does                                                                        |
+| ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `index.html`                               | The page: a root element and one external module script, no inline script or style  |
+| `vite.config.mjs`                          | The production build: hashed files only, no source map, no preload polyfill         |
+| `src/shell/main.ts`                        | The page's entry point, with no JSX: renders the React root                         |
+| `src/shell/__tests__/bundle-build.test.ts` | Builds the page and checks it has no inline code and only files the gateway accepts |
+
 Nothing here is a public API yet: no other workspace imports this one.
 
 ## Docs

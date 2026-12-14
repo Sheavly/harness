@@ -59,6 +59,30 @@ Session lifetimes are durations, so the gateway reads a monotonic clock (`perfor
 changed system clock cannot move; a test passes its own `now`. The limits of a forwarded request
 are `PROXY_LIMITS`, which a test can replace with small ones.
 
+## Building the page
+
+The gateway is Node code and the page is browser code; they share one TypeScript project (so
+`tsconfig.json` has the DOM types, and the gateway sees them too) but nothing in `src/shell`
+imports the gateway or the other way round. `npm run build -w @sheavly/web-ui` runs two builds:
+
+1. `tsc -b tsconfig.build.json` compiles the gateway to `dist/` and leaves `src/shell` out. The
+   repository's layout check requires this exact `build` script in every workspace that has a
+   `tsconfig.build.json`, so it cannot also run Vite.
+2. `vite build` runs next, through npm's `postbuild` hook, which npm runs after `build` whatever
+   starts it (`npm run build`, or turbo running that script). It reads `vite.config.mjs` and
+   `index.html` and writes the page into `dist/client`, the folder `startGateway` serves. Vite
+   empties only that folder, so a rebuild leaves no stale hashed file for the gateway to count.
+
+The hook is a workaround for the layout rule, not a style: do not move the Vite call into `build`.
+Vite and its React plugin are development dependencies; the bundle carries `react` and
+`react-dom`, so those are run-time dependencies and pass the licence check.
+
+`src/shell/main.ts` has no file kind: it is the page's entry point, named by `index.html`, and is
+listed in `eslint.config.js` like an app's other entry files. It has no JSX (one `createElement`
+call), so it is a `.ts` file: a tool that imports every `.tsx` file of the workspace under plain
+Node, as a launcher test does to check the JSX runtime, must not run the page. The other page
+modules are a `component` (`.tsx`, which only draws) or one of the usual kinds.
+
 ## Adding to it
 
 - **A new API route** is a type error in `ROUTE_ACCESS` until it is classified `forward` or

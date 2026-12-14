@@ -5,6 +5,9 @@
     // `tsconfig.build.json` compiles it to `outDir` for plain Node.
     // `rootDir` makes an import from outside the workspace a type error.
     "rootDir": "src",
+    // The page (`src/shell`) runs in a browser and needs the DOM types; the gateway shares the
+    // project, so its code sees them too, and `src/shell` imports nothing from the gateway.
+    "lib": ["es2024", "dom", "dom.iterable"],
     "outDir": "dist",
     "noEmit": true
   },

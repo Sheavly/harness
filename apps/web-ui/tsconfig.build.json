@@ -15,5 +15,5 @@
       "path": "../../packages/protocol/tsconfig.build.json"
     }
   ],
-  "exclude": ["src/**/__tests__", "src/testing"]
+  "exclude": ["src/**/__tests__", "src/testing", "src/shell"]
 }
