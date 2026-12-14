@@ -204,8 +204,10 @@ export type DocumentStore = {
 /**
  * What `ConversationStore.makeCurrent` came to, as the format chain reports it: the version the
  * conversation had (`from`) and has (`to`), a whole number from 0, and how many steps ran. `current`
- * is false when a step had nothing to do yet and the chain stopped there (the conversation is asked
- * again at its next access); `skipped` names the optional step that failed, when one did. A store
+ * is false only when an `optional` step had nothing to do or failed and the chain stopped there (the
+ * conversation opens as it is and is asked again at its next access); `skipped` names the optional
+ * step that failed, when one did. A step that is not optional and has nothing to do refuses the
+ * conversation instead (`not_current`). A store
  * that keeps no versions answers `{ from: 0, to: 0, steps: 0, current: true }`.
  */
 export type MadeCurrent = {
@@ -226,7 +228,7 @@ export type ConversationStore = {
    * form this code reads (what it does anyway before the first call that reads or writes it) and
    * says what it did; a call on a conversation already current, or not stored, changes nothing and
    * answers `steps: 0`. Rejects with a `ConversationFormatError` for a conversation it refuses for
-   * its form (newer than the code, a step that failed), leaving it as it was, and with a
+   * its form (newer than the code, a step that failed, one stuck below the latest version), leaving it as it was, and with a
    * `StoreError` when storage fails.
    */
   makeCurrent(id: ConversationId): Promise<MadeCurrent>;

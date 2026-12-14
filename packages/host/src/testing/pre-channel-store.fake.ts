@@ -1,9 +1,17 @@
+import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
 import type {
   ChannelEntry,
   ConversationStore,
+  HistoryLog,
   LegacyStream,
+  MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
+import { madeCurrentAsItWas } from '@sheavly/core/store/store.utils';
+import { ExistingChannelsTree } from '@sheavly/runtime/migration/pre-channel/pre-channel-existing.service';
+import { PreChannelBuilder } from '@sheavly/runtime/migration/pre-channel/pre-channel-builder.service';
+import { SkippedEntryTally } from '@sheavly/runtime/migration/pre-channel/pre-channel-skipped.service';
+import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
@@ -38,11 +46,102 @@ export class PreChannelStore extends MemoryConversationStore {
   /** What `makeCurrent` does, as a store that runs the format chain would; it may throw. */
   onMakeCurrent: ((id: ConversationId) => Promise<void>) | undefined;
 
-  override async makeCurrent(id: ConversationId) {
+  /** Cleared for a conversation the chain could not take (a half form): nothing then builds channels. */
+  chainEnabled = true;
+
+  /** The conversations the simulated chain has been through, as a store that runs it keeps them current. */
+  readonly #chained = new Set<ConversationId>();
+
+  override async makeCurrent(id: ConversationId): Promise<MadeCurrent> {
     this.madeCurrent.push({ id, streamReads: this.streamReads, creates: this.creates });
     await this.onMakeCurrent?.(id);
 
-    return super.makeCurrent(id);
+    return this.#chain(id);
+  }
+
+  /**
+   * What the format chain's first steps make of a conversation of the earlier form, as a store that
+   * runs it does at the first call that reads the conversation: its channels built from the
+   * stream, or its tree from the stream and its agent channels. A failure is the chain's refusal
+   * (`upgrade_failed`), as for the real store.
+   */
+  async #chain(id: ConversationId): Promise<MadeCurrent> {
+    if (!this.chainEnabled || this.#chained.has(id)) return madeCurrentAsItWas();
+
+    this.#chained.add(id);
+
+    try {
+      return await this.#runSteps(id);
+    } catch (caughtError) {
+      this.#chained.delete(id);
+
+      if (caughtError instanceof ConversationFormatError) throw caughtError;
+
+      throw new ConversationFormatError({
+        format: 'upgrade_failed',
+        message: `Conversation ${id} could not be upgraded`,
+        cause: caughtError,
+      });
+    }
+  }
+
+  async #runSteps(id: ConversationId): Promise<MadeCurrent> {
+    const channels = await super.channels(id);
+    const conversation = (await super.list()).find((each) => each.id === id);
+    let hasEntry = false;
+
+    for await (const entry of super.streamForMigration({ id })) {
+      hasEntry = entry !== undefined;
+      break;
+    }
+
+    if (channels.includes(TREE_CHANNEL_NAME) || !hasEntry || !conversation) {
+      return madeCurrentAsItWas();
+    }
+
+    if (channels.length > 0) {
+      const { tree } = await new ExistingChannelsTree({ store: this, id }).build(conversation);
+
+      await this.addChannel({ id, channel: tree });
+
+      return { from: 1, to: 5, steps: 4, current: true };
+    }
+
+    const skipped = new SkippedEntryTally();
+    const set = await PreChannelBuilder.build({
+      conversation,
+      stream: () => this.streamForMigration({ id, onSkipped: (label) => skipped.note(label) }),
+      skippedEntries: () => skipped.total,
+      skippedByType: () => skipped.counts(),
+      history: () => this.userMessagesForMigration(id),
+    });
+
+    await this.createChannels({ id, channels: set.channels });
+
+    return { from: 0, to: 5, steps: 5, current: true };
+  }
+
+  override history(params: Parameters<MemoryConversationStore['history']>[0]): HistoryLog {
+    const log = super.history(params);
+
+    return {
+      ...log,
+      read: (from) => this.#readAfterChain({ id: params.id, entries: log.read(from) }),
+    };
+  }
+
+  override async channels(id: ConversationId): Promise<string[]> {
+    await this.#chain(id);
+
+    return super.channels(id);
+  }
+
+  async *#readAfterChain<T>(params: {
+    id: ConversationId;
+    entries: AsyncIterable<T>;
+  }): AsyncGenerator<T> {
+    await this.#chain(params.id);
+    yield* params.entries;
   }
 
   /** How many times the whole store was listed; a migration lists nothing. */
@@ -156,6 +255,25 @@ export async function preChannelCopyOf(params: {
       await store.history({ id, session }).append([record]);
     }
   }
+
+  return store;
+}
+
+/**
+ * Test-only: a store that keeps only the index entry of conversation `id` of `source`: a
+ * conversation with no stream and no channel.
+ */
+export async function indexOnlyCopyOf(params: {
+  source: ConversationStore;
+  id: ConversationId;
+}): Promise<PreChannelStore> {
+  const stored = await params.source.get(params.id);
+
+  if (!stored) throw new Error('the conversation was not kept');
+
+  const store = new PreChannelStore();
+
+  await store.writeIndex(stored);
 
   return store;
 }

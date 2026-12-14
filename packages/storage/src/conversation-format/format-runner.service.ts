@@ -55,10 +55,10 @@ export class FormatRunner {
   readonly #readFolder: ReadFolder | undefined;
   readonly #failures = new FailedUpgradeMemory();
   /**
-   * The conversations this process let through un-upgraded: a run that stopped at a step with
-   * nothing to do yet, or at an optional step that failed, answers `current: false`, and the
-   * caller goes on as the raw store would, so a writer may hold the conversation's files from
-   * then on. A step that rewrites such files (`FormatStep.rewritesWritableFiles`) is not asked
+   * The conversations this process let through un-upgraded: a run that stopped at an optional
+   * step that had nothing to do or failed answers `current: false`, and the caller goes on as the
+   * raw store would, so a writer may hold the conversation's files from then on. A stuck step that
+   * is not optional lets nothing through: the conversation is refused at once, so no writer exists. A step that rewrites such files (`FormatStep.rewritesWritableFiles`) is not asked
    * again about the conversation until the process restarts. One process serves a home, so no
    * other writer is a concern.
    */
@@ -108,7 +108,8 @@ export class FormatRunner {
    * be used; `upgrade_failed` or `step_check_failed` for a step, which leaves the conversation at
    * the version it had, and is answered again the same way, without the step run, while the
    * files the steps read are unchanged (see `FailedUpgradeMemory`). A step that has nothing to do
-   * yet (`FormatStep.applies`) stops the chain with `current: false` and writes nothing. Any other
+   * yet (`FormatStep.applies`) is `not_current` when the step is not optional (remembered like a
+   * failure) and, when it is, stops the chain with `current: false` and writes nothing. Any other
    * `StoreError` is a listing that failed.
    */
   async makeCurrent(id: ConversationId): Promise<FormatUpgrade> {
@@ -196,6 +197,9 @@ export class FormatRunner {
 
     if (step.applies && !(await this.#asked({ running, question: 'applies' }))) {
       if (!step.satisfied || !(await this.#asked({ running, question: 'satisfied' }))) {
+        // Only an optional step may leave the conversation below the latest version and open.
+        if (!step.optional) throw notCurrent(running);
+
         return 'not_due';
       }
 
@@ -329,6 +333,20 @@ function unreadableVersionFile(params: {
     format: 'unreadable_version_file',
     message: `Conversation ${params.id} has a format.json that cannot be read, so it was not opened and nothing was changed: repair or remove that file`,
     cause: params.caughtError,
+  });
+}
+
+/**
+ * The refusal of a conversation a step that is not optional cannot run for: it has no input, or a
+ * read it needs was refused. Steps before it may already have run, so nothing is promised of the
+ * files; the line is content-free.
+ */
+function notCurrent(running: Running): ConversationFormatError {
+  const { id, step } = running;
+
+  return new ConversationFormatError({
+    format: 'not_current',
+    message: `Conversation ${id} is stuck at format ${String(step.from)}: step ${step.name} cannot run for it (it has no input, or a read was refused), so it was not opened; earlier steps may already have run; run \`sheavly conversations migrate\`, or fix the conversation and try again`,
   });
 }
 

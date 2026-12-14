@@ -41,7 +41,7 @@ export async function reopenedFromChannels(
   return new SessionRegistry({ resume, nodes: new NodeRegistry({ ids }) });
 }
 
-/** Test-only: the id of a conversation stored in the earlier form. */
+/** Test-only: the id of a conversation stored in the earlier form (a stream, for `readStoredLog`). */
 export const legacyConversationId = conversationIdSchema.parse(
   '00000000-0000-4000-8000-0000000000e1',
 );

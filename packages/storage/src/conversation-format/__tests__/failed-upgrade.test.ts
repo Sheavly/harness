@@ -109,7 +109,7 @@ describe('a conversation refused for its version', () => {
 
     await writeFile(world.formatFile, '{"version":9}');
     expect((await refusalOf(world.upgrading.channels(world.id))).format).toBe('newer_version');
-    await writeFile(world.formatFile, '{"version":1}');
+    await writeFile(world.formatFile, `{"version":${String(FORMAT_VERSION)}}`);
 
     expect(await world.upgrading.channels(world.id)).toEqual([]);
     expect(world.store.streamReads).toBe(0);

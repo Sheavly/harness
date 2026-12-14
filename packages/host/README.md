@@ -293,19 +293,20 @@ in turn (the last wins), has a reopen that arrives during one wait for it, and o
 delete of one id as they began. A reopen of a conversation whose index title is a user's gives its
 main session that title, so every place it is shown agrees. `migrateStored(id)` gives a conversation
 stored before the channel layout its channels, or one that has agent channels and no tree its
-tree, without reopening it (`StoredAccess`, through `StoredOperations`): it runs only the
-pre-channel migration, so no live conversation, agent, history entry or repair is made and the
+tree, without reopening it (`StoredAccess`, through `StoredOperations`): it only makes the
+conversation current through the store's format chain (`ConversationStore.makeCurrent`) and runs
+no migration of its own, so no live conversation, agent, history entry or repair is made and the
 stream and outputs are not touched, and the index keeps every field (its `updatedAt`); the histories
 are not touched either, but for the format chain's last step, which writes a history that holds a
 notice in an older shape once, at that first access and before any writer exists, with the original
 kept beside it as `<history>.before-5` (a second name of the same bytes, or a copy where the file
-system cannot link). A conversation the store let through un-upgraded stays as it is until the
-server restarts: the step is not asked again while a writer may hold the history. The host's history readers keep the mapping of the old
+system cannot link). A conversation the store opened because an optional step skipped stays as it
+is until the server restarts: the step is not asked again while a writer may hold the history. The host's history readers keep the mapping of the old
 shape until the layer that removes the workarounds. The format chain of the store the backend
 gives the host writes `format.json` (version 5) and also
 converts the conversation's agent channels of the earlier form at that first access, rewriting them in
 place (keeping the originals in `channels.before-items/`, and naming what it could not read in
-`channels.unreadable.json`), which the reopen's own migration then finds done, and renames the `mode` of
+`channels.unreadable.json`; the host runs no migration of its own), and renames the `mode` of
 an index an older version wrote to `effort` with the same value, in one durable atomic replace of
 the file (a failed write does not refuse the conversation: it opens as it is, at version 3, and the
 step is tried again later).
@@ -314,23 +315,44 @@ EVERY conversation with a readable index and no damaged history ends at `format.
 folder. A folder with no index and no history is never stamped, one with a damaged history stays
 at 4, and one with a damaged index stays at 3 (or unstamped), asked again at each call
 (a listing, a read of `format.json`, a parse of the index). For a conversation already in the item
-form with an index in today's shape, this step changes nothing else. A conversation that has channels whose item model step fails is
-answered `failed` (a closed reason), where it was answered `has_channels`. Apart from that the answer
-does not change: only an upgrade that
-gave the conversation its channels or its tree counts as `migrated` (the app tells the host's watch only
-that part, which the backend's `CHANNEL_LAYOUT_VERSION` names), so one that already had them stays
-`has_channels`, and the command's lines are what they were. It
-answers `{ outcome, reason? }` (`migrated`, `has_channels` (it has a tree), `nothing_to_migrate`
-or `failed` with the closed reason the reopen's failure has; a failure leaves no channels, so the
-next call or a reopen tries again) and tells `onStoredChannelsProblem` as a reopen does. It waits
+form with an index in today's shape, this step changes nothing else.
+
+THE REFUSAL. A conversation that is below the latest version after the chain stops is refused, not
+opened in an old form: `makeCurrent` rejects with a `ConversationFormatError` whose reason is
+`not_current` when a step that is not `optional` has nothing to work on (its `applies` and
+`satisfied` both say no: a stream with no entry or whose first line is no entry, a stream with no
+index entry, channels with no tree and no stream entry to build one from, a history with a damaged
+line, a history that is a symbolic link; or a read of its input the disk refused), and the host
+answers it `storage_failed` with the refusal's one line, "Conversation <id> is stuck at format <n>:
+step <name> cannot run for it (it has no input, or a read was refused), so it was not opened;
+earlier steps may already have run; run `sheavly conversations migrate`, or fix the conversation and
+try again" (`readStoredHead`, `migrateStored` and `renameStored` do it; listing and delete still
+work). The earlier steps keep what they did (a stamped `format.json`, channels, a tree). A step that
+is optional (the index's `mode` to `effort`) that has nothing to work on, or fails, leaves the
+conversation open at its version, and the steps after it are not asked, so a damaged or symlinked
+history on such a conversation is not judged. There is no host migration behind the store: a reopen
+restores from the channels the chain made. An agent channel left in the event form (unreadable, or
+by a transient read failure) is not converted later: the reopen reads it as unreadable
+(`agent_channel_unreadable`) and `closeLost` still runs for it, since the chain stamps 3 once and
+never revisits it. A reopen whose tree read fails for an I/O reason (a `StoreError` that is not
+`invalid` or `damaged`) fails with `storage_failed`, retryable, and opens nothing; one with no usable
+tree (a half form, or a tree that is missing, empty, rootless or damaged) opens with an empty log
+and a `restore_gaps` problem (`noUsableTree`), its history intact and its stream never read.
+
+Only an upgrade that began below the channel layout (`CHANNEL_LAYOUT_VERSION`, 2) counts as
+`migrated`: `migrateStored` reads the outcome from the chain's report (`MadeCurrent`: `from`,
+`steps`), so one that already had its channels stays `has_channels`, and the command's lines are
+what they were. It answers `{ outcome, reason? }` (`migrated`, `has_channels`,
+`nothing_to_migrate` (no channels at all) or `failed` with a store's closed reason or
+`unexpected`; a failure changes nothing, so the next call tries again) and tells
+`onStoredChannelsProblem` (`migration_failed`) of a failure. It waits
 for a close, a delete or a rename of the id that began first, refuses a live conversation or one
 being reopened (`conversation_live`), and answers `not_found` for an unknown one; a call while one
 runs joins it, and a reopen, a delete or a rename that comes after waits for it.
 `migrationProgress(id)` answers `{ state: 'idle' }` or `{ state: 'running', phase, done, total? }`:
-`planning` has no total (the builders' pass over the stream comes first), then `writing` has
-`total` the channels to create and `done` the channels written whole (the entries each channel will
-hold are not known beforehand for an agent's, so the unit is channels); it holds numbers only and
-is gone when the migration ends. Neither call lists the store: they read the one conversation's
+`planning` has no total until the chain reports its first step, then `writing` has `total` and
+`done` as the step reports them (`FormatWatch`, from the steps below the channel layout); it holds
+numbers only and is gone when the migration ends. Neither call lists the store: they read the one conversation's
 index (`ConversationStore.get`), so a bulk migration of thousands costs the same per conversation.
 The app gives a conversation's main session a title (the backend's is
 `Conversation`), and the host replaces it once, from the first prompt: the first line of what the
@@ -366,40 +388,21 @@ writers (a writer that failed does not recover), and the conversation goes on an
 prompt: a channel is derived from what the keeper stores, so only the keeper's failure refuses one.
 One disk that fails several channels is announced once, by its cause. A `storage_failed` that
 cannot be published is told to `onStoredChannelsProblem` as `announce_failed`, with the
-conversation's id alone. `reopen` first moves the agent channels
-stored before items (no `format` on their `opened` entry) to the item form, once and as a unit
-(`AgentChannelMigration`, `@sheavly/runtime`; the originals are kept by the store, and reopening
-again finds nothing to move). A storage failure of that does not stop the reopen: it is announced
-as `storage_failed` (its reason only, never what was stored), the conversation is served with
-its channels as they were; channels that could not be read stay in the earlier form and are
-announced, as a count. The store remembers the unreadable channels, with each channel's size and
-modification time (`ChannelMigrations.noteUnreadable`), and a failure only when retrying cannot
-cure it (a store's `invalid`, an unexpected error that is a bug): that one is tried again when a
-channel changes. A quota or an I/O failure is not remembered, and the next open tries again, as it
-always did: a failure that retrying can cure (`quota`, `failed`, an I/O error) is not recorded, so
-a conversation whose migrated channel is over the channel size limit repeats both passes at every
-open, as it did before the record existed; only a failure retrying cannot cure is recorded. A
-record of another revision of the migration is not trusted, so a release that changes how a
-channel is read reads again what an earlier one found unreadable. A record that matches a channel's size and modification time makes the migration skip
-reading it, so an outside repair that keeps both leaves the channel unmigrated until it changes;
-the record can only make the migration read less. The announcement is made when the record is
-first made or changes: a reopen that only skips channels an earlier one found unreadable, or a
-migration that failed with every channel as it was and was remembered, says nothing on the feed
-and does not read them again. The open waits for one migration. The constructor's
-`onStoredChannelsProblem(problem)` hears each of these (`StoredChannelsProblem`:
-`migration_failed` with a store's reason or an error's name and whether it was remembered
-(`recorded`), `unreadable` and `skipped_known_unreadable` with at most a few node ids and the
-count, `migration_skipped`, `restore_gaps` with the sessions a restore from the channels could not
-put back and the sessions whose channel it could not read (counts, once per reopen), and the three
-of a conversation stored before the channel layout described below), for the app to log with the
-conversation; it carries no message,
+conversation's id alone. `reopen` runs no migration: the store
+makes a conversation current at its first read (the agent channels of the earlier form are moved
+to the item form there, by the format chain) or refuses it (see THE REFUSAL above). The constructor's
+`onStoredChannelsProblem(problem)` hears what a reopen or the migration found wrong
+(`StoredChannelsProblem`: `migration_failed` with a store's reason or `unexpected`, `restore_gaps`
+with the sessions a restore from the channels could not put back, the sessions whose channel it
+could not read and whether there was no usable tree (counts, once per reopen), the report
+problems of the sub-agents, and `announce_failed`), for the app to log with the conversation; it
+carries no message,
 path or stored text, and one that throws, whatever it throws, does not stop the reopen. Then `reopen` closes every node channel the
 stopped process left without a `closed` entry as `lost`, in the item form, before the conversation
 has a node of its own, and only once: reopening again finds them closed. The order is: read the
-conversation (the sub-agents it may go on with), move the channels to the item form
-(`migrateStoredChannels`), read where each candidate's channel stands
+conversation (the sub-agents it may go on with), read where each candidate's channel stands
 (`NodeChannelWriter.readStoredAgents`), drop every candidate whose channel cannot be continued
-(closed, empty, an unknown form, byte-counted, unread because the migration failed) and every
+(closed, empty, an unknown form, byte-counted, unreadable because the chain left it in the earlier form) and every
 session under it, told as `agent_channel_unreadable`, and only then close the other channels
 (`closeLostStoredChannels`, with `keep` the final set). A dropped agent is `lost` in its channel
 and the tree and ends as a session; the ones kept are continued by their writers. Listing the stored
@@ -411,83 +414,42 @@ stays damaged is announced again on each reopen. A `reopen`
 of a conversation that is still being closed waits for the close to finish its writes.
 `Harness.nodeChannels` is the writer, which `close` waits for.
 
-In the backend the store the host gets already runs the format chain, whose first step is this
-migration and whose second gives a conversation with channels and no tree its tree, at the
-conversation's first access. `migrateStored` asks the store to make the conversation current first
+In the backend the store the host gets runs the format chain, whose first step gives a stream
+its channels and whose second gives a conversation with channels and no tree its tree, at the
+conversation's first access. `migrateStored` asks the store to make the conversation current
 (`ConversationStore.makeCurrent`: the chain for the store the backend gives, nothing for a store
-that keeps no versions), and only then runs the host's own migration, a second line that finds
-the channels and the tree the chain made (`has_channels`); a conversation the chain refuses is
-refused as it always was, and one it fails on storage answers `failed` with the closed reason.
-While `migrateStored` migrates a conversation, `FormatWatch` carries the chain's
-progress and its finished upgrade from the store (which the host cannot import) to the migrate slot,
-so `migrationProgress` and the command's counts still work.
+that keeps no versions) and reads its outcome from the report; a conversation the chain refuses is
+refused (`storage_failed` with the refusal's line), and one it fails on storage answers `failed`
+with the closed reason. While `migrateStored` migrates a conversation, `FormatWatch` carries the
+chain's progress from the store (which the host cannot import) to the migrate slot, so
+`migrationProgress` and the command's counts still work.
 
-A conversation stored before the channel layout has a stream and a history and no channels, and
-`reopen` gives it its channels first of all (`migratePreChannelConversation`), before it reads the
-tree, the write order or the node numbers, so it goes on from the migrated set: a new main agent
-past the migrated node ids, the tree never closed, the order past the migrated stamps and a usage
-channel that starts at the reopen. It acts only when the stream has an entry and either
-`channels(id)` is empty or the conversation has channels and no `tree` (one with a tree, and one
-with no stream, are left alone), inside the reopen's serialised section, so two reopens of one
-conversation migrate once. A conversation with agent channels and no tree (stored before the tree
-channel existed) is given its tree and nothing else: `ExistingChannelsTree` (`@sheavly/runtime`)
-reads the sessions the stream says as the fallback restore reads them and writes them as nodes
-named by the channels that already hold their work (a session is the channel whose first entry
-started at the same time, by the same call; one no channel names gets a node named by its session
-id), with their session ids and a release for each released session, and `addChannel` adds that one
-channel whole or not at all; the other channels are never read beyond their first entry nor
-changed, and it is told as `pre_channel_migrated` with one channel and no counts. For one with no
-channel it builds the set with `PreChannelBuilder` (`@sheavly/runtime`) from the stream (`streamForMigration`, which skips the events the schema no longer knows and
-counts them as the warning `skipped_entries`, a count only: the labels are in the builders' report, never in what is told to the app; a stream of nothing but skipped entries is `nothing_to_migrate`) and `userMessagesForMigration`, and
-creates it with `createChannels`; the originals are never modified. A failure of any kind never
-stops the reopen: the conversation reopens as it was stored, and the app is told through
-`onStoredChannelsProblem` (`pre_channel_failed`: a closed reason, a builder's, a store's or
-`unexpected`, the problems the builders had counted and the time taken, never a message, a cause or
-anything stored), and the feed says so once with a fixed sentence. `pre_channel_started` is told
-before the work, which can take minutes for a long conversation, and `pre_channel_migrated` after
-it with the number of channels, the counts of what the builders found and the time taken: the host
-has no live conversation to announce on yet, so these are for the app's log. Whether a failed migration is
-tried again follows from what the failed reopen leaves. A conversation that had no channel gets
-channels of its own from that reopen, so a later open leaves it alone unless its `channels/` folder
-is removed. One with agent channels and no tree is decided from the listing at every open
-(`preChannelNeed`): a failure that left no tree (a damaged stream, which refuses that reopen as the
-fallback restore always did, or a bulk migration) is tried again and told again as
-`pre_channel_failed`, while a failed reopen that still opened goes on from the stream and writes a
-tree of its own, which then counts as one. A tree file that is empty or damaged also counts as a
-tree: the migration never repairs it. A conversation whose agent channels cannot be matched to
-sessions without guessing (a channel that fits two sessions, or two channels of one session that
-opened at the same time) fails with `ambiguous_channels` and no tree, and an agent channel whose
-first entry cannot be read is left off the tree and counted as the warning `channels_unmatched`
-(a count only). The migration of the earlier-form channels retries a transient failure, since its
-conversation already has channels it can leave in the earlier form. A throw after the set was
-created (counting what the builders found) is never told as a failure.
+A conversation stored before the channel layout has a stream and a history and no channels: the
+store's format chain gives it its channels at its first read (the steps are the chain's, in
+`@sheavly/runtime` `format-steps/`), so a reopen finds them, before it reads the tree, the write
+order or the node numbers, and goes on from that set: a new main agent past the node ids the chain
+made, the tree never closed, the order past the stamps and a usage channel that starts at the
+reopen. Two reopens of one conversation make it current once (the store shares one upgrade per
+conversation). The host reads no stream and builds no channel of its own.
 
 A reopen of a conversation that has channels restores its sessions from the tree, the agent
 channels, the histories and the index, and does not read its stream (`readStoredConversation`
-calls `SessionRegistry.readRestoredLog` with the stored tree, after the migration above for a
-conversation stored before the channels, which is the one reopen that reads the stream). A conversation
+calls `SessionRegistry.readRestoredLog` with the stored tree). A conversation
 the runtime made has no stream; one stored by an earlier release keeps the one it has, read only, and
-nothing appends to it. A conversation with no usable tree (a failed migration, a tree that cannot be gone on from)
-is restored from its stream, as before. Sub-agents whose nodes carry no session id (channels written
+nothing appends to it. A conversation with no usable tree (a half form: channels with no tree and no
+stream; or a tree that is missing, empty, rootless or damaged) is not restored from its stream any
+more: it comes back with an empty log (no sessions) and a `restore_gaps` problem (`noUsableTree`),
+its history intact, and the main session is idle for the next prompt. A tree read that fails for an
+I/O reason is not that case: the reopen fails (`storage_failed`, retryable, nothing opened). Sub-agents whose nodes carry no session id (channels written
 before the id) are restored as lost: not live sessions, no report owed, counted in `restore_gaps`; the
 main agent gets a new id, written from then on (the stream's older entries stay under the old id).
 The sessions come from every agent node the tree channel ever held, not from the tree's bounded view,
 so a conversation with thousands of commands keeps its old sub-agents. A stream with a gap, or with
 lines of a retired form, reopens and takes a prompt as any other: nothing writes to it, so nothing
-recounts it. A conversation restored from its stream (the fallback) writes new, empty agent
-channels for its sub-agents, so the reopen after it has no last tokens for them, and a tree that
-holds its ended sub-agents and the sessions it released, so that reopen restores the same sessions. `restore-compare.helper.ts` restores a conversation both ways and compares
-what a registry shows of each (`observeBothRestores`, `compareRestores`): it is a development
-comparison, not a runtime feature, and it is importable (as every `*.helper`, `*.utils` and `*.types`
-of the package is, by the file-kind wildcard exports) so the backend's tool can use it;
-`restore-differential.test.ts` runs it over a conversation the runtime ran, a migrated one, a
-pre-channel one and one whose tree dropped nodes, and it prints
-only `equal` or `different`, the fields that differ and counts, never what a conversation says.
+recounts it.
 
 The lint rule `storedLogConfinement` keeps `src/conversations` from calling
-`SessionRegistry.readStoredLog`, apart from `restore-compare.helper.ts`, so the reopen cannot go
-back to the stream. `apps/backend/src/compare-restores.ts` runs the comparison on a copy of a real
-conversation.
+`SessionRegistry.readStoredLog`, so the reopen cannot go back to the stream.
 
 The conversation's **tree channel** is kept beside them (`Harness.treeChannel`, a
 `TreeChannelWriter`): what exists (each agent, command and service opening, changing and ending),

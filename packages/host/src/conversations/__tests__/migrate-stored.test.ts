@@ -1,26 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
-import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import type { MigrationStatus } from '@sheavly/protocol/store/store.types';
-import { PreChannelError } from '@sheavly/runtime/errors/pre-channel.errors';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
 import { scriptedConversations } from '../../testing/conversations.fake.js';
 import { drain, watch } from '../../testing/stored-race.fake.js';
-import { PreChannelStore, preChannelConversation } from '../../testing/pre-channel-store.fake.js';
+import {
+  indexOnlyCopyOf,
+  preChannelConversation,
+  type PreChannelStore,
+} from '../../testing/pre-channel-store.fake.js';
 
 const PRIVATE = '/private/secret-folder';
 
+/** A conversation whose migration is held once its first channel is written, and the call that migrates it. */
+async function heldMigration() {
+  const world = await preChannelConversation();
+  const gate = Promise.withResolvers<undefined>();
+
+  world.store.afterChannel = async () => gate.promise;
+
+  const migrating = world.conversations.migrateStored(world.id);
+
+  await drain();
+
+  return { ...world, migrating, release: () => gate.resolve(undefined) };
+}
+
 /** Everything a migration must leave alone, as text: the index, the stream and the history. */
-async function originalsOf(params: { store: ConversationStore; id: ConversationId }) {
+async function originalsOf(params: { store: PreChannelStore; id: ConversationId }) {
   const { store, id } = params;
   const stream: unknown[] = [];
   const history: unknown[] = [];
 
-  for await (const entry of store.legacyStream(id).read()) stream.push(entry);
+  // A read of the history makes the conversation current, as in a store that runs the chain: this
+  // one only looks, so the chain is off for the look.
+  store.chainEnabled = false;
 
-  for await (const record of store.history({ id }).read()) history.push(record);
+  try {
+    for await (const entry of store.legacyStream(id).read()) stream.push(entry);
+
+    for await (const record of store.history({ id }).read()) history.push(record);
+  } finally {
+    store.chainEnabled = true;
+  }
 
   return JSON.stringify({ index: await store.list(), stream, history });
 }
@@ -39,10 +63,8 @@ describe('migrating a stored conversation', () => {
     expect(await originalsOf({ store, id })).toBe(before);
     expect(conversations.list()).toEqual([]);
     expect(() => conversations.get(id)).toThrow(/No conversation/);
-    expect(problems.map(({ kind }) => kind)).toEqual([
-      'pre_channel_started',
-      'pre_channel_migrated',
-    ]);
+    // The chain's own upgrade is the store's to tell; the host has nothing to say of it.
+    expect(problems).toEqual([]);
   });
 
   it('answers has_channels for one that has them, and a reopen then migrates nothing', async () => {
@@ -59,13 +81,7 @@ describe('migrating a stored conversation', () => {
 
   it('answers nothing_to_migrate for a conversation with no stream entry, and not_found for an unknown one', async () => {
     const { store, id, conversations } = await preChannelConversation();
-    const empty = new PreChannelStore();
-    const stored = (await store.list()).find((each) => each.id === id);
-
-    if (!stored) throw new Error('missing');
-
-    await empty.writeIndex(stored);
-
+    const empty = await indexOnlyCopyOf({ source: store, id });
     const next = scriptedConversations({ store: empty, replies: [] });
     const unknown = conversationIdSchema.parse('00000000-0000-4000-8000-000000000000');
 
@@ -81,43 +97,49 @@ describe('migrating a stored conversation', () => {
 
   it.each([
     {
-      name: 'the builders refuse it',
-      refusal: new PreChannelError({ reason: 'incomplete' }),
-      reason: 'incomplete',
-    },
-    {
       name: 'the store is full',
       refusal: new StoreError({ reason: 'quota', message: PRIVATE }),
       reason: 'quota',
     },
     { name: 'something else throws', refusal: new TypeError(PRIVATE), reason: 'unexpected' },
   ])(
-    'answers failed with a closed reason when $name, leaves no channels and is retried',
+    'answers failed with a closed reason when $name, changes nothing and is retried',
     async (found) => {
       const { store, id, conversations, problems } = await preChannelConversation();
       const before = await originalsOf({ store, id });
 
-      store.refuse = found.refusal;
+      store.onMakeCurrent = () => Promise.reject(found.refusal);
 
       expect(await conversations.migrateStored(id)).toEqual({
         outcome: 'failed',
         reason: found.reason,
       });
-      expect(await store.channels(id)).toEqual([]);
       expect(await originalsOf({ store, id })).toBe(before);
-      expect(problems.map(({ kind }) => kind)).toEqual([
-        'pre_channel_started',
-        'pre_channel_failed',
-      ]);
+      expect(problems.map(({ kind }) => kind)).toEqual(['migration_failed']);
       expect(JSON.stringify(problems)).not.toContain('secret-folder');
       expect(JSON.stringify(problems)).not.toContain('ask 0');
 
-      store.refuse = undefined;
+      store.onMakeCurrent = undefined;
 
       expect(await conversations.migrateStored(id)).toEqual({ outcome: 'migrated' });
       expect(await store.channels(id)).toContain('a1');
     },
   );
+
+  it('is refused, not answered failed, when a step of the chain fails, and is retried', async () => {
+    const { store, id, conversations } = await preChannelConversation();
+
+    store.refuse = new StoreError({ reason: 'quota', message: PRIVATE });
+
+    await expect(conversations.migrateStored(id)).rejects.toMatchObject({
+      name: 'ConversationsError',
+      reason: 'storage_failed',
+    });
+
+    store.refuse = undefined;
+
+    expect(await conversations.migrateStored(id)).toEqual({ outcome: 'migrated' });
+  });
 
   it('is refused for a live conversation and for one being reopened', async () => {
     const { id, conversations } = await preChannelConversation();
@@ -147,42 +169,25 @@ describe('migrating a stored conversation while others work on it', () => {
   });
 
   it('makes a reopen that comes after wait for it, then find the channels and not migrate again', async () => {
-    const { id, store, conversations, problems } = await preChannelConversation();
-    const gate = Promise.withResolvers<undefined>();
-
-    store.afterChannel = async () => gate.promise;
-
-    const migrating = conversations.migrateStored(id);
-
-    await drain();
-
+    const { id, store, conversations, migrating, release } = await heldMigration();
     const reopening = watch(conversations.reopen(id));
 
     await drain();
 
     expect(reopening.outcome()).toBe('pending');
 
-    gate.resolve(undefined);
+    release();
     await migrating;
     await conversations.reopen(id);
 
     expect(store.creates).toBe(1);
-    expect(problems.filter(({ kind }) => kind === 'pre_channel_migrated')).toHaveLength(1);
     expect(
       conversations.get(id).harness.sessions.nodeIdOf(conversations.get(id).harness.mainSession.id),
     ).toBe('a2');
   });
 
   it('makes a delete and a rename behind it wait, and both work afterwards', async () => {
-    const { id, store, conversations } = await preChannelConversation();
-    const gate = Promise.withResolvers<undefined>();
-
-    store.afterChannel = async () => gate.promise;
-
-    const migrating = conversations.migrateStored(id);
-
-    await drain();
-
+    const { id, store, conversations, migrating, release } = await heldMigration();
     const renaming = watch(conversations.renameStored({ id, title: 'Named' }));
     const deleting = watch(conversations.deleteStored(id));
 
@@ -190,7 +195,7 @@ describe('migrating a stored conversation while others work on it', () => {
 
     expect([renaming.outcome(), deleting.outcome()]).toEqual(['pending', 'pending']);
 
-    gate.resolve(undefined);
+    release();
     await migrating;
     await drain();
 
@@ -211,49 +216,26 @@ describe('migrating a stored conversation while others work on it', () => {
 });
 
 describe('the progress of a migration', () => {
-  it('is idle before and after, planning with no total while it plans, then writing up to the channels', async () => {
+  it('is idle before and after, and planning with no total while the chain runs', async () => {
     const { id, store, conversations } = await preChannelConversation({ prompts: 2 });
     const seen: Promise<MigrationStatus>[] = [];
-    const written: MigrationStatus[] = [];
 
     expect(await conversations.migrationProgress(id)).toEqual({ state: 'idle' });
-    store.onStreamRead = () => seen.push(conversations.migrationProgress(id));
 
-    store.afterChannel = async () => {
-      written.push(await conversations.migrationProgress(id));
+    store.onMakeCurrent = async () => {
+      seen.push(conversations.migrationProgress(id));
     };
 
     await conversations.migrateStored(id);
 
-    // Every opening of the stream: the check and the plan pass, then each agent's channel again.
-    const opened = await Promise.all(seen);
-    const planning = opened.filter(
-      (status) => status.state === 'running' && status.phase === 'planning',
-    );
-    const total = (await store.channels(id)).length;
-
-    expect(planning.length).toBeGreaterThan(1);
-    expect(
-      planning.every((status) => !('total' in status) && 'done' in status && status.done === 0),
-    ).toBe(true);
-    expect(opened.slice(0, planning.length)).toEqual(planning);
-    expect(written).toHaveLength(total);
-    expect(written.map((status) => (status.state === 'running' ? status.done : -1))).toEqual(
-      Array.from({ length: total }, (_, index) => index + 1),
-    );
-    expect(
-      written.every(
-        (status) =>
-          status.state === 'running' && status.phase === 'writing' && status.total === total,
-      ),
-    ).toBe(true);
+    expect(await Promise.all(seen)).toEqual([{ state: 'running', phase: 'planning', done: 0 }]);
     expect(await conversations.migrationProgress(id)).toEqual({ state: 'idle' });
   });
 
   it('is removed when the migration fails', async () => {
     const { id, store, conversations } = await preChannelConversation();
 
-    store.refuse = new TypeError(PRIVATE);
+    store.onMakeCurrent = () => Promise.reject(new TypeError(PRIVATE));
     await conversations.migrateStored(id);
 
     expect(await conversations.migrationProgress(id)).toEqual({ state: 'idle' });

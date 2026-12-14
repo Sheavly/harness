@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FormatStep } from '@sheavly/core/store/format.types';
+import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { snapshotOf } from '../../testing/channel-migration.fake.js';
 import { dyingAt, failingAt } from '../../testing/failing-step.fake.js';
 import { testSteps } from '../../testing/format-steps.fake.js';
@@ -11,9 +12,11 @@ import {
   refusalOf,
 } from '../../testing/format-world.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
+import { FAILED_UPGRADE_MEMORY_MS } from '../format-chain.constants.js';
 import { readFormatVersion } from '../format-version.helper.js';
 
 const temp = useTempFolder('format-runner-satisfied-');
+const clock = useFixedClock();
 const root = (name: string) => path.join(temp.path(), name);
 
 /**
@@ -146,9 +149,26 @@ describe('a step that does not apply because its input is missing', () => {
   it.each([
     ['says no', async () => false],
     ['has no question', undefined],
-  ])('is not stamped and stops the chain, when it %s', async (name, satisfied) => {
+  ])('refuses the conversation and writes nothing, when it %s', async (name, satisfied) => {
     const { steps, ran } = withFirstNotApplying({ ...(satisfied && { satisfied }) });
     const world = await openFormatWorld({ root: root(name.replaceAll(' ', '-')), steps });
+    const before = await snapshotOf(world.folder);
+    const refusal = await refusalOf(world.runner.makeCurrent(world.id));
+
+    expect(refusal.format).toBe('not_current');
+    expect(refusal.message).toContain('stuck at format 0: step notes-versioned cannot run for it');
+    expect(refusal.message).toContain('sheavly conversations migrate');
+    expect(ran).toEqual([]);
+    expect(await snapshotOf(world.folder)).toEqual(before);
+  });
+
+  it('lets the conversation through, current: false, when the step is optional', async () => {
+    const { steps, ran } = withFirstNotApplying({});
+    const [first, ...rest] = steps;
+    const world = await openFormatWorld({
+      root: root('optional'),
+      steps: first ? [{ ...first, optional: true }, ...rest] : [],
+    });
     const before = await snapshotOf(world.folder);
 
     expect(await world.runner.makeCurrent(world.id)).toEqual({
@@ -166,9 +186,11 @@ describe('a step that does not apply because its input is missing', () => {
     const { steps } = withFirstNotApplying({ satisfied: async () => ready });
     const world = await openFormatWorld({ root: root('later'), steps });
 
-    expect(await world.runner.makeCurrent(world.id)).toMatchObject({ current: false });
+    expect((await refusalOf(world.runner.makeCurrent(world.id))).format).toBe('not_current');
 
     ready = true;
+    // The refusal is remembered while the files are unchanged, and nothing in them changed here.
+    clock.advance(FAILED_UPGRADE_MEMORY_MS);
 
     expect(await world.runner.makeCurrent(world.id)).toMatchObject({
       from: 0,

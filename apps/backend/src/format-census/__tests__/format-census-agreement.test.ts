@@ -39,7 +39,7 @@ describe('the census against the real chain, on every form', () => {
     if (counts.checkFailed > 0) expect(outcome).toBe('refused');
   });
 
-  it('says what the chain does for the forms that stop it: stuck for a step with nothing to read, refused for a check that fails', async () => {
+  it('says what the chain does for the forms that stop it: refused for a step that is not optional, opened as it is for the optional one', async () => {
     const outcomes: Record<string, string> = {};
 
     for (const form of [
@@ -55,18 +55,22 @@ describe('the census against the real chain, on every form', () => {
       const root = await workspace();
 
       await place({ workspace: root, id: censusId(1), form });
-      expect((await scanFormatCensus(root)).stuck, form).toBe(1);
+
+      const counts = await scanFormatCensus(root);
+
+      // A conversation the census counts stuck is one the chain refuses, and the other way round.
       outcomes[form] = await chainOutcome({ root });
+      expect(counts.stuck, form).toBe(outcomes[form] === 'refused' ? 1 : 0);
     }
 
     expect(outcomes).toEqual({
-      'stream-only-no-index': 'stopped',
-      'stream-only-torn': 'stopped',
-      'channels-no-tree-no-index': 'stopped',
-      'stamped-2-no-tree': 'stopped',
+      'stream-only-no-index': 'refused',
+      'stream-only-torn': 'refused',
+      'channels-no-tree-no-index': 'refused',
+      'stamped-2-no-tree': 'refused',
       'damaged-index': 'stopped',
       'index-no-shape': 'stopped',
-      'damaged-history': 'stopped',
+      'damaged-history': 'refused',
       'stream-bad-first-line': 'refused',
     });
   });

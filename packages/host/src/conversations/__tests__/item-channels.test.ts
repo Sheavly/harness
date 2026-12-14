@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Provider } from '@sheavly/core/provider/provider.types';
-import type { ChannelEntry } from '@sheavly/core/store/store.types';
 import { ITEM_CHANNEL_FORMAT } from '@sheavly/protocol/channel/channel.constants';
 import { nodeItemSchema } from '@sheavly/protocol/channel/item-entry.validator';
-import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import { readChannel } from '@sheavly/runtime/testing/stored-channels.fake';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { until } from '@sheavly/testing/wait/until.fake';
 import { framesUntil, heardFrom } from '../../testing/channel-frames.fake.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
-import { EarlierFormStore } from '../../testing/earlier-form-store.fake.js';
 import { mainChannelOf, outlineOf } from '../../testing/main-channel.fake.js';
 import { shown } from '../../testing/live-frames.fake.js';
-import { reopenedAndRan } from '../../testing/stored-conversation.fake.js';
 
 /** A model that says `Hello `, waits for `release`, and then says `world`: a reply in progress. */
 const pausedReply = (release: Promise<undefined>): Provider => ({
@@ -147,70 +143,5 @@ describe('a subscription to that channel', () => {
     expect(
       frames.some((frame) => frame.type === 'event' && frame.event.type === 'text_delta'),
     ).toBe(false);
-  });
-});
-
-describe('a conversation reopened after the release before items', () => {
-  /** A conversation that ran a prompt in the earlier form, its process gone, then reopened and run again. */
-  async function reopenedConversation() {
-    const store = new EarlierFormStore();
-    const first = scriptedConversations({ store, replies: [say('one')] });
-    const id = await first.conversations.start();
-
-    await collect((await first.conversations.send({ id, prompt: { text: 'first' } })).events);
-    await first.conversations.get(id).harness.nodeChannels?.flush();
-
-    // A new host on the same store, this release: the first process never closed anything.
-    store.earlier = false;
-
-    const second = await reopenedAndRan({ store, id, reply: 'two' });
-
-    const channels = (await store.channels(id)).filter((name) => !isConversationChannel(name));
-
-    return { store, id, channels, conversations: second.conversations };
-  }
-
-  it('goes on in the same channel, in the item form, once it is moved to it, keeping the original', async () => {
-    const { store, id, channels } = await reopenedConversation();
-    const [old = ''] = channels;
-    const current = await readChannel({ store, id, channel: old });
-    const original: ChannelEntry[] = [];
-
-    for await (const entry of store.migrateChannels(id).readOriginal(old)) original.push(entry);
-
-    // The main agent keeps its node, so its channel is the one it had: moved to the item form, and
-    // gone on in, not closed.
-    expect(channels).toEqual([old]);
-    expect(current[0]).toMatchObject({ type: 'opened', format: ITEM_CHANNEL_FORMAT });
-    expect(current.filter((entry) => entry.type === 'item')).toMatchObject([
-      { item: { kind: 'message', text: 'one', reason: 'completed' } },
-      { item: { kind: 'message', text: 'two' } },
-    ]);
-    expect(current.map((entry) => entry.type)).not.toContain('event_omitted');
-    expect(current.map((entry) => entry.type)).not.toContain('closed');
-    expect(await store.migrateChannels(id).originals()).toEqual([old]);
-    expect(original[0]).not.toHaveProperty('format');
-    expect(original.map((entry) => entry.type)).toContain('event');
-  });
-
-  it('serves the channel in the item form too, with both replies as items', async () => {
-    const { id, channels, conversations } = await reopenedConversation();
-    const [channel = ''] = channels;
-    const frames = await framesUntil({
-      conversations,
-      id,
-      channel,
-      from: 'start',
-      last: (frame) =>
-        frame.type === 'item' && frame.item.kind === 'message' && frame.item.text === 'two',
-    });
-
-    expect(
-      frames.some((frame) => frame.type === 'event' && frame.event.type === 'text_delta'),
-    ).toBe(false);
-    expect(frames.filter((frame) => frame.type === 'item')).toMatchObject([
-      { item: { kind: 'message', text: 'one' } },
-      { item: { kind: 'message', text: 'two' } },
-    ]);
   });
 });

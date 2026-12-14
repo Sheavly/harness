@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FORMAT_VERSION } from '@sheavly/storage/conversation-format/format-steps.helper';
@@ -61,18 +61,40 @@ async function bodyOf(response: Response): Promise<{ code: string; message: stri
   };
 }
 
+type Planted = Awaited<ReturnType<typeof plantedConversation>>;
+
+/** Reopens the planted conversation: it is refused as `storage_failed` (507), and this is the line. */
+async function refusedReopen(planted: Pick<Planted, 'id' | 'backend'>): Promise<string> {
+  const reopened = await planted.backend.call(`/stored-conversations/${planted.id}/reopen`, {
+    method: 'POST',
+  });
+  const answer = await bodyOf(reopened);
+
+  expect(reopened.status).toBe(507);
+  expect(answer.code).toBe('storage_failed');
+  expect(answer.message).not.toContain('/');
+
+  return answer.message;
+}
+
+/** A refused conversation is still listed, and can be deleted. */
+async function expectListedAndDeleted(planted: Pick<Planted, 'id' | 'backend'>): Promise<void> {
+  const { id, backend } = planted;
+  const listed = await backend.call('/stored-conversations', { method: 'QUERY', body: {} });
+  const removed = await backend.call(`/stored-conversations/${id}`, { method: 'DELETE' });
+
+  expect(JSON.stringify(await listed.json())).toContain(id);
+  expect(removed.status).toBe(204);
+}
+
 describe('a stored conversation refused for its form', () => {
   it('is answered storage_failed with the one line when its version is newer, and left byte for byte', async () => {
-    const { id, conversation, backend, before } = await plantedConversation('{"version":6}');
-    const reopened = await backend.call(`/stored-conversations/${id}/reopen`, { method: 'POST' });
-    const answer = await bodyOf(reopened);
+    const planted = await plantedConversation('{"version":6}');
+    const { id, conversation, before } = planted;
 
-    expect(reopened.status).toBe(507);
-    expect(answer.code).toBe('storage_failed');
-    expect(answer.message).toBe(
+    expect(await refusedReopen(planted)).toBe(
       `Conversation ${id} is stored in format 6, newer than the format ${String(FORMAT_VERSION)} this program reads: update the program to open it. It was not changed`,
     );
-    expect(answer.message).not.toContain('/');
     expect(await hashesOf(conversation)).toEqual(before);
   });
 
@@ -99,24 +121,32 @@ describe('a stored conversation refused for its form', () => {
   it.each(['not json at all', '{"version":-1}'])(
     'is answered storage_failed with the one line for a version file that cannot be read: %s',
     async (text) => {
-      const { id, conversation, backend, before } = await plantedConversation(text);
-      const reopened = await backend.call(`/stored-conversations/${id}/reopen`, { method: 'POST' });
-      const answer = await bodyOf(reopened);
+      const planted = await plantedConversation(text);
+      const { id, conversation, before } = planted;
 
-      expect(reopened.status).toBe(507);
-      expect(answer.message).toBe(
+      expect(await refusedReopen(planted)).toBe(
         `Conversation ${id} has a format.json that cannot be read, so it was not opened and nothing was changed: repair or remove that file`,
       );
       expect(await hashesOf(conversation)).toEqual(before);
     },
   );
 
-  it('is still listed, and can be deleted', async () => {
-    const { id, backend } = await plantedConversation('{"version":6}');
-    const listed = await backend.call('/stored-conversations', { method: 'QUERY', body: {} });
-    const removed = await backend.call(`/stored-conversations/${id}`, { method: 'DELETE' });
+  it('is answered storage_failed with the not_current line for a damaged history, and is still listed and deleted through the placed store', async () => {
+    const planted = await plantedConversation('{"version":4}');
 
-    expect(JSON.stringify(await listed.json())).toContain(id);
-    expect(removed.status).toBe(204);
+    await appendFile(
+      path.join(planted.conversation, 'history.jsonl'),
+      '{"seq":99,"entry":{"role":"notice"\n',
+    );
+
+    const line = await refusedReopen(planted);
+
+    expect(line).toContain(`Conversation ${planted.id} is stuck at format 4`);
+    expect(line).toContain('cannot run for it');
+    await expectListedAndDeleted(planted);
+  });
+
+  it('is still listed, and can be deleted', async () => {
+    await expectListedAndDeleted(await plantedConversation('{"version":6}'));
   });
 });

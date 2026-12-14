@@ -6,6 +6,7 @@ import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { collect } from '../../testing/collect.fake.js';
 import { closingSpy } from '../../testing/closing-spy.fake.js';
 import { openFixtureWorld } from '../../testing/channels-world.fake.js';
+import { refusalOf } from '../../testing/format-world.fake.js';
 import { EVENT_FORM_FIXTURE, ITEM_STEP_UPGRADE } from '../../testing/item-world.constants.js';
 import {
   breakLine,
@@ -146,7 +147,7 @@ describe('a conversation whose migration failed as a whole in the old path', () 
 });
 
 describe('a conversation the chain stops for before the item model step', () => {
-  it('keeps its agent channels in the earlier form: the old path, which stays, still converts them at the next reopen', async () => {
+  it('is refused with its agent channels in the earlier form, which the channel migration itself would still convert', async () => {
     const world = await openItemWorld({ root: root('stuck') });
 
     // Channels and no tree, and a stream with no entry to build one from: step 1 to 2 has no input.
@@ -155,12 +156,7 @@ describe('a conversation the chain stops for before the item model step', () => 
 
     const before = await settledSnapshotOf(world.folder);
 
-    expect(await world.runner.makeCurrent(world.id)).toEqual({
-      from: 1,
-      to: 1,
-      steps: 0,
-      current: false,
-    });
+    expect((await refusalOf(world.runner.makeCurrent(world.id))).format).toBe('not_current');
     expect(await settledSnapshotOf(world.folder)).toEqual(before);
 
     const result = await new AgentChannelMigration({ store: world.store, id: world.id }).run();

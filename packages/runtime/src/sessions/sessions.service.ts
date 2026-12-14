@@ -103,9 +103,8 @@ export class SessionRegistry {
   static readonly readStoredLog: (stream: LegacyStream) => Promise<StoredLog> = readStoredLog;
 
   /**
-   * What a reopen carries on from, read from the conversation's channels and not its stream when it
-   * has a tree (`readRestoredLog`); one without is read from the stream of the earlier form, as
-   * `readStoredLog` does.
+   * What a reopen carries on from, read from the conversation's channels and never its stream
+   * (`readRestoredLog`); one with no usable tree comes back with no sessions and a gap that says so.
    */
   static readonly readRestoredLog: typeof readRestoredLog = readRestoredLog;
 

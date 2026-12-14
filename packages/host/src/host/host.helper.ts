@@ -60,7 +60,15 @@ export function createHarness(options: HarnessOptions): Harness {
     // A reopened conversation's counter starts past the ids its earlier life stored.
     nodes: new NodeRegistry({ ...(options.channels?.ids && { ids: options.channels.ids }) }),
   });
-  const mainSession = sessions.restoredMain() ?? sessions.startMain({ title: title.slice(0, 60) });
+  const restoredMain = sessions.restoredMain();
+  const mainSession = restoredMain ?? sessions.startMain({ title: title.slice(0, 60) });
+
+  // A reopen that restored no main session (the conversation has no tree to restore from) goes on
+  // from its history: the new main session is idle for the next prompt, as a restored one is.
+  if (options.resume && !restoredMain) {
+    sessions.idle({ id: mainSession.id, outcome: 'interrupted' });
+  }
+
   const approvals = options.approvals ?? new ApprovalRegistry();
   const tasks = options.tasks ?? new TaskRegistry(sessions.nodeOwners);
   // Now that the main session exists, and a reopened conversation's nodes are back, so the writer

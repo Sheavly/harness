@@ -30,17 +30,15 @@ import { areHistoriesRewritten } from './history-notice-shapes-verify.helper.js'
  * one there keeps it and does not compare with it: it can be older than the file the run read (a
  * rerun after appends, or a copy the user kept).
  *
- * NOT OPTIONAL. A failed rewrite refuses the conversation, which stays at version 4 with nothing
- * changed and is asked again when its files change. The old shape would still be readable, so
- * `optional` would be allowed by that rule alone; it is not used because an optional step lets the
- * conversation open, writers then append to its history, and the failure memory asks the step
- * again when those files change. `rewritesWritableFiles` (below) now stops the runner from asking
- * again in the same process, so a failure would no longer rewrite a live file; the step stays
- * not optional all the same, since a read-only disk or a full quota would then leave a conversation
- * open at version 4 for good with its old shapes, and refusing it, before any writer exists, is the
- * smaller surprise. The cost is availability: while the rewrite cannot be made (a read-only disk, a
- * quota), a conversation whose history holds an old shape is refused, though the live reader could
- * still read it.
+ * NOT OPTIONAL. A failed rewrite refuses the conversation, which stays at version 4 and is asked
+ * again when its files change. The old shape would still be readable, so `optional` would be
+ * allowed by that rule alone; it is not used because an optional step lets the conversation open,
+ * writers then append to its history, and a read-only disk or a full quota would leave it open at
+ * version 4 for good with its old shapes. Refusing it, before any writer exists, is the smaller
+ * surprise. The cost is availability: while the rewrite cannot be made, a conversation whose
+ * history holds an old shape is refused, though the live reader could still read it. The same rule
+ * refuses a conversation this step cannot judge (below), since a later layer reads histories in
+ * the current form only.
  *
  * NEVER A LIVE FILE. The step carries `rewritesWritableFiles`: once a conversation was opened
  * without it (an earlier step, or this one, had nothing to do yet), the runner does not ask it
@@ -49,12 +47,13 @@ import { areHistoriesRewritten } from './history-notice-shapes-verify.helper.js'
  * trims at its next open: it is not a record, the scan does not look at it, and a rewrite copies it
  * through as the bytes it has, without a newline.
  *
- * WHAT IS LEFT ALONE. A conversation with a history that is damaged (a line that could be a notice
- * and is not a JSON record, or is past the line limit) or whose main history is a symbolic link (a
- * rename would replace the link and leave its target as it was) is not touched at all: the step
- * does not apply and is not satisfied, so it stays at version 4 and the tolerant reader reads it as
- * it does today. Nothing is refused for it. A sub-agent history that is a link is not listed, so it
- * is not looked at.
+ * WHAT IS NEVER TOUCHED, AND REFUSED. A conversation with a history that is damaged (a line that
+ * could be a notice and is not a JSON record, or is past the line limit) or whose main history is a
+ * symbolic link (a rename would replace the link and leave its target as it was) is not written at
+ * all: the step does not apply and is not satisfied, so it stays at version 4 and, the step not
+ * being optional, the chain REFUSES the conversation (`not_current`) until the history is repaired.
+ * A sub-agent history that is a link is not listed, so it is not looked at. A conversation the
+ * chain stops at an OPTIONAL step before this one (the index step) never reaches it.
  *
  * THE FROZEN SHAPES. The step imports no live schema and no reader's mapping: the old shape and
  * what it becomes are in `history-notice-shapes-line.utils.ts`, and the written shape is what its

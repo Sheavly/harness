@@ -51,7 +51,7 @@ describe('storedLogConfinement', () => {
     expect(broken(code)).toEqual([]);
   });
 
-  it('holds, with its own options, for every host reopen source file but the comparison’s', async () => {
+  it('holds, with its own options, for every host reopen source file', async () => {
     const sources = sourceFilesUnder({ root: HOST, folder: 'src/conversations' }).filter(
       (file) => file.endsWith('.ts') && !file.includes('__tests__'),
     );
@@ -59,13 +59,8 @@ describe('storedLogConfinement', () => {
     expect(sources).toContain('src/conversations/stored-conversation.helper.ts');
 
     for (const file of sources) {
-      // The files the stream confinement lets read the old forms are exempt here as well.
-      const reader =
-        file === 'src/conversations/pre-channel-migration.helper.ts' ||
-        file.startsWith('src/conversations/restore-compare.');
-
-      expect(await entryFor(file), file).toEqual(reader ? undefined : confined);
-      expect(await entryFor(file, IMPORTS), file).toEqual(reader ? undefined : confinedImports);
+      expect(await entryFor(file), file).toEqual(confined);
+      expect(await entryFor(file, IMPORTS), file).toEqual(confinedImports);
     }
   });
 
@@ -85,7 +80,7 @@ describe('storedLogConfinement', () => {
 
   it('is off for the tests, which compare against the stream, and for the rest of the host', async () => {
     expect(
-      await entryFor('src/conversations/__tests__/restore-differential.test.ts'),
+      await entryFor('src/conversations/__tests__/restore-from-channels.test.ts'),
     ).toBeUndefined();
 
     // The rest of the host has the property rule of `streamConfinement` instead, which is about

@@ -76,9 +76,10 @@ notice, or one inside a `tasks-finished` notice, whose task snapshot names no `k
 mapping both use). It applies to `history.jsonl` and to every `agents/<session-id>.history.jsonl`,
 so the model, the restore of a conversation and the report a sub-agent owes (`owedAgentReports`)
 all see the notice as the current shape. Nothing is dropped, so no `seq` moves. The reader does not
-write: a history the chain has not rewritten (a conversation stuck at an earlier step, one with a
-damaged line, one whose rewrite failed) is mapped again at every read, and the mapping stays until
-the layer that removes the workarounds. A conversation at version 5 has had its histories
+write: a history the chain has not rewritten (a conversation an optional step left at version 3,
+whose history step is never asked) is mapped again at every read, and the mapping stays until the
+layer that removes the workarounds; a conversation with a damaged line, a link or a failed rewrite is
+refused and never read. A conversation at version 5 has had its histories
 rewritten, so the mapping finds nothing to map in them. Everything else is as strict as it was: a snapshot
 with a `kind` that is not one, a snapshot or notice missing a field, a malformed user message or an
 unknown notice kind still fails the read with a `StoreError` that never shows what the file holds.
@@ -121,7 +122,7 @@ other entry is held strictly: a session update, a task update, a queue or approv
 event of a known type with a wrong field, that is invalid fails the read, as does a line in the
 middle that is not JSON; a cut-off last line is skipped. The failure is a `StoreError` that names
 the line, never what it holds. `legacyStream(id).read()` is unchanged and still refuses a retired
-event: the reopen's fallback restore keeps that strictness. The method
+event: the migration's stream readers keep that strictness. The method
 goes with the migration. Every
 message of that form has `at`, but only some have an `id`; a record keeps what the message had, so
 the migration joins by id where there is one and by the time of the message otherwise, and never
@@ -567,8 +568,10 @@ version only when a step moves it, so an existing conversation is read as it alw
   write has its channels and tree and no file, and the detector reads it as version 2 (it has a
   tree), so only the last step is asked, finds the work done and writes the file. One stamped 1 or 2
   (written by an earlier step alone) is moved on at its next access. A conversation the chain stops for
-  before the last step (an empty stream, no index) keeps its agent channels in the earlier form, and the
-  host's reopen, which still runs the old migration, converts them.
+  before the last step (an empty stream, no index) is refused, so nothing is opened. An agent channel
+  left in the event form (unreadable, or because a transient read failure kept the step from
+  converting it) is not converted later: the host runs no migration of its own, the step stamps 3
+  and never revisits, and the reopen reads such a channel as unreadable.
   `index-effort` (3 to 4) rewrites an index that holds `mode` (the key an older version wrote for the
   reasoning effort) to one that holds `effort`: the same value in the same place among the keys, every
   other key kept as it was (`updatedAt` and `title` above all, so the conversation keeps its place in
@@ -604,11 +607,14 @@ version only when a step moves it, so an existing conversation is read as it alw
   not replaced, and one that is a symbolic link is not rewritten. The backup is kept until the user
   removes it (nothing runs again for a conversation at version 5) and can be older than the history.
   The step is NOT optional: a failed rewrite refuses the conversation, which is opened only once the
-  rewrite can be made. It carries `rewritesWritableFiles`: once the runner let a conversation
-  through un-upgraded in this process, a writer may hold its history, and the runner does not ask
-  the step again until a restart. A conversation
+  rewrite can be made. It carries `rewritesWritableFiles`: once the runner opened a conversation in
+  this process because an optional step skipped, a writer may hold its history, and the runner does
+  not ask the step again until a restart. A conversation
   with a damaged history (a line that names a notice and is not a JSON record, or is past the line
-  limit, or a main history that is a link) is not touched, refused or stamped: the tolerant reader reads it as before. A conversation
+  limit, or a main history that is a link) is not rewritten or stamped, and is REFUSED (`not_current`)
+  at version 4, since the step is neither due nor satisfied. A conversation left at version 3 by the
+  optional index step is never asked this step, so a damaged or symlinked history on it is not
+  judged. A conversation
   with no history, or with none in the old shape, is stamped 5 and nothing is written. The step
   carries a frozen copy of the old shape and its mapping and imports no live schema or reader; the
   readers keep the live mapping until the layer that removes the workarounds.
@@ -633,11 +639,17 @@ version only when a step moves it, so an existing conversation is read as it alw
   path, are not the chain's and are left out of that claim). When the detector's evidence is ambiguous it
   answers the lower version and the steps run again, which is safe because each is idempotent.
 - **Refusals.** A version newer than the code, a version file that cannot be read (not
-  `{ "version": <whole number> }`, over its size cap, not JSON), a step that throws and a step whose
-  result fails its check are each a `ConversationFormatError` (`@sheavly/core`, a `StoreError`) with
-  a closed reason (`newer_version`, `unreadable_version_file`, `upgrade_failed`,
-  `step_check_failed`) and one line that names the conversation by id and holds no path and nothing
-  stored. The conversation is left exactly as it was. A refusal for the version is not remembered:
+  `{ "version": <whole number> }`, over its size cap, not JSON), a step that throws, a step whose
+  result fails its check and a step that is not optional and cannot run for the conversation (no
+  input, or a read the disk refused) are each a `ConversationFormatError` (`@sheavly/core`, a
+  `StoreError`) with a closed reason (`newer_version`, `unreadable_version_file`, `upgrade_failed`,
+  `step_check_failed`, `not_current`) and one line that names the conversation by id and holds no path
+  and nothing stored. The last one reads "stuck at format n: step X cannot run for it (it has no
+  input, or a read was refused), so it was not opened; earlier steps may already have run; run
+  `sheavly conversations migrate`, or fix the conversation and try again". Nothing is opened, but
+  the steps before the refusing one keep what they did (a stamped `format.json`, channels, a tree). A
+  stream file that is empty (0 bytes), or holds one torn line, beside an index and no channels, and a
+  stream-only conversation with no readable index entry, are refused this way. A refusal for the version is not remembered:
   the next call looks again. A failed step (`upgrade_failed`, `step_check_failed`) is remembered by
   the runner (`FailedUpgradeMemory`) with the size and modification time of the files a step reads
   (the index, the stream, the history, and the channel logs: the sorted `*.jsonl` names with their
@@ -646,22 +658,27 @@ version only when a step moves it, so an existing conversation is read as it alw
   most a minute, the same refusal is answered at once and the stream is not read again, so a UI that
   polls a damaged conversation does not re-read it at every poll; a repaired or replaced file is tried
   at the next call. The memory keeps at most `MAX_REMEMBERED_FAILED_UPGRADES` conversations (the
-  oldest goes first) and `delete` forgets the conversation.
+  oldest goes first), `RefusalMemory` logs a refusal once per reason until the conversation becomes
+  current (at most `MAX_REMEMBERED_REFUSALS` conversations) and `delete` forgets the conversation. A
+  transient read refusal on an agent channel's head makes the item model step not satisfied
+  (`headFailed`), so the conversation is refused until the memory expires (a minute); permissions are
+  not part of the evidence key, so a `chmod` that fixes the read is seen only then.
 - **A step with nothing to do yet.** A step may have `applies`, asked before `run`: `false` (the
   stream step says it for a conversation with no readable index entry or a stream with no entry)
   stops the chain there, writes no version file and tells nothing as upgraded. The conversation stays
   at the version it had and is not remembered as current, so the next access asks again, at the cost
-  of the detector's listing and the step's cheap check. The call that asked proceeds as it would on
-  the raw store: the conversation opens with its stream and no channels, and is converted at the
-  access after its index is back. A step that does not apply may still say its work is ALREADY DONE
+  of the detector's listing and the step's cheap check. When the step is not optional the call is
+  refused (`not_current`: nothing opens, and the refusal is remembered while the files are
+  unchanged); when it is optional (the index step) the conversation opens as it is, at the step's
+  `from` version, and the steps after it are not asked. A step that does not apply may still say its work is ALREADY DONE
   (`satisfied`, asked only after `applies` said `false`): the runner then moves the version to the
   step's target without running or checking it and goes on to the next step (the tree step says it
   for a conversation that has a tree). That differs from a step whose INPUT is missing (no index, an
   empty stream), which answers `false` to both and is never stamped. A step must not say `satisfied`
   for work that is not there, since the version would run ahead of the data. A listing a step asks
   for that fails (a `channels` folder that denies listing) is not due either: nothing is stamped and
-  the next access asks again, as the detector treats a listing it cannot read; only damage in the
-  data refuses. The detector counts the names its directory listing shows, whereas the store counts
+  a step that is not optional refuses the conversation (`not_current`), asked again when the files
+  change or after a minute; damage in the data refuses as `upgrade_failed`. The detector counts the names its directory listing shows, whereas the store counts
   the regular files with a valid channel name, so a `channels` folder of links or invalid names can
   read as having channels to the detector and as having none to the store.
 - **Frozen fixtures.** Each form is kept as a committed conversation folder

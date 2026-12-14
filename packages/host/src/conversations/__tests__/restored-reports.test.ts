@@ -6,7 +6,7 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { RunOutcome, SessionId } from '@sheavly/protocol/session/session.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import type { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
@@ -21,6 +21,7 @@ import {
   seedMainSession,
   settledOf,
 } from '../../testing/stored-conversation.fake.js';
+import { PreChannelStore } from '../../testing/pre-channel-store.fake.js';
 import { FAST_ID } from '../../testing/run.fake.js';
 import type { StoredChannelsProblem } from '../conversations.types.js';
 
@@ -34,8 +35,12 @@ const childHistory = (text: string): HistoryMessage[] => [
   { role: 'assistant', content: text, toolCalls: [], at: 4 },
 ];
 
-/** A store whose history log for the sub-agent `broken` fails to read, as a damaged file would. */
-class BrokenAgentStore extends MemoryConversationStore {
+/**
+ * A store whose history log for the sub-agent `broken` fails to read, as a damaged file would. It
+ * keeps a stream and gives its conversation the channels at the first read, as the store that runs
+ * the format chain does (`PreChannelStore`).
+ */
+class BrokenAgentStore extends PreChannelStore {
   constructor(
     readonly broken: string,
     readonly damaged = false,
@@ -71,7 +76,7 @@ async function storedWithAgents(
     outcome: RunOutcome | 'running';
     messages?: readonly HistoryMessage[];
   }[],
-  store: MemoryConversationStore = new MemoryConversationStore(),
+  store: MemoryConversationStore = new PreChannelStore(),
 ) {
   await store
     .history({ id: ID })

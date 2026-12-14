@@ -255,8 +255,8 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   `StoredLog.idleSince` gives each of those sessions whose newest node is `idle` the stored time of
   that state (`TreeSessions.idleSince`, from `stateSince`); a session that was `running` has none,
   since its reopen idles it and writes that entry, which the next reopen reads. A reopen that
-  changes nothing writes nothing, so reopening again and again never moves it. The
-  stream-of-the-earlier-form fallback has no `openNodes` and no `idleSince`. A node's
+  changes nothing writes nothing, so reopening again and again never moves it. A log with no tree
+  has an empty `openNodes` and no `idleSince`. A node's
   parent is resolved to the session that node was, whichever life it belongs to and wherever that
   node stands (a channel that starts mid-way may show a child before its parent); a node whose
   parent is not among the nodes, or whose parents lead back to itself, is counted as lost
@@ -283,7 +283,8 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   session none of whose channels holds an entry (a store reads a channel it has no file for as an
   empty one).
 - **What could not be put back or read** is counted in `StoredLog.gaps` (`lostSessions`,
-  `factsUnknown`), and the host tells the app's log once per reopen (`restore_gaps`, counts only).
+  `factsUnknown`, and `noUsableTree` when there was no tree), and the host tells the app's log once
+  per reopen (`restore_gaps`, counts only).
 - **Nothing is numbered by the registry.** What a conversation stores is written by the channel
   writers, each channel numbering its own entries; the registry keeps no log of its own and a new
   conversation has no `stream.jsonl`.
@@ -295,24 +296,19 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   (open ones are closed as `lost`). To bring such a conversation up to date, remove its `channels/` folder
   and run `sheavly conversations migrate` again: the migration builds the channels, with ids, from
   the stream and never changes the originals.
-- **A conversation with no tree to restore from** (never given channels, or a tree that cannot be
-  gone on from) is read from the stream of the earlier form, the only reopen that reads it:
-  `SessionRegistry.readStoredLog(legacyStream)` reads its entries once, in order, and the rest
-  below is how that log reads. That is a fallback for a conversation that already lost its
-  channels: the sub-agents it restores get new nodes with new, empty agent channels, so the next
-  reopen (which restores from the channels it wrote) has no last tokens or message for any session
-  until they report again. A test pins this. The stream is otherwise read only by the migration.
-  The tree this reopen writes says what the stream said (`TreeChannelWriter.attach`, for a tree
-  with nothing stored): a `node_closed` for each sub-agent that had ended or was closed as `lost`,
-  and a `session_released` for each released session (`SessionRegistry.releasedSessions`), so the
-  reopen after it restores the same sessions from the tree instead of finding the main agent alone.
-  A released session has no node there, as it has none in the registry (the migration writes one),
-  so it comes back from its release entry alone, as an interrupted session with no title.
-  A conversation that has agent channels and no tree is not left to this fallback: the host's
-  migration (`sheavly conversations migrate`, and the reopen's) gives it a tree first, from the
-  stream and the channels it has, with the same sessions and releases and nodes named by those
-  channels (`ExistingChannelsTree`, [migration](migration.md#a-conversation-with-agent-channels-and-no-tree)),
-  so the fallback is left to a conversation whose stream could not be read or whose tree is damaged.
+- **A conversation with no tree to restore from** (a half form: channels with no tree and no
+  stream; or a tree that is missing, empty, rootless or damaged) is NOT read from its stream: it
+  comes back with an empty `StoredLog` (no sessions, `openNodes` empty, `gaps.noUsableTree`), the host
+  starts a new main session that is idle for the next prompt, and tells `restore_gaps` once. Its
+  sessions are lost and its history is intact. A tree whose read FAILS for an I/O reason (a
+  `StoreError` that is neither `invalid` nor `damaged`) is not that case: the host's reopen fails
+  (`storage_failed`, retryable, nothing opened) instead of opening with an empty log. The stream is read only by the migration's steps
+  (`SessionRegistry.readStoredLog(legacyStream)`, which returns a log with no `openNodes`). A
+  conversation that has agent channels and no tree is given a tree by the chain's second step, from
+  the stream and the channels it has, with the same sessions and releases and nodes named by those
+  channels (`ExistingChannelsTree`,
+  [migration](migration.md#a-conversation-with-agent-channels-and-no-tree)); one the chain cannot
+  take is refused ([the refusal](migration.md#the-refusal)).
 
 Every session is back as its last update left it. The main session is idle for its next prompt
 (`restoredMain()` is its ref), under the node it had when the log goes on with it. A sub-agent the

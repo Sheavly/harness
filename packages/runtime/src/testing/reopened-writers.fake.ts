@@ -37,7 +37,7 @@ export async function reopenedWithWriters(
     id: conversationId,
     known: treeNodeIdsOf(resumedTree),
   });
-  const kept = [...(resume.openNodes?.values() ?? [])];
+  const kept = [...resume.openNodes.values()];
   const lost = await NodeChannelWriter.closeLost({
     store,
     id: conversationId,

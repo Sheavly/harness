@@ -1,27 +1,14 @@
 import { now } from '@sheavly/core/clock/clock.helper';
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
-import { AgentChannelMigration } from '@sheavly/runtime/migration/agent-channel-migration.service';
 import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import { NodeChannelWriter } from '@sheavly/runtime/nodes/node-channel-writer.service';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { runEvery } from '../conversation/run-every.helper.js';
 import { ConversationsError } from '../errors/conversations.errors.js';
-import type {
-  LiveConversation,
-  PreChannelFailureReason,
-  StoredChannelMigration,
-  StoredChannelsProblem,
-  TitleSource,
-} from './conversations.types.js';
-import {
-  migrationFailure,
-  migrationOutcome,
-  summaryOf,
-  tellProblem,
-  thrownName,
-} from './conversations.utils.js';
+import type { LiveConversation, TitleSource } from './conversations.types.js';
+import { summaryOf } from './conversations.utils.js';
 import type { ConversationKeeper } from './keeper.service.js';
 import { announceStorageFailure, causeOf } from './storage.helper.js';
 import { titleSessionFromHistory } from './titling.helper.js';
@@ -151,14 +138,10 @@ export function announceChannelFailures(params: {
   repairs: readonly { failure: StoreError }[];
   /** Channels a newer release wrote, which the reopen left as they are. */
   unsupported?: readonly string[];
-  /** What moving the stored agent channels to the item form came to, told before the repairs. */
-  migration?: StoredChannelMigration;
-  /** Why the channels of a conversation stored before the channel layout could not be built, told first. */
-  preChannelFailure?: PreChannelFailureReason | undefined;
   /** Told when an announcement could not be published, so the app can log that it happened. */
   onUnpublished: () => void;
 }): void {
-  const { live, repairs, unsupported = [], migration, preChannelFailure, onUnpublished } = params;
+  const { live, repairs, unsupported = [], onUnpublished } = params;
   const announce = (failure: StoreError) =>
     announceStorageFailure({ live, failure, onUnpublished });
   // A disk that fails fails every writer, each with a message of its own, told once; a different
@@ -174,17 +157,6 @@ export function announceChannelFailures(params: {
   const [first] = repairs;
 
   for (const failure of early) announce(failure);
-
-  if (preChannelFailure) {
-    announce(
-      new StoreError({
-        reason: 'failed',
-        message: `The conversation was stored before the channel layout and could not be migrated (${preChannelFailure}), so it is served as it was, without its transcript, and it is not tried again unless its channels folder is removed`,
-      }),
-    );
-  }
-
-  if (migration) announceMigration({ announce, migration });
 
   if (unsupported.length > 0) {
     announce(
@@ -216,9 +188,8 @@ export function announceChannelFailures(params: {
 
 /**
  * Closes, as lost, every node channel of conversation `id` still open in the store, except the
- * channels in `keep`, the agents the conversation goes on with. Call it after the channels are in
- * the item form (`migrateStoredChannels`) and once `keep` is final, since a channel not kept is
- * closed for good. What came of each is what `announceChannelFailures` says once the conversation
+ * channels in `keep`, the agents the conversation goes on with. Call it once `keep` is final,
+ * since a channel not kept is closed for good. What came of each is what `announceChannelFailures` says once the conversation
  * is live.
  */
 export async function closeLostStoredChannels(params: {
@@ -238,104 +209,4 @@ export async function closeLostStoredChannels(params: {
   });
 
   return { repairs: failed, unsupported };
-}
-
-/**
- * Moves conversation `id`'s stored agent channels of the earlier form to the item form, once, as
- * the first step of reopening it, in the one process that serves it and before it has writers. A
- * error of any kind does not stop the conversation opening: it is returned to be announced (never
- * with its message), and the conversation is served with its channels as they were; a failure after
- * the first move leaves the store's marker, so the next open redoes it.
- *
- * What it found is also told to `onProblem`, for the app's log: only ids, counts and a store's
- * reason or an error's name. A failure that retrying cannot cure (an invalid log, a bug) is kept with
- * the conversation, so an open that finds every channel as it was does not try again, and says only
- * that it did not; any other (a quota, a failed disk) is not kept, and the next open tries again.
- */
-export async function migrateStoredChannels(params: {
-  store: Pick<ConversationStore, 'channel' | 'channels' | 'migrateChannels'>;
-  id: ConversationId;
-  onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
-}): Promise<StoredChannelMigration> {
-  const { store, id, onProblem } = params;
-  const migration = new AgentChannelMigration({ store, id });
-
-  try {
-    const result = await migration.run();
-    const { problems, announce } = migrationOutcome({ id, result });
-
-    for (const problem of problems) tellProblem({ onProblem, problem });
-
-    return { failure: undefined, recorded: false, unreadable: announce };
-  } catch (caughtError) {
-    // Whatever it was, the conversation still opens; the announcement is the record.
-    const { failure, reason, recorded } = migrationFailure(caughtError);
-
-    if (recorded) await keepFailure({ migration, reason });
-
-    tellProblem({ onProblem, problem: { id, kind: 'migration_failed', error: reason, recorded } });
-
-    return { failure, recorded, unreadable: 0 };
-  }
-}
-
-/**
- * Keeps that the migration failed in a way no retry cures, so the next open need not try it again
- * while nothing changed. A hint: whatever goes wrong keeping it, of any kind, does not stop the
- * reopen, which is already handling the failure it keeps.
- */
-async function keepFailure(params: {
-  migration: AgentChannelMigration;
-  reason: string;
-}): Promise<void> {
-  try {
-    await params.migration.keepFailure(params.reason);
-  } catch (caughtError) {
-    // The record is a hint and the reopen must go on, so everything thrown is let go, a value that
-    // is no error included; the failure it was keeping is announced all the same.
-    thrownName(caughtError);
-  }
-}
-
-/**
- * Says what the migration of the stored channels came to, once: the storage failure that stopped
- * it, naming only its reason (a store's message may hold a path), and the channels left in the
- * earlier form because they could not be read, as a count. Nothing stored is quoted. A migration
- * that fails again with every channel as it was is not told again.
- */
-function announceMigration(params: {
-  announce: (failure: StoreError) => void;
-  migration: StoredChannelMigration;
-}) {
-  const { announce, migration } = params;
-  const { failure, recorded, unreadable } = migration;
-  // A failure that was kept is not tried again until a channel changes; one that was not is.
-  const retry = recorded ? 'it is tried again when a channel changes' : 'the next open tries again';
-
-  if (failure === 'unexpected') {
-    announce(
-      new StoreError({
-        reason: 'failed',
-        message: `The stored channels could not be migrated, so the conversation is served in the earlier form; ${retry}`,
-      }),
-    );
-  } else if (failure) {
-    announce(
-      new StoreError({
-        reason: failure.reason,
-        message: `The stored node channels could not be moved to the item form (${failure.reason}), so they are read as they were; ${retry}`,
-      }),
-    );
-  }
-
-  if (unreadable > 0) {
-    announce(
-      new StoreError({
-        reason: 'failed',
-        message: `${
-          unreadable === 1 ? 'A stored node channel' : `${String(unreadable)} stored node channels`
-        } could not be read, so ${unreadable === 1 ? 'it was' : 'they were'} left in the earlier form`,
-      }),
-    );
-  }
 }

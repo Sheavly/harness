@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { FormatStep } from '@sheavly/core/store/format.types';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { dieAt } from '../../testing/channel-migration.fake.js';
+import { refusalOf } from '../../testing/format-world.fake.js';
 import { ITEM_STEP_UPGRADE } from '../../testing/item-world.constants.js';
 import { breakLine, openItemWorld, removeChannels } from '../../testing/item-world.fake.js';
 import { settledSnapshotOf } from '../../testing/settled-snapshot.fake.js';
@@ -79,7 +80,7 @@ describe('a conversation the item model step has nothing to convert for', () => 
     expect(await readFormatVersion({ folder: world.folder })).toBe(FORMAT_VERSION);
   });
 
-  it('has no tree: its input is missing, so it is not stamped however often it is asked', async () => {
+  it('has no tree: its input is missing, so it is refused and not stamped however often it is asked', async () => {
     const world = await openItemWorld({ root: root('no-tree') });
 
     await rm(path.join(world.folder, 'channels', 'tree.jsonl'));
@@ -90,12 +91,10 @@ describe('a conversation the item model step has nothing to convert for', () => 
     expect(await asked(world)).toEqual({ applies: false, satisfied: false });
 
     for (let call = 0; call < 3; call += 1) {
-      expect(await world.runner.makeCurrent(world.id)).toEqual({
-        from: 2,
-        to: 2,
-        steps: 0,
-        current: false,
-      });
+      const refusal = await refusalOf(world.runner.makeCurrent(world.id));
+
+      expect(refusal.format).toBe('not_current');
+      expect(refusal.message).toContain('stuck at format 2: step item-model-for-agent-channels');
     }
 
     expect(await settledSnapshotOf(world.folder)).toEqual(before);

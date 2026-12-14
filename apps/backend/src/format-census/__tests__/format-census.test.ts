@@ -48,12 +48,12 @@ describe('the format census over one conversation of each form', () => {
   it('counts the ones a real step’s own check says the chain stops at, by the step', async () => {
     const counts = await scanFormatCensus(await everyForm());
 
-    expect(counts).toMatchObject({ stuck: 8, pending: 7, checkFailed: 1, optionalSkipped: 0 });
+    // The two forms of the optional index step are opened as they are, so they are not stuck.
+    expect(counts).toMatchObject({ stuck: 6, pending: 7, checkFailed: 1, optionalSkipped: 2 });
     expect(counts.stuckBefore).toEqual([
       { step: 'stream-to-channels', count: 3 },
       { step: 'tree-for-channels', count: 1 },
       { step: 'item-model-for-agent-channels', count: 1 },
-      { step: 'index-effort', count: 2 },
       { step: 'history-notice-shapes', count: 1 },
     ]);
     expect(new Set(counts.stuckIds)).toEqual(
@@ -65,8 +65,6 @@ describe('the format census over one conversation of each form', () => {
             'stream-bad-first-line',
             'channels-no-tree-no-index',
             'stamped-2-no-tree',
-            'damaged-index',
-            'index-no-shape',
             'damaged-history',
           ] as const
         ).map(idOfForm),
@@ -74,7 +72,7 @@ describe('the format census over one conversation of each form', () => {
     );
   });
 
-  it('counts an index in no known shape, a damaged history line and a stream whose first line is no entry as stuck, which a look at the names would not', async () => {
+  it('counts a damaged history line and a stream whose first line is no entry as stuck, and an index in no known shape as an optional skip, which a look at the names would not', async () => {
     const root = await workspace();
 
     for (const [index, form] of (
@@ -84,11 +82,11 @@ describe('the format census over one conversation of each form', () => {
     }
 
     expect(await scanFormatCensus(root)).toMatchObject({
-      stuck: 3,
+      stuck: 2,
+      optionalSkipped: 1,
       pending: 0,
       stuckBefore: [
         { step: 'stream-to-channels', count: 1 },
-        { step: 'index-effort', count: 1 },
         { step: 'history-notice-shapes', count: 1 },
       ],
     });

@@ -8,10 +8,6 @@ import type { DocumentStore, HistoryLog } from '@sheavly/core/store/store.types'
 import type { ConversationOrder } from '@sheavly/runtime/nodes/conversation-order.service';
 import type { NodeIds } from '@sheavly/runtime/nodes/node-ids.service';
 import type {
-  BuildProblem,
-  FailureProblem,
-} from '@sheavly/runtime/migration/pre-channel/pre-channel.types';
-import type {
   NodeChannelStorage,
   ResumedAgentChannel,
   ResumedTree,
@@ -208,20 +204,14 @@ export type SentPrompt = {
 };
 
 /**
- * What the reopen of a stored conversation found wrong with its agent channels, for the app to
- * log with the conversation: the migration failed (`error` is a store's reason or an error's
- * name, never a message, a path or anything stored; `recorded` is whether the failure is kept so an
- * open that finds every channel as it was does not try again, which is only so for a failure that
- * retrying cannot cure), channels could not be read (`unreadable`:
- * found by reading them now) or were not read because an earlier open found them so and they did
- * not change (`skipped_known_unreadable`), or the migration was not tried because it failed and
- * nothing changed since (`migration_skipped`). A conversation stored before the channel layout is
- * told as `pre_channel_started` (before the work), then `pre_channel_migrated` (counts and the
- * time taken) or `pre_channel_failed` (a closed reason, the problems counted and the time taken).
- * A reopen restored from the channels that could not put back every session or read every
- * session's channel is told as `restore_gaps`: the sub-agents left out (`lostSessions`, as for a
- * conversation stored before the session id) and the sessions whose channel the store could not
- * read (`factsUnknown`), counts only, once per reopen. The report a completed sub-agent owed is
+ * What the reopen or the migration of a stored conversation found wrong, for the app to log with
+ * the conversation: the migration failed (`migration_failed`; `error` is a store's reason or
+ * `unexpected`, never a message, a path or anything stored). A reopen restored from the channels
+ * that could not put back every session or read every session's channel is told as `restore_gaps`:
+ * the sub-agents left out (`lostSessions`) and the sessions whose channel the store could not
+ * read (`factsUnknown`), counts only, once per reopen; `noUsableTree` says the conversation has no
+ * tree to restore from (a half form, or a tree that cannot be gone on from), so it comes back with
+ * no sessions and its history intact. The report a completed sub-agent owed is
  * told as `agent_report_lost` when its stored history proved damaged (the notice that says so was
  * written, and the report is gone) or `agent_report_owed` when the history could not be read and
  * proved nothing (no notice was written, and the next reopen tries again), each with the
@@ -233,46 +223,31 @@ export type SentPrompt = {
  * `agent_channel_unreadable`, and it, with everything under it, is closed as `lost` in its
  * channel and the tree. A `storage_failed` event that could not be
  * published is told as `announce_failed`, with the id alone and never its message.
- * `channels` are node ids, at most
- * `MAX_PROBLEM_CHANNELS` of them, and `count` is how many there are.
  */
 export type StoredChannelsProblem =
-  | { id: ConversationId; kind: 'migration_failed'; error: string; recorded: boolean }
-  | { id: ConversationId; kind: 'unreadable'; channels: string[]; count: number }
-  | { id: ConversationId; kind: 'skipped_known_unreadable'; channels: string[]; count: number }
-  | { id: ConversationId; kind: 'migration_skipped' }
-  | { id: ConversationId; kind: 'restore_gaps'; lostSessions: number; factsUnknown: number }
+  | { id: ConversationId; kind: 'migration_failed'; error: string }
+  | {
+      id: ConversationId;
+      kind: 'restore_gaps';
+      lostSessions: number;
+      factsUnknown: number;
+      noUsableTree?: true;
+    }
   | { id: ConversationId; kind: 'announce_failed' }
   | { id: ConversationId; kind: 'agent_report_lost'; session: SessionId }
   | { id: ConversationId; kind: 'agent_report_owed'; session: SessionId }
   | { id: ConversationId; kind: 'agent_history_unreadable'; session: SessionId }
-  | { id: ConversationId; kind: 'agent_channel_unreadable'; session: SessionId }
-  | { id: ConversationId; kind: 'pre_channel_started' }
-  | ({ id: ConversationId; kind: 'pre_channel_migrated' } & PreChannelCounts)
-  | {
-      id: ConversationId;
-      kind: 'pre_channel_failed';
-      reason: PreChannelFailureReason;
-      durationMs: number;
-      /** What the builders had found when it failed; none when it failed before they had a report. */
-      problems: readonly BuildProblem[];
-    };
+  | { id: ConversationId; kind: 'agent_channel_unreadable'; session: SessionId };
 
 /**
- * Why a conversation stored before the channel layout could not be migrated: the builders' own
- * closed reason (`PreChannelError.reason`), a store's reason, or `unexpected` for anything else.
- * Never a message: both errors' causes may name a path.
- */
-export type PreChannelFailureReason = FailureProblem | StoreError['reason'] | 'unexpected';
-
-/**
- * What migrating a conversation stored before the channel layout came to: it was `migrated`, it
- * `has_channels` already (left as it is), it has `nothing_to_migrate` (no stream entry), or it
- * `failed` for a closed reason and has no channels, so a later migration tries again.
+ * What migrating a stored conversation (making it current through the store's format chain) came
+ * to: it was `migrated` (the upgrade began below the channel layout), it `has_channels` already, it
+ * has `nothing_to_migrate` (no channels at all), or it `failed` for a closed reason (a store's
+ * reason, or `unexpected`; never a message, which may name a path), so a later migration tries again.
  */
 export type PreChannelMigration =
   | { outcome: 'migrated' | 'has_channels' | 'nothing_to_migrate' }
-  | { outcome: 'failed'; reason: PreChannelFailureReason };
+  | { outcome: 'failed'; reason: StoreError['reason'] | 'unexpected' };
 
 /**
  * How far the migration of one conversation is, written by the migration and read by whoever asks:
@@ -283,33 +258,6 @@ export type RunningMigration = {
   phase: 'planning' | 'writing';
   done: number;
   total: number | undefined;
-};
-
-/** What a migrated conversation's report holds, for the app's log: counts and kinds only. */
-export type PreChannelCounts = {
-  /** How many channels were created: the tree and each node. */
-  channelCount: number;
-  windowJoined: number;
-  unjoinedPrompts: number;
-  lostNodes: number;
-  /** The problems the builders counted that leave something optional out, a kind and a count each. */
-  warnings: readonly BuildProblem[];
-  durationMs: number;
-};
-
-/**
- * What moving a reopened conversation's stored agent channels to the item form came to, for the
- * stream to say: the storage failure that stopped it (the conversation is served all the same, the
- * channels as they were), and how many channels could not be read and stayed in the earlier form.
- * Both are what this open found: a failure that was not tried again, and channels that were not
- * read again, are not here, since the stream told them once.
- */
-export type StoredChannelMigration = {
-  /** The storage failure that stopped it, or `unexpected` for any other error (never quoted). */
-  failure: StoreError | 'unexpected' | undefined;
-  /** Whether that failure is kept, so the next open does not try again until a channel changes. */
-  recorded: boolean;
-  unreadable: number;
 };
 
 /**
@@ -367,7 +315,6 @@ export type StoredListFilters = {
  * go on with) and the time its repairs are stamped with (`at`).
  */
 export type StoredHead = {
-  preChannelFailure: PreChannelFailureReason | undefined;
   stored: StoredConversation;
   /** How many entries its history log holds. */
   logged: number;
@@ -380,8 +327,6 @@ export type StoredHead = {
 
 /** What reopening a stored conversation starts from. */
 export type StoredConversationState = {
-  /** Why the channels of a conversation stored before the channel layout could not be built; none otherwise. */
-  preChannelFailure: PreChannelFailureReason | undefined;
   /** Its index entry as stored. */
   stored: StoredConversation;
   /** How many entries its history log holds: `messages` may be longer by the placeholders. */

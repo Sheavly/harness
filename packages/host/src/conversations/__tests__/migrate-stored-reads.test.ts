@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { scriptedConversations } from '../../testing/conversations.fake.js';
 import { drain, watch } from '../../testing/stored-race.fake.js';
-import { PreChannelStore, preChannelConversation } from '../../testing/pre-channel-store.fake.js';
+import { indexOnlyCopyOf, preChannelConversation } from '../../testing/pre-channel-store.fake.js';
 
 // A bulk migration asks for thousands of conversations one at a time and polls each: none of those
 // calls may read the index of any other conversation.
@@ -22,13 +22,7 @@ describe('migrating and asking how far it is, in a store of many conversations',
 
   it('lists nothing for a conversation with nothing to migrate, or for one that is not there', async () => {
     const { store, id } = await preChannelConversation();
-    const empty = new PreChannelStore();
-    const stored = await store.get(id);
-
-    if (!stored) throw new Error('missing');
-
-    await empty.writeIndex(stored);
-
+    const empty = await indexOnlyCopyOf({ source: store, id });
     const { conversations } = scriptedConversations({ store: empty, replies: [] });
 
     expect(await conversations.migrateStored(id)).toEqual({ outcome: 'nothing_to_migrate' });

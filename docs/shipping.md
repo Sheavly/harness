@@ -810,40 +810,36 @@ sub-agent's history is `agents/<session>.history.jsonl`), and a `session_release
 says which sessions were released. A conversation whose channels were written before the id (its
 agent nodes carry none) reopens with its main agent under a new id and its sub-agents as lost: not
 sessions of the reopened conversation, with no report owed. To bring one up to date, remove its
-`channels/` folder and run `sheavly conversations migrate` again; the migration builds the channels,
-with ids, from the stream, and never changes an original. To check a conversation before relying on
-this, compare the two restores on a copy of it: `apps/backend/src/compare-restores.ts` (its header
-has the command); it prints `equal` or `different`, the fields that differ and counts, never what a
-conversation says.
+`channels/` folder and run `sheavly conversations migrate` again; the format chain builds the
+channels, with ids, from the stream, and never changes an original. A conversation with channels
+and no usable tree (channels with no tree and no stream, or a tree that cannot be gone on from)
+reopens with no sessions and its history intact (a `restore_gaps` warning with `no_usable_tree:1`
+in its log); the stream is not read to restore it. To see how many conversations of a home the
+chain cannot take, run `sheavly`'s read-only census (`apps/backend/src/format-census.ts`, its header
+has the command).
 
 A conversation stored before the channel layout at all (a `stream.jsonl`, a `history.jsonl` or the
 oldest form's `history.json`, `agents/` and `outputs/`, and no `channels/`) is given its channels
-when this release first reopens it, so `--resume` draws its transcript. The host builds the tree
-and each node's channel from the stream and the user messages, and creates them whole
-(`ConversationStore.createChannels`) before the reopen reads any channel; the reopen then goes on
-from them with a new main agent. The originals stay in place and are never modified. What the
-migrated conversation lacks is what the stream never held: no usage history (the usage channel
-starts at the reopen), no approvals, a prompt's text only where it is known for certain, and no
-`run_started` for a sub-agent's runs. The first open of a long conversation can take minutes, as
-the stream is read once for each agent: seconds for everything under about 40 MB, and about 5 to
-10 minutes for a stream of 300 to 500 MB with 175 to 200 sessions. The backend logs when it begins
-(`conversation.migrating_pre_channel`) and when it is done, with counts and the time taken
-(`conversation.pre_channel_migrated`). A client that waits on the reopen call for more than five
+when this release first reopens it, so `--resume` draws its transcript. The store's format chain
+builds the tree and each node's channel from the stream and the user messages at the conversation's
+first access, and creates them whole (`ConversationStore.createChannels`) before anything reads a
+channel; the reopen then goes on from them with a new main agent. The originals stay in place and
+are never modified. What the migrated conversation lacks is what the stream never held: no usage
+history (the usage channel starts at the reopen), no approvals, a prompt's text only where it is
+known for certain, and no `run_started` for a sub-agent's runs. The first access of a long
+conversation can take minutes, as the stream is read once for each agent: seconds for everything
+under about 40 MB, and about 5 to 10 minutes for a stream of 300 to 500 MB with 175 to 200
+sessions. The backend logs the upgrade when it is done (`conversation.format_upgraded`, with the
+versions, the steps and the time taken). A client that waits on the reopen call for more than five
 minutes may give up (Node's `fetch` waits that long for the response's headers); the backend
-goes on, and reopening again joins the work or finds the conversation open. A conversation that
-could not be migrated (the builders refused it, the disk was full, anything else) reopens as it was
-stored, with its history and no transcript, and says so once on its feed with a fixed sentence
-and a reason from a closed list; the backend logs it as a warning
-(`conversation.stored_channels_problem`, code `pre_channel_failed`) with the reason and counts,
-never a message, a path or stored text. A conversation that had no channel is not tried again: the
-reopen that failed writes channels of its own, so a later open finds channels and leaves the
-conversation alone, and its transcript stays empty unless its `channels/` folder is removed, which
-makes the next open migrate it again (the sentence says so). One that had agent channels and no
-tree is decided from the listing at every open, so a failure that left no tree is tried again, and
-a reopen that went on from the stream writes a tree of its own. This differs from the migration of the earlier-form
-agent channels below, which retries a transient failure because its conversation already has
-channels that it can leave in the earlier form; this one cannot, because the failed reopen itself
-writes channels.
+goes on, and reopening again joins the work or finds the conversation open. A conversation the
+chain cannot take (a stream that is empty, cut off or damaged at its first line, a history with a
+damaged line or that is a symbolic link, or a step that fails) is REFUSED, not opened as it was
+stored: the reopen answers `507 storage_failed` with one line that names the step and says to run
+`sheavly conversations migrate`, and the backend logs it once (`conversation.format_refused`, with
+the closed reason `not_current` for a step with no input, `upgrade_failed` or `step_check_failed`).
+Listing and delete still work on it. The refusal is remembered while the files the steps read are
+unchanged, so a conversation polled by a UI does not read its stream at every call.
 
 A home can hold thousands of conversations stored before the channel layout, and replay keeps a
 deprecated fallback to the old stream for the ones never reopened, so they can be migrated on
@@ -851,11 +847,12 @@ purpose, all at once, without reopening: `sheavly conversations migrate` (see th
 [sheavly README](../apps/sheavly/README.md)), which calls `POST
 /stored-conversations/{id}/migrate` for each. Reopening and closing would not do: closing moves a
 conversation's `updatedAt` to now, which `--resume` and `list` order by, and a reopen also
-appends to the history and adds a main agent. The migrate route does only what the first step of
-a reopen does: it adds `channels/` and changes no other file and not the index. It differs from
-the reopen in one way: a migration that fails leaves the conversation without channels, so the
-next migrate or reopen tries again, where a failed reopen writes channels of its own and is not
-tried again. The first migration of a very long conversation takes minutes, longer than the five
+appends to the history and adds a main agent. The migrate route does only what the first access of
+a conversation does: it makes it current through the format chain (it adds `channels/`, and the
+chain's later steps change the files they are for, never the index's `updatedAt`). A conversation
+the chain cannot take is refused with the one line above, which the command prints; a migration
+that fails on storage leaves the conversation as it was, so the next migrate or reopen tries
+again. The first migration of a very long conversation takes minutes, longer than the five
 minutes Node's `fetch` waits for the response's headers; the server goes on, and the client
 (`migrateStored` in `@sheavly/client`) sends the call again, which joins the running migration,
 until its deadline of 30 minutes. `GET /stored-conversations/{id}/migrate` says how far one is:
@@ -881,8 +878,8 @@ Known limits of the channel migration:
   is missing, damaged or cannot be written costs a read, and a channel written after it was
   recorded (the repair of lost channels that follows a failed migration may write one) is read once
   more. A record with more channels than a marker may name is not kept.
-- A failure and the channels not read are in the conversation's log (`conversation.stored_channels_problem`),
-  with ids and counts only.
+- A refusal is in the server log (`conversation.format_refused`) and the channels the item model
+  step could not read are named in `channels.unreadable.json`, with ids and counts only.
 - A cut-off last line left by a stopped server is trimmed only by the repair that runs after the
   migration, so a channel with one is migrated at the next open.
 - The originals double the disk use of the migrated channels, for as long as the conversation exists.

@@ -199,8 +199,9 @@ started waits for it and then answers `not_found`. A delete that cannot remove t
 failure partway leaves the conversation listed, with whatever was not removed, and the delete can
 be asked again.
 
-`POST /stored-conversations/:id/migrate` gives a conversation stored before the channel layout its
-channels, as a reopen does first, and does nothing else: the conversation is not reopened and no
+`POST /stored-conversations/:id/migrate` makes a stored conversation current through the format
+chain (`makeCurrent`: the host runs no migration of its own), as every first access of it does, and
+does nothing else: the conversation is not reopened and no
 agent, history entry or repair is added, and its stream and outputs stay as they were, and so do its
 histories but for one thing: a history with a notice in a shape an older version wrote (a task
 snapshot with no `kind`) is written again once by the format chain's last step, with every other line
@@ -218,26 +219,52 @@ history stays at 4, and an index that cannot be rewritten leaves the conversatio
 history that cannot be rewritten refuses the conversation, as the item model step's failure does); the chain also moves the conversation's agent channels
 of the earlier form to the item form at that access, so those channels are REWRITTEN in place (the
 originals are kept in `channels.before-items/`; a channel that cannot be read stays as it was and is
-named in `channels.unreadable.json`). When that step fails (a quota, a failing disk), the call for a
-conversation that has channels answers `failed` with a closed `reason`, where it used to answer
-`has_channels`: the conversation is refused until the step can run. A
-conversation that has agent channels and no tree is given its tree (`channels/tree.jsonl`, built from
-its old stream and the channels it has, which are not changed) and counts as `migrated`. It
-answers `{ outcome, reason? }`: `migrated`, `has_channels` (it has a tree: left as it is), `nothing_to_migrate`
-(no entry in the old stream file) or `failed`, whose `reason` is a closed code and never a message, a path or text
-of the conversation. A failed migration leaves no channels, so the next call, or a reopen, tries
-again; this differs from a failed reopen, which writes channels of its own and is then not tried
-again. A live conversation, or one being reopened, is `409 conversation_live`; one nothing keeps is
+named in `channels.unreadable.json`). A conversation that has agent channels and no tree is given
+its tree (`channels/tree.jsonl`, built from its old stream and the channels it has, which are not
+changed) and counts as `migrated`. It answers `{ outcome, reason? }`, read from what the chain
+reported: `migrated` (the upgrade began below the channel layout, in this call or in one this call
+joined: the conversation was given its channels or its tree), `has_channels` (the chain gave it
+none: it was current already, or only a later step ran), `nothing_to_migrate` (it has no channels
+at all) or `failed`, whose `reason` is a closed code (a store's, or `unexpected`) and never a
+message, a path or text of the conversation; a call that fails on storage leaves everything as it
+was, so the next call tries again.
+
+A conversation the chain stops below the latest version because a step that is not optional
+cannot run for it (it has no input, or a read it needs was refused) is REFUSED, not opened in an
+old form: `507 storage_failed` with one line (`Conversation <id> is stuck at format <n>: step
+<name> cannot run for it (it has no input, or a read was refused), so it was not opened; earlier
+steps may already have run; run` and then the command `sheavly conversations migrate`, `or fix the
+conversation and try again`), as a conversation newer than
+the program or a step that failed is refused (the closed reason in the server log's `conversation.format_refused` is
+`not_current`, `newer_version`, `upgrade_failed`, `step_check_failed` or `unreadable_version_file`).
+The stuck forms are a stream that is empty, cut off, or whose first line is no entry, a stream with
+no index entry to build channels from, a version-1 conversation with channels and no stream to
+build its tree from, a channels folder that cannot be listed, a history with a damaged line, and a
+history that is a symbolic link; the step the line names is the one that cannot run. A stream file
+of 0 bytes or with one torn line beside an index and no channels, and a stream-only conversation
+with no readable index entry, are refused too, where the earlier host migration answered
+`nothing_to_migrate` (the census found none on the maintainer's machine). Listing
+(`QUERY /stored-conversations`, `GET`) and delete still work on a refused conversation, and so does
+repairing it (the refusal is remembered while the files it read are unchanged, and asked again
+once one changes or after a minute). A step that is optional (the index's `mode` to `effort`) is
+no reason to refuse: an index in no known shape, a damaged one or none leaves the conversation at
+version 3 and open. The same line answers a `migrate` of a refused conversation, and `sheavly
+conversations migrate` prints it. A conversation with channels and no readable tree (a half form,
+or a damaged tree channel) is not refused: it opens with no sessions (an empty log), its history
+intact, and the log says `restore_gaps` with `no_usable_tree:1`.
+
+A live conversation, or one being reopened, is `409 conversation_live`; one nothing keeps is
 `404 not_found`. A close, a delete or a rename of the id that began first is waited for. A call
 while a migration of the id runs joins it and gets its answer (a first migration of a very long
 conversation takes minutes, longer than Node's `fetch` waits for response headers, so a client asks
-again), and a reopen, a delete or a rename that comes after waits for it. The migration is logged
-as a reopen's is (`conversation.migrating_pre_channel`, `conversation.pre_channel_migrated`, or the
-`conversation.stored_channels_problem` warning with kind `pre_channel_failed`). `GET
-/stored-conversations/:id/migrate` reads how far it is without changing anything: `{ state: 'idle'
-}`, or `{ state: 'running', phase, done, total? }` with `phase: 'planning'` (no `total`: a pass
-over the whole stream comes first) and then `'writing'`, where `done` of `total` counts the
-channels written whole, the tree and each node's. An id nothing keeps is `404 not_found`.
+again), and a reopen, a delete or a rename that comes after waits for it. The upgrade is logged as
+every first access of a conversation is (`conversation.format_upgraded`, `conversation.format_refused`,
+`conversation.format_step_skipped`), and a migration that failed on storage as the
+`conversation.stored_channels_problem` warning with code `migration_failed` and the closed reason.
+`GET /stored-conversations/:id/migrate` reads how far it is without changing anything: `{ state:
+'idle' }`, or `{ state: 'running', phase, done, total? }` with `phase: 'planning'` (no `total`) and
+then `'writing'`, where `done` of `total` counts the units of the step that gives the conversation
+its channels or its tree (the chain's own counts). An id nothing keeps is `404 not_found`.
 
 `GET /conversations/:id` is what the backend reports about the run it built (the host knows
 nothing of workspaces or models): a conversation that reports nothing answers `not_found`.
@@ -1108,15 +1135,16 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   model and the time of the event) are written to that `log.jsonl` only, as the run feed hears
   them; a write that fails never fails the run and is told once per conversation as
   `conversation.failure_log_failed` (code `write_failed`). What a
-  reopen found wrong with a stored conversation's agent channels (a migration that failed or was
-  not tried again, channels that could not be read or were not read again) is a warning in that
-  conversation's log, `conversation.stored_channels_problem`, with the kind (`code`; a failed
-  migration that is kept so the next open skips it is `migration_failed_recorded`, one that the
-  next open tries again is `migration_failed`), a store's
-  reason or an error's name (`reason`), a few channel ids (`channels`) and their `count`: never a
-  message, a path or anything stored. A reopen restored from the channels that could not put back
+  reopen found wrong with a stored conversation (a migration that failed on storage, sessions that
+  could not be put back) is a warning in that conversation's log,
+  `conversation.stored_channels_problem`, with the kind (`code`; a failed migration is
+  `migration_failed`) and a store's reason or `unexpected` (`reason`): never a message, a path or
+  anything stored. A reopen restored from the channels that could not put back
   every sub-agent (one stored before the session id) or read every session's channel logs it once
-  with code `restore_gaps` and `reason` as `lost_sessions:N,facts_unknown:M`: counts only. A
+  with code `restore_gaps` and `reason` as `lost_sessions:N,facts_unknown:M`: counts only; a
+  conversation with no usable tree (channels with no tree and no stream, or a tree channel that
+  cannot be gone on from) opens with no sessions and says `no_usable_tree:1` beside them, and its
+  history is intact. A
   reopen that could not read the stored history of a sub-agent that completed owing its report logs
   the event with code `agent_report_lost` (the history proved damaged: the notice written says the
   report is lost) or `agent_report_owed` (the read failed and proved nothing: no notice is written
@@ -1134,18 +1162,10 @@ no-store` keeps it out of caches, and its `Content-Type` is the one stored for i
   with, and its channel and tree node close as `lost`. The main agent is no exception: one whose
   channel cannot be gone on from is logged the same way (its `sessionId` is the main session's),
   comes back under a new node with a new channel, and the sub-agents under it end as before. A
-  conversation stored before the channel layout is given its
-  channels when it is reopened: the backend logs `conversation.migrating_pre_channel` (info) before
-  the work starts, which can take minutes for a long conversation, and
-  `conversation.pre_channel_migrated` (info) after it with the number of channels (`count`), the
-  time taken (`durationMs`) and the counts the builders found (`code`, as `kind:count` pairs). One
-  that could not be migrated is `conversation.stored_channels_problem` with code
-  `pre_channel_failed`, a closed `reason` (a builder's, a store's, or `unexpected`) with the
-  problems counted, and `durationMs`: never a message, a cause, a path or stored text. It is not
-  tried again at a later open when it had no channel (the failed reopen writes channels of its own);
-  one with agent channels and no tree is looked at again at every open until it has a tree, and a
-  conversation whose channels cannot be matched to sessions without guessing fails with
-  `ambiguous_channels`. See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
+  conversation stored before the channel layout is given its channels by the format chain at its
+  first access (`conversation.format_upgraded`, with the versions and the time taken), not by the
+  reopen; one the chain cannot take is refused (`conversation.format_refused`, reason
+  `not_current`). See [debugging](../../../.agents/skills/sheavly/debugging.md) for reading them with `jq`.
 
 ## Hosting it elsewhere
 

@@ -57,6 +57,8 @@ export function tallyCensus(params: {
   const withoutTree = read.filter(({ noUsableTree }) => noUsableTree);
   const countState = (state: string) =>
     stopped.filter(({ verdict }) => verdict?.state === state).length;
+  // What the chain would refuse: an optional step that stops leaves the conversation open.
+  const refused = stopped.filter(({ verdict }) => verdict?.state !== 'optional_skipped');
 
   return {
     latest,
@@ -68,7 +70,7 @@ export function tallyCensus(params: {
       ({ version }) => version.kind !== 'unreadable' && version.version === latest,
     ).length,
     below: read.filter(({ below }) => below).length,
-    stuck: stopped.length,
+    stuck: refused.length,
     checkFailed: countState('check_failed'),
     optionalSkipped: countState('optional_skipped'),
     pending: pending.length,
@@ -76,7 +78,7 @@ export function tallyCensus(params: {
     stuckBefore: steps
       .map((step, index) => ({
         step,
-        count: stopped.filter(
+        count: refused.filter(
           ({ verdict }) =>
             verdict !== undefined && verdict.state !== 'clear' && verdict.step === index,
         ).length,
@@ -95,7 +97,7 @@ export function tallyCensus(params: {
     ).length,
     halfForms: read.filter(({ halfForm }) => halfForm).length,
     live: read.filter(({ live }) => live).length,
-    stuckIds: stopped.slice(0, MAX_LISTED_IDS).map(({ id }) => id),
+    stuckIds: refused.slice(0, MAX_LISTED_IDS).map(({ id }) => id),
     unreadableIds: unreadable.slice(0, MAX_LISTED_IDS).map(({ id }) => id),
     notChecked: [...NOT_CHECKED],
   };

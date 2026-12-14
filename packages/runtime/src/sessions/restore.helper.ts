@@ -23,8 +23,8 @@ export function restoreSessions(params: {
   stored: readonly SessionInfo[];
   /** The sessions released before the process ended: recorded as released, not made live. */
   released: { into: ReleasedSessions; sessions: readonly SessionInfo[] };
-  /** The sessions to go on with and their nodes (`StoredLog.openNodes`); none: every open one ends. */
-  openNodes?: ReadonlyMap<SessionId, NodeId> | undefined;
+  /** The sessions to go on with and their nodes (`StoredLog.openNodes`); every other open one ends. */
+  openNodes: ReadonlyMap<SessionId, NodeId>;
   sessions: SessionNodes;
   emit: (update: SessionUpdate) => void;
 }): SessionInfo[] {
@@ -42,7 +42,7 @@ export function restoreSessions(params: {
     const restored = restoreOne({
       sessions,
       session,
-      nodeId: openNodes?.get(session.id),
+      nodeId: openNodes.get(session.id),
       underOwnId,
     });
 

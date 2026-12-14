@@ -11,6 +11,7 @@ import {
 } from '../../testing/reopened-conversation.fake.js';
 import { STARTED_BY } from '../../testing/sessions.fake.js';
 import { SessionRegistry } from '../sessions.service.js';
+import { readStoredLog } from '../stored-log.helper.js';
 
 const MESSAGE = messageIdSchema.parse('00000000-0000-4000-8000-000000000001');
 const ASTRA = modelIdSchema.parse('4b1f9a52-3c5e-4a77-9d64-0e2b7f1c8a31');
@@ -37,23 +38,19 @@ function ranLegacy(params: { childEnds: boolean }) {
   return { entries, main, child };
 }
 
-/** The registry a reopen makes of a stream of the earlier form, with no tree to read. */
-async function reopened(entries: readonly LegacyStreamEntry[]) {
-  const resume = await SessionRegistry.readRestoredLog({
-    store: seededLegacy(entries),
-    id: legacyConversationId,
-    resumedTree: undefined,
-  });
+/** What the stream reader makes of a stream of the earlier form, and the registry it carries on as. */
+async function readLog(entries: readonly LegacyStreamEntry[]) {
+  const resume = await readStoredLog(seededLegacy(entries).legacyStream(legacyConversationId));
 
   return { resume, sessions: new SessionRegistry({ resume }) };
 }
 
-describe('a stored conversation with no tree, read from its stream of the earlier form', () => {
+describe('the stream reader that the stream-to-channels steps still use', () => {
   const clock = useFixedClock();
 
   it('restores the main session idle for its next prompt, with its last title, and each model', async () => {
     const { entries, main, child } = ranLegacy({ childEnds: true });
-    const { sessions } = await reopened(entries);
+    const { sessions } = await readLog(entries);
 
     expect(sessions.restoredMain()).toMatchObject({ id: main.id, depth: 1 });
     expect(sessions.get(main.id)).toMatchObject({
@@ -66,11 +63,17 @@ describe('a stored conversation with no tree, read from its stream of the earlie
 
   it('brings back the last tokens and the message each session answers', async () => {
     const { entries, main } = ranLegacy({ childEnds: true });
-    const { resume, sessions } = await reopened(entries);
+    const { resume, sessions } = await readLog(entries);
 
     expect(sessions.lastTokens(main.id)).toEqual(tokens);
     expect(resume.messageContexts).toEqual([{ sessionId: main.id, messageId: MESSAGE }]);
     expect(sessions.messageOf(main.id)).toBe(MESSAGE);
+  });
+
+  it('names no node a session goes on under: a stream has none', async () => {
+    const { entries } = ranLegacy({ childEnds: true });
+
+    expect([...(await readLog(entries)).resume.openNodes]).toEqual([]);
   });
 
   it('settles a sub-agent that was still open as interrupted', async () => {
@@ -79,7 +82,7 @@ describe('a stored conversation with no tree, read from its stream of the earlie
 
     clock.advance(60_000);
 
-    const { sessions } = await reopened(entries);
+    const { sessions } = await readLog(entries);
 
     expect(sessions.get(child.id)).toMatchObject({
       state: 'interrupted',
@@ -95,16 +98,14 @@ describe('a stored conversation with no tree, read from its stream of the earlie
 
     sessions.idle({ id: main.id, outcome: 'completed' });
 
-    expect((await reopened(entries)).sessions.get(main.id)?.title).toBe('a\nb');
+    expect((await readLog(entries)).sessions.get(main.id)?.title).toBe('a\nb');
   });
 
   it('refuses a stream with a gap, not resuming a conversation with a hole in it', async () => {
     const { entries } = ranLegacy({ childEnds: true });
     const gappy = entries.filter((_, index) => index !== 2);
 
-    await expect(
-      SessionRegistry.readStoredLog(seededLegacy(gappy).legacyStream(legacyConversationId)),
-    ).rejects.toBeInstanceOf(StoreError);
+    await expect(readLog(gappy)).rejects.toBeInstanceOf(StoreError);
   });
 
   it('puts back a child as released when the cut fell between its parent’s release and its own', async () => {
@@ -128,7 +129,7 @@ describe('a stored conversation with no tree, read from its stream of the earlie
 
     // A crash after the parent's release was written and before its child's: drop the last one.
     const cut = entries.slice(0, entries.findLastIndex(isRelease));
-    const { sessions: again } = await reopened(cut);
+    const { sessions: again } = await readLog(cut);
 
     expect(again.list().map((session) => session.title)).toEqual(['Chat']);
     expect(again.isReleased(parent.id)).toBe(true);
