@@ -1,20 +1,24 @@
-/** The status of every refused request. */
-export const FORBIDDEN_STATUS = 403;
+import type { FixedAnswer, FixedAnswerName } from './refusal.types.js';
 
 /**
- * The body of every refused request: it names no cause and echoes nothing of the request, so a
- * refusal tells a caller nothing about which check it failed.
+ * Every answer the gateway makes up itself. Each names no cause beyond its kind and echoes nothing
+ * of the request, the backend or its error: a caller learns which kind of thing went wrong and
+ * nothing about which check, which path or which backend failure.
  */
-export const FORBIDDEN_BODY = '{"error":{"code":"forbidden"}}';
+export const FIXED_ANSWERS: Record<FixedAnswerName, FixedAnswer> = {
+  forbidden: { status: 403, body: '{"error":{"code":"forbidden"}}' },
+  not_found: { status: 404, body: '{"error":{"code":"not_found"}}' },
+  request_timeout: { status: 408, body: '{"error":{"code":"request_timeout"}}' },
+  payload_too_large: { status: 413, body: '{"error":{"code":"payload_too_large"}}' },
+  backend_unavailable: { status: 502, body: '{"error":{"code":"backend_unavailable"}}' },
+  backend_timeout: { status: 504, body: '{"error":{"code":"backend_timeout"}}' },
+};
 
-/** The status of every request for something the gateway does not have or does not serve. */
-export const NOT_FOUND_STATUS = 404;
-
-/** The body of every such request: the same for an unknown file, a withheld route and a typo. */
-export const NOT_FOUND_BODY = '{"error":{"code":"not_found"}}';
-
-/** The type of the refusal body. */
+/** The type of every fixed answer's body. */
 export const REFUSAL_CONTENT_TYPE = 'application/json; charset=utf-8';
 
-/** The connection is closed after a refusal, so no unread body or pipelined request is parsed. */
+/**
+ * The connection is closed after each fixed answer, so no unread body or pipelined request behind
+ * a refused or failed one is parsed as a request of its own.
+ */
 export const REFUSAL_CONNECTION = 'close';

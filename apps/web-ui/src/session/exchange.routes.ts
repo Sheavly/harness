@@ -1,21 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { sendForbidden } from '../refusal/refusal.helper.js';
+import { isJsonContentType } from '../http-headers/content-type.utils.js';
+import { sendFixed } from '../refusal/refusal.helper.js';
 import { securityHeaders } from '../security-headers/security-headers.utils.js';
 import { parseExchangeBody } from './exchange-body.validator.js';
 import { readLimitedBody } from './read-body.helper.js';
 import { expiredSessionCookie, sessionCookie } from './session-cookie.utils.js';
-import {
-  EXCHANGE_CONTENT_TYPE,
-  MAX_EXCHANGE_BODY_BYTES,
-  NO_CONTENT_STATUS,
-} from './session.constants.js';
+import { MAX_EXCHANGE_BODY_BYTES, NO_CONTENT_STATUS } from './session.constants.js';
 import type { SessionStore } from './session.service.js';
-
-function isJson(request: IncomingMessage): boolean {
-  const [type] = (request.headers['content-type'] ?? '').split(';');
-
-  return type?.trim().toLowerCase() === EXCHANGE_CONTENT_TYPE;
-}
 
 /**
  * `POST /session`: trades the one-time code in the body for the session cookie. Whatever is
@@ -27,14 +18,14 @@ export async function handleLogin(params: {
   store: SessionStore;
 }): Promise<void> {
   const { request, response, store } = params;
-  const text = isJson(request)
+  const text = isJsonContentType({ contentType: request.headers['content-type'] ?? '' })
     ? await readLimitedBody({ request, limit: MAX_EXCHANGE_BODY_BYTES })
     : undefined;
   const code = text === undefined ? undefined : parseExchangeBody({ text });
   const sessionKey = code === undefined ? undefined : store.exchange({ code });
 
   if (sessionKey === undefined) {
-    sendForbidden({ response });
+    sendFixed({ response, answer: 'forbidden' });
 
     return;
   }

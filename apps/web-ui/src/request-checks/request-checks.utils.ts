@@ -1,3 +1,4 @@
+import { headerValues } from '../http-headers/header-values.utils.js';
 import {
   API_ROOT,
   API_WRITE_METHODS,
@@ -14,18 +15,6 @@ import {
   SESSION_PATH,
 } from './request-checks.constants.js';
 import type { RequestCheck, RouteClass, RouteRule } from './request-checks.types.js';
-
-/** Every value of one header, in the order sent. Node's parsed headers hide a repeated header. */
-function headerValues(params: { rawHeaders: readonly string[]; name: string }): string[] {
-  const { rawHeaders, name } = params;
-  const values: string[] = [];
-
-  for (let index = 0; index + 1 < rawHeaders.length; index += 2) {
-    if (rawHeaders[index]?.toLowerCase() === name) values.push(rawHeaders[index + 1] ?? '');
-  }
-
-  return values;
-}
 
 function hasControlCharacter(target: string): boolean {
   for (let index = 0; index < target.length; index += 1) {

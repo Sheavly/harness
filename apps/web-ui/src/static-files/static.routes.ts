@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http';
-import { sendNotFound } from '../refusal/refusal.helper.js';
+import { sendFixed } from '../refusal/refusal.helper.js';
 import { securityHeaders } from '../security-headers/security-headers.utils.js';
 import type { StaticManifest } from './static-files.types.js';
 
@@ -17,7 +17,7 @@ export function handlePage(params: {
   const file = manifest.get(path);
 
   if (file === undefined) {
-    sendNotFound({ response });
+    sendFixed({ response, answer: 'not_found' });
 
     return;
   }

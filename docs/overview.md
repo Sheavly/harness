@@ -120,6 +120,7 @@ flowchart BT
   ui_react --> ui_runtime
   ui_runtime --> ui
   web --> agents
+  web_ui --> protocol
   workspace --> runtime
   sheavly --> backend
   sheavly --> terminal

@@ -47,10 +47,11 @@ slashes in the path), so the checks read the raw target and the raw header list:
   on an API read. `null`, a foreign origin or a repeated header is refused.
 
 A request that passes is split once into path and query and told whether it needs a session; the
-session check is the next stage. Every refusal is the same 403 (`sendForbidden()`,
+session check is the next stage. Every refusal is the same 403 (`sendFixed()`,
 `src/refusal/refusal.helper.ts`): one fixed JSON body that names no cause and reflects nothing of
 the request, the security headers above, and `Connection: close` so a body or pipelined request
-behind a refused one is never parsed.
+behind a refused one is never parsed. The other answers the gateway makes up itself (404, 408, 413,
+502 and 504) are fixed in the same way, each with its own one-line body.
 
 The headers limit what a page may do once it loads; the checks decide who may reach a route.
 
@@ -111,3 +112,101 @@ nothing that is served.
   type of the file, which the browser must not sniff. A page request is a GET or HEAD whose
   Sec-Fetch-Site is absent, `same-origin` or `none`, and it needs no session, since the page
   holds nothing private.
+
+## Which routes pass
+
+The gateway does not forward `/api/*` as a whole. `ROUTE_ACCESS`
+(`src/route-access/route-access.constants.ts`) says, for every route of the backend's API, whether
+it is forwarded or withheld, and it is typed over the protocol's `RouteName`: a route added to the
+API is a type error here until someone decides. The conversation, stored conversation, attachment,
+extension and health routes are forwarded. The setup, profile, model, credential, workspace
+binding, trust and permission routes and the handshake are withheld, so a page that holds a session,
+and any script that runs in it, cannot write a provider key, trust a folder or loosen what the
+agent may run without asking.
+
+`matchRoute()` (`src/route-access/route-access.utils.ts`) derives its matcher from the route table
+and `ROUTE_ACCESS`: method, path shape, body kind, size limit, whether the answer is a stream or a
+stored file, and the query keys a route declares all come from the protocol, none is written twice.
+A path parameter is 1 to 128 of letters, digits and `._~:@-`, never a percent escape. The backend
+path is rebuilt from the route and its checked parameters, and a query string is forwarded only for
+a route that declares one, rebuilt from its declared keys. A withheld route, an unknown path, a
+method the route lacks and a query it does not take all get the same fixed 404, so a caller cannot
+tell which it was.
+
+## Forwarding to the backend
+
+`forwardRequest()` (`src/proxy/proxy.helper.ts`) is the only code that talks to the backend, and
+`BackendTarget` (`src/proxy/backend-target.service.ts`) is the only code that holds its token. The
+gateway takes the backend's URL and token as arguments and refuses a URL that is not `http` on
+127.0.0.1, `localhost` or `[::1]` without credentials. The token is a private field read in one
+method, and the target prints, serialises and inspects as `BackendTarget`, so a log line or an
+error cannot carry it. No part of the gateway writes a log line.
+
+`localhost` stays allowed on purpose: the backend publishes the host it was told to listen on
+(`SERVER_HOST`), so a backend started with `SERVER_HOST=localhost` is found at
+`http://localhost:<port>` and refusing the name would make that setup unusable. The residual risk
+is that the name resolves on either IP family, so on a machine where another process listens on
+the same port on the other family, the token could go to it. The default (`127.0.0.1`) has no such
+gap, and a caller that wants none should hand the gateway the `127.0.0.1` form.
+
+- **Request headers are built from nothing.** The backend gets its own Host, `Accept-Encoding:
+identity`, one plain `Accept` if the browser sent one, the body's type and length, and the
+  token as `Authorization` for a route that needs it. The browser's Authorization, Cookie, Origin,
+  Referer, Sec-Fetch-*, forwarding and hop-by-hop headers never leave the gateway; the token is
+  not sent to the one public route.
+- **Bodies follow their route.** A route with no body takes none; a JSON route takes only JSON, up
+  to the backend's own 5 MB; an upload takes a plain content type, up to the 32 MiB the route
+  declares. The declared length is checked before anything is forwarded (413), and the bytes are
+  counted as they stream, so a body that lies about its length is cut at the limit. A body that
+  stops arriving for 10 seconds is cut with a 408. A repeated, signed or malformed length or
+  content type is refused.
+- **Answers are filtered.** The browser gets the gateway's security headers (its own policy and
+  `nosniff` among them) and only the backend's `Content-Type`, `Content-Length` and
+  `X-Accel-Buffering`. A `Set-Cookie`, `Location`, `WWW-Authenticate`, `Server`, CORS,
+  Content-Security-Policy or Content-Disposition header of the backend is dropped: the gateway
+  trusts the backend with what it is told, not with what the browser will do with it, so a backend
+  policy never replaces the page's. A redirect (3xx), a 401 or a 407 is never passed on and never
+  followed: the browser gets the fixed 502, since a 401 means the token is stale or the backend
+  is not the one that was verified.
+- **A stored file is always a sandboxed attachment.** On the download route the gateway sets
+  `Content-Security-Policy: sandbox; default-src 'none'` and `Content-Disposition: attachment`
+  itself, whatever type the backend declared (an HTML or SVG file with a script runs nowhere), and
+  keeps `nosniff`. The backend's file name is kept only when it is plain (letters, digits, dot,
+  dash, underscore, space, at most 100 characters); anything else is served as `download`.
+- **Nothing is buffered.** Event streams and uploads pipe through with backpressure. The headers
+  of an event stream are flushed at once so the first event is not held back; those of every other
+  answer go out with its first body byte, so a body that has to be refused can still get the fixed 502. A browser that leaves, or a backend that stops, ends the other side. Nothing limits a stream
+  after its headers, since the backend sends a heartbeat every 15 seconds and a dead connection
+  ends it.
+- **Failures are fixed answers.** The backend cannot be reached or is not what was verified: 502.
+  It does not answer within 130 seconds, or 5 seconds to connect: 504 and 502. The answers name no
+  address, no error and no cause. A failure after the headers went out destroys the response. A
+  backend that sends its headers and then stops before the first body byte of a non-stream answer
+  gets the page the fixed 502, since the headers were not sent yet; an event stream, whose headers
+  go out at once, is cut.
+
+## The token in an answer
+
+A backend that echoes what it was sent (its request headers in a JSON body, an error page, a debug
+route) would put `Authorization: Bearer <token>` in front of the page. So every passed-through
+answer, whatever its status, is scanned for the token.
+
+- **The body.** `TokenScanner` (`src/proxy/token-scanner.service.ts`) is a pass-through transform
+  over any passed-through body: JSON, error text, an event stream, an upload's answer, a stored
+  file. It searches the exact token bytes across chunk boundaries and holds back only the bytes at
+  the end of the stream so far that begin the token (usually none, never more than the token's
+  length minus one), so a chunked answer is not delayed and a token cut into pieces is found. Memory
+  is constant and backpressure and abort keep working. On a match nothing of it is written. If the
+  headers are not sent yet, the browser gets the fixed 502; if they are (an event stream, or a body
+  that already started), the connection is destroyed so the browser sees a failed response.
+- **The headers.** Every value the backend wrote that the gateway would pass on or build from
+  (`Content-Type`, `Content-Length`, `X-Accel-Buffering`, and `Content-Disposition` on a download)
+  is checked for the token before anything is sent, and an answer with one is replaced by the fixed 502. The token is made of characters a file name may have, so this is what stops a backend that
+  serves it as a name. The gateway's own security headers are not scanned: the backend did not write
+  them, and a short token can be a substring of one (`ac` is inside `cache-control`) without any
+  leak, which must not turn every answer into a 502.
+
+The limit is the literal token. An echo that is encoded (base64, hex, URL escapes), split up or
+reordered by the backend, or compressed, is not found; the proxy asks the backend for no
+compression, but cannot make it comply. What the scan guarantees is that the headers the backend
+sends cannot reach the page by being echoed verbatim, which is how a careless backend leaks.

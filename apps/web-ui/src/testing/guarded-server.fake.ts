@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { sendForbidden } from '../refusal/refusal.helper.js';
+import { sendFixed } from '../refusal/refusal.helper.js';
 import type { CheckedRequest } from '../request-checks/request-checks.types.js';
 import { checkRequest } from '../request-checks/request-checks.utils.js';
 
@@ -25,7 +25,7 @@ export async function startGuardedServer(params: {
     });
 
     if (check.allowed) params.onAllowed({ request, response, checked: check.request });
-    else sendForbidden({ response });
+    else sendFixed({ response, answer: 'forbidden' });
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

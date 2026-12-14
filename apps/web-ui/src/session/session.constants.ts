@@ -31,8 +31,5 @@ export const SESSION_COOKIE_ATTRIBUTES = ['HttpOnly', 'SameSite=Strict', 'Path=/
 /** The largest body of a code exchange: the JSON around one 43-character code fits well within it. */
 export const MAX_EXCHANGE_BODY_BYTES = 256;
 
-/** The only content type the code exchange takes. */
-export const EXCHANGE_CONTENT_TYPE = 'application/json';
-
 /** The status of a successful exchange or logout: nothing to say, the cookie is the answer. */
 export const NO_CONTENT_STATUS = 204;

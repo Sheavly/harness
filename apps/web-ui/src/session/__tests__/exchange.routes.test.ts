@@ -3,7 +3,7 @@ import { securityHeaders } from '../../security-headers/security-headers.utils.j
 import { countingRandom } from '../../testing/counting-random.fake.js';
 import { startGuardedServer } from '../../testing/guarded-server.fake.js';
 import { sendRaw } from '../../testing/raw-request.fake.js';
-import { sendForbidden } from '../../refusal/refusal.helper.js';
+import { sendFixed } from '../../refusal/refusal.helper.js';
 import { handleLogin, handleLogout } from '../exchange.routes.js';
 import { readSessionKey } from '../session-cookie.utils.js';
 import { SessionStore } from '../session.service.js';
@@ -25,7 +25,7 @@ beforeEach(async () => {
       const live = sessionKey !== undefined && store.authenticate({ sessionKey });
 
       if (checked.sessionRequired && !live) {
-        sendForbidden({ response });
+        sendFixed({ response, answer: 'forbidden' });
       } else if (checked.routeClass === 'login') {
         void handleLogin({ request, response, store });
       } else if (checked.routeClass === 'logout' && sessionKey !== undefined) {

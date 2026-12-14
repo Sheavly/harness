@@ -10,5 +10,10 @@
     "sourceMap": true,
     "customConditions": []
   },
+  "references": [
+    {
+      "path": "../../packages/protocol/tsconfig.build.json"
+    }
+  ],
   "exclude": ["src/**/__tests__", "src/testing"]
 }

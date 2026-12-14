@@ -1,3 +1,4 @@
+import { headerValues } from '../http-headers/header-values.utils.js';
 import {
   SESSION_COOKIE_ATTRIBUTES,
   SESSION_COOKIE_MAX_AGE_SECONDS,
@@ -11,13 +12,7 @@ import {
  * second cookie planted by another local server cannot pick which one is read.
  */
 export function readSessionKey(params: { rawHeaders: readonly string[] }): string | undefined {
-  const { rawHeaders } = params;
-  const headers: string[] = [];
-
-  for (let index = 0; index + 1 < rawHeaders.length; index += 2) {
-    if (rawHeaders[index]?.toLowerCase() === 'cookie') headers.push(rawHeaders[index + 1] ?? '');
-  }
-
+  const headers = headerValues({ rawHeaders: params.rawHeaders, name: 'cookie' });
   const [header] = headers;
 
   if (headers.length !== 1 || header === undefined) return undefined;
