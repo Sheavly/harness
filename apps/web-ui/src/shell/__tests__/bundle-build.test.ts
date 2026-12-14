@@ -1,7 +1,5 @@
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CONTENT_TYPES,
@@ -10,11 +8,10 @@ import {
   SERVABLE_NAME,
 } from '../../static-files/static-files.constants.js';
 import { loadStaticManifest } from '../../static-files/static-files.helper.js';
+import { BUILD_TIMEOUT_MS } from '../../testing/built-page.constants.js';
+import { buildPage } from '../../testing/built-page.fake.js';
 
-const APP_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
-const BUILD_TIMEOUT_MS = 180_000;
-
-let scratch = '';
+let removePage: () => Promise<void> = () => Promise.resolve();
 let clientDir = '';
 let files: string[] = [];
 
@@ -36,22 +33,17 @@ async function text(name: string): Promise<string> {
   return readFile(path.join(clientDir, name), 'utf8');
 }
 
-// The real build with the real config, into a scratch folder: what `npm run build` writes to
-// `dist/client`, without depending on whether someone built it before this test ran.
+// The real build with the real config, into a scratch folder.
 beforeAll(async () => {
-  scratch = await mkdtemp(path.join(tmpdir(), 'web-ui-bundle-'));
-  clientDir = path.join(scratch, 'client');
-  await build({
-    root: APP_ROOT,
-    configFile: path.join(APP_ROOT, 'vite.config.mjs'),
-    logLevel: 'silent',
-    build: { outDir: clientDir, emptyOutDir: true },
-  });
+  const page = await buildPage();
+
+  clientDir = page.clientDir;
+  removePage = page.remove;
   files = await listFiles(clientDir);
 }, BUILD_TIMEOUT_MS);
 
 afterAll(async () => {
-  await rm(scratch, { recursive: true, force: true });
+  await removePage();
 });
 
 describe('the built page under a policy with no inline code', () => {
@@ -93,6 +85,67 @@ describe('the built page under a policy with no inline code', () => {
     expect(assets.length).toBeGreaterThan(0);
 
     for (const asset of assets) expect(asset).toMatch(/-[A-Za-z0-9_-]{8}\.[a-z0-9]+$/);
+  });
+});
+
+// Everything the build wrote is sent to anyone who opens the page, so none of it may carry the
+// build machine, an environment read, code made from a string or a development build of React.
+const FORBIDDEN_IN_BUNDLE: [string, RegExp][] = [
+  ['process.env', /process\.env/],
+  ['import.meta.env', /import\.meta\.env/],
+  ['a Node global', /\bprocess\.(?:cwd|argv|versions?|platform)\b/],
+  ['the repository path', new RegExp(path.resolve(import.meta.dirname, '../../../../..'))],
+  ['a home folder', /\/home\/[a-z_][\w-]*\//],
+  ['a macOS home folder', /\/Users\/[A-Za-z_][\w-]*\//],
+  ['a Windows path', /\b[A-Z]:\\(?:Users|Windows|Program Files)/],
+  ['a source map pointer', /sourceMappingURL/],
+  ['new Function', /new Function\s*\(/],
+  ['an eval call', /(?<![\w.$])eval\s*\(/],
+  ['a bearer token', /Bearer\s+[A-Za-z0-9._~+/-]{8,}/],
+  [
+    'a secret-like prefix',
+    /\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|xox[bp]-[A-Za-z0-9-]{10,})/,
+  ],
+  ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ['a development React build', /react\.development|react-dom\.development|react_jsx-dev-runtime/],
+  ['the development warning of React', /Download the React DevTools/],
+];
+
+describe('the built page is the production bundle and carries nothing of the build machine', () => {
+  it.each(FORBIDDEN_IN_BUNDLE)('has no %s in any file it wrote', async (_name, pattern) => {
+    for (const file of files) expect(await text(file), file).not.toMatch(pattern);
+  });
+
+  it('is the production build of React: no development-only checks, a minified bundle', async () => {
+    const bundle = await Promise.all(
+      files.filter((file) => file.endsWith('.js')).map((file) => text(file)),
+    );
+    const code = bundle.join('\n');
+
+    expect(code).toContain('react.transitional.element');
+    expect(code).not.toMatch(/Warning: |Each child in a list should have a unique/);
+    expect(code.split('\n').length).toBeLessThan(code.length / 200);
+  });
+});
+
+describe('the order the built page evaluates its code in', () => {
+  // The text of LAUNCH_CAPTURE_MARKER, kept here as a copy on purpose: changing the source means
+  // changing this, which is the review. React's and zod's own code have stable strings of theirs.
+  const CAPTURE = 'sheavly-launch-capture: there is no window to read the address from';
+  const REACT = 'react.transitional.element';
+  const ZOD = '$ZodType';
+
+  it('puts the launch capture before React and before zod in the entry chunk', async () => {
+    const chunks = files.filter((file) => file.endsWith('.js'));
+
+    expect(chunks).toHaveLength(1);
+
+    const code = await text(chunks[0] ?? '');
+    const capture = code.indexOf(CAPTURE);
+
+    expect(capture).toBeGreaterThanOrEqual(0);
+    expect(code.indexOf(REACT)).toBeGreaterThan(capture);
+    expect(code.indexOf(ZOD)).toBeGreaterThan(capture);
   });
 });
 

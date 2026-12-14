@@ -12,6 +12,9 @@
   },
   "references": [
     {
+      "path": "../../packages/client/tsconfig.build.json"
+    },
+    {
       "path": "../../packages/protocol/tsconfig.build.json"
     }
   ],

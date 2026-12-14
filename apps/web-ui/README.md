@@ -74,12 +74,31 @@ with `tsc -b` and then, through the npm `postbuild` hook, bundles the page with 
 `dist/client`, the folder `startGateway` serves. Vite is a development dependency only; the
 bundle is plain files and the gateway needs no Vite to serve it.
 
-| Page file                                  | What it does                                                                        |
-| ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `index.html`                               | The page: a root element and one external module script, no inline script or style  |
-| `vite.config.mjs`                          | The production build: hashed files only, no source map, no preload polyfill         |
-| `src/shell/main.ts`                        | The page's entry point, with no JSX: renders the React root                         |
-| `src/shell/__tests__/bundle-build.test.ts` | Builds the page and checks it has no inline code and only files the gateway accepts |
+The page shows one thing, the server's version, and an honest message when it cannot. It reads
+the one-time code from the address fragment and removes the fragment with `history.replaceState`
+in the first module it loads, before any other module has run, then posts the code to `/session`
+and asks `getHealth` through the
+gateway with the client's `gateway: true` mode: no token, no `Authorization` header, only the
+session cookie the browser keeps to itself. It has no router, no state library and no web
+storage.
+
+| Page file                                    | What it does                                                                                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `index.html`                                 | The page: a root element and one external module script, no inline script or style              |
+| `vite.config.mjs`                            | The production build: hashed files only, no source map, no preload polyfill                     |
+| `src/shell/main.ts`                          | The page's entry point, with no JSX: starts `loadServerStatus()` once, then renders `App`       |
+| `src/shell/launch-capture.helper.ts`         | The entry's first import: takes the code out of the address and holds it until the exchange     |
+| `src/shell/app.component.tsx`                | `App`: the heading and the server's status, once it is known                                    |
+| `src/shell/server-status-text.component.tsx` | `ServerStatusText`: the words for each state, drawn as React text nodes                         |
+| `src/shell/load-server-status.helper.ts`     | `loadServerStatus()`: trades the launch code, then reads the version through the gateway client |
+| `src/shell/exchange-code.helper.ts`          | `exchangeLaunchCode()`: takes the held code once and posts it to `/session`                     |
+| `src/shell/launch-code.utils.ts`             | `readLaunchCode()`: the code in an address fragment, or nothing                                 |
+| `src/shell/zod-jitless.helper.ts`            | Configures zod before any schema is built, so the page makes no function from a string          |
+| `src/shell/shell.constants.ts`               | The gateway's paths, the fragment key and the words the page shows                              |
+| `src/shell/shell.types.ts`                   | `ShellEnvironment`, `ServerStatus`, `ExchangeResult` and the components' props                  |
+| `src/errors/shell.errors.ts`                 | `RootElementMissingError`: the page has no element to draw into                                 |
+| `src/shell/__tests__/bundle-build.test.ts`   | Builds the page and checks it has no inline code and only files the gateway accepts             |
+| `src/shell/__tests__/shell-gateway.test.ts`  | Runs the page's code against the built page, the real gateway and a fake backend                |
 
 Nothing here is a public API yet: no other workspace imports this one.
 

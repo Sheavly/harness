@@ -83,6 +83,27 @@ call), so it is a `.ts` file: a tool that imports every `.tsx` file of the works
 Node, as a launcher test does to check the JSX runtime, must not run the page. The other page
 modules are a `component` (`.tsx`, which only draws) or one of the usual kinds.
 
+## The page
+
+`main.ts` imports `launch-capture.helper.ts` first, which takes the launch code out of the address
+and holds it (a module that throws while it loads, later, cannot leave the code in the URL or the
+history), then `zod-jitless.helper.ts`; it starts `loadServerStatus` once, before the first render,
+and hands the promise to `App`. That function does everything that is not drawing:
+`exchangeLaunchCode` takes the held code once and posts it, then the client in gateway mode asks
+`getHealth`; a version longer than `MAX_VERSION_LENGTH` is the unreachable state. Every outcome of
+the network is a `ServerStatus` (`loading`, `ready`, `link-used`, `no-session`, `unreachable`), so
+the components only map a state to words. The browser's `location`, the held code and `fetch` are
+passed in as a `ShellEnvironment`, which is how the tests give the page a fake code and a `fetch`
+that records what it was asked, in order. A new thing the page shows is a new state and a component for it; a
+new call goes through the same client, and the route it needs must be `forward` in `ROUTE_ACCESS`.
+
+Page tests come in three sizes: the helpers and the components run against fakes (jsdom only for
+the component test, through its file docblock); `shell-gateway.test.ts` builds the real page and
+runs the page's code against the real gateway and a fake backend, with a `fetch` that keeps cookies
+and adds `Origin` and `Sec-Fetch-Site` as a browser does; and `bundle-build.test.ts` checks the
+built files. What none of them can show is how a browser treats the files, which is the policy's
+and the browser's to say.
+
 ## Adding to it
 
 - **A new API route** is a type error in `ROUTE_ACCESS` until it is classified `forward` or

@@ -289,11 +289,54 @@ dependencies. Whether the bundle loads in a browser under this policy, Trusted T
 a property of the browser, not of the files: the build test proves the files have no inline code,
 not that the page runs.
 
+## What the page does with the code and the session
+
+`src/shell` is the only code that runs in the browser, and it holds nothing secret: the backend
+token is never sent to it, and the one credential it has is a cookie it cannot read.
+
+- **The code leaves the address first, in the first module the page loads.**
+  `launch-capture.helper.ts` is the entry point's first import: as it is evaluated it reads the
+  fragment into a module-level holder and rewrites the address with `history.replaceState`, before
+  any other module has run. A module that throws while it loads, a dependency that fails, cannot
+  leave the code in the URL and the history, which an exchange that ran after every import had
+  evaluated could not promise. Any fragment is removed, a code or not. The holder is read once
+  (`takeLaunchCode()` empties it), is not logged or stored, and a reload, which has no fragment,
+  holds nothing. The fragment is never sent to a server and `Referrer-Policy: no-referrer` keeps
+  the address out of requests, so the code is where it matters only for as long as the page needs
+  it. A test pins the order of the entry's first two imports.
+- **The exchange is a plain same-origin request.** It posts `{ "code": … }` as JSON to `/session`
+  with the browser's own `Origin` and `Sec-Fetch-Site`, `credentials: 'same-origin'` and
+  `redirect: 'error'`; the page adds no other header. A 403 reads as a used or expired link, a failed
+  request as an unreachable server, and neither is retried.
+- **Everything after goes through the client's gateway mode.** `createClient({ gateway: true })`
+  sends no `Authorization` header on any route and follows the path prefix `/api`; the only call is
+  `getHealth`, the one public route. A 403 from the gateway reads as "no session" and anything
+  else as an unreachable server.
+- **A version is short.** The page draws a version of at most 64 characters (`MAX_VERSION_LENGTH`);
+  a longer one is not the server's, and the page shows the unreachable message instead.
+- **Text, never markup.** The two versions and the messages are drawn as React text nodes. No
+  component uses `dangerouslySetInnerHTML`, `innerHTML`, `eval`, a string timer, `localStorage` or
+  `sessionStorage`, and the component tests would fail if the version were drawn as markup or
+  anything were written to storage. A lint rule that forbids these names is not part of this
+  workspace yet, so today only review and those tests hold the line.
+- **No code made from a string.** The policy has no `unsafe-eval`, and the schema library the
+  client uses tries `new Function` on every load to see whether it may compile its parsers. The
+  attempt fails and is caught, but the browser reports it as a violation and prints an error. The
+  entry point therefore configures zod to run without generated code (`zod-jitless.helper.ts`,
+  its first import) before any schema is built, and a test watches the `Function` constructor
+  around the client's load to hold that.
+- **One start.** The page starts the exchange once, before its first render, and does not use
+  React's strict mode, which runs an effect twice and would try to trade a spent code.
+
 ## What this does not cover
 
 An `Authorization` echoed by a backend is cut by the response scan only in its literal form: the
 token encoded, split up or compressed by the backend would pass. A session cookie can be replayed
 by another local server the browser contacts (cookies ignore ports). A request whose connection
 node:http refuses (a bare 400, a 431, a 408 from a timeout) never reaches the checks, so its answer
-has none of the security headers. No real browser has driven this gateway yet: the tests send HTTP
-by hand, which proves the bytes and not how each browser treats them.
+has none of the security headers. The tests send HTTP by hand and run the page's code in jsdom,
+which proves the bytes and the logic and not how a browser treats them. The production page was
+loaded once in a real Chrome (headless, driven by a script that is not in the repository) under
+this exact policy, Trusted Types included, with no policy violation and no console error; no other
+browser was tried, and a browser that does not enforce Trusted Types or Fetch Metadata is outside
+what this document claims.
