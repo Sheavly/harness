@@ -16,6 +16,13 @@ is what exists.
 | `src/request-checks/request-checks.types.ts`         | `RouteClass`, `RouteRule`, `CheckedRequest` and `RequestCheck`: the classes of request and the checks' answer |
 | `src/refusal/refusal.helper.ts`                      | `sendForbidden()`: the one fixed 403 every refused request gets, with the security headers                    |
 | `src/refusal/refusal.constants.ts`                   | The status and whole body of each fixed answer, and the headers they share                                    |
+| `src/session/session.service.ts`                     | `SessionStore`: the one-time launch code, the sessions it opens, their expiry and logout                      |
+| `src/session/session.constants.ts`                   | The code, session and cookie limits and names, as literals a review reads one by one                          |
+| `src/session/session.types.ts`                       | `SessionStoreOptions`: the store's clock and source of random bytes                                           |
+| `src/session/session-cookie.utils.ts`                | `readSessionKey()`, `sessionCookie()`, `expiredSessionCookie()`: the strict cookie reader and writer          |
+| `src/session/exchange-body.validator.ts`             | `parseExchangeBody()`: the code in an exchange body, or nothing for any other shape                           |
+| `src/session/read-body.helper.ts`                    | `readLimitedBody()`: a request body as text, up to a limit, or nothing when it is larger or the browser left  |
+| `src/session/exchange.routes.ts`                     | `handleLogin()` and `handleLogout()`: the code exchange (`POST /session`) and the logout                      |
 
 Nothing here is a public API yet: no other workspace imports this one.
 

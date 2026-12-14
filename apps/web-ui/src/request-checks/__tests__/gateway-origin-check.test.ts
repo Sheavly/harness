@@ -1,42 +1,25 @@
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { sendForbidden } from '../../refusal/refusal.helper.js';
 import { securityHeaders } from '../../security-headers/security-headers.utils.js';
+import { startGuardedServer } from '../../testing/guarded-server.fake.js';
 import { sendRaw } from '../../testing/raw-request.fake.js';
-import { checkRequest } from '../request-checks.utils.js';
 
 // A stand-in for what sits behind the checks: it records every request that gets past them.
-let server: Server;
 let port: number;
+let close: () => Promise<void>;
 let reached: string[];
 
 beforeEach(async () => {
   reached = [];
-  server = createServer((request, response) => {
-    const check = checkRequest({
-      method: request.method ?? '',
-      url: request.url ?? '',
-      rawHeaders: request.rawHeaders,
-      port: (server.address() as AddressInfo).port,
-    });
-
-    if (!check.allowed) {
-      sendForbidden({ response });
-
-      return;
-    }
-
-    reached.push(`${request.method} ${request.url}`);
-    response.end('reached');
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  port = (server.address() as AddressInfo).port;
+  ({ port, close } = await startGuardedServer({
+    onAllowed: ({ request, response }) => {
+      reached.push(`${request.method} ${request.url}`);
+      response.end('reached');
+    },
+  }));
 });
 
 afterEach(async () => {
-  server.closeAllConnections();
-  await new Promise((resolve) => server.close(resolve));
+  await close();
 });
 
 type RouteCase = {

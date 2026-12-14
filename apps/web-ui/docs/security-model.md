@@ -53,3 +53,32 @@ the request, the security headers above, and `Connection: close` so a body or pi
 behind a refused one is never parsed.
 
 The headers limit what a page may do once it loads; the checks decide who may reach a route.
+
+## The launch code and the session
+
+A browser gets a session in one way: the launcher opens the page with a one-time code in the URL
+fragment, which no server ever receives and no `Referer` carries, and the page posts it to
+`/session` from its own origin. `SessionStore` (`src/session/session.service.ts`) holds the state:
+
+- The code is 256 random bits from `node:crypto`, valid for 120 seconds, and only its SHA-256 is
+  kept. It works once: it is spent in the same synchronous step that checks it, so two exchanges
+  that arrive together are two events on one thread and exactly one wins. A code that has expired
+  is spent as well. A wrong code gets nothing and does not touch the real one, so a stranger
+  guessing cannot burn the link. Issuing a new code replaces the old one.
+- A session key is 256 random bits with no relation to the backend token, and only its hash is
+  kept. A request's key is compared with every session in constant time (`timingSafeEqual` over
+  hashes of equal length) without stopping at the first match. A session ends after two idle hours,
+  twelve hours in all, on logout, when a ninth one starts and pushes out the oldest, or when the
+  store is cleared.
+- The cookie is `sheavly_ui` with `HttpOnly; SameSite=Strict; Path=/` and a `Max-Age`, no `Domain`
+  and no `Secure` (loopback HTTP has no TLS, and a `__Host-` name needs `Secure`). SameSite
+  ignores ports, so it is not the defence against another local server: the Sec-Fetch-Site and
+  Origin checks are. `readSessionKey()` finds no session in a request with two Cookie headers or
+  the cookie twice, so a cookie planted beside the real one cannot choose which is read.
+- The exchange body is JSON of at most 256 bytes with exactly one key, `code`. A wrong content
+  type, an oversized, malformed or extra-keyed body, and a guessed, spent or expired code all
+  get the one fixed 403 of the request checks, so a caller learns nothing about why.
+
+A cookie is port-agnostic and any local server the browser contacts at 127.0.0.1 receives it, so a
+hostile local process can replay it from outside a browser. The session limits (idle, absolute,
+logout, ending with the gateway) shorten that, and cannot remove it.
