@@ -95,4 +95,5 @@ const { ended } = await client.call('cancelNode', { id, node }); // false: the k
 ## Docs
 
 - [Design](docs/design.md): the calls, verifying a server (the token is never sent during it, and
-  only a verified server may be sent it), errors, testing a UI on the fake, other languages.
+  only a verified server may be sent it), errors, testing a UI on the fake, running in a browser
+  (no `node:` import), other languages.

@@ -443,6 +443,23 @@ them, with their event names and no id) or a refusal.
 Its streams are taken as they are read, so a handler that throws drops the connection after the
 frames before it, as a network does.
 
+## Running in a browser
+
+The client's source uses only what a browser has (`fetch`, streams, `TextDecoder`, `AbortSignal`,
+`URL`) and imports no module of Node: not `node:`-prefixed, not a bare built-in such as `fs`, and
+not by a static, dynamic (any quote, a template too) or `require` import. The same holds for
+`@sheavly/protocol`, which it parses with. `src/__tests__/browser-safe.test.ts` scans the
+production source of both and fails on one; the `testing/` folders, fakes and tests are Node's and
+are left out.
+
+The scan is a text scan, not a proof. It reads each file as text, so a comment that spells an
+import out is reported too (reword it), and what it cannot read it reports rather than passes: a
+module name that is computed (`import(name)`, a template with `${}`) cannot be shown safe. It also
+reports `createRequire`, `process.binding`, `process.versions` and `globalThis.process`, and a
+production file that imports a `testing/` folder or a `.fake` file, which could hide a Node import
+from the scan. It cannot see a Node API reached some other way. What a Node module used to give is
+a small local helper (`isEqualJson`, in `usage/`).
+
 ## Other languages
 
 A client in another language reads `openapi.json` (`@sheavly/protocol`), written from the same
