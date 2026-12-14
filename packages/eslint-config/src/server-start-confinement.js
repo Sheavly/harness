@@ -7,6 +7,9 @@
 // dynamic `import('…')` of a string literal or a template literal without expressions are seen;
 // `createRequire` and a specifier in a variable are not, and stay with review. Tests and fakes are
 // excepted: a process test may start a real server on purpose.
+// The web UI's gateway is a server that listens in this process too, so it is held the same way:
+// only `src/cli.ts` imports `@sheavly/web-ui` (the gateway's types, which start nothing, excepted)
+// and hands `sheavly web` the function that starts it and the folder of the built page.
 // The launcher app spreads `serverStartConfinement` into its config, after `systemdConfinement`
 // and before `connectionConfinement`; its files are relative to that app.
 import {
@@ -26,11 +29,39 @@ const START_RESTRICTION = {
   message: START_MESSAGE,
 };
 
-/** `import('…')` of that module, a string literal or a template literal without expressions. */
-const START_DYNAMIC_IMPORTS = dynamicImports({
-  specifier: '/(^|\\/)embedded-server\\.helper(\\.js)?$/',
-  message: START_MESSAGE,
-});
+const WEB_UI_MESSAGE =
+  'A command does not start the web UI gateway or read its folders of its own: src/cli.ts imports `@sheavly/web-ui` and hands what `sheavly web` needs to that one command. Take it as a dependency, and let a test pass a fake. The gateway types are the one thing a command may import.';
+
+/**
+ * The import restriction on the web UI: its gateway listens on a port in this process, so, as
+ * with the embedded server, only `src/cli.ts` imports it. Every entry the launcher is listed to
+ * import is refused but the gateway's types, which start nothing and let a command name what it is
+ * handed.
+ */
+const WEB_UI_RESTRICTION = {
+  // A glob with a `!` cannot re-include a file under a folder the glob took, so this is a regex.
+  regex: '^@sheavly/web-ui(/(?!gateway/gateway\\.types$).*)?$',
+  message: WEB_UI_MESSAGE,
+};
+
+const START_RESTRICTIONS = [START_RESTRICTION, WEB_UI_RESTRICTION];
+
+/** `import('…')` of those modules, a string literal or a template literal without expressions. */
+const START_DYNAMIC_IMPORTS = [
+  ...dynamicImports({
+    specifier: '/(^|\\/)embedded-server\\.helper(\\.js)?$/',
+    message: START_MESSAGE,
+  }),
+  ...dynamicImports({
+    specifier: '/^@sheavly\\/web-ui\\/(?!gateway\\/gateway\\.types$)/',
+    message: WEB_UI_MESSAGE,
+  }),
+  ...dynamicImports({
+    // A path to the same files from inside the launcher; the package name is the one above.
+    specifier: '/^\\.\\.?\\/.*(start-gateway|client-dir)\\.helper(\\.js)?$/',
+    message: WEB_UI_MESSAGE,
+  }),
+];
 
 const EXTENSIONS = '{ts,tsx,js,mjs}';
 const WRAPPER = 'src/service/system.helper.ts';
@@ -50,7 +81,7 @@ export const serverStartConfinement = [
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [PROCESS_RESTRICTION, REAL_TOOLS_RESTRICTION, START_RESTRICTION] },
+        { patterns: [PROCESS_RESTRICTION, REAL_TOOLS_RESTRICTION, ...START_RESTRICTIONS] },
       ],
       'no-restricted-syntax': [
         'error',
@@ -64,14 +95,17 @@ export const serverStartConfinement = [
     files: [`src/**/*.${EXTENSIONS}`],
     ignores: ['src/cli.ts', 'src/service/**', ...TEST_FILES],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [REAL_TOOLS_RESTRICTION, START_RESTRICTION] }],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [REAL_TOOLS_RESTRICTION, ...START_RESTRICTIONS] },
+      ],
       'no-restricted-syntax': ['error', ...REAL_TOOLS_DYNAMIC_IMPORTS, ...START_DYNAMIC_IMPORTS],
     },
   },
   {
     files: [WRAPPER],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [START_RESTRICTION] }],
+      'no-restricted-imports': ['error', { patterns: START_RESTRICTIONS }],
       'no-restricted-syntax': ['error', ...START_DYNAMIC_IMPORTS],
     },
   },

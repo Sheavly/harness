@@ -104,6 +104,69 @@ describe('the launcher’s server start', () => {
     }
   });
 
+  // The web UI's gateway listens in this process too: only `src/cli.ts` imports `@sheavly/web-ui`,
+  // but for its types, which start nothing.
+  describe('the web UI', () => {
+    const WEB_UI = '@sheavly/web-ui/gateway';
+    const WEB_UI_LINES = [
+      `import { startGateway } from '${WEB_UI}/start-gateway.helper';\nvoid startGateway;\n`,
+      `import { builtClientDir } from '${WEB_UI}/client-dir.helper';\nvoid builtClientDir;\n`,
+      `export { startGateway } from '${WEB_UI}/start-gateway.helper';\n`,
+      `import * as gateway from '${WEB_UI}/start-gateway.helper';\nvoid gateway;\n`,
+    ];
+    const WEB_UI_DYNAMIC_LINES = [
+      `void import('${WEB_UI}/start-gateway.helper');\n`,
+      `void import(\`${WEB_UI}/client-dir.helper\`);\n`,
+      "void import('../../web-ui/src/gateway/start-gateway.helper.js');\n",
+    ];
+    const TYPES_LINE = `import type { Gateway } from '${WEB_UI}/gateway.types';\nvoid (0 as unknown as Gateway);\n`;
+    const WEB_FILES = ['src/web/web.helper.ts', 'src/web/web.types.ts'];
+
+    it('is refused in every command, in the service folder and in the wrapper, in every form', async () => {
+      const files = [...COMMAND_FILES, ...SERVICE_FILES, ...WEB_FILES, WRAPPER];
+
+      for (const line of WEB_UI_LINES) {
+        await expectRefusedIn({ code: line, files, why: 'does not start the web UI gateway' });
+      }
+
+      for (const line of WEB_UI_DYNAMIC_LINES) {
+        await expectRefusedIn({
+          code: line,
+          files,
+          why: 'does not start the web UI gateway',
+          rule: 'no-restricted-syntax',
+        });
+      }
+    });
+
+    it('is left to cli.ts, the tests and the fakes', async () => {
+      for (const file of ALLOWED_FILES) {
+        for (const line of WEB_UI_LINES) {
+          expect(await reported({ code: line, file }), `${file} ${line}`).toHaveLength(0);
+        }
+
+        for (const line of WEB_UI_DYNAMIC_LINES) {
+          const found = await reported({ code: line, file, rule: 'no-restricted-syntax' });
+
+          expect(found, `${file} ${line}`).toHaveLength(0);
+        }
+      }
+    });
+
+    it('lets a command import the gateway types, which start nothing', async () => {
+      for (const file of [...COMMAND_FILES, ...WEB_FILES]) {
+        expect(await reported({ code: TYPES_LINE, file }), file).toHaveLength(0);
+      }
+    });
+
+    it('is refused in the connection command by that command’s own list', () =>
+      expectRefusedIn({
+        code: WEB_UI_LINES[0],
+        files: ['src/connection/connection.helper.ts'],
+        why: 'starts no server and no chat',
+      }));
+  });
+
   it('keeps refusing the real systemd tools where the systemd blocks did, which these would drop', () =>
     expectRefusedIn({
       code: REAL_TOOLS_LINE,

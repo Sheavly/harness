@@ -1179,6 +1179,11 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   real one on purpose) are refused an import, a re-export or a dynamic `import('…')` of it, written
   as a string literal or a template literal without expressions. `runServer`, which `serve` uses,
   stays importable as before: this confines the embedded server, not every way to start one. The
+  web UI's gateway listens in this process too, so the same blocks refuse every import of
+  `@sheavly/web-ui` (the package name, any subpath, a relative path to its gateway helpers) but
+  `@sheavly/web-ui/gateway/gateway.types`, which starts nothing and lets a command name what it is
+  handed: only `apps/sheavly/src/cli.ts` imports the gateway and the folder of the built page, and passes them
+  to `sheavly web`; `connectionConfinement` refuses it too, with its own list. The
   blocks mirror the systemd ones (the service folder, the rest of the app, and the wrapper
   `apps/sheavly/src/service/system.helper.ts`, which the systemd blocks leave alone because it
   starts the real programs), and repeat what those refuse (a process in the service folder, the real systemd tools
@@ -1186,8 +1191,10 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   file keeps only the later options. `connectionConfinement` comes after them, so its own, stricter
   list wins in its folder. `server-start-confinement.test.js` lints the real launcher config and
   pins the refusal in each command, in the service folder and in the wrapper, the exceptions, and
-  what the systemd blocks refused before. It does not see `createRequire` or a specifier held in a
-  variable, which stay with review.
+  what the systemd blocks refused before. It does not see `createRequire`, `import.meta.resolve`,
+  a specifier held in a variable or built by concatenation, which stay with review: only a
+  pull request that means to get round it would write one, and `apps/sheavly/src/cli.ts` itself
+  is allowed the imports it guards.
 - **File writes** (`harness/no-direct-file-writes`, source files; tests and fakes write fixtures
   into temp folders and are exempt): no import of a function that creates, changes, moves or
   deletes a file or folder from `node:fs` or `node:fs/promises` (`writeFile`, `appendFile`,
