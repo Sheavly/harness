@@ -82,3 +82,32 @@ fragment, which no server ever receives and no `Referer` carries, and the page p
 A cookie is port-agnostic and any local server the browser contacts at 127.0.0.1 receives it, so a
 hostile local process can replay it from outside a browser. The session limits (idle, absolute,
 logout, ending with the gateway) shorten that, and cannot remove it.
+
+## The page
+
+The built page is served from a fixed list, not from a folder. `loadStaticManifest()`
+(`src/static-files/static-files.helper.ts`) reads the build folder once, when the gateway starts,
+and keeps each file in memory under its exact request path. A request then does a map lookup with
+the raw path; no file system call and no path join follows from anything a browser sends, so path
+traversal has nothing to act on, and a file that changes or is replaced on disk afterwards changes
+nothing that is served.
+
+- Only regular files of a known type (`html`, `js`, `css`, `map`, `json`, `svg`, `png`, `ico`,
+  `woff2`, `txt`) whose names are plain (letters, digits, dot, dash, underscore, no leading dot) are
+  listed. A symbolic link, a dot file, a folder, an odd name or an unknown type is skipped. A folder
+  is not a key, so `/assets` is a 404. `/assets/` and `/index.html/` are not: the request checks
+  refuse a target with an empty last segment, so those two get the fixed 403 and never reach the
+  lookup.
+- Starting fails with `ClientNotBuiltError`, naming no path, when the folder is missing, has no
+  `index.html`, holds more than 512 files, holds a file over 8 MiB or goes more than 8 folders deep
+  (a build that deep is a mistake, so it is not served in part).
+- `/` is the page. A request for anything not in the list gets the one fixed 404 body, the same for
+  an unknown file, a folder without a trailing slash and a link out of the page.
+- Everything that is listed is served from the page origin under the page's policy, a `.map`
+  or `.svg` file included: a source map is readable by anyone who can reach the gateway with a
+  session cookie or a navigation, and an SVG runs under `script-src 'self'` like the page. A build
+  must not put a map it does not want public, or an SVG it does not trust, in the folder.
+- Every page response carries the security headers (`Cache-Control: no-store` among them) and the
+  type of the file, which the browser must not sniff. A page request is a GET or HEAD whose
+  Sec-Fetch-Site is absent, `same-origin` or `none`, and it needs no session, since the page
+  holds nothing private.

@@ -14,8 +14,13 @@ is what exists.
 | `src/request-checks/request-checks.utils.ts`         | `checkRequest()`: judges a request's target, Host, method, Sec-Fetch-Site and Origin before any route         |
 | `src/request-checks/request-checks.constants.ts`     | What each class of request (page, login, logout, API read, API write) demands of its headers                  |
 | `src/request-checks/request-checks.types.ts`         | `RouteClass`, `RouteRule`, `CheckedRequest` and `RequestCheck`: the classes of request and the checks' answer |
-| `src/refusal/refusal.helper.ts`                      | `sendForbidden()`: the one fixed 403 every refused request gets, with the security headers                    |
+| `src/refusal/refusal.helper.ts`                      | `sendForbidden()`, `sendNotFound()`: the one fixed 403 and the one fixed 404, with the security headers       |
 | `src/refusal/refusal.constants.ts`                   | The status and whole body of each fixed answer, and the headers they share                                    |
+| `src/static-files/static-files.helper.ts`            | `loadStaticManifest()`: reads the built page once, at start, into a fixed list of files                       |
+| `src/static-files/static-files.constants.ts`         | The page limits (files, depth, size), the servable names and types, and the not-built message                 |
+| `src/static-files/static-files.types.ts`             | `StaticFile` and `StaticManifest`: the fixed list of page files                                               |
+| `src/static-files/static.routes.ts`                  | `handlePage()`: answers a page request from that list, or with the fixed 404                                  |
+| `src/errors/gateway.errors.ts`                       | `ClientNotBuiltError`: the page is missing or unusable at start                                               |
 | `src/session/session.service.ts`                     | `SessionStore`: the one-time launch code, the sessions it opens, their expiry and logout                      |
 | `src/session/session.constants.ts`                   | The code, session and cookie limits and names, as literals a review reads one by one                          |
 | `src/session/session.types.ts`                       | `SessionStoreOptions`: the store's clock and source of random bytes                                           |
