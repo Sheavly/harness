@@ -51,6 +51,7 @@ flowchart BT
     ui["@sheavly/ui"]
     ui_react["@sheavly/ui-react"]
     ui_runtime["@sheavly/ui-runtime"]
+    web_ui["@sheavly/web-ui"]
     worker_pool["@sheavly/worker-pool"]
   end
   subgraph group_coding ["coding packages"]
@@ -69,6 +70,7 @@ flowchart BT
   subgraph group_apps ["apps"]
     backend["@sheavly/backend"]
     terminal["@sheavly/terminal"]
+    web_ui["@sheavly/web-ui"]
     sheavly["sheavly"]
   end
   agents --> extension

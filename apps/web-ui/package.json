@@ -1,0 +1,17 @@
+{
+  "name": "@sheavly/web-ui",
+  "version": "0.0.0",
+  "description": "The web UI: a loopback gateway that reaches the backend without exposing its token",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b tsconfig.build.json",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "sheavly": {
+    "domain": "generic"
+  },
+  "private": true
+}
