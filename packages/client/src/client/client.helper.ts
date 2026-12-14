@@ -22,6 +22,8 @@ import type {
 } from './client.types.js';
 import { parseServerError } from './client.validator.js';
 import { fileNameOf } from './content-disposition.utils.js';
+import { GATEWAY_REQUEST_INIT } from './gateway.constants.js';
+import { checkGatewayUrl, joinUrl } from './join-url.utils.js';
 import { checkAttachmentParams, checkExtensionParams } from './path-params.helper.js';
 import { refusalError } from './refusal.helper.js';
 import { PUBLIC_ANSWER_MAX_BYTES } from './public-answer.constants.js';
@@ -32,8 +34,20 @@ import { REFUSAL_MAX_BYTES } from './refusal.constants.js';
  * its path params and body typed from the contract's schemas, and every JSON answer parsed with
  * the route's own schema, so ids keep their brands and a backend that drifted from the contract
  * fails loudly. A refused request throws `RefusedError` with the backend's code.
+ *
+ * With `gateway: true` the client has no token and sends no `Authorization` header (see
+ * `ClientOptions`); `TypeError` if a token is given with it, or if its `url` is not an absolute
+ * http(s) URL without credentials, query or fragment.
  */
 export function createClient(options: ClientOptions) {
+  // The types refuse both; a caller of plain JavaScript gets here. The messages name no value, so
+  // a token or a credential in the URL is in no error. Any `gateway` value counts, not only `true`.
+  if (options.gateway !== undefined && options.token !== undefined) {
+    throw new TypeError('A gateway client takes no token');
+  }
+
+  if (options.gateway) checkGatewayUrl(options.url);
+
   const send = (params: { name: RouteName; call: Record<string, unknown> }) =>
     request({ options, ...params });
 
@@ -134,9 +148,12 @@ export function createPublicClient(options: PublicClientOptions) {
   };
 }
 
+/** What a request needs of a client's options: where, and its way of proving who it is, if any. */
+type ConnectionOptions = PublicClientOptions & { token?: string; gateway?: true };
+
 /** One call to a JSON route: the request, and its answer parsed with the route's schema. */
 async function callJson<N extends JsonRoute | UploadRoute>(params: {
-  options: PublicClientOptions & { token?: string };
+  options: ConnectionOptions;
   name: N;
   call: CallParams<N>;
 }): Promise<AnswerOf<N>> {
@@ -209,12 +226,13 @@ function isRedirect(response: Response): boolean {
 }
 
 /**
- * One request to route `name`: its path filled in, its body as JSON, and the token as a header on
- * a private route only. A public route never gets it, so it can't reach a server that has not
- * proved it holds the token.
+ * One request to route `name`: its path filled in and joined to the path of the client's URL, its
+ * body as JSON, and the token as a header on a private route only. A public route never gets it,
+ * so it can't reach a server that has not proved it holds the token. A gateway client has no
+ * token and sends no `Authorization` header on any route.
  */
 async function request(params: {
-  options: PublicClientOptions & { token?: string };
+  options: ConnectionOptions;
   name: RouteName;
   call: Record<string, unknown>;
 }): Promise<Response> {
@@ -232,7 +250,7 @@ async function request(params: {
     body?: unknown;
     file?: UploadFile;
   };
-  const url = new URL(path, options.url);
+  const url = joinUrl({ base: options.url, path });
 
   if ('rawBody' in route && file?.name !== undefined) url.searchParams.set('name', file.name);
 
@@ -241,9 +259,11 @@ async function request(params: {
     name,
     url,
     init: {
+      ...(options.gateway && GATEWAY_REQUEST_INIT),
       method: route.method.toUpperCase(),
       headers: {
-        ...(!isPublic(name) && { authorization: `Bearer ${tokenFor(options)}` }),
+        ...(!isPublic(name) &&
+          !options.gateway && { authorization: `Bearer ${tokenFor(options)}` }),
         ...('body' in route && { 'content-type': 'application/json' }),
         ...('rawBody' in route && file && { 'content-type': file.mediaType }),
       },

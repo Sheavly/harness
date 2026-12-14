@@ -1635,9 +1635,9 @@ frame-ancestors 'none'; require-trusted-types-for 'script'`; `X-Content-Type-Opt
   `Referrer-Policy: no-referrer`; `Cross-Origin-Opener-Policy: same-origin`;
   `Cross-Origin-Resource-Policy: same-origin`; `Cache-Control: no-store` for `/api/*`.
 - No token or session in `localStorage`/`sessionStorage`/URLs; the client in the page is
-  `createClient({ url: '/api', token: <none> })`: the client needs a "no token, same-origin
-  gateway" mode (small client change: a `fetch` wrapper or a `token`-less private client, decided
-  in the issue).
+  `createClient({ url: new URL('/api', location.origin).href, gateway: true })`: the client's "no
+  token, same-origin gateway" mode (no `Authorization` header at all; the URL is absolute, since a
+  relative one cannot be parsed, and may carry the `/api` prefix).
 
 ### 13.3 Tooling
 
