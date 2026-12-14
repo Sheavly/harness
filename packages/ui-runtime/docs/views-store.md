@@ -37,8 +37,8 @@ subscribes when it is created and stops when `close()` is called.
 `onChange` + `ended`, with the fold done by the client's `watchViews`. The issue puts the fold in
 the runtime (it folds entries with `applyViewEntry` and resyncs through the port), so the port is
 the raw feed and the resync request instead. The spec's `SourcePort` is here too, as a separate
-option of `createUiRuntime` ([live sources](live-sources.md)); the `ActionPort` and
-`AttachmentPort` are not (#685 and later).
+option of `createUiRuntime` ([live sources](live-sources.md)), and so is the `ActionPort`
+([actions](actions.md)); the `AttachmentPort` is not here.
 
 ## The fold
 

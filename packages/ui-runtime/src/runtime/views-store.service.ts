@@ -50,6 +50,8 @@ export class ViewsStore {
     listenerErrors: 0,
     sourceErrors: 0,
     errors: 0,
+    actionsRefused: 0,
+    actionsFailed: 0,
   };
 
   /** The views held, in the order they were first placed. */
@@ -78,6 +80,12 @@ export class ViewsStore {
     thrown: unknown;
   }): void {
     this.#diagnostics[params.kind] += 1;
+  }
+
+  /** Counts an action the runtime refused to send or the port failed: only that it happened. */
+  countAction(kind: 'refused' | 'failed'): void {
+    if (kind === 'refused') this.#diagnostics.actionsRefused += 1;
+    else this.#diagnostics.actionsFailed += 1;
   }
 
   /** Counts components of an unknown type that `resolve` degraded for a view put in the store. */

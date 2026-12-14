@@ -2,10 +2,18 @@ import { VIEW_SURFACES } from '@sheavly/protocol/views/views.constants';
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
 import type { ViewRecord } from '@sheavly/protocol/views/views.types';
 import type { UiCapabilities, ViewSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import type { ActionPort, ViewActions } from '../action/action.types.js';
+import type { ActionDispatcherService } from '../action/action-dispatcher.service.js';
+import type { HeldView } from '../action/dispatch.types.js';
+import { viewIndexOf } from '../action/view-index.utils.js';
+import type { ViewIndex } from '../action/view-index.types.js';
 import type { LiveSources, SourcePort } from '../live/live.types.js';
+import type { LocalStateService } from '../local/local-state.service.js';
+import type { LocalState } from '../local/local.types.js';
 import { LiveSourcesService } from '../live/live-sources.service.js';
 import { countUnknownComponents } from '../resolve/resolve-unknown.utils.js';
 import { resolve } from '../resolve/resolve.utils.js';
+import { createInteraction } from './runtime-interaction.helper.js';
 import { callListeners, listenersOf, register } from './runtime-listeners.utils.js';
 import { byPlacement, placeOn, viewId } from './runtime-placement.utils.js';
 import { sameElements } from './same-elements.utils.js';
@@ -37,6 +45,7 @@ export class UiRuntimeService implements UiRuntime {
   readonly #store = new ViewsStore();
   readonly #resolved = new WeakMap<ViewRecord, ResolvedView>();
   readonly #byId = new Map<string, ResolvedView>();
+  readonly #indexes = new WeakMap<ResolvedView, ViewIndex>();
   /** For each held view, the unknown nodes already counted in it. */
   readonly #degradedCounted = new Map<string, number>();
   readonly #bySurface = new Map<ViewSurface, readonly ResolvedView[]>();
@@ -47,14 +56,17 @@ export class UiRuntimeService implements UiRuntime {
   #closed = false;
 
   readonly #live: LiveSourcesService;
+  readonly #local: LocalStateService;
+  readonly #actions: ActionDispatcherService;
 
   constructor(params: {
     feed: ViewFeed;
     capabilities: UiCapabilities;
     widthClass: WidthClass;
     sources?: SourcePort;
+    actions?: ActionPort;
   }) {
-    const { feed, capabilities, widthClass, sources } = params;
+    const { feed, capabilities, widthClass, sources, actions } = params;
 
     this.#live = new LiveSourcesService({
       ...(sources && { port: sources }),
@@ -62,6 +74,19 @@ export class UiRuntimeService implements UiRuntime {
         this.#store.countThrow(throwParams);
       },
     });
+    const interaction = createInteraction({
+      heldViewOf: (ref) => this.#heldView(ref),
+      port: actions,
+      count: (kind) => {
+        this.#store.countAction(kind);
+      },
+      countThrow: (throwParams) => {
+        this.#store.countThrow(throwParams);
+      },
+    });
+
+    this.#local = interaction.local;
+    this.#actions = interaction.actions;
     this.#feed = feed;
     this.#capabilities = {
       components: [...capabilities.components],
@@ -147,14 +172,32 @@ export class UiRuntimeService implements UiRuntime {
     return this.#live;
   }
 
+  local(): LocalState {
+    return this.#local;
+  }
+
+  actions(): ViewActions {
+    return this.#actions;
+  }
+
   close(): void {
     this.#closed = true;
     this.#live.close();
+    this.#actions.close();
+    this.#local.close();
     this.#stop?.();
     this.#stop = undefined;
     this.#viewListeners.clear();
     this.#surfaceListeners.clear();
     this.#stateListeners.clear();
+  }
+
+  /** A held view as the local state and the actions read it: its stamped owner, key and index. */
+  #heldView(ref: ViewRef): HeldView | undefined {
+    const view = this.#byId.get(viewId(ref));
+    const index = view && this.#indexes.get(view);
+
+    return view && index ? { owner: view.owner, key: view.key, index } : undefined;
   }
 
   /** The feed's callback: it never throws, whatever the event is (a getter may throw when read). */
@@ -246,6 +289,7 @@ export class UiRuntimeService implements UiRuntime {
     };
 
     this.#resolved.set(record, view);
+    this.#indexes.set(view, viewIndexOf({ authored: record.root, resolved: root }));
 
     return view;
   }
@@ -263,6 +307,9 @@ export class UiRuntimeService implements UiRuntime {
     for (const id of this.#degradedCounted.keys()) {
       if (!this.#byId.has(id)) this.#degradedCounted.delete(id);
     }
+
+    this.#local.reconcile({ touched: change.touched, removed: change.removed });
+    this.#actions.reconcile({ touched: change.touched, removed: change.removed });
 
     const affected = [...change.touched, ...change.removed].map(viewId);
     const pending = [
