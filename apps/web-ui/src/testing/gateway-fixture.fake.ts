@@ -34,6 +34,8 @@ export async function startGatewayFixture(
     token?: string;
     /** The token the gateway holds; the backend's own by default, so a test can make it stale. */
     gatewayToken?: string;
+    /** A dev server for the gateway to proxy the page to, instead of the built page. */
+    devServer?: string;
   } = {},
 ) {
   const token = params.token ?? BACKEND_TOKEN;
@@ -52,7 +54,9 @@ export async function startGatewayFixture(
   const gateway = await startGateway({
     backendUrl: `http://127.0.0.1:${backend.port}`,
     token: params.gatewayToken ?? token,
-    clientDir: page.clientDir,
+    ...(params.devServer === undefined
+      ? { clientDir: page.clientDir }
+      : { devServer: params.devServer }),
     onUnexpectedError: (error) => {
       unexpected.push(error);
       params.onUnexpectedError?.(error);

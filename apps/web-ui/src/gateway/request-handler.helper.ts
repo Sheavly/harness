@@ -1,4 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
+import { forwardDevPage } from '../dev-server/dev-page.helper.js';
+import { forwardDevSocket } from '../dev-server/dev-socket.helper.js';
 import { acknowledgeExpect } from '../http-headers/expect-continue.helper.js';
 import { forwardRequest } from '../proxy/proxy.helper.js';
 import { sendFixed } from '../refusal/refusal.helper.js';
@@ -84,6 +88,12 @@ function routeWithoutSession(params: {
     return;
   }
 
+  if (parts.devServer !== undefined) {
+    forwardDevPage({ request, response, target: parts.devServer, checked });
+
+    return;
+  }
+
   handlePage({ response, manifest: parts.manifest, path: checked.path });
 }
 
@@ -150,6 +160,59 @@ export function createRequestHandler(
     } catch (caughtError) {
       // The one place a failure of a request is caught: it ends that request and nothing else.
       failRequest({ response, parts, error: caughtError });
+    }
+  };
+}
+
+/**
+ * The gateway's answer to an upgrade request. Without a dev server it is no answer at all: the
+ * connection is dropped, so no protocol the checks never saw can start on it. With one, the
+ * handshake goes through the same stages as any request, the checks (as the hot-update socket
+ * class, which demands the same origin, the Origin header and a session) and then a live session,
+ * before a byte reaches the dev server; any refusal drops the connection.
+ */
+export function createUpgradeHandler(
+  parts: HandlerParts,
+): (request: IncomingMessage, socket: Duplex, head: Buffer) => void {
+  return (request, socket, head) => {
+    try {
+      // Node hands an `upgrade` handler a plain TCP socket; anything else is not one to tunnel.
+      if (parts.devServer === undefined || !(socket instanceof Socket)) {
+        socket.destroy();
+
+        return;
+      }
+
+      const check = checkRequest({
+        method: request.method ?? '',
+        url: request.url ?? '',
+        rawHeaders: request.rawHeaders,
+        port: parts.port(),
+        upgrade: true,
+      });
+      const sessionKey = check.allowed
+        ? liveSessionKey({ request, store: parts.store })
+        : undefined;
+
+      if (sessionKey === undefined) {
+        socket.destroy();
+
+        return;
+      }
+
+      forwardDevSocket({
+        request,
+        socket,
+        head,
+        target: parts.devServer,
+        sessionKey,
+        streams: parts.streams,
+        limits: parts.devSocketLimits,
+      });
+    } catch (caughtError) {
+      // A failure of one handshake ends that connection and nothing else.
+      parts.onUnexpectedError(caughtError);
+      socket.destroy();
     }
   };
 }

@@ -234,8 +234,9 @@ the whole has.
   page on another port, a navigation, a foreign Host, a DNS-rebound name, a doubled Host, a foreign
   or null Origin, no Origin on a write, an expired session) to every route of the API, forwarded or
   withheld, and asserts the backend was asked nothing.
-- **What it refuses to be.** An upgrade request is dropped with no answer, so no protocol the
-  checks never saw can start on the socket, and so is a CONNECT (Node destroys the socket of a
+- **What it refuses to be.** An upgrade request is dropped with no answer (but for the
+  hot-update socket of dev mode, below), so no protocol the checks never saw can start on the
+  socket, and so is a CONNECT (Node destroys the socket of a
   CONNECT nothing listens for; a test sends one and gets no byte). A request behind a refused one
   is not served, because the connection closes after every fixed answer. node:http answers a
   malformed request (two lengths, a length with a chunked framing, a folded header) with a bare 400
@@ -304,6 +305,14 @@ token is never sent to it, and the one credential it has is a cookie it cannot r
   holds nothing. The fragment is never sent to a server and `Referrer-Policy: no-referrer` keeps
   the address out of requests, so the code is where it matters only for as long as the page needs
   it. A test pins the order of the entry's first two imports.
+- **Only a fragment carries the code.** A `?code=` in the query string is not a launch code: the
+  page ignores it and leaves it in the URL (a query is sent to the server and kept in logs, which
+  is why the code travels in the fragment). The launch address the gateway issues is the only
+  address that works.
+- **The first navigation stays in the page's timing entries.** `performance.getEntries()` keeps the
+  address the page was first loaded with, one-time code included, for the life of the page;
+  `replaceState` does not rewrite it. Only the page's own scripts can read it, and a code works
+  once, so what it holds is spent after the exchange.
 - **The exchange is a plain same-origin request.** It posts `{ "code": … }` as JSON to `/session`
   with the browser's own `Origin` and `Sec-Fetch-Site`, `credentials: 'same-origin'` and
   `redirect: 'error'`; the page adds no other header. A 403 reads as a used or expired link, a failed
@@ -328,6 +337,114 @@ token is never sent to it, and the one credential it has is a cookie it cannot r
 - **One start.** The page starts the exchange once, before its first render, and does not use
   React's strict mode, which runs an effect twice and would try to trade a spent code.
 
+## Dev mode
+
+`startGateway({ devServer })` takes a Vite dev server on this machine instead of the built page.
+Naming one is the only way in: nothing a request says can start it, and without it none of this
+exists (no proxy, every upgrade dropped, only the production policy). The dev server itself is
+Vite's own listener on 127.0.0.1, which any local process can already reach; the gateway adds
+nothing to that exposure and takes nothing from the checks.
+
+- **The dev server is loopback and nothing else.** `parseDevServerUrl()`
+  (`src/dev-server/dev-server-target.utils.ts`) takes an `http` URL with a port on 127.0.0.1,
+  `localhost` or `[::1]`, with no credentials, path, query or fragment, and throws `DevServerError`
+  before anything listens for any other.
+- **Every request still runs the checks.** A page or module request is the same `page` class as
+  in production (GET or HEAD, the Host, a target with no dot segment, escape or backslash, a
+  fetch that is not cross-site), so a foreign Host, a rebound name, a `..` path or a write never
+  reaches Vite.
+- **Only an allow-list reaches Vite.** Vite serves far more than the page needs: any file under its
+  root (`/package.json`, `/vite.config.mjs`), a raw view of any source (`?raw`), any file on the
+  disk through `/@fs/`, and a launcher that opens the editor (`/__open-in-editor`). Passing what
+  merely looks like a path would give all of it to any local process, so `DEV_ALLOW_LIST`
+  (`src/dev-server/dev-allow-list.constants.ts`) names what is forwarded and everything else is the
+  fixed 404 with Vite never asked. The entries are what the page's module graph requests,
+  measured in a real browser: the page (`/`, `/index.html`), `/@vite/client`, `/@react-refresh`,
+  Vite's own `env.mjs` (the one `/@fs/` URL: the gateway works out `/@fs/<folder of the installed
+vite package>/dist/client/env.mjs` when it starts, in `resolveViteEnvPath()`, and compares the
+  path whole, so the same file name in any other directory, a dot-segment spelling or another
+  file of Vite's client folder matches nothing), one file in `src/shell` or `src/errors` (with at most
+  `?t=<digits>`, what Vite's client adds to fetch an update), and one `.js` file of the dependency
+  cache `/node_modules/.vite/deps/` with `?v=<8 hex digits>`. A match is of the whole path and
+  query, as sent, with no decoding: a case, a dot, an escape, a `%`, a dot file, a deeper folder, a
+  query for the raw bytes, a URL, a worker or an import, or any other entry of `node_modules`
+  matches nothing. A test table holds the reviewers' list of attacks (`/@fs/etc/passwd`, the
+  editor launchers, `/@id/`, the config, `package.json`, `?raw`, dot files, `/%40fs/`, upper case,
+  a trailing dot) against a fake Vite that records what it receives, and each entry of the list
+  has a request that reaches it. A new folder the page's graph reaches is a new entry, reviewed.
+- **None of the list needs a session, and that is measured, not chosen.** The page's own code
+  trades the launch code for a session, so every file it is made of is fetched before a session
+  can exist; the whole list is therefore pre-session. What is behind a session is the hot-update
+  socket, the one thing the page's code does not fetch. That makes the page's own source (the two
+  folders above and its dependency bundle) readable to any local process that asks, like the built
+  page's bundle in production, and nothing else.
+- **Vite is locked down as a second layer.** `vite.config.mjs` sets `server.fs.strict` with
+  `allow` limited to the app's folder (not the repository root, which is Vite's default), denies
+  dot files, keys and certificates, and bundles the workspace packages the page imports into the
+  dependency cache so that no `/@fs/` path of a package is needed. A run against the real Vite
+  showed what this does and does not do: `/@fs/` of a file outside the app answers 403, and the
+  app's own `package.json` and `vite.config.mjs` still answer 200 when Vite is asked directly. The
+  gateway's allow-list is the guard; these settings only narrow what a path that gets past it
+  could reach. Editing a workspace package in dev needs a restart of the dev server.
+- **Vite gets what it reads and nothing else.** `forwardDevPage()` writes its own Host, no
+  compression and the few headers Vite answers from (`accept`, the cache validators and what the
+  request is for). The browser's cookie, Origin, Referer, Authorization and the backend token never
+  go to Vite: the gateway's proxy to the backend and its proxy to Vite share no code that holds the
+  token. A page request that says it has a body is refused.
+- **The answer is filtered.** The browser gets Vite's type and length, the fixed headers
+  (`no-store`, `nosniff`, isolation) and the dev policy; never a cookie, a policy, a CORS header or
+  a caching header of Vite's. A redirect, a 401 or a 407 is the fixed 502, so a `Location` never
+  reaches the browser, and a browser that leaves ends the request to Vite.
+- **The relaxed policy is a separate constant**, `DEV_CONTENT_SECURITY_POLICY_DIRECTIVES`
+  (`src/security-headers/security-headers.constants.ts`), documented line by line there. It is
+  the production policy with three differences: inline script and inline style are allowed (React
+  Refresh's preamble and Vite's style injection and error overlay need them) and Trusted Types is not
+  required (the overlay assigns `innerHTML`). Eval is still refused, `connect-src` is still
+  `'self'`, so the page can open a socket only to the gateway. `securityHeaders({ devServer: true })`
+  is called by the page proxy and by nothing else; the fixed answers (403, 404, 502) and the API
+  keep the production policy.
+- **The hot-update socket is a class of the table**, `dev-socket`, judged by the same checks plus a
+  session before a byte goes to Vite: one `Host`; an Origin that is the gateway's own and is
+  required (a page cannot choose or omit it in a WebSocket handshake, which is what keeps another
+  site out); Sec-Fetch-Site `same-origin` when it is sent; the path `/` (with Vite's token in the
+  query); a live session cookie. Chrome sends no Sec-Fetch-Site on a handshake, which a run in a
+  real Chrome showed, so the header cannot be demanded as it is on the API. The handshake the dev
+  server gets is written from nothing: its Host, the upgrade, and a key, a version `13` and the
+  protocol `vite-hmr` or `vite-ping`, each of the shape Vite's own client sends. Any other
+  handshake, and any refusal, drops the connection with no answer.
+- **The socket ends with its session.** It is tied to the session like an event stream: a logout,
+  the end of the session or the gateway closing destroys it, and either side ending ends the other.
+  The dev server's `101` answer is passed on as it is written; it is the developer's own server.
+- **The sockets are bounded.** A session holds at most `maxSocketsPerSession` (8) sockets and loses
+  its oldest when it opens another; a socket that carries no byte for `socketIdleMs` (120 s,
+  where Vite pings every 30) is ended, and so is one that carries more than `socketMaxBytes`
+  (16 MiB, both directions together, the dev server's `101` included). All three are `limits`
+  of `startGateway`, and a test with small values sees each act alone; before them one session
+  could hold thousands of sockets, each unbounded.
+- **The first load has no hot-update socket.** Vite's client opens its socket when it loads, before
+  the page has traded its launch code for a session, so the gateway refuses it, and the client's
+  fallback to Vite's own port is refused by `connect-src 'self'`. That prints two errors in the
+  console of the first load. A reload, which has the cookie, connects.
+
+What dev mode does not defend: another local process can read the page's own source and its
+dependency bundle from the gateway without a session (not the rest of the app, and not Vite's
+port: that is Vite's own, reachable by any local process, which `server.fs` narrows but cannot
+close). A browser other than Chrome may send other headers on a handshake; the checks refuse what
+they do not recognise, so the worst case is no hot updates. `vite-ping`, the handshake of the
+client that polls for a restarted server, is allowed by shape from Vite's own client source; the
+real run did not exercise it.
+
+Known limits of dev mode, by design and not fixed here:
+
+- **No global cap on hot-update sockets.** The cap is per session, and a session needs a one-time
+  launch code, so the number of sockets is bounded by the number of codes issued, not by a limit of
+  its own.
+- **A TypeScript error in the page's source is an unauthenticated 500 from Vite.** Vite answers a
+  module that fails to compile with an error page that names absolute paths of the machine. The
+  gateway passes it on because the module is on the allow-list and the page's own source needs no
+  session. It is dev mode only, and loopback only; the set that needs no session is readable by
+  any local process, as said above.
+
 ## What this does not cover
 
 An `Authorization` echoed by a backend is cut by the response scan only in its literal form: the
@@ -337,6 +454,8 @@ node:http refuses (a bare 400, a 431, a 408 from a timeout) never reaches the ch
 has none of the security headers. The tests send HTTP by hand and run the page's code in jsdom,
 which proves the bytes and the logic and not how a browser treats them. The production page was
 loaded once in a real Chrome (headless, driven by a script that is not in the repository) under
-this exact policy, Trusted Types included, with no policy violation and no console error; no other
-browser was tried, and a browser that does not enforce Trusted Types or Fetch Metadata is outside
-what this document claims.
+this exact policy, Trusted Types included, with no policy violation and no console error. Dev mode
+was run in the same Chrome against a real Vite dev server: the dev policy served, hot updates
+without a reload after the first one, and a socket from another local origin, or from the same
+origin without a session, refused. No other browser was tried, and a browser that does not enforce
+Trusted Types or Fetch Metadata is outside what this document claims.

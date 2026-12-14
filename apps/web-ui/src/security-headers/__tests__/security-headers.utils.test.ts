@@ -43,3 +43,58 @@ describe('the security headers', () => {
     expect(securityHeaders()['set-cookie']).toBeUndefined();
   });
 });
+
+const DEV_POLICY =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src blob:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+function directivesOf(policy: string | undefined): string[] {
+  return (policy ?? '').split('; ');
+}
+
+describe('the security headers of a page served through a dev server', () => {
+  it('carry the dev policy, written out in full', () => {
+    expect(securityHeaders({ devServer: true })['content-security-policy']).toBe(DEV_POLICY);
+  });
+
+  it('differ from the production headers in the policy and nowhere else', () => {
+    const dev = securityHeaders({ devServer: true });
+    const production = securityHeaders();
+
+    expect({ ...dev, 'content-security-policy': '' }).toEqual({
+      ...production,
+      'content-security-policy': '',
+    });
+  });
+
+  it('differ from the production policy by exactly three directives, each as documented', () => {
+    const dev = directivesOf(securityHeaders({ devServer: true })['content-security-policy']);
+    const production = directivesOf(securityHeaders()['content-security-policy']);
+
+    expect(production.filter((directive) => !dev.includes(directive))).toEqual([
+      "script-src 'self'",
+      "style-src 'self'",
+      "require-trusted-types-for 'script'",
+    ]);
+    expect(dev.filter((directive) => !production.includes(directive))).toEqual([
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+    ]);
+  });
+
+  it('still allow no eval, no framing, no other origin and no socket to anywhere but the gateway', () => {
+    const policy = securityHeaders({ devServer: true })['content-security-policy'] ?? '';
+
+    expect(policy).not.toContain('unsafe-eval');
+    expect(policy).not.toContain('ws:');
+    expect(policy).not.toContain('*');
+    expect(policy).toContain("connect-src 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("object-src 'none'");
+  });
+
+  it('are never what a call without the option, or with it false, gets', () => {
+    expect(securityHeaders({})).toEqual(securityHeaders());
+    expect(securityHeaders({ devServer: false })).toEqual(securityHeaders());
+    expect(securityHeaders({ devServer: false })['content-security-policy']).toBe(SPEC_POLICY);
+  });
+});

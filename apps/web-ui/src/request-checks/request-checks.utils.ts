@@ -3,6 +3,7 @@ import {
   API_ROOT,
   API_WRITE_METHODS,
   DELETE_CODE,
+  DEV_SOCKET_PATH,
   FETCH_SITE_NONE,
   FETCH_SITE_SAME_ORIGIN,
   FIRST_PRINTABLE_CODE,
@@ -58,9 +59,19 @@ function isCleanTarget(target: string): boolean {
     .every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
 
-/** The route class of a method and path, or undefined when the class does not take that method. */
-function classify(params: { method: string; path: string }): RouteClass | undefined {
-  const { method, path } = params;
+/**
+ * The route class of a method and path, or undefined when the class does not take that method.
+ * An upgrade request has one class, the hot-update socket, on its one path, and a request that is
+ * not an upgrade never has it.
+ */
+function classify(params: {
+  method: string;
+  path: string;
+  upgrade: boolean;
+}): RouteClass | undefined {
+  const { method, path, upgrade } = params;
+
+  if (upgrade) return method === 'GET' && path === DEV_SOCKET_PATH ? 'dev-socket' : undefined;
 
   if (path === API_ROOT || path.startsWith(`${API_ROOT}/`)) {
     if (method === 'GET') return 'api-read';
@@ -86,6 +97,10 @@ function fetchSiteAllows(params: { rule: RouteRule; values: string[] }): boolean
 
   if (rule.fetchSite === 'same-origin') return value === FETCH_SITE_SAME_ORIGIN;
 
+  if (rule.fetchSite === 'same-origin-if-sent') {
+    return value === undefined || value === FETCH_SITE_SAME_ORIGIN;
+  }
+
   return value === undefined || value === FETCH_SITE_SAME_ORIGIN || value === FETCH_SITE_NONE;
 }
 
@@ -106,15 +121,17 @@ function originAllows(params: { rule: RouteRule; values: string[]; origin: strin
  * method and the raw headers. Refuses a target that is not a plain origin-form path, a Host that
  * is not `127.0.0.1:<port>` (or is sent twice), a method the class does not take, and a missing,
  * repeated or foreign Sec-Fetch-Site or Origin where the class demands one. The answer for every
- * refusal is the same, so it names no cause.
+ * refusal is the same, so it names no cause. `upgrade` is true for a request Node delivered as an
+ * upgrade (a WebSocket handshake): it is judged as the hot-update socket or not at all.
  */
 export function checkRequest(params: {
   method: string;
   url: string;
   rawHeaders: readonly string[];
   port: number;
+  upgrade?: boolean;
 }): RequestCheck {
-  const { method, url, rawHeaders, port } = params;
+  const { method, url, rawHeaders, port, upgrade = false } = params;
   const hosts = headerValues({ rawHeaders, name: 'host' });
 
   if (!isCleanTarget(url)) return { allowed: false };
@@ -122,7 +139,7 @@ export function checkRequest(params: {
   if (hosts.length !== 1 || hosts[0] !== `${GATEWAY_HOST_NAME}:${port}`) return { allowed: false };
 
   const { path, query } = splitTarget(url);
-  const routeClass = classify({ method, path });
+  const routeClass = classify({ method, path, upgrade });
 
   if (routeClass === undefined) return { allowed: false };
 

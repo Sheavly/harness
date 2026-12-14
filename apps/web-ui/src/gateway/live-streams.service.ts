@@ -1,7 +1,16 @@
 import type { ServerResponse } from 'node:http';
+import type { Duplex } from 'node:stream';
 import type { SessionStore } from '../session/session.service.js';
 
-type LiveStream = { sessionKey: string; response: ServerResponse };
+/**
+ * `response` is what carries the stream: an event stream's response, or a hot-update socket, which
+ * says so with `socket: true` so a session's sockets can be counted apart from its event streams.
+ */
+type LiveStream = {
+  sessionKey: string;
+  response: ServerResponse | Duplex;
+  socket?: true;
+};
 
 /**
  * The event streams that are open, each tied to the session that opened it. A stream outlives its
@@ -16,6 +25,20 @@ export class LiveStreams {
   add(stream: LiveStream): void {
     this.#open.add(stream);
     stream.response.once('close', () => this.#open.delete(stream));
+  }
+
+  /**
+   * Ends the oldest hot-update sockets of one session until it holds at most `max`: a page holds
+   * one, so a session with more is a leak or an attack, and the newest are the live ones.
+   */
+  limitSockets(params: { sessionKey: string; max: number }): void {
+    const held = [...this.#open].filter(
+      (stream) => stream.socket === true && stream.sessionKey === params.sessionKey,
+    );
+
+    for (const stream of held.slice(0, Math.max(0, held.length - params.max))) {
+      stream.response.destroy();
+    }
   }
 
   /** Ends every stream of one session. */

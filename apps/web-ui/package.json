@@ -6,6 +6,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -b tsconfig.build.json",
     "postbuild": "vite build",
+    "dev": "vite",
     "lint": "eslint .",
     "test": "vitest run --config ../../vitest.config.ts"
   },

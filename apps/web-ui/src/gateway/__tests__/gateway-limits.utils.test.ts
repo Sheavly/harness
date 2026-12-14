@@ -4,6 +4,7 @@ import { resolveLimits } from '../gateway-limits.utils.js';
 describe('the limits of the gateway', () => {
   it('are, by default, the ones the gateway shipped with', () => {
     expect(resolveLimits(undefined)).toEqual({
+      devSocket: { maxSocketsPerSession: 8, socketIdleMs: 120_000, socketMaxBytes: 16_777_216 },
       proxy: { connectMs: 5_000, responseMs: 130_000, bodyIdleMs: 10_000 },
       server: {
         headersTimeoutMs: 10_000,
@@ -25,8 +26,17 @@ describe('the limits of the gateway', () => {
   });
 
   it('give every key to the side that uses it, and none to the other', () => {
-    const { proxy, server } = resolveLimits({ connectMs: 1, maxHeadersCount: 2 });
+    const { proxy, server, devSocket } = resolveLimits({
+      connectMs: 1,
+      maxHeadersCount: 2,
+      socketIdleMs: 3,
+    });
 
+    expect(devSocket).toEqual({
+      maxSocketsPerSession: 8,
+      socketIdleMs: 3,
+      socketMaxBytes: 16_777_216,
+    });
     expect(Object.keys(proxy).sort()).toEqual(['bodyIdleMs', 'connectMs', 'responseMs']);
     expect(Object.keys(server).sort()).toEqual([
       'connectionsCheckIntervalMs',

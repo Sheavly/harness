@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { parseDevServerUrl } from '../dev-server/dev-server-target.utils.js';
+import { resolveViteEnvPath } from '../dev-server/vite-env-path.helper.js';
 import { BackendTarget } from '../proxy/backend-target.service.js';
 import { SessionStore } from '../session/session.service.js';
 import { loadStaticManifest } from '../static-files/static-files.helper.js';
@@ -7,6 +9,7 @@ import { DEFAULT_SWEEP_INTERVAL_MS, LAUNCH_FRAGMENT_KEY } from './gateway.consta
 import { GatewayServer } from './gateway.service.js';
 import type { Gateway, GatewayOptions } from './gateway.types.js';
 import { LiveStreams } from './live-streams.service.js';
+import { readPageSource } from './page-source.utils.js';
 import { reportSafely } from './report-unexpected.helper.js';
 
 /**
@@ -17,13 +20,31 @@ import { reportSafely } from './report-unexpected.helper.js';
  *
  * It takes everything as arguments and reads no environment, no file but the built page and no
  * discovery file: the caller proves the backend (its handshake) before it passes the token.
- * @throws BackendTargetError when `backendUrl` is not an `http` URL on this machine, or the token
- * is empty; ClientNotBuiltError when the page is not built; GatewayStartError when it cannot
- * listen. Nothing listens when any of them is thrown.
+ *
+ * With `devServer` instead of `clientDir` the page and its modules come from a dev server on this
+ * machine, and its hot-update socket is proxied too; every request and the socket still run the
+ * checks and the session first, and the page gets the relaxed dev policy. Without it nothing of
+ * this exists: no proxy, no upgrade, only the production policy.
+ * @throws GatewayStartError when it is given neither `clientDir` nor `devServer`, or both, and when
+ * it cannot listen; BackendTargetError when `backendUrl` is not an `http` URL on this machine, or
+ * the token is empty; DevServerError when `devServer` is not one; ClientNotBuiltError when the page
+ * is not built. Nothing listens when any of them is thrown.
  */
 export async function startGateway(options: GatewayOptions): Promise<Gateway> {
+  // The types say exactly one; a caller of plain JavaScript, or one that spreads two objects, gets
+  // here with none or both, and dev mode must never be what a mistake falls into.
+  const source = readPageSource(options);
   const target = new BackendTarget({ url: options.backendUrl, token: options.token });
-  const manifest = await loadStaticManifest({ clientDir: options.clientDir });
+  // Naming a dev server is the one way into dev mode: the page then comes from it and the built
+  // page is not read at all.
+  const devServer =
+    source.devServer === undefined
+      ? undefined
+      : { ...parseDevServerUrl({ url: source.devServer }), viteEnvPath: resolveViteEnvPath() };
+  const manifest =
+    source.clientDir === undefined
+      ? new Map()
+      : await loadStaticManifest({ clientDir: source.clientDir });
   const store = new SessionStore({
     now: options.now ?? (() => performance.now()),
     randomBytes: options.randomBytes ?? randomBytes,
@@ -33,6 +54,8 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     parts: {
       store,
       manifest,
+      devServer,
+      devSocketLimits: limits.devSocket,
       target,
       streams: new LiveStreams(),
       limits: limits.proxy,

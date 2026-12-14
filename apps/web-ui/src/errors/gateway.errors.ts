@@ -41,3 +41,12 @@ export class BodyIdleError extends Error {
 export class GatewayStartError extends Error {
   override name = 'GatewayStartError';
 }
+
+/**
+ * The gateway was given a dev server it must not proxy to: not an `http` URL with a port on this
+ * machine, or one that carries more than an address. Raised before anything listens; the message
+ * names no value.
+ */
+export class DevServerError extends Error {
+  override name = 'DevServerError';
+}

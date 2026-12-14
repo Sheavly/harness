@@ -46,4 +46,11 @@ export const ROUTE_RULES: Record<RouteClass, RouteRule> = {
   logout: { fetchSite: 'same-origin', origin: 'required', sessionRequired: true },
   'api-read': { fetchSite: 'same-origin', origin: 'if-present', sessionRequired: true },
   'api-write': { fetchSite: 'same-origin', origin: 'required', sessionRequired: true },
+  'dev-socket': { fetchSite: 'same-origin-if-sent', origin: 'required', sessionRequired: true },
 };
+
+/**
+ * The only path of a hot-update socket: Vite's, at the root. The path of an upgrade is judged
+ * without its query, where Vite puts a token of its own.
+ */
+export const DEV_SOCKET_PATH = '/';

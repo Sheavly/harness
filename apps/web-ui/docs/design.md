@@ -104,6 +104,25 @@ and adds `Origin` and `Sec-Fetch-Site` as a browser does; and `bundle-build.test
 built files. What none of them can show is how a browser treats the files, which is the policy's
 and the browser's to say.
 
+## Dev mode
+
+`GatewayOptions` takes a `PageSource`: the built page's `clientDir`, or a `devServer` URL, never
+both, so dev mode is chosen by naming one at start. `startGateway` parses it once
+(`parseDevServerUrl`) and puts the target in `HandlerParts`; nothing reads a request to decide
+the mode. The pipeline does not change: the page route of `routeWithoutSession` calls
+`forwardDevPage` instead of `handlePage`, and the server's `upgrade` event goes to
+`createUpgradeHandler`, which without a dev server destroys the socket as it always did, and with
+one runs `checkRequest({ upgrade: true })` (the `dev-socket` class), then a live session, then
+`forwardDevSocket`. The socket is added to `LiveStreams`, which only needs something with `close`
+and `destroy`, so ending a session ends it.
+
+The dev policy is a second constant beside the production one, and `securityHeaders({ devServer:
+true })` is called by the page proxy only. The guard tests of the page and of the socket are in
+`src/dev-server/__tests__`, driven by a fake dev server that records every request and upgrade, so
+"the dev server was never asked" is something a test says; `dev-mode-off.test.ts` pins what a
+gateway without a dev server does. A new header Vite needs is an entry in `DEV_REQUEST_HEADERS` or
+`DEV_RESPONSE_HEADERS`, reviewed like any other.
+
 ## Adding to it
 
 - **A new API route** is a type error in `ROUTE_ACCESS` until it is classified `forward` or
