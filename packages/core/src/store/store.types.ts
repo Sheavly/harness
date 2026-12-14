@@ -202,10 +202,34 @@ export type DocumentStore = {
 };
 
 /**
+ * What `ConversationStore.makeCurrent` came to, as the format chain reports it: the version the
+ * conversation had (`from`) and has (`to`), a whole number from 0, and how many steps ran. `current`
+ * is false when a step had nothing to do yet and the chain stopped there (the conversation is asked
+ * again at its next access); `skipped` names the optional step that failed, when one did. A store
+ * that keeps no versions answers `{ from: 0, to: 0, steps: 0, current: true }`.
+ */
+export type MadeCurrent = {
+  from: number;
+  to: number;
+  steps: number;
+  current: boolean;
+  skipped?: string;
+};
+
+/**
  * Where a user's past conversations are kept: generic (no workspace, no coding tool), so any
  * harness project can keep its chats. Every method rejects with a `StoreError` when storage fails.
  */
 export type ConversationStore = {
+  /**
+   * Makes conversation `id` current: a store that runs the format chain upgrades its files to the
+   * form this code reads (what it does anyway before the first call that reads or writes it) and
+   * says what it did; a call on a conversation already current, or not stored, changes nothing and
+   * answers `steps: 0`. Rejects with a `ConversationFormatError` for a conversation it refuses for
+   * its form (newer than the code, a step that failed), leaving it as it was, and with a
+   * `StoreError` when storage fails.
+   */
+  makeCurrent(id: ConversationId): Promise<MadeCurrent>;
   /**
    * Conversation `id`'s stream of the earlier form (`LegacyStream`), read only: empty for a
    * conversation made since the channels, and for one not stored. Deleted with the migration.

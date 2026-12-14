@@ -413,8 +413,12 @@ of a conversation that is still being closed waits for the close to finish its w
 
 In the backend the store the host gets already runs the format chain, whose first step is this
 migration and whose second gives a conversation with channels and no tree its tree, at the
-conversation's first access; the host's own call below then finds the channels and the tree
-(`has_channels`). While `migrateStored` migrates a conversation, `FormatWatch` carries the chain's
+conversation's first access. `migrateStored` asks the store to make the conversation current first
+(`ConversationStore.makeCurrent`: the chain for the store the backend gives, nothing for a store
+that keeps no versions), and only then runs the host's own migration, a second line that finds
+the channels and the tree the chain made (`has_channels`); a conversation the chain refuses is
+refused as it always was, and one it fails on storage answers `failed` with the closed reason.
+While `migrateStored` migrates a conversation, `FormatWatch` carries the chain's
 progress and its finished upgrade from the store (which the host cannot import) to the migrate slot,
 so `migrationProgress` and the command's counts still work.
 

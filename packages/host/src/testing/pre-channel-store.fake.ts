@@ -30,6 +30,21 @@ export class PreChannelStore extends MemoryConversationStore {
   /** Awaited when a channel of a created set has been read to its end, with how many have been. */
   afterChannel: ((written: number) => Promise<void>) | undefined;
 
+  /**
+   * Each call of `makeCurrent`, with how many streams were opened and sets created before it: a
+   * migration that makes the conversation current first is asked before it reads or writes anything.
+   */
+  madeCurrent: { id: ConversationId; streamReads: number; creates: number }[] = [];
+  /** What `makeCurrent` does, as a store that runs the format chain would; it may throw. */
+  onMakeCurrent: ((id: ConversationId) => Promise<void>) | undefined;
+
+  override async makeCurrent(id: ConversationId) {
+    this.madeCurrent.push({ id, streamReads: this.streamReads, creates: this.creates });
+    await this.onMakeCurrent?.(id);
+
+    return super.makeCurrent(id);
+  }
+
   /** How many times the whole store was listed; a migration lists nothing. */
   listings = 0;
 

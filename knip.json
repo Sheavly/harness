@@ -20,9 +20,14 @@
       "ignore": ["workbook/workspaces/**"]
     },
     // A process test preloads this file into a server it starts, by path; nothing imports it.
-    // The restore comparison tool is run by path from a shell (its header has the command).
+    // The restore comparison tool and the format census are run by path from a shell (their
+    // headers have the command).
     "apps/backend": {
-      "entry": ["src/testing/slow-rename.fake.ts", "src/compare-restores.ts"]
+      "entry": [
+        "src/testing/slow-rename.fake.ts",
+        "src/compare-restores.ts",
+        "src/format-census.ts"
+      ]
     },
     // The lock tests start these files as child processes by path; nothing imports them.
     "packages/storage": {

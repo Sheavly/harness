@@ -55,8 +55,14 @@ export async function migratePreChannelConversation(params: {
   id: ConversationId;
   onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
   progress?: RunningMigration | undefined;
+  /**
+   * Run first, inside the same failure handling, by a caller that wants the store's own format
+   * chain to have made the conversation current before this migration looks at it (so it finds
+   * what the chain left); a refusal or a failure of it is told as the migration's own is.
+   */
+  beforeLooking?: (() => Promise<unknown>) | undefined;
 }): Promise<PreChannelMigration> {
-  const { store, id, onProblem, progress } = params;
+  const { store, id, onProblem, progress, beforeLooking } = params;
   const started = now();
   let set: PreChannelSet | undefined;
   let created: boolean | undefined;
@@ -66,6 +72,8 @@ export async function migratePreChannelConversation(params: {
   // answered, the channels exist (or another opener made them) and nothing that follows may be
   // told as a failure.
   try {
+    await beforeLooking?.();
+
     const need = await preChannelNeed({ store, id });
 
     if (need !== 'needed' && need !== 'tree_needed') return { outcome: need };

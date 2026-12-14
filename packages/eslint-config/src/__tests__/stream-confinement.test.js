@@ -259,6 +259,7 @@ describe('streamConfinement', () => {
     ['packages/host', 'src/conversations/restore-compare.helper.ts'],
     ['packages/host', 'src/conversations/restore-compare.utils.ts'],
     ['apps/backend', 'src/restore-compare/compare-stored-restores.helper.ts'],
+    ['apps/backend', 'src/format-census/read-only-store.service.ts'],
   ])('lets %s %s read the old forms', async (workspace, file) => {
     const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC, ...FORBIDDEN_READS];
 
