@@ -1,39 +1,21 @@
 import { createElement, Fragment, type ChangeEvent, type ReactNode } from 'react';
 import { viewText } from '@sheavly/protocol/view/view-text.utils';
-import type { ComponentId, ViewComponentOf } from '@sheavly/protocol/view/view.types';
+import type { ComponentId, ViewComponentOf, ViewField } from '@sheavly/protocol/view/view.types';
 import { useAction } from '@sheavly/ui-react/action/action.helper';
 import { useLocal } from '@sheavly/ui-react/local/local.helper';
-import type {
-  ReactCatalogueComponent,
-  ReactCatalogueProps,
-} from '@sheavly/ui-react/react-catalogue/react-catalogue.types';
+import type { ReactCatalogueProps } from '@sheavly/ui-react/react-catalogue/react-catalogue.types';
 import { minimalReactCatalogue } from '@sheavly/ui-react/testing/minimal-react-catalogue.fake';
 import type { ActionState } from '@sheavly/ui-runtime/action/action.types';
-import type { Catalogue, RenderContext } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { Catalogue } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import { defineCatalogue } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
-import type { ProbeFlaws, ProbeGesture } from './dom-mount.types.js';
+import type { ProbeFlaws, ProbeGesture, ProbeUnsafe } from './dom-mount.types.js';
+import { rendered } from './probe-render.fake.js';
+import { tokenOf } from './probe-token.fake.js';
+import { unsafeRenderers } from './unsafe-probe.fake.js';
 
 /** What an input shows for a value of the form's local state: a string or a number, else nothing. */
 function shown(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-}
-
-/**
- * A runtime renderer that draws `Entry` as a React element, so React calls it as a component and
- * its hooks run in its own place, not inside the runtime's render pass (`defineReactCatalogue`
- * does the same for a map of components, but takes no renderer of the minimal catalogue).
- */
-function rendered<Component>(Entry: ReactCatalogueComponent<Component>) {
-  return (params: {
-    component: Component;
-    children(): ReactNode[];
-    context: RenderContext<ReactNode>;
-  }): ReactNode =>
-    createElement(
-      Entry,
-      { component: params.component, context: params.context },
-      ...params.children(),
-    );
 }
 
 /**
@@ -49,7 +31,12 @@ export function probeCatalogue(flaws: ProbeFlaws = {}): Catalogue<ReactNode> {
     if (!flaws.ignores?.includes(gesture)) void send();
   };
 
-  function Problems(props: { state: ActionState }): ReactNode {
+  const is = (flaw: ProbeUnsafe) => flaws.unsafe === flaw;
+  /** An id, a name: a token of the slot, or the view's own string when a flaw says so. */
+  const token = (params: { parts: string[]; raw: string; flaw: ProbeUnsafe }) =>
+    is(params.flaw) ? params.raw : tokenOf(params.parts);
+
+  function Problems(props: { state: ActionState; owner?: string }): ReactNode {
     const { error, fieldErrors } = props.state;
 
     if (flaws.hidesErrors) return null;
@@ -59,8 +46,55 @@ export function probeCatalogue(flaws: ProbeFlaws = {}): Catalogue<ReactNode> {
       null,
       error === undefined ? null : createElement('p', { role: 'alert' }, error),
       ...Object.entries(fieldErrors).map(([name, message]) =>
-        createElement('span', { key: name, 'data-field-error': name }, message),
+        createElement(
+          'span',
+          {
+            key: name,
+            id: tokenOf([props.owner ?? '', name, 'error']),
+            'data-field-error': name,
+          },
+          message,
+        ),
       ),
+    );
+  }
+
+  /** The input of a form field: a token for its id and name, a label for it, the error it points at, and the flaws a form can have. */
+  function fieldInput(params: {
+    form: ViewComponentOf<'form'>;
+    field: ViewField;
+    state: ActionState;
+    value: string;
+    onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  }): ReactNode {
+    const { form, field, state, value, onChange } = params;
+    const id = is('duplicate-id')
+      ? 'v-duplicate'
+      : token({ parts: [form.id, field.name], raw: field.name, flaw: 'raw-id' });
+    const hasError = state.fieldErrors[field.name] !== undefined && !flaws.hidesErrors;
+    const describedBy = is('dangling-reference')
+      ? 'v-missing'
+      : tokenOf([form.id, field.name, 'error']);
+    const kind = field.kind === 'number' ? 'number' : 'text';
+
+    return createElement(
+      Fragment,
+      { key: field.name },
+      createElement('label', { htmlFor: id }, field.label),
+      // A hidden input carries a value the user never sees (a tracker, a token): it is its own element, since a user cannot type into it.
+      ...(is('hidden-input') ? [createElement('input', { type: 'hidden', value: 'x' })] : []),
+      createElement('input', {
+        'data-field': field.name,
+        type: is('password-input') ? 'password' : kind,
+        id,
+        name: token({ parts: [form.id, field.name, 'name'], raw: field.name, flaw: 'raw-name' }),
+        className: is('raw-class') ? field.name : 'sw-field',
+        ...(is('credential-autocomplete') && { autoComplete: 'current-password' }),
+        ...(is('pattern-redos') && { pattern: '(a+)+$' }),
+        ...((hasError || is('dangling-reference')) && { 'aria-describedby': describedBy }),
+        value,
+        onChange,
+      }),
     );
   }
 
@@ -103,10 +137,10 @@ export function probeCatalogue(flaws: ProbeFlaws = {}): Catalogue<ReactNode> {
       };
 
       return [
-        createElement('input', {
-          key: field.name,
-          'data-field': field.name,
-          type: field.kind === 'number' ? 'number' : 'text',
+        fieldInput({
+          form: component,
+          field,
+          state: action.state,
           value: shown(values[field.name]),
           onChange,
         }),
@@ -117,6 +151,7 @@ export function probeCatalogue(flaws: ProbeFlaws = {}): Catalogue<ReactNode> {
       'form',
       {
         'data-component': component.id,
+        ...(flaws.unsafe === 'form-action' && { action: '/submit' }),
         onSubmit: (event: { preventDefault: () => void }) => {
           if (!flaws.nativeSubmit) event.preventDefault();
           press('submit', () => action.dispatch())();
@@ -129,7 +164,7 @@ export function probeCatalogue(flaws: ProbeFlaws = {}): Catalogue<ReactNode> {
         { type: 'submit', disabled: action.state.status === 'pending' },
         component.submit.label,
       ),
-      createElement(Problems, { state: action.state }),
+      createElement(Problems, { state: action.state, owner: component.id }),
     );
   }
 
@@ -148,15 +183,24 @@ export function probeCatalogue(flaws: ProbeFlaws = {}): Catalogue<ReactNode> {
       'div',
       { 'data-component': component.id },
       createElement('p', null, viewText(component)),
-      ...component.options.map(({ value }) =>
-        createElement('input', {
-          key: value,
-          type: 'checkbox',
-          'data-option': value,
-          checked: picked.includes(value),
-          onChange: () => select(toggled(value)),
-        }),
-      ),
+      ...component.options.map(({ value, label }) => {
+        const id = tokenOf([component.id, 'option', value]);
+
+        return createElement(
+          Fragment,
+          { key: value },
+          createElement('input', {
+            type: 'checkbox',
+            id,
+            name: tokenOf([component.id, 'choice']),
+            className: 'sw-option',
+            'data-option': value,
+            checked: picked.includes(value),
+            onChange: () => select(toggled(value)),
+          }),
+          createElement('label', { htmlFor: id }, label),
+        );
+      }),
       createElement(
         'button',
         { type: 'button', onClick: press('send', () => action.dispatch()) },
@@ -241,6 +285,7 @@ export function probeCatalogue(flaws: ProbeFlaws = {}): Catalogue<ReactNode> {
 
   return defineCatalogue<ReactNode>({
     ...minimalReactCatalogue(),
+    ...unsafeRenderers(flaws),
     button: rendered(Button),
     form: rendered(Form),
     choice: rendered(Choice),

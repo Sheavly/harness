@@ -34,8 +34,67 @@ export type ResizeStandIn = {
   restore: () => void;
 };
 
+/** What watches a page while a fixture is mounted: what it found so far, and how to stop. */
+export type PageWatch = {
+  /** The unsafe things found in what changed since the last time, and the shadow roots made. */
+  collect: () => string[];
+  stop: () => void;
+};
+
+/** The children of the head and the body, as they were before a fixture was mounted. */
+export type PageBaseline = { head: Element[]; body: Element[] };
+
 /** The gestures a probe control can be made to ignore. */
 export type ProbeGesture = 'press' | 'submit' | 'send' | 'confirm' | 'page' | 'sort';
+
+/**
+ * The unsafe ways a probe draws, each what a DOM sweep must refuse by name. Text: HTML, a `style`,
+ * a handler, a `javascript:` link, a link with no `rel`, an `iframe` with `srcdoc`, any element
+ * (`ProbeFlaws.element`) or attribute (`ProbeFlaws.attribute`) no allow-list names, a hidden
+ * character in the text or in an attribute, a shadow root closed or open, an element put into the
+ * `head`, one left in the `body` after unmount, and one injected later (a timer, a microtask, a
+ * mutation observer). Image: a `data:` source and one that is not a blob. Form: an `action`.
+ */
+export type ProbeUnsafe =
+  | 'inner-html'
+  | 'style-attribute'
+  | 'handler-attribute'
+  | 'javascript-link'
+  | 'link-without-rel'
+  | 'srcdoc'
+  | 'forbidden-element'
+  | 'unknown-attribute'
+  | 'hidden-character-text'
+  | 'hidden-character-attribute'
+  | 'closed-shadow-root'
+  | 'open-shadow-root'
+  | 'head-injection'
+  | 'leaked-node'
+  | 'timeout-injection'
+  | 'microtask-injection'
+  | 'observer-injection'
+  | 'data-image'
+  | 'foreign-image'
+  | 'form-action'
+  | 'raw-id'
+  | 'raw-name'
+  | 'raw-class'
+  | 'duplicate-id'
+  | 'dangling-reference'
+  | 'password-input'
+  | 'hidden-input'
+  | 'credential-autocomplete'
+  | 'pattern-redos'
+  | 'role-spoof'
+  | 'dir-spoof'
+  | 'lang-bad'
+  | 'tabindex-zero'
+  | 'target-self'
+  | 'lookalike-link'
+  | 'userinfo-link'
+  | 'attribute-set-and-removed'
+  | 'bidi-added-and-removed'
+  | 'adopted-stylesheet';
 
 /** How a probe catalogue is made to fail, so a test can show the mount notices. */
 export type ProbeFlaws = {
@@ -51,4 +110,10 @@ export type ProbeFlaws = {
   dropsFill?: boolean;
   /** Components that draw no error and no field message. */
   hidesErrors?: boolean;
+  /** A component that draws something unsafe, as the sweep must refuse it. */
+  unsafe?: ProbeUnsafe;
+  /** The tag `unsafe: 'forbidden-element'` draws in place of the text. */
+  element?: string;
+  /** The attribute `unsafe: 'unknown-attribute'` puts on the text. */
+  attribute?: { name: string; value: string };
 };

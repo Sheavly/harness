@@ -175,6 +175,101 @@ file starts with `// @vitest-environment jsdom` and calls the suites with
 (`src/testing/resize.fake.ts`) is the `ResizeObserver` jsdom lacks, for a test that sets a
 container's width.
 
+`sweepFixtures({ mount, fixtures? })` (`src/testing/fixture-sweep.fake.ts`) is the executable guard
+for "no HTML, style or code comes from view content". It mounts every fixture of the three suites
+and three hostile views (`hostile-fixture.fake.ts`: markup in the text, label or title of 14 of
+the 16 components, answers full of markup, and links that run code), and looks at the whole
+document (`html`, so the head and the body, whatever a portal put there) once drawn and after each
+step of an interaction fixture, once the timers and microtasks it started have run. A
+`MutationObserver` for the life of each fixture sweeps every node and attribute a script adds or
+changes, even one gone a moment later, and `Element.prototype.attachShadow` is recorded for the
+sweep: a closed shadow root cannot be read, so any call fails, and an open one is walked.
+Anything a fixture leaves in the head or the body after it is unmounted is named and taken away.
+
+`unsafeMarkupIn()` (`src/testing/safe-dom.fake.ts`) judges by two allow-lists
+(`src/testing/safe-dom.constants.ts`), so what it does not know fails by name. The elements are
+`ALLOWED_ELEMENTS`: the page's structure, containers and headings, tables, `pre` and `code`,
+`progress`, the anchor and the image, the controls of a form, choice and confirm, and the inline
+marks of a text; `bdi` (the attribution label) and `mark` (a highlighted code line) are the two the
+plan's components add to the usual set. A `math`, `template`, `noscript`, `dialog`, media, `canvas`,
+`portal`, `slot`, `iframe` or any custom element, and any element outside the HTML namespace (SVG,
+MathML), is refused. The attributes are `ALLOWED_ATTRIBUTES` (`id`, `class`, `role`, `title`, `alt`,
+`lang`, `dir`, `href` on an anchor, `src` on an image, `rel`, `target`, `type`, `name`, `value`,
+the form-control ones, the table ones, `open`, `hidden`, `tabindex`, `novalidate` and `decoding`)
+plus `aria-*` and `data-*`. `width`, `height` and `pattern` are not there: sizes are classes
+(`data-size`), and a browser compiles `pattern` as a regular expression, so a view's `(a+)+$` would
+hang the page (the catalogue validates in JavaScript, as the runtime does). Every other one is
+refused by name (`xlink:href`, `poster`, `srcset`, `style`, `srcdoc`, `action`,
+`contenteditable`...), and an `on*` in any case is an inline handler.
+
+Each allowed attribute also has a VALUE rule (`src/testing/safe-dom-values.fake.ts`, the values in
+`safe-dom.constants.ts`): `id`, `name` and `for` match `^v-[a-z0-9][a-z0-9-]{0,63}$`, as does every
+word of `headers` and of the ARIA references (`aria-labelledby`, `-describedby`, `-controls`,
+`-owns`, `-activedescendant`, `-flowto`, `-details`, `-errormessage`); ids are unique in the
+document or shadow root (an id belongs to its own tree root, so the same id in two shadow roots is
+legal) and every reference resolves to an id in its own root, a `for` to something a label can
+label (`input` that is not hidden, `select`, `textarea`, `button`, `progress`, `output`); a `class` word matches `^sw-[a-z0-9-]+$`;
+`role` is one of `alert`, `status` (on `p`, `div`, `span`), `group`, `region` (on `div`), `button`
+(on `button`) and `link` (on `a`), and nothing else; `dir` is `ltr`, `rtl` or `auto`; `lang`
+matches `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`; an input is `text`, `number`, `email`, `url`,
+`checkbox` or `radio`, a button `button` or `submit`; `autocomplete` is `off` only; `target` is
+`_blank` on an anchor and `rel` holds only `noopener`, `noreferrer` and `nofollow`; `tabindex` is
+-1, or 0 on what is focusable or scrolls; `maxlength`, `minlength`, `colspan` and `rowspan` are
+digits, `min`, `max`, `step` and a progress `value` are numbers, `hidden`, `open` and the other
+flags are empty or their own name, and `scope`, `inputmode` and `decoding` come from short lists.
+`title`, `alt`, `placeholder`, `value`, `data-*` and the other `aria-*` are free text, checked for
+hidden characters like everything else. An empty value says nothing, since React writes one first.
+
+The rule for a catalogue (PR 3 builds on it): never put a view string in an `id`, a `name`, a
+`for` or a `class`. A view's `id="location"` or `name="cookie"` would clobber `document.location`
+or `document.cookie`; derive a token from a counter or a hash of the slot (the probe's
+`tokenOf()`, `src/testing/probe-token.fake.ts`), and use fixed `sw-` classes. Every form handler
+calls `preventDefault`: a form with no `action` that is submitted natively (Enter in a text field)
+navigates to the page's own address with what was typed in it, so the mount records every
+`submit` event, a step that leaves one unprevented fails, and a `submit` step presses Enter in a
+text field when the form has one.
+
+Free text, and what the sweep cannot see (rules for the components of PRs 2 and 3). `aria-label`,
+`title`, `alt`, `placeholder` and `value` are FREE TEXT to the sweep, which checks them for hidden
+characters only. A catalogue derives each from the view's own fields and never invents text for
+one: an `aria-label="Delete all"` on a button that says Cancel is spoofing, and a `title` that
+carries a URL is phishing, neither of which a sweep can tell from an honest label. A script that
+writes `el.onclick = fn` or sets `contentEditable` as a property leaves no attribute under jsdom, so
+the sweep cannot see it; the guards are the web-ui lint rules (`harness/no-web-html-injection` and
+the others in `webUiConfinement`) and React, which attaches handlers with `addEventListener`.
+The mount's submit rule is a proxy for what a real browser does with a native submission, not the
+thing itself. The observer judges a node it sees alone: ids, references and a link's visible
+destination depend on other nodes (a label and its input may be added in separate commits), so
+those are judged by the look at the whole document at each step.
+
+Links: an anchor goes to http, https or mailto, with no user in its address (`https://good.test@evil.test`),
+with `rel="noopener noreferrer"`, and shows its destination as a whole word of the text of its
+parent (delimited by space, brackets or the ends): the URL as the browser reads it (host in any
+case, path as written, an `xn--` host as punycode), or the mailto address. `good.test.evil.example`
+is not `good.test`, and a link that shows nothing of where it goes fails. An image's `src` must be
+a `blob:` URL, a `javascript:`, `data:` or `vbscript:` URL is refused in any attribute that holds
+one (read as a browser reads a scheme), and a control, bidi or zero-width character is refused in
+any text and in any attribute value, including one a script set and removed in the same turn.
+
+The sweep also refuses an adopted stylesheet on the document or a shadow root (a constructable
+one restyles the page with no element and no `style` attribute; the CSP allows it). It cannot spy
+on `CSSStyleSheet` construction under jsdom, so that check is the guard.
+
+What the sweep cannot see: CSS (styling is by classes, which is the catalogue's job, and the page's
+policy checks the stylesheet), and what a browser does with a document (the real-browser check). A
+catalogue's test file calls it with the same `mountDomWith({ catalogue })`, and an empty answer for
+every fixture is the pass; an empty list of fixtures is an error. `probeCatalogue({ unsafe })` draws
+what the sweep exists to refuse (39 ways: HTML, a style, a handler, a bad link, `srcdoc`, any
+element or attribute, hidden characters, shadow roots, an element in the head or left in the body,
+one injected by a timer, a microtask or an observer, a `data:` or foreign image, a form `action`,
+an id, name or class from a view string, a duplicate id, a dangling reference, a password or
+hidden input, credential autocomplete, a `pattern`, a spoofed role, direction or language, a
+`tabindex` of 0, `target=_self`, a lookalike or userinfo link, an attribute or bidi text set and
+removed in one turn, and an adopted stylesheet; `nativeSubmit` makes a form skip
+`preventDefault`), and `dom-safety.test.ts` shows that the sweep fails for each in exactly the fixtures that
+draw the component, found by running the sweep with a catalogue that writes them down. The anchor
+rules are written before a link component exists and are tested on DOM built for the purpose.
+
 A jsdom test imports workspace packages from source through the root `vitest.config.ts`, which sets
 the `@sheavly/source` condition for client modules (`resolve.conditions`, which is what a test
 under `// @vitest-environment jsdom` is resolved with) as well as for Node ones (`ssr`). The live
