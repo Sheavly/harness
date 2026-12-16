@@ -1,5 +1,20 @@
-import type { ConversationFormatError } from '@sheavly/core/errors/format.errors';
+import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
 import { ConversationsError } from '../errors/conversations.errors.js';
+
+/**
+ * Runs `read`, the first read of a stored conversation (which is what makes the store make it
+ * current), and answers a refusal for its form as `refusedForFormat` does; anything else it throws
+ * passes through as it is.
+ */
+export async function refusingForFormat<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (caughtError) {
+    if (caughtError instanceof ConversationFormatError) throw refusedForFormat(caughtError);
+
+    throw caughtError;
+  }
+}
 
 /**
  * A conversation the store refused for the form it is stored in (a version newer than this program

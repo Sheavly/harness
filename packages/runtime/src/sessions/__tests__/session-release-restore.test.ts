@@ -87,7 +87,11 @@ describe('a stored session id that appears twice', () => {
     expect(session).toBeDefined();
 
     const again = new SessionRegistry({
-      resume: { sessions: session ? [session, session] : [], lastTokens: [] },
+      resume: {
+        sessions: session ? [session, session] : [],
+        openNodes: new Map(),
+        lastTokens: [],
+      },
     });
 
     expect(again.list()).toHaveLength(1);

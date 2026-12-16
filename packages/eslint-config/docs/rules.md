@@ -568,20 +568,18 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
   - **What it rejects:** `SessionRegistry.readStoredLog`, which reads every entry of a
     conversation's old stream, through `no-restricted-properties`, and an import of the reader from its
     file (`@sheavly/runtime/sessions/stored-log.helper`), through `no-restricted-imports`. A reopen restores its sessions from the
-    tree and the agent channels (`SessionRegistry.readRestoredLog`), which reads the old stream itself
-    only for a conversation with no tree to restore from, so the reopen cannot go back to reading it.
+    tree and the agent channels (`SessionRegistry.readRestoredLog`), which never reads the old stream
+    (a conversation with no tree to restore from comes back with an empty log), so the reopen cannot
+    go back to reading it.
     It also repeats the store's `legacyStream` and `streamForMigration` member accesses (the same
     `STREAM_ACCESSOR_RESTRICTIONS` entries as the stream confinement below): this block's
     `no-restricted-properties` replaces that one for the folder, so without them the accessors
     would be callable in exactly the code that reopens a conversation.
-  - **Where it's off:** the tests, which compare a restore against the old stream on purpose, and
-    the files the stream confinement lets read the old forms in this folder: the migration helper
-    (`pre-channel-migration.helper.ts`, which calls `streamForMigration`) and the comparison
-    (`restore-compare.*`), the one place that restores both ways to compare them (the
-    migration of a conversation stored before the channels reads the old stream in `runtime`, not here).
-    The two rules exempt the same files, so neither is stricter than the other.
+  - **Where it's off:** the tests only. No file of the folder reads the old stream any more (the
+    migration of a conversation stored before the channels reads it in `runtime`, in the format
+    steps, not here).
     `stored-log-confinement.test.js` pins the rejections, and checks that every file of the folder
-    resolves the rule with these options and that only those readers do not;
+    resolves the rule with these options;
     `stream-confinement.test.js` lints a host reopen file with the config the host really applies.
   - **What it can't see:** `readStoredLog` taken off the class under another name
     (`const { readStoredLog } = SessionRegistry`: destructuring is not a member access), a relative
@@ -671,9 +669,8 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     (`packages/core/src/store/store.types.ts`, the only core entry; the protocol has none, since it
     holds no old stream file), storage's
     legacy readers and the profile and index files that take the earlier "mode" names, the
-    runtime's pre-channel migration, the restore's fallback (`readStoredLog`,
-    `channel-restore.helper.ts`, and `message-contexts.service.ts`, which only it calls), the
-    host's migration and restore-comparison helpers, and the backend's restore comparison and
+    runtime's pre-channel migration and the stream reader it and the format steps use
+    (`readStoredLog` and `message-contexts.service.ts`, which only it calls), and the backend's
     placed store, and storage's decorated store
     (`packages/storage/src/conversation-format/upgrading-store.service.ts`),
     which serves both readers as the raw store does. The terminal has no entry: its replay and its renderer read channels only. A new
@@ -715,9 +712,7 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     `RAW_STORE_USERS` for its own workspace (the same relative path in another workspace is not
     exempt): in storage, the format chain (`src/conversation-format/**`, which makes the raw store
     and decorates it) and the store's own folder (`src/conversation-store/**`); in the backend, the
-    restore comparison (`src/restore-compare/**`), whose read counting store extends the raw store
-    to prove a restore reads no more than it must, which a decorated store would blur, and which is
-    deleted with that comparison; and the format census's read-only view
+    format census's read-only view
     (`apps/backend/src/format-census/read-only-store.service.ts`, that one file), which reads through the raw
     store and throws on every write, since a decorated store would upgrade the conversation before
     the steps' checks look at it.

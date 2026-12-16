@@ -61,7 +61,11 @@ async function owed(params: {
   maxReads?: number;
 }) {
   const problems: StoredChannelsProblem[] = [];
-  const resume: StoredLog = { sessions: [main, ...params.agents], lastTokens: [] };
+  const resume: StoredLog = {
+    sessions: [main, ...params.agents],
+    openNodes: new Map(),
+    lastTokens: [],
+  };
   const notices = await owedAgentReports({
     store: params.store,
     id: ID,

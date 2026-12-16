@@ -6,6 +6,7 @@ import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { snapshotOf } from '../../testing/channel-migration.fake.js';
 import { collect } from '../../testing/collect.fake.js';
 import { expectTreeGiven, openChannelsWorld } from '../../testing/channels-world.fake.js';
+import { refusalOf, refusedOften, refusedWritingNothing } from '../../testing/format-world.fake.js';
 import { expectOnlyVersionFileWritten } from '../../testing/index-stamp.fake.js';
 import { registerStepContract } from '../../testing/step-contract.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
@@ -126,50 +127,44 @@ describe('the conversations the tree step has nothing to do for', () => {
     expect((await collect(world.upgrading.history({ id: world.id }).read())).length).toBe(4);
   });
 
-  it('does not stamp one whose stream has no entry, however often it is asked: its input is missing', async () => {
+  it('refuses one whose stream has no entry, however often it is asked: its input is missing', async () => {
     const world = await openChannelsWorld({ root: root('empty') });
 
     await writeFile(path.join(world.folder, 'stream.jsonl'), '{"seq":0');
 
     const before = await snapshotOf(world.folder);
 
-    for (let call = 0; call < 3; call += 1) {
-      expect(await world.runner.makeCurrent(world.id)).toEqual({
-        from: 1,
-        to: 1,
-        steps: 0,
-        current: false,
-      });
-    }
+    const refusal = await refusedOften({ world });
 
+    expect(refusal.message).toContain(
+      'stuck at format 1: step tree-for-channels cannot run for it',
+    );
     expect(await snapshotOf(world.folder)).toEqual(before);
-    expect(world.events).toEqual([]);
   });
 
-  it('does not stamp one stored as version 1 that has no tree and no stream, though the version file says so', async () => {
+  it('refuses one stored as version 1 that has no tree and no stream, though the version file says so', async () => {
     const world = await openChannelsWorld({ root: root('stored-empty') });
 
     await rm(path.join(world.folder, 'stream.jsonl'));
     await writeFile(world.formatFile, '{"version":1}\n');
-
-    const before = await snapshotOf(world.folder);
-
-    expect(await world.runner.makeCurrent(world.id)).toMatchObject({ from: 1, current: false });
-    expect(await snapshotOf(world.folder)).toEqual(before);
+    await refusedWritingNothing({
+      folder: world.folder,
+      ask: async () => world.runner.makeCurrent(world.id),
+    });
   });
 
-  it('does not stamp one whose index entry is missing, and gives it its tree once the index is back', async () => {
+  it('refuses one whose index entry is missing, and gives it its tree once the index is back', async () => {
     const world = await openChannelsWorld({ root: root('no-index') });
     const index = path.join(world.folder, 'index.json');
     const saved = await readFile(index, 'utf8');
 
     await rm(index);
 
-    expect(await world.runner.makeCurrent(world.id)).toMatchObject({ from: 1, current: false });
+    expect((await refusalOf(world.runner.makeCurrent(world.id))).format).toBe('not_current');
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
 
     await writeFile(index, saved);
-    await expectTreeGiven({ world, version: 4 });
+    await expectTreeGiven({ world, version: 5 });
   });
 });
 

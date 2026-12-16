@@ -14,30 +14,31 @@ const PRIVATE_PROMPT = 'private prompt that titles the conversation';
 /** A title a client chose with a rename. */
 const PRIVATE_NAME = 'private name a client gave the conversation';
 
-/** A kept conversation with an agent channel that cannot be read, closed so a reopen finds it. */
-async function conversationWithUnreadableChannel(params: { prompt?: string } = {}) {
+/**
+ * A kept conversation whose tree channel is gone (a half form: channels with no tree and no
+ * stream), closed so a reopen finds it. The reopen restores no sessions from it and says so.
+ */
+async function conversationWithoutTree(params: { prompt?: string } = {}) {
   const { prompt } = params;
   const root = await mkdtemp(path.join(tmpdir(), 'stored-channels-log-'));
   const store = new FileConversationStore({ folder: root, onProblem: () => undefined });
   const scripts = { first: [reply('OK')], ...(prompt && { [prompt]: [reply('OK')] }) };
   const api = testApi(scripts, store, undefined, storeLogs(store));
   const id = conversationIdSchema.parse(await api.start());
-  const log = store.channel({ id, channel: 'broken-1' });
 
   // A first prompt titles the conversation from what was typed.
   if (prompt) for await (const _frame of api.runOf({ id, text: prompt }));
 
-  // A numbered channel's node with a byte cursor: the migration cannot read it.
-  await log.append({
+  // A node's own title is stored in its channel; the log must never repeat it.
+  await store.channel({ id, channel: 'broken-1' }).append({
     channel: 'broken-1',
-    cursor: 'b0',
+    cursor: 's0',
     at: 1,
     type: 'opened',
     node: { id: 'broken-1', kind: 'agent', title: PRIVATE_TITLE },
   });
-  // Closed, so the repair of lost channels that follows the migration writes nothing to it.
-  await log.append({ channel: 'broken-1', cursor: 'b0', at: 2, type: 'closed' });
   await api.conversations.close(id);
+  await rm(path.join(root, 'conversations', id, 'channels', 'tree.jsonl'));
 
   return { root, id, api };
 }
@@ -51,8 +52,8 @@ async function problemLines(params: { root: string; id: string; count: number })
 }
 
 describe('what a reopen logs about the stored channels of a conversation', () => {
-  it('writes a warning with the conversation id, the kind, the channel ids and the count, and none of what is stored', async () => {
-    const { root, id, api } = await conversationWithUnreadableChannel();
+  it('writes a warning with the conversation id, the kind and the counts, and none of what is stored', async () => {
+    const { root, id, api } = await conversationWithoutTree();
 
     try {
       await api.conversations.reopen(id);
@@ -62,9 +63,8 @@ describe('what a reopen logs about the stored channels of a conversation', () =>
       expect(lines[0]).toMatchObject({
         level: 'warn',
         conversationId: id,
-        code: 'unreadable',
-        channels: 'broken-1',
-        count: 1,
+        code: 'restore_gaps',
+        reason: 'lost_sessions:0,facts_unknown:0,no_usable_tree:1',
       });
       expect(text).not.toContain(PRIVATE_TITLE);
       expect(text).not.toContain(root);
@@ -75,7 +75,7 @@ describe('what a reopen logs about the stored channels of a conversation', () =>
   });
 
   it('never writes the title a first prompt gave the conversation, in a line about it or any other', async () => {
-    const { root, id, api } = await conversationWithUnreadableChannel({ prompt: PRIVATE_PROMPT });
+    const { root, id, api } = await conversationWithoutTree({ prompt: PRIVATE_PROMPT });
 
     try {
       await api.conversations.reopen(id);
@@ -91,7 +91,7 @@ describe('what a reopen logs about the stored channels of a conversation', () =>
   });
 
   it('never writes a title a client chose, in a line about the channels or any other', async () => {
-    const { root, id, api } = await conversationWithUnreadableChannel();
+    const { root, id, api } = await conversationWithoutTree();
 
     try {
       await api.conversations.reopen(id);
@@ -116,8 +116,8 @@ describe('what a reopen logs about the stored channels of a conversation', () =>
     }
   });
 
-  it('writes the next open’s skip as its own kind, and says again nothing of the stored text', async () => {
-    const { root, id, api } = await conversationWithUnreadableChannel();
+  it('says it at every reopen while the conversation has no tree to restore from, and nothing of the stored text', async () => {
+    const { root, id, api } = await conversationWithoutTree();
 
     try {
       await api.conversations.reopen(id);
@@ -126,8 +126,7 @@ describe('what a reopen logs about the stored channels of a conversation', () =>
 
       const { lines, text } = await problemLines({ root, id, count: 2 });
 
-      expect(lines.map((line) => line.code)).toEqual(['unreadable', 'skipped_known_unreadable']);
-      expect(lines[1]).toMatchObject({ channels: 'broken-1', count: 1 });
+      expect(lines.map((line) => line.code)).toEqual(['restore_gaps', 'restore_gaps']);
       expect(text).not.toContain(PRIVATE_TITLE);
     } finally {
       await api.conversations.closeAll();

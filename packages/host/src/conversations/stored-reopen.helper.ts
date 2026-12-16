@@ -7,28 +7,25 @@ import type { ResumedAgentChannel } from '@sheavly/runtime/nodes/nodes.types';
 import type { StoredLog } from '@sheavly/runtime/sessions/sessions.types';
 import { tellProblem } from './conversations.utils.js';
 import type { StoredChannelsProblem } from './conversations.types.js';
-import {
-  closeLostStoredChannels,
-  migrateStoredChannels,
-  requireStore,
-} from './lifecycle.helper.js';
+import { closeLostStoredChannels, requireStore } from './lifecycle.helper.js';
 import { withoutUnder } from './restored-agents.helper.js';
 import { readStoredConversation, readStoredHead } from './stored-conversation.helper.js';
 
 /**
  * Reads stored conversation `id` and repairs its agent channels before this process has a node or
- * a writer of its own. The order matters: the candidates (`StoredLog.openNodes`) are read first;
- * the channels are moved to the item form; the candidates' channels are read where they stand
+ * a writer of its own. The store has made the conversation current by then (its first read does
+ * it, or refuses it for its form), so the channels are in the item form. The order matters: the
+ * candidates (`StoredLog.openNodes`) are read first; the candidates' channels are read where they stand
  * (`NodeChannelWriter.readStoredAgents`, one small read each); every candidate, the main agent
  * included, whose channel cannot be gone on from, and every session under it, is dropped from
  * `resume.openNodes` and told as `agent_channel_unreadable`, before any history is read, so an
  * agent that is dropped anyway costs no read; the histories of the candidates left are read, and
  * one that fails there is dropped with what is under it; only then is every other open node
  * channel closed as lost, keeping the final set, so a dropped agent is lost in its channel and the
- * tree and ends as a session, and a dropped main agent gets a new node and channel. A migration
- * that failed leaves channels in the old form, which read as unreadable here. The repair is best
- * effort, since the stream is the record: what could not be done is in `repaired`, for the caller
- * to announce, and does not stop the reopen. Throws `not_found` when the host keeps no store.
+ * tree and ends as a session, and a dropped main agent gets a new node and channel. A channel the
+ * chain left in the earlier form reads as unreadable here. The repair is best effort: what could
+ * not be done is in `repaired`, for the caller to announce, and does not stop the reopen. Throws
+ * `not_found` when the host keeps no store.
  */
 export async function readAndRepairStored(params: {
   store: ConversationStore | undefined;
@@ -38,11 +35,10 @@ export async function readAndRepairStored(params: {
   const { id, onProblem } = params;
   const store = requireStore({ store: params.store, id });
   const head = await readStoredHead({ store, id, onProblem });
-  const migration = await migrateStoredChannels({ store, id, onProblem });
   const channels = await NodeChannelWriter.readStoredAgents({
     store,
     id,
-    nodes: head.restoredLog.openNodes?.values() ?? [],
+    nodes: head.restoredLog.openNodes.values(),
   });
   const read = await readStoredConversation({
     store,
@@ -52,7 +48,7 @@ export async function readAndRepairStored(params: {
     onProblem,
   });
   // The final set: what the channel and history checks both left.
-  const keep = new Set(read.resume.openNodes?.values());
+  const keep = new Set(read.resume.openNodes.values());
   const { repairs, unsupported } = await closeLostStoredChannels({
     store,
     id,
@@ -63,7 +59,7 @@ export async function readAndRepairStored(params: {
 
   return {
     read: { ...read, resumed: { ...read.resumed, agents } },
-    repaired: { migration, repairs, unsupported },
+    repaired: { repairs, unsupported },
   };
 }
 

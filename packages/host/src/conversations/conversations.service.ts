@@ -217,11 +217,12 @@ export class Conversations {
   }
 
   /**
-   * Gives stored conversation `id` its channels if it was stored before the channel layout, and
-   * changes nothing else: it is not reopened, and its `updatedAt`, index, stream, history and
-   * outputs stay as they are. Answers `migrated`, `has_channels`, `nothing_to_migrate` or `failed`
-   * with a closed `reason`; a failure leaves no channels, so the next call (or a reopen) tries
-   * again. Waits for a close, a delete or a rename of `id`; throws `conversation_live` for a live
+   * Makes stored conversation `id` current through the store's format chain (`makeCurrent`) and
+   * changes nothing else: it is not reopened. Answers `migrated` (the upgrade began below the
+   * channel layout), `has_channels`, `nothing_to_migrate` or `failed` with a closed `reason`, which
+   * a later call tries again; a conversation the chain refuses (stuck below the latest version, a
+   * step that failed, newer than the program) throws `storage_failed` with the refusal's line.
+   * Waits for a close, a delete or a rename of `id`; throws `conversation_live` for a live
    * conversation or one being reopened, and `not_found` for an unknown one. A call while one runs
    * for `id` joins it, and a reopen that comes after waits for it.
    */
@@ -274,7 +275,6 @@ export class Conversations {
     announceChannelFailures({
       live,
       ...repaired,
-      preChannelFailure: read.preChannelFailure,
       onUnpublished: this.#storages.unpublished(id),
     });
 

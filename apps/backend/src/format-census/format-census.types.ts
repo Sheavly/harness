@@ -70,9 +70,11 @@ export type CensusCounts = {
   current: number;
   below: number;
   /**
-   * Below `latest` and a step's check says the chain stops: `stuck` for a step with nothing to read,
-   * `checkFailed` for a check that threw, `optionalSkipped` for the optional step's that threw. Each
-   * is counted in `stuck` too, and by step in `stuckBefore`.
+   * Below `latest` and a step that is not optional stops the chain, so the conversation is refused
+   * (`not_current`, or `upgrade_failed` for a check that threw): a step with nothing to read, or
+   * `checkFailed` for a check that threw, counted in `stuck` and by step in `stuckBefore`.
+   * `optionalSkipped` is an optional step that has nothing to read or whose check threw: the
+   * conversation opens as it is, so it is not in `stuck`.
    */
   stuck: number;
   checkFailed: number;

@@ -22,7 +22,7 @@ import { TEST_CODE } from './stream-confinement.js';
 const RAW_STORE_MODULE = '/(^|\\u002F)conversation-store\\.service(\\.js)?$/';
 
 const MESSAGE =
-  'Obtain a conversation store with `openConversationStore` (`@sheavly/storage/conversation-format/open-conversation-store.helper`); the raw `FileConversationStore` is private to the format chain. The opened store makes each conversation current (its `format.json` version and the steps of the chain) before any read or write, and refuses one stored in a newer form; a raw store skips that. Its type is `UpgradingConversationStore` (`conversation-format/upgrading-store.service`). A file that must build the raw store (the restore comparison, until it is deleted) is listed in `RAW_STORE_USERS` in `raw-store-confinement.js`, with the reason.';
+  'Obtain a conversation store with `openConversationStore` (`@sheavly/storage/conversation-format/open-conversation-store.helper`); the raw `FileConversationStore` is private to the format chain. The opened store makes each conversation current (its `format.json` version and the steps of the chain) before any read or write, and refuses one stored in a newer form; a raw store skips that. Its type is `UpgradingConversationStore` (`conversation-format/upgrading-store.service`). A file that must build the raw store (the read-only view of the format census) is listed in `RAW_STORE_USERS` in `raw-store-confinement.js`, with the reason.';
 
 /** The selectors of `harness/no-raw-conversation-store`, one entry for the message. */
 export const RAW_STORE_SELECTORS = [
@@ -47,12 +47,10 @@ export const RAW_STORE_USERS = {
   // own folder builds its parts from one another, and the attachment and output stores name the
   // class in their documentation only.
   'packages/storage': ['src/conversation-format/**', 'src/conversation-store/**'],
-  // The restore comparison counts the reads of the raw store to prove a restore reads no more than
-  // it must, which a decorated store would only blur; it goes with the comparison. The format
-  // census asks the steps' own checks about a conversation as it is stored, through a view that
-  // throws on every write (`read-only-store.service.ts`), which a decorated store would upgrade
-  // first and so hide what it is there to count.
-  'apps/backend': ['src/restore-compare/**', 'src/format-census/read-only-store.service.ts'],
+  // The format census asks the steps' own checks about a conversation as it is stored, through a
+  // view that throws on every write (`read-only-store.service.ts`), which a decorated store would
+  // upgrade first and so hide what it is there to count.
+  'apps/backend': ['src/format-census/read-only-store.service.ts'],
 };
 
 /**

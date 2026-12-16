@@ -158,6 +158,28 @@ describe('the verdict on a chain the census asks', () => {
     });
   });
 
+  it('leaves a step that is optional and has nothing to read open at its version, as the runner does, and refuses one that is not', async () => {
+    const files = await filesOfAConversation();
+    const blocked = (optional: boolean) => [
+      stepAnswering({
+        name: 'first',
+        from: 0,
+        questions: {
+          applies: false,
+          satisfied: false,
+          ...(optional && { optional: true as const }),
+        },
+      }),
+    ];
+
+    expect(await judgeChain({ steps: blocked(false), from: 0, files })).toMatchObject({
+      state: 'stuck',
+    });
+    expect(await judgeChain({ steps: blocked(true), from: 0, files })).toMatchObject({
+      state: 'optional_skipped',
+    });
+  });
+
   it('ends the run, and is not counted, when a check tries to write', async () => {
     const files = await filesOfAConversation();
     const steps = [stepAnswering({ name: 'first', from: 0, questions: { applies: 'writes' } })];

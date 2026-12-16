@@ -121,15 +121,29 @@ describe('makeCurrent on the decorated store', () => {
     expect(ran).toHaveLength(3);
   });
 
-  it('says a step that had nothing to do yet stopped the chain, and writes no version', async () => {
+  /** The three test steps, the second of which has nothing to do (`optional`, or not). */
+  async function worldWithIdleSecond(params: { optional: boolean }) {
     const [first, second, third] = testSteps();
 
     if (!first || !second || !third) throw new Error('no steps');
 
-    const world = await openFormatWorld({
+    const idle = { ...second, applies: async () => false };
+
+    return openFormatWorld({
       root: temp.path(),
-      steps: [first, { ...second, applies: async () => false }, third],
+      steps: [first, params.optional ? { ...idle, optional: true as const } : idle, third],
     });
+  }
+
+  it('rejects with not_current for a step that is not optional and had nothing to do, and writes no version past it', async () => {
+    const world = await worldWithIdleSecond({ optional: false });
+
+    expect((await refusalOf(world.upgrading.makeCurrent(world.id))).format).toBe('not_current');
+    expect(await readFormatVersion({ folder: world.folder })).toBe(1);
+  });
+
+  it('says an optional step that had nothing to do yet stopped the chain, and writes no version', async () => {
+    const world = await worldWithIdleSecond({ optional: true });
 
     expect(await world.upgrading.makeCurrent(world.id)).toEqual({
       from: 0,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ChannelEntry, LegacyStream } from '@sheavly/core/store/store.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
@@ -83,11 +84,36 @@ describe('restoring a conversation from its channels', () => {
     expect(log.gaps).toBeUndefined();
   });
 
-  it('reads the stream of the earlier form only when there is no tree to read', async () => {
+  it('throws the store error of a tree read the disk refused: no data was found, so nothing is dropped', async () => {
     const store = new StreamWatchingStore();
-    const log = await readRestoredLog({ store, id, resumedTree: undefined });
+    const failure = new StoreError({ reason: 'failed', message: 'the disk refused the read' });
+
+    await expect(readRestoredLog({ store, id, resumedTree: { failure } })).rejects.toBe(failure);
+    expect(store.streamReads).toBe(0);
+  });
+
+  it.each<[string, ResumedTree | undefined]>([
+    ['no tree stored', undefined],
+    [
+      'a tree with a damaged entry',
+      { failure: new StoreError({ reason: 'invalid', message: 'x' }) },
+    ],
+    [
+      'a tree file the store read and found damaged',
+      { failure: new StoreError({ reason: 'failed', message: 'x', damaged: true }) },
+    ],
+    ['a tree with no main agent', { ...evictedRootTree(), agents: [] }],
+  ])('gives an empty log and a gap, and reads no stream, for %s', async (_name, resumedTree) => {
+    const store = new StreamWatchingStore();
+
+    await store.channel({ id, channel: 'a1' }).append(opened);
+
+    const log = await readRestoredLog({ store, id, resumedTree });
 
     expect(log.sessions).toEqual([]);
-    expect(store.streamReads).toBe(1);
+    expect(log.lastTokens).toEqual([]);
+    expect([...log.openNodes]).toEqual([]);
+    expect(log.gaps).toEqual({ lostSessions: 0, factsUnknown: 0, noUsableTree: true });
+    expect(store.streamReads).toBe(0);
   });
 });

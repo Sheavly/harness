@@ -1,30 +1,32 @@
+import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
+import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationStore } from '@sheavly/core/store/store.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { MigrateStoredResponse, MigrationStatus } from '@sheavly/protocol/store/store.types';
 import { ConversationsError } from '../errors/conversations.errors.js';
+import { CHANNEL_LAYOUT_VERSION } from './conversations.constants.js';
 import type { PreChannelMigration, StoredChannelsProblem } from './conversations.types.js';
+import { tellProblem } from './conversations.utils.js';
 import type { FormatWatch } from './format-watch.service.js';
-import { migratePreChannelConversation } from './pre-channel-migration.helper.js';
+import { refusedForFormat } from './format-refusal.helper.js';
 import type { StoredAccess } from './stored-access.service.js';
 
 /**
- * Gives stored conversation `id` the channels of the channel layout and does nothing else: no live
- * conversation, no new agent, no history, no repair, and its index (so its `updatedAt`), stream,
- * history and outputs are not touched; only `channels/` is added. Goes through `stored`, so it waits
- * for a close, a delete or a rename of `id`, is refused with `conversation_live` for a live or
- * reopening conversation, and a repeated call joins the one running. Throws `not_found` when the
- * host keeps no such conversation. A failure is answered with its closed reason and told to
- * `onProblem` as the reopen's is; it leaves no channels, so a later migration or reopen tries again
- * (a failed reopen writes its own channels instead).
+ * Makes stored conversation `id` current through the store's format chain (`makeCurrent`) and
+ * answers what that came to, doing nothing else: no live conversation, no new agent, no repair.
+ * Goes through `stored`, so it waits for a close, a delete or a rename of `id`, is refused with
+ * `conversation_live` for a live or reopening conversation, and a repeated call joins the one
+ * running. Throws `not_found` when the host keeps no such conversation.
  *
- * The migration asks the store to make the conversation current first (`makeCurrent`: a store that
- * runs the format chain upgrades it through its steps), then looks as it always did: the channels
- * then exist when it looks, and what it finds is `has_channels`; the host's own migration is the
- * second line for what the chain left. A conversation the chain refuses is refused as it always
- * was. With `watch` (what the app tells of that store's upgrades) the migration
- * follows the upgrade of `id`: its counts are the progress, and an upgrade that finished while the
- * migration ran is the migration, answered `migrated`. A conversation an earlier call already
- * upgraded is `has_channels`, as one the reopen migrated always was.
+ * The outcome is read from the chain's report: `migrated` when the upgrade ran from a version
+ * below the channel layout (`CHANNEL_LAYOUT_VERSION`: it gave the conversation its channels or
+ * its tree, in this call or in an upgrade this call joined); `has_channels` when the conversation
+ * has channels and the chain gave it none (already current, or only a later step ran);
+ * `nothing_to_migrate` when it has none at all. A conversation the chain refuses (newer than the
+ * program, stuck below the latest version, a step that failed) is refused with `storage_failed`
+ * and the refusal's own line, as a reopen's is. Any other failure is answered `failed` with its
+ * closed reason and told to `onProblem`. With `watch` (what the app tells of that store's
+ * upgrades) the chain's counts are the progress.
  */
 export async function migrateStoredConversation(params: {
   store: ConversationStore;
@@ -50,33 +52,52 @@ export async function migrateStoredConversation(params: {
           progress.phase = 'writing';
         },
       });
-      let result: PreChannelMigration;
-      let upgraded: boolean;
 
       try {
-        // The chain first: the migration below is a second line that finds what the chain left.
-        result = await migratePreChannelConversation({
-          store,
-          id,
-          onProblem,
-          progress,
-          beforeLooking: async () => store.makeCurrent(id),
-        });
+        return await outcomeOf({ store, id, onProblem });
       } finally {
-        upgraded = following?.stop() ?? false;
+        following?.stop();
       }
-
-      // A conversation with nothing to migrate is also one that is not there: told apart only now,
-      // by reading its one index, so a call for a conversation that has channels reads none.
-      if (result.outcome === 'nothing_to_migrate') await requireStored({ store, id });
-
-      return upgraded && result.outcome === 'has_channels' ? { outcome: 'migrated' } : result;
     },
   });
 
   return migration.outcome === 'failed'
     ? { outcome: 'failed', reason: migration.reason }
     : { outcome: migration.outcome };
+}
+
+/** What making `id` current came to, as the migration's outcome. */
+async function outcomeOf(params: {
+  store: ConversationStore;
+  id: ConversationId;
+  onProblem: ((problem: StoredChannelsProblem) => void) | undefined;
+}): Promise<PreChannelMigration> {
+  const { store, id, onProblem } = params;
+
+  try {
+    const made = await store.makeCurrent(id);
+
+    if (made.steps > 0 && made.from < CHANNEL_LAYOUT_VERSION) return { outcome: 'migrated' };
+
+    if ((await store.channels(id)).length > 0) return { outcome: 'has_channels' };
+  } catch (caughtError) {
+    if (caughtError instanceof ConversationFormatError) throw refusedForFormat(caughtError);
+
+    // Never the message or the cause: they may name a path.
+    const reason = caughtError instanceof StoreError ? caughtError.reason : 'unexpected';
+
+    tellProblem({
+      onProblem,
+      problem: { id, kind: 'migration_failed', error: reason },
+    });
+
+    return { outcome: 'failed', reason };
+  }
+
+  // A conversation with no channels is also one that is not there: told apart by its one index.
+  await requireStored({ store, id });
+
+  return { outcome: 'nothing_to_migrate' };
 }
 
 /** How far the migration of stored conversation `id` is; `not_found` when the host keeps no such one. */

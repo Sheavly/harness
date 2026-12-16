@@ -19,10 +19,16 @@ export type FormatVersion = number;
  * `newer_version` its version is newer than this code knows, `unreadable_version_file` the file
  * that holds the version cannot be read or is not what it should be, `upgrade_failed` a step could
  * not finish (the conversation stays at the version it had), `step_check_failed` a step finished
- * and its own check of the result refused it.
+ * and its own check of the result refused it, `not_current` the steps stopped below the latest
+ * version because a step that is not `optional` has no input to work on (a damaged or empty
+ * stream, a history that is a link): the conversation is refused rather than opened in an old form.
  */
 export type FormatReason =
-  'newer_version' | 'unreadable_version_file' | 'upgrade_failed' | 'step_check_failed';
+  | 'newer_version'
+  | 'unreadable_version_file'
+  | 'upgrade_failed'
+  | 'step_check_failed'
+  | 'not_current';
 
 /** What `ConversationFiles.readJsonDocument` found: nothing, a file it could not use, or its value. */
 export type JsonDocument =
@@ -154,10 +160,12 @@ export type StepContext = {
  * of every schema it reads and writes and imports nothing that changes with the code.
  *
  * `applies`, when a step has it, is asked before `run` and says whether there is anything for the
- * step to do now. `false` means the conversation is not in the form the step moves yet (a stream
- * whose index is missing, say): the runner does not run the step, writes no version file (unless
- * `satisfied`, below, says the work is done), and stops the chain there, leaving the conversation at the version it had so that the next access
- * asks again. It must be cheap, since it is asked at every access until it says `true`, and it
+ * step to do now. `false` means the conversation is not in the form the step moves (a stream
+ * whose first line is not an entry, say): the runner does not run the step and writes no version
+ * file (unless `satisfied`, below, says the work is done). The chain stops there: a step that is
+ * not `optional` refuses the conversation (`not_current`, remembered like a failed step while the
+ * files are unchanged), an optional one lets it open at the version it had and asks again at the
+ * next access. It must be cheap, since it is asked at every access until it says `true`, and it
  * reads no more than it needs to decide. A step without it always applies.
  *
  * `satisfied`, when a step has it, tells the two reasons `applies` can be `false` apart. It is
@@ -183,8 +191,8 @@ export type FormatStep = {
   readonly optional?: true;
   /**
    * The step rewrites a file that a writer appends to (a history log). A conversation that was let
-   * through un-upgraded (a step before this one, or this one, had nothing to do yet, or an optional
-   * one failed) is opened as it is stored, so a writer may exist for it from then on: the runner
+   * through un-upgraded (an optional step before this one had nothing to do or failed) is opened as
+   * it is stored, so a writer may exist for it from then on: the runner
    * never asks such a step about that conversation again until the process restarts, since a
    * rewrite that renames a new file over the log would lose what the writer appends meanwhile. It
    * also stops the step from reading every such file at every access. Only a step that replaces a

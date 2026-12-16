@@ -47,7 +47,20 @@ describe('reopening a conversation whose completed sub-agent owes a report it ca
     await backend.conversations.closeAll();
   });
 
-  it.each<HistoryDamage>(['malformed_record', 'not_json', 'seq_gap', 'long_line'])(
+  // A line past the line limit is damage the history step cannot work around (it cannot read the
+  // line to look for a notice in it), so the chain refuses the conversation: it does not open.
+  it('refuses the conversation, answering 507 storage_failed, when a sub-agent history has a line past the limit', async () => {
+    const owing = await runOwingAReport();
+
+    await damageHistory({ file: owing.agentHistory, damage: 'long_line' });
+
+    const { backend, status } = await reopened(owing);
+
+    expect(status).toBe(507);
+    await backend.conversations.closeAll();
+  });
+
+  it.each<HistoryDamage>(['malformed_record', 'not_json', 'seq_gap'])(
     'says the report is lost, not that the sub-agent was interrupted, when its history has a %s',
     async (damage) => {
       const owing = await runOwingAReport();

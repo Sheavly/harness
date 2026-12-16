@@ -41,7 +41,7 @@ describe('the format census tool', () => {
       // The live one is read too; the conversation whose history is a link is counted apart.
       conversations: CENSUS_FORMS.length,
       below: 16,
-      stuck: 8,
+      stuck: 6,
       unreadable: 1,
       noUsableTree: 14,
       live: 1,

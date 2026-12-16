@@ -17,7 +17,7 @@ import type {
   StoredConversationState,
   StoredHead,
 } from './conversations.types.js';
-import { migratePreChannelConversation } from './pre-channel-migration.helper.js';
+import { refusingForFormat } from './format-refusal.helper.js';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import {
   interruptedIfAbandoned,
@@ -55,11 +55,11 @@ export async function listStoredConversations(params: {
  * The first half of reading what reopening conversation `id` needs from `store`: its index entry,
  * its repaired main history, the tree channel and the sessions (`resume`, whose `openNodes` are the
  * sub-agents it may go on with), and nothing of the sub-agents' histories. Throws `not_found` when
- * the store has no such conversation, and a `StoreError` when its entries have a gap. A
- * conversation stored before the channel layout is given its channels first
- * (`migratePreChannelConversation`), so the tree and the sessions read are the migrated set. What
- * the caller learns of the channels meanwhile narrows `openNodes` before `readStoredConversation`
- * reads the histories of the ones left.
+ * the store has no such conversation, a `ConversationFormatError` as `storage_failed` when the
+ * store refuses it for its form (the store makes a conversation current at its first read, so one
+ * that is not is refused there, before anything is restored), and a `StoreError` when its entries
+ * have a gap. What the caller learns of the channels meanwhile narrows `openNodes` before
+ * `readStoredConversation` reads the histories of the ones left.
  */
 export async function readStoredHead(params: {
   store: ConversationStore;
@@ -67,8 +67,6 @@ export async function readStoredHead(params: {
   onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
 }): Promise<StoredHead> {
   const { store, id, onProblem } = params;
-  const migration = await migratePreChannelConversation({ store, id, onProblem });
-  const preChannelFailure = migration.outcome === 'failed' ? migration.reason : undefined;
   const stored = (await store.list()).find((conversation) => conversation.id === id);
 
   if (!stored) {
@@ -78,7 +76,7 @@ export async function readStoredHead(params: {
     });
   }
 
-  const logged = await readHistoryEntries(store.history({ id }));
+  const logged = await refusingForFormat(async () => readHistoryEntries(store.history({ id })));
   const at = now();
   const repaired = repairHistory({ messages: logged, at });
 
@@ -87,8 +85,8 @@ export async function readStoredHead(params: {
   // Where the tree channel stands and the tree it builds, for its writer to go on from. A channel
   // it cannot go on from is a failure in this value, not an error here: the conversation reopens.
   const resumedTree = await TreeChannelWriter.readStored({ store, id });
-  // The sessions come from that tree and the agent channels, not the stream: the stream is read
-  // only for a conversation whose tree cannot be used (a migration that failed, a damaged channel).
+  // The sessions come from that tree and the agent channels, never the stream: a conversation whose
+  // tree cannot be used (a half form, a damaged channel) comes back with no sessions.
   const restoredLog = await SessionRegistry.readRestoredLog({ store, id, resumedTree });
 
   // Sessions the channels could not give back are counted, once per reopen: a conversation stored
@@ -98,7 +96,6 @@ export async function readStoredHead(params: {
   }
 
   return {
-    preChannelFailure,
     stored,
     logged: logged.length,
     repaired,
@@ -123,7 +120,7 @@ export async function readStoredConversation(params: {
   onProblem?: ((problem: StoredChannelsProblem) => void) | undefined;
 }): Promise<StoredConversationState> {
   const { store, id, head, onProblem } = params;
-  const { stored, repaired, at, resumedTree, preChannelFailure } = head;
+  const { stored, repaired, at, resumedTree } = head;
   // The sub-agents it goes on with have their histories repaired like the main one, so a run can
   // continue from them; one whose history cannot be read is no longer gone on with.
   const { agents, resume } = await readRestoredAgentHistories({
@@ -158,7 +155,6 @@ export async function readStoredConversation(params: {
   const ids = await NodeIds.readStored({ store, id, known: treeNodeIdsOf(resumedTree) });
 
   return {
-    preChannelFailure,
     order,
     ids,
     stored,

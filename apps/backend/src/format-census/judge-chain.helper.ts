@@ -10,7 +10,7 @@ type Answer = 'runs' | 'satisfied' | 'blocked' | 'threw';
  * Asks step `step` the runner's two questions of `files`: a step with no `applies` always runs;
  * `applies` true means the chain will run it; false and `satisfied` true means its work is already
  * there and the version moves on; false and not satisfied means its input is missing and the chain
- * stops. A check that throws is its own answer, as the runner takes it for a failed step. Only a
+ * stops (the conversation is refused, unless the step is optional). A check that throws is its own answer, as the runner takes it for a failed step. Only a
  * write attempt is not an answer: it ends the census.
  */
 async function answerOf(params: { step: FormatStep; files: ConversationFiles }): Promise<Answer> {
@@ -58,9 +58,12 @@ export async function judgeChain(params: {
 
     if (answer === 'runs') willRun = true;
 
-    if (answer === 'blocked') return { state: 'stuck', step: step.from, unjudged };
+    if (answer === 'blocked' && !step.optional) {
+      return { state: 'stuck', step: step.from, unjudged };
+    }
 
-    if (answer === 'threw') {
+    // An optional step with no input leaves the conversation open at its version, as a failed one does.
+    if (answer === 'blocked' || answer === 'threw') {
       return {
         state: step.optional ? 'optional_skipped' : 'check_failed',
         step: step.from,

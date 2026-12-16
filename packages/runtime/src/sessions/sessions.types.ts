@@ -95,10 +95,9 @@ export type StoredLog = {
   messageContexts?: SessionMessage[];
   /**
    * The sessions a reopened conversation goes on with as they were, idle, under the node each had
-   * (`TreeSessions.openNodes`). Absent when the log was read from the stream of the earlier form,
-   * which has no nodes: every open sub-agent then ends as before.
+   * (`TreeSessions.openNodes`); empty when there is no tree to read them from.
    */
-  openNodes?: ReadonlyMap<SessionId, NodeId>;
+  openNodes: ReadonlyMap<SessionId, NodeId>;
   /**
    * Since when each of those sessions that was idle when the process ended had been (`TreeSessions.idleSince`),
    * as the stored tree's `at`. A session that was running has none: its reopen is what idles it.
@@ -112,9 +111,15 @@ export type StoredLog = {
  * What a restore from the channels left out, as counts: `lostSessions` are the sub-agents it could
  * not put back (a node with no session id, what hangs from one, a node whose parent was not seen
  * before it), `factsUnknown` the sessions whose agent channel the store could not read, so their
- * last tokens or message may be missing. Never what any of them held.
+ * last tokens or message may be missing. `noUsableTree` is set when the conversation has no tree to
+ * restore from (a half form: channels with no tree and no stream, or a tree that cannot be gone on
+ * from): it comes back with no sessions and its history intact. Never what any of them held.
  */
-export type RestoreGaps = { lostSessions: number; factsUnknown: number };
+export type RestoreGaps = {
+  lostSessions: number;
+  factsUnknown: number;
+  noUsableTree?: true;
+};
 
 /**
  * The sessions a stored tree holds, as `restoreSessions` takes them: the live ones and the released

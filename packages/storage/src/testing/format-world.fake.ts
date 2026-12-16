@@ -33,6 +33,61 @@ export async function refusalOf(run: Promise<unknown>): Promise<ConversationForm
   return expect.fail('it did not refuse');
 }
 
+/** The part of a world the refusal helpers use: the decorated store, the conversation and what it told. */
+type RefusedWorld = {
+  upgrading: UpgradingConversationStore;
+  id: ConversationId;
+  events: FormatEvent[];
+};
+
+/**
+ * Test-only: asks the decorated store for the world's conversation `calls` times, says it is
+ * refused as `not_current` every time and told once in the log, and gives back the refusal.
+ */
+export async function refusedOften(params: {
+  world: RefusedWorld;
+  calls?: number;
+}): Promise<ConversationFormatError> {
+  const { world, calls = 3 } = params;
+  let refusal: ConversationFormatError | undefined;
+
+  for (let call = 0; call < calls; call += 1) {
+    refusal = await refusalOf(world.upgrading.channels(world.id));
+    expect(refusal.format).toBe('not_current');
+  }
+
+  expect(world.events.filter(({ kind }) => kind === 'refused')).toHaveLength(1);
+
+  return refusal ?? expect.fail('it was not asked');
+}
+
+/**
+ * Test-only: runs `ask` (a call that makes the conversation in `folder` current), says it is
+ * refused as `not_current` and that no file of the folder changed, and gives back the refusal.
+ */
+export async function refusedWritingNothing(params: {
+  folder: string;
+  ask: () => Promise<unknown>;
+}): Promise<ConversationFormatError> {
+  const before = await snapshotOf(params.folder);
+  const refusal = await refusalOf(params.ask());
+
+  expect(refusal.format).toBe('not_current');
+  expect(await snapshotOf(params.folder)).toEqual(before);
+
+  return refusal;
+}
+
+/** Test-only: a refused conversation is still listed and read by the decorated store, and deleted. */
+export async function expectListedReadAndDeleted(world: RefusedWorld): Promise<void> {
+  expect(await world.upgrading.list()).toHaveLength(1);
+  expect(await world.upgrading.get(world.id)).toMatchObject({ id: world.id });
+
+  await world.upgrading.delete(world.id);
+
+  expect(await world.upgrading.list()).toEqual([]);
+}
+
 /** Test-only: the lines of the notes file in conversation folder `folder`, parsed. */
 export async function notesIn(folder: string): Promise<unknown[]> {
   const text = await readFile(path.join(folder, notesFile()), 'utf8');

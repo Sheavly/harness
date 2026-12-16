@@ -2,10 +2,9 @@
 // `@sheavly/core/store/legacy-stream.*` and are no part of the wire contract) is gone from the live
 // path: nothing makes, writes, serves or reads one while a conversation runs. What is left of it is
 // read only by the code that reads the OLD forms: the migration of a conversation stored before the
-// channels (its stream reader in storage, the planner in the runtime, the host's helper), the
-// restore's fallback for a conversation with no tree (`readStoredLog`), the comparison of the two
-// restores. Anything else that imports the type, the
-// schema or a legacy reader has gone back to producing or consuming a stream.
+// channels (its stream reader in storage, the planner and the format steps in the runtime).
+// Anything else that imports the type, the schema or a legacy reader has gone back to producing or
+// consuming a stream.
 // `baseConfig` adds `streamConfinementFor(<workspace>)` to every workspace, so a new one is covered
 // with no edit; its files are relative to the workspace, and the list of allowed paths is kept per
 // workspace, so the same relative path in another workspace is not exempt.
@@ -30,11 +29,11 @@ const LEGACY_FILES = ['stored-stream.utils', 'migration-stream.', 'legacy-stream
 const LEGACY_FOLDERS = ['legacy-effort'];
 
 const SCHEMA_MESSAGE =
-  'The old stream is gone from the live path: nothing makes, writes or reads a `LegacyStreamEntry` while a conversation runs; the run feed (`RunFeed`) and the channels carry it (`ConversationStore.channel`). Only the code that reads the OLD forms may import the old stream type or schema (`@sheavly/core/store/legacy-stream.*`): the migration (`packages/runtime/src/migration/pre-channel`, the host migration helper), the restore fallback (`readStoredLog`) and the restore comparison. Add a file to that list in `stream-confinement.js` only if it reads a stream that was stored.';
+  'The old stream is gone from the live path: nothing makes, writes or reads a `LegacyStreamEntry` while a conversation runs; the run feed (`RunFeed`) and the channels carry it (`ConversationStore.channel`). Only the code that reads the OLD forms may import the old stream type or schema (`@sheavly/core/store/legacy-stream.*`): the migration (`packages/runtime/src/migration/pre-channel` and the format steps that wrap it). Add a file to that list in `stream-confinement.js` only if it reads a stream that was stored.';
 const LEGACY_MESSAGE =
-  'This reads a conversation stored in an old form (the stream before the channels, the files before "mode" became "effort"). Only the migration, the restore fallback and the restore comparison read them, and the stores that serve them: read the live conversation from its channels (`ConversationStore.channel`), a profile or index through its store. Add a file to the list in `stream-confinement.js` only if it reads something that was stored in an old form.';
+  'This reads a conversation stored in an old form (the stream before the channels, the files before "mode" became "effort"). Only the migration reads them, and the stores that serve them: read the live conversation from its channels (`ConversationStore.channel`), a profile or index through its store. Add a file to the list in `stream-confinement.js` only if it reads something that was stored in an old form.';
 const ACCESSOR_MESSAGE =
-  '`legacyStream` and `streamForMigration` read the old stream a conversation stored before the channels. Only the migration, the restore fallback (`readRestoredLog`), the restore comparison and the stores that serve them call them: a live read comes from the channels (`ConversationStore.channel`).';
+  '`legacyStream` and `streamForMigration` read the old stream a conversation stored before the channels. Only the migration and the stores that serve them call them: a live read comes from the channels (`ConversationStore.channel`).';
 
 /**
  * The one list of forbidden modules: `no-restricted-imports` reads the globs, and the dynamic
@@ -103,8 +102,8 @@ export const READERS_OF_THE_OLD_FORMS = {
     // channels (`ConversationFiles.streamForMigration`).
     'src/conversation-format/conversation-files.helper.ts',
   ],
-  // The runtime's migration of a conversation stored before the channels, the restore's fallback
-  // for one with no tree, and the one session helper that notes a stored entry's message for it.
+  // The runtime's migration of a conversation stored before the channels, and the one session
+  // helper that notes a stored entry's message for it.
   'packages/runtime': [
     'src/migration/pre-channel/**',
     // The format step that runs that migration as the chain's first step reads the stream through
@@ -114,19 +113,11 @@ export const READERS_OF_THE_OLD_FORMS = {
     // has an entry, and through `ExistingChannelsTree`) by the port; it goes with the migration.
     'src/format-steps/tree-for-channels/**',
     'src/sessions/stored-log.helper.ts',
-    'src/sessions/channel-restore.helper.ts',
     'src/sessions/message-contexts.service.ts',
   ],
-  // The host runs the migration and compares the two restores.
-  'packages/host': [
-    'src/conversations/pre-channel-migration.helper.ts',
-    'src/conversations/restore-compare.*',
-  ],
-  // The backend compares restores of stored conversations, its placed store serves both readers,
-  // and the format census's read-only view hands the steps' own checks the readers they ask for.
+  // The backend's placed store serves both readers, and the format census's read-only view hands
+  // the steps' own checks the readers they ask for.
   'apps/backend': [
-    'src/compare-restores.ts',
-    'src/restore-compare/**',
     'src/profiles/placed-conversation-store.service.ts',
     'src/format-census/read-only-store.service.ts',
   ],

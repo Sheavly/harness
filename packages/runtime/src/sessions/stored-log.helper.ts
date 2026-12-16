@@ -79,6 +79,8 @@ export async function readStoredLog(stream: LegacyStream): Promise<StoredLog> {
   return {
     sessions: [...sessions.values()],
     ...(released.size > 0 && { released: [...released.values()] }),
+    // The stream has no nodes, so no session goes on from it.
+    openNodes: new Map(),
     lastTokens: lastTokens.entries(),
     ...(messageContexts.snapshot.length > 0 && { messageContexts: messageContexts.snapshot }),
   };

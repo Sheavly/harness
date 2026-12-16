@@ -1,4 +1,6 @@
 import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
+import type { HistoryLog } from '@sheavly/core/store/store.types';
+import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 
@@ -24,6 +26,23 @@ export class FormatRefusingStore extends MemoryConversationStore {
     this.#refuseWhenAsked(id);
 
     return super.channels(id);
+  }
+
+  override history(params: Parameters<MemoryConversationStore['history']>[0]): HistoryLog {
+    const log = super.history(params);
+
+    return {
+      ...log,
+      read: (from) => this.#readRefusing({ id: params.id, entries: log.read(from) }),
+    };
+  }
+
+  async *#readRefusing(params: {
+    id: ConversationId;
+    entries: AsyncIterable<HistoryRecord>;
+  }): AsyncGenerator<HistoryRecord> {
+    this.#refuseWhenAsked(params.id);
+    yield* params.entries;
   }
 
   override async makeCurrent(id: ConversationId) {

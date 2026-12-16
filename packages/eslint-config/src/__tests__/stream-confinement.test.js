@@ -232,16 +232,16 @@ describe('streamConfinement', () => {
     }
   });
 
-  it('exempts the host files that read the old forms from the reopen rule too, with no double standard', async () => {
+  it('refuses the store accessors in every host reopen file: the host reads no old form any more', async () => {
     const code = ['store.legacyStream(id);', 'store.streamForMigration({ id });'];
-    const workspace = 'packages/host';
 
-    for (const file of [
-      'src/conversations/pre-channel-migration.helper.ts',
-      'src/conversations/restore-compare.helper.ts',
-    ]) {
-      expect(await broken({ code, workspace, file }), file).toEqual([]);
-    }
+    expect(
+      await broken({
+        code,
+        workspace: 'packages/host',
+        file: 'src/conversations/stored-conversation.helper.ts',
+      }),
+    ).toEqual([PROPERTIES, PROPERTIES]);
   });
 
   // Each place that reads an old form is named, so a rename or a move that leaves one behind fails
@@ -254,11 +254,6 @@ describe('streamConfinement', () => {
     ['packages/storage', 'src/conversation-store/stored-stream.utils.ts'],
     ['packages/runtime', 'src/migration/pre-channel/pre-channel-planner.service.ts'],
     ['packages/runtime', 'src/sessions/stored-log.helper.ts'],
-    ['packages/runtime', 'src/sessions/channel-restore.helper.ts'],
-    ['packages/host', 'src/conversations/pre-channel-migration.helper.ts'],
-    ['packages/host', 'src/conversations/restore-compare.helper.ts'],
-    ['packages/host', 'src/conversations/restore-compare.utils.ts'],
-    ['apps/backend', 'src/restore-compare/compare-stored-restores.helper.ts'],
     ['apps/backend', 'src/format-census/read-only-store.service.ts'],
   ])('lets %s %s read the old forms', async (workspace, file) => {
     const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC, ...FORBIDDEN_READS];
@@ -267,7 +262,7 @@ describe('streamConfinement', () => {
   });
 
   it.each([
-    ['packages/runtime', 'src/sessions/__tests__/restore-legacy.test.ts'],
+    ['packages/runtime', 'src/sessions/__tests__/stored-log.test.ts'],
     ['packages/runtime', 'src/testing/pre-channel-stream.fake.ts'],
     ['packages/host', 'src/testing/legacy-stream-recording.fake.ts'],
     ['packages/testing', 'src/store/memory-store.fake.ts'],

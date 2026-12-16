@@ -51,14 +51,14 @@ describe('the census against the chain it predicts', () => {
     expect(await scanFormatCensus(kept.workspace)).toMatchObject({ current: 1, noUsableTree: 0 });
   });
 
-  it('counts a stream with no index as stuck before the first step, and the chain stops there too', async () => {
+  it('counts a stream with no index as stuck before the first step, and the chain refuses it there too', async () => {
     const kept = await earlierForm(['channels', 'format.json', 'index.json']);
 
     expect(await scanFormatCensus(kept.workspace)).toMatchObject({
       stuck: 1,
       stuckBefore: [{ step: 'stream-to-channels', count: 1 }],
     });
-    expect(await makeCurrentByTheChain(kept)).toMatchObject({ from: 0, to: 0, current: false });
+    await expect(makeCurrentByTheChain(kept)).rejects.toMatchObject({ format: 'not_current' });
     expect(await scanFormatCensus(kept.workspace)).toMatchObject({
       below: 1,
       stuck: 1,

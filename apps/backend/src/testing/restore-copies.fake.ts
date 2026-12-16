@@ -8,9 +8,10 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
 
 /**
- * Test-only: folders made for a test of the comparison tool, removed after each test. `keptOnDisk`
- * is a conversation the real runtime ran, kept in real files in one of them (closed, unless it
- * `crashed`): the folder, and the conversation's id.
+ * Test-only: folders made for a test, removed after each test. `keptOnDisk` is a conversation the
+ * real runtime ran, kept in real files in one of them (closed, unless it `crashed`), with the
+ * stream an earlier release would have left beside its channels: the folder, and the
+ * conversation's id.
  */
 export function useCopyFolders() {
   const folders: string[] = [];
@@ -20,7 +21,7 @@ export function useCopyFolders() {
   });
 
   const tempFolder = async (): Promise<string> => {
-    const folder = await mkdtemp(path.join(tmpdir(), 'compare-restores-'));
+    const folder = await mkdtemp(path.join(tmpdir(), 'kept-on-disk-'));
 
     folders.push(folder);
 
@@ -49,5 +50,5 @@ export function useCopyFolders() {
     return { workspace, id: world.id };
   };
 
-  return { tempFolder, keptOnDisk };
+  return { keptOnDisk };
 }

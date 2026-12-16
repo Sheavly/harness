@@ -94,7 +94,6 @@ describe('where the rule applies', () => {
   it.each([
     ['packages/storage', 'src/conversation-format/open-conversation-store.helper.ts'],
     ['packages/storage', 'src/conversation-store/conversation-channels.service.ts'],
-    [BACKEND, 'src/restore-compare/read-counting-store.service.ts'],
     [BACKEND, 'src/format-census/read-only-store.service.ts'],
   ])('is off for the files that must build the raw store: %s %s', async (workspace, file) => {
     expect(await applies({ workspace, file })).toBe(false);
@@ -123,13 +122,16 @@ describe('the allow-list of the raw store', () => {
       expect.arrayContaining(TEST_CODE),
     );
     expect(rawStoreConfinementFor(BACKEND).ignores).toEqual(
-      expect.arrayContaining(['src/restore-compare/**', ...TEST_CODE]),
+      expect.arrayContaining(['src/format-census/read-only-store.service.ts', ...TEST_CODE]),
     );
   });
 
   it('is the same relative path in another workspace, which is not exempt', async () => {
-    expect(await applies({ workspace: 'packages/host', file: 'src/restore-compare/x.ts' })).toBe(
-      true,
-    );
+    expect(
+      await applies({
+        workspace: 'packages/host',
+        file: 'src/format-census/read-only-store.service.ts',
+      }),
+    ).toBe(true);
   });
 });
