@@ -37,4 +37,13 @@ export const LAUNCHER_ENTRIES = {
     'testing/serve-process.types',
   ],
   '@sheavly/terminal': ['chat/start.helper', 'chat/chat-failure.helper', 'setup/run-setup.helper'],
+  // The loopback gateway of the web UI: `sheavly web` starts it in its own process and hands it the
+  // token as an argument; the app itself says where its built page is and which dev server
+  // address it accepts, so the launcher can refuse a bad one before it looks for anything.
+  '@sheavly/web-ui': [
+    'gateway/start-gateway.helper',
+    'gateway/gateway.types',
+    'gateway/client-dir.helper',
+    'dev-server/dev-server-target.utils',
+  ],
 };

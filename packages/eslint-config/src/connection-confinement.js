@@ -60,6 +60,8 @@ export const connectionConfinement = {
               '@sheavly/backend/*',
               '@sheavly/terminal',
               '@sheavly/terminal/*',
+              '@sheavly/web-ui',
+              '@sheavly/web-ui/*',
             ],
             message: START_MESSAGE,
           },

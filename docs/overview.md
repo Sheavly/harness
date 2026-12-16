@@ -124,6 +124,7 @@ flowchart BT
   workspace --> runtime
   sheavly --> backend
   sheavly --> terminal
+  sheavly --> web_ui
 ```
 
 <!-- graph:end -->

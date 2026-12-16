@@ -43,7 +43,7 @@ describe('the sheavly command, from the checkout', () => {
     });
   }, 60_000);
 
-  it('lists chat, connection, conversations, doctor, serve, service and setup, and nothing that does not exist, with --help', async () => {
+  it('lists chat, connection, conversations, doctor, serve, service, setup and web, and nothing that does not exist, with --help', async () => {
     const { exit, out } = await outcome(await cli.startAndWaitForExit({}, ['--help']));
 
     expect(exit.code).toBe(0);
@@ -55,6 +55,7 @@ describe('the sheavly command, from the checkout', () => {
       'serve',
       'service',
       'setup',
+      'web',
     ]);
   }, 60_000);
 

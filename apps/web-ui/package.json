@@ -16,6 +16,24 @@
     "domain": "generic"
   },
   "private": true,
+  "exports": {
+    "./gateway/start-gateway.helper": {
+      "@sheavly/source": "./src/gateway/start-gateway.helper.ts",
+      "default": "./dist/gateway/start-gateway.helper.js"
+    },
+    "./gateway/gateway.types": {
+      "@sheavly/source": "./src/gateway/gateway.types.ts",
+      "default": "./dist/gateway/gateway.types.js"
+    },
+    "./gateway/client-dir.helper": {
+      "@sheavly/source": "./src/gateway/client-dir.helper.ts",
+      "default": "./dist/gateway/client-dir.helper.js"
+    },
+    "./dev-server/dev-server-target.utils": {
+      "@sheavly/source": "./src/dev-server/dev-server-target.utils.ts",
+      "default": "./dist/dev-server/dev-server-target.utils.js"
+    }
+  },
   "dependencies": {
     "@sheavly/client": "^0.0.0",
     "@sheavly/protocol": "^0.1.0",

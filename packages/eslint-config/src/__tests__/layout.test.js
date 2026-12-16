@@ -409,7 +409,7 @@ describe('the launcher', () => {
     };
 
     expect(layoutProblems(layout)).toEqual([
-      "sheavly depends on @sheavly/web, an app it doesn't launch: the launcher runs only @sheavly/backend, @sheavly/terminal. A new one is a reviewed entry in LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js)",
+      "sheavly depends on @sheavly/web, an app it doesn't launch: the launcher runs only @sheavly/backend, @sheavly/terminal, @sheavly/web-ui. A new one is a reviewed entry in LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js)",
     ]);
   });
 
@@ -420,7 +420,7 @@ describe('the launcher', () => {
     };
 
     expect(layoutProblems(layout)).toContain(
-      "sheavly depends on constructor, an app it doesn't launch: the launcher runs only @sheavly/backend, @sheavly/terminal. A new one is a reviewed entry in LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js)",
+      "sheavly depends on constructor, an app it doesn't launch: the launcher runs only @sheavly/backend, @sheavly/terminal, @sheavly/web-ui. A new one is a reviewed entry in LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js)",
     );
   });
 
@@ -479,6 +479,80 @@ describe('the launcher', () => {
     ).toEqual([]);
     expect(layoutProblems(layout({ './setup/setup.helper': entry('setup.helper') }))).toEqual([
       "@sheavly/terminal exports ./setup/setup.helper, which the launcher isn't listed to import: an app exports only its entries in LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js), a reviewed edit. Remove it, or add it there if the launcher runs it",
+    ]);
+  });
+
+  it('lets the launcher run the web UI through its reviewed entries, and nothing next to them', () => {
+    const entry = ({ module, file }) => ({
+      '@sheavly/source': `./src/${module}/${file}.ts`,
+      default: `./dist/${module}/${file}.js`,
+    });
+    const webUi = (exports) =>
+      app({
+        name: 'web-ui',
+        domain: 'generic',
+        exports,
+        modules: [
+          {
+            name: 'gateway',
+            files: [
+              'start-gateway.helper',
+              'gateway.types',
+              'client-dir.helper',
+              'gateway.service',
+            ],
+          },
+          { name: 'dev-server', files: ['dev-server-target.utils', 'dev-socket.helper'] },
+        ],
+      });
+    const layout = (exports) => ({
+      '@sheavly/web-ui': webUi(exports),
+      sheavly: launcher({ dependsOn: ['@sheavly/web-ui'] }),
+    });
+    const listed = {
+      './gateway/start-gateway.helper': entry({ module: 'gateway', file: 'start-gateway.helper' }),
+      './gateway/gateway.types': entry({ module: 'gateway', file: 'gateway.types' }),
+      './gateway/client-dir.helper': entry({ module: 'gateway', file: 'client-dir.helper' }),
+      './dev-server/dev-server-target.utils': entry({
+        module: 'dev-server',
+        file: 'dev-server-target.utils',
+      }),
+    };
+
+    expect(layoutProblems(layout(listed))).toEqual([]);
+    expect(
+      layoutProblems(
+        layout({
+          ...listed,
+          './dev-server/dev-socket.helper': entry({
+            module: 'dev-server',
+            file: 'dev-socket.helper',
+          }),
+        }),
+      ),
+    ).toEqual([
+      "@sheavly/web-ui exports ./dev-server/dev-socket.helper, which the launcher isn't listed to import: an app exports only its entries in LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js), a reviewed edit. Remove it, or add it there if the launcher runs it",
+    ]);
+    expect(
+      layoutProblems(
+        layout({
+          ...listed,
+          './gateway/gateway.service': entry({ module: 'gateway', file: 'gateway.service' }),
+        }),
+      ),
+    ).toEqual([
+      "@sheavly/web-ui exports ./gateway/gateway.service, which the launcher isn't listed to import: an app exports only its entries in LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js), a reviewed edit. Remove it, or add it there if the launcher runs it",
+    ]);
+  });
+
+  it('refuses a web UI the launcher depends on with no exports map', () => {
+    const layout = {
+      '@sheavly/web-ui': app({ name: 'web-ui', domain: 'generic' }),
+      sheavly: launcher({ dependsOn: ['@sheavly/web-ui'] }),
+    };
+
+    expect(layoutProblems(layout)).toEqual([
+      '@sheavly/web-ui is run by the launcher but has no `exports` map: without one Node opens every file of it. Export each of its LAUNCHER_ENTRIES (packages/eslint-config/src/layout.js), as `./<module>/<file>.<kind>`',
     ]);
   });
 

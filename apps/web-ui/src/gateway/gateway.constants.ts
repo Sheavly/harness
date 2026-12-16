@@ -36,6 +36,15 @@ export const LAUNCH_FRAGMENT_KEY = 'code';
 export const PAGE_SOURCE_MESSAGE =
   'The web UI gateway needs exactly one page source: the folder of the built page, or a dev server.';
 
+/**
+ * Where `npm run build -w @sheavly/web-ui` writes the page, from the app's own folder: the same
+ * folder as `build.outDir` of `vite.config.mjs`, which a test holds to this.
+ */
+export const BUILT_CLIENT_FOLDER = 'dist/client';
+
+/** From a module of `src/gateway` or `dist/gateway` to the app's own folder. */
+export const APP_FOLDER_FROM_GATEWAY = '../..';
+
 /** The message when the gateway cannot listen. It names no address. */
 export const LISTEN_FAILED_MESSAGE =
   'The web UI gateway could not start listening on this machine.';

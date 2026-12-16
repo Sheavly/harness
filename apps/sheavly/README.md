@@ -16,6 +16,7 @@ npm run sheavly -- connection --json | jq .url  # the server's connection, as JS
 npm run sheavly -- conversations list           # your conversations, newest first; what still runs is marked
 npm run sheavly -- conversations resume a1b2    # the chat on one of them, by the start of its id
 npm run sheavly -- doctor           # what is installed, what runs and what is wrong
+npm run sheavly -- web              # the web UI of your running server, in the browser (needs a build of it)
 node apps/sheavly/dist/cli.js chat  # after `npm run build`
 ```
 
@@ -47,6 +48,19 @@ first.
 | `service <action>`        | Runs the server as a systemd user service: install, uninstall, start, stop, restart, status, logs    |
 | `setup`                   | Runs the guided setup (profile, model, key) on your server, or one it starts and stops itself        |
 | `doctor`                  | Reports Node, the home, the server and the profile; exits 1 when one is wrong                        |
+| `web [options]`           | Opens the web UI of your running server in the browser, through a loopback gateway                   |
+
+`web` finds your running server as `chat` does, proves it with its handshake, starts the web UI's
+gateway on 127.0.0.1 and opens your browser on it, so the page reaches the server without the
+browser ever holding its token. Build the page once with `npm run build -w @sheavly/web-ui`; with
+`--dev-server <url>` it serves the page from a dev server on this machine instead
+(`npm run dev -w @sheavly/web-ui`; its address is checked, and it must answer, before anything
+else is looked for), and with `--no-open` it prints the link for you to open. It prints the
+gateway's address, never the token, and never the one-time code unless you asked for the link;
+Ctrl+C, SIGTERM or SIGHUP stops it at once with exit code 0, at any moment (also while it is
+still starting, when it prints nothing)
+([design](docs/design.md#the-commands)). Opening the link puts its code in the browser's command
+line for a moment, which another user of the machine can read.
 
 `conversations` works on the conversations your server holds, running or stored, through its
 API, and picks the server as `chat` does: the one `BACKEND_URL` names (with `BACKEND_TOKEN`)
@@ -131,7 +145,7 @@ one). A command that fails exits 1 with one line, and so does `serve` with an ar
 server doesn't read (it takes `--trust` only), before anything starts. `SHEAVLY_DEBUG=1` prints
 the stack instead. Its modules are
 `dispatch/` (the table of commands, the help and the exit codes), `serve/`, `service/`, `chat/`,
-`connection/`, `conversations/`, `setup/`, `doctor/` and `version/`, and `cli.ts`, the entry that wires them to the
+`connection/`, `conversations/`, `setup/`, `doctor/`, `web/` and `version/`, and `cli.ts`, the entry that wires them to the
 process. It exports nothing.
 
 ## Docs

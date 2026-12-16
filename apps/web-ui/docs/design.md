@@ -142,3 +142,31 @@ drives every route of the API; `no-token-leak.test.ts` records a whole session a
 byte for the token in nine forms; `gateway-smuggling.test.ts` writes requests node's client will
 not; `gateway-streaming.test.ts` and `proxy-streaming.test.ts` hold the first bytes of a stream
 and an upload against the other side still going.
+
+## Lint rules that hold the source
+
+The source of the whole app, the gateway and the page, is checked with four rules that
+`@sheavly/eslint-config` provides and `eslint.config.js` spreads in as `webUiConfinement`:
+`harness/no-web-html-injection` (no `innerHTML`, `dangerouslySetInnerHTML`, `document.write` and
+the other ways to turn a string into markup), `harness/no-web-dynamic-code` (no `eval`,
+`new Function`, string timers or a `script` element made by `createElement`),
+`harness/no-web-storage` (no `localStorage`, `sessionStorage` or write to `document.cookie`) and
+`harness/no-web-testing-import` (production code imports no `testing/` folder and no `.fake`
+module). The page runs under a policy that would refuse the same things in the browser; the rules
+refuse them at review time, so a violation is a lint error and not a blank page.
+
+Only tests and fakes are exempt, and by what they are called (`__tests__/`, `*.test.*`,
+`*.fake.*`), never by where they are: a jsdom test reads what the page drew, but a helper in
+`src/testing/` that is not a fake is source, because production can import it. The rules are a
+best-effort guard for the cheap and likely patterns: a name built at run time, `Reflect.get`, a
+global object held in a variable and the constructor reached through a function are inherent gaps,
+and the page's Content-Security-Policy (no `unsafe-eval`, no `unsafe-inline`, Trusted Types) is the
+backstop that refuses what the rules miss. `vite.config.mjs`, `index.html` and a `public/` folder
+are outside the rules; what guards the built `index.html` is `src/shell/__tests__/bundle-build.test.ts`,
+which builds the page and refuses an inline script or style in it. The forms each rule sees, and the
+list of what stays with review, are in the rules doc of the lint package.
+`src/__tests__/lint-confinement.test.ts` lints each kind of source file, a helper of `testing/`
+and each sink through the app's real config, and shows the tests and fakes are out of it.
+
+Only `sheavly web` imports this package, and only through the entries its `exports` list; a lint
+rule of the launcher keeps every other file of that app from importing it.

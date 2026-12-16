@@ -865,6 +865,64 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   component that renders an unescaped string by a route no selector sees (a string handed to
   `<Text>` in a file on the list, `String.raw`, a `ReactNode` built elsewhere, an `ink-text` tag
   held in a variable), and a relative import of an Ink file by path.
+- **The web UI's page** (`harness/no-web-html-injection`, `harness/no-web-dynamic-code`, `harness/no-web-storage` and `harness/no-web-testing-import`,
+  the source of `apps/web-ui` only; only tests and fakes, named as such, are exempt): the page
+  runs in the user's browser under a policy with no inline script and Trusted Types, and the
+  gateway beside it has no use for the same things, so the whole of `src/` is held to four
+  rules, one per family so a `files:` override can switch one off with its reason. A file is
+  exempt by its exact name, never by the folder it is in: a file in a `__tests__/` folder, a
+  name that ends in `.test.ts` or `.test.tsx`, or one that ends in `.fake.ts` or `.fake.tsx`. A
+  name with further dotted segments (`y.fake.helper.ts`, `z.fake.utils.ts`, `x.test.helper.ts`)
+  is not a test or a fake and is linted like production, as is a helper in a `testing/` folder
+  that is not a fake, since production can import both. (1) HTML from a string: the names `innerHTML`, `outerHTML`, `insertAdjacentHTML`,
+  `setHTMLUnsafe`, `parseHTMLUnsafe`, `createContextualFragment`, `srcdoc`, `srcDoc` and
+  `dangerouslySetInnerHTML`, as a member (a dot, optional chaining, a literal or template key),
+  as a property of an object or a destructuring pattern, or as a JSX attribute; `document.write`
+  and `document.writeln` (a member, a computed literal, `window.document.write`, a destructuring
+  of `document`); `setAttribute` with `srcdoc` or an event handler as its first argument, in any
+  case (`'SRCDOC'`, `'OnClick'`: `on` followed by letters only, so `'online'` is a false
+  positive accepted on purpose, while `'data-online'` and `'aria-label'` are not matched);
+  `document.open()`; and keeping `document` in another variable (`const d = document`,
+  `d = document`, `const d = window.document`, `const { document: d } = window`, also through
+  `globalThis`, `self` and `top`), which would hide the last two from the rule.
+  (2) Code from a string: `eval` (a call, an alias, `(0, eval)`, a member or a destructuring of a
+  global object), `Function` as a value anywhere (`new Function(...)`, `Function(...)`,
+  `const F = Function`; the type, `Function.prototype` and `instanceof Function` are not one),
+  a string, a template or a concatenation with a string literal given to `setTimeout` or
+  `setInterval` (also through a global object), and `createElement('script')`. (3) Web storage:
+  `localStorage` and `sessionStorage` as an identifier, a member of a global object (a dot, a
+  literal or a template key) or a destructuring of one, and a write to `document.cookie`. The
+  global objects are `window`, `globalThis`, `self`, `top`, `parent` and `frames`, and a member
+  that leads to one: `window.top`, `document.defaultView` and `frame.contentWindow`. A member, a
+  property key or a declared field that only happens to share a name (`obj.eval()`,
+  `{ localStorage: 1 }`, `type Stores = { localStorage: Storage }`) is not one; neither is a
+  word in a comment, a string or JSX text. (4) Test helpers: a relative import, re-export or
+  dynamic import (a string literal, or a template literal with no expression) of a path with a
+  `testing` folder in it, or whose last segment has a `.fake` or `.test` dotted segment
+  (`y.fake`, `y.fake.js`, `y.fake.helper.js`, `x.test`, `x.test.helper.js`), in source; a fake of
+  another workspace is `harness/imports`'s (`fakeInSource`). The block is
+  `packages/eslint-config/src/web-ui-confinement.js` and the selectors are
+  `packages/eslint-config/src/rules/web-html-syntax.js`; `web-html-syntax.test.js` pins each form
+  (valid and invalid) with a RuleTester, and `web-ui-confinement.test.js` lints a snippet of each
+  sink as a file of the app's source, as a helper in a `testing/` folder and as a test or a
+  fake, and every current file of the app's source.
+  The rules are a best-effort guard for the cheap and likely patterns, not a proof. The page's
+  Content-Security-Policy (no `unsafe-eval`, no `unsafe-inline`, Trusted Types) is the backstop
+  for what they miss. Beyond what the issue named the rules also refuse `srcdoc`,
+  `setHTMLUnsafe`, `parseHTMLUnsafe`, `createContextualFragment`, string timers, a `script`
+  element, `setAttribute` of markup, `document.open()` and `document.cookie` writes, because
+  each is one more way to turn a string into markup, code or a stored secret. Inherent gaps, left
+  to the policy and to review: a name built at run time (`el['inner' + 'HTML']`), `Reflect.get`
+  and `Reflect.set`, a key held in a variable, a global object held in a variable
+  (`const w = window; w.eval(x)`) or reached by a call, `document` passed as an argument or a
+  parameter default (only a variable, an assignment or a destructuring is refused), the constructor reached
+  through a function (`(() => {}).constructor('code')`: no selector can tell it from any other
+  `constructor`), a string timer whose string is built by a call (`['a'].join('')`), a
+  `javascript:` URL, an `import()` of a `data:` URL, `setAttributeNS`, other stores
+  (`indexedDB`, the Cache API) and a read of `document.cookie`. Outside the rules' scope are
+  `vite.config.mjs`, `index.html` and the files of a `public/` folder (none is under `src/`);
+  what guards the built `index.html` is `apps/web-ui/src/shell/__tests__/bundle-build.test.ts`,
+  which builds the page and refuses an inline script or style in it.
 - **Is inside** (`harness/no-dotdot-prefix`, every file): no `relative.startsWith('..')`, which
   also matches a folder named `..x/`. Use `isInside` (`@sheavly/workspace`'s
   `workspace/workspace.utils`), or compare `relative === '..' || relative.startsWith(`..${path.sep}`)`.
@@ -1116,6 +1174,11 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   real one on purpose) are refused an import, a re-export or a dynamic `import('…')` of it, written
   as a string literal or a template literal without expressions. `runServer`, which `serve` uses,
   stays importable as before: this confines the embedded server, not every way to start one. The
+  web UI's gateway listens in this process too, so the same blocks refuse every import of
+  `@sheavly/web-ui` (the package name, any subpath, a relative path to its gateway helpers) but
+  `@sheavly/web-ui/gateway/gateway.types`, which starts nothing and lets a command name what it is
+  handed: only `apps/sheavly/src/cli.ts` imports the gateway and the folder of the built page, and passes them
+  to `sheavly web`; `connectionConfinement` refuses it too, with its own list. The
   blocks mirror the systemd ones (the service folder, the rest of the app, and the wrapper
   `apps/sheavly/src/service/system.helper.ts`, which the systemd blocks leave alone because it
   starts the real programs), and repeat what those refuse (a process in the service folder, the real systemd tools
@@ -1123,8 +1186,10 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   file keeps only the later options. `connectionConfinement` comes after them, so its own, stricter
   list wins in its folder. `server-start-confinement.test.js` lints the real launcher config and
   pins the refusal in each command, in the service folder and in the wrapper, the exceptions, and
-  what the systemd blocks refused before. It does not see `createRequire` or a specifier held in a
-  variable, which stay with review.
+  what the systemd blocks refused before. It does not see `createRequire`, `import.meta.resolve`,
+  a specifier held in a variable or built by concatenation, which stay with review: only a
+  pull request that means to get round it would write one, and `apps/sheavly/src/cli.ts` itself
+  is allowed the imports it guards.
 - **File writes** (`harness/no-direct-file-writes`, source files; tests and fakes write fixtures
   into temp folders and are exempt): no import of a function that creates, changes, moves or
   deletes a file or folder from `node:fs` or `node:fs/promises` (`writeFile`, `appendFile`,

@@ -12,8 +12,10 @@ launcher is itself an app, so nothing depends on it. It may depend only on the a
 `LAUNCHER_ENTRIES` (in `@sheavly/eslint-config`'s `layout.js`) lists, and they export the entry
 files that list names and no others (`@sheavly/backend/run-server/run-server.helper`,
 `@sheavly/terminal/chat/start.helper`, `@sheavly/terminal/chat/chat-failure.helper` and
-`@sheavly/terminal/setup/run-setup.helper`, plus the backend's server-process fake and its types
-for the tests): the layout check fails any other edge
+`@sheavly/terminal/setup/run-setup.helper`, `@sheavly/web-ui/gateway/start-gateway.helper` with its
+types, `@sheavly/web-ui/gateway/client-dir.helper` and
+`@sheavly/web-ui/dev-server/dev-server-target.utils`, plus the backend's server-process fake and
+its types for the tests): the layout check fails any other edge
 or export, and a `main`, `module` or `browser` on an app, and lint fails an import of anything
 else of theirs, their bare names included.
 
@@ -408,6 +410,92 @@ hadChannels, nothingToMigrate, live, failed: [{ id, reason }], interrupted }`. E
   that reads as another check. A check that throws (a path that cannot be resolved, a folder it
   may not read) is a failing finding naming the kind of failure (`settleCheck`), never its
   message, so the other checks are still reported.
+
+- **`web [--no-open] [--dev-server <url>]`** (`web/`) opens the web UI of the user's running
+  server. The server is found by `findVerifiedServer`, the lookup `chat` and `connection` use, so
+  its handshake is proven before anything else happens, and `BACKEND_URL` is ignored with a note
+  on stderr: an address given by hand cannot be verified, and the token must go only to a server
+  that was. The token is read there and nowhere else, and is handed on as an argument of the
+  gateway's `startGateway` (`@sheavly/web-ui/gateway/start-gateway.helper`): it is not in an
+  environment variable, an argument list, a file or a line of output. The gateway listens on
+  127.0.0.1 on a port the system picks (it has no port option), serves the page from
+  `builtClientDir()` (`dist/client` of the web UI, which `npm run build -w @sheavly/web-ui`
+  writes; without it the gateway's own error says to build it) or, with `--dev-server`, from a
+  dev server on this machine. The unknown and repeated arguments are usage errors that do not
+  repeat the argument (`web-args.utils.ts`). A dev server is checked first, before anything is
+  looked for: its address must be an `http` URL with a port on this machine and nothing else
+  (`parseDevServerUrl`, the web UI's own check, passed in by `cli.ts`), and it must answer
+  (`probe-dev-server.helper.ts`: one `GET /` of its page, any answer counts, no redirect is
+  followed, three seconds). A bad address or silence is one line, exit 1, with no server looked
+  for, no gateway started and no link printed; the line names neither the address nor an answer.
+  - **What it prints.** The gateway's address (`Sheavly web UI: http://127.0.0.1:<port>/`) and
+    how to stop, on stdout: the address holds no secret. The launch link, which holds the
+    one-time code (works once, expires after two minutes, then the page keeps a session cookie
+    instead), is printed only under `--no-open`, where the user asked to open it themselves;
+    otherwise it goes to the opener alone, so the code is in no scrollback, log or pipe. The
+    token is never printed. An error is one line and holds neither.
+  - **The opener** (`open-browser.helper.ts`) starts `xdg-open` (Linux and any unknown
+    platform), `open` (macOS) or `rundll32 url.dll,FileProtocolHandler` (Windows) with the link
+    as ONE element of an argument list, `shell: false`: nothing of the link is read by a shell,
+    and `start`, a shell built-in, is not used. The link is built from the gateway's own origin
+    and code, never from the user's input, and is checked against `LAUNCH_URL_PATTERN` before any
+    program starts, so it cannot begin with a dash or name another host. The opener gets the
+    environment without `SERVER_TOKEN` and `BACKEND_TOKEN`: the launcher passes the token only as
+    an argument of the gateway and never puts it in an environment variable of its own, so those
+    two are the names a user's shell could have set; a variable under another name that holds the
+    same value would still be inherited, which the launcher cannot know. `spawn` is a parameter that only
+    `cli.ts` gives its real value, so a test passes a fake and no test starts a browser. A
+    missing opener, a failing one or a `spawn` that throws is a `WebError` with a fixed message:
+    the gateway is closed, the address has been printed, and the user is told to run
+    `sheavly web --no-open` and open the link it prints. An opener still running after a few
+    seconds counts as started (a browser that stays in front).
+  - **The residual risk of the link.** The code is in the opener's argument list, which another
+    user of a Linux machine can read in `/proc/<pid>/cmdline` for the moment before the page
+    trades it. If they use it first, the user's own page is refused and says the link was already
+    used: it is detected, not prevented. The same user could read the token in the discovery file
+    anyway. The alternative, a launch file mode 0600 that the page posts to the gateway, would keep
+    the code out of every argument list at the price of a file write and of one cross-site
+    exception in the gateway's checks; it is not built.
+  - **Stopping.** `watchStop` (`watch-stop.helper.ts`) listens for the first SIGINT, SIGTERM or
+    SIGHUP (the terminal closing) from the very start of the command, before the dev server is
+    checked or the server looked for, so a stop at any moment is not lost. After the gateway is
+    listening the command closes it (every stream and session with it) and resolves, so the
+    process ends with exit code 0; it closes the gateway on a failure as well. A stop that comes
+    while a start-up step is running ends the command AT ONCE, again with exit code 0: each step
+    (the dev server probe, the lookup of the server, the browser's opener) is raced against the
+    stop (`untilStopped`), so none is waited for. The probe is also given an `AbortSignal` that
+    the stop fires, so its request is dropped. The lookup (`findVerifiedServer`) and the opener
+    take no signal and are left to settle on their own; they cannot fail the command, since their
+    later failure is already handled by the race, and `cli.ts` gives the command a `process.exit`
+    (the `exit` parameter, as the backend's and the terminal's commands have one) that it calls,
+    after the gateway is closed, whenever a stop cut a step short: a lookup's timers would
+    otherwise keep the process alive for up to several seconds, and the opener's grace timer is
+    unref'd for the same reason. Nothing is printed for such a stop: not the failure the
+    abandoned step might still end in (a message that holds the discovery file's path), not an
+    error that comes with the stop; the browser is not opened if it had not been; the gateway is
+    closed if it had come up. A stop during the opener's grace period does not wait for it, and
+    the address line, printed before the opener starts, is the only output then. A stop that
+    comes once the command is waiting needs none of this: it closes the gateway and the process
+    ends by itself. A second Ctrl+C after the first meets the default handler and ends the
+    process at once.
+  - **Tests.** `web.helper.test.ts` runs the command with a fake lookup and a fake opener on the
+    REAL gateway and a recording backend: the opener is called once with the link, the token and
+    the code are in no output, the backend gets the token only after the code is traded for a
+    session, a second use of the link is refused, `--no-open` prints the link and opens nothing, a
+    failing opener closes the gateway, a missing build says how to build and a stop closes the
+    gateway. `open-browser.helper.test.ts` holds the argument list, the absence of a shell, the
+    link check (the code is exactly 43 characters of its alphabet, the scheme and host exact) and
+    the environment of the opener, `probe-dev-server.helper.test.ts` the probe, `web.stop.test.ts`
+    a stop at each start-up step on fakes (a lookup that never settles, a probe that ignores its
+    signal and one that honours it, a gateway start that fails as the stop arrives, an opener
+    that never settles): each must end within a second, with exit code 0, nothing printed and the
+    gateway closed, and a failure with no stop is still reported; and `web.processes.test.ts`
+    runs the real command on a real server (`serve`) with a dev server page, so no build is
+    needed: it reads the server's version through the gateway, searches the command's output,
+    `/proc/<pid>/cmdline` and `/proc/<pid>/environ` for the token, stops it with SIGINT, SIGTERM
+    and SIGHUP, stops it during the probe of a dev server that accepts and never answers (exit
+    0 in under a second, nothing on stderr), and shows that a bad or silent dev server ends it
+    with exit code 1 before anything is looked for or printed.
 
 ## Adding a command
 
