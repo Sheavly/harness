@@ -31,3 +31,28 @@ export const NOT_TOKEN_CHARACTER = /[^a-z0-9]/gu;
 
 /** The words a stack's gap has as `data-gap`, so the stylesheet and the component agree on them. */
 export const DEFAULT_STACK_GAP = 'normal';
+
+/** The size and the wrap a text has when its view names none, or names a word that is not one. */
+export const DEFAULT_SIZE = 'normal';
+export const DEFAULT_TEXT_WRAP = 'wrap';
+
+/** The most lines of code drawn: a page that draws a hundred thousand lines of one view is not usable. */
+export const MAX_CODE_LINES_DRAWN = 2000;
+
+/** What a progress shows as its percent: whole numbers, rounded down so nothing reads as done early. */
+export const PERCENT_SCALE = 100;
+
+/** The `max` of every `<progress>`: its `value` is always the fraction done, 0 to 1, in four decimals. */
+export const PROGRESS_MAX = '1';
+export const PROGRESS_DECIMALS = 4;
+
+/** The state a progress is drawn in when its view names a word that is not one of the four. */
+export const DEFAULT_PROGRESS_STATE = 'running';
+
+/** The tone a progress is drawn in, by its state: a failure and a finish are said by colour and by the state's word. */
+export const PROGRESS_TONES = {
+  running: 'neutral',
+  paused: 'warning',
+  done: 'success',
+  failed: 'danger',
+};

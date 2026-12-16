@@ -9,6 +9,12 @@ export type AttributionFrameProps = Parameters<ViewFrameRender>[0];
 /** What `InlineRuns` draws: a string, or runs, each with the marks and the tone it names. */
 export type InlineRunsProps = { inline: ViewInline };
 
+/** One line of a code block as it is drawn: its number, its safe text and whether a highlight covers it. */
+export type CodeLine = { number: number; text: string; highlighted: boolean };
+
+/** The lines of a code block that are drawn, and how many past the cap are not. */
+export type CodeLines = { lines: CodeLine[]; hidden: number };
+
 /** The heading elements a section may draw. */
 export type HeadingTag = 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 

@@ -249,6 +249,114 @@ body {
   content: '▾';
 }
 
+/* Text: line breaks kept, a size by word, and a one-line form that ends in an ellipsis. */
+.sw-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.sw-text[data-size='small'] {
+  font-size: 0.875rem;
+}
+
+.sw-text[data-size='large'] {
+  font-size: 1.25rem;
+}
+
+.sw-text[data-wrap='truncate'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-list {
+  margin: 0;
+  padding-left: calc(var(--sw-space) * 1.5);
+}
+
+/* Code: a block that scrolls inside the view, never past it, and numbers the stylesheet draws. */
+.sw-code {
+  margin: 0;
+}
+
+.sw-code-block {
+  margin: 0;
+  padding: calc(var(--sw-space) / 2);
+  overflow: auto;
+  border: 1px solid var(--sw-rule);
+  font-family: var(--sw-mono);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: pre;
+}
+
+.sw-code[data-wrap='wrap'] .sw-code-block {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sw-code-line {
+  display: block;
+}
+
+.sw-code-line::before {
+  content: attr(data-line);
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: 1ch;
+  text-align: end;
+  color: var(--sw-muted);
+  user-select: none;
+}
+
+.sw-code-line mark {
+  background: transparent;
+  color: inherit;
+  border-left: 3px solid var(--sw-focus);
+  margin-left: -3px;
+  font-weight: 600;
+}
+
+.sw-code-cut {
+  margin: calc(var(--sw-space) / 4) 0 0;
+  color: var(--sw-muted);
+}
+
+/* A key and its value: beside each other, and one above the other on a narrow surface. */
+.sw-kv {
+  display: grid;
+  gap: calc(var(--sw-space) / 2);
+  margin: 0;
+}
+
+.sw-kv-item dt {
+  font-weight: 600;
+}
+
+.sw-kv-item dd {
+  margin: 0;
+}
+
+.sw-kv[data-width='medium'] .sw-kv-item,
+.sw-kv[data-width='wide'] .sw-kv-item {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 3fr;
+  gap: var(--sw-space);
+}
+
+.sw-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--sw-space) / 2);
+}
+
+.sw-progress-bar {
+  flex: 0 1 12rem;
+  min-width: 6rem;
+  accent-color: var(--tone-border);
+}
+
 /* A reader who asked for less motion gets none. */
 @media (prefers-reduced-motion: reduce) {
   * {

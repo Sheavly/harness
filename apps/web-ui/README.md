@@ -185,6 +185,7 @@ catalogue's own test file calls, and all of them are fakes, never imported by th
 | `src/testing/__tests__/dom-safety.test.ts`               | The sweep over every fixture finds nothing, and fails in exactly the fixtures that draw unsafely             |
 | `src/testing/partial-catalogue.fake.ts`                  | `partialCatalogue()`: the real components so far over the probe's fakes for the rest; goes when all 16 exist |
 | `src/testing/draw-view.fake.ts`                          | `drawView()`: draws one view as the page does, in the attribution frame, for a component's own test          |
+| `src/testing/use-drawn-views.fake.ts`                    | `useDrawnViews()`: draws views for a test file and takes the latest down after each test                     |
 | `src/testing/stylesheet-palette.types.ts`                | `TonePair` and `SchemeColours`: a tone's text and tint, and the colours of one colour scheme                 |
 | `src/testing/stylesheet-palette.fake.ts`                 | `palettesOf()` and `contrastRatio()`: the tone colours the stylesheet sets, and WCAG contrast between two    |
 
@@ -192,35 +193,45 @@ catalogue's own test file calls, and all of them are fakes, never imported by th
 
 The page draws a view with one component for each of the core components (spec §8, §13.4 and
 §13.5), in `src/catalogue/`. It is built a few components at a time; these exist so far: `stack`,
-`section` (a disclosure when the view lets it fold) and `divider`, and the attribution frame every
-view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
+`section` (a disclosure when the view lets it fold), `divider`, `list`, `text`, `code`, `kv` and
+`progress`, and the attribution frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
 `safeText`, so nothing is read as markup. There is no `style` attribute and no `style` prop: the
 page's policy allows no inline style, so a look is a class (`sw-…`) or a `data-*` attribute set
 from a short list of words (`data-tone`, `data-width`, `data-gap`), and one stylesheet gives
 each a rule. An `id`, a `name` and a reference are tokens the catalogue derives (`v-…`), never a
 string of a view.
 
-| Module                                                  | What it does                                                                                 |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `src/catalogue/catalogue.css`                           | The one stylesheet: tones in light, dark and forced colours, focus rings, gaps, widths       |
-| `src/catalogue/stack.component.tsx`                     | `Stack`: its children in order, `data-gap` apart                                             |
-| `src/catalogue/divider.component.tsx`                   | `Divider`: a thematic break                                                                  |
-| `src/catalogue/section.component.tsx`                   | `Section`: a titled region; a disclosure when it folds and has an id to keep its state under |
-| `src/catalogue/section-shell.component.tsx`             | `SectionShell`: the heading, the buttons and the body every section shares                   |
-| `src/catalogue/collapsible-section.component.tsx`       | `CollapsibleSection`: the ARIA disclosure button, its state kept by the runtime              |
-| `src/catalogue/inline-runs.component.tsx`               | `InlineRuns`: inline text with its marks and tones, a tone also said in a word               |
-| `src/catalogue/view-frame.component.tsx`                | `ViewFrame`: the header that says whose a view is, built from the runtime's attribution      |
-| `src/catalogue/section-depth.helper.ts`                 | `SectionDepthProvider` and `useSectionDepth()`: how many sections hold the one being drawn   |
-| `src/catalogue/section-level.utils.ts`                  | `headingTagOf()`: the heading element of a section, from its level and its depth             |
-| `src/catalogue/slot-token.helper.ts`                    | `useSlotToken()`: a `v-` token for an id or a reference, unique and never from a view string |
-| `src/catalogue/tone.utils.ts`                           | `toneOf()` and `toneWord()`: the tone to draw, and the word that says it                     |
-| `src/catalogue/catalogue.constants.ts`                  | The neutral tone, the words for tones, the heading levels and the token prefix               |
-| `src/catalogue/catalogue.types.ts`                      | The props of the frame, the inline text and the sections                                     |
-| `src/catalogue/__tests__/catalogue-conformance.test.ts` | The three suites and the sweep with the real components in the frame, also in StrictMode     |
-| `src/catalogue/__tests__/layout-components.test.ts`     | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens       |
-| `src/catalogue/__tests__/catalogue-stylesheet.test.ts`  | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark     |
-| `src/catalogue/__tests__/tone.utils.test.ts`            | Any value that is not a tone is drawn neutral; a tone that means something is also a word    |
-| `src/catalogue/__tests__/section-level.utils.test.ts`   | The heading level of a section, from its level and how deep it sits                          |
+| Module                                                  | What it does                                                                                   |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/catalogue/catalogue.css`                           | The one stylesheet: tones in light, dark and forced colours, focus rings, gaps, widths         |
+| `src/catalogue/stack.component.tsx`                     | `Stack`: its children in order, `data-gap` apart                                               |
+| `src/catalogue/divider.component.tsx`                   | `Divider`: a thematic break                                                                    |
+| `src/catalogue/list.component.tsx`                      | `List`: an ordered or unordered list, one item for each component the runtime drew             |
+| `src/catalogue/text.component.tsx`                      | `Text`: a paragraph of inline text in its size and tone, a tone that means something in a word |
+| `src/catalogue/code.component.tsx`                      | `Code`: numbered lines in a focusable scroll block, highlights in a `mark`, at most 2,000      |
+| `src/catalogue/kv.component.tsx`                        | `Kv`: a description list of labels and values, labels above values on a narrow surface         |
+| `src/catalogue/progress.component.tsx`                  | `Progress`: the native bar and a status that says the percent and the state in words           |
+| `src/catalogue/code-lines.utils.ts`                     | `codeLinesOf()`: the lines of a code block with numbers, highlights and the count left out     |
+| `src/catalogue/progress-value.utils.ts`                 | `fractionOf()`, `percentOf()` and `barValueOf()`: how far a progress is, in three forms        |
+| `src/catalogue/look.utils.ts`                           | `sizeOf()` and `wrapOf()`: the size and wrap to draw, one of the protocol's words              |
+| `src/catalogue/section.component.tsx`                   | `Section`: a titled region; a disclosure when it folds and has an id to keep its state under   |
+| `src/catalogue/section-shell.component.tsx`             | `SectionShell`: the heading, the buttons and the body every section shares                     |
+| `src/catalogue/collapsible-section.component.tsx`       | `CollapsibleSection`: the ARIA disclosure button, its state kept by the runtime                |
+| `src/catalogue/inline-runs.component.tsx`               | `InlineRuns`: inline text with its marks and tones, a tone also said in a word                 |
+| `src/catalogue/view-frame.component.tsx`                | `ViewFrame`: the header that says whose a view is, built from the runtime's attribution        |
+| `src/catalogue/section-depth.helper.ts`                 | `SectionDepthProvider` and `useSectionDepth()`: how many sections hold the one being drawn     |
+| `src/catalogue/section-level.utils.ts`                  | `headingTagOf()`: the heading element of a section, from its level and its depth               |
+| `src/catalogue/slot-token.helper.ts`                    | `useSlotToken()`: a `v-` token for an id or a reference, unique and never from a view string   |
+| `src/catalogue/tone.utils.ts`                           | `toneOf()` and `toneWord()`: the tone to draw, and the word that says it                       |
+| `src/catalogue/catalogue.constants.ts`                  | The neutral tone, the words for tones, the heading levels and the token prefix                 |
+| `src/catalogue/catalogue.types.ts`                      | The props of the frame, the inline text and the sections                                       |
+| `src/catalogue/__tests__/catalogue-conformance.test.ts` | The three suites and the sweep with the real components in the frame, also in StrictMode       |
+| `src/catalogue/__tests__/content-components.test.ts`    | The list, text, code, kv and progress: elements, numbers, tones, words, caps, edge cases       |
+| `src/catalogue/__tests__/progress-value.utils.test.ts`  | How far a progress is, held to 0 to 1 or nothing, and a state that is one of the four words    |
+| `src/catalogue/__tests__/layout-components.test.ts`     | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens         |
+| `src/catalogue/__tests__/catalogue-stylesheet.test.ts`  | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark       |
+| `src/catalogue/__tests__/tone.utils.test.ts`            | Any value that is not a tone is drawn neutral; a tone that means something is also a word      |
+| `src/catalogue/__tests__/section-level.utils.test.ts`   | The heading level of a section, from its level and how deep it sits                            |
 
 ## Docs
 

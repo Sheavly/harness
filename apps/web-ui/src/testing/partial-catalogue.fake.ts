@@ -1,9 +1,14 @@
 import type { ReactNode } from 'react';
 import type { Catalogue } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import { defineCatalogue } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
+import { Code } from '../catalogue/code.component.js';
 import { Divider } from '../catalogue/divider.component.js';
+import { Kv } from '../catalogue/kv.component.js';
+import { List } from '../catalogue/list.component.js';
+import { Progress } from '../catalogue/progress.component.js';
 import { Section } from '../catalogue/section.component.js';
 import { Stack } from '../catalogue/stack.component.js';
+import { Text } from '../catalogue/text.component.js';
 import { probeCatalogue } from './probe-catalogue.fake.js';
 import { rendered } from './probe-render.fake.js';
 
@@ -20,5 +25,10 @@ export function partialCatalogue(): Catalogue<ReactNode> {
     stack: rendered(Stack),
     section: rendered(Section),
     divider: rendered(Divider),
+    list: rendered(List),
+    text: rendered(Text),
+    code: rendered(Code),
+    kv: rendered(Kv),
+    progress: rendered(Progress),
   });
 }

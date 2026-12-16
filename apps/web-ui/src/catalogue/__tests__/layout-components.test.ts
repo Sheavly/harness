@@ -1,23 +1,11 @@
 // @vitest-environment jsdom
 import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Mounted } from '@sheavly/ui-runtime/conformance/conformance.types';
-import { drawView } from '../../testing/draw-view.fake.js';
+import { describe, expect, it } from 'vitest';
+import { useDrawnViews } from '../../testing/use-drawn-views.fake.js';
 
-let drawn: Mounted | undefined;
-
-afterEach(() => {
-  drawn?.unmount();
-  drawn = undefined;
-});
-
+const draw = useDrawnViews();
 const text = (content: string) => ({ type: 'text', content });
-const draw = (root: unknown, widthClass?: 'narrow' | 'medium' | 'wide') => {
-  drawn = drawView({ root, ...(widthClass && { widthClass }) });
-
-  return drawn;
-};
 
 describe('the attribution frame says whose view it is, and the view cannot say it for itself', () => {
   it('draws the owner as the name of the region and the label in an isolated header', () => {
