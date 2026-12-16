@@ -12,14 +12,22 @@ export type RouteClass =
   /** A read of the API: needs a session. */
   | 'api-read'
   /** A write, an upload or a stream of the API: needs a session. */
-  | 'api-write';
+  | 'api-write'
+  /** The dev server's hot-update socket, an upgrade request: needs a session. Dev mode only. */
+  | 'dev-socket';
 
 /** How the Sec-Fetch-Site header is judged for a class. */
 export type FetchSiteRule =
   /** A top-level navigation: absent, `same-origin` or `none` pass. */
   | 'navigation'
   /** A request the page itself sent: `same-origin` only, and the header must be there. */
-  | 'same-origin';
+  | 'same-origin'
+  /**
+   * A WebSocket handshake: `same-origin` when the header is sent, and absent is allowed. Chrome
+   * sends no Sec-Fetch-Site on a handshake, so the header cannot be demanded; what keeps another
+   * site out is the Origin header, which a page cannot choose or leave out and which is required.
+   */
+  | 'same-origin-if-sent';
 
 /** How the Origin header is judged for a class. */
 export type OriginRule =

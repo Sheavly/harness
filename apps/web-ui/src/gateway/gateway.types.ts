@@ -1,3 +1,4 @@
+import type { DevServerTarget, DevSocketLimits } from '../dev-server/dev-server.types.js';
 import type { BackendTarget } from '../proxy/backend-target.service.js';
 import type { ProxyLimits } from '../proxy/proxy.types.js';
 import type { SessionStore } from '../session/session.service.js';
@@ -10,6 +11,13 @@ export type HandlerParts = {
   port: () => number;
   store: SessionStore;
   manifest: StaticManifest;
+  /**
+   * The dev server the page is proxied to, when the gateway was started with one. It decides the
+   * page route and the policy of the page, and it is set once at start, never by a request.
+   */
+  devServer?: DevServerTarget | undefined;
+  /** The limits of the hot-update sockets; they matter only with a dev server. */
+  devSocketLimits: DevSocketLimits;
   target: BackendTarget;
   streams: LiveStreams;
   limits?: ProxyLimits | undefined;
@@ -31,16 +39,31 @@ export type ServerLimits = {
 };
 
 /** Every limit the gateway has; any of them can be given, and a test gives small ones. */
-export type GatewayLimits = Partial<ProxyLimits & ServerLimits>;
+export type GatewayLimits = Partial<ProxyLimits & ServerLimits & DevSocketLimits>;
+
+/**
+ * Where the page comes from: the built page's folder, read once at start, or a dev server on this
+ * machine that the page and its modules are proxied to. Exactly one, so dev mode is chosen by
+ * naming a dev server and by nothing else.
+ */
+export type PageSource =
+  | { clientDir: string; devServer?: undefined }
+  | {
+      /**
+       * An `http` URL with a port on 127.0.0.1, localhost or [::1] and nothing after it. Every
+       * request and the hot-update socket still run the checks and the session; the page then gets
+       * a relaxed policy (`DEV_CONTENT_SECURITY_POLICY_DIRECTIVES`) that production never serves.
+       */
+      devServer: string;
+      clientDir?: undefined;
+    };
 
 /** What `startGateway` is given. Everything it needs comes in here: it reads no environment. */
-export type GatewayOptions = {
+export type GatewayOptions = PageSource & {
   /** The backend, an `http` URL on this machine: the verified server's address. */
   backendUrl: string;
   /** The backend's token. It is held by the gateway and sent to the backend only. */
   token: string;
-  /** The folder of the built page, read once at start. */
-  clientDir: string;
   /**
    * Called with what a request's handling threw that nothing expected; that request is answered
    * with a fixed 500 and the gateway goes on. The error never holds the token. A callback that

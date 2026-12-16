@@ -59,6 +59,70 @@ Session lifetimes are durations, so the gateway reads a monotonic clock (`perfor
 changed system clock cannot move; a test passes its own `now`. The limits of a forwarded request
 are `PROXY_LIMITS`, which a test can replace with small ones.
 
+## Building the page
+
+The gateway is Node code and the page is browser code; they share one TypeScript project (so
+`tsconfig.json` has the DOM types, and the gateway sees them too) but nothing in `src/shell`
+imports the gateway or the other way round. `npm run build -w @sheavly/web-ui` runs two builds:
+
+1. `tsc -b tsconfig.build.json` compiles the gateway to `dist/` and leaves `src/shell` out. The
+   repository's layout check requires this exact `build` script in every workspace that has a
+   `tsconfig.build.json`, so it cannot also run Vite.
+2. `vite build` runs next, through npm's `postbuild` hook, which npm runs after `build` whatever
+   starts it (`npm run build`, or turbo running that script). It reads `vite.config.mjs` and
+   `index.html` and writes the page into `dist/client`, the folder `startGateway` serves. Vite
+   empties only that folder, so a rebuild leaves no stale hashed file for the gateway to count.
+
+The hook is a workaround for the layout rule, not a style: do not move the Vite call into `build`.
+Vite and its React plugin are development dependencies; the bundle carries `react` and
+`react-dom`, so those are run-time dependencies and pass the licence check.
+
+`src/shell/main.ts` has no file kind: it is the page's entry point, named by `index.html`, and is
+listed in `eslint.config.js` like an app's other entry files. It has no JSX (one `createElement`
+call), so it is a `.ts` file: a tool that imports every `.tsx` file of the workspace under plain
+Node, as a launcher test does to check the JSX runtime, must not run the page. The other page
+modules are a `component` (`.tsx`, which only draws) or one of the usual kinds.
+
+## The page
+
+`main.ts` imports `launch-capture.helper.ts` first, which takes the launch code out of the address
+and holds it (a module that throws while it loads, later, cannot leave the code in the URL or the
+history), then `zod-jitless.helper.ts`; it starts `loadServerStatus` once, before the first render,
+and hands the promise to `App`. That function does everything that is not drawing:
+`exchangeLaunchCode` takes the held code once and posts it, then the client in gateway mode asks
+`getHealth`; a version longer than `MAX_VERSION_LENGTH` is the unreachable state. Every outcome of
+the network is a `ServerStatus` (`loading`, `ready`, `link-used`, `no-session`, `unreachable`), so
+the components only map a state to words. The browser's `location`, the held code and `fetch` are
+passed in as a `ShellEnvironment`, which is how the tests give the page a fake code and a `fetch`
+that records what it was asked, in order. A new thing the page shows is a new state and a component for it; a
+new call goes through the same client, and the route it needs must be `forward` in `ROUTE_ACCESS`.
+
+Page tests come in three sizes: the helpers and the components run against fakes (jsdom only for
+the component test, through its file docblock); `shell-gateway.test.ts` builds the real page and
+runs the page's code against the real gateway and a fake backend, with a `fetch` that keeps cookies
+and adds `Origin` and `Sec-Fetch-Site` as a browser does; and `bundle-build.test.ts` checks the
+built files. What none of them can show is how a browser treats the files, which is the policy's
+and the browser's to say.
+
+## Dev mode
+
+`GatewayOptions` takes a `PageSource`: the built page's `clientDir`, or a `devServer` URL, never
+both, so dev mode is chosen by naming one at start. `startGateway` parses it once
+(`parseDevServerUrl`) and puts the target in `HandlerParts`; nothing reads a request to decide
+the mode. The pipeline does not change: the page route of `routeWithoutSession` calls
+`forwardDevPage` instead of `handlePage`, and the server's `upgrade` event goes to
+`createUpgradeHandler`, which without a dev server destroys the socket as it always did, and with
+one runs `checkRequest({ upgrade: true })` (the `dev-socket` class), then a live session, then
+`forwardDevSocket`. The socket is added to `LiveStreams`, which only needs something with `close`
+and `destroy`, so ending a session ends it.
+
+The dev policy is a second constant beside the production one, and `securityHeaders({ devServer:
+true })` is called by the page proxy only. The guard tests of the page and of the socket are in
+`src/dev-server/__tests__`, driven by a fake dev server that records every request and upgrade, so
+"the dev server was never asked" is something a test says; `dev-mode-off.test.ts` pins what a
+gateway without a dev server does. A new header Vite needs is an entry in `DEV_REQUEST_HEADERS` or
+`DEV_RESPONSE_HEADERS`, reviewed like any other.
+
 ## Adding to it
 
 - **A new API route** is a type error in `ROUTE_ACCESS` until it is classified `forward` or

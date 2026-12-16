@@ -3,14 +3,15 @@ import type { AddressInfo } from 'node:net';
 import { GatewayStartError } from '../errors/gateway.errors.js';
 import { LISTEN_ADDRESS, LISTEN_FAILED_MESSAGE, LISTEN_PORT } from './gateway.constants.js';
 import type { BoundAddress, HandlerParts, ServerLimits } from './gateway.types.js';
-import { createRequestHandler } from './request-handler.helper.js';
+import { createRequestHandler, createUpgradeHandler } from './request-handler.helper.js';
 
 /**
  * The listener: one `node:http` server on 127.0.0.1 and a free port, with the request pipeline
  * behind it. It owns what has a lifetime (the socket, the sweep timer, the open streams and the
- * sessions) and ends all of it in `close`. It answers no upgrade: the connection is dropped, so no
- * protocol the checks never saw can start on it. A CONNECT is dropped by Node itself, which
- * destroys the socket of a CONNECT nothing listens for.
+ * sessions) and ends all of it in `close`. It answers no upgrade unless it was started with a dev
+ * server, and then only the hot-update socket, after the checks and a session: the connection is
+ * dropped otherwise, so no protocol the checks never saw can start on it. A CONNECT is dropped by
+ * Node itself, which destroys the socket of a CONNECT nothing listens for.
  */
 export class GatewayServer {
   readonly #server: Server;
@@ -40,7 +41,10 @@ export class GatewayServer {
       handler,
     );
     this.#server.maxHeadersCount = limits.maxHeadersCount;
-    this.#server.on('upgrade', (_request, socket) => socket.destroy());
+    this.#server.on(
+      'upgrade',
+      createUpgradeHandler({ ...params.parts, port: () => this.#bound.port }),
+    );
     // With a listener for `Expect: 100-continue`, Node sends no `100 Continue` by itself: the
     // handler does, and only for a request that passed its checks.
     this.#server.on('checkContinue', handler);

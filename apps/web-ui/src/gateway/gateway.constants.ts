@@ -32,6 +32,10 @@ export const DEFAULT_SWEEP_INTERVAL_MS = 60_000;
 /** The fragment key the one-time code travels in: a fragment is never sent to any server. */
 export const LAUNCH_FRAGMENT_KEY = 'code';
 
+/** The message when the gateway is not given exactly one source for its page. It names no value. */
+export const PAGE_SOURCE_MESSAGE =
+  'The web UI gateway needs exactly one page source: the folder of the built page, or a dev server.';
+
 /** The message when the gateway cannot listen. It names no address. */
 export const LISTEN_FAILED_MESSAGE =
   'The web UI gateway could not start listening on this machine.';

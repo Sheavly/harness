@@ -69,6 +69,79 @@ await gateway.close(); // stops listening, ends every stream, forgets every sess
 | `src/session/read-body.helper.ts`                    | `readLimitedBody()`: a request body as text, up to a limit, or nothing when it is larger or the browser left                                                                                                                 |
 | `src/session/exchange.routes.ts`                     | `handleLogin()` and `handleLogout()`: the code exchange (`POST /session`) and the logout                                                                                                                                     |
 
+The page is built apart from the gateway: `npm run build -w @sheavly/web-ui` compiles the gateway
+with `tsc -b` and then, through the npm `postbuild` hook, bundles the page with Vite into
+`dist/client`, the folder `startGateway` serves. Vite is a development dependency only; the
+bundle is plain files and the gateway needs no Vite to serve it.
+
+The page shows one thing, the server's version, and an honest message when it cannot. It reads
+the one-time code from the address fragment and removes the fragment with `history.replaceState`
+in the first module it loads, before any other module has run, then posts the code to `/session`
+and asks `getHealth` through the
+gateway with the client's `gateway: true` mode: no token, no `Authorization` header, only the
+session cookie the browser keeps to itself. It has no router, no state library and no web
+storage.
+
+| Page file                                    | What it does                                                                                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `index.html`                                 | The page: a root element and one external module script, no inline script or style              |
+| `vite.config.mjs`                            | The production build: hashed files only, no source map, no preload polyfill                     |
+| `src/shell/main.ts`                          | The page's entry point, with no JSX: starts `loadServerStatus()` once, then renders `App`       |
+| `src/shell/launch-capture.helper.ts`         | The entry's first import: takes the code out of the address and holds it until the exchange     |
+| `src/shell/app.component.tsx`                | `App`: the heading and the server's status, once it is known                                    |
+| `src/shell/server-status-text.component.tsx` | `ServerStatusText`: the words for each state, drawn as React text nodes                         |
+| `src/shell/load-server-status.helper.ts`     | `loadServerStatus()`: trades the launch code, then reads the version through the gateway client |
+| `src/shell/exchange-code.helper.ts`          | `exchangeLaunchCode()`: takes the held code once and posts it to `/session`                     |
+| `src/shell/launch-code.utils.ts`             | `readLaunchCode()`: the code in an address fragment, or nothing                                 |
+| `src/shell/zod-jitless.helper.ts`            | Configures zod before any schema is built, so the page makes no function from a string          |
+| `src/shell/shell.constants.ts`               | The gateway's paths, the fragment key and the words the page shows                              |
+| `src/shell/shell.types.ts`                   | `ShellEnvironment`, `ServerStatus`, `ExchangeResult` and the components' props                  |
+| `src/errors/shell.errors.ts`                 | `RootElementMissingError`: the page has no element to draw into                                 |
+| `src/shell/__tests__/bundle-build.test.ts`   | Builds the page and checks it has no inline code and only files the gateway accepts             |
+| `src/shell/__tests__/shell-gateway.test.ts`  | Runs the page's code against the built page, the real gateway and a fake backend                |
+
+## Dev mode
+
+To work on the page with hot updates, run the dev server (`npm run dev -w @sheavly/web-ui`, Vite
+on 127.0.0.1:5173, loopback only) and start the gateway with it instead of the built page:
+
+```ts
+const gateway = await startGateway({
+  backendUrl: 'http://127.0.0.1:4310',
+  token,
+  devServer: 'http://127.0.0.1:5173', // instead of `clientDir`
+  onUnexpectedError: (error) => report(error),
+});
+```
+
+Exactly one of `clientDir` and `devServer` is given, as its own property and as a string; the
+gateway refuses to start with neither, both or anything else, and reads no inherited value. The
+browser still talks only to the gateway. It proxies the page's module requests, and the
+hot-update WebSocket, to the dev server, after the same checks and, for the socket, a session.
+Only what an allow-list names reaches Vite (the page, its client, the page's own source folders,
+its dependency cache and the one `/@fs/` URL of Vite's own `env.mjs`, worked out for the Vite that
+is installed): any other `/@fs/` path, the editor launchers, the config and `?raw` do not, whatever
+the session. The socket is limited per session, in idle time and in bytes. The page gets a relaxed
+policy that production never serves. The first load after the launch address has no hot-update
+socket, because Vite's client connects before the page has traded its code for a session: reload
+once. A `?code=` in the query string is not a launch code: it is ignored and stays in the URL.
+Dev mode has no global cap on hot-update sockets (the cap is per session, and a session needs a
+one-time code), and a TypeScript error in the page's source is an unauthenticated 500 from Vite
+that names absolute paths, in dev only and on loopback only. [Dev mode](docs/security-model.md#dev-mode)
+says what it defends and what it does not.
+
+| Dev mode file                                | What it does                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `src/dev-server/dev-page.helper.ts`          | `forwardDevPage()`: streams a page or module request to the dev server and its answer back |
+| `src/dev-server/dev-socket.helper.ts`        | `forwardDevSocket()`: pipes a checked hot-update socket to the dev server                  |
+| `src/dev-server/dev-allow-list.constants.ts` | `DEV_ALLOW_LIST`: every path and query that is forwarded to the dev server                 |
+| `src/dev-server/dev-allow-list.utils.ts`     | `devAllowEntry()`: the entry a request matches, or nothing, and Vite is not asked          |
+| `src/dev-server/vite-env-path.helper.ts`     | `resolveViteEnvPath()`: the one `/@fs/` URL forwarded, Vite's own `env.mjs`                |
+| `src/gateway/page-source.utils.ts`           | `readPageSource()`: exactly one own string of `clientDir` and `devServer`, or the error    |
+| `src/dev-server/dev-server-target.utils.ts`  | `parseDevServerUrl()`: the dev server, when it is a loopback address with a port           |
+| `src/dev-server/dev-server.constants.ts`     | The headers passed to and from the dev server, its time limits and the handshake shapes    |
+| `src/dev-server/dev-server.types.ts`         | `DevServerTarget`, `DevAllowEntry` and `DevSocketLimits`                                   |
+
 Nothing here is a public API yet: no other workspace imports this one.
 
 ## Docs
