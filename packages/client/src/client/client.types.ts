@@ -118,13 +118,29 @@ export type PublicClientOptions = {
   fetch?: typeof fetch;
 };
 
-/** Where a client reaches a backend, and how. */
-export type ClientOptions = PublicClientOptions & {
-  /** Sent as `Authorization: Bearer <token>` on every private route; never in a URL. */
-  token: string;
+/** What both ways of reaching a backend share. */
+type SharedClientOptions = PublicClientOptions & {
   /** How the streams this client's helpers follow reconnect. */
   reconnect?: ReconnectPolicy;
 };
+
+/**
+ * Where a client reaches a backend, and how: with the backend's token, or through a gateway.
+ *
+ * With a `token`, it is sent as `Authorization: Bearer <token>` on every private route; never in a
+ * URL. `url` is the backend's origin.
+ *
+ * With `gateway: true`, the client holds no token and sends no `Authorization` header at all: the
+ * gateway it reaches holds the token and adds it on its side, and the page proves who it is with
+ * the cookie the browser sends to its own origin. `url` is an absolute http(s) URL that may carry a
+ * path prefix (`new URL('/api', location.origin).href`), which every route's path follows, and has
+ * no user, password, query or fragment. A token with `gateway: true` is a type error, and
+ * `createClient` throws `TypeError` for one that gets past the types, and for a `url` that is not
+ * allowed, in both cases with a fixed message that names no value.
+ */
+export type ClientOptions =
+  | (SharedClientOptions & { token: string; gateway?: never })
+  | (SharedClientOptions & { gateway: true; token?: never });
 
 /** The routes a client with no token may call: those the contract marks `public`, and answer JSON. */
 export type PublicJsonRoute = Extract<PublicRouteName, JsonRoute>;

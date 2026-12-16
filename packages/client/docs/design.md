@@ -58,6 +58,33 @@ The token goes in a header on every request to a private route, never in a URL, 
 public route (`getHealth`, `queryHandshake`: the contract's `public: true`, read from
 `API_ROUTES`). `fetch` can be passed in: a proxy, or a test's fake.
 
+### Through a gateway
+
+`ClientOptions` is one of two ways to reach a backend: `{ url, token }`, or `{ url, gateway: true }`.
+The second is for a page whose own origin serves a gateway that holds the token: the client has none
+to send, so it never builds an `Authorization` header, on a private route or a public one, and a
+`token` beside `gateway: true` is a type error (`token?: never`). `createClient` also throws
+`TypeError('A gateway client takes no token')` for plain JavaScript that passes one, whatever the
+value of `gateway` (`1` and `'yes'` count), a message that names no value. A gateway client adds `GATEWAY_REQUEST_INIT` to every request:
+`credentials: 'same-origin'`, so the browser's cookie goes to the page's origin and no other, and
+`redirect: 'error'`, since a gateway never redirects and following one would carry the request
+elsewhere. A public route keeps its own `redirect: 'manual'` policy (`RedirectedError`).
+
+`url` is absolute, and the client does not read `location`, so it stays free of the DOM: the page
+passes `new URL('/api', location.origin).href`. Every route's path follows the path of `url`
+(`joinUrl`, `client/`): `new URL(path, url)` would drop a prefix such as `/api`, because a path that
+starts with `/` replaces the base's path. A trailing slash on `url` is not doubled, and a query or
+fragment on it is dropped. This holds for a client with a token, and for `createPublicClient` and
+`verifyServer`, which ask their public routes through the same join; for a `url` that is just an
+origin nothing changes.
+
+A gateway client is stricter about its `url`, because it is the one place a page's own origin is
+trusted with a cookie: `createClient` throws `TypeError('A gateway URL must be an absolute http(s)
+URL with no credentials, query or fragment')` for a relative URL, a scheme other than `http` or
+`https` (`ftp://…`), a user or password (`http://u:p@host/api`), or a query or fragment. The
+message is fixed and never echoes the URL, so a credential written in one is in no error or log.
+A client with a token keeps the behaviour it had: `joinUrl` drops a query or fragment there.
+
 ## Verifying a server
 
 A token must not be sent to a server before it has shown it is the right one. `createPublicClient({ url, fetch? })`
@@ -442,6 +469,23 @@ route's handler yields that route's own frames (a subscribe stream's, sent as th
 them, with their event names and no id) or a refusal.
 Its streams are taken as they are read, so a handler that throws drops the connection after the
 frames before it, as a network does.
+
+## Running in a browser
+
+The client's source uses only what a browser has (`fetch`, streams, `TextDecoder`, `AbortSignal`,
+`URL`) and imports no module of Node: not `node:`-prefixed, not a bare built-in such as `fs`, and
+not by a static, dynamic (any quote, a template too) or `require` import. The same holds for
+`@sheavly/protocol`, which it parses with. `src/__tests__/browser-safe.test.ts` scans the
+production source of both and fails on one; the `testing/` folders, fakes and tests are Node's and
+are left out.
+
+The scan is a text scan, not a proof. It reads each file as text, so a comment that spells an
+import out is reported too (reword it), and what it cannot read it reports rather than passes: a
+module name that is computed (`import(name)`, a template with `${}`) cannot be shown safe. It also
+reports `createRequire`, `process.binding`, `process.versions` and `globalThis.process`, and a
+production file that imports a `testing/` folder or a `.fake` file, which could hide a Node import
+from the scan. It cannot see a Node API reached some other way. What a Node module used to give is
+a small local helper (`isEqualJson`, in `usage/`).
 
 ## Other languages
 

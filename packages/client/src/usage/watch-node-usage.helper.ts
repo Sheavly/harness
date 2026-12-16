@@ -1,8 +1,8 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { NodeUsage } from '@sheavly/protocol/usage/usage.types';
 import type { createClient } from '../client/client.helper.js';
+import { isEqualJson } from './json-equal.utils.js';
 import { watchUsage } from './watch-usage.helper.js';
 
 /**
@@ -32,7 +32,7 @@ export async function watchNodeUsage(params: {
       const record = nodes.find((candidate) => candidate.node === node);
 
       // The first change is always told, so a reader learns a node has no record yet.
-      if (any && isDeepStrictEqual(record, told)) return;
+      if (any && isEqualJson({ left: record, right: told })) return;
       any = true;
       told = record;
       onChange(record);
