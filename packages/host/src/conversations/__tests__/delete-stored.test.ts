@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readHistoryEntries } from '@sheavly/core/store/history-log.helper';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { scriptedConversations as setup } from '../../testing/conversations.fake.js';
 import { GatedStore } from '../../testing/gated-store.fake.js';
@@ -15,7 +14,7 @@ import {
 const UNKNOWN = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000ff');
 
 describe('Conversations.deleteStored', () => {
-  it('removes a closed conversation whole: index, history, stream and channels', async () => {
+  it('removes a closed conversation whole: index, history and channels', async () => {
     const store = new MemoryConversationStore();
     const id = await closedConversation(store);
     const { conversations } = setup({ store, replies: [] });
@@ -27,7 +26,6 @@ describe('Conversations.deleteStored', () => {
     expect(await conversations.listStored()).toEqual([]);
     expect(await readHistoryEntries(store.history({ id }))).toEqual([]);
     expect(await store.channels(id)).toEqual([]);
-    expect(await collect(store.legacyStream(id).read())).toEqual([]);
     await expect(conversations.reopen(id)).rejects.toMatchObject({ reason: 'not_found' });
   });
 

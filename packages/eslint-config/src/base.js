@@ -26,9 +26,9 @@ import { TYPESCRIPT_RULES } from './typescript.js';
 export { replayConfinement } from './replay-confinement.js';
 // The terminal app's rule that the code starting its own backend never reads the discovery file.
 export { connectBackendConfinement } from './connect-backend-confinement.js';
-// The terminal app's rules that the chat and the TUI read the transcript feed, not the stream, and
-// that views reach a screen through the views feed, not the client's `watchViews`.
-export { transcriptFeedConfinement, viewsFeedConfinement } from './transcript-feed-confinement.js';
+// The terminal app's rule that views reach a screen through the views feed, not the client's
+// `watchViews`.
+export { viewsFeedConfinement } from './transcript-feed-confinement.js';
 // The terminal app's rule that every string a view draws is `SafeText`, made in one file, and that
 // a view draws no Ink `<Text>` of its own (but for a short list) and reads no input.
 export { safeTextConfinement } from './safe-text-confinement.js';
@@ -47,8 +47,6 @@ export { storedFileReads } from './stored-file-reads.js';
 export { modelFetchConfinement } from './model-fetch-confinement.js';
 // The host package's rule that its subscription code knows no conversation channel by its own name.
 export { conversationChannelConfinement } from './conversation-channel-confinement.js';
-// The host package's rule that a reopen restores from channels and never reads the stream.
-export { storedLogConfinement } from './stored-log-confinement.js';
 // The UI runtime package's rule that its source imports no UI framework, Node built-in or client;
 // and the React binding's variant of it, which allows `react` but no renderer (`react-dom`, `ink`).
 export {

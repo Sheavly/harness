@@ -7,7 +7,6 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
 import { FAST_ID } from '../../testing/run.fake.js';
-import { seedMainSession } from '../../testing/stored-conversation.fake.js';
 import { everywhere, titlesOf } from '../../testing/titles.fake.js';
 import { DEFAULT_CONVERSATION_TITLE } from '../conversations.constants.js';
 
@@ -34,7 +33,6 @@ async function olderConversation(history: HistoryMessage[]) {
     modelId: FAST_ID,
     status: 'closed',
   });
-  await seedMainSession({ store, id, state: 'idle', title: DEFAULT_CONVERSATION_TITLE });
 
   return store;
 }

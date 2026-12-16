@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { now } from '@sheavly/core/clock/clock.helper';
-import type { LegacyStream } from '@sheavly/core/store/store.types';
 import { readRestoredLog } from './channel-restore.helper.js';
 import { checkedParent } from './child-check.helper.js';
 import { closeAgent } from './close-agent.helper.js';
@@ -15,7 +14,6 @@ import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { NodeOwners } from '../tasks/tasks.types.js';
 import { lineageOf } from './lineage-ids.helper.js';
 import { missingSession } from './missing-session.helper.js';
-import { readStoredLog } from './stored-log.helper.js';
 import { Inboxes } from './inboxes.service.js';
 import { RunFeed } from './run-feed.service.js';
 import { LastTokens } from './last-tokens.service.js';
@@ -95,12 +93,6 @@ export class SessionRegistry {
       idleSince: resume?.idleSince,
     });
   }
-
-  /**
-   * Reads a conversation's stream of the earlier form once, in order, for `new SessionRegistry({
-   * resume })` to carry on from. Throws a `StoreError` when the entries have a gap.
-   */
-  static readonly readStoredLog: (stream: LegacyStream) => Promise<StoredLog> = readStoredLog;
 
   /**
    * What a reopen carries on from, read from the conversation's channels and never its stream

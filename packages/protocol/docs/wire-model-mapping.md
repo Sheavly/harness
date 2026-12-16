@@ -6,8 +6,9 @@ are what it carried). The page maps every entry the old stream carried to a chan
 type, so that none was left without a place. It was part of the decision, and the schemas
 followed it. The names of the old stream's types below (`StreamEntry`, `SessionUpdate`,
 `TaskUpdate`, `ApprovalUpdate`, `QueueUpdate`) no longer exist in `@sheavly/protocol`: the stream
-file's schema is `legacyStreamEntrySchema` in `@sheavly/core`
-(`store/legacy-stream.validator`), read only by the migration and the legacy readers; the observer
+file's schema is `legacyStreamEntrySchema` in `@sheavly/runtime`
+(`format-steps/stream-to-channels/stream-form-entry.validator`), read only by the format steps
+that move the stream; the observer
 update types are in-process types of the runtime packages (`SessionUpdate`, `TaskUpdate`,
 `ApprovalUpdate`) and of the host (`QueueUpdate`), never on the wire. Only the loop events section
 is checked against the current `AgentEvent` union (by a test).

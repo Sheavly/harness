@@ -1,7 +1,7 @@
 import { RUN_OUTCOMES, NODE_STATE_OF_OUTCOME } from '@sheavly/protocol/status/status.constants';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../../format-steps/stream-to-channels/stream-form.types.js';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { NodeRecord } from '../../nodes/nodes.types.js';
 import { newNodeRecord } from '../../nodes/nodes.utils.js';

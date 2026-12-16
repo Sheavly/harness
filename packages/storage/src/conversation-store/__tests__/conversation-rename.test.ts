@@ -1,9 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONVERSATION, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
+import { CONVERSATION, indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { OTHER, firstRecord, openStore } from '../../testing/open-store.fake.js';
-import { seedLegacyStream } from '../../testing/legacy-stream.fake.js';
+import { seedLegacyStream, streamEntry } from '../../testing/legacy-stream.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 
 const temp = useTempFolder('file-conversation-rename-');
@@ -30,7 +30,7 @@ describe('FileConversationStore.rename of a stored conversation', () => {
 
     await store.writeIndex({ ...indexOf(CONVERSATION, 10), updatedAt: 99, titleSource: 'prompt' });
     await store.writeIndex(indexOf(OTHER, 20));
-    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [entry(0)] });
+    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [streamEntry(0)] });
     await store.history({ id: CONVERSATION }).append([firstRecord()]);
 
     const before = await contentsUnder(conversations);

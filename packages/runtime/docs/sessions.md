@@ -302,8 +302,10 @@ stores (`SessionRegistry.readRestoredLog({ store, id, resumedTree })`):
   starts a new main session that is idle for the next prompt, and tells `restore_gaps` once. Its
   sessions are lost and its history is intact. A tree whose read FAILS for an I/O reason (a
   `StoreError` that is neither `invalid` nor `damaged`) is not that case: the host's reopen fails
-  (`storage_failed`, retryable, nothing opened) instead of opening with an empty log. The stream is read only by the migration's steps
-  (`SessionRegistry.readStoredLog(legacyStream)`, which returns a log with no `openNodes`). A
+  (`storage_failed`, retryable, nothing opened) instead of opening with an empty log. The stream is read only by the migration's steps,
+  through readers frozen in the first step's folder (`format-steps/stream-to-channels/`:
+  `readStoredLog` returns a log with no `openNodes`, and is the reader the second step builds the
+  tree from). A
   conversation that has agent channels and no tree is given a tree by the chain's second step, from
   the stream and the channels it has, with the same sessions and releases and nodes named by those
   channels (`ExistingChannelsTree`,

@@ -5,7 +5,7 @@ import type { MessageId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../../format-steps/stream-to-channels/stream-form.types.js';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import type { NodeRecord, NodeState, ReleasedSession } from '../../nodes/nodes.types.js';
 import type { FAILURE_PROBLEMS, WARNING_PROBLEMS } from './pre-channel.constants.js';

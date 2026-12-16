@@ -46,10 +46,9 @@ packages and are not in the contract: `SessionUpdate` (`@sheavly/runtime/session
 `@sheavly/host` (`conversations/inputs.types`). On the wire the queue's changes are the tree
 channel's entries, built from `QueueChanged`, `PromptStarted` and `PromptRefused`, which `queue/`
 keeps. The old stream file of a conversation stored before the channels (`stream.jsonl`) is read
-only by the migration and the legacy readers, with `legacyStreamEntrySchema`
-(`@sheavly/core/store/legacy-stream.validator`, type `LegacyStreamEntry` in
-`store/legacy-stream.types`); it is read-only, goes with the migration and is not part of the
-wire contract.
+only by the format steps that move it, with a schema frozen in the folder of the first of them
+(`stream-form-entry.validator` in `@sheavly/runtime`'s `format-steps/stream-to-channels/`); it is
+read-only, goes with the migration and is not part of the wire contract.
 
 ## Attachments in messages
 

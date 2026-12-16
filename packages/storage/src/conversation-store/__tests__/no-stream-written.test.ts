@@ -44,11 +44,6 @@ describe('a conversation the store keeps', () => {
     expect(await restarted.list()).toHaveLength(1);
     expect(await streamFilesUnder(conversations)).toEqual([]);
 
-    const entries = [];
-
-    for await (const each of restarted.legacyStream(CONVERSATION).read()) entries.push(each);
-    expect(entries).toEqual([]);
-
     await restarted.delete(CONVERSATION);
     expect(await everythingUnder(conversations)).toEqual([]);
   });

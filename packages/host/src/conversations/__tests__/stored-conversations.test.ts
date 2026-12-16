@@ -15,12 +15,7 @@ import { streamAgent } from '@sheavly/loop/stream-agent/stream-agent.helper';
 import { createConversation } from '../../conversation/conversation.helper.js';
 import { createHarness } from '../../host/host.helper.js';
 import { say, scriptedConversations as setup } from '../../testing/conversations.fake.js';
-import {
-  loggedSeqs,
-  ranOnePrompt,
-  seedMainSession,
-  settledOf,
-} from '../../testing/stored-conversation.fake.js';
+import { loggedSeqs, ranOnePrompt, settledOf } from '../../testing/stored-conversation.fake.js';
 import { mainChannelOf, outlineOf } from '../../testing/main-channel.fake.js';
 import { DEEP_ID, FAST_ID, TEST_PROFILE_ID, twoModelRun } from '../../testing/run.fake.js';
 import { Conversations } from '../conversations.service.js';
@@ -88,7 +83,6 @@ describe('Conversations with a store', () => {
     expect(main).toContain('item:message');
     // The run's `done` closes the prompt, on the main agent's channel.
     expect(main.filter((line) => line.startsWith('event:')).at(-1)).toBe('event:done');
-    expect(await collect(store.legacyStream(id).read())).toEqual([]);
   });
 
   it('marks a closed conversation closed, and keeps it', async () => {
@@ -156,7 +150,6 @@ describe('Conversations with a store', () => {
     );
     // Opened, a run that ends in its `done`, its message and usage: the whole prompt.
     expect(entries.length).toBeGreaterThanOrEqual(8);
-    expect(await collect(store.legacyStream(id).read())).toEqual([]);
   });
 
   it('repairs a history cut off mid-tool-call, so a model can continue from it', async () => {
@@ -168,7 +161,6 @@ describe('Conversations with a store', () => {
       { seq: 1, entry: unansweredCall('b1') },
     ]);
     await store.writeIndex({ ...indexOf(id, 1), modelId: FAST_ID, updatedAt: 2 });
-    await seedMainSession({ store, id, state: 'running' });
 
     const { conversations } = setup({ store, replies: [say('recovered')] });
 
@@ -206,7 +198,6 @@ describe('Conversations with a store', () => {
       { seq: 2, entry: { role: 'user', content: 'again', at: 3 } },
     ]);
     await store.writeIndex({ ...indexOf(id, 1), modelId: FAST_ID, updatedAt: 3 });
-    await seedMainSession({ store, id, state: 'idle' });
 
     const { conversations } = setup({ store, replies: [] });
 

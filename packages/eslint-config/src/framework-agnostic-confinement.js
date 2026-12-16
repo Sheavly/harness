@@ -15,7 +15,6 @@
 // with `react` allowed. Both blocks come from one function, so the rest of the rule (the dynamic
 // import, `require` and `getBuiltinModule` routes, the fakes) cannot drift between them.
 import { builtinModules } from 'node:module';
-import { STREAM_ACCESSOR_RESTRICTIONS } from './stream-confinement.js';
 
 /** The UI frameworks, each with its subpaths (`react/jsx-runtime`, `react-dom/client`). */
 const FRAMEWORKS = ['react', 'react-dom', 'ink'];
@@ -80,13 +79,11 @@ function confinementFor(params) {
           ],
         },
       ],
-      // `process.getBuiltinModule('fs')` loads a built-in past the import patterns. This replaces the
-      // stream confinement's property options for the package, so they are repeated. The same call
+      // `process.getBuiltinModule('fs')` loads a built-in past the import patterns. The same call
       // through `globalThis.process` or another object is the syntax selector below.
       'no-restricted-properties': [
         'error',
         { object: 'process', property: 'getBuiltinModule', message },
-        ...STREAM_ACCESSOR_RESTRICTIONS,
       ],
       // A dynamic import or any use of `require` would get past the static patterns above. A property
       // or key that happens to be named `require` is not the function.

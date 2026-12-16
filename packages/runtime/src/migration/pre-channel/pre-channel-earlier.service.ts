@@ -1,5 +1,5 @@
 import type { ChannelEntry } from '@sheavly/core/store/store.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../../format-steps/stream-to-channels/stream-form.types.js';
 import {
   agentNodeOf,
   closedEntry,

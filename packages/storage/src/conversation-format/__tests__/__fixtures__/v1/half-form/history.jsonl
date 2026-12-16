@@ -1,0 +1,2 @@
+{"seq":0,"entry":{"role":"user","id":"66666666-6666-4666-8666-666666666666","content":"a prompt","at":2005}}
+{"seq":1,"entry":{"role":"assistant","content":"An answer","toolCalls":[]}}

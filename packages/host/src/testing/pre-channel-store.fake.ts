@@ -3,11 +3,12 @@ import type {
   ChannelEntry,
   ConversationStore,
   HistoryLog,
-  LegacyStream,
   MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import { madeCurrentAsItWas } from '@sheavly/core/store/store.utils';
+import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
+import type { LegacyStreamEntry } from '@sheavly/runtime/format-steps/stream-to-channels/stream-form.types';
 import { ExistingChannelsTree } from '@sheavly/runtime/migration/pre-channel/pre-channel-existing.service';
 import { PreChannelBuilder } from '@sheavly/runtime/migration/pre-channel/pre-channel-builder.service';
 import { SkippedEntryTally } from '@sheavly/runtime/migration/pre-channel/pre-channel-skipped.service';
@@ -52,6 +53,34 @@ export class PreChannelStore extends MemoryConversationStore {
   /** The conversations the simulated chain has been through, as a store that runs it keeps them current. */
   readonly #chained = new Set<ConversationId>();
 
+  /** Each conversation's old stream: the store has no port for one, so this fake keeps it itself. */
+  readonly #streams = new Map<ConversationId, LegacyStreamEntry[]>();
+
+  /**
+   * Gives conversation `id` a stream of the earlier form, replacing what it had: nothing but a
+   * test writes one, and only the simulated chain of this store reads it.
+   */
+  seedStream(params: { id: ConversationId; entries: readonly LegacyStreamEntry[] }): void {
+    this.#streams.set(params.id, structuredClone([...params.entries]));
+  }
+
+  /** The old stream of conversation `id`, as seeded: empty for one that has none. */
+  streamOf(id: ConversationId): LegacyStreamEntry[] {
+    return structuredClone(this.#streams.get(id) ?? []);
+  }
+
+  /** The entries of the stream, one at a time: what `ExistingChannelsTree` reads of it. */
+  async *stream(id: ConversationId): AsyncGenerator<LegacyStreamEntry> {
+    this.streamReads += 1;
+    this.onStreamRead?.();
+    yield* this.streamOf(id);
+  }
+
+  override async delete(id: ConversationId): Promise<void> {
+    await super.delete(id);
+    this.#streams.delete(id);
+  }
+
   override async makeCurrent(id: ConversationId): Promise<MadeCurrent> {
     this.madeCurrent.push({ id, streamReads: this.streamReads, creates: this.creates });
     await this.onMakeCurrent?.(id);
@@ -88,12 +117,7 @@ export class PreChannelStore extends MemoryConversationStore {
   async #runSteps(id: ConversationId): Promise<MadeCurrent> {
     const channels = await super.channels(id);
     const conversation = (await super.list()).find((each) => each.id === id);
-    let hasEntry = false;
-
-    for await (const entry of super.streamForMigration({ id })) {
-      hasEntry = entry !== undefined;
-      break;
-    }
+    const hasEntry = this.streamOf(id).length > 0;
 
     if (channels.includes(TREE_CHANNEL_NAME) || !hasEntry || !conversation) {
       return madeCurrentAsItWas();
@@ -110,10 +134,10 @@ export class PreChannelStore extends MemoryConversationStore {
     const skipped = new SkippedEntryTally();
     const set = await PreChannelBuilder.build({
       conversation,
-      stream: () => this.streamForMigration({ id, onSkipped: (label) => skipped.note(label) }),
+      stream: () => this.#streamForMigration({ id, onSkipped: (label) => skipped.note(label) }),
       skippedEntries: () => skipped.total,
       skippedByType: () => skipped.counts(),
-      history: () => this.userMessagesForMigration(id),
+      history: () => this.#userMessages(id),
     });
 
     await this.createChannels({ id, channels: set.channels });
@@ -182,28 +206,14 @@ export class PreChannelStore extends MemoryConversationStore {
     });
   }
 
-  override legacyStream(id: ConversationId): LegacyStream {
-    const entries = super.legacyStream(id);
-
-    return {
-      read: (from) => {
-        this.streamReads += 1;
-        this.onStreamRead?.();
-
-        return entries.read(from);
-      },
-    };
-  }
-
-  override streamForMigration(
-    params: Parameters<MemoryConversationStore['streamForMigration']>[0],
-  ) {
-    this.streamReads += 1;
-    this.onStreamRead?.();
-
+  /** Every entry, after telling the skipped labels this store was given: it holds only valid ones. */
+  #streamForMigration(params: {
+    id: ConversationId;
+    onSkipped?: ((label: string) => void) | undefined;
+  }): AsyncGenerator<LegacyStreamEntry> {
     for (const label of this.skipped) params.onSkipped?.(label);
 
-    return super.streamForMigration(params);
+    return this.stream(params.id);
   }
 
   async *#heldAfter(params: {
@@ -214,10 +224,13 @@ export class PreChannelStore extends MemoryConversationStore {
     await this.afterChannel?.(params.written);
   }
 
-  override userMessagesForMigration(id: ConversationId) {
+  /** The main history's user records, counted: the migration to channels joins prompts to runs with them. */
+  async *#userMessages(id: ConversationId): AsyncGenerator<HistoryRecord> {
     this.historyReads += 1;
 
-    return super.userMessagesForMigration(id);
+    for await (const record of super.history({ id }).read()) {
+      if (record.entry.role === 'user') yield record;
+    }
   }
 }
 

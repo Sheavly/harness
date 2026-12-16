@@ -7,7 +7,7 @@ import { summarySectionIdSchema } from '@sheavly/protocol/message/message.valida
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { say, scriptedConversations as setup } from '../../testing/conversations.fake.js';
 import { FAST_ID } from '../../testing/run.fake.js';
-import { loggedSeqs, seedMainSession, settledOf } from '../../testing/stored-conversation.fake.js';
+import { loggedSeqs, settledOf } from '../../testing/stored-conversation.fake.js';
 
 const id = conversationIdSchema.parse('00000000-0000-4000-8000-0000000000dd');
 const user = (content: string, at: number): HistoryMessage => ({ role: 'user', content, at });
@@ -41,8 +41,6 @@ async function keptWithCheckpoint() {
 
   await store.history({ id }).append(stored.map((entry, seq) => ({ seq, entry })));
   await store.writeIndex({ ...indexOf(id, 1), modelId: FAST_ID, updatedAt: 6 });
-  // The conversation ended well: its main session is idle, so it can take the next prompt.
-  await seedMainSession({ store, id, state: 'idle' });
 
   return store;
 }

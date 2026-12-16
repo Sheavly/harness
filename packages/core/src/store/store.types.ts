@@ -5,18 +5,6 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import type { LegacyStreamEntry } from './legacy-stream.types.js';
-
-/**
- * The stream a conversation stored before the channels (`ConversationStore.legacyStream`), read only: nothing writes one any more, and
- * a conversation made now has none. It is read by the migration to channels, by the reopen of a
- * conversation that has no channels yet and by the tool that compares the two restores, and goes
- * with them. `read` yields the entries from `from` (default 0) on, in `seq` order, and rejects with
- * a `StoreError` when storage fails; a conversation with no stream reads as empty.
- */
-export type LegacyStream = {
-  read(from?: number): AsyncIterable<LegacyStreamEntry>;
-};
 
 /**
  * One session's durable history: an append-only log of entries, each with a permanent `seq`
@@ -233,48 +221,11 @@ export type ConversationStore = {
    */
   makeCurrent(id: ConversationId): Promise<MadeCurrent>;
   /**
-   * Conversation `id`'s stream of the earlier form (`LegacyStream`), read only: empty for a
-   * conversation made since the channels, and for one not stored. Deleted with the migration.
-   */
-  legacyStream(id: ConversationId): LegacyStream;
-  /**
    * The durable history log of conversation `id`'s main session, or of sub-agent `session`'s when
    * given. `session` is an id the registry made; a store that names a file after it must refuse
    * one that is not safe to use as a name rather than trust it.
    */
   history(params: { id: ConversationId; session?: SessionId | undefined }): HistoryLog;
-  /**
-   * The user messages of conversation `id`'s main session, as records in the order they were
-   * written, for the one-time migration to channels and for nothing else: the migration joins a
-   * prompt's text to its run with them. It yields what `history({ id }).read()` holds when the
-   * conversation has a `history.jsonl` (its `user` records only), and, for a conversation
-   * stored in the oldest form (a single `history.json` holding an array of messages and no
-   * `history.jsonl`), the user messages of that array, each with its position in it as `seq`. A
-   * message of that form may have no `id`, and a record keeps what the message had. It never
-   * changes what `history` yields, so a conversation reopened from the oldest form still starts
-   * with no history for the model. A conversation with neither file has none. Rejects with a
-   * `StoreError` when a file cannot be read or holds a user message that is not one.
-   */
-  userMessagesForMigration(id: ConversationId): AsyncIterable<HistoryRecord>;
-  /**
-   * The stream entries of conversation `id` that the one-time migration to channels reads, in
-   * `seq` order, for the migration and for nothing else; deleted with the migration. Every entry
-   * it yields is valid as `entries(id).read()` would yield it (the forms older releases wrote
-   * included). An entry that is an event the current schema no longer knows, or a
-   * `harness_notice` that does not fit it, leaves no state the migration needs and is skipped
-   * unjudged; any other entry that is invalid, and a line in the middle that is not JSON, rejects
-   * with a `StoreError` that names the line and never what it holds. A cut-off last line is
-   * skipped, as `entries(id).read()` does. `onSkipped` is told the label of each skipped entry as
-   * it is met: the entry's event type when that is a plain identifier (`[a-z0-9_-]`, 1 to 48
-   * characters), else `(other)`, and nothing else of it. Entries are in `seq` order and every line
-   * holds the next `seq`, a skipped one included (one with no readable `seq` is not compared): a
-   * gap or a repeat rejects with a `StoreError`, as the stream's own reader does. It never changes
-   * what `entries` reads or refuses.
-   */
-  streamForMigration(params: {
-    id: ConversationId;
-    onSkipped?: ((label: string) => void) | undefined;
-  }): AsyncIterable<LegacyStreamEntry>;
   /**
    * The durable log of one channel of conversation `id`: a node's id, or `tree`. The same log for
    * every call with one `id` and `channel`. A store that names a file after `channel` must refuse

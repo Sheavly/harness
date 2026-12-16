@@ -418,7 +418,7 @@ step does it once, at the conversation's first access.
   same records as before, writes nothing and makes no `format.json`
   (`index-effort-listing.test.ts`). The last layer replaces the peek: the step folder exports one
   reader of the old shape (live code does not copy a step's shape), `list` and `get` read the index
-  with it, and `legacy-effort`'s index reader goes; its profile and stream readers are other steps'.
+  with it, and `legacy-effort`'s index reader goes; its stream readers already moved into the steps that read the stream, and its profile reader is not a conversation form.
   The listing keeps reading one file per conversation.
 - **A conversation refused at an earlier step.** A step that does not apply and is not satisfied stops
   the chain for that conversation, and when that step is not optional the conversation is REFUSED
@@ -440,7 +440,7 @@ makes the last read-time mapping outside the chain a step: an older history hold
 whose task snapshots have no `kind` (the first versions had only commands, so a snapshot never named
 one), in a `task-finished` notice (`task`) or in the `notices` of a `tasks-finished` one (each a
 notice, which may carry its own `task`). The history reader maps them while reading
-(`old-notice-shape.utils.ts`, shared with the stream readers); the step writes the files again once,
+(`old-notice-shape.utils.ts`); the step writes the files again once,
 at the conversation's first access, to `history.jsonl` and every `agents/<session>.history.jsonl`.
 
 - **The decision: a rewrite in place of the files that need it, and only those.** The alternative, a
@@ -527,8 +527,8 @@ at the conversation's first access, to `history.jsonl` and every `agents/<sessio
   history on it is NOT refused and its old notice shapes still need the live mapper.
 - **What the layer after the steps must do (the work that removes the workarounds).** Delete
   `old-notice-shape.utils.ts` and the `z.preprocess` in `stored-history.validator.ts` (so
-  `history()` validates with the strict schema), and the stream readers' sharing of the mapping
-  (`legacy-effort/legacy-task.utils.ts`); only after deciding what becomes of a conversation left at
+  `history()` validates with the strict schema; the stream readers keep their own copy of the
+  mapping in the first step's folder); only after deciding what becomes of a conversation left at
   version 3 by the optional index step, whose history the chain never judges and may hold old notices
   or be damaged or a link: the layer that makes the history reader current-form only MUST either make
   the index step non-optional, or ask the history step despite an index skip, or keep refusing such a
@@ -550,11 +550,61 @@ The same build is the first step of the storage format chain, `StreamToChannelsS
 (`format-steps/stream-to-channels/`, version 0 to 1): a conversation with a stream and no channel is
 given its channels at its first access, and its `format.json` is then `{ "version": 3 }` (the step
 makes the tree and the agent channels in the item form with the channels, so the two steps after
-it have nothing to do: see below), written after the channels. The step wraps the live builder (freeze on demand). The two pins guard different things:
-the hash covers only the files of the step folder, not the builder it wraps, so a change to the builder
-does not move it; the golden output of the step on the `v0/stream-only` fixture is the guard for the
-builder, and fails when what the builder writes changes. The change that next touches the builder copies
-it into the step folder first and updates the pins. The host's reopen and `migrateStored` find
+it have nothing to do: see below), written after the channels. The step wraps the live builder (freeze on demand), but holds the readers of the form it reads, frozen
+in its own folder (the `stream-form-*` files): the old stream's schema, the mappings of the shapes
+older releases wrote (`mode` for `effort`, a queue line with no message id, a task snapshot or a
+summary failure with no `kind`), the tolerant reader the build uses (it skips events nothing needs)
+and the strict one the second step uses, both over the port's `readTextLines` (one line held at a
+time, a last line with no newline skipped, a line past the port's limit refused), the reader of the
+user messages of the history (`history.jsonl`, or the oldest `history.json`) and `readStoredLog`. The
+second step reads the stream with the same files, so that folder is the one place the old stream is
+read; no store port serves it, and what stops an outside import is the lint rule's `stream-form*` pattern (the runtime's exports map reaches the `.utils`, `.constants` and `.types` files, not the `.helper` and `.validator` ones). **Known gap: the form is not yet fully frozen.**
+`stream-form-entry.validator.ts`, `stream-form-history.helper.ts` and `stream-form-lines.helper.ts`
+still compose live protocol validators, listed exactly by the step's pin test (`schemas`):
+`event.validator` (`entryEventSchema`, the loop event union), `session.validator`
+(`sessionInfoSchema`, `sessionIdSchema`, `inboxMessageSchema`), `task.validator` (`taskInfoSchema`),
+`queue.validator` (`queueChangedSchema`, `promptStartedSchema`, `promptRefusedSchema`),
+`approval.validator`, `message.validator`, `model.validator`, `time.validator`,
+`history.validator` (`historyRecordSchema`, for the user messages of the oldest history) and
+core's `validation.validator`. A change to one of those live schemas can therefore change what an
+old stream reads as, and the step's hash pin does not see it (the golden outputs on
+`v0/stream-only` and `v0/old-shapes` do, for the shapes they hold). They are composed, not copied,
+because copying the whole event union and its dependents is a large change beyond the move; a later
+layer (or a follow-up) copies them into the folder, after which the pin test's `schemas` list is
+empty.
+
+**Also not pinned.** The second step (`tree-for-channels`) reads the stream through
+`../stream-to-channels/stream-form-lines.helper.js`, listed as `live` in its pin: a change to that
+reader moves the stream to channels pin only, and the tree step is guarded by the `v1/*` goldens.
+`readStoredLog` uses the sessions classes `LastTokens`, `MessageContexts` and the `StoredLog` type
+(`sessions.types`), which are live and unpinned too.
+
+**Differences from the old readers** (accepted; the user's home had no conversation left in these
+forms: all conversations were converted at format 5 on the real machine, so no real file shows
+them, and a hostile local file is needed to meet them). The port has no call for the kind of a
+file, and layers 4 and 5 change nothing here, since the oldest history form is read only by the
+first step.
+
+- A single-line `history.json` between 32 MiB and 256 MiB was read whole before (the old reader
+  checked the size, then read the file); the port's 32 MiB line cap refuses it now, as damaged, and
+  that refuses the conversation's upgrade. The memory shape of this reader is the lines read, their
+  join and the parsed tree: three to four copies of the file.
+- The old reader refused any `history.jsonl` or `history.json` that was not a regular file (a
+  folder, a pipe, a device, a link). Now only a symbolic link is refused (`isLink`); `exists` is true
+  for a regular file only, so a FOLDER named `history.jsonl` falls through to `history.json`, or to
+  no history, and a pipe named `history.json` would block on open (as one named `stream.jsonl`
+  already does). A test pins the folder and the link cases.
+- The readers are slower per line than the old ones (extra generator layers per line): one measured
+  run on a loaded machine converted a 237 MiB stream in 126 s against 74 s with the old code; not
+  re-measured. Reading the stream once instead of about 12 times (#763) follows and removes the
+  dominant cost.
+
+The two pins guard different
+things: the hash covers the files of the step folder (the readers included, not the builder it wraps),
+so a change to a reader moves it, and a change to the builder does not; the golden output of the step
+on the `v0/stream-only` fixture, and on `v0/old-shapes` (entry shapes older than the schema), is the
+guard for the builder, and fails when what the builder writes changes. The change that next touches the
+builder copies it into the step folder first and updates the pins. The host's reopen and `migrateStored` find
 the channels already there. A conversation with no readable index entry (a partial restore, or an index
 damaged for now) or a stream with no entry is not converted and not stamped: the step's `applies` says
 so, the conversation stays at version 0 and is REFUSED (`not_current`, see "The refusal"), and it is
@@ -683,10 +733,10 @@ Three more cases of the tree step, as real conversations showed them:
 ```ts
 const { channels, report } = await PreChannelBuilder.build({
   conversation, // the index entry: its title and model stand in for a session with no snapshot
-  stream: () => store.streamForMigration({ id, onSkipped }), // LegacyStreamEntry, `seq` order, the legacy-aware reader that skips events nothing needs
+  stream: () => migrationStreamEntries({ files, onSkipped }), // LegacyStreamEntry, `seq` order, the step's own reader over the port's readTextLines: it skips events nothing needs
   skippedEntries: () => tally.total, // how many it skipped, once a whole pass was read (optional)
   skippedByType: () => tally.counts(), // the same by label, at most 20 (optional): `SkippedEntryTally`; both are read right after the plan's pass
-  history: () => store.userMessagesForMigration(id), // HistoryRecord, the user messages of the main session
+  history: () => userMessageRecords(files), // HistoryRecord, the user messages of the main session
 });
 
 await store.createChannels({ id, channels }); // reads each channel's entries once, in order
@@ -790,9 +840,12 @@ No message is `unmarked_run` for a run with no message at all, `unjoined_prompt`
 prompt joined this way is counted in `windowJoined` in the report: information a host can log, no
 problem and never a reason for `ok` to be false.
 
-The history the builder is given is the store's `userMessagesForMigration(id)`, not `history(...)`:
-the user records of `history.jsonl`, or, for a conversation of the oldest form (one `history.json`
-holding a bare array of messages), its user messages with their position in the array as `seq`.
+The history the builder is given is the step's own reader of the user messages (`userMessageRecords`),
+not the store's `history(...)`: the user records of `history.jsonl`, or, for a conversation of the
+oldest form (one `history.json` holding a bare array of messages, read whole through the port's line
+reader and refused past 256 MiB, or when one line of it is past the port's line limit), its user
+messages with their position in the array as `seq`. A `history.jsonl` or `history.json` that is a
+link is refused before anything is read.
 Every user message of that form has a time, and only some have an id, so a run that names a message
 is joined by id and one that names none by the window above. Real conversations of that form showed
 what a history cannot give: nearly all of its user messages with no id were the harness's own
@@ -831,7 +884,7 @@ migrated set's, so the reopen goes on from it (a new main agent past the migrate
 never closed, `ConversationOrder` past the migrated stamps, a usage channel that starts at the
 reopen with `earlierUncounted`). The step does so only for a conversation with no channel and a
 stream with an entry, and never for replay or the stored listing. It hands `build` the index entry,
-the store's stream and `userMessagesForMigration`, then `createChannels`. A failure of either, whatever
+the stream and the history it reads through its own readers, then `createChannels`. A failure of either, whatever
 it is, refuses the conversation (`upgrade_failed`): it is not opened as before the layout. A
 conversation whose channels have no usable tree and no stream to build one from (the half form, or a
 tree channel that cannot be gone on from) is restored by the host with an empty log
@@ -847,8 +900,9 @@ A conversation stored before the tree channel existed has agent channels (named 
 which was a UUID then, with a node that carries no session id) and no `tree.jsonl`. The migration
 above skips a conversation that has channels, so the chain's second step gives this one a tree
 instead, from the same stream and the channels it already has, and writes nothing else:
-`ExistingChannelsTree` reads the sessions the stream says (`readStoredLog`: each session as it last
-was, the released ones apart; a gap in the stream rejects with a `StoreError`), and the first entry
+`ExistingChannelsTree` reads the sessions the stream says (`readStoredLog`, in the first step's
+folder, over the strict stream reader: each session as it last was, the released ones apart; a gap
+in the stream rejects with a `StoreError`), and the first entry
 of each agent channel (`opened`, in either form of the channel), then `existingTreeEntries` makes
 the entries:
 
@@ -938,7 +992,7 @@ right kind, `order` rises, a command's count is two and the tree's is its nodes'
 queue's entries and its opening, and each agent's yielded count is what its transform wrote.
 
 A stored stream or history that cannot be read is `stream_unreadable` or `history_unreadable`. The
-history reader judges only the user messages and the stream reader (`streamForMigration`) judges
+history reader judges only the user messages and the stream reader (`migrationStreamEntries`) judges
 every entry the builders use, and no other: a session update, a task update, a queue or approval
 entry, and an event of a known type are read strictly, and one that is invalid, or a line in the
 middle that is not JSON, fails the read. An event of a type the current schema no longer knows (a

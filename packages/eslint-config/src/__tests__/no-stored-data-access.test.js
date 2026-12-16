@@ -25,7 +25,7 @@ const importForms = (module) => [
 
 const DENIED_MODULES = [
   `${STORAGE}/conversation-store/conversation-store.service`,
-  `${STORAGE}/conversation-store/stored-stream.utils`,
+  `${STORAGE}/conversation-store/channel-entry.validator`,
   `${STORAGE}/config-store/config-store.service`,
   `${STORAGE}/profile-store/profile-store.service`,
   `${STORAGE}/model-store/model-store.service`,

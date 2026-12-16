@@ -1,10 +1,11 @@
 import type { ConversationFiles } from '@sheavly/core/store/format.types';
+import { migrationStreamEntries } from './stream-form-lines.helper.js';
 import { WRITTEN_OPENING_TYPE, WRITTEN_TREE_CHANNEL } from './stream-to-channels.constants.js';
 import { writtenEntrySchema } from './stream-to-channels-written.validator.js';
 
 /** Whether the stream has an entry the migration would read; only the first is read. */
 export async function streamHasEntry(files: ConversationFiles): Promise<boolean> {
-  const entries = files.streamForMigration()[Symbol.asyncIterator]();
+  const entries = migrationStreamEntries({ files })[Symbol.asyncIterator]();
 
   try {
     return (await entries.next()).done !== true;

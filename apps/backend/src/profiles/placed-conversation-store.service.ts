@@ -9,7 +9,6 @@ import type {
   ConversationStore,
   DocumentStore,
   HistoryLog,
-  LegacyStream,
   MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
@@ -33,7 +32,7 @@ type Home = { placement: Placement; store: UpgradingConversationStore };
  * several can run at once on different profiles in different folders, or in one folder.
  *
  * A new conversation is placed once, by `decide`, before anything of it is written; the placement
- * never changes, so its stream, history and index can never end up in two places. One reopened
+ * never changes, so its history, channels and index can never end up in two places. One reopened
  * after a restart was never decided in this process: the first read looks through every profile and
  * folder for it. It is not found when nothing kept it, and then there is nothing to read.
  */
@@ -93,10 +92,6 @@ export class PlacedConversationStore implements ConversationStore {
     this.#homes.set(id, Promise.resolve({ placement, store }));
 
     return placement;
-  }
-
-  legacyStream(id: ConversationId): LegacyStream {
-    return { read: (from) => this.#readEntries({ id, from }) };
   }
 
   /** A channel's log, wherever its conversation is kept: written once it is placed, read when kept. */
@@ -275,23 +270,6 @@ export class PlacedConversationStore implements ConversationStore {
     if (home) yield* home.store.history(params).read(params.from);
   }
 
-  /** A conversation's user messages for the migration, wherever it is kept; none for one nobody kept. */
-  async *userMessagesForMigration(id: ConversationId) {
-    const home = await this.#homeOf(id);
-
-    if (home) yield* home.store.userMessagesForMigration(id);
-  }
-
-  /** A conversation's stream entries for the migration, wherever it is kept; none for one nobody kept. */
-  async *streamForMigration(params: {
-    id: ConversationId;
-    onSkipped?: ((label: string) => void) | undefined;
-  }) {
-    const home = await this.#homeOf(params.id);
-
-    if (home) yield* home.store.streamForMigration(params);
-  }
-
   /** Makes a conversation current wherever it is kept; one nobody kept has nothing to change. */
   async makeCurrent(id: ConversationId): Promise<MadeCurrent> {
     const home = await this.#homeOf(id);
@@ -334,14 +312,6 @@ export class PlacedConversationStore implements ConversationStore {
 
     await home?.store.delete(id);
     this.#homes.delete(id);
-  }
-
-  async *#readEntries(params: { id: ConversationId; from: number | undefined }) {
-    const { id, from } = params;
-    const home = await this.#homeOf(id);
-
-    // A conversation nobody kept has no entry, as `read` of one yields none.
-    if (home) yield* home.store.legacyStream(id).read(from);
   }
 
   /** The home of `id`, or a `StoreError`: a conversation nobody placed is not written anywhere. */

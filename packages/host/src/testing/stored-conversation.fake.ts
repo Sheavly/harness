@@ -5,11 +5,12 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { HistoryMessage } from '@sheavly/protocol/history/history.types';
 import type { RunOutcome } from '@sheavly/protocol/session/session.types';
 import type { SessionUpdate } from '@sheavly/runtime/sessions/sessions.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '@sheavly/runtime/format-steps/stream-to-channels/stream-form.types';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import type { Conversations } from '../conversations/conversations.service.js';
 import { say, scriptedConversations } from './conversations.fake.js';
+import type { PreChannelStore } from './pre-channel-store.fake.js';
 
 const MAIN = sessionIdSchema.parse('main');
 
@@ -80,7 +81,7 @@ export function hostsKeepingNothing() {
  * process left mid-run.
  */
 export async function seedMainSession(params: {
-  store: MemoryConversationStore;
+  store: PreChannelStore;
   id: ConversationId;
   state: 'idle' | 'running';
   /** The session's title in the stream (default `Chat`). */
@@ -106,18 +107,15 @@ export async function seedMainSession(params: {
   });
 }
 
-/** Test-only: adds `entries` to the stream of the earlier form (`seedStream` replaces it). */
+/** Test-only: adds `entries` to the stream of the earlier form that `store` keeps (`seedStream` replaces it). */
 export async function keepSeeding(params: {
-  store: MemoryConversationStore;
+  store: PreChannelStore;
   id: ConversationId;
   entries: readonly LegacyStreamEntry[];
 }): Promise<void> {
   const { store, id, entries } = params;
-  const seeded: LegacyStreamEntry[] = [];
 
-  for await (const entry of store.legacyStream(id).read()) seeded.push(entry);
-
-  store.seedStream({ id, entries: [...seeded, ...entries] });
+  store.seedStream({ id, entries: [...store.streamOf(id), ...entries] });
 }
 
 /**
@@ -126,7 +124,7 @@ export async function keepSeeding(params: {
  * process that ended mid-run leaves it. Its own history is `messages`.
  */
 export async function seedAgentSession(params: {
-  store: MemoryConversationStore;
+  store: PreChannelStore;
   id: ConversationId;
   agent: string;
   outcome: RunOutcome | 'running';

@@ -1,6 +1,8 @@
 import path from 'node:path';
 import type { FormatStep } from '@sheavly/core/store/format.types';
+import { FileConversationStore } from '../conversation-store/conversation-store.service.js';
 import { FORMAT_FILE } from '../conversation-format/format-version.constants.js';
+import { FORMAT_STEPS } from '../conversation-format/format-steps.helper.js';
 import { FormatRunner } from '../conversation-format/format-runner.service.js';
 import type {
   FormatEvent,
@@ -8,7 +10,7 @@ import type {
   FormatProgress,
 } from '../conversation-format/format-upgrade.types.js';
 import { UpgradingConversationStore } from '../conversation-format/upgrading-store.service.js';
-import { StreamReadCountingStore } from './stream-reads.fake.js';
+import { callCountedSteps } from './step-calls.fake.js';
 import type { PlacedStreamOnly } from './stream-only.types.js';
 
 /**
@@ -21,20 +23,21 @@ export function formatWorldOver(params: {
   placed: PlacedStreamOnly;
   steps?: readonly FormatStep[];
   hook?: FormatHook;
-  store?: StreamReadCountingStore;
+  store?: FileConversationStore;
 }) {
-  const { placed, steps, hook } = params;
+  const { placed, hook } = params;
   const store =
     params.store ??
-    new StreamReadCountingStore({
+    new FileConversationStore({
       folder: placed.workspace,
       onProblem: () => undefined,
     });
   const progress: FormatProgress[] = [];
+  const { steps, calls } = callCountedSteps(params.steps ?? FORMAT_STEPS);
   const runner = new FormatRunner({
     store,
     conversations: placed.conversations,
-    ...(steps && { steps }),
+    steps,
     ...(hook && { hook }),
     onProgress: (each) => progress.push(each),
   });
@@ -53,6 +56,8 @@ export function formatWorldOver(params: {
     upgrading,
     events,
     progress,
+    /** How many questions and runs the runner has asked of the steps: none when it read nothing. */
+    stepCalls: () => calls.count,
     formatFile: path.join(placed.folder, FORMAT_FILE),
   };
 }

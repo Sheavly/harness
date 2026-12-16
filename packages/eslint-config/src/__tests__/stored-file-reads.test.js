@@ -10,8 +10,6 @@ const PROFILE_SCHEMA =
   "import { profileSchema } from '@sheavly/protocol/profile/profile.validator';";
 const INDEX_SCHEMA =
   "import { storedConversationSchema } from '@sheavly/protocol/store/store.validator';";
-const STREAM_SCHEMA =
-  "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';";
 const CHANNEL_LOG_SCHEMA =
   "import { channelLogSchema } from '@sheavly/protocol/channel/channel.validator';";
 const CHANNEL_BOUNDARY_SCHEMA =
@@ -40,10 +38,10 @@ async function broken(params) {
   return messages.map((message) => message.ruleId);
 }
 
-// A store that parses profile.json, index.json or stream.jsonl with the plain schema (the protocol's,
-// or core's for the stream) would reject every file written before "mode" became "effort". What a reader does with the parsed value, and a
+// A store that parses profile.json or index.json with the plain protocol schema would reject every
+// file written before "mode" became "effort". What a reader does with the parsed value, and a
 // schema copied under another name, stay with review.
-describe('reading a stored profile, conversation index or stream in the storage package', () => {
+describe('reading a stored profile or conversation index in the storage package', () => {
   it('is an error for source files, and not for the migration or the tests', () => {
     expect(storedFileReads.rules['no-restricted-imports'][0]).toBe('error');
     expect(storedFileReads.files).toEqual(['src/**/*.ts']);
@@ -61,7 +59,6 @@ describe('reading a stored profile, conversation index or stream in the storage 
     ['src/profile-registry/open-profile.service.ts', PROFILE_SCHEMA],
     ['src/conversation-store/conversation-store.service.ts', INDEX_SCHEMA],
     ['src/conversation-store/history-file.service.ts', INDEX_SCHEMA],
-    ['src/conversation-store/entry-file.service.ts', STREAM_SCHEMA],
     ['src/conversation-store/channel-file.service.ts', CHANNEL_LOG_SCHEMA],
     ['src/conversation-store/channel-file.service.ts', CHANNEL_BOUNDARY_SCHEMA],
     ['src/conversation-store/conversation-store.service.ts', CHANNEL_LOG_SCHEMA],
@@ -82,9 +79,7 @@ describe('reading a stored profile, conversation index or stream in the storage 
     'src/profile-store/__tests__/profile-store.service.test.ts',
     'src/conversation-store/__tests__/conversation-store.service.test.ts',
   ])('leaves %s free to use the plain schemas', async (file) => {
-    expect(
-      await broken({ code: `${PROFILE_SCHEMA} ${INDEX_SCHEMA} ${STREAM_SCHEMA}`, file }),
-    ).toEqual([]);
+    expect(await broken({ code: `${PROFILE_SCHEMA} ${INDEX_SCHEMA}`, file })).toEqual([]);
   });
 
   it('leaves the module that derives the stored channel entry free to use the whole-log schema, and no other', async () => {

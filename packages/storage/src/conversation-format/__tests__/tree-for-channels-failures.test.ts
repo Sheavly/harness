@@ -50,19 +50,19 @@ describe('a conversation whose tree cannot be made because two channels fit one 
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
   });
 
-  it('is answered again from memory while the folder is unchanged: its stream is not read again', async () => {
+  it('is answered again from memory while the folder is unchanged: its steps are not asked again', async () => {
     const world = await openChannelsWorld({ root: root('remembered') });
 
     await addAmbiguousCopy(world);
     await refusalOf(world.upgrading.channels(world.id));
 
-    const reads = world.store.streamReads;
+    const asked = world.stepCalls();
 
     for (let call = 0; call < 3; call += 1) {
       expect((await refusalOf(world.upgrading.channels(world.id))).format).toBe('upgrade_failed');
     }
 
-    expect(world.store.streamReads).toBe(reads);
+    expect(world.stepCalls()).toBe(asked);
     expect(world.events).toHaveLength(1);
   });
 

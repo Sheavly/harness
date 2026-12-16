@@ -1,10 +1,10 @@
-import { appendFile, chmod, mkdir, readdir, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONVERSATION, READER, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
+import { CONVERSATION, READER, indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
-import { seedLegacyStream } from '../../testing/legacy-stream.fake.js';
+import { seedLegacyStream, streamEntry } from '../../testing/legacy-stream.fake.js';
 import { openStore } from '../../testing/open-store.fake.js';
 import { expectPrivate, useTempFolder } from '../../testing/temp-folder.fake.js';
 
@@ -16,14 +16,6 @@ const RECORD = { seq: 0, entry: { role: 'user' as const, content: 'hi' } };
 /** A store on the temp folder, and the problems its listing reported. */
 function open() {
   return openStore(temp.path());
-}
-
-async function drain(source: AsyncIterable<{ seq: number }>) {
-  const seqs: number[] = [];
-
-  for await (const each of source) seqs.push(each.seq);
-
-  return seqs;
 }
 
 describe('FileConversationStore on disk', () => {
@@ -50,19 +42,6 @@ describe('FileConversationStore on disk', () => {
     }
   });
 
-  it('reads an old stream a line an entry, and leaves out a last line a crash cut off', async () => {
-    const { conversations } = open();
-
-    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [entry(0), entry(1)] });
-    await appendFile(
-      path.join(conversations, CONVERSATION, 'stream.jsonl'),
-      '{"seq":2,"sessionId":"ma',
-    );
-
-    expect(await drain(open().store.legacyStream(CONVERSATION).read())).toEqual([0, 1]);
-    expect(await drain(open().store.legacyStream(CONVERSATION).read(1))).toEqual([1]);
-  });
-
   it('refuses a session id that is not safe to name a file after, and makes nothing', async () => {
     const { store, conversations } = open();
     const unsafe = ['main', '../../x', '', 'a/b', READER.toUpperCase()];
@@ -81,13 +60,12 @@ describe('FileConversationStore on disk', () => {
     const { store, conversations } = open();
 
     await store.writeIndex(indexOf(CONVERSATION, 1));
-    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [entry(0)] });
-    await seedLegacyStream({ conversations, id: OTHER, lines: [entry(0)] });
+    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [streamEntry(0)] });
+    await seedLegacyStream({ conversations, id: OTHER, lines: [streamEntry(0)] });
     await store.delete(CONVERSATION);
 
     expect(await readdir(conversations)).toEqual([OTHER]);
-    expect(await drain(store.legacyStream(CONVERSATION).read())).toEqual([]);
-    expect(await drain(store.legacyStream(OTHER).read())).toEqual([0]);
+    expect(await readdir(path.join(conversations, OTHER))).toEqual(['stream.jsonl']);
   });
 
   it.skipIf(process.platform === 'win32')(
@@ -155,7 +133,7 @@ describe('FileConversationStore listing', () => {
   it('skips litter and a folder whose stream has started but whose index is not written yet', async () => {
     const { store, problems, conversations } = open();
 
-    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [entry(0)] });
+    await seedLegacyStream({ conversations, id: CONVERSATION, lines: [streamEntry(0)] });
     await writeFile(path.join(conversations, '.DS_Store'), 'x');
     await mkdir(path.join(conversations, '.hidden'));
     await writeFile(path.join(conversations, 'Thumbs.db'), 'x');

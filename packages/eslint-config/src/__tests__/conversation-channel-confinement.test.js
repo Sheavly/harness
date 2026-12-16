@@ -74,7 +74,7 @@ describe('conversationChannelConfinement', () => {
   it('is off for the tests, which build the tree writer to exercise the family, and for the rest of the host', async () => {
     for (const file of [
       'src/subscriptions/__tests__/subscription-tree.test.ts',
-      // `src/conversations` has its own import restriction (`storedLogConfinement`), on other paths.
+      // The nearby `src/conversation` folder is not the subscription code this rule is about.
       'src/conversation/conversation.helper.ts',
       'src/host/host.helper.ts',
     ]) {

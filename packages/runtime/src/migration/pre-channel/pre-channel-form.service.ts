@@ -1,5 +1,5 @@
 import type { SessionInfo } from '@sheavly/protocol/session/session.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../../format-steps/stream-to-channels/stream-form.types.js';
 import { isTreeOnlyEvent } from '../../nodes/node-channel-entries.utils.js';
 import type { FormRuling, FormStep } from './pre-channel.types.js';
 

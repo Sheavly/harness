@@ -6,7 +6,6 @@ import type {
   ChannelMigrations,
   DocumentStore,
   HistoryLog,
-  LegacyStream,
 } from '@sheavly/core/store/store.types';
 
 /**
@@ -17,7 +16,7 @@ type Ensure = () => Promise<void> | undefined;
 
 /**
  * The handles a store gives out for one conversation (a history log, a channel, a document, the
- * outputs, the attachments, the old stream, the channel migrations) are made when asked and used
+ * outputs, the attachments, the channel migrations) are made when asked and used
  * later, so each is wrapped: every method waits for `ensure` before it reads or writes, as
  * `PlacedConversationStore` waits for its home. The raw handle is made at once, so a name that is
  * not safe fails when it is asked for, not at its first use.
@@ -126,15 +125,6 @@ export function upgradingAttachments(params: {
   };
 }
 
-export function upgradingLegacyStream(params: {
-  stream: LegacyStream;
-  ensure: Ensure;
-}): LegacyStream {
-  const { stream, ensure } = params;
-
-  return { read: (from?: number) => readAfter({ ensure, read: () => stream.read(from) }) };
-}
-
 export function upgradingMigrations(params: {
   migrations: ChannelMigrations;
   ensure: Ensure;
@@ -184,7 +174,7 @@ export function upgradingMigrations(params: {
  * `yield*` hands every value on and passes a rejection, and a consumer that stops early closes the
  * inner read.
  */
-export async function* readAfter<TItem>(params: {
+async function* readAfter<TItem>(params: {
   ensure: Ensure;
   read: () => AsyncIterable<TItem>;
 }): AsyncGenerator<TItem> {

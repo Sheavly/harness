@@ -1,5 +1,5 @@
 /** Whether `value` is an object with string keys, which an older file's value may or may not be. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -9,7 +9,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
  * A service cannot be told from a command in that form, so none is invented. A snapshot that has a
  * `kind` (valid or not) is left for the schema to judge.
  */
-export function readLegacyTask(value: unknown): unknown {
+function readLegacyTask(value: unknown): unknown {
   if (!isRecord(value) || 'kind' in value) return value;
 
   return { ...value, kind: 'task' };
@@ -20,7 +20,7 @@ export function readLegacyTask(value: unknown): unknown {
  * does not look at the notice's kind: a `task` or `notices` on another kind is read the same way,
  * and the schema, which does not know those keys there, judges the result.
  */
-export function readLegacyNotice(notice: unknown): unknown {
+function readLegacyNotice(notice: unknown): unknown {
   if (!isRecord(notice)) return notice;
 
   const { task, notices } = notice;

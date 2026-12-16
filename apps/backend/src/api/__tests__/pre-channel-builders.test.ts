@@ -7,6 +7,8 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { applyTreeEntry, emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import { treeChannelEntrySchema } from '@sheavly/protocol/tree/tree.validator';
 import { lines } from '@sheavly/runtime/testing/channel-log.fake';
+import { oldStreamOf } from '@sheavly/runtime/testing/old-stream.fake';
+import { conversationFilesOf } from '@sheavly/storage/conversation-format/conversation-files.helper';
 import { PreChannelError } from '@sheavly/runtime/errors/pre-channel.errors';
 import { PreChannelBuilder } from '@sheavly/runtime/migration/pre-channel/pre-channel-builder.service';
 import type { PreChannelSources } from '@sheavly/runtime/migration/pre-channel/pre-channel.types';
@@ -16,7 +18,7 @@ import { preChannelConversation } from '../../testing/pre-channel-conversation.f
 import { useSubAgentRuns } from '../../testing/sub-agent-run.fake.js';
 
 // Layer B end to end at the store: the real stored files of a conversation of the releases before
-// the channel layout, read through the real legacy readers, built into channels and handed to the
+// the channel layout, read through the step's own readers, built into channels and handed to the
 // real `createChannels`. The host's reopen is not here; the items asserted are what a reader of
 // the channels draws the transcript from.
 
@@ -35,9 +37,10 @@ async function stored() {
 
   if (!conversation) throw new Error('the conversation is not listed');
 
+  const files = conversationFilesOf({ id: world.id, folder: world.conversation, store });
   const sources: PreChannelSources = {
     conversation,
-    stream: () => store.legacyStream(world.id).read(),
+    stream: () => oldStreamOf(files),
     history: () => store.history({ id: world.id }).read(),
   };
 

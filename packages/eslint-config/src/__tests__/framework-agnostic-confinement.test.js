@@ -100,12 +100,6 @@ describe('frameworkAgnosticConfinement', () => {
 
     expect(message.message).toContain('port an app wires');
   });
-
-  it('keeps the stream accessor restrictions every workspace has, since it replaces the rule’s options', () => {
-    const [, ...options] = frameworkAgnosticConfinement.rules[PROPERTIES];
-
-    expect(options.length).toBeGreaterThan(1);
-  });
 });
 
 describe('the confinement in the ui-runtime package', () => {

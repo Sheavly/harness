@@ -4,7 +4,6 @@ import {
   connectBackendConfinement,
   replayConfinement,
   safeTextConfinement,
-  transcriptFeedConfinement,
   viewsFeedConfinement,
 } from '@sheavly/eslint-config';
 
@@ -61,9 +60,6 @@ export default defineConfig([
   // The code that starts the terminal's own backend never reads the discovery file or takes the
   // lock, so a development terminal cannot attach to a stable server.
   connectBackendConfinement,
-  // The chat and the TUI read the transcript feed, never the stream: the terminal has no
-  // reader of the old stream, and none may be added.
-  transcriptFeedConfinement,
   // Views reach the screens through the UI runtime over the views feed: only the conversation
   // that exposes the watch imports the client's `watchViews`.
   ...viewsFeedConfinement,

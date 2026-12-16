@@ -1,0 +1,4 @@
+{"cursor":"s0","at":2000,"order":4096,"channel":"a1","type":"opened","node":{"id":"a1","kind":"agent","title":"Damaged","state":"running","startedAt":2000,"sessionId":"session-main","modelId":"33333333-3333-4333-8333-333333333333","effort":"low"},"format":1}
+{"cursor":"s1","at":2010,"order":20480,"channel":"a1","type":"run_started","cause":"prompt","messageId":"66666666-6666-4666-8666-666666666666","text":"a prompt"}
+{"cursor":"s2","at":2010,"order":20481,"channel":"a1","type":"item","item":{"kind":"message","id":"3b9d0b1c-5f0e-4f77-9a1e-6c2d8e4f7a10","text":"An answer","reason":"completed"},"messageId":"66666666-6666-4666-8666-666666666666"}
+{"cursor":"s3","at":2020,"order":36864,"channel":"a1","type":"closed","state":"completed","outcome":"completed"}

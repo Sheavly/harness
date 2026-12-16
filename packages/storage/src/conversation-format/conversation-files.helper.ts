@@ -52,14 +52,10 @@ export function conversationFilesOf(params: {
     replaceJsonDocument: async ({ name, value }) => replaceDocument({ file: fileOf(name), value }),
     channels: async () => store.channels(id),
     readChannel: (channel) => store.channel({ id, channel }).read('start'),
-    legacyStream: () => store.legacyStream(id),
     createChannels: async (channels) => store.createChannels({ id, channels }),
     addChannel: async (channel) => store.addChannel({ id, channel }),
     migrateChannels: () => store.migrateChannels(id),
     conversation: async () => store.get(id),
-    streamForMigration: (reading) =>
-      store.streamForMigration({ id, onSkipped: reading?.onSkipped }),
-    userMessagesForMigration: () => store.userMessagesForMigration(id),
   };
 }
 
