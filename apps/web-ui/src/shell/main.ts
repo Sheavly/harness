@@ -5,6 +5,10 @@ import './launch-capture.helper.js';
 import './zod-jitless.helper.js';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+// The catalogue's one stylesheet, imported here and nowhere else: a `.tsx` file imported under
+// plain Node by the repository's tests cannot import a `.css` file, and the page's policy allows
+// no inline style, so Vite emits it as a file.
+import '../catalogue/catalogue.css';
 import { RootElementMissingError } from '../errors/shell.errors.js';
 import { App } from './app.component.js';
 import { takeLaunchCode } from './launch-capture.helper.js';

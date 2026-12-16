@@ -36,6 +36,14 @@ export const DEV_ALLOW_LIST: readonly DevAllowEntry[] = [
     path: /^\/src\/(?:shell|errors)\/[A-Za-z0-9_][A-Za-z0-9._-]*\.tsx?$/,
     query: /^(?:\?t=\d{1,16})?$/,
   },
+  // The catalogue's one stylesheet, which the page's entry imports. Vite serves it as a module that
+  // adds the style, and `?t=<digits>` fetches an update of it. Not the folder: the catalogue's
+  // components are not reached by the page yet, and a file added there is not forwarded.
+  {
+    name: "the catalogue's stylesheet",
+    path: /^\/src\/catalogue\/catalogue\.css$/,
+    query: /^(?:\?t=\d{1,16})?$/,
+  },
   // Vite's cache of bundled dependencies (React, zod, the client): `?v=` is the hash of the cache.
   {
     name: 'the dependency cache',

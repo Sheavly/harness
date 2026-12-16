@@ -149,6 +149,48 @@ describe('the order the built page evaluates its code in', () => {
   });
 });
 
+describe("the built page's one stylesheet, under a policy that allows only files of its own origin", () => {
+  const sheets = () => files.filter((file) => file.endsWith('.css'));
+
+  it('writes exactly one stylesheet, with a hashed name, and the page links it as a file', async () => {
+    const html = await text('index.html');
+    const links = [...html.matchAll(/<link\b([^>]*)>/gi)].filter(([, attributes = '']) =>
+      /\brel="stylesheet"/.test(attributes),
+    );
+
+    expect(sheets()).toHaveLength(1);
+    expect(sheets()[0]).toMatch(/^\/assets\/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.css$/);
+    expect(links).toHaveLength(1);
+    expect(/\bhref="([^"]+)"/.exec(links[0]?.[1] ?? '')?.[1]).toBe(sheets()[0]);
+  });
+
+  it('carries every tone, gap and class the components are written for', async () => {
+    const css = await text(sheets()[0] ?? '');
+
+    for (const word of ['neutral', 'muted', 'accent', 'info', 'success', 'warning', 'danger']) {
+      expect(css).toContain(`data-tone=${word}`);
+    }
+
+    for (const selector of ['.sw-stack', '.sw-section', '.sw-view', ':focus-visible']) {
+      expect(css).toContain(selector);
+    }
+  });
+
+  it('loads nothing: no url(), no @import, no inline data', async () => {
+    const css = await text(sheets()[0] ?? '');
+
+    expect(css).not.toMatch(/url\s*\(/i);
+    expect(css).not.toMatch(/@import/i);
+    expect(css).not.toMatch(/data:/i);
+  });
+
+  it('is served as CSS by the gateway, from the list it holds in memory', async () => {
+    const manifest = await loadStaticManifest({ clientDir });
+
+    expect(manifest.get(sheets()[0] ?? '')?.type).toBe('text/css; charset=utf-8');
+  });
+});
+
 describe('the built page as the gateway reads it', () => {
   it('has only files the static server accepts, by name, extension, count and size', async () => {
     expect(files.length).toBeLessThanOrEqual(MAX_STATIC_FILES);

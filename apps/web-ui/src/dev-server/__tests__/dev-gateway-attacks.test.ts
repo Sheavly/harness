@@ -101,6 +101,7 @@ const GRAPH: Record<string, string> = {
   'the React Refresh runtime': '/@react-refresh',
   "Vite's env module": REPO_ENV,
   "the page's source": '/src/shell/server-status-text.component.tsx?t=1797277348158',
+  "the catalogue's stylesheet": '/src/catalogue/catalogue.css?t=1797277348158',
   'the dependency cache': '/node_modules/.vite/deps/react-dom_client.js?v=6eb2fa7e',
 };
 
