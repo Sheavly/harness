@@ -91,52 +91,22 @@ A whole-file `history.json` or `agents/<session-id>.history.json` beside the log
 `history()`, written or removed: a conversation kept only in that form (the oldest one) is reopened
 with no history for the model, as before.
 
-**For the migration to channels only**, `userMessagesForMigration(id)` yields the user messages of
-the main history as `HistoryRecord`s, in the order they were written: the user records of
-`history.jsonl` when the conversation has one, else the user messages of `history.json`, an array
-of messages with no `seq`, each taking its position in the array as `seq`. Only user records are
-parsed, in both forms. `history.jsonl` is read line by line (never held whole): a line that is
-JSON but not a user record (a notice of an older shape, an assistant message, a tool message, a
-summary) is skipped unparsed, so an entry the current schema rejects cannot fail the migration,
-and a cut-off last line is skipped. The envelope of every line is checked as the model's reader
-checks it, skipped lines included: a line that is not `{ seq, entry }` with a numeric `seq`, or
-whose `seq` is not the count of lines before it (a missing line, a repeated `seq`), fails. A user
-message that is not valid, a line in the middle that is not JSON (it could have been a user
-message), or a `history.json` that is not JSON, is a `StoreError` that never shows what the file holds. `history()` still validates every entry, with the mapping of an older notice above.
-
-**Also for the migration only**, `streamForMigration({ id, onSkipped })` yields the stream's entries
-the migration reads, line by line, and it reads them as `legacyStream(id).read()` does (the forms older
-releases wrote included): every entry it yields passed the same schema. It differs in one case: a
-line that is an `event` entry whose event type the current schema does not know (a retired event,
-such as an output continuation), or whose type is `harness_notice` and does not fit the schema (a
-notice of an older shape), is skipped unjudged and counted, because such an event leaves no state
-the migration needs. `onSkipped` is told the label of each skipped entry as it is met: its event
-type when that is a plain identifier (`[a-z0-9_-]`, 1 to 48 characters), else `(other)`, and
-nothing else of it, so a hostile stream cannot put text into a report. The skip rule is by type, so
-it can also skip an event the migration would have used had it kept its name; the labels are how a
-caller tells. The `seq` of every line is checked as the strict reader checks it, a skipped line
-included (it used its `seq`): a gap or a repeated `seq` fails with a `StoreError` that names the
-line and the two numbers, and a skipped line with no readable `seq` is not compared (its place is
-still counted), so a damaged stream cannot lose an entry unseen. Every
-other entry is held strictly: a session update, a task update, a queue or approval entry, and an
-event of a known type with a wrong field, that is invalid fails the read, as does a line in the
-middle that is not JSON; a cut-off last line is skipped. The failure is a `StoreError` that names
-the line, never what it holds. `legacyStream(id).read()` is unchanged and still refuses a retired
-event: the migration's stream readers keep that strictness. The method
-goes with the migration. Every
-message of that form has `at`, but only some have an `id`; a record keeps what the message had, so
-the migration joins by id where there is one and by the time of the message otherwise, and never
-invents an id (`packages/runtime/docs/migration.md`). That form was also rewritten whole when a
-summary replaced older messages, so the older prompts of such a conversation may no longer be in
-it. Both files are looked at before either is read: a `history.jsonl` or `history.json` that is
-not a regular file (a link, a folder, a pipe) is refused (`failed`), never followed, so a foreign
-file cannot stand in for the conversation's history, and a link at `history.jsonl` does not fall
-through to `history.json` (only a missing `history.jsonl` does). A `history.json` over
-`MAX_LEGACY_HISTORY_BYTES` (256 MiB: the oldest form is read whole, as text and as a tree, and the
-real files are a few MiB) is refused the same way, before it is read. A refusal fails the
-migration of that conversation, which the builder and the host report; the conversation still
-opens from its history as before. The memory store and the placed store give the same method; it exists for that migration and
-changes nothing `history()` yields.
+**The migration to channels reads the old files itself.** The store has no method for the user
+messages of the main history or for the entries of the old stream: the format steps that move them
+read both through the files a step is given (`ConversationFiles.readTextLines`: one line held at a
+time, a last line with no newline flagged `terminated: false`, a line past the store's line limit
+refused), with readers frozen in the first step's folder
+(`packages/runtime/src/format-steps/stream-to-channels/`, the `stream-form-*` files;
+`packages/runtime/docs/migration.md`). They yield the user records of `history.jsonl` when the
+conversation has one, else the user messages of `history.json` (an array with no `seq`, each taking
+its position as `seq`), and the stream's entries in the forms older releases wrote, held as strictly
+as the store's own reader held them: an entry that is not valid, or a line in the middle that is not
+JSON, fails with a `StoreError` that names the line and never what it holds; a retired event and a
+notice of an older shape are skipped and counted; the `seq` of every line is checked. The port reads
+a line up to its limit (32 MiB), so a `history.json` of the oldest form (one line when it was
+written compact) is refused past that, and a `history.json` or `history.jsonl` that is a link is
+refused, never followed. `history()` itself still validates every entry, with the mapping of an
+older notice above.
 
 ## Channel logs
 
@@ -425,8 +395,8 @@ reason to trust one.
 The caller is the host's reopen of a conversation stored before the channel layout (an index, a
 `stream.jsonl`, a `history.jsonl` or the oldest form's `history.json`, and no `channels/`): when
 `channels(id)` is empty and the stream has an entry, it builds the set from the stream and the
-user messages (`userMessagesForMigration`) with `PreChannelBuilder`, reading the stream through
-`streamForMigration` (`@sheavly/runtime`, see its
+user messages with `PreChannelBuilder`, reading both through the format step's own readers over
+`readTextLines` (`@sheavly/runtime`, see its
 [migration](../../runtime/docs/migration.md)) and creates it before anything reads the channels.
 The stream, the histories and `outputs/` stay where they are and are not modified by this build,
 which `createChannels` guarantees by writing nothing but `channels/` (the chain's last step may
@@ -527,8 +497,7 @@ version only when a step moves it, so an existing conversation is read as it alw
   store: the raw `FileConversationStore` behind it is decorated (`UpgradingConversationStore`) so
   every conversation is made current before any call that reads or writes it (`history`, `channel`,
   `channels`, `migrateChannels`, `createChannels`, `addChannel`, `shell`, `queue`, `outputs`,
-  `attachments`, `legacyStream`, `streamForMigration`, `userMessagesForMigration`, `writeIndex`,
-  `rename`); `makeCurrent(id)` asks for exactly that and nothing else, and answers what the run
+  `attachments`, `writeIndex`, `rename`); `makeCurrent(id)` asks for exactly that and nothing else, and answers what the run
   did (`MadeCurrent`: the version it had and has, the steps that ran, whether it stopped at a step
   with nothing to do yet, the optional step that failed), so a caller that migrates on request
   (the host's migrate) can make the chain run first; `delete` waits for an upgrade under way and
@@ -551,7 +520,8 @@ version only when a step moves it, so an existing conversation is read as it alw
   `tree-for-channels` (1 to 2) gives a conversation that has channels, a stream with an entry and no
   tree its tree (`ExistingChannelsTree` through `addChannel`: staged in `channels.adding/` and linked
   only if the channel is not there), reading the stream and the first entry of each channel through the
-  port (`legacyStream`, `readChannel`). A conversation converted from a stream has its tree from the
+  port (`readTextLines` for the stream, with the readers frozen in the first step's folder, and
+  `readChannel`). A conversation converted from a stream has its tree from the
   first step, so the second finds the work done (`satisfied`) and only the version moves.
   `item-model-for-agent-channels` (2 to 3) moves the agent channels of a conversation that has a tree
   to the item form (`AgentChannelMigration` through `migrateChannels`: the marker
@@ -802,13 +772,10 @@ that matches none of these shapes is refused with the same content-free error as
 reader is no more permissive. The other notices of those streams (`agent-report`, `running-tasks`,
 `context-usage`) were already in today's form. The writers are unchanged.
 
-`parseStoredStreamEntry` reads one stored stream line and gives a `LegacyStreamEntry`
-(`@sheavly/core/store/legacy-stream.types`) in today's form or undefined. No code outside the
-package reads a stored stream now (the terminal's replay no longer does); the package's own
-readers (`legacyStream`, the migration) apply the same schema, and `parseStoredStreamEntry` is
-exported for any reader that needs it and is deleted with them. Core's `legacyStreamEntrySchema`
-(`@sheavly/core/store/legacy-stream.validator`) is read-only, goes with the migration, and refuses
-the old forms.
+These mappings are not in storage any more: the stream's own (the `mode` and queue-line shapes
+above, the task snapshots and summary failures) are frozen in the stream to channels step's folder
+(`@sheavly/runtime`, `format-steps/stream-to-channels/`), with the schema of a stream line, and no
+code in this package reads a stored stream. `legacy-effort/` keeps the profile and index mappings.
 
 **A tool outside the harness may read** `profiles/<profile-id>/profile.json` (its `id` and `name`)
 and each conversation's `index.json` (the fields of `StoredConversation`: `id`, `title`, `modelId`,

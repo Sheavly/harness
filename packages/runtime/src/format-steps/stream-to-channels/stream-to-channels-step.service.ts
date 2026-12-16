@@ -5,6 +5,8 @@ import { PreChannelBuilder } from '../../migration/pre-channel/pre-channel-build
 import type { PreChannelSet } from '../../migration/pre-channel/pre-channel-report.types.js';
 import { SkippedEntryTally } from '../../migration/pre-channel/pre-channel-skipped.service.js';
 import { STREAM_TO_CHANNELS_NAME } from './stream-to-channels.constants.js';
+import { userMessageRecords } from './stream-form-history.helper.js';
+import { migrationStreamEntries } from './stream-form-lines.helper.js';
 import { holdsStreamToChannelsResult, streamHasEntry } from './stream-to-channels-verify.helper.js';
 
 /**
@@ -18,12 +20,13 @@ import { holdsStreamToChannelsResult, streamHasEntry } from './stream-to-channel
  * protect from, so this step WRAPS it: it runs the live builder, and two pins make any change to
  * what that builder writes fail exactly here: a hash of this folder's content and a golden output
  * of the step on its fixture (`__tests__`). The change that next touches the builder (or the
- * entry writers it uses, or the stream reader the port gives) is the one that copies it into this
- * folder first, keeps the copy as it was, and updates the pins for the copy; until then a
- * failing pin is the signal that the copy is due. What this folder already holds frozen is the
- * small form it WRITES that the check reads (`stream-to-channels-written.validator.ts`). Deferred,
- * because the legacy-aware reader of the stream lives in the store and reaches the step through the
- * port (`ConversationFiles.streamForMigration`): the schema of the stream it reads.
+ * entry writers it uses) is the one that copies it into this folder first, keeps the copy as it
+ * was, and updates the pins for the copy; until then a failing pin is the signal that the copy is
+ * due. What this folder already holds frozen is the form it READS (the old stream: its schema, the
+ * mappings of the shapes older releases wrote, the readers over the port's `readTextLines`, and
+ * the reader of the oldest `history.json`: the `stream-form-*` files) and the small form it WRITES
+ * that the check reads (`stream-to-channels-written.validator.ts`). The step that follows it
+ * (`tree-for-channels`) reads the same stream with the same files.
  *
  * `run` is idempotent: the set is created whole in one step and only when the conversation has no
  * channel (`createChannels` answers `created: false` otherwise, as when a crash left the set in
@@ -84,10 +87,10 @@ async function buildSet(params: {
     conversation,
     // The plan reads the counts right after its own pass, the first: later passes add to a
     // tally nobody reads again.
-    stream: () => files.streamForMigration({ onSkipped: (label) => skipped.note(label) }),
+    stream: () => migrationStreamEntries({ files, onSkipped: (label) => skipped.note(label) }),
     skippedEntries: () => skipped.total,
     skippedByType: () => skipped.counts(),
-    history: () => files.userMessagesForMigration(),
+    history: () => userMessageRecords(files),
   });
 }
 

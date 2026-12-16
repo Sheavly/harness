@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
 import { answerApprovals } from '../../testing/approval-answerer.fake.js';
 import { ranPrompt, replyText } from '../../testing/channel-run.fake.js';
 import { locatedConversation } from '../../testing/pre-channel-conversation.fake.js';
@@ -21,15 +20,6 @@ const LINE = z.object({ seq: z.number(), at: z.number(), sessionId: z.string() }
 
 const runs = useSubAgentRuns();
 const reopening = useReopenedPreChannel();
-
-/** What `store` yields of conversation `id`'s old stream, to its end. */
-async function streamOf(params: { store: FileConversationStore; id: ConversationId }) {
-  const lines: unknown[] = [];
-
-  for await (const entry of params.store.legacyStream(params.id).read()) lines.push(entry);
-
-  return lines;
-}
 
 /** The names of the files under a conversation's folder, relative to it. */
 async function filesOf(conversation: string): Promise<string[]> {
@@ -92,12 +82,11 @@ describe('a conversation this release makes', () => {
     await live.harness.usageChannel?.flush();
     await run.backend.conversations.close(run.id);
 
-    const { conversation, workspace } = await locatedConversation({
+    const { conversation } = await locatedConversation({
       home: path.join(run.base, 'home'),
       id: run.id,
     });
     const files = await filesOf(conversation);
-    const store = new FileConversationStore({ folder: workspace, onProblem: () => undefined });
 
     expect(answering.heard).toHaveLength(1);
     expect(files).not.toContain('stream.jsonl');
@@ -118,7 +107,6 @@ describe('a conversation this release makes', () => {
       .map((line): unknown => JSON.parse(line));
 
     expect(logged).toMatchObject([{ event: 'tool.failed', toolName: 'report_status' }]);
-    expect(await streamOf({ store, id: run.id })).toEqual([]);
   });
 });
 

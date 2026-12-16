@@ -3,7 +3,6 @@ import type {
   ChannelEntry,
   ChannelMigrations,
   ConversationStore,
-  LegacyStream,
   NewChannel,
 } from './store.types.js';
 
@@ -116,8 +115,6 @@ export type ConversationFiles = {
    * for a step that has to know what a channel opens with; it reads no more than the step asks for.
    */
   readChannel(channel: string): AsyncIterable<ChannelEntry>;
-  /** `ConversationStore.legacyStream` for this conversation: the stream by its strict reader. */
-  legacyStream(): LegacyStream;
   /** `ConversationStore.createChannels` for this conversation. */
   createChannels(channels: readonly NewChannel[]): Promise<{ created: boolean }>;
   /** `ConversationStore.addChannel` for this conversation. */
@@ -126,16 +123,6 @@ export type ConversationFiles = {
   migrateChannels(): ChannelMigrations;
   /** The conversation's index entry, none when it has none: what a step needs of its title and model. */
   conversation(): ReturnType<ConversationStore['get']>;
-  /**
-   * `ConversationStore.streamForMigration` for this conversation: the entries of its `stream.jsonl`
-   * as the store's legacy-aware reader yields them, which a step must not read by its own schema
-   * until it holds a frozen copy of that one.
-   */
-  streamForMigration(params?: {
-    onSkipped?: ((label: string) => void) | undefined;
-  }): ReturnType<ConversationStore['streamForMigration']>;
-  /** `ConversationStore.userMessagesForMigration` for this conversation. */
-  userMessagesForMigration(): ReturnType<ConversationStore['userMessagesForMigration']>;
 };
 
 /**

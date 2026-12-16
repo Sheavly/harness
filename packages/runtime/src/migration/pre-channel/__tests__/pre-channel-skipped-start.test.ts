@@ -1,4 +1,4 @@
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../../../format-steps/stream-to-channels/stream-form.types.js';
 import { describe, expect, it } from 'vitest';
 import { loopBody } from '../../../testing/loop-events.fake.js';
 import { builtChannels } from '../../../testing/pre-channel-set.fake.js';

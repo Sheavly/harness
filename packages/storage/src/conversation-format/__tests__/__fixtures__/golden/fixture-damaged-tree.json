@@ -1,0 +1,58 @@
+[
+  {
+    "channel": "a1",
+    "entries": [
+      {
+        "cursor": "s0",
+        "at": 2000,
+        "order": 4096,
+        "channel": "a1",
+        "type": "opened",
+        "node": {
+          "id": "a1",
+          "kind": "agent",
+          "title": "Damaged",
+          "state": "running",
+          "startedAt": 2000,
+          "sessionId": "session-main",
+          "modelId": "<id 0>",
+          "effort": "low"
+        },
+        "format": 1
+      },
+      {
+        "cursor": "s1",
+        "at": 2010,
+        "order": 20480,
+        "channel": "a1",
+        "type": "run_started",
+        "cause": "prompt",
+        "messageId": "<id 1>",
+        "text": "a prompt"
+      },
+      {
+        "cursor": "s2",
+        "at": 2010,
+        "order": 20481,
+        "channel": "a1",
+        "type": "item",
+        "item": {
+          "kind": "message",
+          "id": "<id 2>",
+          "text": "An answer",
+          "reason": "completed"
+        },
+        "messageId": "<id 1>"
+      },
+      {
+        "cursor": "s3",
+        "at": 2020,
+        "order": 36864,
+        "channel": "a1",
+        "type": "closed",
+        "state": "completed",
+        "outcome": "completed"
+      }
+    ]
+  }
+]

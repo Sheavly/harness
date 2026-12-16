@@ -6,7 +6,6 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { RunOutcome, SessionId } from '@sheavly/protocol/session/session.types';
 import { collect } from '@sheavly/testing/fetch/fake-fetch.fake';
 import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
-import type { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
 import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
@@ -76,7 +75,7 @@ async function storedWithAgents(
     outcome: RunOutcome | 'running';
     messages?: readonly HistoryMessage[];
   }[],
-  store: MemoryConversationStore = new PreChannelStore(),
+  store: PreChannelStore = new PreChannelStore(),
 ) {
   await store
     .history({ id: ID })
@@ -103,7 +102,7 @@ const reportProblems = (problems: readonly StoredChannelsProblem[]) =>
 /** Stores a conversation with `agents`, reopens it, and returns the notices its history holds. */
 async function noticesAfterReopen(
   agents: Parameters<typeof storedWithAgents>[0],
-  store?: MemoryConversationStore,
+  store?: PreChannelStore,
 ) {
   const { conversations } = setup({ store: await storedWithAgents(agents, store), replies: [] });
 

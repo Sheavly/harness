@@ -8,17 +8,14 @@ import type {
   ConversationStore,
   DocumentStore,
   HistoryLog,
-  LegacyStream,
   MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
 import { madeCurrentAsItWas } from '@sheavly/core/store/store.utils';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
-import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import { writeJsonFile } from '../json-file/json-file.helper.js';
 import { OrderedAppends } from '../jsonl-file/ordered-appends.service.js';
 import { listFolderNames } from '../listing/listing.helper.js';
@@ -49,9 +46,6 @@ import { ConversationChannels } from './conversation-channels.service.js';
 import { readListedConversation } from './conversation-index.helper.js';
 import { documentStoreOf } from './document-store.helper.js';
 import { HistoryFile } from './history-file.service.js';
-import { userMessageRecords } from './legacy-history.helper.js';
-import { readLegacyStream } from './legacy-stream.helper.js';
-import { migrationStreamEntries } from './migration-stream.helper.js';
 
 /**
  * A workspace's conversations on disk: `<workspace folder>/conversations/<conversation-id>/`, one
@@ -97,12 +91,6 @@ export class FileConversationStore implements ConversationStore {
     this.#channelLimits = { ...DEFAULT_CHANNEL_LIMITS, ...params.limits };
   }
 
-  legacyStream(id: ConversationId): LegacyStream {
-    const folder = this.#folderOf(id);
-
-    return { read: (from = 0) => readLegacyStream({ folder, from }) };
-  }
-
   history(params: { id: ConversationId; session?: SessionId | undefined }): HistoryLog {
     const { id, session } = params;
     const key = `${id}/${session ?? ''}`;
@@ -116,28 +104,6 @@ export class FileConversationStore implements ConversationStore {
     this.#logs.set(key, log);
 
     return log;
-  }
-
-  async *userMessagesForMigration(id: ConversationId): AsyncGenerator<HistoryRecord> {
-    try {
-      yield* userMessageRecords({ folder: this.#folderOf(id) });
-    } catch (caughtError) {
-      throw asStoreError(caughtError);
-    }
-  }
-
-  async *streamForMigration(params: {
-    id: ConversationId;
-    onSkipped?: ((label: string) => void) | undefined;
-  }): AsyncGenerator<LegacyStreamEntry> {
-    try {
-      yield* migrationStreamEntries({
-        folder: this.#folderOf(params.id),
-        onSkipped: params.onSkipped,
-      });
-    } catch (caughtError) {
-      throw asStoreError(caughtError);
-    }
   }
 
   channel(params: { id: ConversationId; channel: string }): ChannelLog {

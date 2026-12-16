@@ -9,9 +9,10 @@ has subscription helpers over it and the terminal's chat reads the channels; an 
 in the item form ([the item lifecycle](contract.md#the-item-lifecycle)). The old
 route that served the single combined stream is gone, and so are its types: `StreamEntry` and the
 session, task, approval and queue updates are no longer in the contract. What was stored as an old
-stream (`stream.jsonl`) is read only by the migration and the legacy readers, through a schema
-that lives in `@sheavly/core` (`legacyStreamEntrySchema`, in `store/legacy-stream.validator`), is
-not part of the wire contract and goes with the migration.
+stream (`stream.jsonl`) is read only by the format steps that move it, through a schema that
+lives in `@sheavly/runtime` (`legacyStreamEntrySchema`, in
+`format-steps/stream-to-channels/stream-form-entry.validator`), is not part of the wire contract
+and goes with the migration.
 
 **Historical:** the sections "What exists today" (its account of the old stream), "The earlier
 form's entries", "Where each current entry goes", "Who changes" and "What this changes" record how

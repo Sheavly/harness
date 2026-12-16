@@ -7,7 +7,7 @@ import { readFormatVersion } from '../conversation-format/format-version.helper.
 import { listFixtures, placeFixture } from './format-fixture.fake.js';
 import { formatWorldOver } from './format-world-over.fake.js';
 import { streamOnlyPlace } from './stream-only.fake.js';
-import type { StreamReadCountingStore } from './stream-reads.fake.js';
+import type { FileConversationStore } from '../conversation-store/conversation-store.service.js';
 
 /** Test-only: the committed fixture `v<version>/<name>`; a test that names none has a mistake. */
 function fixtureNamed(params: { version: number; name: string }) {
@@ -48,7 +48,7 @@ export async function openFixtureWorld(params: {
   hook?: FormatHook;
   seed?: boolean;
   /** The raw store, when the test needs its own; it must serve `<root>/workspace`. */
-  store?: StreamReadCountingStore;
+  store?: FileConversationStore;
 }) {
   const { root, fixture, steps, hook, store, seed = true } = params;
   const workspace = path.join(root, 'workspace');

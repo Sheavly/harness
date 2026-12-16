@@ -1,5 +1,5 @@
 import type { MessageId } from '@sheavly/protocol/message/message.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../../format-steps/stream-to-channels/stream-form.types.js';
 import { isTreeOnlyEvent } from '../../nodes/node-channel-entries.utils.js';
 import { WAKE_DELIVERY_EVENTS } from './pre-channel.constants.js';
 import type { RunRecord } from './pre-channel.types.js';

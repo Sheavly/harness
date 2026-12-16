@@ -2,10 +2,10 @@ import { chmod, mkdir, readdir, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { StoreError } from '@sheavly/core/errors/store.errors';
-import { CONVERSATION, entry, indexOf } from '@sheavly/testing/store/store-contract.fake';
+import { CONVERSATION, indexOf } from '@sheavly/testing/store/store-contract.fake';
 import { everythingUnder, keepEverything } from '../../testing/keep-everything.fake.js';
 import { OTHER, openStore } from '../../testing/open-store.fake.js';
-import { seedLegacyStream } from '../../testing/legacy-stream.fake.js';
+import { seedLegacyStream, streamEntry } from '../../testing/legacy-stream.fake.js';
 import { useTempFolder } from '../../testing/temp-folder.fake.js';
 import { FileAttachmentStore } from '../../attachment-store/attachment-store.service.js';
 import { FileOutputStore } from '../../output-store/output-store.service.js';
@@ -25,7 +25,7 @@ async function keepEverythingAndOldStream(params: {
   const { store, conversations, id } = params;
 
   await keepEverything({ store, id });
-  await seedLegacyStream({ conversations, id, lines: [entry(0)] });
+  await seedLegacyStream({ conversations, id, lines: [streamEntry(0)] });
 }
 
 /**

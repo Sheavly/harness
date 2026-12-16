@@ -1,0 +1,4 @@
+{"seq":0,"entry":{"role":"user","id":"11111111-1111-4111-8111-111111111111","content":"first prompt","at":1005}}
+{"seq":1,"entry":{"role":"assistant","content":"one","toolCalls":[]}}
+{"seq":2,"entry":{"role":"user","id":"22222222-2222-4222-8222-222222222222","content":"second prompt","at":1135}}
+{"seq":3,"entry":{"role":"assistant","content":"two","toolCalls":[]}}

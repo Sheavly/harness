@@ -1,4 +1,4 @@
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../../../format-steps/stream-to-channels/stream-form.types.js';
 import { sessionIdSchema } from '@sheavly/protocol/session/session.validator';
 import { describe, expect, it } from 'vitest';
 import { replayOf, sourcesOf } from '../../../testing/pre-channel-story.fake.js';

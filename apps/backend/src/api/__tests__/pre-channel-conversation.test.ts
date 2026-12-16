@@ -2,6 +2,8 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeFetch } from '@sheavly/testing/fetch/fake-fetch.fake';
+import { oldStreamOf } from '@sheavly/runtime/testing/old-stream.fake';
+import { conversationFilesOf } from '@sheavly/storage/conversation-format/conversation-files.helper';
 import { FileConversationStore } from '@sheavly/storage/conversation-store/conversation-store.service';
 import { testBackend } from '../../testing/backend.fake.js';
 import { preChannelConversation } from '../../testing/pre-channel-conversation.fake.js';
@@ -40,7 +42,7 @@ describe('a conversation stored before the channel layout', () => {
     expect(stream.filter((line) => line.includes('"mode"'))).toHaveLength(1);
   });
 
-  it('is read by the stores’ legacy readers, and its history is intact', async () => {
+  it('is read by the step’s own stream reader, and its history is intact', async () => {
     const world = await preChannelConversation({ run: await runs.ranFirst() });
     const store = new FileConversationStore({
       folder: world.workspace,
@@ -52,7 +54,9 @@ describe('a conversation stored before the channel layout', () => {
     const seqs: number[] = [];
     const agent: number[] = [];
 
-    for await (const entry of store.legacyStream(world.id).read()) seqs.push(entry.seq);
+    const files = conversationFilesOf({ id: world.id, folder: world.conversation, store });
+
+    for await (const entry of oldStreamOf(files)) seqs.push(entry.seq);
 
     for await (const record of store.history({ id: world.id }).read()) seqs.push(record.seq);
 

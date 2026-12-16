@@ -2,6 +2,7 @@ import type { ConversationFiles, FormatStep, StepContext } from '@sheavly/core/s
 import type { ChannelEntry, NewChannel } from '@sheavly/core/store/store.types';
 import { ExistingChannelsTree } from '../../migration/pre-channel/pre-channel-existing.service.js';
 import type { ExistingTreeSource } from '../../migration/pre-channel/pre-channel-existing.types.js';
+import { strictStreamEntries } from '../stream-to-channels/stream-form-lines.helper.js';
 import { TREE_FOR_CHANNELS_NAME } from './tree-for-channels.constants.js';
 import { hasTree, holdsTree, lacksTreeItCouldHave } from './tree-for-channels-state.helper.js';
 
@@ -17,7 +18,9 @@ import { hasTree, holdsTree, lacksTreeItCouldHave } from './tree-for-channels-st
  * a change to what it writes fail exactly here: a hash of this folder's content and a golden output
  * of the step on its fixture. The change that next touches the tree builder copies it into this
  * folder first and updates the pins for the copy. What this folder already holds frozen is the form
- * its check reads (`tree-for-channels-written.validator.ts`).
+ * its check reads (`tree-for-channels-written.validator.ts`). The old stream it builds the tree
+ * from is read with the frozen readers of the stream to channels step's folder (`stream-form-*`),
+ * which hold that form for both steps: the pin of that folder is the one that fails when they change.
  *
  * WHAT THE HASH PINS. The content hash covers only the files of this folder, not the builder the
  * step wraps: a change to `ExistingChannelsTree` does not move it. The guard for the builder is the
@@ -87,7 +90,7 @@ async function builtTree(files: ConversationFiles): Promise<NewChannel | undefin
 /** What `ExistingChannelsTree` reads, taken from the conversation's files and nothing else. */
 function sourceOf(files: ConversationFiles): ExistingTreeSource {
   return {
-    legacyStream: () => files.legacyStream(),
+    stream: () => strictStreamEntries(files),
     channels: async () => files.channels(),
     channel: ({ channel }) => ({ read: () => files.readChannel(channel) }),
   };

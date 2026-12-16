@@ -1,5 +1,6 @@
 import { StoreError } from '@sheavly/core/errors/store.errors';
 import type { ConversationFiles } from '@sheavly/core/store/format.types';
+import { migrationStreamEntries } from '../stream-to-channels/stream-form-lines.helper.js';
 import { TREE_CHANNEL } from './tree-for-channels.constants.js';
 import { writtenTreeOpeningSchema } from './tree-for-channels-written.validator.js';
 
@@ -36,7 +37,7 @@ export async function lacksTreeItCouldHave(files: ConversationFiles): Promise<bo
 
   if (!channels || channels.length === 0 || channels.includes(TREE_CHANNEL)) return false;
 
-  const stream = files.streamForMigration()[Symbol.asyncIterator]();
+  const stream = migrationStreamEntries({ files })[Symbol.asyncIterator]();
 
   try {
     return (await stream.next()).done !== true;

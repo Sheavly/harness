@@ -3,8 +3,9 @@
 **Historical.** This page is the plan the work followed and a record of it: "today" and "uses
 today" mean the code before the wire model was built. The old stream's types (`StreamEntry`,
 `SessionUpdate`, `TaskUpdate`, `ApprovalUpdate`, `QueueUpdate`) and the protocol's `stream/` folder
-no longer exist: the stream file's schema is `legacyStreamEntrySchema` in `@sheavly/core`
-(`store/legacy-stream.validator`), and the observer update types are in-process types of the
+no longer exist: the stream file's schema is `legacyStreamEntrySchema` in the format step that
+reads it (`@sheavly/runtime`, `format-steps/stream-to-channels/stream-form-entry.validator`), and
+the observer update types are in-process types of the
 runtime and host packages, not on the wire.
 
 Every workspace that read or wrote the stream, a session update, a task or an approval,

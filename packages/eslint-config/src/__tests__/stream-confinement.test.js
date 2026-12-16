@@ -12,10 +12,10 @@ import {
 
 const REPO = path.resolve(import.meta.dirname, '../../../..');
 const IMPORTS = '@typescript-eslint/no-restricted-imports';
-const PROPERTIES = 'no-restricted-properties';
 const DYNAMIC = 'harness/no-old-stream-dynamic-import';
 const RUNTIME = 'packages/runtime';
 const LIVE_FILE = 'src/sessions/sessions.service.ts';
+const STEP = '../format-steps/stream-to-channels';
 const eslints = new Map();
 
 /** The ids of the rules `code` breaks, linted with the options the workspace's config has for `file`. */
@@ -27,7 +27,7 @@ async function broken(params) {
 
   const config = await eslint.calculateConfigForFile(path.join(REPO, workspace, file));
   const rules = Object.fromEntries(
-    [IMPORTS, PROPERTIES, DYNAMIC]
+    [IMPORTS, DYNAMIC]
       .map((rule) => [rule, config?.rules[rule]])
       .filter(([, entry]) => Array.isArray(entry) && entry[0] === 2),
   );
@@ -74,33 +74,30 @@ function staleEntries() {
 }
 
 const FORBIDDEN = [
-  // The old stream's type, as a type import, a value import, an import of the schema and a re-export.
-  "import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';",
-  "import { type LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';",
-  "import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';",
-  "import * as wire from '@sheavly/core/store/legacy-stream.types';",
-  "export type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';",
-  "export * from '@sheavly/core/store/legacy-stream.validator';",
-  // The same module by a relative path.
-  "import type { LegacyStreamEntry } from '../store/legacy-stream.types.js';",
-  // What storage keeps to read an old file.
-  "import { storedStreamEntrySchema } from '../legacy-effort/legacy-effort.validator.js';",
-  "import { parseStoredStreamEntry } from '@sheavly/storage/conversation-store/stored-stream.utils';",
-  "import { migrationStreamFrom } from './migration-stream.helper.js';",
-  "import { readLegacyStream } from '@sheavly/storage/conversation-store/legacy-stream.helper';",
+  // The old stream's type, schema, mappings and readers, as the files the step folder keeps them in.
+  `import type { LegacyStreamEntry } from '${STEP}/stream-form.types.js';`,
+  `import { type LegacyStreamEntry } from '${STEP}/stream-form.types.js';`,
+  `import { legacyStreamEntrySchema } from '${STEP}/stream-form-entry.validator.js';`,
+  `import { storedStreamEntrySchema } from '${STEP}/stream-form-stored.validator.js';`,
+  `import * as readers from '${STEP}/stream-form-lines.helper.js';`,
+  `import { readStoredLog } from '${STEP}/stream-form-stored-log.helper.js';`,
+  `import { userMessageRecords } from '${STEP}/stream-form-history.helper.js';`,
+  `export type { LegacyStreamEntry } from '${STEP}/stream-form.types.js';`,
+  `export * from '${STEP}/stream-form-entry.validator.js';`,
+  // The other old form, the files written before "mode" became "effort".
+  "import { storedConversationIndexSchema } from '../legacy-effort/legacy-effort.validator.js';",
+  "import { readLegacyProfile } from '@sheavly/storage/legacy-effort/legacy-effort.utils';",
 ];
 // `no-restricted-imports` does not see these: a dynamic import and an `import('…')` type.
 const FORBIDDEN_DYNAMIC = [
-  "const wire = await import('@sheavly/core/store/legacy-stream.types');",
-  "const wire = await import('@sheavly/core/store/legacy-stream.validator');",
-  'const wire = await import(`@sheavly/core/store/legacy-stream.types`);',
-  "const wire = import('../store/legacy-stream.types.js');",
-  "const read = import('@sheavly/storage/conversation-store/legacy-stream.helper');",
-  "const read = import('@sheavly/storage/conversation-store/stored-stream.utils');",
-  "const read = import('./migration-stream.helper.js');",
+  `const wire = await import('${STEP}/stream-form.types.js');`,
+  `const wire = await import('${STEP}/stream-form-entry.validator.js');`,
+  `const wire = await import(\`${STEP}/stream-form.types.js\`);`,
+  `const read = import('${STEP}/stream-form-lines.helper.js');`,
+  `const read = import('./stream-form-stored-log.helper.js');`,
   "const schemas = import('../legacy-effort/legacy-effort.validator.js');",
-  "type Entry = import('@sheavly/core/store/legacy-stream.types').LegacyStreamEntry;",
-  "type Reader = typeof import('@sheavly/storage/conversation-store/legacy-stream.helper');",
+  `type Entry = import('${STEP}/stream-form.types.js').LegacyStreamEntry;`,
+  `type Reader = typeof import('${STEP}/stream-form-lines.helper.js');`,
 ];
 const ALLOWED_DYNAMIC = [
   "const channel = await import('@sheavly/protocol/channel/channel.types');",
@@ -108,51 +105,35 @@ const ALLOWED_DYNAMIC = [
   "type Entry = import('@sheavly/protocol/channel/channel.types').ChannelEntry;",
   'const name = await import(moduleName);',
 ];
-const FORBIDDEN_READS = [
-  'const entries = store.legacyStream(id).read();',
-  'const entries = store.streamForMigration({ id });',
-  'const read = this.#store.legacyStream;',
-];
 const ALLOWED = [
   "import type { ChannelEntry } from '@sheavly/protocol/channel/channel.types';",
   "import { isMainSession } from '@sheavly/protocol/session/session.utils';",
   "import type { StoreError } from '@sheavly/core/errors/store.errors';",
   "import { storedChannelEntrySchema } from '@sheavly/storage/conversation-store/channel-entry.validator';",
-  "import type { LegacyStream } from '@sheavly/core/store/store.types';",
+  "import { streamStats } from './stream-statistics.utils.js';",
   'const entries = store.channel(id).read();',
-  "const name = 'legacyStream';",
 ];
 
 describe('streamConfinement', () => {
-  it.each(FORBIDDEN)(
-    'refuses an import of the old stream outside its readers: %s',
-    async (code) => {
-      expect(await broken({ code })).toEqual([IMPORTS]);
-    },
-  );
+  it.each(FORBIDDEN)('refuses an import of an old form outside its readers: %s', async (code) => {
+    expect(await broken({ code })).toEqual([IMPORTS]);
+  });
 
   it.each(FORBIDDEN_DYNAMIC)(
-    'refuses a dynamic import or an import type of the old stream outside its readers: %s',
+    'refuses a dynamic import or an import type of an old form outside its readers: %s',
     async (code) => {
       expect(await broken({ code })).toEqual([DYNAMIC]);
     },
   );
 
   it.each(ALLOWED_DYNAMIC)(
-    'accepts a dynamic import of what is not the old stream: %s',
+    'accepts a dynamic import of what is not an old form: %s',
     async (code) => {
       expect(await broken({ code })).toEqual([]);
     },
   );
 
-  it.each(FORBIDDEN_READS)(
-    'refuses a read of the old stream outside its readers: %s',
-    async (code) => {
-      expect(await broken({ code })).toEqual([PROPERTIES]);
-    },
-  );
-
-  it.each(ALLOWED)('accepts what is not the old stream: %s', async (code) => {
+  it.each(ALLOWED)('accepts what is not an old form: %s', async (code) => {
     expect(await broken({ code })).toEqual([]);
   });
 
@@ -170,9 +151,22 @@ describe('streamConfinement', () => {
     ).toEqual([IMPORTS]);
   });
 
+  it.each([
+    "import { readLegacyStreamEntry } from '@sheavly/runtime/format-steps/stream-to-channels/stream-form-effort.utils';",
+    "import { LEGACY_HISTORY_FILE } from '@sheavly/runtime/format-steps/stream-to-channels/stream-form.constants';",
+    "import type { LegacyStreamEntry } from '@sheavly/runtime/format-steps/stream-to-channels/stream-form.types';",
+    "import { migrationLineOf } from '@sheavly/runtime/format-steps/stream-to-channels/stream-form-migration.utils';",
+  ])(
+    'refuses an importable deep path of the step folder from the host, the exports map being no barrier: %s',
+    async (code) => {
+      expect(
+        await broken({ code, workspace: 'packages/host', file: 'src/host/host.helper.ts' }),
+      ).toEqual([IMPORTS]);
+    },
+  );
+
   it('holds in the folders whose own confinement sets `no-restricted-imports`', async () => {
-    const code =
-      "import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';";
+    const [code] = FORBIDDEN;
 
     expect(
       await broken({
@@ -190,38 +184,8 @@ describe('streamConfinement', () => {
     ).toEqual([IMPORTS]);
   });
 
-  // The host's reopen folder has a property rule of its own, which replaces this one's options for
-  // it, so the accessors are repeated there: the combined config the host really applies is read.
-  it.each(FORBIDDEN_READS)(
-    'refuses the store accessors in the host reopen code, which sets its own property options: %s',
-    async (code) => {
-      const file = 'src/conversations/stored-reopen.helper.ts';
-
-      expect(await broken({ code, workspace: 'packages/host', file })).toEqual([PROPERTIES]);
-      expect(
-        await broken({
-          code: 'SessionRegistry.readStoredLog(entries);',
-          workspace: 'packages/host',
-          file,
-        }),
-      ).toEqual([PROPERTIES]);
-    },
-  );
-
-  it.each([
-    ['apps/sheavly', 'src/connection/connection.helper.ts'],
-    ['packages/providers', 'src/http/request.helper.ts'],
-  ])(
-    'refuses the store accessors in %s %s, whose folder sets its own property options',
-    async (workspace, file) => {
-      const code = 'const entries = store.legacyStream(id).read();';
-
-      expect(await broken({ code, workspace, file })).toEqual([PROPERTIES]);
-    },
-  );
-
   it('refuses a dynamic import where another confinement sets `no-restricted-syntax` too', async () => {
-    const code = "const wire = await import('@sheavly/core/store/legacy-stream.types');";
+    const [code] = FORBIDDEN_DYNAMIC;
 
     for (const [workspace, file] of [
       ['apps/terminal', 'src/replay/other.helper.ts'],
@@ -232,65 +196,42 @@ describe('streamConfinement', () => {
     }
   });
 
-  it('refuses the store accessors in every host reopen file: the host reads no old form any more', async () => {
-    const code = ['store.legacyStream(id);', 'store.streamForMigration({ id });'];
-
-    expect(
-      await broken({
-        code,
-        workspace: 'packages/host',
-        file: 'src/conversations/stored-conversation.helper.ts',
-      }),
-    ).toEqual([PROPERTIES, PROPERTIES]);
-  });
-
   // Each place that reads an old form is named, so a rename or a move that leaves one behind fails
   // here, and a new reader is added on purpose.
   it.each([
-    ['packages/core', 'src/store/store.types.ts'],
     ['packages/storage', 'src/legacy-effort/legacy-effort.validator.ts'],
-    ['packages/storage', 'src/conversation-store/legacy-stream.helper.ts'],
-    ['packages/storage', 'src/conversation-store/migration-stream.helper.ts'],
-    ['packages/storage', 'src/conversation-store/stored-stream.utils.ts'],
+    ['packages/storage', 'src/conversation-store/conversation-index.helper.ts'],
     ['packages/runtime', 'src/migration/pre-channel/pre-channel-planner.service.ts'],
-    ['packages/runtime', 'src/sessions/stored-log.helper.ts'],
-    ['apps/backend', 'src/format-census/read-only-store.service.ts'],
+    ['packages/runtime', 'src/format-steps/stream-to-channels/stream-to-channels-step.service.ts'],
+    ['packages/runtime', 'src/format-steps/tree-for-channels/tree-for-channels-step.service.ts'],
   ])('lets %s %s read the old forms', async (workspace, file) => {
-    const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC, ...FORBIDDEN_READS];
+    const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC];
 
     expect(await broken({ code, workspace, file })).toEqual([]);
+  });
+
+  it('lets no other format step read the old stream: only the two that move it are listed', async () => {
+    for (const step of ['index-effort', 'item-model-for-agent-channels', 'history-notice-shapes']) {
+      const file = `src/format-steps/${step}/${step}-step.service.ts`;
+
+      expect(await broken({ code: FORBIDDEN, workspace: RUNTIME, file }), file).toEqual(
+        FORBIDDEN.map(() => IMPORTS),
+      );
+    }
   });
 
   it.each([
-    ['packages/runtime', 'src/sessions/__tests__/stored-log.test.ts'],
+    [
+      'packages/runtime',
+      'src/format-steps/stream-to-channels/__tests__/stream-form-history.test.ts',
+    ],
     ['packages/runtime', 'src/testing/pre-channel-stream.fake.ts'],
     ['packages/host', 'src/testing/legacy-stream-recording.fake.ts'],
-    ['packages/testing', 'src/store/memory-store.fake.ts'],
+    ['packages/storage', 'src/testing/legacy-stream.fake.ts'],
   ])('leaves the test code of %s free to seed an old stream: %s', async (workspace, file) => {
-    const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC, ...FORBIDDEN_READS];
+    const code = [...FORBIDDEN, ...FORBIDDEN_DYNAMIC];
 
     expect(await broken({ code, workspace, file })).toEqual([]);
-  });
-
-  it('lets the store port of core import the old stream type, and no other file of core or of the protocol', async () => {
-    const code = "import type { LegacyStreamEntry } from '../store/legacy-stream.types.js';";
-
-    expect(
-      await broken({ code, workspace: 'packages/core', file: 'src/store/store.types.ts' }),
-    ).toEqual([]);
-
-    for (const file of ['src/store/store.utils.ts', 'src/store/history-log.helper.ts']) {
-      expect(await broken({ code, workspace: 'packages/core', file }), file).toEqual([IMPORTS]);
-    }
-
-    // The protocol no longer holds the old stream: none of its files is a reader.
-    expect(
-      await broken({
-        code,
-        workspace: 'packages/protocol',
-        file: 'src/contract/contract.utils.ts',
-      }),
-    ).toEqual([IMPORTS]);
   });
 
   it('exempts no file of the terminal: its replay and its renderer read no old form', async () => {
@@ -302,21 +243,36 @@ describe('streamConfinement', () => {
   });
 
   it('exempts a path only in the workspace it is listed for', async () => {
-    const code = "import type { LegacyStreamEntry } from '../store/legacy-stream.types.js';";
+    const [code] = FORBIDDEN;
 
     expect(
       await broken({ code, workspace: 'packages/runtime', file: 'src/stream/stream.helper.ts' }),
     ).toEqual([IMPORTS]);
     expect(
-      await broken({ code, workspace: 'apps/terminal', file: 'src/store/store.types.ts' }),
+      await broken({
+        code,
+        workspace: 'apps/terminal',
+        file: 'src/format-steps/stream-to-channels/x.service.ts',
+      }),
     ).toEqual([IMPORTS]);
     expect(
-      await broken({ code, workspace: 'apps/backend', file: 'src/replay/replay.helper.ts' }),
+      await broken({
+        code,
+        workspace: 'packages/storage',
+        file: 'src/format-steps/stream-to-channels/x.service.ts',
+      }),
     ).toEqual([IMPORTS]);
   });
 
   it('names only places that exist in the workspace they are listed for, so a move cannot leave a stale exception', () => {
     expect(staleEntries()).toEqual([]);
+  });
+
+  it('lists nothing for a workspace that reads no old form, core, the host and the backend included', () => {
+    expect(Object.keys(READERS_OF_THE_OLD_FORMS).toSorted()).toEqual([
+      'packages/runtime',
+      'packages/storage',
+    ]);
   });
 
   it('exempts tests and fakes by their place, without listing them', () => {

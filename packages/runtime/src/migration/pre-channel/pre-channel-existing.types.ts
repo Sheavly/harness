@@ -1,6 +1,7 @@
 import type { ChannelLog, ConversationStore, NewChannel } from '@sheavly/core/store/store.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import type { LegacyStreamEntry } from '../../format-steps/stream-to-channels/stream-form.types.js';
 import type { BuildProblem } from './pre-channel.types.js';
 
 /**
@@ -9,7 +10,8 @@ import type { BuildProblem } from './pre-channel.types.js';
  * files, which has no channel to write to.
  */
 export type ExistingTreeSource = {
-  legacyStream: ConversationStore['legacyStream'];
+  /** The entries of conversation `id`'s old stream, in `seq` order, by the strict reader. */
+  stream(id: ConversationId): AsyncIterable<LegacyStreamEntry>;
   channels: ConversationStore['channels'];
   channel(params: { id: ConversationId; channel: string }): Pick<ChannelLog, 'read'>;
 };

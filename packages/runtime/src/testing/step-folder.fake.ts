@@ -48,22 +48,28 @@ export function describeStepFolderPin(params: {
   step: string;
   hash: string;
   live: readonly string[];
+  /**
+   * The protocol validators the step's frozen schemas are still built from: the building blocks of
+   * the stream's entries (an event, a session, a task, a queue line), not yet copied into the
+   * folder. The list is exact: a validator imported that is not named fails, and so does a name
+   * that is no longer imported.
+   */
+  schemas?: readonly string[];
 }): void {
-  const { step, hash, live } = params;
+  const { step, hash, live, schemas = [] } = params;
 
   describe(`the ${step} step folder`, () => {
     it('is the content that was committed', async () => {
       expect(await hashOfStep(step)).toBe(hash);
     });
 
-    it('imports no current schema: no validator or legacy-stream module of another folder', async () => {
-      const refused = (await specifiersOfStep(step)).filter(
-        ({ from }) =>
-          !from.startsWith('./') &&
-          (/\.validator(\.js)?$/.test(from) || /legacy-stream\.(validator|types)/.test(from)),
-      );
+    it('imports no current schema but the ones it names: no validator of another folder', async () => {
+      const found = (await specifiersOfStep(step))
+        .map(({ from }) => from)
+        .filter((from) => !from.startsWith('./') && /\.validator(\.js)?$/.test(from));
 
-      expect(refused).toEqual([]);
+      expect(new Set(found.filter((from) => !from.startsWith('../')))).toEqual(new Set(schemas));
+      expect(found.filter((from) => from.startsWith('../'))).toEqual([]);
     });
 
     it('imports only the live code it wraps, and nothing else of the runtime', async () => {

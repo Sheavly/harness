@@ -1,20 +1,17 @@
 import type { StoredConversation } from '@sheavly/protocol/store/store.types';
 import type { SessionId } from '@sheavly/protocol/session/session.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { LogSink } from '@sheavly/logger/logger/logger.types';
 import type { AttachmentStore } from '@sheavly/core/attachment/attachment.types';
 import { now } from '@sheavly/core/clock/clock.helper';
 import { ConversationFormatError } from '@sheavly/core/errors/format.errors';
 import type { OutputStore } from '@sheavly/core/output/output.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
 import type {
   ConversationStore,
   ChannelLog,
   ChannelMigrations,
   DocumentStore,
   HistoryLog,
-  LegacyStream,
   MadeCurrent,
   NewChannel,
 } from '@sheavly/core/store/store.types';
@@ -23,12 +20,10 @@ import type { FormatRunner } from './format-runner.service.js';
 import type { FormatEvent, FormatUpgrade } from './format-upgrade.types.js';
 import { RefusalMemory } from './refusal-memory.service.js';
 import {
-  readAfter,
   upgradingAttachments,
   upgradingChannel,
   upgradingDocument,
   upgradingHistory,
-  upgradingLegacyStream,
   upgradingMigrations,
   upgradingOutputs,
 } from './upgrading-handles.helper.js';
@@ -46,7 +41,7 @@ type LoggingStore = ConversationStore & { logSink(id: ConversationId): LogSink }
  * `ConversationFormatError` and leaves the conversation as it was. It satisfies the same store
  * contract as the raw store, and `logSink` passes through.
  *
- * `legacyStream`, `history`, `channel`, `shell`, `queue`, `outputs` and `attachments` give a handle
+ * `history`, `channel`, `shell`, `queue`, `outputs` and `attachments` give a handle
  * at once, as the store does; every call on a handle waits for the conversation to be current.
  * `list` and `get` read the index only and pass through untouched: they are how a conversation is
  * found, and a listing must not upgrade every conversation it names. `delete` waits for an upgrade
@@ -84,32 +79,8 @@ export class UpgradingConversationStore implements ConversationStore {
     this.#onFormat = params.onFormat;
   }
 
-  legacyStream(id: ConversationId): LegacyStream {
-    return upgradingLegacyStream({
-      stream: this.#store.legacyStream(id),
-      ensure: this.#ensure(id),
-    });
-  }
-
   history(params: { id: ConversationId; session?: SessionId | undefined }): HistoryLog {
     return upgradingHistory({ log: this.#store.history(params), ensure: this.#ensure(params.id) });
-  }
-
-  userMessagesForMigration(id: ConversationId): AsyncIterable<HistoryRecord> {
-    return readAfter({
-      ensure: this.#ensure(id),
-      read: () => this.#store.userMessagesForMigration(id),
-    });
-  }
-
-  streamForMigration(params: {
-    id: ConversationId;
-    onSkipped?: ((label: string) => void) | undefined;
-  }): AsyncIterable<LegacyStreamEntry> {
-    return readAfter({
-      ensure: this.#ensure(params.id),
-      read: () => this.#store.streamForMigration(params),
-    });
   }
 
   channel(params: { id: ConversationId; channel: string }): ChannelLog {

@@ -25,10 +25,10 @@ async function damagedWorld(name: string) {
 }
 
 describe('a conversation whose upgrade failed', () => {
-  it('is answered with the same refusal at every access, and its stream is read once', async () => {
+  it('is answered with the same refusal at every access, and its steps are asked once', async () => {
     const { world } = await damagedWorld('polled');
     const first = await refusalOf(world.upgrading.channels(world.id));
-    const readsOfFirst = world.store.streamReads;
+    const readsOfFirst = world.stepCalls();
 
     expect(first.format).toBe('upgrade_failed');
     expect(readsOfFirst).toBeGreaterThan(0);
@@ -37,7 +37,7 @@ describe('a conversation whose upgrade failed', () => {
       expect(await refusalOf(world.upgrading.channels(world.id))).toBe(first);
     }
 
-    expect(world.store.streamReads).toBe(readsOfFirst);
+    expect(world.stepCalls()).toBe(readsOfFirst);
     expect(await readFormatVersion({ folder: world.folder })).toBeUndefined();
   });
 
@@ -46,13 +46,13 @@ describe('a conversation whose upgrade failed', () => {
 
     await refusalOf(world.upgrading.channels(world.id));
 
-    const readsOfFirst = world.store.streamReads;
+    const readsOfFirst = world.stepCalls();
     const laterSeconds = (clock.at + 5000) / 1000;
 
     await utimes(stream, laterSeconds, laterSeconds);
 
     expect((await refusalOf(world.upgrading.channels(world.id))).format).toBe('upgrade_failed');
-    expect(world.store.streamReads).toBeGreaterThan(readsOfFirst);
+    expect(world.stepCalls()).toBeGreaterThan(readsOfFirst);
   });
 
   it('is tried again when the stream is changed in size, though its modification time is put back', async () => {
@@ -83,15 +83,15 @@ describe('a conversation whose upgrade failed', () => {
 
     await refusalOf(world.upgrading.channels(world.id));
 
-    const readsOfFirst = world.store.streamReads;
+    const readsOfFirst = world.stepCalls();
 
     clock.advance(FAILED_UPGRADE_MEMORY_MS - 1);
     await refusalOf(world.upgrading.channels(world.id));
-    expect(world.store.streamReads).toBe(readsOfFirst);
+    expect(world.stepCalls()).toBe(readsOfFirst);
 
     clock.advance(1);
     await refusalOf(world.upgrading.channels(world.id));
-    expect(world.store.streamReads).toBeGreaterThan(readsOfFirst);
+    expect(world.stepCalls()).toBeGreaterThan(readsOfFirst);
   });
 
   it('is told once in the log however often it is asked for', async () => {
@@ -112,6 +112,6 @@ describe('a conversation refused for its version', () => {
     await writeFile(world.formatFile, `{"version":${String(FORMAT_VERSION)}}`);
 
     expect(await world.upgrading.channels(world.id)).toEqual([]);
-    expect(world.store.streamReads).toBe(0);
+    expect(world.stepCalls()).toBe(0);
   });
 });

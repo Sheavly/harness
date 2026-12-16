@@ -31,7 +31,7 @@ async function heldMigration() {
 /** Everything a migration must leave alone, as text: the index, the stream and the history. */
 async function originalsOf(params: { store: PreChannelStore; id: ConversationId }) {
   const { store, id } = params;
-  const stream: unknown[] = [];
+  const stream = store.streamOf(id);
   const history: unknown[] = [];
 
   // A read of the history makes the conversation current, as in a store that runs the chain: this
@@ -39,8 +39,6 @@ async function originalsOf(params: { store: PreChannelStore; id: ConversationId 
   store.chainEnabled = false;
 
   try {
-    for await (const entry of store.legacyStream(id).read()) stream.push(entry);
-
     for await (const record of store.history({ id }).read()) history.push(record);
   } finally {
     store.chainEnabled = true;

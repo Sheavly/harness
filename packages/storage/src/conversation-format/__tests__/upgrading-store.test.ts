@@ -63,7 +63,6 @@ describe('the handles the store gives out', () => {
     upgrading.queue(id);
     upgrading.outputs(id);
     upgrading.attachments(id);
-    upgrading.legacyStream(id);
     upgrading.migrateChannels(id);
 
     expect(await snapshotOf(temp.path())).toEqual(before);

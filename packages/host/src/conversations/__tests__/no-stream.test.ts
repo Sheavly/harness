@@ -33,17 +33,6 @@ class FailingHistory extends MemoryConversationStore {
   }
 }
 
-/** A store whose old stream cannot be read at all, however it is asked. */
-class UnreadableStream extends MemoryConversationStore {
-  override legacyStream(): ReturnType<MemoryConversationStore['legacyStream']> {
-    throw new StoreError({ reason: 'failed', message: 'the old stream is unreadable' });
-  }
-
-  override streamForMigration(): ReturnType<MemoryConversationStore['streamForMigration']> {
-    throw new StoreError({ reason: 'failed', message: 'the old stream is unreadable' });
-  }
-}
-
 describe('a new conversation’s run leaves no stream', () => {
   useFixedClock();
 
@@ -78,7 +67,6 @@ describe('a new conversation’s run leaves no stream', () => {
 
     const tree = (await storedTreeOf({ store, id, harness })).map(({ type }) => type);
 
-    expect(await collect(store.legacyStream(id).read())).toEqual([]);
     expect(tree).toEqual(expect.arrayContaining(['node_opened', 'approval_requested']));
     expect(outlineOf(await mainChannelOf({ store, id, harness }))).toContain('event:done');
   });
@@ -154,8 +142,8 @@ describe('a conversation reopened from the old layout', () => {
     expect(conversations.messages(id).at(-1)).toMatchObject({ role: 'assistant' });
   });
 
-  it('with channels, restores from them and takes a prompt, whatever its old stream holds', async () => {
-    const store = new UnreadableStream();
+  it('with channels, restores from them and takes a prompt', async () => {
+    const store = new MemoryConversationStore();
     const first = await nativeConversation({ store });
 
     await first.conversations.close(first.id);

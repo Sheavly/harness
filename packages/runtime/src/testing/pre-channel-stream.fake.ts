@@ -5,8 +5,8 @@ import { messageIdSchema } from '@sheavly/protocol/message/message.validator';
 import { modelIdSchema } from '@sheavly/protocol/model/model.validator';
 import type { RunOutcome, SessionId, SessionInfo } from '@sheavly/protocol/session/session.types';
 import { sessionIdSchema, sessionInfoSchema } from '@sheavly/protocol/session/session.validator';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
-import { legacyStreamEntrySchema } from '@sheavly/core/store/legacy-stream.validator';
+import { legacyStreamEntrySchema } from '../format-steps/stream-to-channels/stream-form-entry.validator.js';
+import type { LegacyStreamEntry } from '../format-steps/stream-to-channels/stream-form.types.js';
 import type { TaskInfo } from '@sheavly/protocol/task/task.types';
 import { taskInfoSchema } from '@sheavly/protocol/task/task.validator';
 

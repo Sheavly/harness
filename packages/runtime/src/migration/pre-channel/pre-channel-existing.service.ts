@@ -4,7 +4,7 @@ import { isConversationChannel } from '@sheavly/protocol/channel/channel.utils';
 import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import { readStoredLog } from '../../sessions/stored-log.helper.js';
+import { readStoredLog } from '../../format-steps/stream-to-channels/stream-form-stored-log.helper.js';
 import { firstEntryOf } from '../migration-source.helper.js';
 import type {
   AgentChannel,
@@ -21,8 +21,8 @@ async function* heldEntries(entries: readonly ChannelEntry[]): AsyncGenerator<Ch
 
 /**
  * Builds the tree channel of a conversation that has agent channels and none for the tree, for
- * `ConversationStore.addChannel`: the sessions its old stream says (read as the restore that falls
- * back to the stream reads it, so a gap in it rejects with a `StoreError`), each as a node named by
+ * `ConversationStore.addChannel`: the sessions its old stream says (read by the strict reader of the
+ * stream to channels step's folder, so a gap in it rejects with a `StoreError`), each as a node named by
  * the channel that already holds its work (`existingTreeEntries`). It reads the stream and the
  * first entry of each agent channel when it is built and writes nothing, so the conversation's
  * channels are never changed and a failure leaves nothing behind.
@@ -41,7 +41,7 @@ export class ExistingChannelsTree {
    * cannot be read, so a damaged channel is not mistaken for one that is not an agent's.
    */
   async build(fallback: SessionFallback): Promise<ExistingTree> {
-    const log = await readStoredLog(this.#store.legacyStream(this.#id));
+    const log = await readStoredLog(this.#store.stream(this.#id));
     const { found, unreadable } = await this.#agentChannels();
     const entries = existingTreeEntries({
       sessions: log.sessions,

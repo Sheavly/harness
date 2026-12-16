@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { ConversationsError } from '../../errors/conversations.errors.js';
 import { say, scriptedConversations } from '../../testing/conversations.fake.js';
 import { FAST_ID } from '../../testing/run.fake.js';
-import { seedMainSession } from '../../testing/stored-conversation.fake.js';
 import { everywhere, titlesOf } from '../../testing/titles.fake.js';
 import { DEFAULT_CONVERSATION_TITLE } from '../conversations.constants.js';
 import type { Conversations } from '../conversations.service.js';
@@ -60,7 +59,6 @@ async function storedWith(params: {
     status: 'closed',
     ...(titleSource && { titleSource }),
   });
-  await seedMainSession({ store, id: seeded, state: 'idle', title });
 
   return store;
 }

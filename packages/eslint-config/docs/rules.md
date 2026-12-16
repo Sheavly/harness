@@ -562,29 +562,6 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     the folder resolves the rule with these options, so an override that drops them fails.
   - **What it can't see:** a tree named by a string (`'tree'`) or reached through a renamed import
     of the harness; those are left to review.
-- **A reopen does not read the old stream** (`storedLogConfinement`, the host workspace's
-  `src/conversations/**`, spread into `packages/host/eslint.config.js`): the old stream is the
-  legacy file a conversation stored before the channels, which nothing writes any more.
-  - **What it rejects:** `SessionRegistry.readStoredLog`, which reads every entry of a
-    conversation's old stream, through `no-restricted-properties`, and an import of the reader from its
-    file (`@sheavly/runtime/sessions/stored-log.helper`), through `no-restricted-imports`. A reopen restores its sessions from the
-    tree and the agent channels (`SessionRegistry.readRestoredLog`), which never reads the old stream
-    (a conversation with no tree to restore from comes back with an empty log), so the reopen cannot
-    go back to reading it.
-    It also repeats the store's `legacyStream` and `streamForMigration` member accesses (the same
-    `STREAM_ACCESSOR_RESTRICTIONS` entries as the stream confinement below): this block's
-    `no-restricted-properties` replaces that one for the folder, so without them the accessors
-    would be callable in exactly the code that reopens a conversation.
-  - **Where it's off:** the tests only. No file of the folder reads the old stream any more (the
-    migration of a conversation stored before the channels reads it in `runtime`, in the format
-    steps, not here).
-    `stored-log-confinement.test.js` pins the rejections, and checks that every file of the folder
-    resolves the rule with these options;
-    `stream-confinement.test.js` lints a host reopen file with the config the host really applies.
-  - **What it can't see:** `readStoredLog` taken off the class under another name
-    (`const { readStoredLog } = SessionRegistry`: destructuring is not a member access), a relative
-    or re-exported import of the reader, or a stream read by hand through `entries(id).read()`;
-    the host's `readStoredConversation` test, which counts stream reads, covers the second.
 - **A UI runtime that runs in any UI** (`frameworkAgnosticConfinement`, the `ui-runtime`
   workspace's `src/**`, spread into `packages/ui-runtime/eslint.config.js`):
   - **What it rejects:** an import of `react`, `react-dom`, `ink`, `@sheavly/client`, any Node
@@ -596,8 +573,7 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     (`globalThis.process.getBuiltinModule`, a computed key) is a `no-restricted-syntax` selector. An
     import of a fake or of a `testing/` path is refused too. `harness/imports` already refuses `@sheavly/client` for a workspace that
     does not depend on it (and the layout check refuses a package depending on a transport); the
-    rule says why and holds if that were ever changed. The property rule repeats the stream
-    accessor restrictions, since it replaces the one `baseConfig` adds to every workspace.
+    rule says why and holds if that were ever changed.
   - **What it allows:** the protocol, `@sheavly/ui`, `zod`, the package's own modules, a sibling
     folder named like a built-in (`./events/…`: bare names are exact `paths`, not patterns), and a
     package that merely starts with a name (`inkjs`, `nodemailer`).
@@ -639,59 +615,45 @@ string`). The node registry mints an id from `NodeIds` (`next(kind)`), the form 
     through its real config. Not covered: a renderer reached through a dependency of a
     dependency, and the one React major across the apps (the terminal's `react` and the web UI's
     must resolve the same version: review only).
-- **The old stream is imported only by what reads old forms** (`harness/no-old-stream-dynamic-import`
-  and `streamConfinementFor`, a config block `baseConfig` adds to every workspace with that
-  workspace's own list of readers: a `@typescript-eslint/no-restricted-imports`, a
-  `no-restricted-properties` and the dynamic import rule, with a message each; the import rule is the
-  TypeScript one and the dynamic import check a `harness/*` rule so that the confinements, which
-  set `no-restricted-imports` or `no-restricted-syntax` for their own folders, cannot replace
-  them there. The property rule can be replaced, see below). The old stream
-  (`stream.jsonl`, its `LegacyStreamEntry` type and `legacyStreamEntrySchema`, which live in
-  `@sheavly/core/store/legacy-stream.types` and `.../legacy-stream.validator` and are no part of
-  the wire contract) is off the live path:
-  nothing makes, writes, serves or reads one while a conversation runs; the run feed and the
-  channels carry a conversation. One list of module names
-  in `stream-confinement.js` makes both the import globs and the dynamic import patterns, so they
+- **The old forms are imported only by the format steps that move them** (`harness/no-old-stream-dynamic-import`
+  and `streamConfinementFor`, a config block `baseConfig`
+  adds to every workspace with that workspace's own list of readers: a
+  `@typescript-eslint/no-restricted-imports` and the dynamic import rule, with a message each; the
+  import rule is the TypeScript one and the dynamic import check a `harness/*` rule so that the
+  confinements, which set `no-restricted-imports` or `no-restricted-syntax` for their own folders,
+  cannot replace them there). The old stream (`stream.jsonl`, the file a conversation stored
+  before the channels still has on disk) is read by the two format steps that move it: its
+  schema, the mappings of the shapes older releases wrote, the readers over the port's
+  `readTextLines` and the reader of the oldest `history.json` are the `stream-form-*` files in
+  `packages/runtime/src/format-steps/stream-to-channels/`, frozen there, and the tree for channels
+  step reads the same stream with them. No store port serves the stream. The runtime's exports map
+  does not hide these files (its `./*.utils`, `./*.constants` and `./*.types` patterns reach
+  them), so the `stream-form*` pattern of this rule is what stops an outside import. One list of module names in
+  `stream-confinement.js` makes both the import globs and the dynamic import patterns, so they
   cannot drift.
   - **What it rejects**, in the source of every workspace (`src/**`): an import or re-export
-    (a type import included) of `@sheavly/core/store/legacy-stream.types` or
-    `.../store/legacy-stream.validator`, or of what storage keeps to read an old file
-    (`legacy-effort/*`, `stored-stream.utils`, `migration-stream.*`, `legacy-stream.helper`),
-    by package path or by a relative path; the same modules as `import('…')` with a string literal
-    or a template without expressions, and as an `import('…').T` type; and a member access to
-    `legacyStream` or `streamForMigration`, the store's readers of the old stream.
+    (a type import included) of a `stream-form*` file, or of what storage keeps to read the other
+    old form (`legacy-effort/*`, the profile and index files written before "mode" became
+    "effort"), by package path or by a relative path; and the same modules as `import('…')` with a
+    string literal or a template without expressions, and as an `import('…').T` type.
   - **Where it's off:** tests and fakes by their place
     (`__tests__/`, `*.test.*`, `*.fake.ts`, `testing/`, and all of a test-only workspace; a
     non-fake file in a `testing/` folder is exempt too, since the file-kind policy requires fakes
     there); and each file listed in `stream-confinement.js` for its own workspace (the same
     relative path in another workspace is not exempt), which reads an old form and says in a
-    comment what removes it: the store port's two readers and the entry type they yield
-    (`packages/core/src/store/store.types.ts`, the only core entry; the protocol has none, since it
-    holds no old stream file), storage's
-    legacy readers and the profile and index files that take the earlier "mode" names, the
-    runtime's pre-channel migration and the stream reader it and the format steps use
-    (`readStoredLog` and `message-contexts.service.ts`, which only it calls), and the backend's
-    placed store, and storage's decorated store
-    (`packages/storage/src/conversation-format/upgrading-store.service.ts`),
-    which serves both readers as the raw store does. The terminal has no entry: its replay and its renderer read channels only. A new
-    reader of a stored old stream is added to that list with its reason. `conversation-store.service.ts` is
-    exempt as a whole file, because the live store must import the legacy readers to serve the
-    two accessors: a live import added there passes silently, so review reads it.
+    comment what removes it: the runtime's two format steps that read the old stream and the
+    pre-channel builder the first wraps (which takes the entry type), and storage's
+    `legacy-effort/` and the stores that load the profile and index files with it. Core, the
+    host, the backend and the terminal have no entry: their replay and renderer read channels
+    only. A new reader of a stored old form is added to that list with its reason.
   - **What it can't see:** a type reached by inference (`ReturnType<…>`, a value whose type is a
-    `LegacyStreamEntry`), a specifier built at run time (`import(name)`, a template with an expression),
-    `createRequire`, a barrel re-export (the repo has none: `harness/no-barrel`), and a stream read
-    by a name other than the two accessors. The accessor half is `no-restricted-properties`, which a
-    later block for the same files replaces, so it holds only where that block repeats
-    `STREAM_ACCESSOR_RESTRICTIONS`: the host's `src/conversations` (`storedLogConfinement`), the
-    launcher's `src/connection` and the providers' source do. It does NOT hold in the terminal's
-    `src/replay` folder, whose `replayConfinement` sets the rule for the whole folder; the terminal
-    has no store there, so review covers it. The other half (imports, `import()`)
-    is not replaced by any folder.
+    `LegacyStreamEntry`), a specifier built at run time (`import(name)`, a template with an
+    expression), `createRequire`, and a barrel re-export (the repo has none: `harness/no-barrel`).
     `stream-confinement.test.js` pins each refused form (`import type`, `export type … from`,
-    `export * from`, `import()`, `import('…').T`), each allowed location, that tests and fakes
-    are free, that a path is exempt only in its own workspace, that it holds in the folders whose
-    own confinement sets the import, property or syntax rule, and that every listed path exists in
-    its workspace.
+    `export * from`, `import()`, `import('…').T`), each allowed location, that no other format
+    step is exempt, that tests and fakes are free, that a path is exempt only in its own
+    workspace, that it holds in the folders whose own confinement sets the import or syntax rule,
+    and that every listed path exists in its workspace.
 - **A conversation store is opened, never built** (`harness/no-raw-conversation-store` and
   `rawStoreConfinementFor`, a config block `baseConfig` adds to every workspace with that
   workspace's own list, in `raw-store-confinement.js`). The raw `FileConversationStore`
@@ -1079,20 +1041,6 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   socket path, a path held in a variable, a template literal with expressions, a relative path
   through `node_modules`, or a file outside the folder that `src/client/` code is made to call;
   those stay with review.
-- **The chat and the TUI off the old stream's types** (`transcriptFeedConfinement`, a config block the
-  terminal app spreads into its config, not a `harness/*` rule: a `no-restricted-imports` with a
-  message, as `replayConfinement` is): every file of `apps/terminal/src/chat/` and
-  `apps/terminal/src/tui/`, tests and fakes included, may not import
-  `@sheavly/core/store/legacy-stream.types` or `@sheavly/core/store/legacy-stream.validator`, a
-  type import and a re-export included. The client has no reader of the stream, so the rule
-  guards what is left: the old stream's entry type and schema.
-  The chat reads the transcript feed (`RemoteConversation.watchTranscript`); the old stream is a
-  legacy file, and its type and schema are for the code that migrates one. `transcript-feed-confinement.test.js`
-  lints the real terminal config, warming its typed program once, and pins that each import is
-  refused in a chat and a TUI file (a test and a fake too) and allowed in `render/`, `workbook/`,
-  `replay/` and `client/`. It does not see `import('…')`, `createRequire`, a path in a variable or
-  a relative path into another package, and another module that re-exports the stream's types is
-  not listed; those stay with review.
 - **The terminal's views through the views feed** (`harness/no-views-watch-import`, enabled by
   `viewsFeedConfinement`, two config blocks the terminal app spreads into its config): every file of
   `apps/terminal/src/`, tests and fakes included, may not import the client's views watch

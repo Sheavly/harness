@@ -8,22 +8,6 @@ export const INDEX_FILE = 'index.json';
 export const STREAM_FILE = 'stream.jsonl';
 
 /**
- * The known event types whose invalid entries the migration of a stream skips: a `harness_notice`
- * is telemetry for a UI and leaves no state, and notices of an older shape no longer fit the
- * schema. An event of a type the schema does not know is skipped too, whatever the type.
- */
-export const SKIPPED_WHEN_INVALID_EVENT_TYPES: readonly string[] = ['harness_notice'];
-
-/**
- * What an event type must look like to name a skipped entry to the migration: a schema
- * identifier. It bounds what a damaged or hostile stream can put into a report.
- */
-export const SKIPPED_LABEL_PATTERN = /^[a-z0-9_-]{1,48}$/u;
-
-/** The label of a skipped entry whose event type is not a plain identifier. */
-export const OTHER_SKIPPED_LABEL = '(other)';
-
-/**
  * A conversation's log, one `LogEntry` per line: the failures of its runs (`failureEntry`) and what
  * the backend logs about the conversation (`jq` reads it).
  */
@@ -55,14 +39,6 @@ export const HISTORY_LOG_FILE = 'history.jsonl';
  * `history.jsonl` is read for its user messages only, for the migration to channels.
  */
 export const LEGACY_HISTORY_FILE = 'history.json';
-
-/**
- * The most a `history.json` may be for the migration to read it: 256 MiB. The oldest form is a
- * whole-file array read into memory, as text and then as a tree, so a bound keeps a damaged or
- * foreign file from exhausting it. The real files of that form are a few MiB, so this is far past
- * a long conversation; a bigger file is refused and left as it is.
- */
-export const MAX_LEGACY_HISTORY_BYTES = 256 * 1024 * 1024;
 
 /** A sub-agent's durable history log is `agents/<session-id>.history.jsonl`. */
 export const AGENT_HISTORY_LOG_SUFFIX = '.history.jsonl';

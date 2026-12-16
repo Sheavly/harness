@@ -448,8 +448,8 @@ so a conversation with thousands of commands keeps its old sub-agents. A stream 
 lines of a retired form, reopens and takes a prompt as any other: nothing writes to it, so nothing
 recounts it.
 
-The lint rule `storedLogConfinement` keeps `src/conversations` from calling
-`SessionRegistry.readStoredLog`, so the reopen cannot go back to the stream.
+The reopen cannot go back to the stream: the store has no reader of it (only the format steps read it,
+through the files a step is given), and the lint rule `harness/stream-confinement` keeps their readers' modules out of every other workspace.
 
 The conversation's **tree channel** is kept beside them (`Harness.treeChannel`, a
 `TreeChannelWriter`): what exists (each agent, command and service opening, changing and ending),

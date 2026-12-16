@@ -8,7 +8,6 @@ import { useFixedClock } from '@sheavly/testing/clock/fixed-clock.fake';
 import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { announcedFailures } from '../../testing/announced-failures.fake.js';
 import { hostTellingProblems } from '../../testing/conversations.fake.js';
-import { streamEntryAt } from '../../testing/legacy-stream-recording.fake.js';
 import { idlessCopyOf, ReadCountingStore } from '../../testing/restore-stores.fake.js';
 import { nativeConversation } from '../../testing/restore-world.fake.js';
 import type { StoredChannelsProblem } from '../conversations.types.js';
@@ -81,16 +80,15 @@ describe('what a reopen from the channels could not put back', () => {
   });
 });
 
-describe('a reopen of a conversation that has channels and an old stream with a gap', () => {
+describe('a reopen of a conversation that has channels', () => {
   useFixedClock();
 
-  /** The conversation, closed, then an old stream with a gap seeded, and a host that reopens it. */
+  /** The conversation, closed, and a host that reopens it. */
   async function reopenedGapped() {
     const store = new MemoryConversationStore();
     const { id, conversations } = await nativeConversation({ store });
 
     await conversations.close(id);
-    store.seedStream({ id, entries: [streamEntryAt(0), streamEntryAt(5)] });
 
     const host = hostOn(store);
 
@@ -99,7 +97,7 @@ describe('a reopen of a conversation that has channels and an old stream with a 
     return { id, ...host };
   }
 
-  it('opens from the channels, never reads the stream, and takes the next prompt with nothing announced', async () => {
+  it('opens from the channels and takes the next prompt with nothing announced', async () => {
     const { id, conversations } = await reopenedGapped();
     const { sessions } = conversations.get(id).harness;
 

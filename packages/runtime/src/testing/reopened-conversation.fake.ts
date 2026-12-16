@@ -1,7 +1,5 @@
 import { now } from '@sheavly/core/clock/clock.helper';
-import { conversationIdSchema } from '@sheavly/protocol/server/server.validator';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
-import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
+import type { LegacyStreamEntry } from '../format-steps/stream-to-channels/stream-form.types.js';
 import { NodeIds } from '../nodes/node-ids.service.js';
 import { treeNodeIdsOf } from '../nodes/node-ids.utils.js';
 import { NodeRegistry } from '../nodes/node-registry.service.js';
@@ -41,15 +39,10 @@ export async function reopenedFromChannels(
   return new SessionRegistry({ resume, nodes: new NodeRegistry({ ids }) });
 }
 
-/** Test-only: the id of a conversation stored in the earlier form (a stream, for `readStoredLog`). */
-export const legacyConversationId = conversationIdSchema.parse(
-  '00000000-0000-4000-8000-0000000000e1',
-);
-
 /**
  * Test-only: the stream of the earlier form that `sessions` would have made, as it is made from
  * now on: each update and each event, in the order they happen, numbered from 0, under the user
- * message its session answered. Hand it to `seededLegacy` once the sessions have run.
+ * message its session answered.
  */
 export function recordLegacyStream(sessions: SessionRegistry): LegacyStreamEntry[] {
   const entries: LegacyStreamEntry[] = [];
@@ -80,13 +73,4 @@ export function recordLegacyStream(sessions: SessionRegistry): LegacyStreamEntry
   });
 
   return entries;
-}
-
-/** Test-only: a memory store whose conversation `legacyConversationId` holds the old stream `entries`. */
-export function seededLegacy(entries: readonly LegacyStreamEntry[]) {
-  const store = new MemoryConversationStore();
-
-  store.seedStream({ id: legacyConversationId, entries });
-
-  return store;
 }

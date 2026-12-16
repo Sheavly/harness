@@ -13,8 +13,8 @@ layer has a status line. The reader's description of the lifecycle is in
 **Historical:** this page is the design and the build record. The sections "What there was before
 the layers" and "What it costs today: the baseline" describe the code as it was, including the old
 combined stream; the stream's wire types (`StreamEntry` and the updates) are since removed from the
-contract, and the stream file's schema lives on only in `@sheavly/core`
-(`legacyStreamEntrySchema`, `store/legacy-stream.validator`) for the migration and legacy readers.
+contract, and the stream file's schema lives on only in the format step that reads it
+(`@sheavly/runtime`, `format-steps/stream-to-channels/stream-form-entry.validator`).
 The current description of items is [the contract](contract.md#the-item-lifecycle).
 
 ## What there was before the layers

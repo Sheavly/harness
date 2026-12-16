@@ -88,7 +88,6 @@ describe('reopening a conversation that has channels', () => {
     const entries = await mainChannelOf({ store, id, harness });
 
     expect(await announcedFailures({ conversations: host, id })).toEqual([]);
-    expect(await collect(store.legacyStream(id).read())).toEqual([]);
     // The reopened main agent is a node of its own: its channel starts anew, and has no gap.
     expect(entries.map(({ cursor }) => cursor)).toEqual(
       entries.map((_, index) => `s${String(index)}`),

@@ -1,6 +1,6 @@
 import type { HistoryRecord } from '@sheavly/protocol/history/history.types';
 import type { ItemId } from '@sheavly/protocol/item/item.types';
-import type { LegacyStreamEntry } from '@sheavly/core/store/legacy-stream.types';
+import type { LegacyStreamEntry } from '../format-steps/stream-to-channels/stream-form.types.js';
 import type { PreChannelSources } from '../migration/pre-channel/pre-channel.types.js';
 import { itemIdOf } from './item-events.fake.js';
 import { loopBody } from './loop-events.fake.js';

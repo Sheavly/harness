@@ -35,7 +35,7 @@ function watchedFiles(world: ChannelsWorld): { files: ConversationFiles; closed:
   return {
     files: {
       ...files,
-      streamForMigration: (reading) => watched(files.streamForMigration(reading)),
+      readTextLines: (name) => watched(files.readTextLines(name)),
       readChannel: (channel) => watched(files.readChannel(channel)),
     },
     closed,
