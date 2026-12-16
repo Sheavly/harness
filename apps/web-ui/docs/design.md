@@ -98,7 +98,7 @@ that records what it was asked, in order. A new thing the page shows is a new st
 new call goes through the same client, and the route it needs must be `forward` in `ROUTE_ACCESS`.
 
 Page tests come in three sizes: the helpers and the components run against fakes (jsdom only for
-the component test, through its file docblock); `shell-gateway.test.ts` builds the real page and
+the component test and the catalogue tests below, through their file docblock); `shell-gateway.test.ts` builds the real page and
 runs the page's code against the real gateway and a fake backend, with a `fetch` that keeps cookies
 and adds `Origin` and `Sec-Fetch-Site` as a browser does; and `bundle-build.test.ts` checks the
 built files. What none of them can show is how a browser treats the files, which is the policy's
@@ -142,6 +142,45 @@ drives every route of the API; `no-token-leak.test.ts` records a whole session a
 byte for the token in nine forms; `gateway-smuggling.test.ts` writes requests node's client will
 not; `gateway-streaming.test.ts` and `proxy-streaming.test.ts` hold the first bytes of a stream
 and an upload against the other side still going.
+
+## Testing the catalogue
+
+A web catalogue is proved with the same conformance kit every other UI passes, run under jsdom with
+`react-dom` and Testing Library. `mountDomWith({ catalogue, frame?, strict?, observe? })`
+(`src/testing/dom-mount.fake.ts`) returns the `(fixture) => Mounted` that `runConformance`,
+`runLiveConformance` and `runInteractionConformance` take: it draws a fixture's runtime under the
+real `UiRuntimeProvider` and `Surface`, reads the page with `accessibleTextOf` (jsdom has no
+`innerText`: it reads text nodes, minus `hidden` and `aria-hidden` content, and the ARIA label or
+`alt` of an element with no text), and performs an interaction step with `user-event` on the
+controls the page itself draws. The mount learns why a step sent nothing from `recordActions`, a
+runtime that writes down the answer of every dispatch and confirm, and reads the fixed messages
+back from the DOM, so a component that does not draw them fails.
+
+The mount finds controls by hooks a component carries as `data-*` attributes (classes and `data-*`
+only: no `style` attribute, ever): `data-component` (the component's id, on the element that
+holds its controls and its alerts), `data-press` (the control a plain click presses, unless the
+component is the button itself), `data-field` and `data-field-error` (a form's inputs and their
+messages), `data-option` (a choice's inputs), `data-confirm`, `data-sort` and `data-page`. The
+component's error is the first `role="alert"` inside it. A step that empties a radio has no
+gesture and throws, and a click on a component with nothing to press (a `confirm`'s own id) goes
+through the runtime, where it is refused as `confirm_required`.
+
+Until the real components exist, `probeCatalogue(flaws?)` (`src/testing/probe-catalogue.fake.ts`)
+is the catalogue the mount is proved with: the minimal React catalogue for what only reads, and
+plain DOM controls for what a user acts on. `flaws` makes it fail the way an adapter may (a control
+that ignores a gesture, a form that drops what is typed, components that draw no error), and
+`dom-mount.fake.test.ts` shows each is named by the fixtures that use it. A catalogue's own test
+file starts with `// @vitest-environment jsdom` and calls the suites with
+`mountDomWith({ catalogue })`, with no override registered. `installResizeObserver()`
+(`src/testing/resize.fake.ts`) is the `ResizeObserver` jsdom lacks, for a test that sets a
+container's width.
+
+A jsdom test imports workspace packages from source through the root `vitest.config.ts`, which sets
+the `@sheavly/source` condition for client modules (`resolve.conditions`, which is what a test
+under `// @vitest-environment jsdom` is resolved with) as well as for Node ones (`ssr`). The live
+fixtures hand the runtime bytes made by Node's `TextEncoder`, and under jsdom the global
+`Uint8Array` is the window's own, so the mount swaps in Node's for a live fixture and puts it back
+on unmount.
 
 ## Lint rules that hold the source
 

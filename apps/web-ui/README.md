@@ -153,6 +153,21 @@ server address before it looks for anything). The launcher finds the server and 
 passes its URL and token as arguments, and opens the browser on `issueLaunchUrl()` without a
 shell.
 
+A web catalogue is proved under jsdom with the shared conformance suites
+([Testing the catalogue](docs/design.md#testing-the-catalogue)); these test modules are what a
+catalogue's own test file calls, and all of them are fakes, never imported by the page.
+
+| Test module                                    | What it does                                                                                             |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `src/testing/dom-mount.fake.ts`                | `mountDomWith()`: the `(fixture) => Mounted` of the three conformance suites, drawn with `react-dom`     |
+| `src/testing/dom-mount.types.ts`               | `DomMountParams`, `ActionRecorder`, `ResizeStandIn`, `ProbeFlaws` and `ProbeGesture`                     |
+| `src/testing/dom-interact.fake.ts`             | `domInteractions()`: performs an interaction step with `user-event` on the page's own controls           |
+| `src/testing/recording-actions.fake.ts`        | `recordActions()`: a runtime that writes down the answer of every dispatch and confirm                   |
+| `src/testing/accessible-text.fake.ts`          | `accessibleTextOf()`: what a user reads of a DOM subtree, since jsdom has no `innerText`                 |
+| `src/testing/probe-catalogue.fake.ts`          | `probeCatalogue()`: a catalogue of fakes, with flaws on request, that proves the mount before components |
+| `src/testing/resize.fake.ts`                   | `installResizeObserver()`: the `ResizeObserver` jsdom lacks, driven by the test                          |
+| `src/testing/__tests__/dom-mount.fake.test.ts` | The three suites through the mount, and the mount failing by fixture name for a broken catalogue         |
+
 ## Docs
 
 - [Design](docs/design.md): how it works, and how to extend it.
