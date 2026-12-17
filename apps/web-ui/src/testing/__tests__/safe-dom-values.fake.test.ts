@@ -221,6 +221,30 @@ describe('V5: classes are catalogue tokens, input and button types are a short l
   });
 });
 
+describe('an anchor never stands inside a button, where what a click does is undefined', () => {
+  const inside = `<p><button type="button"><a href="https://good.test" ${REL}>https://good.test</a></button></p>`;
+  const beside = `<p><button type="button">Open</button> <a href="https://good.test" ${REL}>https://good.test</a></p>`;
+
+  it('refuses an anchor in a button, even one that shows its destination', () => {
+    expect(found(dom(inside), '<a> inside a <button>')).toBe(true);
+  });
+
+  it('refuses it deeper in the button, and in a heading that holds the button', () => {
+    expect(
+      found(
+        dom(
+          `<h2><button type="button"><span><a href="https://good.test" ${REL}>https://good.test</a></span></button></h2>`,
+        ),
+        '<a> inside a <button>',
+      ),
+    ).toBe(true);
+  });
+
+  it('accepts an anchor beside a button', () => {
+    expect(unsafeMarkupIn(dom(beside))).toEqual([]);
+  });
+});
+
 describe('V6: a link shows its destination as a whole word', () => {
   const link = (params: { href: string; shown: string }) =>
     dom(`<p><a href="${params.href}" ${REL}>${params.shown}</a></p>`);
@@ -271,6 +295,24 @@ describe('V6: a link shows its destination as a whole word', () => {
     );
     expect(found(link({ href: 'mailto:', shown: 'mail' }), DESTINATION)).toBe(true);
     expect(found(link({ href: 'mailto:', shown: '' }), DESTINATION)).toBe(true);
+  });
+
+  it('accepts the whole mailto form as the shown address, and no other address under it', () => {
+    expect(
+      unsafeMarkupIn(link({ href: 'mailto:a@good.test', shown: 'mailto:a@good.test' })),
+    ).toEqual([]);
+    expect(
+      unsafeMarkupIn(link({ href: 'mailto:A@Good.test', shown: 'MAILTO:a@good.test' })),
+    ).toEqual([]);
+    expect(
+      found(link({ href: 'mailto:a@good.test', shown: 'mailto:b@good.test' }), DESTINATION),
+    ).toBe(true);
+    expect(
+      found(
+        link({ href: 'mailto:a@good.test', shown: 'mailto:a@good.test.evil.test' }),
+        DESTINATION,
+      ),
+    ).toBe(true);
   });
 
   it.each(['mailto:%E0%A4%A', 'mailto:%', 'mailto:a%zz@good.test', 'mailto:%E0%A4%A?subject=x'])(

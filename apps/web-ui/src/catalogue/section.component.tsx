@@ -19,7 +19,9 @@ export function Section(props: ReactCatalogueProps<ViewComponentOf<'section'>>) 
   const depth = useSectionDepth();
   const headingToken = useSlotToken('heading');
   const bodyToken = useSlotToken('body');
-  const title = <InlineRuns inline={component.title} />;
+  const folds = component.collapsible !== undefined && component.id !== undefined;
+  // The title of a section that folds is the content of a button, where an anchor may not stand.
+  const title = <InlineRuns inline={component.title} plain={folds} />;
   const shell = {
     tag: headingTagOf({ level: component.level, depth }),
     headingToken,
@@ -31,7 +33,7 @@ export function Section(props: ReactCatalogueProps<ViewComponentOf<'section'>>) 
     children,
   };
 
-  if (component.collapsible !== undefined && component.id !== undefined) {
+  if (folds && component.collapsible !== undefined && component.id !== undefined) {
     return (
       <CollapsibleSection
         id={component.id}

@@ -19,9 +19,12 @@ export function Text(props: ReactCatalogueProps<ViewComponentOf<'text'>>) {
 
   const drawnTone = toneOf(tone);
   const word = tone === undefined ? undefined : toneWord(drawnTone);
+  // One line cut with an ellipsis could cut off the destination a link always prints.
+  const holdsLink = Array.isArray(content) && content.some((run) => run.href !== undefined);
+  const drawnWrap = holdsLink ? 'wrap' : wrapOf(wrap);
 
   return (
-    <p className="sw-text" data-size={sizeOf(size)} data-wrap={wrapOf(wrap)} data-tone={drawnTone}>
+    <p className="sw-text" data-size={sizeOf(size)} data-wrap={drawnWrap} data-tone={drawnTone}>
       {word !== undefined && <span className={SCREEN_READER_CLASS}>{word}: </span>}
       <InlineRuns inline={content} />
     </p>

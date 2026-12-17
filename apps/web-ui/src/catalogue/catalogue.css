@@ -320,6 +320,22 @@ body {
 .sw-code-cut {
   margin: calc(var(--sw-space) / 4) 0 0;
   color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+/* A link: the anchor, and the destination that is always printed beside it. */
+.sw-link-line {
+  margin: 0;
+}
+
+.sw-link-anchor {
+  color: var(--sw-focus);
+  text-decoration: underline;
+}
+
+.sw-link-destination {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 /* A key and its value: beside each other, and one above the other on a narrow surface. */

@@ -1,13 +1,36 @@
 import type { ReactNode } from 'react';
-import type { ComponentId, ViewInline } from '@sheavly/protocol/view/view.types';
+import type { ComponentId, ViewInline, ViewLinkTarget } from '@sheavly/protocol/view/view.types';
 import type { ViewFrameRender } from '@sheavly/ui-react/provider/provider.types';
 import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 
 /** What the attribution frame of a view is called with: who the view belongs to, and the view. */
 export type AttributionFrameProps = Parameters<ViewFrameRender>[0];
 
-/** What `InlineRuns` draws: a string, or runs, each with the marks and the tone it names. */
-export type InlineRunsProps = { inline: ViewInline };
+/**
+ * What `InlineRuns` draws: a string, or runs, each with the marks and the tone it names. `plain`
+ * draws a link in the runs as text with its destination and no anchor, for a place where an anchor
+ * may not stand (inside a button, or a heading that is one).
+ */
+export type InlineRunsProps = { inline: ViewInline; plain?: boolean };
+
+/**
+ * Where a link goes and what is shown of it. An `anchor` is a destination the browser may follow
+ * (`href` is the URL as it will follow it, `external` when it leaves the page); a `text` one is
+ * shown and never followed. `shown` is the destination the page prints, always.
+ */
+export type LinkDestination =
+  | { kind: 'anchor'; href: string; shown: string; external: boolean }
+  | { kind: 'text'; shown: string };
+
+/**
+ * What a link draws: where it goes, and the label it has (nothing when it names none).
+ * `followable: false` draws it as text with its destination even where it could be followed.
+ */
+export type LinkTargetProps = {
+  target: ViewLinkTarget;
+  children?: ReactNode;
+  followable?: boolean;
+};
 
 /** One line of a code block as it is drawn: its number, its safe text and whether a highlight covers it. */
 export type CodeLine = { number: number; text: string; highlighted: boolean };

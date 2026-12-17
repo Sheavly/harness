@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react';
-import { linkTargetText } from '@sheavly/protocol/view/view-text-inline.utils';
 import { safeText } from '@sheavly/protocol/view/view-text-safe.utils';
 import type { ViewRun } from '@sheavly/protocol/view/view.types';
 import { SCREEN_READER_CLASS } from './catalogue.constants.js';
 import type { InlineRunsProps } from './catalogue.types.js';
+import { LinkTarget } from './link-target.component.js';
 import { toneOf, toneWord } from './tone.utils.js';
 
 /**
  * One run: its text, made safe, with the marks it has, in the tone it names. A run that points
  * somewhere shows its destination beside the text, since the destination is always shown.
  */
-function Run(props: { run: ViewRun }) {
-  const { run } = props;
+function Run(props: { run: ViewRun; plain: boolean }) {
+  const { run, plain } = props;
   let content: ReactNode = safeText(run.text);
 
   if (run.code) content = <code>{content}</code>;
@@ -22,9 +22,9 @@ function Run(props: { run: ViewRun }) {
 
   if (run.href) {
     content = (
-      <>
-        {content} {`<${linkTargetText(run.href)}>`}
-      </>
+      <LinkTarget target={run.href} followable={!plain}>
+        {content}
+      </LinkTarget>
     );
   }
 
@@ -49,7 +49,7 @@ function Run(props: { run: ViewRun }) {
  * a view holds is read as markup and no escape or bidi character survives.
  */
 export function InlineRuns(props: InlineRunsProps) {
-  const { inline } = props;
+  const { inline, plain = false } = props;
 
   if (typeof inline === 'string') return <>{safeText(inline)}</>;
 
@@ -57,7 +57,7 @@ export function InlineRuns(props: InlineRunsProps) {
     <>
       {inline.map((run, index) => (
         // A run has no id and the list never reorders: its place is its identity.
-        <Run key={index} run={run} />
+        <Run key={index} run={run} plain={plain} />
       ))}
     </>
   );

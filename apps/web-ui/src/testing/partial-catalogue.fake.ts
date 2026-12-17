@@ -4,6 +4,7 @@ import { defineCatalogue } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import { Code } from '../catalogue/code.component.js';
 import { Divider } from '../catalogue/divider.component.js';
 import { Kv } from '../catalogue/kv.component.js';
+import { Link } from '../catalogue/link.component.js';
 import { List } from '../catalogue/list.component.js';
 import { Progress } from '../catalogue/progress.component.js';
 import { Section } from '../catalogue/section.component.js';
@@ -30,5 +31,6 @@ export function partialCatalogue(): Catalogue<ReactNode> {
     code: rendered(Code),
     kv: rendered(Kv),
     progress: rendered(Progress),
+    link: rendered(Link),
   });
 }

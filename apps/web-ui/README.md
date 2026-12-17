@@ -193,8 +193,8 @@ catalogue's own test file calls, and all of them are fakes, never imported by th
 
 The page draws a view with one component for each of the core components (spec §8, §13.4 and
 §13.5), in `src/catalogue/`. It is built a few components at a time; these exist so far: `stack`,
-`section` (a disclosure when the view lets it fold), `divider`, `list`, `text`, `code`, `kv` and
-`progress`, and the attribution frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
+`section` (a disclosure when the view lets it fold), `divider`, `list`, `text`, `code`, `kv`,
+`progress` and `link`, and the attribution frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
 `safeText`, so nothing is read as markup. There is no `style` attribute and no `style` prop: the
 page's policy allows no inline style, so a look is a class (`sw-…`) or a `data-*` attribute set
 from a short list of words (`data-tone`, `data-width`, `data-gap`), and one stylesheet gives
@@ -211,6 +211,9 @@ string of a view.
 | `src/catalogue/code.component.tsx`                      | `Code`: numbered lines in a focusable scroll block, highlights in a `mark`, at most 2,000      |
 | `src/catalogue/kv.component.tsx`                        | `Kv`: a description list of labels and values, labels above values on a narrow surface         |
 | `src/catalogue/progress.component.tsx`                  | `Progress`: the native bar and a status that says the percent and the state in words           |
+| `src/catalogue/link.component.tsx`                      | `Link`: its label and where it goes, which is always printed beside it                         |
+| `src/catalogue/link-target.component.tsx`               | `LinkTarget`: an anchor for an address that is safe to follow, text for the rest               |
+| `src/catalogue/link-target.utils.ts`                    | `linkDestinationOf()`: followed or only shown, and the address as the browser reads it         |
 | `src/catalogue/code-lines.utils.ts`                     | `codeLinesOf()`: the lines of a code block with numbers, highlights and the count left out     |
 | `src/catalogue/progress-value.utils.ts`                 | `fractionOf()`, `percentOf()` and `barValueOf()`: how far a progress is, in three forms        |
 | `src/catalogue/look.utils.ts`                           | `sizeOf()` and `wrapOf()`: the size and wrap to draw, one of the protocol's words              |
@@ -228,6 +231,8 @@ string of a view.
 | `src/catalogue/__tests__/catalogue-conformance.test.ts` | The three suites and the sweep with the real components in the frame, also in StrictMode       |
 | `src/catalogue/__tests__/content-components.test.ts`    | The list, text, code, kv and progress: elements, numbers, tones, words, caps, edge cases       |
 | `src/catalogue/__tests__/progress-value.utils.test.ts`  | How far a progress is, held to 0 to 1 or nothing, and a state that is one of the four words    |
+| `src/catalogue/__tests__/link-component.test.ts`        | The anchor, `rel`, `target`, the printed destination, a mailto, names and links in text        |
+| `src/catalogue/__tests__/link-target.utils.test.ts`     | What is followed and what only shown: schemes, users, queries, escapes and lookalike hosts     |
 | `src/catalogue/__tests__/layout-components.test.ts`     | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens         |
 | `src/catalogue/__tests__/catalogue-stylesheet.test.ts`  | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark       |
 | `src/catalogue/__tests__/tone.utils.test.ts`            | Any value that is not a tone is drawn neutral; a tone that means something is also a word      |
