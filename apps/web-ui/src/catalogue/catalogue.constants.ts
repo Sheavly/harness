@@ -36,6 +36,9 @@ export const DEFAULT_STACK_GAP = 'normal';
 export const DEFAULT_SIZE = 'normal';
 export const DEFAULT_TEXT_WRAP = 'wrap';
 
+/** The style a button is drawn in when its view names none, or a word that is not one of the four. */
+export const DEFAULT_BUTTON_STYLE = 'default';
+
 /** The most lines of code drawn: a page that draws a hundred thousand lines of one view is not usable. */
 export const MAX_CODE_LINES_DRAWN = 2000;
 

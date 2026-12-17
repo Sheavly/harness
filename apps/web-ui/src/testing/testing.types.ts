@@ -1,3 +1,8 @@
+import type { Mounted } from '@sheavly/ui-runtime/conformance/conformance.types';
+
+/** A drawn view a test acts on: `interact` performs a gesture on its controls, `sent` is what reached the action port. */
+export type ActedView = Mounted & Required<Pick<Mounted, 'interact' | 'sent'>>;
+
 /** A request or an upgrade the fake dev server got, as it arrived. */
 export type DevServerSeen = {
   method: string;

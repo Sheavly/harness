@@ -186,6 +186,7 @@ catalogue's own test file calls, and all of them are fakes, never imported by th
 | `src/testing/partial-catalogue.fake.ts`                  | `partialCatalogue()`: the real components so far over the probe's fakes for the rest; goes when all 16 exist |
 | `src/testing/draw-view.fake.ts`                          | `drawView()`: draws one view as the page does, in the attribution frame, for a component's own test          |
 | `src/testing/use-drawn-views.fake.ts`                    | `useDrawnViews()`: draws views for a test file and takes the latest down after each test                     |
+| `src/testing/use-acted-views.fake.ts`                    | `useActedViews()`: draws views a test acts on, with a scripted action port and real gestures                 |
 | `src/testing/draw-live-view.fake.ts`                     | `drawLiveView()`: draws a view whose logs follow scripted nodes, as the page does                            |
 | `src/testing/stylesheet-palette.types.ts`                | `TonePair` and `SchemeColours`: a tone's text and tint, and the colours of one colour scheme                 |
 | `src/testing/stylesheet-palette.fake.ts`                 | `palettesOf()` and `contrastRatio()`: the tone colours the stylesheet sets, and WCAG contrast between two    |
@@ -223,6 +224,8 @@ string of a view.
 | `src/catalogue/code-lines.utils.ts`                     | `codeLinesOf()`: the lines of a code block with numbers, highlights and the count left out     |
 | `src/catalogue/progress-value.utils.ts`                 | `fractionOf()`, `percentOf()` and `barValueOf()`: how far a progress is, in three forms        |
 | `src/catalogue/look.utils.ts`                           | `sizeOf()` and `wrapOf()`: the size and wrap to draw, one of the protocol's words              |
+| `src/catalogue/button.component.tsx`                    | `Button`: a native button that sends its action, disabled and busy while it is in flight       |
+| `src/catalogue/action-error.component.tsx`              | `ActionError`: what an action said when it failed, as an alert                                 |
 | `src/catalogue/section.component.tsx`                   | `Section`: a titled region; a disclosure when it folds and has an id to keep its state under   |
 | `src/catalogue/section-shell.component.tsx`             | `SectionShell`: the heading, the buttons and the body every section shares                     |
 | `src/catalogue/collapsible-section.component.tsx`       | `CollapsibleSection`: the ARIA disclosure button, its state kept by the runtime                |
@@ -243,6 +246,8 @@ string of a view.
 | `src/catalogue/__tests__/log-lines.utils.test.ts`       | The lines of a log through `sgrToRuns`, and only the newest 2,000 drawn                        |
 | `src/catalogue/__tests__/layout-components.test.ts`     | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens         |
 | `src/catalogue/__tests__/catalogue-stylesheet.test.ts`  | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark       |
+| `src/catalogue/__tests__/button-component.test.ts`      | The button: element, style, a click sends, Enter and Space, the fixed failure message          |
+| `src/catalogue/__tests__/pending-components.test.ts`    | A component in flight is disabled and busy, and one that failed says so, with the hook mocked  |
 | `src/catalogue/__tests__/tone.utils.test.ts`            | Any value that is not a tone is drawn neutral; a tone that means something is also a word      |
 | `src/catalogue/__tests__/section-level.utils.test.ts`   | The heading level of a section, from its level and how deep it sits                            |
 
