@@ -1,6 +1,20 @@
-import { BUTTON_STYLES, TEXT_WRAPS } from '@sheavly/protocol/view/component.constants';
+import {
+  BUTTON_STYLES,
+  COLUMN_ALIGNS,
+  TEXT_WRAPS,
+} from '@sheavly/protocol/view/component.constants';
 import { SIZES } from '@sheavly/protocol/view/view.constants';
-import { DEFAULT_BUTTON_STYLE, DEFAULT_SIZE, DEFAULT_TEXT_WRAP } from './catalogue.constants.js';
+import {
+  DEFAULT_ALIGN,
+  DEFAULT_BUTTON_STYLE,
+  DEFAULT_SIZE,
+  DEFAULT_TEXT_WRAP,
+} from './catalogue.constants.js';
+
+/** The align of a column to draw: one of the protocol's three words, else `start`; never a string of a view. */
+export function alignOf(align: unknown): (typeof COLUMN_ALIGNS)[number] {
+  return COLUMN_ALIGNS.find((one) => one === align) ?? DEFAULT_ALIGN;
+}
 
 /** The style of a button to draw: one of the protocol's four words, else `default`; never a string of a view. */
 export function buttonStyleOf(style: unknown): (typeof BUTTON_STYLES)[number] {

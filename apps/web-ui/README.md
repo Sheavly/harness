@@ -196,75 +196,87 @@ catalogue's own test file calls, and all of them are fakes, never imported by th
 The page draws a view with one component for each of the core components (spec §8, §13.4 and
 §13.5), in `src/catalogue/`. It is built a few components at a time; these exist so far: `stack`,
 `section` (a disclosure when the view lets it fold), `divider`, `list`, `text`, `code`, `kv`,
-`progress`, `link` and `log`, and the attribution frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
+`progress`, `link`, `log`, `button`, `form`, `choice`, `confirm` and `table`, and the attribution
+frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
 `safeText`, so nothing is read as markup. There is no `style` attribute and no `style` prop: the
 page's policy allows no inline style, so a look is a class (`sw-…`) or a `data-*` attribute set
 from a short list of words (`data-tone`, `data-width`, `data-gap`), and one stylesheet gives
 each a rule. An `id`, a `name` and a reference are tokens the catalogue derives (`v-…`), never a
 string of a view.
 
-| Module                                                   | What it does                                                                                      |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `src/catalogue/catalogue.css`                            | The one stylesheet: tones in light, dark and forced colours, focus rings, gaps, widths            |
-| `src/catalogue/stack.component.tsx`                      | `Stack`: its children in order, `data-gap` apart                                                  |
-| `src/catalogue/divider.component.tsx`                    | `Divider`: a thematic break                                                                       |
-| `src/catalogue/list.component.tsx`                       | `List`: an ordered or unordered list, one item for each component the runtime drew                |
-| `src/catalogue/text.component.tsx`                       | `Text`: a paragraph of inline text in its size and tone, a tone that means something in a word    |
-| `src/catalogue/code.component.tsx`                       | `Code`: numbered lines in a focusable scroll block, highlights in a `mark`, at most 2,000         |
-| `src/catalogue/kv.component.tsx`                         | `Kv`: a description list of labels and values, labels above values on a narrow surface            |
-| `src/catalogue/progress.component.tsx`                   | `Progress`: the native bar and a status that says the percent and the state in words              |
-| `src/catalogue/link.component.tsx`                       | `Link`: its label and where it goes, which is always printed beside it                            |
-| `src/catalogue/link-target.component.tsx`                | `LinkTarget`: an anchor for an address that is safe to follow, text for the rest                  |
-| `src/catalogue/link-target.utils.ts`                     | `linkDestinationOf()`: followed or only shown, and the address as the browser reads it            |
-| `src/catalogue/log.component.tsx`                        | `Log`: the lines it holds, or the lines of the node it is bound to                                |
-| `src/catalogue/bound-log.component.tsx`                  | `BoundLog`: follows a node's output through the runtime and draws its lines as safe runs          |
-| `src/catalogue/log-view.component.tsx`                   | `LogView`: the title, a scrollable block of lines and the status that says a failure              |
-| `src/catalogue/log-lines.utils.ts`                       | The lines of a log, inline or followed, through `sgrToRuns`, the newest 2,000                     |
-| `src/catalogue/follow-bottom.helper.ts`                  | `useFollowBottom()`: keeps the end in view while the reader is at the end, never the focus        |
-| `src/catalogue/code-lines.utils.ts`                      | `codeLinesOf()`: the lines of a code block with numbers, highlights and the count left out        |
-| `src/catalogue/progress-value.utils.ts`                  | `fractionOf()`, `percentOf()` and `barValueOf()`: how far a progress is, in three forms           |
-| `src/catalogue/look.utils.ts`                            | `sizeOf()` and `wrapOf()`: the size and wrap to draw, one of the protocol's words                 |
-| `src/catalogue/button.component.tsx`                     | `Button`: a native button that sends its action, disabled and busy while it is in flight          |
-| `src/catalogue/form.component.tsx`                       | `Form`: a native form of fields, checked by the runtime, with `preventDefault` on every handler   |
-| `src/catalogue/form-field.component.tsx`                 | `FormField`: a label, a control, help and the fixed message beside it, joined by derived tokens   |
-| `src/catalogue/field-control.component.tsx`              | `FieldControl`: the input, textarea, checkbox, select or checkboxes of one kind of field          |
-| `src/catalogue/option-control.component.tsx`             | `OptionControl`: one radio or checkbox with its label and description, in a named group           |
-| `src/catalogue/field-attributes.utils.ts`                | `textInputTypeOf()` and `numberBoundsOf()`: the input type and the plain bounds of a field        |
-| `src/catalogue/own-read.utils.ts`                        | `ownRead()`: an entry the record holds itself, never one the prototype has                        |
-| `src/catalogue/focus-first-invalid.helper.ts`            | `useFocusFirstInvalid()`: after a refused submit, the focus goes to the first refused field       |
-| `src/catalogue/choice.component.tsx`                     | `Choice`: radios, or checkboxes for several, and one Send button; the pick is kept by the runtime |
-| `src/catalogue/choice-hint.utils.ts`                     | `multipleHintOf()`: what a choice that takes several options asks, in plain words                 |
-| `src/catalogue/confirm.component.tsx`                    | `Confirm`: a group with its title and message, the child it gates, a confirm and a cancel button  |
-| `src/catalogue/action-error.component.tsx`               | `ActionError`: what an action said when it failed, as an alert                                    |
-| `src/catalogue/section.component.tsx`                    | `Section`: a titled region; a disclosure when it folds and has an id to keep its state under      |
-| `src/catalogue/section-shell.component.tsx`              | `SectionShell`: the heading, the buttons and the body every section shares                        |
-| `src/catalogue/collapsible-section.component.tsx`        | `CollapsibleSection`: the ARIA disclosure button, its state kept by the runtime                   |
-| `src/catalogue/inline-runs.component.tsx`                | `InlineRuns`: inline text with its marks and tones, a tone also said in a word                    |
-| `src/catalogue/view-frame.component.tsx`                 | `ViewFrame`: the header that says whose a view is, built from the runtime's attribution           |
-| `src/catalogue/section-depth.helper.ts`                  | `SectionDepthProvider` and `useSectionDepth()`: how many sections hold the one being drawn        |
-| `src/catalogue/section-level.utils.ts`                   | `headingTagOf()`: the heading element of a section, from its level and its depth                  |
-| `src/catalogue/slot-token.helper.ts`                     | `useSlotToken()`: a `v-` token for an id or a reference, unique and never from a view string      |
-| `src/catalogue/tone.utils.ts`                            | `toneOf()` and `toneWord()`: the tone to draw, and the word that says it                          |
-| `src/catalogue/catalogue.constants.ts`                   | The neutral tone, the words for tones, the heading levels and the token prefix                    |
-| `src/catalogue/catalogue.types.ts`                       | The props of the frame, the inline text and the sections                                          |
-| `src/catalogue/__tests__/catalogue-conformance.test.ts`  | The three suites and the sweep with the real components in the frame, also in StrictMode          |
-| `src/catalogue/__tests__/content-components.test.ts`     | The list, text, code, kv and progress: elements, numbers, tones, words, caps, edge cases          |
-| `src/catalogue/__tests__/progress-value.utils.test.ts`   | How far a progress is, held to 0 to 1 or nothing, and a state that is one of the four words       |
-| `src/catalogue/__tests__/link-component.test.ts`         | The anchor, `rel`, `target`, the printed destination, a mailto, names and links in text           |
-| `src/catalogue/__tests__/link-target.utils.test.ts`      | What is followed and what only shown: schemes, users, queries, escapes and lookalike hosts        |
-| `src/catalogue/__tests__/log-component.test.ts`          | Inline and followed logs, the status, escapes removed, the tail, and the follow rules             |
-| `src/catalogue/__tests__/log-lines.utils.test.ts`        | The lines of a log through `sgrToRuns`, and only the newest 2,000 drawn                           |
-| `src/catalogue/__tests__/layout-components.test.ts`      | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens            |
-| `src/catalogue/__tests__/catalogue-stylesheet.test.ts`   | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark          |
-| `src/catalogue/__tests__/button-component.test.ts`       | The button: element, style, a click sends, Enter and Space, the fixed failure message             |
-| `src/catalogue/__tests__/form-component.test.ts`         | The form: fields, labels, tokens, typing, the focus after a refusal, Enter, cancel, messages      |
-| `src/catalogue/__tests__/choice-component.test.ts`       | The choice: radios and checkboxes, arrow keys, Space, Send, the limits and what is sent           |
-| `src/catalogue/__tests__/choice-hint.utils.test.ts`      | What a choice that takes several options says it asks                                             |
-| `src/catalogue/__tests__/confirm-component.test.ts`      | The confirm: group, tone words, the gated press refused, confirm, cancel, one alert               |
-| `src/catalogue/__tests__/field-attributes.utils.test.ts` | Plain bounds, the input type of a format, and a name read as an own entry only                    |
-| `src/catalogue/__tests__/pending-components.test.ts`     | A component in flight is disabled and busy, and one that failed says so, with the hook mocked     |
-| `src/catalogue/__tests__/tone.utils.test.ts`             | Any value that is not a tone is drawn neutral; a tone that means something is also a word         |
-| `src/catalogue/__tests__/section-level.utils.test.ts`    | The heading level of a section, from its level and how deep it sits                               |
+| Module                                                   | What it does                                                                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `src/catalogue/catalogue.css`                            | The one stylesheet: tones in light, dark and forced colours, focus rings, gaps, widths                     |
+| `src/catalogue/stack.component.tsx`                      | `Stack`: its children in order, `data-gap` apart                                                           |
+| `src/catalogue/divider.component.tsx`                    | `Divider`: a thematic break                                                                                |
+| `src/catalogue/list.component.tsx`                       | `List`: an ordered or unordered list, one item for each component the runtime drew                         |
+| `src/catalogue/text.component.tsx`                       | `Text`: a paragraph of inline text in its size and tone, a tone that means something in a word             |
+| `src/catalogue/code.component.tsx`                       | `Code`: numbered lines in a focusable scroll block, highlights in a `mark`, at most 2,000                  |
+| `src/catalogue/kv.component.tsx`                         | `Kv`: a description list of labels and values, labels above values on a narrow surface                     |
+| `src/catalogue/progress.component.tsx`                   | `Progress`: the native bar and a status that says the percent and the state in words                       |
+| `src/catalogue/link.component.tsx`                       | `Link`: its label and where it goes, which is always printed beside it                                     |
+| `src/catalogue/link-target.component.tsx`                | `LinkTarget`: an anchor for an address that is safe to follow, text for the rest                           |
+| `src/catalogue/link-target.utils.ts`                     | `linkDestinationOf()`: followed or only shown, and the address as the browser reads it                     |
+| `src/catalogue/log.component.tsx`                        | `Log`: the lines it holds, or the lines of the node it is bound to                                         |
+| `src/catalogue/bound-log.component.tsx`                  | `BoundLog`: follows a node's output through the runtime and draws its lines as safe runs                   |
+| `src/catalogue/log-view.component.tsx`                   | `LogView`: the title, a scrollable block of lines and the status that says a failure                       |
+| `src/catalogue/log-lines.utils.ts`                       | The lines of a log, inline or followed, through `sgrToRuns`, the newest 2,000                              |
+| `src/catalogue/follow-bottom.helper.ts`                  | `useFollowBottom()`: keeps the end in view while the reader is at the end, never the focus                 |
+| `src/catalogue/code-lines.utils.ts`                      | `codeLinesOf()`: the lines of a code block with numbers, highlights and the count left out                 |
+| `src/catalogue/progress-value.utils.ts`                  | `fractionOf()`, `percentOf()` and `barValueOf()`: how far a progress is, in three forms                    |
+| `src/catalogue/look.utils.ts`                            | `sizeOf()` and `wrapOf()`: the size and wrap to draw, one of the protocol's words                          |
+| `src/catalogue/button.component.tsx`                     | `Button`: a native button that sends its action, disabled and busy while it is in flight                   |
+| `src/catalogue/form.component.tsx`                       | `Form`: a native form of fields, checked by the runtime, with `preventDefault` on every handler            |
+| `src/catalogue/form-field.component.tsx`                 | `FormField`: a label, a control, help and the fixed message beside it, joined by derived tokens            |
+| `src/catalogue/field-control.component.tsx`              | `FieldControl`: the input, textarea, checkbox, select or checkboxes of one kind of field                   |
+| `src/catalogue/option-control.component.tsx`             | `OptionControl`: one radio or checkbox with its label and description, in a named group                    |
+| `src/catalogue/field-attributes.utils.ts`                | `textInputTypeOf()` and `numberBoundsOf()`: the input type and the plain bounds of a field                 |
+| `src/catalogue/own-read.utils.ts`                        | `ownRead()`: an entry the record holds itself, never one the prototype has                                 |
+| `src/catalogue/focus-first-invalid.helper.ts`            | `useFocusFirstInvalid()`: after a refused submit, the focus goes to the first refused field                |
+| `src/catalogue/choice.component.tsx`                     | `Choice`: radios, or checkboxes for several, and one Send button; the pick is kept by the runtime          |
+| `src/catalogue/choice-hint.utils.ts`                     | `multipleHintOf()`: what a choice that takes several options asks, in plain words                          |
+| `src/catalogue/confirm.component.tsx`                    | `Confirm`: a group with its title and message, the child it gates, a confirm and a cancel button           |
+| `src/catalogue/table.component.tsx`                      | `Table`: the grid with sorting and paging when it has an id to send them under, inert without one          |
+| `src/catalogue/table-grid.component.tsx`                 | `TableGrid`: a real table with a caption in a keyboard-scrollable region, its pager and its failure        |
+| `src/catalogue/table-heading.component.tsx`              | `TableHeading`: a column heading, a sort button with `aria-sort` when the column sorts                     |
+| `src/catalogue/table-row.component.tsx`                  | `TableRowView`: a row of cells in column order, the first a row heading, the row buttons last              |
+| `src/catalogue/table-cell.component.tsx`                 | `TableCell`: a cell as formatted text, runs or the component the runtime drew                              |
+| `src/catalogue/table-pager.component.tsx`                | `TablePager`: Previous and Next, disabled without an action, and the total in words                        |
+| `src/catalogue/cell-format.utils.ts`                     | `formatCell()`: number, percent, bytes, duration and time through `Intl`, the value itself when unreadable |
+| `src/catalogue/table-sort.utils.ts`                      | `sortedRows()`: rows by a column, numbers as numbers, an empty cell last, equals in the view's order       |
+| `src/catalogue/action-error.component.tsx`               | `ActionError`: what an action said when it failed, as an alert                                             |
+| `src/catalogue/section.component.tsx`                    | `Section`: a titled region; a disclosure when it folds and has an id to keep its state under               |
+| `src/catalogue/section-shell.component.tsx`              | `SectionShell`: the heading, the buttons and the body every section shares                                 |
+| `src/catalogue/collapsible-section.component.tsx`        | `CollapsibleSection`: the ARIA disclosure button, its state kept by the runtime                            |
+| `src/catalogue/inline-runs.component.tsx`                | `InlineRuns`: inline text with its marks and tones, a tone also said in a word                             |
+| `src/catalogue/view-frame.component.tsx`                 | `ViewFrame`: the header that says whose a view is, built from the runtime's attribution                    |
+| `src/catalogue/section-depth.helper.ts`                  | `SectionDepthProvider` and `useSectionDepth()`: how many sections hold the one being drawn                 |
+| `src/catalogue/section-level.utils.ts`                   | `headingTagOf()`: the heading element of a section, from its level and its depth                           |
+| `src/catalogue/slot-token.helper.ts`                     | `useSlotToken()`: a `v-` token for an id or a reference, unique and never from a view string               |
+| `src/catalogue/tone.utils.ts`                            | `toneOf()` and `toneWord()`: the tone to draw, and the word that says it                                   |
+| `src/catalogue/catalogue.constants.ts`                   | The neutral tone, the words for tones, the heading levels and the token prefix                             |
+| `src/catalogue/catalogue.types.ts`                       | The props of the frame, the inline text and the sections                                                   |
+| `src/catalogue/__tests__/catalogue-conformance.test.ts`  | The three suites and the sweep with the real components in the frame, also in StrictMode                   |
+| `src/catalogue/__tests__/content-components.test.ts`     | The list, text, code, kv and progress: elements, numbers, tones, words, caps, edge cases                   |
+| `src/catalogue/__tests__/progress-value.utils.test.ts`   | How far a progress is, held to 0 to 1 or nothing, and a state that is one of the four words                |
+| `src/catalogue/__tests__/link-component.test.ts`         | The anchor, `rel`, `target`, the printed destination, a mailto, names and links in text                    |
+| `src/catalogue/__tests__/link-target.utils.test.ts`      | What is followed and what only shown: schemes, users, queries, escapes and lookalike hosts                 |
+| `src/catalogue/__tests__/log-component.test.ts`          | Inline and followed logs, the status, escapes removed, the tail, and the follow rules                      |
+| `src/catalogue/__tests__/log-lines.utils.test.ts`        | The lines of a log through `sgrToRuns`, and only the newest 2,000 drawn                                    |
+| `src/catalogue/__tests__/layout-components.test.ts`      | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens                     |
+| `src/catalogue/__tests__/catalogue-stylesheet.test.ts`   | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark                   |
+| `src/catalogue/__tests__/button-component.test.ts`       | The button: element, style, a click sends, Enter and Space, the fixed failure message                      |
+| `src/catalogue/__tests__/form-component.test.ts`         | The form: fields, labels, tokens, typing, the focus after a refusal, Enter, cancel, messages               |
+| `src/catalogue/__tests__/choice-component.test.ts`       | The choice: radios and checkboxes, arrow keys, Space, Send, the limits and what is sent                    |
+| `src/catalogue/__tests__/choice-hint.utils.test.ts`      | What a choice that takes several options says it asks                                                      |
+| `src/catalogue/__tests__/confirm-component.test.ts`      | The confirm: group, tone words, the gated press refused, confirm, cancel, one alert                        |
+| `src/catalogue/__tests__/table-component.test.ts`        | The table: markup, headings, sorting by keyboard, paging, row buttons, formats, inert without an id        |
+| `src/catalogue/__tests__/cell-format.utils.test.ts`      | Each format with an explicit locale and zone, and a value a format cannot read shown as it is              |
+| `src/catalogue/__tests__/table-sort.utils.test.ts`       | Numbers, digits in text, switches and runs, direction, empty cells last, stability                         |
+| `src/catalogue/__tests__/field-attributes.utils.test.ts` | Plain bounds, the input type of a format, and a name read as an own entry only                             |
+| `src/catalogue/__tests__/pending-components.test.ts`     | A component in flight is disabled and busy, and one that failed says so, with the hook mocked              |
+| `src/catalogue/__tests__/tone.utils.test.ts`             | Any value that is not a tone is drawn neutral; a tone that means something is also a word                  |
+| `src/catalogue/__tests__/section-level.utils.test.ts`    | The heading level of a section, from its level and how deep it sits                                        |
 
 ## Docs
 

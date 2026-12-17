@@ -32,6 +32,30 @@ export const NOT_TOKEN_CHARACTER = /[^a-z0-9]/gu;
 /** The words a stack's gap has as `data-gap`, so the stylesheet and the component agree on them. */
 export const DEFAULT_STACK_GAP = 'normal';
 
+/** The units of a size cell, and how many of one make one of the next (1024, as a file system counts). */
+export const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+export const BYTES_PER_UNIT = 1024;
+
+/** The furthest moment from 1970 a date can hold, in milliseconds: past it, `Intl` throws, and a cell shows the number. */
+export const MAX_TIME_MILLISECONDS = 8.64e15;
+
+/** The seconds in a minute and in an hour, for a duration cell. */
+export const SECONDS_PER_MINUTE = 60;
+export const SECONDS_PER_HOUR = 3600;
+
+/** The words only a screen reader reads in a table: the heading over the row buttons, and the name of the page buttons. */
+export const ACTIONS_HEADING = 'Actions';
+export const PAGES_NAME = 'Pages';
+
+/** The labels of the two page buttons: a view cannot name them, since they only say which way they go. */
+export const PAGE_LABELS = { prev: 'Previous', next: 'Next' };
+
+/** The two ways a table turns, in the order its buttons are drawn: back, then forward. */
+export const PAGE_DIRECTIONS = ['prev', 'next'] as const;
+
+/** The align a column is drawn with when its view names none, or a word that is not one of the three. */
+export const DEFAULT_ALIGN = 'start';
+
 /** The label of the one button of a choice: a view cannot name it, since a button that sends a choice says only that. */
 export const SEND_LABEL = 'Send';
 

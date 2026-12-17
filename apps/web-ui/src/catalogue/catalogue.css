@@ -627,6 +627,98 @@ textarea.sw-field-input {
   padding-left: var(--sw-space);
 }
 
+/* A table: it scrolls inside its own region, never past the view, and a sortable heading is a button. */
+.sw-table {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sw-space) / 2);
+  min-width: 0;
+}
+
+.sw-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.sw-table-grid {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.sw-table-grid caption {
+  padding-bottom: calc(var(--sw-space) / 4);
+  font-weight: 600;
+  text-align: start;
+}
+
+.sw-table-grid th,
+.sw-table-grid td {
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--sw-rule);
+  text-align: start;
+  vertical-align: top;
+}
+
+.sw-table-grid thead th {
+  border-bottom-width: 2px;
+  white-space: nowrap;
+}
+
+.sw-table-grid [data-align='end'] {
+  text-align: end;
+}
+
+.sw-table-grid [data-align='center'] {
+  text-align: center;
+}
+
+.sw-sort {
+  display: inline-flex;
+  gap: 0.35em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sw-sort::after {
+  content: '↕';
+  color: var(--sw-muted);
+}
+
+[aria-sort='ascending'] .sw-sort::after {
+  content: '↑';
+  color: inherit;
+}
+
+[aria-sort='descending'] .sw-sort::after {
+  content: '↓';
+  color: inherit;
+}
+
+.sw-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--sw-space) / 4);
+}
+
+.sw-table-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--sw-space) / 2);
+}
+
+.sw-table-total,
+.sw-table-empty {
+  margin: 0;
+  color: var(--sw-muted);
+}
+
 /* A reader who asked for less motion gets none. */
 @media (prefers-reduced-motion: reduce) {
   * {

@@ -10,6 +10,7 @@ import { Button } from '../button.component.js';
 import { Choice } from '../choice.component.js';
 import { Confirm } from '../confirm.component.js';
 import { Form } from '../form.component.js';
+import { Table } from '../table.component.js';
 
 type Held = { state: ActionState };
 
@@ -64,7 +65,34 @@ const askRemove: ViewComponentOf<'confirm'> = {
   child: goButton,
 };
 
+const filesTable: ViewComponentOf<'table'> = {
+  type: 'table',
+  id: componentIdSchema.parse('files'),
+  columns: [{ key: 'name', label: 'Name', sortable: true }],
+  rows: [{ id: componentIdSchema.parse('r1'), cells: { name: 'a.txt' } }],
+  paging: { next: { name: 'more' }, prev: { name: 'less' } },
+};
+
 afterEach(cleanup);
+
+describe('a table in flight cannot be sorted or turned again', () => {
+  it('disables the sort buttons and both page buttons while its action is pending', () => {
+    held.state = { status: 'pending', fieldErrors: {} };
+    render(createElement(Table, { component: filesTable, context }));
+
+    expect(screen.getByRole('button', { name: 'Name' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Previous' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('draws the failure of a table once, after its page buttons', () => {
+    held.state = { status: 'error', error: 'action failed', fieldErrors: {} };
+    render(createElement(Table, { component: filesTable, context }));
+
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert').previousElementSibling?.className).toBe('sw-table-pager');
+  });
+});
 
 describe('a choice and a confirm in flight cannot be pressed again', () => {
   it('disables the Send button of a choice and marks it busy while its action is pending', () => {

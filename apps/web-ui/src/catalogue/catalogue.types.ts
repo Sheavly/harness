@@ -3,12 +3,13 @@ import type {
   ComponentId,
   ViewField,
   ViewInline,
+  ViewComponentOf,
   ViewLinkTarget,
   ViewOption,
   ViewTone,
 } from '@sheavly/protocol/view/view.types';
 import type { ViewFrameRender } from '@sheavly/ui-react/provider/provider.types';
-import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { RenderContext, WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 
 /** What the attribution frame of a view is called with: who the view belongs to, and the view. */
 export type AttributionFrameProps = Parameters<ViewFrameRender>[0];
@@ -133,4 +134,50 @@ export type OptionControlProps = {
   nameToken: string;
   checked: boolean;
   onChange: () => void;
+};
+
+type TableOfView = ViewComponentOf<'table'>;
+
+/** The parts of a table the wire gives: a column, a row, what a cell holds and how it is sorted. */
+export type ColumnOfTable = TableOfView['columns'][number];
+export type RowOfTable = TableOfView['rows'][number];
+export type CellOfTable = RowOfTable['cells'][string];
+export type SortOfTable = NonNullable<TableOfView['sort']>;
+
+/**
+ * What a cell is formatted from: a number or a text, the format of its column (any word: one that
+ * is not a format is shown as text), and the locale and zone to write it in (the reader's own
+ * when absent).
+ */
+export type CellFormatParams = {
+  value: number | string;
+  format: unknown;
+  locale?: string;
+  timeZone?: string;
+};
+
+/**
+ * What an active table does: the sort it shows, whether its action is in flight, the fixed
+ * message of its failure, and what a press on a sortable heading or a page button does. A table
+ * without an id has none of this and is drawn inert.
+ */
+export type TableControls = {
+  pending: boolean;
+  error: string | undefined;
+  onSort: (key: string) => void;
+  onPage: (direction: 'next' | 'prev') => void;
+};
+
+/** What the page buttons of a table draw: its paging, and the controls that say what a press does. */
+export type TablePagerProps = {
+  paging: NonNullable<TableOfView['paging']>;
+  controls: TableControls;
+};
+
+/** What the grid of a table draws: the table, the render context, the sort to show and the controls, if it has any. */
+export type TableGridProps = {
+  component: TableOfView;
+  context: RenderContext<ReactNode>;
+  sort: SortOfTable | undefined;
+  controls: TableControls | undefined;
 };

@@ -13,6 +13,7 @@ import { Log } from '../catalogue/log.component.js';
 import { Progress } from '../catalogue/progress.component.js';
 import { Section } from '../catalogue/section.component.js';
 import { Stack } from '../catalogue/stack.component.js';
+import { Table } from '../catalogue/table.component.js';
 import { Text } from '../catalogue/text.component.js';
 import { probeCatalogue } from './probe-catalogue.fake.js';
 import { rendered } from './probe-render.fake.js';
@@ -40,5 +41,6 @@ export function partialCatalogue(): Catalogue<ReactNode> {
     button: rendered(Button),
     form: rendered(Form),
     confirm: rendered(Confirm),
+    table: rendered(Table),
   });
 }
