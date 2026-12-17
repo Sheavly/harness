@@ -2,20 +2,16 @@
 import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { defineCatalogue } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import {
   action,
   options,
   reaches,
   stack,
 } from '@sheavly/ui-runtime/testing/interaction-build.fake';
-import { partialCatalogue } from '../../testing/partial-catalogue.fake.js';
-import { rendered } from '../../testing/probe-render.fake.js';
 import { unsafeMarkupIn } from '../../testing/safe-dom.fake.js';
 import { useActedViews } from '../../testing/use-acted-views.fake.js';
-import { Choice } from '../choice.component.js';
 
-const draw = useActedViews(defineCatalogue({ ...partialCatalogue(), choice: rendered(Choice) }));
+const draw = useActedViews();
 const choice = (more: object = {}) => ({
   type: 'choice',
   id: 'pick',

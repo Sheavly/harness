@@ -5,8 +5,8 @@ import type {
 } from '@sheavly/ui-runtime/conformance/conformance.types';
 import { entryEvent, putEntry } from '@sheavly/ui-runtime/testing/view-entries.fake';
 import { ViewFrame } from '../catalogue/view-frame.component.js';
+import { webCatalogue } from '../catalogue/web-catalogue.utils.js';
 import { mountDomWith } from './dom-mount.fake.js';
-import { partialCatalogue } from './partial-catalogue.fake.js';
 
 /**
  * Draws `root` as the one view of the build extension, with what the scripted nodes give: a bound
@@ -22,5 +22,5 @@ export function drawLiveView(params: { root: unknown; sources: LiveFixtureSource
     expect: { text: [] },
   };
 
-  return mountDomWith({ catalogue: partialCatalogue(), frame: ViewFrame })(fixture);
+  return mountDomWith({ catalogue: webCatalogue, frame: ViewFrame })(fixture);
 }

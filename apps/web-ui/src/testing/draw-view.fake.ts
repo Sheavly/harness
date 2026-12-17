@@ -3,8 +3,8 @@ import type { Catalogue, WidthClass } from '@sheavly/ui-runtime/catalogue/catalo
 import type { Mounted } from '@sheavly/ui-runtime/conformance/conformance.types';
 import { putFixture } from '@sheavly/ui-runtime/testing/conformance-build.fake';
 import { ViewFrame } from '../catalogue/view-frame.component.js';
+import { webCatalogue } from '../catalogue/web-catalogue.utils.js';
 import { mountDomWith } from './dom-mount.fake.js';
-import { partialCatalogue } from './partial-catalogue.fake.js';
 
 /**
  * Draws `root` as the one view of the transcript, as the page draws a view: through the runtime,
@@ -16,7 +16,7 @@ export function drawView(params: {
   widthClass?: WidthClass;
   catalogue?: Catalogue<ReactNode>;
 }): Mounted {
-  const { root, widthClass, catalogue = partialCatalogue() } = params;
+  const { root, widthClass, catalogue = webCatalogue } = params;
   const fixture = putFixture({
     name: 'draw/view',
     covers: [],
