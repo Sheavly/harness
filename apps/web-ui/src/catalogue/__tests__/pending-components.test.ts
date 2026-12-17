@@ -7,6 +7,8 @@ import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import type { ActionState } from '@sheavly/ui-runtime/action/action.types';
 import type { RenderContext } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import { Button } from '../button.component.js';
+import { Choice } from '../choice.component.js';
+import { Confirm } from '../confirm.component.js';
 import { Form } from '../form.component.js';
 
 type Held = { state: ActionState };
@@ -45,7 +47,51 @@ const renameForm: ViewComponentOf<'form'> = {
   cancel: { label: 'Back' },
 };
 
+const pickOne: ViewComponentOf<'choice'> = {
+  type: 'choice',
+  id: componentIdSchema.parse('pick'),
+  options: [{ value: 'a', label: 'A' }],
+  action: { name: 'save' },
+};
+
+const askRemove: ViewComponentOf<'confirm'> = {
+  type: 'confirm',
+  id: componentIdSchema.parse('ask'),
+  title: 'Sure?',
+  message: 'It cannot be undone',
+  confirmLabel: 'Yes',
+  tone: 'warning',
+  child: goButton,
+};
+
 afterEach(cleanup);
+
+describe('a choice and a confirm in flight cannot be pressed again', () => {
+  it('disables the Send button of a choice and marks it busy while its action is pending', () => {
+    held.state = { status: 'pending', fieldErrors: {} };
+    render(createElement(Choice, { component: pickOne, context }));
+
+    const send = screen.getByRole('button', { name: 'Send' });
+
+    expect(send.hasAttribute('disabled')).toBe(true);
+    expect(send.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('disables both buttons of a confirm while the action it gates is pending', () => {
+    held.state = { status: 'pending', fieldErrors: {} };
+    render(createElement(Confirm, { component: askRemove, context }));
+
+    expect(screen.getByRole('button', { name: 'Yes' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('says the failure of a choice as an alert after its options', () => {
+    held.state = { status: 'error', error: 'select at least 1', fieldErrors: {} };
+    render(createElement(Choice, { component: pickOne, context }));
+
+    expect(screen.getByRole('alert').textContent).toBe('select at least 1');
+  });
+});
 
 describe('a component whose action is in flight is disabled and busy, and one that failed says so', () => {
   it('disables a button and marks it busy while its action is pending', () => {

@@ -32,6 +32,9 @@ export const NOT_TOKEN_CHARACTER = /[^a-z0-9]/gu;
 /** The words a stack's gap has as `data-gap`, so the stylesheet and the component agree on them. */
 export const DEFAULT_STACK_GAP = 'normal';
 
+/** The label of the one button of a choice: a view cannot name it, since a button that sends a choice says only that. */
+export const SEND_LABEL = 'Send';
+
 /** The size and the wrap a text has when its view names none, or names a word that is not one. */
 export const DEFAULT_SIZE = 'normal';
 export const DEFAULT_TEXT_WRAP = 'wrap';

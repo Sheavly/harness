@@ -1,4 +1,4 @@
-import { safeText } from '@sheavly/protocol/view/view-text-safe.utils';
+import { safeLabel, safeText } from '@sheavly/protocol/view/view-text-safe.utils';
 import { SCREEN_READER_CLASS } from './catalogue.constants.js';
 import type { OptionControlProps } from './catalogue.types.js';
 import { InlineRuns } from './inline-runs.component.js';
@@ -25,7 +25,7 @@ export function OptionControl(props: OptionControlProps) {
         id={inputToken}
         name={nameToken}
         className="sw-option-input"
-        data-option={option.value}
+        data-option={safeLabel(option.value)}
         checked={checked}
         onChange={onChange}
         {...(option.description !== undefined && { 'aria-describedby': descriptionToken })}
