@@ -157,42 +157,43 @@ A web catalogue is proved under jsdom with the shared conformance suites
 ([Testing the catalogue](docs/design.md#testing-the-catalogue)); these test modules are what a
 catalogue's own test file calls, and all of them are fakes, never imported by the page.
 
-| Test module                                              | What it does                                                                                                 |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `src/testing/dom-mount.fake.ts`                          | `mountDomWith()`: the `(fixture) => Mounted` of the three conformance suites, drawn with `react-dom`         |
-| `src/testing/dom-mount.types.ts`                         | `DomMountParams`, `ActionRecorder`, `ResizeStandIn`, `ProbeFlaws` and `ProbeGesture`                         |
-| `src/testing/dom-interact.fake.ts`                       | `domInteractions()`: performs an interaction step with `user-event` on the page's own controls               |
-| `src/testing/recording-actions.fake.ts`                  | `recordActions()`: a runtime that writes down the answer of every dispatch and confirm                       |
-| `src/testing/accessible-text.fake.ts`                    | `accessibleTextOf()`: what a user reads of a DOM subtree, since jsdom has no `innerText`                     |
-| `src/testing/probe-catalogue.fake.ts`                    | `probeCatalogue()`: a catalogue of fakes, with flaws on request, that proves the mount before components     |
-| `src/testing/resize.fake.ts`                             | `installResizeObserver()`: the `ResizeObserver` jsdom lacks, driven by the test                              |
-| `src/testing/probe-render.fake.ts`                       | `rendered()`: draws a hook-using component as a runtime renderer, as the probe's entries need                |
-| `src/testing/unsafe-probe.fake.ts`                       | `unsafeRenderers()`: the probe's text and image drawn the unsafe ways a sweep must refuse                    |
-| `src/testing/probe-token.fake.ts`                        | `tokenOf()`: the `v-` token a catalogue derives for an id or a name, never from a view string                |
-| `src/testing/safe-dom.constants.ts`                      | The allow-lists of elements and attributes, their value rules, the schemes and hidden characters             |
-| `src/testing/safe-dom-values.fake.ts`                    | `valueProblem()`: why a value is refused (tokens, classes, roles, types, `autocomplete`, numbers)            |
-| `src/testing/safe-dom-references.fake.ts`                | `referenceProblems()`: ids unique and references resolved within each tree root; a `for` to a labelable      |
-| `src/testing/safe-dom.fake.ts`                           | `unsafeMarkupIn()`: every unsafe thing in a DOM, through shadow roots and templates, by name                 |
-| `src/testing/page-watch.fake.ts`                         | `watchPage()`: sweeps what a script adds or changes, even set and removed; records `attachShadow`            |
-| `src/testing/fixture-sweep.fake.ts`                      | `sweepFixtures()`: mounts every fixture of the three suites and the hostile views and sweeps each DOM        |
-| `src/testing/hostile-fixture.fake.ts`                    | The hostile views: markup in 14 components, answers full of markup, links that run code                      |
-| `src/testing/hostile-fixture.constants.ts`               | `HOSTILE_MARKUP`, its plain twin, and the names and component count of the hostile views                     |
-| `src/testing/__tests__/dom-mount.fake.test.ts`           | The three suites through the mount, and the mount failing by fixture name for a broken catalogue             |
-| `src/testing/__tests__/safe-dom.fake.test.ts`            | Each element and attribute the allow-lists refuse fails by name, and each they allow passes                  |
-| `src/testing/__tests__/safe-dom-references.fake.test.ts` | Ids and references per tree root (shadow roots), and what a label may label                                  |
-| `src/testing/__tests__/page-watch.fake.test.ts`          | The observer judges a node alone: a label before its input is no false reference problem                     |
-| `src/testing/__tests__/safe-dom-values.fake.test.ts`     | The value rules: tokens, references, roles, types, `autocomplete`, `pattern`, links, flags                   |
-| `src/testing/__tests__/dom-safety.test.ts`               | The sweep over every fixture finds nothing, and fails in exactly the fixtures that draw unsafely             |
-| `src/testing/partial-catalogue.fake.ts`                  | `partialCatalogue()`: the real components so far over the probe's fakes for the rest; goes when all 16 exist |
-| `src/testing/draw-view.fake.ts`                          | `drawView()`: draws one view as the page does, in the attribution frame, for a component's own test          |
-| `src/testing/use-drawn-views.fake.ts`                    | `useDrawnViews()`: draws views for a test file and takes the latest down after each test                     |
-| `src/testing/use-acted-views.fake.ts`                    | `useActedViews()`: draws views a test acts on, with a scripted action port and real gestures                 |
-| `src/testing/controlled-image-loader.fake.ts`            | `controlledImageLoader()`: a loader a test answers, fails or never answers; `throwingImageLoader()`          |
-| `src/testing/image-bytes.fake.ts`                        | `bytesOfKind()`, `svgBytes()`, `htmlBytes()`: files that begin the way each kind does                        |
-| `src/testing/use-object-urls.fake.ts`                    | `useObjectUrls()`: the object URLs jsdom lacks, writing down each address made and revoked                   |
-| `src/testing/draw-live-view.fake.ts`                     | `drawLiveView()`: draws a view whose logs follow scripted nodes, as the page does                            |
-| `src/testing/stylesheet-palette.types.ts`                | `TonePair` and `SchemeColours`: a tone's text and tint, and the colours of one colour scheme                 |
-| `src/testing/stylesheet-palette.fake.ts`                 | `palettesOf()` and `contrastRatio()`: the tone colours the stylesheet sets, and WCAG contrast between two    |
+| Test module                                              | What it does                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/testing/dom-mount.fake.ts`                          | `mountDomWith()`: the `(fixture) => Mounted` of the three conformance suites, drawn with `react-dom`                                                    |
+| `src/testing/dom-mount.types.ts`                         | `DomMountParams`, `ActionRecorder`, `ResizeStandIn`, `ProbeFlaws` and `ProbeGesture`                                                                    |
+| `src/testing/dom-interact.fake.ts`                       | `domInteractions()`: performs a step with `user-event` on the page's own controls; through the runtime only a confirm gate and an empty radio selection |
+| `src/testing/recording-actions.fake.ts`                  | `recordActions()`: a runtime that writes down the answer of every dispatch and confirm                                                                  |
+| `src/testing/accessible-text.fake.ts`                    | `accessibleTextOf()`: what a user reads of a DOM subtree, since jsdom has no `innerText`                                                                |
+| `src/testing/probe-catalogue.fake.ts`                    | `probeCatalogue()`: a catalogue of fakes, with flaws on request, that proves the mount before components                                                |
+| `src/testing/resize.fake.ts`                             | `installResizeObserver()`: the `ResizeObserver` jsdom lacks, driven by the test                                                                         |
+| `src/testing/probe-render.fake.ts`                       | `rendered()`: draws a hook-using component as a runtime renderer, as the probe's entries need                                                           |
+| `src/testing/unsafe-probe.fake.ts`                       | `unsafeRenderers()`: the probe's text and image drawn the unsafe ways a sweep must refuse                                                               |
+| `src/testing/probe-token.fake.ts`                        | `tokenOf()`: the `v-` token a catalogue derives for an id or a name, never from a view string                                                           |
+| `src/testing/safe-dom.constants.ts`                      | The allow-lists of elements and attributes, their value rules, the schemes and hidden characters                                                        |
+| `src/testing/safe-dom-values.fake.ts`                    | `valueProblem()`: why a value is refused (tokens, classes, roles, types, `autocomplete`, numbers)                                                       |
+| `src/testing/safe-dom-references.fake.ts`                | `referenceProblems()`: ids unique and references resolved within each tree root; a `for` to a labelable                                                 |
+| `src/testing/safe-dom.fake.ts`                           | `unsafeMarkupIn()`: every unsafe thing in a DOM, through shadow roots and templates, by name                                                            |
+| `src/testing/page-watch.fake.ts`                         | `watchPage()`: sweeps what a script adds or changes, even set and removed; records `attachShadow`                                                       |
+| `src/testing/fixture-sweep.fake.ts`                      | `sweepFixtures()`: mounts every fixture of the three suites and the hostile views and sweeps each DOM                                                   |
+| `src/testing/hostile-fixture.fake.ts`                    | The hostile views: markup in 14 components, answers full of markup, links that run code                                                                 |
+| `src/testing/hostile-fixture.constants.ts`               | `HOSTILE_MARKUP`, its plain twin, and the names and component count of the hostile views                                                                |
+| `src/testing/__tests__/dom-mount.fake.test.ts`           | The three suites through the mount, and the mount failing by fixture name for a broken catalogue                                                        |
+| `src/testing/__tests__/dom-interact.fake.test.ts`        | The empty radio selection goes through the runtime and the real Send; a checkbox group and a pick are clicked                                           |
+| `src/testing/__tests__/safe-dom.fake.test.ts`            | Each element and attribute the allow-lists refuse fails by name, and each they allow passes                                                             |
+| `src/testing/__tests__/safe-dom-references.fake.test.ts` | Ids and references per tree root (shadow roots), and what a label may label                                                                             |
+| `src/testing/__tests__/page-watch.fake.test.ts`          | The observer judges a node alone: a label before its input is no false reference problem                                                                |
+| `src/testing/__tests__/safe-dom-values.fake.test.ts`     | The value rules: tokens, references, roles, types, `autocomplete`, `pattern`, links, flags                                                              |
+| `src/testing/__tests__/dom-safety.test.ts`               | The sweep over every fixture finds nothing, and fails in exactly the fixtures that draw unsafely                                                        |
+| `src/testing/partial-catalogue.fake.ts`                  | `partialCatalogue()`: the real components so far over the probe's fakes for the rest; goes when all 16 exist                                            |
+| `src/testing/draw-view.fake.ts`                          | `drawView()`: draws one view as the page does, in the attribution frame, for a component's own test                                                     |
+| `src/testing/use-drawn-views.fake.ts`                    | `useDrawnViews()`: draws views for a test file and takes the latest down after each test                                                                |
+| `src/testing/use-acted-views.fake.ts`                    | `useActedViews()`: draws views a test acts on, with a scripted action port and real gestures                                                            |
+| `src/testing/controlled-image-loader.fake.ts`            | `controlledImageLoader()`: a loader a test answers, fails or never answers; `throwingImageLoader()`                                                     |
+| `src/testing/image-bytes.fake.ts`                        | `bytesOfKind()`, `svgBytes()`, `htmlBytes()`: files that begin the way each kind does                                                                   |
+| `src/testing/use-object-urls.fake.ts`                    | `useObjectUrls()`: the object URLs jsdom lacks, writing down each address made and revoked                                                              |
+| `src/testing/draw-live-view.fake.ts`                     | `drawLiveView()`: draws a view whose logs follow scripted nodes, as the page does                                                                       |
+| `src/testing/stylesheet-palette.types.ts`                | `TonePair` and `SchemeColours`: a tone's text and tint, and the colours of one colour scheme                                                            |
+| `src/testing/stylesheet-palette.fake.ts`                 | `palettesOf()` and `contrastRatio()`: the tone colours the stylesheet sets, and WCAG contrast between two                                               |
 
 ## The catalogue
 

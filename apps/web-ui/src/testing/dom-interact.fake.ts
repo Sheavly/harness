@@ -7,6 +7,7 @@ import type {
   Mounted,
   StepOutcome,
 } from '@sheavly/ui-runtime/conformance/conformance.types';
+import type { LocalResult } from '@sheavly/ui-runtime/local/local.types';
 import type { ViewRef } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { ScriptedPort } from '@sheavly/ui-runtime/testing/action-port.types';
 import { TEXT_SURFACE_ORDER } from '@sheavly/ui-runtime/text/text.constants';
@@ -61,24 +62,73 @@ function byHook(params: { element: HTMLElement; hook: string; value: string }): 
   return found;
 }
 
-/** Sets each option of a choice to what the step wants, with the clicks a user would make. */
+/**
+ * Sets each option of a choice to what the step wants, with the clicks a user would make: what is
+ * wanted is clicked first (picking a radio puts down the one that was picked, as a browser does),
+ * then a checkbox that is picked and not wanted is clicked. One thing has no gesture, and the mount
+ * does it as a user could not. A group of radios asked for NOTHING picked cannot be emptied by any
+ * click, and a user never needs to: a single choice has a least of one, so nobody legitimately puts
+ * a pick down. The shared kit's step `choose size []` is an artefact of the kit (after a send that
+ * went through the runtime has already forgotten the pick, and after one the extension refused the
+ * pick stays), so the mount clears the runtime's local selection for the component (the write a
+ * reset or a patch makes in the page), and the caller then presses the component's real `Send`
+ * button, so the refusal and its message are still the component's own. Only an empty selection of
+ * a group made of radios gets this; a checkbox group, and every selection with something in it, is
+ * clicked. What the clicks cannot do still throws: two radios of one group picked together, and a
+ * radio left picked that the step does not want. A click a catalogue ignores is not an error here:
+ * the step goes on and the fixture fails by name.
+ */
 async function chooseOptions(params: {
   element: HTMLElement;
   values: readonly string[];
   user: UserEvent;
+  clearSelection: () => LocalResult;
 }): Promise<void> {
-  const { element, values, user } = params;
+  const { element, values, user, clearSelection } = params;
   const options = [...element.querySelectorAll<HTMLInputElement>('input[data-option]')];
+  const radiosOnly = options.length > 0 && options.every(({ type }) => type === 'radio');
+
+  if (values.length === 0 && radiosOnly) {
+    await act(async () => {
+      const cleared = clearSelection();
+
+      if (!cleared.ok) {
+        throw new Error(`the runtime would not clear the selection: ${cleared.reason}`);
+      }
+    });
+
+    return;
+  }
+
+  await clickOptions({ options, values, user });
+}
+
+/** Clicks the options of a choice until they are what `values` says, as far as clicks can take them. */
+async function clickOptions(params: {
+  options: readonly HTMLInputElement[];
+  values: readonly string[];
+  user: UserEvent;
+}): Promise<void> {
+  const { options, values, user } = params;
+  const wants = (option: HTMLInputElement) => values.includes(option.dataset.option ?? '');
+  const unreachable = new Error('a radio group cannot hold that selection by a gesture');
+
+  // Two radios of one group are never picked together, whatever a user does.
+  if (options.some(({ type }) => type === 'radio') && values.length > 1) throw unreachable;
+
+  // What is wanted is clicked first: picking a radio un-picks the one that was, as in a browser.
+  for (const option of options) {
+    if (wants(option) && !option.checked) await user.click(option);
+  }
 
   for (const option of options) {
-    const wanted = values.includes(option.dataset.option ?? '');
-
-    if (option.checked === wanted) continue;
-
-    // A radio cannot be cleared by a gesture, so a step that empties one has no control to use.
-    if (option.type === 'radio') throw new Error('a radio cannot be cleared by a gesture');
-
-    await user.click(option);
+    // A radio still picked that is not wanted has no gesture to put it down. One that is wanted and
+    // not picked is a click the catalogue ignored: the step goes on, and the fixture fails by name.
+    if (option.type === 'radio') {
+      if (option.checked && !wants(option)) throw unreachable;
+    } else if (option.checked !== wants(option)) {
+      await user.click(option);
+    }
   }
 }
 
@@ -101,8 +151,9 @@ async function perform(params: {
   element: HTMLElement;
   step: Interaction;
   user: UserEvent;
+  clearSelection: () => LocalResult;
 }): Promise<void> {
-  const { element, step, user } = params;
+  const { element, step, user, clearSelection } = params;
 
   switch (step.do) {
     case 'click': {
@@ -133,7 +184,7 @@ async function perform(params: {
     case 'fill':
       return typeInto({ element, field: step.field, value: step.value, user });
     case 'choose':
-      await chooseOptions({ element, values: step.values, user });
+      await chooseOptions({ element, values: step.values, user, clearSelection });
 
       return user.click(within(element).getByRole('button'));
     case 'confirm':
@@ -172,7 +223,9 @@ function heldView(recorder: ActionRecorder): ViewRef | undefined {
  * not draw them shows none. A click needs a control to press (`data-press`, or the component being
  * a button): a component without one throws, so it cannot pass a click fixture by omission. The
  * one exception is a click the fixture expects refused as `confirm_required`, on a component that
- * is a confirm gate (see `isConfirmGate`). A `submit` is Enter in a text field
+ * is a confirm gate (see `isConfirmGate`), and the other the `choose` of nothing in a group of radios,
+ * which clears the runtime's selection before the real `Send` is pressed (see `chooseOptions`).
+ * A `submit` is Enter in a text field
  * (else the submit button), and a form submitted without `preventDefault` fails the step: the page
  * would have navigated to itself with what was typed in its address.
  */
@@ -203,7 +256,12 @@ export function domInteractions(params: {
       if (step.do === 'click' && gates.has(id) && isConfirmGate(element)) {
         await recorder.runtime.actions().dispatch({ view, id });
       } else {
-        await perform({ element, step, user: userEvent.setup() });
+        await perform({
+          element,
+          step,
+          user: userEvent.setup(),
+          clearSelection: () => recorder.runtime.local().select({ view, id, values: [] }),
+        });
       }
 
       await act(async () => {
