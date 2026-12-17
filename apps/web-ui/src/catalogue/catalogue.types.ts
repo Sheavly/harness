@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
-import type { ComponentId, ViewInline, ViewLinkTarget } from '@sheavly/protocol/view/view.types';
+import type {
+  ComponentId,
+  ViewInline,
+  ViewLinkTarget,
+  ViewTone,
+} from '@sheavly/protocol/view/view.types';
 import type { ViewFrameRender } from '@sheavly/ui-react/provider/provider.types';
 import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 
@@ -30,6 +35,25 @@ export type LinkTargetProps = {
   target: ViewLinkTarget;
   children?: ReactNode;
   followable?: boolean;
+};
+
+/** One line of a log as it is drawn: its runs, already safe, and the tone it names. */
+export type LogLine = { runs: ViewInline; tone: ViewTone | undefined };
+
+/**
+ * What a log draws, inline or bound: its title, the lines to show (the newest, at most 2,000) and
+ * how many older ones are left out, whether the source failed, whether the view asks it to follow
+ * the end, and the width class. `bound` says a live source feeds it, which is what makes the status
+ * a live region from the first render.
+ */
+export type LogViewProps = {
+  title: ViewInline | undefined;
+  lines: LogLine[];
+  hidden: number;
+  failed: boolean;
+  bound: boolean;
+  follow: boolean;
+  widthClass: WidthClass;
 };
 
 /** One line of a code block as it is drawn: its number, its safe text and whether a highlight covers it. */

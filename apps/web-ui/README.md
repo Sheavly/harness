@@ -186,6 +186,7 @@ catalogue's own test file calls, and all of them are fakes, never imported by th
 | `src/testing/partial-catalogue.fake.ts`                  | `partialCatalogue()`: the real components so far over the probe's fakes for the rest; goes when all 16 exist |
 | `src/testing/draw-view.fake.ts`                          | `drawView()`: draws one view as the page does, in the attribution frame, for a component's own test          |
 | `src/testing/use-drawn-views.fake.ts`                    | `useDrawnViews()`: draws views for a test file and takes the latest down after each test                     |
+| `src/testing/draw-live-view.fake.ts`                     | `drawLiveView()`: draws a view whose logs follow scripted nodes, as the page does                            |
 | `src/testing/stylesheet-palette.types.ts`                | `TonePair` and `SchemeColours`: a tone's text and tint, and the colours of one colour scheme                 |
 | `src/testing/stylesheet-palette.fake.ts`                 | `palettesOf()` and `contrastRatio()`: the tone colours the stylesheet sets, and WCAG contrast between two    |
 
@@ -194,7 +195,7 @@ catalogue's own test file calls, and all of them are fakes, never imported by th
 The page draws a view with one component for each of the core components (spec §8, §13.4 and
 §13.5), in `src/catalogue/`. It is built a few components at a time; these exist so far: `stack`,
 `section` (a disclosure when the view lets it fold), `divider`, `list`, `text`, `code`, `kv`,
-`progress` and `link`, and the attribution frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
+`progress`, `link` and `log`, and the attribution frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
 `safeText`, so nothing is read as markup. There is no `style` attribute and no `style` prop: the
 page's policy allows no inline style, so a look is a class (`sw-…`) or a `data-*` attribute set
 from a short list of words (`data-tone`, `data-width`, `data-gap`), and one stylesheet gives
@@ -214,6 +215,11 @@ string of a view.
 | `src/catalogue/link.component.tsx`                      | `Link`: its label and where it goes, which is always printed beside it                         |
 | `src/catalogue/link-target.component.tsx`               | `LinkTarget`: an anchor for an address that is safe to follow, text for the rest               |
 | `src/catalogue/link-target.utils.ts`                    | `linkDestinationOf()`: followed or only shown, and the address as the browser reads it         |
+| `src/catalogue/log.component.tsx`                       | `Log`: the lines it holds, or the lines of the node it is bound to                             |
+| `src/catalogue/bound-log.component.tsx`                 | `BoundLog`: follows a node's output through the runtime and draws its lines as safe runs       |
+| `src/catalogue/log-view.component.tsx`                  | `LogView`: the title, a scrollable block of lines and the status that says a failure           |
+| `src/catalogue/log-lines.utils.ts`                      | The lines of a log, inline or followed, through `sgrToRuns`, the newest 2,000                  |
+| `src/catalogue/follow-bottom.helper.ts`                 | `useFollowBottom()`: keeps the end in view while the reader is at the end, never the focus     |
 | `src/catalogue/code-lines.utils.ts`                     | `codeLinesOf()`: the lines of a code block with numbers, highlights and the count left out     |
 | `src/catalogue/progress-value.utils.ts`                 | `fractionOf()`, `percentOf()` and `barValueOf()`: how far a progress is, in three forms        |
 | `src/catalogue/look.utils.ts`                           | `sizeOf()` and `wrapOf()`: the size and wrap to draw, one of the protocol's words              |
@@ -233,6 +239,8 @@ string of a view.
 | `src/catalogue/__tests__/progress-value.utils.test.ts`  | How far a progress is, held to 0 to 1 or nothing, and a state that is one of the four words    |
 | `src/catalogue/__tests__/link-component.test.ts`        | The anchor, `rel`, `target`, the printed destination, a mailto, names and links in text        |
 | `src/catalogue/__tests__/link-target.utils.test.ts`     | What is followed and what only shown: schemes, users, queries, escapes and lookalike hosts     |
+| `src/catalogue/__tests__/log-component.test.ts`         | Inline and followed logs, the status, escapes removed, the tail, and the follow rules          |
+| `src/catalogue/__tests__/log-lines.utils.test.ts`       | The lines of a log through `sgrToRuns`, and only the newest 2,000 drawn                        |
 | `src/catalogue/__tests__/layout-components.test.ts`     | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens         |
 | `src/catalogue/__tests__/catalogue-stylesheet.test.ts`  | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark       |
 | `src/catalogue/__tests__/tone.utils.test.ts`            | Any value that is not a tone is drawn neutral; a tone that means something is also a word      |

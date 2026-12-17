@@ -323,6 +323,41 @@ body {
   font-size: 0.875rem;
 }
 
+/* A log: a block that scrolls inside the view, lines kept as they are, and a status for a failure. */
+.sw-log-title {
+  margin: 0 0 calc(var(--sw-space) / 4);
+  font-weight: 600;
+}
+
+.sw-log-block {
+  max-height: 24rem;
+  margin: 0;
+  padding: calc(var(--sw-space) / 2);
+  overflow: auto;
+  border: 1px solid var(--sw-rule);
+  font-family: var(--sw-mono);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sw-log[data-width='wide'] .sw-log-block {
+  max-height: 32rem;
+}
+
+.sw-log-line {
+  display: block;
+}
+
+.sw-log-status {
+  margin: calc(var(--sw-space) / 4) 0 0;
+}
+
+.sw-log-status:empty {
+  display: none;
+}
+
 /* A link: the anchor, and the destination that is always printed beside it. */
 .sw-link-line {
   margin: 0;

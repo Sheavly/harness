@@ -6,6 +6,7 @@ import { Divider } from '../catalogue/divider.component.js';
 import { Kv } from '../catalogue/kv.component.js';
 import { Link } from '../catalogue/link.component.js';
 import { List } from '../catalogue/list.component.js';
+import { Log } from '../catalogue/log.component.js';
 import { Progress } from '../catalogue/progress.component.js';
 import { Section } from '../catalogue/section.component.js';
 import { Stack } from '../catalogue/stack.component.js';
@@ -32,5 +33,6 @@ export function partialCatalogue(): Catalogue<ReactNode> {
     kv: rendered(Kv),
     progress: rendered(Progress),
     link: rendered(Link),
+    log: rendered(Log),
   });
 }

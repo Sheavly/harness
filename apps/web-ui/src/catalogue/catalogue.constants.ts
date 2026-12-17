@@ -39,6 +39,12 @@ export const DEFAULT_TEXT_WRAP = 'wrap';
 /** The most lines of code drawn: a page that draws a hundred thousand lines of one view is not usable. */
 export const MAX_CODE_LINES_DRAWN = 2000;
 
+/** The most lines of a log drawn, newest kept: a followed source can give far more than a page can hold. */
+export const MAX_LOG_LINES_DRAWN = 2000;
+
+/** How far from the bottom, in pixels, a log still counts as read to its end, so a rounding does not stop it following. */
+export const FOLLOW_SLACK_PIXELS = 4;
+
 /** What a progress shows as its percent: whole numbers, rounded down so nothing reads as done early. */
 export const PERCENT_SCALE = 100;
 
