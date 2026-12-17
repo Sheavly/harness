@@ -7,6 +7,7 @@ import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import type { ActionState } from '@sheavly/ui-runtime/action/action.types';
 import type { RenderContext } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import { Button } from '../button.component.js';
+import { Form } from '../form.component.js';
 
 type Held = { state: ActionState };
 
@@ -17,12 +18,31 @@ vi.mock('@sheavly/ui-react/action/action.helper', () => ({
   useAction: () => ({ state: held.state, dispatch: vi.fn(), confirm: vi.fn() }),
 }));
 
+vi.mock('@sheavly/ui-react/local/local.helper', () => ({
+  useLocal: () => ({
+    local: { kind: 'none' },
+    fill: vi.fn(),
+    select: vi.fn(),
+    setOpen: vi.fn(),
+    sortBy: vi.fn(),
+    reset: vi.fn(),
+  }),
+}));
+
 const context: RenderContext<ReactNode> = { widthClass: 'medium', render: () => null };
 const goButton: ViewComponentOf<'button'> = {
   type: 'button',
   id: componentIdSchema.parse('go'),
   label: 'Go',
   action: { name: 'save' },
+};
+
+const renameForm: ViewComponentOf<'form'> = {
+  type: 'form',
+  id: componentIdSchema.parse('rename'),
+  fields: [{ name: 'title', label: 'Title', kind: 'text' }],
+  submit: { label: 'Save', action: { name: 'save' } },
+  cancel: { label: 'Back' },
 };
 
 afterEach(cleanup);
@@ -36,6 +56,30 @@ describe('a component whose action is in flight is disabled and busy, and one th
 
     expect(control.hasAttribute('disabled')).toBe(true);
     expect(control.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('disables the buttons of a form and marks the form busy while its action is pending', () => {
+    held.state = { status: 'pending', fieldErrors: {} };
+    render(createElement(Form, { component: renameForm, context }));
+
+    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Back' }).hasAttribute('disabled')).toBe(true);
+    expect(document.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('draws the message of a form after its fields and the message of a field beside its field', () => {
+    held.state = {
+      status: 'error',
+      error: 'invalid input',
+      fieldErrors: { title: 'required' },
+    };
+    render(createElement(Form, { component: renameForm, context }));
+
+    const field = document.querySelector('[data-field-error="title"]');
+
+    expect(field?.textContent).toBe('required');
+    expect(screen.getByRole('alert').textContent).toBe('invalid input');
+    expect(screen.getByLabelText('Title').getAttribute('aria-describedby')).toBe(field?.id);
   });
 
   it('draws what a failed button says as an alert beside it, not inside it', () => {

@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import type {
   ComponentId,
+  ViewField,
   ViewInline,
   ViewLinkTarget,
+  ViewOption,
   ViewTone,
 } from '@sheavly/protocol/view/view.types';
 import type { ViewFrameRender } from '@sheavly/ui-react/provider/provider.types';
@@ -93,4 +95,42 @@ export type CollapsibleSectionProps = {
   bodyToken: string;
   title: ReactNode;
   shell: Omit<SectionShellProps, 'heading' | 'body'>;
+};
+
+/**
+ * What a form field draws: the field, the value the runtime holds for it (nothing yet is
+ * `undefined`), the fixed message it was refused with, and what to do with a value the user gave
+ * (`null` is a field the user cleared).
+ */
+export type FormFieldProps = {
+  field: ViewField;
+  value: unknown;
+  error: string | undefined;
+  onChange: (value: unknown) => void;
+};
+
+/**
+ * What the control of a field draws: the tokens the catalogue derived for its `id` and `name`, the
+ * ids of what describes it, and whether it is refused. None of them is a string of a view.
+ */
+export type FieldControlProps = {
+  field: ViewField;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  inputToken: string;
+  nameToken: string;
+  describedBy: string | undefined;
+  invalid: boolean;
+};
+
+/**
+ * What one option of a group draws: a radio or a checkbox in the group named by `nameToken`, with
+ * its label and description, and whether it is picked.
+ */
+export type OptionControlProps = {
+  kind: 'radio' | 'checkbox';
+  option: ViewOption;
+  nameToken: string;
+  checked: boolean;
+  onChange: () => void;
 };

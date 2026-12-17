@@ -65,3 +65,9 @@ export const PROGRESS_TONES = {
   done: 'success',
   failed: 'danger',
 };
+
+/** A number as an attribute of an input (`min`, `max`, `step`): plain digits, never an exponent, so a browser reads what the view meant. */
+export const PLAIN_NUMBER_PATTERN = /^-?\d{1,9}(\.\d{1,9})?$/u;
+
+/** The step of a number field that takes whole numbers only, when its view names no step. */
+export const WHOLE_NUMBER_STEP = '1';
