@@ -53,6 +53,9 @@ export const PAGE_LABELS = { prev: 'Previous', next: 'Next' };
 /** The two ways a table turns, in the order its buttons are drawn: back, then forward. */
 export const PAGE_DIRECTIONS = ['prev', 'next'] as const;
 
+/** The size an image is drawn in when its view names none, or a word that is not one of the three. */
+export const DEFAULT_IMAGE_SIZE = 'medium';
+
 /** The align a column is drawn with when its view names none, or a word that is not one of the three. */
 export const DEFAULT_ALIGN = 'start';
 

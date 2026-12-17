@@ -719,6 +719,41 @@ textarea.sw-field-input {
   color: var(--sw-muted);
 }
 
+/* An image: as wide as its size word allows, never wider than the view, and a state line when it is not there. */
+.sw-image {
+  max-width: 100%;
+  margin: 0;
+}
+
+.sw-image[data-size='small'] {
+  width: 8rem;
+}
+
+.sw-image[data-size='medium'] {
+  width: 20rem;
+}
+
+.sw-image[data-size='full'] {
+  width: 100%;
+}
+
+.sw-image-picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.sw-image figcaption,
+.sw-image-state {
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+.sw-image-description,
+.sw-image-state {
+  margin: 0;
+}
+
 /* A reader who asked for less motion gets none. */
 @media (prefers-reduced-motion: reduce) {
   * {

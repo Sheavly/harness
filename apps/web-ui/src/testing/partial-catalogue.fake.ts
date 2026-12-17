@@ -6,6 +6,7 @@ import { Code } from '../catalogue/code.component.js';
 import { Confirm } from '../catalogue/confirm.component.js';
 import { Divider } from '../catalogue/divider.component.js';
 import { Form } from '../catalogue/form.component.js';
+import { Image } from '../catalogue/image.component.js';
 import { Kv } from '../catalogue/kv.component.js';
 import { Link } from '../catalogue/link.component.js';
 import { List } from '../catalogue/list.component.js';
@@ -42,5 +43,6 @@ export function partialCatalogue(): Catalogue<ReactNode> {
     form: rendered(Form),
     confirm: rendered(Confirm),
     table: rendered(Table),
+    image: rendered(Image),
   });
 }
