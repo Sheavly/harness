@@ -3,10 +3,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-type Source = { path: string; folder: 'catalogue' | 'images'; code: string };
+type Source = {
+  path: string;
+  folder: 'catalogue' | 'images' | 'views' | 'ports';
+  code: string;
+};
 
 const catalogueDir = fileURLToPath(new URL('..', import.meta.url));
 const imagesDir = fileURLToPath(new URL('../../images', import.meta.url));
+const viewsDir = fileURLToPath(new URL('../../views', import.meta.url));
+const portsDir = fileURLToPath(new URL('../../ports', import.meta.url));
+const srcDir = fileURLToPath(new URL('../..', import.meta.url));
 
 /** The code of a file with its comments taken out: prose may say any word, and only code runs. */
 function withoutComments(text: string): string {
@@ -29,17 +36,88 @@ function sourcesOf(params: { dir: string; folder: Source['folder'] }): Source[] 
 const sources = [
   ...sourcesOf({ dir: catalogueDir, folder: 'catalogue' }),
   ...sourcesOf({ dir: imagesDir, folder: 'images' }),
+  ...sourcesOf({ dir: viewsDir, folder: 'views' }),
+  ...sourcesOf({ dir: portsDir, folder: 'ports' }),
 ];
+
+/** The code of every file of the app that is neither a test nor a fake, by its path under `src/`. */
+const appCode = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
+  .filter(
+    (name) =>
+      /\.tsx?$/u.test(name) &&
+      !/(?:^|[\\/])(?:__tests__|testing)[\\/]/u.test(name) &&
+      !/\.(?:test|fake)\./u.test(name),
+  )
+  .map((name) => ({
+    path: `src/${name}`,
+    code: withoutComments(readFileSync(join(srcDir, name), 'utf8')),
+  }));
 const codeSources = sources.filter(({ path }) => !path.endsWith('.css'));
 
 /** The files of `sources` whose code holds something `pattern` matches. */
 const filesWith = (pattern: RegExp) =>
   codeSources.filter(({ code }) => pattern.test(code)).map(({ path }) => path);
 
-describe('the catalogue draws with classes and data attributes, and reaches for nothing', () => {
-  it('reads at least the files of the catalogue and of the images, or it proves nothing', () => {
-    expect(sources.filter(({ folder }) => folder === 'catalogue').length).toBeGreaterThan(40);
-    expect(sources.filter(({ folder }) => folder === 'images').length).toBeGreaterThan(4);
+/**
+ * Ways to reach the network or to load code that no file of the catalogue, images, views or ports
+ * may use, each with a line that evades the plain `fetch(` scan and must be caught. The ports call
+ * the client and the client does the fetching, so the page's own folders hold none of these.
+ */
+const REACHES: [name: string, pattern: RegExp, evasion: string][] = [
+  ['an aliased fetch on an object', /\.fetch\b/u, 'const go = window.fetch; go(url);'],
+  [
+    'a global object held in a name',
+    /\bglobalThis\b/u,
+    "const g = globalThis; g['fe' + 'tch'](u);",
+  ],
+  ['a dynamic import', /\bimport\s*\(/u, "const m = await import('./other.js');"],
+  ['a Request made by hand', /new\s+Request\b/u, 'const r = new Request(url);'],
+  ['XMLHttpRequest', /\bXMLHttpRequest\b/u, 'const x = new XMLHttpRequest();'],
+  ['sendBeacon', /\bsendBeacon\b/u, "navigator['sendBeacon'](url, data);"],
+  ['a WebSocket', /\bWebSocket\b/u, 'const s = new WebSocket(url);'],
+  ['an EventSource', /\bEventSource\b/u, 'const s = new EventSource(url);'],
+  ['an Image made by script', /new\s+Image\b/u, 'new Image().src = url;'],
+  ['window.open', /window\s*\.\s*open\s*\(/u, 'window.open(url);'],
+  ['createRoot, which only the page entry calls', /\bcreateRoot\b/u, 'createRoot(el).render(a);'],
+];
+/** Mounting that hydrates what a server drew: the page is never hydrated, so no file of `src` may. */
+const HYDRATES = /\bhydrateRoot\b/u;
+
+/**
+ * This scan reads the source of the page's own folders with comments taken out, so it is a review
+ * aid and not a proof. It cannot see a name built at run time (`globalThis['fe' + 'tch']` is caught
+ * only by the word `globalThis`), a call made through a library the page imports, code in another
+ * folder, or a string that holds code; the page's Content-Security-Policy (`connect-src 'self'`,
+ * no `unsafe-eval`) is what refuses those in the browser.
+ */
+describe('the catalogue, the views and the ports draw with classes and reach for nothing', () => {
+  it.each(REACHES)('flags %s, which a plain fetch scan would miss', (_name, pattern, evasion) => {
+    expect(pattern.test(evasion)).toBe(true);
+  });
+
+  it.each(REACHES)(
+    'finds %s in no file of the catalogue, images, views or ports',
+    (_name, pattern) => {
+      expect(filesWith(pattern)).toEqual([]);
+    },
+  );
+
+  it('flags hydrateRoot, and finds it in no file of the app', () => {
+    expect(
+      HYDRATES.test("hydrateRoot(el, <App />); import { hydrateRoot } from 'react-dom/client';"),
+    ).toBe(true);
+    expect(appCode.filter(({ code }) => HYDRATES.test(code)).map(({ path }) => path)).toEqual([]);
+  });
+
+  it('reads at least the files of each folder, or it proves nothing', () => {
+    const count = (folder: Source['folder']) =>
+      sources.filter((source) => source.folder === folder).length;
+
+    expect(count('catalogue')).toBeGreaterThan(40);
+    expect(count('images')).toBeGreaterThan(4);
+    expect(count('views')).toBeGreaterThan(6);
+    expect(count('ports')).toBeGreaterThan(5);
+    expect(appCode.length).toBeGreaterThan(80);
   });
 
   it.each([
@@ -60,8 +138,16 @@ describe('the catalogue draws with classes and data attributes, and reaches for 
     ['eval or a Function made from a string', /\beval\s*\(|new\s+Function\s*\(/u],
     ['web storage or a cookie', /\b(?:localStorage|sessionStorage)\b|document\s*\.\s*cookie/u],
     ['an import of the tests’ own folder', /from\s+['"][^'"]*\/testing\//u],
-  ])('finds no file of the catalogue or the images with %s', (_name, pattern) => {
+  ])('finds no file of the catalogue, images, views or ports with %s', (_name, pattern) => {
     expect(filesWith(pattern)).toEqual([]);
+  });
+
+  it('makes a runtime in one place only, createWebRuntime, which announces what the page draws', () => {
+    const makers = appCode
+      .filter(({ code }) => /\bcreateUiRuntime\s*\(/u.test(code))
+      .map(({ path }) => path);
+
+    expect(makers).toEqual(['src/views/create-web-runtime.helper.ts']);
   });
 
   it('makes and revokes object URLs only in the images folder', () => {

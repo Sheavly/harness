@@ -139,3 +139,75 @@ describe('the web UI source and the lint rules that confine it', () => {
     }
   });
 });
+
+/** Source of the folders that draw and wire the views: the catalogue, the images, the views and the ports. */
+const VIEW_SOURCE_FILES = [
+  'src/catalogue/button.component.tsx',
+  'src/catalogue/web-catalogue.utils.ts',
+  'src/images/checked-image.helper.ts',
+  'src/images/image-check.utils.ts',
+  'src/views/conversation-views.component.tsx',
+  'src/views/create-web-runtime.helper.ts',
+  'src/ports/view-feed.helper.ts',
+  'src/ports/action-port.helper.ts',
+];
+/** A test or a fake in each of those folders, by name, and a fake of `testing/` that uses them. */
+const VIEW_EXEMPT_FILES = [
+  'src/catalogue/__tests__/button-component.test.ts',
+  'src/images/__tests__/image-check.utils.test.ts',
+  'src/views/__tests__/conversation-views.test.ts',
+  'src/ports/__tests__/view-feed.helper.test.ts',
+  'src/testing/use-conversation-page.fake.ts',
+];
+/** What no file of those folders may hold, with the rule that says so. */
+const SINKS = [
+  { code: 'export const a = el.innerHTML;\n', rule: HTML },
+  { code: "export const a = el['outerHTML'];\n", rule: HTML },
+  { code: 'export const a = eval(x);\n', rule: DYNAMIC },
+  { code: 'export const a = localStorage;\n', rule: STORAGE },
+  { code: "import { x } from '../testing/backend-token.constants.js';\nvoid x;\n", rule: TESTING },
+];
+const JSX_SINK = 'export const a = <div dangerouslySetInnerHTML={{ __html: x }} />;\n';
+
+describe('the catalogue, the images, the views and the ports are held to the same four rules', () => {
+  it('is checked with all four rules as errors, and its tests and fakes are not', async () => {
+    for (const file of VIEW_SOURCE_FILES) expect(await levelsFor(file), file).toEqual([2, 2, 2, 2]);
+
+    for (const file of VIEW_EXEMPT_FILES) {
+      for (const level of await levelsFor(file)) expect([0, undefined], file).toContain(level);
+    }
+  });
+
+  it.each(SINKS)(
+    'refuses $code in every folder, with its own path, and names $rule',
+    async ({ code, rule }) => {
+      for (const file of VIEW_SOURCE_FILES) {
+        const found = await reports({ code, file });
+
+        expect(
+          found.map(({ ruleId }) => ruleId),
+          file,
+        ).toEqual([rule]);
+      }
+    },
+  );
+
+  it('refuses a JSX attribute that sets markup in a component of the catalogue and of the views', async () => {
+    for (const file of VIEW_SOURCE_FILES.filter((name) => name.endsWith('.tsx'))) {
+      const found = await reports({ code: JSX_SINK, file });
+
+      expect(
+        found.map(({ ruleId }) => ruleId),
+        file,
+      ).toEqual([HTML]);
+    }
+  });
+
+  it('exempts the same code in a test or a fake of those folders', async () => {
+    const code = SINKS.map((sink) => sink.code).join('');
+
+    for (const file of VIEW_EXEMPT_FILES) {
+      expect(await reports({ code, file }), file).toEqual([]);
+    }
+  });
+});
