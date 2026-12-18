@@ -327,7 +327,14 @@ client and never `fetch`: the client does the fetching, and the gateway adds the
 
 `ConversationViews({ client, id })` draws the views of one conversation into a box that fits its
 container. The page does not mount it yet (the conversation shell is another issue): whoever builds
-that shell mounts it with `createRoot`, and never hydrates it.
+that shell mounts it with `createRoot`, and never hydrates it. It draws the 16 core components
+(`webCatalogue`), follows the views, live logs, actions and images through the page's client, and
+fits the box it is in: `narrow` below 480 px, `wide` from 1024 px. A change of that class makes a
+new runtime, so what was typed into a form and which sections are open is lost at the boundary.
+The [design](docs/design.md) says what each port does with an error, what the image loader
+promises, what the sweep and axe can and cannot see, how to check it in a real browser and the
+known limits: extended components arrive degraded, numbers follow the browser's locale, nothing is
+hydrated, and only Chrome has been tried.
 
 | File                                                     | What it does                                                                                                                  |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |

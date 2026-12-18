@@ -288,6 +288,131 @@ fixtures hand the runtime bytes made by Node's `TextEncoder`, and under jsdom th
 `Uint8Array` is the window's own, so the mount swaps in Node's for a live fixture and puts it back
 on unmount.
 
+## The catalogue and what draws it
+
+`webCatalogue` (`src/catalogue/web-catalogue.utils.ts`) is `defineReactCatalogue` over the 16 core
+components of the spec: stack, section, divider, text, code, list, table, kv, progress, link, image,
+log, button, form, choice and confirm. A core component left out does not compile. The catalogue
+holds no extended component, so `webCapabilities()` announces `components: []`: a writer's extended
+component reaches the page already degraded to core ones by the runtime (its fallback, its alt
+text, or a marker). The optional surfaces announced are none (`WEB_ANNOUNCED_SURFACES`), so a view
+meant for the status line, a panel or a notification is placed on the transcript and nothing is
+lost. `ViewFrame` is the frame the page gives every view: it names whose the view is from the
+runtime's attribution, never from the view.
+
+Every component draws text as React text, with classes and `data-*` attributes only, and the one
+stylesheet (`catalogue.css`) is a file the policy allows. Nothing in the catalogue calls `fetch`:
+an image asks the loader it was given, an action goes through the runtime's port, and a log follows
+the runtime's source port.
+
+## The ports
+
+The runtime never imports the client, so the page gives it three ports made from the page's client
+(`createClient({ gateway: true })`). Each calls the client and never `fetch`: the client does the
+fetching, and the gateway holds the token. Every route they use is `forward` in `ROUTE_ACCESS`
+(`ports-actions-gateway.test.ts` checks it by calling them through the real gateway).
+
+| Port                                               | What it does                                                                                                                                             | What it does with an error                                                                                                                                                                                                                            |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewFeedOf({ client, id, onFailure })`            | One views watch shared by every runtime of a conversation; a later runtime asks for the snapshot                                                         | A watch that cannot start or ends (a closed conversation, a lost stream, a frame the client's schema refuses) is told to `onFailure` once and the feed stays empty and quiet; `not_found` (no views channel) is quiet and no failure; leaving is none |
+| `sourcePortOf({ client, id })`                     | A command's or service's output as bytes from its tail, an extension node's entries by type                                                              | A refusal, a failed channel or a lost stream throws, which the runtime shows as a failed log; an abort ends it quietly                                                                                                                                |
+| `actionPortOf({ client, id })` and `harnessCall()` | An extension action as the invocation the runtime built; the closed table (answer-approval, cancel-node, message-node, stop) as the client's typed calls | The client's own error passes on unchanged: the runtime reads its status (a 400 for the field names, a 404, anything else) and draws only its fixed messages, never the server's text                                                                 |
+| `attachmentLoaderOf({ client, id })`               | The `ImageLoader`: an attachment's bytes and the media type the server said                                                                              | A rejection: the image says only that it could not be loaded                                                                                                                                                                                          |
+
+A frame that is not JSON, or of a known type that does not parse, throws inside the client's stream
+(a frame of a type this version does not know is skipped): the connection counts as a failed
+attempt and is retried, so nothing hostile reaches a runtime.
+
+**When the feed ends.** Any refusal of the watch ends the feed: a lost session (401 or 403), a 503, a
+closed conversation, a stream the client gave up reconnecting and a channel that ended `completed`
+(a server ends it so when the conversation closes with the channel whole). `ConversationViews` then
+keeps the views it has and says in one fixed line that they are no longer being updated, never the
+reason. There is no retry: the feed stays ended until the component is mounted again, and a later
+runtime of the same mount starts no new watch. A server with no views channel (404 `not_found`) is
+different: the feed is empty and quiet, with no line, and does not ask again.
+
+**What gates an action.** `cancel-node` and `answer-approval` are not gated by their names. The
+runtime's rule gates them: a button with style `danger` outside a `confirm` is refused as
+`confirm_required` and nothing is sent, and the button a `confirm` holds is inert until the
+confirm's own button is pressed, which sends exactly one call. A harness-owned view is stamped by
+the server, never by the view: a view cannot name its owner, and the harness's closed table is the
+only thing a harness view reaches (`conversation-views-harness.test.ts` runs this through the
+page and the client). The page shows no text for a refusal of that kind.
+
+## The width class and the runtime swap
+
+`ConversationViews` measures its own box with a `ResizeObserver` and draws nothing until it has a
+size. The class is `narrow` below 480 px, `wide` from 1024 px and `medium` between. A runtime has
+one width class for life, so a new class makes a new runtime (`useFittedRuntime`): it subscribes to
+the shared feed, which asks the running watch for the snapshot again, and replaces the one on the
+page only once it holds views, so the page is never blank at a boundary. The old runtime is closed
+after the page has drawn the new one. **What the old runtime kept locally is lost at the boundary**:
+the values typed into a form and which sections are open. Resizing within a class changes nothing.
+A change of the runtime to take a width change would be a change to `ui-runtime`.
+
+That keep-the-old-one rule is for a width change of the SAME conversation only. A changed `id` or
+`client` is handled by the component itself, which starts over (`useConversationKey` keys the part
+that holds the runtime): the old runtime is closed and its watch aborted, nothing of the old
+conversation stays drawn or is fetched, and the new one draws nothing until it holds views. A new
+client with the same id starts over too, since it may be another session or server.
+
+## The image loader's contract
+
+`ImageLoader = ({ attachment, signal }) => Promise<{ bytes, mediaType }>`. The app's loader
+(`attachmentLoaderOf`) downloads through the client and answers what the server said, and checks
+nothing: the page judges it (`checkImage`): the media type must be one of PNG, JPEG, GIF or WebP and
+the first bytes must say the same, the file must not be empty or over eight MiB, and the blob is
+built from a copy with the type the page found. SVG and HTML are refused and no blob is made. A view
+can name only an attachment reference (a UUID), so the page fetches `getAttachment` of its own
+conversation and nothing else. The gateway forces `content-disposition: attachment` and a sandbox
+policy on every download and keeps the stored `content-type`, so a `fetch` body read gives the bytes
+and the type unchanged.
+
+## What the sweep and axe can see, and what they cannot
+
+The DOM-safety sweep (`unsafeMarkupIn`) and axe-core (`axeFixtures`) both run over every fixture of
+the three conformance suites and the hostile views, when drawn and after each interaction step. The
+sweep sees markup a view must not be able to make; axe sees accessibility: names, roles, labels,
+list and table structure, ids, heading order and the landmark rules. Neither sees a computed style
+or what a browser does with a document, which is for the real-browser check.
+
+`color-contrast` cannot run under jsdom (no layout, no real colours), so axe is told not to run it
+there: `catalogue-stylesheet.test.ts` holds each tone to 4.5:1 in light and dark, and the real-browser
+axe run (with contrast on) is evidence for the pull request. `region` is off for fixtures, which are
+fragments, and on for the page `ConversationViews` makes inside a `main`. Violations are listed
+by name and with a reason in `AXE_ALLOWANCES`: a violation that cannot be fixed from the page's own
+code is named there with why. The test that fails on a stale entry guards the entries that exist;
+with none, it proves nothing. `axe-core` is a
+development dependency only: the licence check walks what a workspace needs at run time and never
+its development dependencies, and `bundle-build.test.ts` fails if the built page carries any of it.
+
+## The check in a real browser
+
+Nothing in this repository drives a browser, and jsdom is not one. The method that has been used
+(and that a change to the catalogue, the stylesheet or the policy should repeat) is: build a scratch
+page, outside the repository, that does what `main.ts` does and mounts `ConversationViews` with the
+repository's source (`resolve.conditions` with `@sheavly/source`), as a production build with hashed
+files; serve it with `startGateway` in front of a fake backend that serves the views channel over
+server-sent events, a PNG attachment and an extension action; drive system Chrome with Playwright,
+collecting every `securitypolicyviolation`; and assert there is none, that no element has a `style`
+attribute, that a press and a submit reach the backend with the session cookie and no `Authorization`
+header, that the image becomes a `blob:` URL, that resizing the window from 1200 to 400 px swaps the
+runtime, and axe with contrast on. The page must import `zod-jitless.helper` first, as `main.ts` does,
+or zod makes a function from a string and Trusted Types reports it. Run axe through the protocol's
+evaluate, not `wait_for_function` or `add_script_tag`, which the page's policy blocks.
+
+## Known limits
+
+- Extended components arrive degraded: the page announces none.
+- A change of width class makes a new runtime and loses typed form values and the open state of
+  sections.
+- Numbers, percentages, sizes and times in a table follow the browser's locale (`Intl`), so the
+  same view reads differently in two browsers.
+- The page is drawn with `createRoot` and never hydrated.
+- Only Chrome has been checked. Firefox and Safari are untested.
+- The page does not mount `ConversationViews` yet: the conversation shell is another issue.
+- Two views of one extension are two regions with the same name (see `AXE_ALLOWANCES`).
+
 ## Lint rules that hold the source
 
 The source of the whole app, the gateway and the page, is checked with four rules that
