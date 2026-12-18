@@ -161,9 +161,20 @@ only: no `style` attribute, ever): `data-component` (the component's id, on the 
 holds its controls and its alerts), `data-press` (the control a plain click presses, unless the
 component is the button itself), `data-field` and `data-field-error` (a form's inputs and their
 messages), `data-option` (a choice's inputs), `data-confirm`, `data-sort` and `data-page`. The
-component's error is the first `role="alert"` inside it. A step that empties a radio has no
-gesture and throws, and a click on a component with nothing to press (a `confirm`'s own id) goes
-through the runtime, where it is refused as `confirm_required`.
+component's error is the first `role="alert"` inside it.
+
+The mount does two things as a user could not, both through the runtime and each only where no
+gesture exists. A click on a component with nothing to press (a `confirm`'s own id) is dispatched to
+the runtime, where it is refused as `confirm_required`. And a `choose` of NOTHING in a group of
+radios (every control in the group is a radio) writes an empty selection to the runtime's local state
+(`local().select`, the write a reset or a patch makes in the page) and then presses the component's
+real `Send` button, so the refusal (`invalid`), `select at least 1` and everything the user sees
+still come from the component. Why: a single choice has a least of one, so a user never puts a pick
+down, and the kit's `choose size []` is an artefact; the runtime forgets a pick after a send that went
+through, and keeps it after one the extension refused, which is when the stand-in is used. A checkbox
+group, and every selection with something in it, is clicked, and a catalogue that ignores a click
+still fails by fixture name. Everything else the clicks cannot do throws: two radios of a group
+picked together, and a radio left picked that the step does not want.
 
 Until the real components exist, `probeCatalogue(flaws?)` (`src/testing/probe-catalogue.fake.ts`)
 is the catalogue the mount is proved with: the minimal React catalogue for what only reads, and

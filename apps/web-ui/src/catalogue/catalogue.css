@@ -408,6 +408,352 @@ body {
   accent-color: var(--tone-border);
 }
 
+/* A button and what its action said: the style is a word, and a disabled one still reads as text. */
+.sw-button-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--sw-space) / 4);
+}
+
+.sw-button {
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--sw-rule);
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--sw-page-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sw-button[data-style='primary'] {
+  border-color: var(--sw-focus);
+  background: var(--sw-focus);
+  color: var(--sw-page-bg);
+}
+
+.sw-button[data-style='subtle'] {
+  border-color: transparent;
+  color: var(--sw-focus);
+  text-decoration: underline;
+}
+
+.sw-button[data-style='danger'] {
+  border-color: var(--tone-border);
+  color: var(--tone-fg);
+  font-weight: 600;
+}
+
+.sw-button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+@media (forced-colors: active) {
+  .sw-button[data-style='primary'] {
+    border-color: ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+}
+
+/* What an action said when it failed: bordered as well as coloured, so colour is not alone. */
+.sw-error {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-left: 3px solid var(--tone-border);
+  background: var(--tone-bg);
+}
+
+/* A form: a field is a label above its control, and what the runtime said about it right below. */
+.sw-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sw-space);
+  margin: 0;
+}
+
+.sw-form-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.sw-form-description {
+  margin: 0;
+  color: var(--sw-muted);
+}
+
+.sw-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--sw-space) / 2);
+}
+
+.sw-field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sw-space) / 4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sw-field legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.sw-field label {
+  font-weight: 600;
+}
+
+.sw-field[data-kind='toggle'] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.sw-field-input {
+  max-width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--sw-rule);
+  border-radius: 0.25rem;
+  background: var(--sw-page-bg);
+  color: var(--sw-page-fg);
+  font: inherit;
+}
+
+textarea.sw-field-input {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.sw-field-input[aria-invalid='true'] {
+  border-color: var(--tone-border);
+}
+
+.sw-field-help {
+  margin: 0;
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+/* A refusal is bordered as well as coloured, so it never rests on colour alone. */
+.sw-field-error {
+  margin: 0;
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--tone-border);
+  font-size: 0.875rem;
+}
+
+.sw-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sw-space) / 4);
+}
+
+/* One option of a choice or a multiselect: the control, its label, and its description below. */
+.sw-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  align-items: baseline;
+}
+
+.sw-option-description {
+  grid-column: 2;
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+/* A choice: its options in a group, the limits it asks, and the one button that sends the pick. */
+.sw-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--sw-space) / 2);
+}
+
+.sw-choice-group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sw-space) / 4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sw-choice-group legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.sw-choice-hint {
+  margin: 0;
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+/* A confirm: bordered in its tone, marked in text, and the child it gates set in. */
+.sw-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sw-space) / 2);
+  padding: var(--sw-space);
+  border: 2px solid var(--tone-border);
+  background: var(--tone-bg);
+}
+
+.sw-confirm-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.sw-confirm[data-tone='warning'] .sw-confirm-title::before {
+  content: '⚠ ';
+}
+
+.sw-confirm[data-tone='danger'] .sw-confirm-title::before {
+  content: '✗ ';
+}
+
+.sw-confirm-message {
+  margin: 0;
+}
+
+.sw-confirm-child {
+  padding-left: var(--sw-space);
+}
+
+/* A table: it scrolls inside its own region, never past the view, and a sortable heading is a button. */
+.sw-table {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sw-space) / 2);
+  min-width: 0;
+}
+
+.sw-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.sw-table-grid {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.sw-table-grid caption {
+  padding-bottom: calc(var(--sw-space) / 4);
+  font-weight: 600;
+  text-align: start;
+}
+
+.sw-table-grid th,
+.sw-table-grid td {
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--sw-rule);
+  text-align: start;
+  vertical-align: top;
+}
+
+.sw-table-grid thead th {
+  border-bottom-width: 2px;
+  white-space: nowrap;
+}
+
+.sw-table-grid [data-align='end'] {
+  text-align: end;
+}
+
+.sw-table-grid [data-align='center'] {
+  text-align: center;
+}
+
+.sw-sort {
+  display: inline-flex;
+  gap: 0.35em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sw-sort::after {
+  content: '↕';
+  color: var(--sw-muted);
+}
+
+[aria-sort='ascending'] .sw-sort::after {
+  content: '↑';
+  color: inherit;
+}
+
+[aria-sort='descending'] .sw-sort::after {
+  content: '↓';
+  color: inherit;
+}
+
+.sw-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--sw-space) / 4);
+}
+
+.sw-table-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--sw-space) / 2);
+}
+
+.sw-table-total,
+.sw-table-empty {
+  margin: 0;
+  color: var(--sw-muted);
+}
+
+/* An image: as wide as its size word allows, never wider than the view, and a state line when it is not there. */
+.sw-image {
+  max-width: 100%;
+  margin: 0;
+}
+
+.sw-image[data-size='small'] {
+  width: 8rem;
+}
+
+.sw-image[data-size='medium'] {
+  width: 20rem;
+}
+
+.sw-image[data-size='full'] {
+  width: 100%;
+}
+
+.sw-image-picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.sw-image figcaption,
+.sw-image-state {
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+.sw-image-description,
+.sw-image-state {
+  margin: 0;
+}
+
 /* A reader who asked for less motion gets none. */
 @media (prefers-reduced-motion: reduce) {
   * {
