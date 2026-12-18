@@ -42,7 +42,9 @@ function connectionOf(params: { channel: string; from: string; signal: AbortSign
   };
 
   // A real fetch fails a read when its signal aborts; the fake server's body does not know of it.
-  params.signal?.addEventListener('abort', release, { once: true });
+  // A signal that aborted before the request got here (a source left at once) has no event to come.
+  if (params.signal?.aborted) release();
+  else params.signal?.addEventListener('abort', release, { once: true });
 
   const iterator: AsyncIterator<SubscribeFrame> = {
     next: async () => {

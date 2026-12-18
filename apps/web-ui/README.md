@@ -320,6 +320,32 @@ client and never `fetch`: the client does the fetching, and the gateway adds the
 | `src/ports/__tests__/ports-actions-gateway.test.ts`    | Every route the ports use is forwarded; the download's forced headers and its body read through the gateway                                |
 | `src/ports/__tests__/ports-gateway.test.ts`            | The ports through the real gateway: the session cookie in, the token only on the gateway's side                                            |
 
+## ConversationViews
+
+`ConversationViews({ client, id })` draws the views of one conversation into a box that fits its
+container. The page does not mount it yet (the conversation shell is another issue): whoever builds
+that shell mounts it with `createRoot`, and never hydrates it.
+
+| File                                                     | What it does                                                                                                                  |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/views/conversation-views.component.tsx`             | `ConversationViews`: the provider, the transcript surface and the image loader, in a box the browser measures                 |
+| `src/views/create-web-runtime.helper.ts`                 | `createWebRuntime()`: the one place that makes a runtime, with the page's capabilities, actions and sources                   |
+| `src/views/web-capabilities.utils.ts`                    | `webCapabilities()`: what the page announces, derived from the catalogue and the surfaces it draws                            |
+| `src/views/views.constants.ts`                           | The announced surfaces (none), the 480 and 1024 px thresholds and the words for lost views                                    |
+| `src/views/views.types.ts`                               | `ConversationViewsProps`: the client and the conversation                                                                     |
+| `src/views/width-class.utils.ts`                         | `widthClassOf()`: `narrow` below 480 px, `wide` from 1024 px, else `medium`                                                   |
+| `src/views/use-width-class.helper.ts`                    | `useWidthClass()`: a `ResizeObserver` on the box; no class until it is measured                                               |
+| `src/views/use-fitted-runtime.helper.ts`                 | `useFittedRuntime()`: a new runtime for a new class, drawn once filled, the old one closed after                              |
+| `src/views/use-views-feed.helper.ts`                     | `useViewsFeed()`: the conversation's one shared feed, and whether it was lost                                                 |
+| `src/views/use-conversation-key.helper.ts`               | `useConversationKey()`: a key that changes with the id or the client, so another conversation starts over                     |
+| `src/testing/use-conversation-page.fake.ts`              | `useConversationPage()`: `ConversationViews` over a fake backend in StrictMode, resized by the test                           |
+| `src/testing/every-component-view.fake.ts`               | `everyComponentRoot()`: one view that holds all 16 core components and a log bound to a node                                  |
+| `src/views/__tests__/conversation-views.test.ts`         | Nothing drawn before the box is measured, the class and the swap, one watch, what is lost, unmount                            |
+| `src/views/__tests__/conversation-views-actions.test.ts` | The view of every component: nothing unsafe, a button and a form through the client, fixed words                              |
+| `src/views/__tests__/conversation-views-switch.test.ts`  | A changed id or client draws and fetches nothing of the old conversation, aborts its watch, and unmount closes both           |
+| `src/views/__tests__/conversation-views-harness.test.ts` | A harness view: a bare danger button sends nothing, the confirm's own confirm button sends exactly one call to the node named |
+| `src/views/__tests__/width-class.utils.test.ts`          | The thresholds, edge by edge                                                                                                  |
+
 ## Docs
 
 - [Design](docs/design.md): how it works, and how to extend it.
