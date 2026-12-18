@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Mounted } from '@sheavly/ui-runtime/conformance/conformance.types';
 import { drawLiveView } from '../../testing/draw-live-view.fake.js';
@@ -95,7 +95,9 @@ describe('an inline log is its title over its lines, in a block a keyboard can s
   it('draws a log with no title as a block alone, with no group to name', () => {
     draw({ type: 'log', lines: [{ text: [{ text: 'a' }] }, { text: [{ text: 'b' }] }] });
 
-    expect(screen.queryByRole('group')).toBeNull();
+    // The frame around every view is a group of its own; the log adds none.
+    expect(document.querySelector('.sw-log')?.getAttribute('role')).toBeNull();
+    expect(within(screen.getByRole('group')).queryByRole('group')).toBeNull();
     expect(lines()).toHaveLength(2);
   });
 });

@@ -12,15 +12,8 @@ export const AXE_DISABLED_RULES = ['color-contrast', 'region'] as const;
  * Rules a fixture may break and be let through, by fixture name, each with why. The gate wants no
  * violation at all: an entry is for a real one that cannot be fixed from the page's own code and
  * says so. A fixture or a rule that no longer needs its entry fails the gate until it is removed.
- * The three below are one finding: the frame names the region of each view by its owner alone
- * (an aria-label on a section), so two views of one extension are two landmarks with one name.
- * The fix is in the frame, a layer 2 component: make it a role=group (a group is no landmark) or
- * name it by owner and title.
+ * There is no allowance today: a named, justified entry would go here. The one finding there was
+ * (two views of one extension were two landmarks of one name) is fixed in the frame, which is a
+ * group, so the test that fails on a stale entry guards future entries only.
  */
-export const AXE_ALLOWANCES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'order/transcript-by-placedAt': { 'landmark-unique': 'two views of one owner, one name' },
-  'order/a-put-again-keeps-its-place': { 'landmark-unique': 'two views of one owner, one name' },
-  'snapshot/orders-its-views-by-placedAt': {
-    'landmark-unique': 'two views of one owner, one name',
-  },
-};
+export const AXE_ALLOWANCES: Readonly<Record<string, Readonly<Record<string, string>>>> = {};

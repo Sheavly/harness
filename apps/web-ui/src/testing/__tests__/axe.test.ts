@@ -71,4 +71,24 @@ describe('axe-core finds nothing wrong in the page ConversationViews makes', () 
       [],
     );
   });
+
+  it('gives no violation for two views of one owner: a group is no landmark, so no two share a name', async () => {
+    const page = open();
+
+    page.container.setAttribute('role', 'main');
+    page.put({ key: 'first', rev: 1, content: 'the first view' });
+    page.put({ key: 'second', rev: 1, content: 'the second view' });
+    await page.widthTo(1200);
+    await screen.findByText('the second view');
+
+    const frames = page.container.querySelectorAll('.sw-view');
+
+    expect([...frames].map((frame) => frame.getAttribute('aria-label'))).toEqual([
+      'build',
+      'build',
+    ]);
+    expect(await axeViolationsIn({ root: page.container, disabled: ['color-contrast'] })).toEqual(
+      [],
+    );
+  });
 });

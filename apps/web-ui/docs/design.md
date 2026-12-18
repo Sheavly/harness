@@ -298,7 +298,9 @@ component reaches the page already degraded to core ones by the runtime (its fal
 text, or a marker). The optional surfaces announced are none (`WEB_ANNOUNCED_SURFACES`), so a view
 meant for the status line, a panel or a notification is placed on the transcript and nothing is
 lost. `ViewFrame` is the frame the page gives every view: it names whose the view is from the
-runtime's attribution, never from the view.
+runtime's attribution, never from the view. It is a `div` with `role="group"` named by the owner,
+not a landmark, so two views of one extension are two groups of one name and not two identical
+regions; its header is a `div` too, since a `header` outside a section is a banner landmark.
 
 Every component draws text as React text, with classes and `data-*` attributes only, and the one
 stylesheet (`catalogue.css`) is a file the policy allows. Nothing in the catalogue calls `fetch`:
@@ -380,9 +382,9 @@ or what a browser does with a document, which is for the real-browser check.
 there: `catalogue-stylesheet.test.ts` holds each tone to 4.5:1 in light and dark, and the real-browser
 axe run (with contrast on) is evidence for the pull request. `region` is off for fixtures, which are
 fragments, and on for the page `ConversationViews` makes inside a `main`. Violations are listed
-by name and with a reason in `AXE_ALLOWANCES`: a violation that cannot be fixed from the page's own
-code is named there with why. The test that fails on a stale entry guards the entries that exist;
-with none, it proves nothing. `axe-core` is a
+by name and with a reason in `AXE_ALLOWANCES`, a table with no entry today: a violation that cannot
+be fixed from the page's own code is named there with why. The test that fails on a stale entry
+guards future entries only; while the table is empty it proves nothing. `axe-core` is a
 development dependency only: the licence check walks what a workspace needs at run time and never
 its development dependencies, and `bundle-build.test.ts` fails if the built page carries any of it.
 
@@ -411,7 +413,6 @@ evaluate, not `wait_for_function` or `add_script_tag`, which the page's policy b
 - The page is drawn with `createRoot` and never hydrated.
 - Only Chrome has been checked. Firefox and Safari are untested.
 - The page does not mount `ConversationViews` yet: the conversation shell is another issue.
-- Two views of one extension are two regions with the same name (see `AXE_ALLOWANCES`).
 
 ## Lint rules that hold the source
 
