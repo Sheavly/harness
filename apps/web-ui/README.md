@@ -153,6 +153,37 @@ server address before it looks for anything). The launcher finds the server and 
 passes its URL and token as arguments, and opens the browser on `issueLaunchUrl()` without a
 shell.
 
+A web catalogue is proved under jsdom with the shared conformance suites
+([Testing the catalogue](docs/design.md#testing-the-catalogue)); these test modules are what a
+catalogue's own test file calls, and all of them are fakes, never imported by the page.
+
+| Test module                                              | What it does                                                                                             |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `src/testing/dom-mount.fake.ts`                          | `mountDomWith()`: the `(fixture) => Mounted` of the three conformance suites, drawn with `react-dom`     |
+| `src/testing/dom-mount.types.ts`                         | `DomMountParams`, `ActionRecorder`, `ResizeStandIn`, `ProbeFlaws` and `ProbeGesture`                     |
+| `src/testing/dom-interact.fake.ts`                       | `domInteractions()`: performs an interaction step with `user-event` on the page's own controls           |
+| `src/testing/recording-actions.fake.ts`                  | `recordActions()`: a runtime that writes down the answer of every dispatch and confirm                   |
+| `src/testing/accessible-text.fake.ts`                    | `accessibleTextOf()`: what a user reads of a DOM subtree, since jsdom has no `innerText`                 |
+| `src/testing/probe-catalogue.fake.ts`                    | `probeCatalogue()`: a catalogue of fakes, with flaws on request, that proves the mount before components |
+| `src/testing/resize.fake.ts`                             | `installResizeObserver()`: the `ResizeObserver` jsdom lacks, driven by the test                          |
+| `src/testing/probe-render.fake.ts`                       | `rendered()`: draws a hook-using component as a runtime renderer, as the probe's entries need            |
+| `src/testing/unsafe-probe.fake.ts`                       | `unsafeRenderers()`: the probe's text and image drawn the unsafe ways a sweep must refuse                |
+| `src/testing/probe-token.fake.ts`                        | `tokenOf()`: the `v-` token a catalogue derives for an id or a name, never from a view string            |
+| `src/testing/safe-dom.constants.ts`                      | The allow-lists of elements and attributes, their value rules, the schemes and hidden characters         |
+| `src/testing/safe-dom-values.fake.ts`                    | `valueProblem()`: why a value is refused (tokens, classes, roles, types, `autocomplete`, numbers)        |
+| `src/testing/safe-dom-references.fake.ts`                | `referenceProblems()`: ids unique and references resolved within each tree root; a `for` to a labelable  |
+| `src/testing/safe-dom.fake.ts`                           | `unsafeMarkupIn()`: every unsafe thing in a DOM, through shadow roots and templates, by name             |
+| `src/testing/page-watch.fake.ts`                         | `watchPage()`: sweeps what a script adds or changes, even set and removed; records `attachShadow`        |
+| `src/testing/fixture-sweep.fake.ts`                      | `sweepFixtures()`: mounts every fixture of the three suites and the hostile views and sweeps each DOM    |
+| `src/testing/hostile-fixture.fake.ts`                    | The hostile views: markup in 14 components, answers full of markup, links that run code                  |
+| `src/testing/hostile-fixture.constants.ts`               | `HOSTILE_MARKUP`, its plain twin, and the names and component count of the hostile views                 |
+| `src/testing/__tests__/dom-mount.fake.test.ts`           | The three suites through the mount, and the mount failing by fixture name for a broken catalogue         |
+| `src/testing/__tests__/safe-dom.fake.test.ts`            | Each element and attribute the allow-lists refuse fails by name, and each they allow passes              |
+| `src/testing/__tests__/safe-dom-references.fake.test.ts` | Ids and references per tree root (shadow roots), and what a label may label                              |
+| `src/testing/__tests__/page-watch.fake.test.ts`          | The observer judges a node alone: a label before its input is no false reference problem                 |
+| `src/testing/__tests__/safe-dom-values.fake.test.ts`     | The value rules: tokens, references, roles, types, `autocomplete`, `pattern`, links, flags               |
+| `src/testing/__tests__/dom-safety.test.ts`               | The sweep over every fixture finds nothing, and fails in exactly the fixtures that draw unsafely         |
+
 ## Docs
 
 - [Design](docs/design.md): how it works, and how to extend it.

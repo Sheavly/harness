@@ -121,6 +121,7 @@ flowchart BT
   ui_runtime --> ui
   web --> agents
   web_ui --> client
+  web_ui --> ui_react
   workspace --> runtime
   sheavly --> backend
   sheavly --> terminal

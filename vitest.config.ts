@@ -1,4 +1,4 @@
-import { defaultServerConditions } from 'vite';
+import { defaultClientConditions, defaultServerConditions } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /** Workspace packages export their source under this condition (see `tsconfig.base.json`). */
@@ -7,8 +7,11 @@ const SOURCE_CONDITION = '@sheavly/source';
 const ALL_WORKSPACES_MODE = 'all';
 
 export default defineConfig(({ mode }) => ({
-  // Tests import workspace packages from source, so nothing is built before `vitest`.
+  // Tests import workspace packages from source, so nothing is built before `vitest`. A test in the
+  // node environment is resolved as a server module (`ssr`); one under `// @vitest-environment
+  // jsdom` is a client module, which only `resolve.conditions` reaches.
   ssr: { resolve: { conditions: [SOURCE_CONDITION, ...defaultServerConditions] } },
+  resolve: { conditions: [SOURCE_CONDITION, ...defaultClientConditions] },
   test: {
     // Tests live in __tests__ folders (enforced by ESLint too, so none is silently skipped), in
     // every workspace (the ESLint rules are tested with RuleTester), in scripts/ and the hooks.

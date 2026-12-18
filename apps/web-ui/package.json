@@ -37,12 +37,17 @@
   "dependencies": {
     "@sheavly/client": "^0.0.0",
     "@sheavly/protocol": "^0.1.0",
+    "@sheavly/ui-react": "^0.0.0",
+    "@sheavly/ui-runtime": "^0.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@sheavly/testing": "^0.0.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
