@@ -1,0 +1,418 @@
+/*
+ * The catalogue's one stylesheet. The page's policy allows no inline style, so every look is a rule
+ * here, chosen by a class (`sw-…`) or by a `data-*` attribute the components set from a short list
+ * of words: `data-tone`, `data-width`, `data-size`, `data-gap`. No rule loads anything (no
+ * `@import`, no `url()`): fonts are the system's. A component never computes a colour.
+ *
+ * The tones come first and in this order (light, dark, forced colours) because a test reads them
+ * back and checks that each tone's text is readable on the page and on its own tint.
+ */
+
+:root {
+  color-scheme: light dark;
+  --sw-page-bg: #ffffff;
+  --sw-page-fg: #1f2328;
+  --sw-rule: #8c959f;
+  --sw-muted: #57606a;
+  --sw-focus: #0550ae;
+  --sw-space: 0.75rem;
+  --sw-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sw-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+[data-tone='neutral'] {
+  --tone-fg: #1f2328;
+  --tone-bg: #ffffff;
+  --tone-border: #8c959f;
+}
+
+[data-tone='muted'] {
+  --tone-fg: #57606a;
+  --tone-bg: #f6f8fa;
+  --tone-border: #8c959f;
+}
+
+[data-tone='accent'] {
+  --tone-fg: #0550ae;
+  --tone-bg: #ddf4ff;
+  --tone-border: #0550ae;
+}
+
+[data-tone='info'] {
+  --tone-fg: #0a3069;
+  --tone-bg: #ddf4ff;
+  --tone-border: #0969da;
+}
+
+[data-tone='success'] {
+  --tone-fg: #0f5323;
+  --tone-bg: #dafbe1;
+  --tone-border: #1a7f37;
+}
+
+[data-tone='warning'] {
+  --tone-fg: #6a4600;
+  --tone-bg: #fff8c5;
+  --tone-border: #9a6700;
+}
+
+[data-tone='danger'] {
+  --tone-fg: #a40e26;
+  --tone-bg: #ffebe9;
+  --tone-border: #cf222e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sw-page-bg: #0d1117;
+    --sw-page-fg: #e6edf3;
+    --sw-rule: #6e7681;
+    --sw-muted: #9198a1;
+    --sw-focus: #79c0ff;
+  }
+
+  [data-tone='neutral'] {
+    --tone-fg: #e6edf3;
+    --tone-bg: #0d1117;
+    --tone-border: #6e7681;
+  }
+
+  [data-tone='muted'] {
+    --tone-fg: #9198a1;
+    --tone-bg: #161b22;
+    --tone-border: #6e7681;
+  }
+
+  [data-tone='accent'] {
+    --tone-fg: #79c0ff;
+    --tone-bg: #0c2d6b;
+    --tone-border: #79c0ff;
+  }
+
+  [data-tone='info'] {
+    --tone-fg: #a5d6ff;
+    --tone-bg: #0c2d6b;
+    --tone-border: #58a6ff;
+  }
+
+  [data-tone='success'] {
+    --tone-fg: #7ee787;
+    --tone-bg: #0f2d1a;
+    --tone-border: #3fb950;
+  }
+
+  [data-tone='warning'] {
+    --tone-fg: #f2cc60;
+    --tone-bg: #3a2d00;
+    --tone-border: #d29922;
+  }
+
+  [data-tone='danger'] {
+    --tone-fg: #ffa198;
+    --tone-bg: #490202;
+    --tone-border: #f85149;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --sw-rule: CanvasText;
+    --sw-muted: CanvasText;
+    --sw-focus: Highlight;
+  }
+
+  [data-tone] {
+    --tone-fg: CanvasText;
+    --tone-bg: Canvas;
+    --tone-border: CanvasText;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--sw-page-bg);
+  color: var(--sw-page-fg);
+  font-family: var(--sw-font);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+[data-tone] {
+  color: var(--tone-fg);
+}
+
+/* Text only a screen reader reads: the word that says a tone, so colour is never the only signal. */
+.sw-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Every control that takes the keyboard shows where it is. */
+:focus-visible {
+  outline: 2px solid var(--sw-focus);
+  outline-offset: 2px;
+}
+
+/* A view and the header that says whose it is. */
+.sw-view {
+  margin: var(--sw-space) 0;
+  border-left: 3px solid var(--sw-rule);
+  padding-left: var(--sw-space);
+}
+
+.sw-view-header {
+  font-weight: 600;
+}
+
+.sw-view-body {
+  margin-top: calc(var(--sw-space) / 2);
+}
+
+/* A stack and the gap its view asked for. */
+.sw-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.sw-stack[data-gap='none'] {
+  gap: 0;
+}
+
+.sw-stack[data-gap='small'] {
+  gap: calc(var(--sw-space) / 2);
+}
+
+.sw-stack[data-gap='normal'] {
+  gap: var(--sw-space);
+}
+
+.sw-divider {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--sw-rule);
+  margin: var(--sw-space) 0;
+}
+
+/* A section, its title, its buttons and its body. */
+.sw-section-title {
+  margin: 0 0 calc(var(--sw-space) / 2);
+  font-size: 1.1rem;
+}
+
+.sw-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--sw-space) / 2);
+  margin-bottom: calc(var(--sw-space) / 2);
+}
+
+.sw-section-body[hidden] {
+  display: none;
+}
+
+.sw-section[data-width='narrow'] .sw-section-body {
+  padding-left: 0;
+}
+
+.sw-section[data-width='medium'] .sw-section-body,
+.sw-section[data-width='wide'] .sw-section-body {
+  padding-left: var(--sw-space);
+}
+
+/* The button that folds a section looks like its heading, and says what it does with a mark. */
+.sw-disclosure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sw-disclosure::before {
+  content: '▸';
+}
+
+.sw-disclosure[aria-expanded='true']::before {
+  content: '▾';
+}
+
+/* Text: line breaks kept, a size by word, and a one-line form that ends in an ellipsis. */
+.sw-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.sw-text[data-size='small'] {
+  font-size: 0.875rem;
+}
+
+.sw-text[data-size='large'] {
+  font-size: 1.25rem;
+}
+
+.sw-text[data-wrap='truncate'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-list {
+  margin: 0;
+  padding-left: calc(var(--sw-space) * 1.5);
+}
+
+/* Code: a block that scrolls inside the view, never past it, and numbers the stylesheet draws. */
+.sw-code {
+  margin: 0;
+}
+
+.sw-code-block {
+  margin: 0;
+  padding: calc(var(--sw-space) / 2);
+  overflow: auto;
+  border: 1px solid var(--sw-rule);
+  font-family: var(--sw-mono);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: pre;
+}
+
+.sw-code[data-wrap='wrap'] .sw-code-block {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sw-code-line {
+  display: block;
+}
+
+.sw-code-line::before {
+  content: attr(data-line);
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: 1ch;
+  text-align: end;
+  color: var(--sw-muted);
+  user-select: none;
+}
+
+.sw-code-line mark {
+  background: transparent;
+  color: inherit;
+  border-left: 3px solid var(--sw-focus);
+  margin-left: -3px;
+  font-weight: 600;
+}
+
+.sw-code-cut {
+  margin: calc(var(--sw-space) / 4) 0 0;
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+/* A log: a block that scrolls inside the view, lines kept as they are, and a status for a failure. */
+.sw-log-title {
+  margin: 0 0 calc(var(--sw-space) / 4);
+  font-weight: 600;
+}
+
+.sw-log-block {
+  max-height: 24rem;
+  margin: 0;
+  padding: calc(var(--sw-space) / 2);
+  overflow: auto;
+  border: 1px solid var(--sw-rule);
+  font-family: var(--sw-mono);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sw-log[data-width='wide'] .sw-log-block {
+  max-height: 32rem;
+}
+
+.sw-log-line {
+  display: block;
+}
+
+.sw-log-status {
+  margin: calc(var(--sw-space) / 4) 0 0;
+}
+
+.sw-log-status:empty {
+  display: none;
+}
+
+/* A link: the anchor, and the destination that is always printed beside it. */
+.sw-link-line {
+  margin: 0;
+}
+
+.sw-link-anchor {
+  color: var(--sw-focus);
+  text-decoration: underline;
+}
+
+.sw-link-destination {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+/* A key and its value: beside each other, and one above the other on a narrow surface. */
+.sw-kv {
+  display: grid;
+  gap: calc(var(--sw-space) / 2);
+  margin: 0;
+}
+
+.sw-kv-item dt {
+  font-weight: 600;
+}
+
+.sw-kv-item dd {
+  margin: 0;
+}
+
+.sw-kv[data-width='medium'] .sw-kv-item,
+.sw-kv[data-width='wide'] .sw-kv-item {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 3fr;
+  gap: var(--sw-space);
+}
+
+.sw-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--sw-space) / 2);
+}
+
+.sw-progress-bar {
+  flex: 0 1 12rem;
+  min-width: 6rem;
+  accent-color: var(--tone-border);
+}
+
+/* A reader who asked for less motion gets none. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+    transition: none;
+    animation: none;
+  }
+}

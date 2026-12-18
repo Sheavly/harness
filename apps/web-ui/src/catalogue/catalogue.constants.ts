@@ -1,0 +1,64 @@
+/** The tone a component with none, or with a word that is not one of the protocol's, is drawn in. */
+export const NEUTRAL_TONE = 'neutral';
+
+/**
+ * The tones whose meaning is also said in a word, drawn before the text for a reader who sees no
+ * colour: tone is never the only signal (spec §7.6). `neutral`, `muted` and `accent` mean nothing
+ * a word would add.
+ */
+export const TONE_WORDS = {
+  info: 'info',
+  success: 'success',
+  warning: 'warning',
+  danger: 'danger',
+};
+
+/** The class of text only a screen reader reads: the word that says a tone, and nothing else. */
+export const SCREEN_READER_CLASS = 'sw-sr-only';
+
+/**
+ * The heading levels a section may draw: the page's own heading is the first level, so a view's
+ * sections start at the second, and HTML has no level past the sixth.
+ */
+export const FIRST_SECTION_HEADING = 2;
+export const LAST_SECTION_HEADING = 6;
+
+/** What every id, name and reference the catalogue derives starts with (`TOKEN_PATTERN` of the sweep). */
+export const TOKEN_PREFIX = 'v-';
+
+/** What `useId` writes besides letters and digits (colons, guillemets, underscores), which a token may not hold. */
+export const NOT_TOKEN_CHARACTER = /[^a-z0-9]/gu;
+
+/** The words a stack's gap has as `data-gap`, so the stylesheet and the component agree on them. */
+export const DEFAULT_STACK_GAP = 'normal';
+
+/** The size and the wrap a text has when its view names none, or names a word that is not one. */
+export const DEFAULT_SIZE = 'normal';
+export const DEFAULT_TEXT_WRAP = 'wrap';
+
+/** The most lines of code drawn: a page that draws a hundred thousand lines of one view is not usable. */
+export const MAX_CODE_LINES_DRAWN = 2000;
+
+/** The most lines of a log drawn, newest kept: a followed source can give far more than a page can hold. */
+export const MAX_LOG_LINES_DRAWN = 2000;
+
+/** How far from the bottom, in pixels, a log still counts as read to its end, so a rounding does not stop it following. */
+export const FOLLOW_SLACK_PIXELS = 4;
+
+/** What a progress shows as its percent: whole numbers, rounded down so nothing reads as done early. */
+export const PERCENT_SCALE = 100;
+
+/** The `max` of every `<progress>`: its `value` is always the fraction done, 0 to 1, in four decimals. */
+export const PROGRESS_MAX = '1';
+export const PROGRESS_DECIMALS = 4;
+
+/** The state a progress is drawn in when its view names a word that is not one of the four. */
+export const DEFAULT_PROGRESS_STATE = 'running';
+
+/** The tone a progress is drawn in, by its state: a failure and a finish are said by colour and by the state's word. */
+export const PROGRESS_TONES = {
+  running: 'neutral',
+  paused: 'warning',
+  done: 'success',
+  failed: 'danger',
+};

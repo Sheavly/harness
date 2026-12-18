@@ -1,0 +1,96 @@
+import type { ReactNode } from 'react';
+import type {
+  ComponentId,
+  ViewInline,
+  ViewLinkTarget,
+  ViewTone,
+} from '@sheavly/protocol/view/view.types';
+import type { ViewFrameRender } from '@sheavly/ui-react/provider/provider.types';
+import type { WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+
+/** What the attribution frame of a view is called with: who the view belongs to, and the view. */
+export type AttributionFrameProps = Parameters<ViewFrameRender>[0];
+
+/**
+ * What `InlineRuns` draws: a string, or runs, each with the marks and the tone it names. `plain`
+ * draws a link in the runs as text with its destination and no anchor, for a place where an anchor
+ * may not stand (inside a button, or a heading that is one).
+ */
+export type InlineRunsProps = { inline: ViewInline; plain?: boolean };
+
+/**
+ * Where a link goes and what is shown of it. An `anchor` is a destination the browser may follow
+ * (`href` is the URL as it will follow it, `external` when it leaves the page); a `text` one is
+ * shown and never followed. `shown` is the destination the page prints, always.
+ */
+export type LinkDestination =
+  | { kind: 'anchor'; href: string; shown: string; external: boolean }
+  | { kind: 'text'; shown: string };
+
+/**
+ * What a link draws: where it goes, and the label it has (nothing when it names none).
+ * `followable: false` draws it as text with its destination even where it could be followed.
+ */
+export type LinkTargetProps = {
+  target: ViewLinkTarget;
+  children?: ReactNode;
+  followable?: boolean;
+};
+
+/** One line of a log as it is drawn: its runs, already safe, and the tone it names. */
+export type LogLine = { runs: ViewInline; tone: ViewTone | undefined };
+
+/**
+ * What a log draws, inline or bound: its title, the lines to show (the newest, at most 2,000) and
+ * how many older ones are left out, whether the source failed, whether the view asks it to follow
+ * the end, and the width class. `bound` says a live source feeds it, which is what makes the status
+ * a live region from the first render.
+ */
+export type LogViewProps = {
+  title: ViewInline | undefined;
+  lines: LogLine[];
+  hidden: number;
+  failed: boolean;
+  bound: boolean;
+  follow: boolean;
+  widthClass: WidthClass;
+};
+
+/** One line of a code block as it is drawn: its number, its safe text and whether a highlight covers it. */
+export type CodeLine = { number: number; text: string; highlighted: boolean };
+
+/** The lines of a code block that are drawn, and how many past the cap are not. */
+export type CodeLines = { lines: CodeLine[]; hidden: number };
+
+/** The heading elements a section may draw. */
+export type HeadingTag = 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+
+/**
+ * What a section draws, whether it folds or not: the heading (its content differs, a plain title
+ * or a disclosure button), the buttons the view gave it, the width class, and the body. The
+ * tokens are what the catalogue derives for the `id` of the heading and of the body, never a
+ * string of a view. `body` is given when a button controls the body, and `open` is `false` only
+ * for a folded section.
+ */
+export type SectionShellProps = {
+  tag: HeadingTag;
+  headingToken: string;
+  heading: ReactNode;
+  actions: ReactNode[];
+  widthClass: WidthClass;
+  children?: ReactNode;
+  body?: { token: string; open: boolean };
+};
+
+/**
+ * What a section that folds draws: the component id its state is kept under, whether the view has
+ * it open to begin with, the token of its body, the title the button holds, and the rest of what
+ * any section draws.
+ */
+export type CollapsibleSectionProps = {
+  id: ComponentId;
+  startsOpen: boolean;
+  bodyToken: string;
+  title: ReactNode;
+  shell: Omit<SectionShellProps, 'heading' | 'body'>;
+};

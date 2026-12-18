@@ -8,6 +8,9 @@
     // The page (`src/shell`) runs in a browser and needs the DOM types; the gateway shares the
     // project, so its code sees them too, and `src/shell` imports nothing from the gateway.
     "lib": ["es2024", "dom", "dom.iterable"],
+    // Node's types, as the base config has them, and Vite's client types, which say that importing
+    // a `.css` file is allowed: the page's entry imports its one stylesheet for its effect.
+    "types": ["node", "vite/client"],
     "outDir": "dist",
     "noEmit": true
   },

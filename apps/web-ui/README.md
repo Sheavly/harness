@@ -157,32 +157,94 @@ A web catalogue is proved under jsdom with the shared conformance suites
 ([Testing the catalogue](docs/design.md#testing-the-catalogue)); these test modules are what a
 catalogue's own test file calls, and all of them are fakes, never imported by the page.
 
-| Test module                                              | What it does                                                                                             |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `src/testing/dom-mount.fake.ts`                          | `mountDomWith()`: the `(fixture) => Mounted` of the three conformance suites, drawn with `react-dom`     |
-| `src/testing/dom-mount.types.ts`                         | `DomMountParams`, `ActionRecorder`, `ResizeStandIn`, `ProbeFlaws` and `ProbeGesture`                     |
-| `src/testing/dom-interact.fake.ts`                       | `domInteractions()`: performs an interaction step with `user-event` on the page's own controls           |
-| `src/testing/recording-actions.fake.ts`                  | `recordActions()`: a runtime that writes down the answer of every dispatch and confirm                   |
-| `src/testing/accessible-text.fake.ts`                    | `accessibleTextOf()`: what a user reads of a DOM subtree, since jsdom has no `innerText`                 |
-| `src/testing/probe-catalogue.fake.ts`                    | `probeCatalogue()`: a catalogue of fakes, with flaws on request, that proves the mount before components |
-| `src/testing/resize.fake.ts`                             | `installResizeObserver()`: the `ResizeObserver` jsdom lacks, driven by the test                          |
-| `src/testing/probe-render.fake.ts`                       | `rendered()`: draws a hook-using component as a runtime renderer, as the probe's entries need            |
-| `src/testing/unsafe-probe.fake.ts`                       | `unsafeRenderers()`: the probe's text and image drawn the unsafe ways a sweep must refuse                |
-| `src/testing/probe-token.fake.ts`                        | `tokenOf()`: the `v-` token a catalogue derives for an id or a name, never from a view string            |
-| `src/testing/safe-dom.constants.ts`                      | The allow-lists of elements and attributes, their value rules, the schemes and hidden characters         |
-| `src/testing/safe-dom-values.fake.ts`                    | `valueProblem()`: why a value is refused (tokens, classes, roles, types, `autocomplete`, numbers)        |
-| `src/testing/safe-dom-references.fake.ts`                | `referenceProblems()`: ids unique and references resolved within each tree root; a `for` to a labelable  |
-| `src/testing/safe-dom.fake.ts`                           | `unsafeMarkupIn()`: every unsafe thing in a DOM, through shadow roots and templates, by name             |
-| `src/testing/page-watch.fake.ts`                         | `watchPage()`: sweeps what a script adds or changes, even set and removed; records `attachShadow`        |
-| `src/testing/fixture-sweep.fake.ts`                      | `sweepFixtures()`: mounts every fixture of the three suites and the hostile views and sweeps each DOM    |
-| `src/testing/hostile-fixture.fake.ts`                    | The hostile views: markup in 14 components, answers full of markup, links that run code                  |
-| `src/testing/hostile-fixture.constants.ts`               | `HOSTILE_MARKUP`, its plain twin, and the names and component count of the hostile views                 |
-| `src/testing/__tests__/dom-mount.fake.test.ts`           | The three suites through the mount, and the mount failing by fixture name for a broken catalogue         |
-| `src/testing/__tests__/safe-dom.fake.test.ts`            | Each element and attribute the allow-lists refuse fails by name, and each they allow passes              |
-| `src/testing/__tests__/safe-dom-references.fake.test.ts` | Ids and references per tree root (shadow roots), and what a label may label                              |
-| `src/testing/__tests__/page-watch.fake.test.ts`          | The observer judges a node alone: a label before its input is no false reference problem                 |
-| `src/testing/__tests__/safe-dom-values.fake.test.ts`     | The value rules: tokens, references, roles, types, `autocomplete`, `pattern`, links, flags               |
-| `src/testing/__tests__/dom-safety.test.ts`               | The sweep over every fixture finds nothing, and fails in exactly the fixtures that draw unsafely         |
+| Test module                                              | What it does                                                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `src/testing/dom-mount.fake.ts`                          | `mountDomWith()`: the `(fixture) => Mounted` of the three conformance suites, drawn with `react-dom`         |
+| `src/testing/dom-mount.types.ts`                         | `DomMountParams`, `ActionRecorder`, `ResizeStandIn`, `ProbeFlaws` and `ProbeGesture`                         |
+| `src/testing/dom-interact.fake.ts`                       | `domInteractions()`: performs an interaction step with `user-event` on the page's own controls               |
+| `src/testing/recording-actions.fake.ts`                  | `recordActions()`: a runtime that writes down the answer of every dispatch and confirm                       |
+| `src/testing/accessible-text.fake.ts`                    | `accessibleTextOf()`: what a user reads of a DOM subtree, since jsdom has no `innerText`                     |
+| `src/testing/probe-catalogue.fake.ts`                    | `probeCatalogue()`: a catalogue of fakes, with flaws on request, that proves the mount before components     |
+| `src/testing/resize.fake.ts`                             | `installResizeObserver()`: the `ResizeObserver` jsdom lacks, driven by the test                              |
+| `src/testing/probe-render.fake.ts`                       | `rendered()`: draws a hook-using component as a runtime renderer, as the probe's entries need                |
+| `src/testing/unsafe-probe.fake.ts`                       | `unsafeRenderers()`: the probe's text and image drawn the unsafe ways a sweep must refuse                    |
+| `src/testing/probe-token.fake.ts`                        | `tokenOf()`: the `v-` token a catalogue derives for an id or a name, never from a view string                |
+| `src/testing/safe-dom.constants.ts`                      | The allow-lists of elements and attributes, their value rules, the schemes and hidden characters             |
+| `src/testing/safe-dom-values.fake.ts`                    | `valueProblem()`: why a value is refused (tokens, classes, roles, types, `autocomplete`, numbers)            |
+| `src/testing/safe-dom-references.fake.ts`                | `referenceProblems()`: ids unique and references resolved within each tree root; a `for` to a labelable      |
+| `src/testing/safe-dom.fake.ts`                           | `unsafeMarkupIn()`: every unsafe thing in a DOM, through shadow roots and templates, by name                 |
+| `src/testing/page-watch.fake.ts`                         | `watchPage()`: sweeps what a script adds or changes, even set and removed; records `attachShadow`            |
+| `src/testing/fixture-sweep.fake.ts`                      | `sweepFixtures()`: mounts every fixture of the three suites and the hostile views and sweeps each DOM        |
+| `src/testing/hostile-fixture.fake.ts`                    | The hostile views: markup in 14 components, answers full of markup, links that run code                      |
+| `src/testing/hostile-fixture.constants.ts`               | `HOSTILE_MARKUP`, its plain twin, and the names and component count of the hostile views                     |
+| `src/testing/__tests__/dom-mount.fake.test.ts`           | The three suites through the mount, and the mount failing by fixture name for a broken catalogue             |
+| `src/testing/__tests__/safe-dom.fake.test.ts`            | Each element and attribute the allow-lists refuse fails by name, and each they allow passes                  |
+| `src/testing/__tests__/safe-dom-references.fake.test.ts` | Ids and references per tree root (shadow roots), and what a label may label                                  |
+| `src/testing/__tests__/page-watch.fake.test.ts`          | The observer judges a node alone: a label before its input is no false reference problem                     |
+| `src/testing/__tests__/safe-dom-values.fake.test.ts`     | The value rules: tokens, references, roles, types, `autocomplete`, `pattern`, links, flags                   |
+| `src/testing/__tests__/dom-safety.test.ts`               | The sweep over every fixture finds nothing, and fails in exactly the fixtures that draw unsafely             |
+| `src/testing/partial-catalogue.fake.ts`                  | `partialCatalogue()`: the real components so far over the probe's fakes for the rest; goes when all 16 exist |
+| `src/testing/draw-view.fake.ts`                          | `drawView()`: draws one view as the page does, in the attribution frame, for a component's own test          |
+| `src/testing/use-drawn-views.fake.ts`                    | `useDrawnViews()`: draws views for a test file and takes the latest down after each test                     |
+| `src/testing/draw-live-view.fake.ts`                     | `drawLiveView()`: draws a view whose logs follow scripted nodes, as the page does                            |
+| `src/testing/stylesheet-palette.types.ts`                | `TonePair` and `SchemeColours`: a tone's text and tint, and the colours of one colour scheme                 |
+| `src/testing/stylesheet-palette.fake.ts`                 | `palettesOf()` and `contrastRatio()`: the tone colours the stylesheet sets, and WCAG contrast between two    |
+
+## The catalogue
+
+The page draws a view with one component for each of the core components (spec §8, §13.4 and
+§13.5), in `src/catalogue/`. It is built a few components at a time; these exist so far: `stack`,
+`section` (a disclosure when the view lets it fold), `divider`, `list`, `text`, `code`, `kv`,
+`progress`, `link` and `log`, and the attribution frame every view is drawn in. Every word a view holds is a React text node, made safe by the protocol's own
+`safeText`, so nothing is read as markup. There is no `style` attribute and no `style` prop: the
+page's policy allows no inline style, so a look is a class (`sw-…`) or a `data-*` attribute set
+from a short list of words (`data-tone`, `data-width`, `data-gap`), and one stylesheet gives
+each a rule. An `id`, a `name` and a reference are tokens the catalogue derives (`v-…`), never a
+string of a view.
+
+| Module                                                  | What it does                                                                                   |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/catalogue/catalogue.css`                           | The one stylesheet: tones in light, dark and forced colours, focus rings, gaps, widths         |
+| `src/catalogue/stack.component.tsx`                     | `Stack`: its children in order, `data-gap` apart                                               |
+| `src/catalogue/divider.component.tsx`                   | `Divider`: a thematic break                                                                    |
+| `src/catalogue/list.component.tsx`                      | `List`: an ordered or unordered list, one item for each component the runtime drew             |
+| `src/catalogue/text.component.tsx`                      | `Text`: a paragraph of inline text in its size and tone, a tone that means something in a word |
+| `src/catalogue/code.component.tsx`                      | `Code`: numbered lines in a focusable scroll block, highlights in a `mark`, at most 2,000      |
+| `src/catalogue/kv.component.tsx`                        | `Kv`: a description list of labels and values, labels above values on a narrow surface         |
+| `src/catalogue/progress.component.tsx`                  | `Progress`: the native bar and a status that says the percent and the state in words           |
+| `src/catalogue/link.component.tsx`                      | `Link`: its label and where it goes, which is always printed beside it                         |
+| `src/catalogue/link-target.component.tsx`               | `LinkTarget`: an anchor for an address that is safe to follow, text for the rest               |
+| `src/catalogue/link-target.utils.ts`                    | `linkDestinationOf()`: followed or only shown, and the address as the browser reads it         |
+| `src/catalogue/log.component.tsx`                       | `Log`: the lines it holds, or the lines of the node it is bound to                             |
+| `src/catalogue/bound-log.component.tsx`                 | `BoundLog`: follows a node's output through the runtime and draws its lines as safe runs       |
+| `src/catalogue/log-view.component.tsx`                  | `LogView`: the title, a scrollable block of lines and the status that says a failure           |
+| `src/catalogue/log-lines.utils.ts`                      | The lines of a log, inline or followed, through `sgrToRuns`, the newest 2,000                  |
+| `src/catalogue/follow-bottom.helper.ts`                 | `useFollowBottom()`: keeps the end in view while the reader is at the end, never the focus     |
+| `src/catalogue/code-lines.utils.ts`                     | `codeLinesOf()`: the lines of a code block with numbers, highlights and the count left out     |
+| `src/catalogue/progress-value.utils.ts`                 | `fractionOf()`, `percentOf()` and `barValueOf()`: how far a progress is, in three forms        |
+| `src/catalogue/look.utils.ts`                           | `sizeOf()` and `wrapOf()`: the size and wrap to draw, one of the protocol's words              |
+| `src/catalogue/section.component.tsx`                   | `Section`: a titled region; a disclosure when it folds and has an id to keep its state under   |
+| `src/catalogue/section-shell.component.tsx`             | `SectionShell`: the heading, the buttons and the body every section shares                     |
+| `src/catalogue/collapsible-section.component.tsx`       | `CollapsibleSection`: the ARIA disclosure button, its state kept by the runtime                |
+| `src/catalogue/inline-runs.component.tsx`               | `InlineRuns`: inline text with its marks and tones, a tone also said in a word                 |
+| `src/catalogue/view-frame.component.tsx`                | `ViewFrame`: the header that says whose a view is, built from the runtime's attribution        |
+| `src/catalogue/section-depth.helper.ts`                 | `SectionDepthProvider` and `useSectionDepth()`: how many sections hold the one being drawn     |
+| `src/catalogue/section-level.utils.ts`                  | `headingTagOf()`: the heading element of a section, from its level and its depth               |
+| `src/catalogue/slot-token.helper.ts`                    | `useSlotToken()`: a `v-` token for an id or a reference, unique and never from a view string   |
+| `src/catalogue/tone.utils.ts`                           | `toneOf()` and `toneWord()`: the tone to draw, and the word that says it                       |
+| `src/catalogue/catalogue.constants.ts`                  | The neutral tone, the words for tones, the heading levels and the token prefix                 |
+| `src/catalogue/catalogue.types.ts`                      | The props of the frame, the inline text and the sections                                       |
+| `src/catalogue/__tests__/catalogue-conformance.test.ts` | The three suites and the sweep with the real components in the frame, also in StrictMode       |
+| `src/catalogue/__tests__/content-components.test.ts`    | The list, text, code, kv and progress: elements, numbers, tones, words, caps, edge cases       |
+| `src/catalogue/__tests__/progress-value.utils.test.ts`  | How far a progress is, held to 0 to 1 or nothing, and a state that is one of the four words    |
+| `src/catalogue/__tests__/link-component.test.ts`        | The anchor, `rel`, `target`, the printed destination, a mailto, names and links in text        |
+| `src/catalogue/__tests__/link-target.utils.test.ts`     | What is followed and what only shown: schemes, users, queries, escapes and lookalike hosts     |
+| `src/catalogue/__tests__/log-component.test.ts`         | Inline and followed logs, the status, escapes removed, the tail, and the follow rules          |
+| `src/catalogue/__tests__/log-lines.utils.test.ts`       | The lines of a log through `sgrToRuns`, and only the newest 2,000 drawn                        |
+| `src/catalogue/__tests__/layout-components.test.ts`     | The frame, stack, divider and section: roles, heading levels, widths, keyboard, tokens         |
+| `src/catalogue/__tests__/catalogue-stylesheet.test.ts`  | What the stylesheet may hold, a rule for each tone, and 4.5:1 contrast in light and dark       |
+| `src/catalogue/__tests__/tone.utils.test.ts`            | Any value that is not a tone is drawn neutral; a tone that means something is also a word      |
+| `src/catalogue/__tests__/section-level.utils.test.ts`   | The heading level of a section, from its level and how deep it sits                            |
 
 ## Docs
 

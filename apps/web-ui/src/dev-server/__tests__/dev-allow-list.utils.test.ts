@@ -31,6 +31,10 @@ const ALLOWED: [string, string[]][] = [
     ],
   ],
   [
+    "the catalogue's stylesheet",
+    ['/src/catalogue/catalogue.css', '/src/catalogue/catalogue.css?t=1797277348158'],
+  ],
+  [
     'the dependency cache',
     [
       '/node_modules/.vite/deps/react.js?v=6eb2fa7e',
@@ -151,6 +155,23 @@ describe('what the gateway never forwards to the dev server', () => {
     ['an empty query', '/src/shell/main.ts?'],
     ['a query on the page', '/?t=1'],
   ])('refuses the source with a query that asks for %s', (_name, target) => {
+    expect(entryOf(target)).toBeUndefined();
+  });
+
+  it.each([
+    ['another stylesheet of the folder', '/src/catalogue/other.css'],
+    ['a component of the folder', '/src/catalogue/section.component.tsx'],
+    ['a script of the folder', '/src/catalogue/tone.utils.ts'],
+    ['the stylesheet as raw bytes', '/src/catalogue/catalogue.css?raw'],
+    ['the stylesheet inline', '/src/catalogue/catalogue.css?inline'],
+    ['the stylesheet as a URL', '/src/catalogue/catalogue.css?url'],
+    ['the stylesheet fetched direct', '/src/catalogue/catalogue.css?direct'],
+    ['the stylesheet with a time and another parameter', '/src/catalogue/catalogue.css?t=1&raw'],
+    ['the stylesheet in upper case', '/src/catalogue/CATALOGUE.CSS'],
+    ['the stylesheet with a trailing dot', '/src/catalogue/catalogue.css.'],
+    ['the stylesheet in a deeper folder', '/src/catalogue/deep/catalogue.css'],
+    ['a stylesheet in the shell folder', '/src/shell/catalogue.css'],
+  ])("refuses the catalogue's folder as %s", (_name, target) => {
     expect(entryOf(target)).toBeUndefined();
   });
 

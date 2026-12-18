@@ -77,7 +77,8 @@ function isDestination(params: { href: string; word: string }): boolean {
   if (href.toLowerCase().startsWith('mailto:')) {
     const address = mailAddress(href);
 
-    return address !== '' && word.toLowerCase() === address;
+    // The bare address, or the whole `mailto:` form, which says more: both are the one address.
+    return address !== '' && [address, `mailto:${address}`].includes(word.toLowerCase());
   }
 
   const wanted = parsedUrl(href);
@@ -129,6 +130,10 @@ function anchorProblems(params: { anchor: Element; alone: boolean }): string[] {
 
   if (!alone && !showsDestination(anchor)) {
     problems.push(`${tagOf(anchor)} whose destination is not shown`);
+  }
+
+  if (anchor.closest('button') !== null) {
+    problems.push(`${tagOf(anchor)} inside a <button>, where what a click does is undefined`);
   }
 
   return problems;
