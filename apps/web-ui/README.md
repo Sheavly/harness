@@ -298,20 +298,27 @@ string of a view.
 What the runtime asks of the page it is wired to, made from the page's client. They call the
 client and never `fetch`: the client does the fetching, and the gateway adds the token.
 
-| File                                             | What it does                                                                                                              |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `src/ports/ports.types.ts`                       | `WebClient`: the client a port is made from                                                                               |
-| `src/ports/ports.constants.ts`                   | `OUTPUT_KINDS`: the kinds of node that have output to follow                                                              |
-| `src/ports/view-feed.helper.ts`                  | `viewFeedOf()`: one views watch for every runtime of a conversation, a failure told once, a refusal of the channel quiet  |
-| `src/ports/source-port.helper.ts`                | `sourcePortOf()`: a command's output and an extension node's entries, followed from their tail through the node's channel |
-| `src/testing/scripted-channels.fake.ts`          | `scriptedChannels()`: the real client over a fake server whose streams the test writes frame by frame                     |
-| `src/testing/scripted-views.fake.ts`             | `scriptedViews()`: a views channel a test puts, patches and removes views on, with snapshots for a later connection       |
-| `src/testing/raw-stream-client.fake.ts`          | `rawStreamClient()`: the real client over a stream of exactly the text a hostile server sends                             |
-| `src/testing/gateway-client.fake.ts`             | `gatewayClientOf()`: the page's client over the real HTTP of a started gateway, with the session cookie                   |
-| `src/ports/__tests__/view-feed.helper.test.ts`   | The feed fills, shares, leaves, fails once, stays quiet and ends for a server with no views channel                       |
-| `src/ports/__tests__/view-feed-hostile.test.ts`  | A frame that is not JSON or not of a shape reaches no runtime and ends the feed                                           |
-| `src/ports/__tests__/source-port.helper.test.ts` | Output as bytes from the tail, no stream for a node with no output, entries by type, abort, refusal, a failed channel     |
-| `src/ports/__tests__/ports-gateway.test.ts`      | The ports through the real gateway: the session cookie in, the token only on the gateway's side                           |
+| File                                                   | What it does                                                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/ports/ports.types.ts`                             | `WebClient`: the client a port is made from                                                                                                |
+| `src/ports/ports.constants.ts`                         | `OUTPUT_KINDS`: the kinds of node that have output to follow                                                                               |
+| `src/ports/view-feed.helper.ts`                        | `viewFeedOf()`: one views watch for every runtime of a conversation, a failure told once, a refusal of the channel quiet                   |
+| `src/ports/source-port.helper.ts`                      | `sourcePortOf()`: a command's output and an extension node's entries, followed from their tail through the node's channel                  |
+| `src/ports/action-port.helper.ts`                      | `actionPortOf()`: an extension's action with the invocation the runtime built, and the closed harness table; a failure is the client's own |
+| `src/ports/harness-call.helper.ts`                     | `harnessCall()`: answer-approval, cancel-node, message-node and stop as the client's typed calls, a new action a type error                |
+| `src/ports/attachment-loader.helper.ts`                | `attachmentLoaderOf()`: the image loader over the client's download: the bytes and the media type the server said, nothing checked         |
+| `src/testing/hanging-client.fake.ts`                   | `hangingClient()`: the real client over a `fetch` that never answers and rejects when its signal aborts                                    |
+| `src/testing/scripted-channels.fake.ts`                | `scriptedChannels()`: the real client over a fake server whose streams the test writes frame by frame                                      |
+| `src/testing/scripted-views.fake.ts`                   | `scriptedViews()`: a views channel a test puts, patches and removes views on, with snapshots for a later connection                        |
+| `src/testing/raw-stream-client.fake.ts`                | `rawStreamClient()`: the real client over a stream of exactly the text a hostile server sends                                              |
+| `src/testing/gateway-client.fake.ts`                   | `gatewayClientOf()`: the page's client over the real HTTP of a started gateway, with the session cookie                                    |
+| `src/ports/__tests__/view-feed.helper.test.ts`         | The feed fills, shares, leaves, fails once, stays quiet and ends for a server with no views channel                                        |
+| `src/ports/__tests__/view-feed-hostile.test.ts`        | A frame that is not JSON or not of a shape reaches no runtime and ends the feed                                                            |
+| `src/ports/__tests__/source-port.helper.test.ts`       | Output as bytes from the tail, no stream for a node with no output, entries by type, abort, refusal, a failed channel                      |
+| `src/ports/__tests__/action-port.helper.test.ts`       | Each action reaches its route, a refusal is the client's own error, a name the client refuses sends nothing, an abort lets go              |
+| `src/ports/__tests__/attachment-loader.helper.test.ts` | The bytes and the type said, nothing checked, a refusal rejects, a reference that is no UUID sends nothing, an abort lets go               |
+| `src/ports/__tests__/ports-actions-gateway.test.ts`    | Every route the ports use is forwarded; the download's forced headers and its body read through the gateway                                |
+| `src/ports/__tests__/ports-gateway.test.ts`            | The ports through the real gateway: the session cookie in, the token only on the gateway's side                                            |
 
 ## Docs
 
