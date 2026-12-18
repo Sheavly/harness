@@ -293,6 +293,26 @@ string of a view.
 | `src/catalogue/__tests__/tone.utils.test.ts`             | Any value that is not a tone is drawn neutral; a tone that means something is also a word                                                   |
 | `src/catalogue/__tests__/section-level.utils.test.ts`    | The heading level of a section, from its level and how deep it sits                                                                         |
 
+## The ports
+
+What the runtime asks of the page it is wired to, made from the page's client. They call the
+client and never `fetch`: the client does the fetching, and the gateway adds the token.
+
+| File                                             | What it does                                                                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `src/ports/ports.types.ts`                       | `WebClient`: the client a port is made from                                                                               |
+| `src/ports/ports.constants.ts`                   | `OUTPUT_KINDS`: the kinds of node that have output to follow                                                              |
+| `src/ports/view-feed.helper.ts`                  | `viewFeedOf()`: one views watch for every runtime of a conversation, a failure told once, a refusal of the channel quiet  |
+| `src/ports/source-port.helper.ts`                | `sourcePortOf()`: a command's output and an extension node's entries, followed from their tail through the node's channel |
+| `src/testing/scripted-channels.fake.ts`          | `scriptedChannels()`: the real client over a fake server whose streams the test writes frame by frame                     |
+| `src/testing/scripted-views.fake.ts`             | `scriptedViews()`: a views channel a test puts, patches and removes views on, with snapshots for a later connection       |
+| `src/testing/raw-stream-client.fake.ts`          | `rawStreamClient()`: the real client over a stream of exactly the text a hostile server sends                             |
+| `src/testing/gateway-client.fake.ts`             | `gatewayClientOf()`: the page's client over the real HTTP of a started gateway, with the session cookie                   |
+| `src/ports/__tests__/view-feed.helper.test.ts`   | The feed fills, shares, leaves, fails once, stays quiet and ends for a server with no views channel                       |
+| `src/ports/__tests__/view-feed-hostile.test.ts`  | A frame that is not JSON or not of a shape reaches no runtime and ends the feed                                           |
+| `src/ports/__tests__/source-port.helper.test.ts` | Output as bytes from the tail, no stream for a node with no output, entries by type, abort, refusal, a failed channel     |
+| `src/ports/__tests__/ports-gateway.test.ts`      | The ports through the real gateway: the session cookie in, the token only on the gateway's side                           |
+
 ## Docs
 
 - [Design](docs/design.md): how it works, and how to extend it.
