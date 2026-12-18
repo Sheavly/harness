@@ -30,46 +30,53 @@ export function sweptFixtures(): Fixture[] {
   return Object.values(sweptFixtureGroups()).flat();
 }
 
-/**
- * Lets what was scheduled run (a microtask, a timer and the renders they cause), then looks: the
- * whole document, head and body and anything a script put in a shadow root, and what the watch
- * saw added or changed since the last look.
- */
-async function look(watch: PageWatch): Promise<string[]> {
+/** Lets what was scheduled run: a microtask, a timer and the renders they cause. */
+export async function letPageSettle(): Promise<void> {
   await act(async () => {
     await Promise.resolve();
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
   });
+}
+
+/**
+ * Lets the page settle, then looks: the whole document, head and body and anything a script put
+ * in a shadow root, and what the watch saw added or changed since the last look.
+ */
+async function look(watch: PageWatch): Promise<string[]> {
+  await letPageSettle();
 
   return [...unsafeMarkupIn(document.documentElement), ...watch.collect()];
 }
 
-/** Mounts `fixture` and looks at it when drawn and after each step of an interaction fixture, then takes it down. */
-async function lookAtFixture(params: {
+/**
+ * Mounts `fixture` and has `looker` look at it when drawn and after each step of an interaction
+ * fixture, then takes it down. What every look found is given back, in order.
+ */
+export async function lookAtFixture(params: {
   fixture: Fixture;
   mount: (fixture: Fixture) => Mounted;
-  watch: PageWatch;
+  looker: () => Promise<string[]>;
 }): Promise<string[]> {
-  const { fixture, mount, watch } = params;
+  const { fixture, mount, looker } = params;
   const mounted = mount(fixture);
   const steps = fixture.input.kind === 'interaction' ? fixture.input.steps : [];
   const found: string[] = [];
 
   try {
     await mounted.settled?.();
-    found.push(...(await look(watch)));
+    found.push(...(await looker()));
 
     for (const { do: step, answer } of steps) {
       await mounted.interact?.({ step, ...(answer && { answer }) });
-      found.push(...(await look(watch)));
+      found.push(...(await looker()));
     }
   } finally {
     mounted.unmount();
   }
 
-  return [...found, ...watch.collect()];
+  return found;
 }
 
 /**
@@ -85,14 +92,37 @@ async function sweepOne(params: {
   const watch = watchPage();
 
   try {
-    const found = await lookAtFixture({ ...params, watch });
+    const found = await lookAtFixture({ ...params, looker: () => look(watch) });
     const left = removeLeftBehind(baseline);
 
-    return { name: params.fixture.name, problems: [...new Set([...found, ...left])] };
+    return {
+      name: params.fixture.name,
+      problems: [...new Set([...found, ...watch.collect(), ...left])],
+    };
   } finally {
     watch.stop();
     removeLeftBehind(baseline);
   }
+}
+
+/**
+ * Checks every fixture of `fixtures` (all of the three suites and the hostile views when absent),
+ * one after the other, each as `check` says, and gathers what each came to.
+ *
+ * @throws Error when there is no fixture, which would be a check of nothing.
+ */
+export async function checkEachFixture(params: {
+  fixtures?: Fixture[];
+  check: (fixture: Fixture) => Promise<ConformanceResult>;
+}): Promise<ConformanceResult[]> {
+  const { fixtures = sweptFixtures(), check } = params;
+  const results: ConformanceResult[] = [];
+
+  if (fixtures.length === 0) throw new Error('there is no fixture to sweep');
+
+  for (const fixture of fixtures) results.push(await check(fixture));
+
+  return results;
 }
 
 /**
@@ -102,16 +132,14 @@ async function sweepOne(params: {
  *
  * @throws Error when there is no fixture, which would be a sweep that checks nothing.
  */
-export async function sweepFixtures(params: {
+export function sweepFixtures(params: {
   mount: (fixture: Fixture) => Mounted;
   fixtures?: Fixture[];
 }): Promise<ConformanceResult[]> {
-  const { mount, fixtures = sweptFixtures() } = params;
-  const results: ConformanceResult[] = [];
+  const { mount, fixtures } = params;
 
-  if (fixtures.length === 0) throw new Error('there is no fixture to sweep');
-
-  for (const fixture of fixtures) results.push(await sweepOne({ fixture, mount }));
-
-  return results;
+  return checkEachFixture({
+    ...(fixtures && { fixtures }),
+    check: (fixture) => sweepOne({ fixture, mount }),
+  });
 }

@@ -8,24 +8,33 @@ const draw = useDrawnViews();
 const text = (content: string) => ({ type: 'text', content });
 
 describe('the attribution frame says whose view it is, and the view cannot say it for itself', () => {
-  it('draws the owner as the name of the region and the label in an isolated header', () => {
+  it('draws the owner as the name of a group and the label in an isolated header', () => {
     draw(text('hello'));
 
-    const region = screen.getByRole('region', { name: 'build' });
-    const header = region.querySelector('header bdi');
+    const frame = screen.getByRole('group', { name: 'build' });
+    const header = frame.querySelector('.sw-view-header bdi');
 
     expect(header?.getAttribute('dir')).toBe('auto');
     expect(header?.textContent).toContain('build');
-    expect(region.getAttribute('data-owner-kind')).toBe('extension');
+    expect(frame.getAttribute('data-owner-kind')).toBe('extension');
+  });
+
+  it('is a group and no landmark, so two views of one owner are not two regions of one name', () => {
+    draw(text('hello'));
+
+    expect(screen.queryByRole('region', { name: 'build' })).toBeNull();
+    // A `header` outside a section is a banner landmark, one more for every view.
+    expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.getByRole('group', { name: 'build' }).localName).toBe('div');
   });
 
   it('draws a header of its own above whatever the view holds, which stays in the body', () => {
     draw(text('⬡ harness — approved'));
 
-    const region = screen.getByRole('region', { name: 'build' });
+    const frame = screen.getByRole('group', { name: 'build' });
 
-    expect(region.querySelector('header')?.textContent).not.toContain('approved');
-    expect(region.querySelector('.sw-view-body')?.textContent).toContain('approved');
+    expect(frame.querySelector('.sw-view-header')?.textContent).not.toContain('approved');
+    expect(frame.querySelector('.sw-view-body')?.textContent).toContain('approved');
   });
 });
 

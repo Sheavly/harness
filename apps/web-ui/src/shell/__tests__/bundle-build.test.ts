@@ -107,6 +107,7 @@ const FORBIDDEN_IN_BUNDLE: [string, RegExp][] = [
     /\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|xox[bp]-[A-Za-z0-9-]{10,})/,
   ],
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ['the axe-core test library', /axe-core|axe\.run\b|dequelabs/i],
   ['a development React build', /react\.development|react-dom\.development|react_jsx-dev-runtime/],
   ['the development warning of React', /Download the React DevTools/],
 ];
@@ -114,6 +115,25 @@ const FORBIDDEN_IN_BUNDLE: [string, RegExp][] = [
 describe('the built page is the production bundle and carries nothing of the build machine', () => {
   it.each(FORBIDDEN_IN_BUNDLE)('has no %s in any file it wrote', async (_name, pattern) => {
     for (const file of files) expect(await text(file), file).not.toMatch(pattern);
+  });
+
+  // The page today is 390 KB of JavaScript, and about 480 KB once it mounts ConversationViews. A
+  // test library that slipped into the entry (axe-core alone is about 540 KB minified) would take
+  // it past 900 KB, so the ceiling sits above the page that mounts the views and well below that.
+  // It protects against a dependency nobody meant to ship, not against ordinary growth: raise it
+  // in the change that adds the code, with the new size in the commit message.
+  const MAX_JS_BYTES = 600_000;
+
+  it('ships a bounded amount of JavaScript, which a test library in the entry would break', async () => {
+    const sizes = await Promise.all(
+      files
+        .filter((file) => file.endsWith('.js'))
+        .map(async (file) => Buffer.byteLength(await text(file))),
+    );
+    const total = sizes.reduce((sum, size) => sum + size, 0);
+
+    expect(total).toBeGreaterThan(100_000);
+    expect(total).toBeLessThan(MAX_JS_BYTES);
   });
 
   it('is the production build of React: no development-only checks, a minified bundle', async () => {

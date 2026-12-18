@@ -1,6 +1,18 @@
 import type { AttachmentRef } from '@sheavly/protocol/attachment/attachment.types';
+import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
 import type { Mounted } from '@sheavly/ui-runtime/conformance/conformance.types';
 import type { LoadedFile } from '../images/images.types.js';
+
+/** One connection a fake server was asked for: what it follows, the way to feed it, and whether the client let go. */
+export type ScriptedConnection = {
+  channel: string;
+  from: string;
+  /** Sends a frame, or fails the connection with an error as a lost network does. */
+  push: (item: SubscribeFrame | Error) => void;
+  /** Ends the stream as a server does when a channel is over. */
+  end: () => void;
+  aborted: boolean;
+};
 
 /** A drawn view a test acts on: `interact` performs a gesture on its controls, `sent` is what reached the action port. */
 export type ActedView = Mounted & Required<Pick<Mounted, 'interact' | 'sent'>>;

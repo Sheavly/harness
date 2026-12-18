@@ -1,0 +1,13 @@
+import { capabilitiesOf } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
+import type { UiCapabilities } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import { webCatalogue } from '../catalogue/web-catalogue.utils.js';
+import { WEB_ANNOUNCED_SURFACES } from './views.constants.js';
+
+/**
+ * What the page announces to the runtime, derived from what it can draw: the extended components
+ * its catalogue holds (none, so a writer's extended component arrives degraded to core ones) and
+ * the optional surfaces it draws. It is the one place the announcement is made.
+ */
+export function webCapabilities(): UiCapabilities {
+  return capabilitiesOf({ catalogue: webCatalogue, surfaces: WEB_ANNOUNCED_SURFACES });
+}
