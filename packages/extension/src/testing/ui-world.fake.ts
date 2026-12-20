@@ -4,7 +4,7 @@ import type { ViewsLimits } from '@sheavly/runtime/views/views.types';
 import { ExtensionUiError } from '../errors/ui.errors.js';
 import type { Contributions } from '../extension/extension.types.js';
 import { ExtensionHost } from '../host/extension-host.service.js';
-import type { ExtensionUi } from '../ui/ui.types.js';
+import type { ExtensionPresenceOption, ExtensionUi } from '../ui/ui.types.js';
 import type { FakeExtensionFields, UiWorldExtension } from './extension-fake.types.js';
 import { fakeAction, fakeExtension } from './extension.fake.js';
 
@@ -35,6 +35,8 @@ export async function uiWorld(params: {
   sink?: boolean;
   /** Smaller limits for the registry, to reach a budget without writing for ever. */
   limits?: Partial<ViewsLimits>;
+  /** Where the host reads which UIs are attached, and where a listener's failure goes; none by default. */
+  presence?: ExtensionPresenceOption;
 }) {
   const world = viewsWorld(params.limits ? { limits: params.limits } : {});
   const captured = new Map<string, ExtensionUi>();
@@ -58,6 +60,7 @@ export async function uiWorld(params: {
         ...(deactivate && { deactivate }),
       });
     }),
+    presence: params.presence,
     ...(params.sink !== false && {
       views: {
         registry: world.registry,

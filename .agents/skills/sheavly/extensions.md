@@ -336,7 +336,15 @@ component)`, `run.append(id, items)`, `run.remove(id)`, `run.put(view)` and `run
    extension can not write as the harness or another extension, touch another's view, or bind
    another's node entries. When the host stops the extension, calls throw `deactivated` and its
    views are removed as `owner-stopped`. A harness that keeps no channels refuses with `no-sink`.
-5. Test it without a UI with `@sheavly/ui`'s helpers (`validateView`, `renderText`, `simulate`), and
+5. Ask which UIs are attached with `context.ui.presence()` (`{ subscribers, surfaces, components,
+sources }`, snapshots) and `context.ui.onPresence(listener)` (the new presence on a change; a
+   stop back), held to the `ui` section like `put`. Nobody attached, or a host that tells nothing,
+   is empty: decide to fail closed. Presence is a claim, not a check, and it can lag a dead
+   connection (minutes; an estimate, not measured), so it is a reason to ask, never proof that an
+   answer will be seen. A listener that throws or rejects is reported to the app and never
+   rethrown; at most 32 are held (`budget-exceeded`). Never read it to change a view: a view is the
+   same for every UI. The full description is in `packages/extension/docs/ui.md`.
+6. Test it without a UI with `@sheavly/ui`'s helpers (`validateView`, `renderText`, `simulate`), and
    the calls with `uiWorld` (`@sheavly/extension/testing/ui-world.fake`), which runs your
    extension in a real host over a real registry and reads back the entries; see
    `packages/extension/src/host/__tests__/outside-consumer-views.test.ts` and
