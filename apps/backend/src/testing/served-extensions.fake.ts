@@ -42,8 +42,9 @@ export function useServedExtensions() {
       const { logs, entries } = collectingLogs();
       // A kept conversation has the channels a UI follows (the views channel among them); one
       // that is not has none.
+      const store = kept ? new MemoryConversationStore() : undefined;
       const conversations = new Conversations({
-        ...(kept && { store: new MemoryConversationStore() }),
+        ...(store && { store }),
         create: async ({ id, messages, storage }) =>
           harnessConversation({
             harness: await openBackendRun({
@@ -66,7 +67,7 @@ export function useServedExtensions() {
       const client = createClient({ url, token: TEST_TOKEN });
       const { id } = await client.call('startConversation', { body: {} });
 
-      return { client, url, api, id, entries, conversations };
+      return { client, url, api, id, entries, conversations, store };
     },
   };
 }
