@@ -1,6 +1,9 @@
 import type { ConversationChannelName } from '@sheavly/protocol/channel/channel.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription.types';
+import type {
+  AttachedUiCapabilities,
+  SubscribeFrame,
+} from '@sheavly/protocol/subscription/subscription.types';
 import type { createClient } from './client.helper.js';
 
 /**
@@ -37,4 +40,6 @@ export type FollowViewParams<View> = {
   signal: AbortSignal;
   /** This client answers approvals while it follows: only the tree channel has any. */
   approvals?: boolean;
+  /** What this UI can draw and take, sent as `ui` on every connection: only the views channel takes it. */
+  capabilities?: AttachedUiCapabilities;
 };
