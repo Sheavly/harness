@@ -343,7 +343,11 @@ sources }`, snapshots) and `context.ui.onPresence(listener)` (the new presence o
    connection (minutes; an estimate, not measured), so it is a reason to ask, never proof that an
    answer will be seen. A listener that throws or rejects is reported to the app and never
    rethrown; at most 32 are held (`budget-exceeded`). Never read it to change a view: a view is the
-   same for every UI. The full description is in `packages/extension/docs/ui.md`.
+   same for every UI. `harness/no-presence-in-view-writing` keeps the extension package, the
+   composition included, from reading presence outside its one module, and
+   `apps/backend/src/api/__tests__/view-not-tailored.test.ts` checks that every call of `context.ui`
+   stores the same entries whoever is attached. The full description is in
+   `packages/extension/docs/ui.md`.
 6. Test it without a UI with `@sheavly/ui`'s helpers (`validateView`, `renderText`, `simulate`), and
    the calls with `uiWorld` (`@sheavly/extension/testing/ui-world.fake`), which runs your
    extension in a real host over a real registry and reads back the entries; see

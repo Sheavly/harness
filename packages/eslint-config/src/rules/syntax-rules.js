@@ -77,6 +77,19 @@ const INSTRUCTION_SOURCE_MODULE = '/(^|\\u002F)instruction-source\\.(helper|type
 /** The SSE reader, by path or package subpath, `.js` or not. */
 const SSE_READER_MODULE = '/(^|\\u002F)sse\\.utils(\\.js)?$/';
 
+/** The one module of the extension package that builds `presence` and `onPresence`, by path or subpath. */
+const PRESENCE_MODULE = '/(^|\\u002F)ui-presence\\.utils(\\.js)?$/';
+
+/** What a reader of presence imports: the builder and copier of that module and the types of its source. */
+const PRESENCE_NAMES =
+  '/^(createUiPresence|copiedPresence|ExtensionPresenceSource|ExtensionPresence|PresenceCapability|PresenceListener|Presence)$/';
+
+/** The members `context.ui` and the host's option read presence by: `presence` and `onPresence`. */
+const PRESENCE_MEMBER = '/^(presence|onPresence)$/';
+
+const PRESENCE_IN_VIEW_MESSAGE =
+  "Code that writes a view never reads presence. A view is the same for every UI, and a views channel that differed for each audience could not be replayed (spec 9.5: the host never tailors views per subscriber). `context.ui.presence()` and `onPresence` are for deciding whether to ask or show something, and are built in `ui-presence.utils.ts`, the one module of `packages/extension/src` that touches the host's `presence` option, which is also why nothing else there names a member `presence` or `onPresence`. To make a decision from presence, do it in the extension's own code (a tool or a hook), outside the extension package. `apps/backend/src/api/__tests__/view-not-tailored.test.ts` is the executable guard. It sees imports of that module, of its names and of the source's types, and any member named `presence` or `onPresence` (a call, an alias, `ui['presence']`, a destructuring, a re-export of the name): a read through another name, `Reflect.get` or a re-export through another file is left to review, and so are the host's and the runtime's own view writers, which the rule does not cover (none read presence today).";
+
 export const SYNTAX_RULES = {
   ...SAFE_TEXT_SYNTAX_RULES,
   ...VIEWS_FEED_SYNTAX_RULES,
@@ -530,6 +543,46 @@ export const SYNTAX_RULES = {
       selector: "CallExpression[callee.property.name='startsWith'][arguments.0.value='..']",
       message:
         "`startsWith('..')` also matches a folder named `..x/`. To test whether a path is inside a folder use `isInside` (`@sheavly/workspace`'s `workspace/workspace.utils`); elsewhere, compare `relative === '..' || relative.startsWith(`..${path.sep}`)`.",
+    },
+  ],
+  // Nothing in the extension package reads presence but the one module that builds it, so no view
+  // depends on which UIs are attached. Enabled for `packages/extension/src/**` (tests and fakes
+  // exempt by the config's ignores), with a `files:` override in its eslint.config.js for the one
+  // module, `ui-presence.utils.ts`, that builds `presence` and `onPresence` and reads the host's
+  // option; `ExtensionCapabilities` composes what it builds into `context.ui` and is covered.
+  // Not covered: presence read through another name, `Reflect.get`, a template-literal key, a
+  // re-export through another file, and the view writers of the host and the runtime, of which
+  // none reads it (the executable guard is `view-not-tailored.test.ts`).
+  'no-presence-in-view-writing': [
+    {
+      // The module as a whole (`import * as`, a default, a re-export, `import()`): a named import
+      // is judged by its names below, so the composition can import what holds no read.
+      selector: `:matches(ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=${PRESENCE_MODULE}], ImportDeclaration[source.value=${PRESENCE_MODULE}] > :matches(ImportNamespaceSpecifier, ImportDefaultSpecifier)`,
+      message: PRESENCE_IN_VIEW_MESSAGE,
+    },
+    {
+      selector: `ImportSpecifier[imported.name=${PRESENCE_NAMES}]`,
+      message: PRESENCE_IN_VIEW_MESSAGE,
+    },
+    {
+      // `ui.presence`, `ui.presence()`, `const p = ui.presence`, `ui?.onPresence`.
+      selector: `MemberExpression[computed=false][property.name=${PRESENCE_MEMBER}]`,
+      message: PRESENCE_IN_VIEW_MESSAGE,
+    },
+    {
+      // `ui['presence']`.
+      selector: `MemberExpression[computed=true][property.value=${PRESENCE_MEMBER}]`,
+      message: PRESENCE_IN_VIEW_MESSAGE,
+    },
+    {
+      // `const { presence } = ui`, `const { ['onPresence']: listen } = ui`.
+      selector: `ObjectPattern > Property:matches([computed=false][key.name=${PRESENCE_MEMBER}], [computed=true][key.value=${PRESENCE_MEMBER}])`,
+      message: PRESENCE_IN_VIEW_MESSAGE,
+    },
+    {
+      // `export { presence } from './elsewhere'`.
+      selector: `ExportSpecifier[local.name=${PRESENCE_MEMBER}]`,
+      message: PRESENCE_IN_VIEW_MESSAGE,
     },
   ],
 };
