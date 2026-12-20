@@ -12,7 +12,10 @@ function warnReporterFailed(caughtError: unknown): void {
  * for one that throws and for an async one, or one that returns any thenable, that rejects: its
  * type says `void`, but an async function is assignable to it, so what it returns is settled here.
  */
-function reportSafely(params: { error: unknown; report: (error: unknown) => unknown }): void {
+export function reportSafely(params: {
+  error: unknown;
+  report: (error: unknown) => unknown;
+}): void {
   try {
     Promise.resolve(params.report(params.error)).catch(warnReporterFailed);
   } catch (caughtError) {

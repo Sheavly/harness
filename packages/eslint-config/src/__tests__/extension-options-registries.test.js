@@ -194,6 +194,7 @@ describe('the registries are read from the Harness type, not listed', () => {
       ConversationChannels: '@sheavly/runtime/nodes/conversation-channels.service',
       NodeChannelWriter: '@sheavly/runtime/nodes/node-channel-writer.service',
       NodeRegistry: '@sheavly/runtime/nodes/node-registry.service',
+      PresenceRegistry: '../presence/presence-registry.service',
       SessionRegistry: '@sheavly/runtime/sessions/sessions.service',
       SystemPrompt: '../instructions/system-prompt.service',
       TaskRegistry: '@sheavly/runtime/tasks/tasks.service',

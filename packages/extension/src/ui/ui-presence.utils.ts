@@ -17,8 +17,11 @@ function emptyPresence(): Presence {
   return { subscribers: 0, surfaces: new Set(), components: new Set(), sources: new Set() };
 }
 
-/** A copy of `presence` of the extension's own, so nothing it does to it reaches the source or another extension. */
-function copiedPresence(presence: Presence): Presence {
+/**
+ * A copy of `presence` with sets of its own, so nothing done to it reaches the one it was made
+ * from: what a source hands an extension, and what the host's registry hands its listeners.
+ */
+export function copiedPresence(presence: Presence): Presence {
   return {
     subscribers: presence.subscribers,
     surfaces: new Set(presence.surfaces),

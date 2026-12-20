@@ -63,6 +63,7 @@ describe('createHarness', () => {
       'instructions',
       'mainSession',
       'nodes',
+      'presence',
       'provider',
       'sessions',
       'systemPrompt',
