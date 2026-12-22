@@ -4683,6 +4683,40 @@
         }
       ]
     },
+    "LiveRequest": {
+      "type": "object",
+      "properties": {
+        "streams": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 257,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        }
+      },
+      "required": ["streams"],
+      "additionalProperties": false
+    },
+    "LiveFrameHeader": {
+      "type": "object",
+      "properties": {
+        "stream": {
+          "type": "string",
+          "maxLength": 257,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "seq": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "mediaType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "width": { "type": "integer", "minimum": 1, "maximum": 16384 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 16384 },
+        "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      },
+      "required": ["stream", "seq", "mediaType", "width", "height", "at"],
+      "additionalProperties": false
+    },
     "ViewsRecord": {
       "type": "object",
       "properties": {

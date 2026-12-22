@@ -13,13 +13,16 @@ export type RouteBody<N extends RouteName> = (typeof API_ROUTES)[N] extends { bo
  * What a route answers on success: JSON in `schema`, nothing (`204`), or a server-sent event
  * stream whose every frame's data is one `stream` value; its frames carry no `id`, so a client
  * resumes with what its request body says. A route that serves a file answers `bytes`: the file
- * itself, its `Content-Type` the stored one, never JSON.
+ * itself, its `Content-Type` the stored one, never JSON. A route that serves live frames answers
+ * `frames`: an `application/octet-stream` body of length-prefixed frames (see `encodeLiveFrame`),
+ * the JSON header of each validated by this schema, never server-sent events.
  */
 export type ApiResponse =
   | { status: 200 | 201; schema: z.ZodType }
   | { status: 200; bytes: true }
   | { status: 204 }
-  | { status: 200; stream: z.ZodType };
+  | { status: 200; stream: z.ZodType }
+  | { status: 200; frames: z.ZodType };
 
 /**
  * How a route's method follows from what it does, so no client or proxy guesses wrong: a read is

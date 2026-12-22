@@ -243,6 +243,26 @@ describe('openApiDocument', () => {
     });
   });
 
+  it('answers the live route as binary frames, never as server-sent events, behind the bearer token', () => {
+    const operation = openApiDocument().paths['/conversations/{id}/live']?.query;
+
+    expect(API_ROUTES.streamLiveFrames).toMatchObject({ effect: 'read', method: 'query' });
+    expect('public' in API_ROUTES.streamLiveFrames).toBe(false);
+    expect(operation).toMatchObject({
+      operationId: 'streamLiveFrames',
+      requestBody: {
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/LiveRequest' } } },
+      },
+      responses: {
+        200: {
+          headers: { 'X-Content-Type-Options': { schema: { const: 'nosniff' } } },
+          content: { 'application/octet-stream': { schema: { format: 'binary' } } },
+        },
+      },
+    });
+    expect(JSON.stringify(operation)).not.toContain('text/event-stream');
+  });
+
   it('never gives a route both a JSON body and a raw one, and bounds every raw one by the attachment limit', () => {
     for (const route of Object.values<ApiRoute>(API_ROUTES)) {
       if (!route.rawBody) continue;

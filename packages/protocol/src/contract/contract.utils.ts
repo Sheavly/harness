@@ -153,6 +153,7 @@ import {
   instanceIdSchema,
   nonceSchema,
 } from '../handshake/handshake.validator.js';
+import { liveFrameHeaderSchema, liveRequestSchema } from '../live/live.validator.js';
 import { fieldSchema } from '../view/field.validator.js';
 import { componentSchema, opaqueComponentTypeSchema } from '../view/view-component.validator.js';
 import {
@@ -346,6 +347,8 @@ function contractSchemas(): Record<string, z.ZodType> {
     ViewActionRef: actionRefSchema,
     ViewActionInvocation: actionInvocationSchema,
     ViewSourceRef: sourceRefSchema,
+    LiveRequest: liveRequestSchema,
+    LiveFrameHeader: liveFrameHeaderSchema,
     ViewsRecord: viewRecordSchema,
     ViewsChannelEntry: viewsChannelEntrySchema,
     ViewsSnapshot: viewsSnapshotSchema,
