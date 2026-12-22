@@ -2447,7 +2447,63 @@
             "required": ["channel", "from"]
           }
         },
-        "approvals": { "type": "boolean" }
+        "approvals": { "type": "boolean" },
+        "ui": {
+          "type": "object",
+          "properties": {
+            "catalogue": {
+              "type": "object",
+              "properties": {
+                "major": { "type": "number", "const": 1 },
+                "minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+              },
+              "required": ["major", "minor"],
+              "additionalProperties": false
+            },
+            "components": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "row",
+                  "columns",
+                  "group",
+                  "badge",
+                  "metric",
+                  "tree",
+                  "tabs",
+                  "diff",
+                  "chart",
+                  "media",
+                  "embed"
+                ]
+              }
+            },
+            "surfaces": {
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  { "type": "string", "enum": ["status", "panel", "notification"] },
+                  { "type": "string", "const": "prompt" }
+                ]
+              }
+            },
+            "sources": {
+              "maxItems": 3,
+              "type": "array",
+              "items": { "type": "string", "enum": ["node-output", "node-entries", "frames"] }
+            },
+            "input": {
+              "maxItems": 4,
+              "type": "array",
+              "items": { "type": "string", "enum": ["pointer", "wheel", "key", "text"] }
+            }
+          },
+          "required": ["catalogue", "components", "surfaces", "sources", "input"],
+          "additionalProperties": false
+        }
       },
       "required": ["subscriptions"]
     },

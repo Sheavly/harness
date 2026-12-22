@@ -11,12 +11,23 @@ import type {
   subscribeFrameSchema,
   subscribeRequestSchema,
 } from './subscription.validator.js';
+import type { attachedUiCapabilitiesSchema } from './ui-capabilities.validator.js';
 
 /** The name of a channel: a node's id, or the name of one of the conversation's own channels. */
 export type ChannelName = z.infer<typeof channelNameSchema>;
 
-/** A subscribe request: the channels to follow, where to start in each, and the approvals claim. */
+/**
+ * A subscribe request: the channels to follow, where to start in each, the approvals claim and,
+ * for a UI that follows the views channel, what it can draw and take.
+ */
 export type SubscribeRequest = z.infer<typeof subscribeRequestSchema>;
+
+/**
+ * What one attached UI says it can draw and take (`ui` on a subscribe request). The runtime's
+ * derived `UiCapabilities` (`@sheavly/ui-runtime`) is the part of it a catalogue derives, its
+ * components and surfaces; the app supplies the rest.
+ */
+export type AttachedUiCapabilities = z.infer<typeof attachedUiCapabilitiesSchema>;
 
 /**
  * An entry as a subscription serves it: one of a node's channel (opened, an agent's updated,

@@ -28,7 +28,7 @@ const asksAgain = (error: unknown) =>
 export async function followChannelView<View>(
   params: FollowViewParams<View>,
 ): Promise<FollowedView<View>> {
-  const { client, id, channel, fold, onChange, signal, approvals } = params;
+  const { client, id, channel, fold, onChange, signal, approvals, capabilities } = params;
   let view = params.empty;
   // The connection in use, so `resync` can leave it without ending the following: a connection
   // left this way ends quietly, as an aborted one does, and `resyncing` tells it from the end.
@@ -44,6 +44,7 @@ export async function followChannelView<View>(
       subscriptions: [{ channel, from }],
       signal: AbortSignal.any([signal, leave.signal]),
       ...(approvals !== undefined && { approvals }),
+      ...(capabilities !== undefined && { capabilities }),
     });
   };
   // A resync asked for while the new connection is being opened aborts that opening: ask again.

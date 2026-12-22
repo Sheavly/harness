@@ -16,6 +16,7 @@ const harness = createHarness({ provider, title: prompt });
 | ---------------- | --------------------------------------------------------------------------------------------------------------- |
 | `host/`          | `createHarness`, and its `HarnessOptions` and `Harness` types                                                   |
 | `instructions/`  | `SystemPrompt`, `composeSystemPrompt`: base, extensions' sections, then extras                                  |
+| `presence/`      | `PresenceRegistry` (`Harness.presence`): which UIs follow the views channel and what they draw, as an aggregate |
 | `run-services/`  | `runServices`: the services behind the keys `@sheavly/extension` defines                                        |
 | `conversation/`  | `createConversation`: one conversation across prompts, in one session                                           |
 | `conversations/` | `Conversations`: the live conversations a host serves, by id, and kept ones                                     |
@@ -515,7 +516,27 @@ since the writer holds it in memory), then the entries after its cursor, none mi
 claims to answer approvals (`approvals: true`) counts as a listener of the conversation's approvals
 from the moment it is accepted until its subscription closes, so a tool that asks meanwhile waits for
 an answer instead of being refused (`no_listener`); the listener is given back on every way out, a
-refusal included, and a request that makes no claim registers none. A request is
+refusal included, and a request that makes no claim registers none. A request that follows the
+views channel is a UI of the conversation (`Harness.presence`, a `PresenceRegistry`): once its
+subscription has opened, and until it closes, it counts with the `ui` it sent (none: it counts and
+draws the transcript only), so a refused or aborted request is never counted and a close twice
+gives it back once. The registry keeps the aggregate (`subscribers`, and the union of the
+surfaces, components and sources), tells its `onChange` listeners each change, and is bounded by the 64
+subscriptions a conversation serves. A listener is given with the reporter its failures go to: what
+it throws or rejects with is reported and never rethrown, so it cannot stop the process or the other
+listeners, and a reporter that throws or rejects is warned about. When a listener attaches or
+detaches a UI in its callback, the listeners after it may never hear the state before the change,
+since a newer one replaced it before they were told: a listener may miss a state, never hears an
+older state after a newer one, and always ends with the current one. One that changes presence on
+every call is stopped after `MAX_PRESENCE_ROUNDS` rounds and reported
+(`PresenceRoundsExceededError`). Listeners run
+synchronously inside the subscribe request that changed presence: a blocking one stalls it. The
+count is a claim, not a check: a client that died without a trace stays counted until the server
+notices (the stream's heartbeat is 15 seconds; a peer with no reset can last until the TCP
+retransmission timeout, about 15 minutes on Linux defaults, an estimate that is not measured), and a
+client that reconnects counts twice meanwhile. A request that does not follow the views channel is
+no UI. An app hands the aggregate to its extension host as the presence option of `context.ui`;
+nothing here changes what the views channel holds. A request is
 refused before anything is read for a position its channel cannot be asked for (`bad_request`), and while reading
 for a cursor it does not hold (`cursor_out_of_range`) or history over 8 MiB, never cut
 (`bad_request`); a conversation serves at most 64 subscriptions (`too_many_subscriptions`), and its

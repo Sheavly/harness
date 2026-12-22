@@ -888,6 +888,27 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
 - **Is inside** (`harness/no-dotdot-prefix`, every file): no `relative.startsWith('..')`, which
   also matches a folder named `..x/`. Use `isInside` (`@sheavly/workspace`'s
   `workspace/workspace.utils`), or compare `relative === '..' || relative.startsWith(`..${path.sep}`)`.
+- **Presence** (`harness/no-presence-in-view-writing`, all of `packages/extension/src` except
+  tests and fakes): nothing in the extension package reads presence, the aggregate of the UIs
+  attached that an extension reads through `context.ui.presence()` and `onPresence`, but the one
+  module that builds it (`packages/extension/src/ui/ui-presence.utils.ts`, the one `files:` exception, in
+  packages/extension/eslint.config.js). A view is the same for every UI, and a views channel that
+  differed for each audience could not be replayed (the host never tailors views per subscriber).
+  So the composition (`ExtensionCapabilities`) is covered too: it holds the module's
+  `createExtensionPresences` and spreads what it makes, and names no member of presence. Refused:
+  an import of that module as a whole (`import * as`, a default, `import()`, a re-export), an
+  import of `createUiPresence`, `copiedPresence` or the source's types (`ExtensionPresenceSource`, `ExtensionPresence`, `PresenceCapability`,
+  `PresenceListener`, `Presence`), and any member named `presence` or `onPresence`: a call, an
+  alias (`const p = ui.presence`), a computed key (`ui['presence']`), a destructuring
+  (`{ presence }`) and a re-export of the name. `no-presence-in-view-writing.test.js` pins what it
+  accepts and refuses, and where the config applies it;
+  `apps/backend/src/api/__tests__/view-not-tailored.test.ts` is the executable guard of the
+  behaviour: it does every call of `context.ui` with nobody attached and with two UIs, and compares
+  the stored views and the snapshot byte for byte. Out of scope, left to review: presence read
+  through another name, `Reflect.get`, a key built as a template literal, a re-export through
+  another file, and the view writers of the host and the runtime (`packages/host`,
+  `packages/runtime`), which the rule does not cover because none reads presence today: the
+  closing test is the guard there.
 - **Worker threads** (`harness/no-direct-worker`, every workspace's source except tests): hostile
   bytes are parsed in a worker thread of the process's ONE `WorkerPool` (`@sheavly/worker-pool`),
   whose bound on workers is global only if every format runs on it, and whose deadline, heap

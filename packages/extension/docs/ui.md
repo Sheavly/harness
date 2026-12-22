@@ -126,19 +126,69 @@ refusal at any step throws an `ExtensionUiError` and the view keeps its last goo
 `ExtensionUiError` has `failure` and `issues: { path, code }[]` (at most 20), and nothing else
 that came from the author:
 
-| `failure`         | Meaning                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `not-activated`   | Called before `activate` returned and passed the check                                     |
-| `deactivated`     | The host stopped the extension: every `ui` and `ViewHandle` method throws this             |
-| `no-sink`         | The harness keeps no views (no channels), or the registry has stopped                      |
-| `undeclared`      | The view uses a kind, surface, action, stream, component or node the extension may not use |
-| `invalid-view`    | The view or the change is wrong; `issues` say where (paths of ids, indexes, field names)   |
-| `budget-exceeded` | The owner's live views, entries or bytes are spent                                         |
+| `failure`         | Meaning                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `not-activated`   | Called before `activate` returned and passed the check                                                                                |
+| `deactivated`     | The host stopped the extension: every `ui` and `ViewHandle` method throws this                                                        |
+| `no-sink`         | The harness keeps no views (no channels), or the registry has stopped                                                                 |
+| `undeclared`      | The view uses a kind, surface, action, stream, component or node the extension may not use, or presence was read with no `ui` section |
+| `invalid-view`    | The view or the change is wrong; `issues` say where (paths of ids, indexes, field names)                                              |
+| `budget-exceeded` | The owner's live views, entries or bytes are spent                                                                                    |
 
 The message and `issues` hold the extension's name (the host's), paths and codes. They never hold
 a label, a content string, a key, a payload, an action name, a stream id or the message of an error
 the check hit: a path segment is an index, a component id or a field name, and anything else is
 shown as `_`.
+
+## Which UIs are attached: presence
+
+`context.ui.presence()` says which UIs follow the conversation's views channel now, as one
+aggregate that is a snapshot, never changed after it is read:
+
+```ts
+type Presence = {
+  subscribers: number; // the UIs that follow the views channel, with or without capabilities
+  surfaces: ReadonlySet<'status' | 'panel' | 'notification' | 'prompt'>; // `transcript` is implied
+  components: ReadonlySet<ExtendedComponentType>; // the extended ones some UI draws natively
+  sources: ReadonlySet<'node-output' | 'node-entries' | 'frames'>;
+};
+const stop = context.ui.onPresence((presence) => { … }); // called with the NEW presence on a change
+```
+
+- A UI is a subscription that follows the views channel, and it counts from the moment its
+  subscription has opened until it closes. One that sent no `ui` counts in `subscribers` and adds
+  nothing to the sets: it draws the transcript only.
+- With nobody attached presence is `{ subscribers: 0 }` and three empty sets, which is also what a
+  host that gives no presence source answers. So a reader that needs a UI (a prompt) finds none and fails closed. The terminal and the web UI do not send
+  capabilities yet, so until they do the sets stay empty, though `subscribers` counts them.
+- `onPresence` does not call the listener with the current presence when it registers; read it with
+  `presence()`. The listener runs when the subscriber count or any set changes, and only then. It
+  gets a copy of its own. The returned stop is safe to call twice.
+- A listener that fails breaks neither the change that told it nor another listener. Whatever it
+  throws (an error, a string, `null`, an object that cannot be read), and whatever a promise it
+  returns rejects with, is told to the app's reporter (the backend's `onExtensionProblem`), and
+  nothing is rethrown, so it cannot stop the process. A reporter that throws is warned about and
+  goes no further. The host's option takes the reporter with the source, so an app cannot give one
+  without the other; with no presence option at all, presence is empty and no listener is called.
+- Listeners run synchronously, on the turn of whatever attached or detached a UI, which is a
+  subscribe request: one that blocks stalls that request, and the host cannot stop it. A listener
+  that is async is not waited for. An extension holds at most `MAX_PRESENCE_LISTENERS` (32): the one
+  past it throws `budget-exceeded`, and a stop frees a slot. The same function registered twice is
+  two listeners, each told.
+- **Presence is a claim, not a check, and it can lag.** A UI says what it draws, as a client says
+  it answers approvals: nothing proves it can. The server keeps no connection state, so a client
+  that died without a trace is counted until the server notices: its stream writes a heartbeat
+  every 15 seconds, and a write fails or the socket resets only when the network says so; a peer
+  that vanished without a reset can last until the operating system's TCP retransmission timeout
+  (about 15 minutes on Linux defaults, an estimate, not measured). A UI that reconnects after a
+  network drop counts twice for that long. So `surfaces: ['prompt']` is a reason to ask, never a
+  proof that the answer will be seen, and an extension that must be answered waits with its own
+  timeout and treats presence as a hint.
+- Both are held to the manifest like `put`: an extension that declared nothing under `ui` (no view
+  kind, surface, stream or proposed component) gets `undeclared`; before `activate` returned
+  `not-activated`; after the host stopped it `deactivated`, and its listeners are removed.
+- Presence is for deciding whether to ask or show something. It never changes what a view holds: a
+  view is the same for every UI, or replaying the views channel would differ by who was attached.
 
 ## Lifecycle
 
@@ -187,6 +237,10 @@ expect(
   refusalOf(() => world.ui('tests').put({ key: 'x', surface: 'status', view })).issues,
 ).toEqual([{ path: 'surface', code: 'undeclared_surface' }]);
 ```
+
+To test presence, give `uiWorld` a `presence` option: `fakePresenceSource` and `presenceOf`
+(`@sheavly/extension/testing/presence-source.fake`) make a source a test drives with `set`, whose
+`option` is what the host takes and whose `reported` is what its reporter was told.
 
 `outside-consumer-views.test.ts` shows an extension built from public exports only, with its failing
 cases. The spec's `validateView(view, manifest)` takes no manifest in the shipped helpers; the

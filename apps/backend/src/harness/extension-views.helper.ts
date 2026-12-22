@@ -1,4 +1,4 @@
-import type { ExtensionViewsSink } from '@sheavly/extension/ui/ui.types';
+import type { ExtensionPresenceOption, ExtensionViewsSink } from '@sheavly/extension/ui/ui.types';
 import type { Harness } from '@sheavly/host/host/host.types';
 import type { NodeChannelStorage } from '@sheavly/runtime/nodes/nodes.types';
 
@@ -40,5 +40,31 @@ export function viewsSinkOf(
   return {
     registry: viewsChannel,
     ownsNode: ({ extension, node }) => sessions.nodes.ownsNode({ extension, id: node }),
+  };
+}
+
+/**
+ * Where the extension host reads which UIs are attached to this run's conversation: the
+ * conversation's presence registry, handed over as a snapshot and a subscription and nothing
+ * more, so an extension reads the aggregate through its own `context.ui` and never holds the
+ * registry that the subscriptions fill. A harness that keeps no channels has no views channel to
+ * follow, so nobody is ever attached to it and its presence stays empty. `report` is where a
+ * listener's failure goes (an error it threw, a promise it returned that rejected): the run's
+ * problem reporter, which cannot throw. It is required, so a wiring that forgets it does not
+ * compile, and nothing a listener does is rethrown.
+ */
+export function presenceSinkOf(params: {
+  harness: Pick<Harness, 'presence'>;
+  report: (error: unknown) => void;
+}): ExtensionPresenceOption {
+  const { harness, report } = params;
+  const { presence } = harness;
+
+  return {
+    source: {
+      snapshot: () => presence.snapshot(),
+      subscribe: (listener) => presence.onChange({ listener, report }),
+    },
+    report,
   };
 }

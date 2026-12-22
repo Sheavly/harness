@@ -266,7 +266,7 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   `AnswerError`). A one-off look is the typed call `client.call('getUsage', { id })`. The
   conversation's details carry no usage: this and that call are where a UI reads it, as the
   terminal's status line does.
-- `watchViews({ client, id, onChange, onFrame?, signal })` (`views/`) keeps the conversation's views:
+- `watchViews({ client, id, onChange, onFrame?, capabilities?, signal })` (`views/`) keeps the conversation's views:
   the snapshot, then each entry of the views channel folded in with the protocol's one rule
   (`applyViewEntry`). It returns `{ views(), ended, resync() }`: `views()` is the registry as it
   stands (`ViewsState`), and `onChange` is told each time it changes, not for the channel's opening
@@ -284,6 +284,15 @@ const { outcome } = await migrateStored({ client, id, onProgress: showStatus });
   and it is the one `watchViews` keeps. A server that has no views channel refuses the first
   connection (`RefusedError`, `not_found`), thrown by `watchViews` itself: a UI reads that as no
   views.
+
+  `capabilities` (`AttachedUiCapabilities`: the catalogue version, the extended components and
+  optional surfaces it draws, the live sources it follows and the input it takes) is what this UI
+  tells the conversation, so an extension can tell which UIs are attached. It is sent as `ui` on
+  every connection the watch opens (the server keeps nothing between connections, so a resume
+  counts the UI again), and nothing is sent without it: the watch is then a UI that draws the
+  transcript only. The client does not check it (its type is the contract's, and the server's schema
+  refuses a value off it, as it refuses any other body), and `subscribeChannels` takes it too. The
+  terminal and the web UI do not send it yet.
 
   **What is bounded, and what is not.** Bounded: the fold's refusals that ask for the snapshot
   (`out_of_order`, `unknown_view`) are counted in a sliding window, and more than

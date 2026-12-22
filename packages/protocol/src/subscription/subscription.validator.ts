@@ -4,7 +4,7 @@ import { cursorSchema } from '../channel/cursor.validator.js';
 import { cursorKind, isConversationChannel } from '../channel/channel.utils.js';
 import { extensionQualifiedNameSchema } from '../extension/extension.validator.js';
 import { itemDeltaEventSchema, itemStartedEventSchema } from '../item/item.validator.js';
-import { TREE_CHANNEL_NAME } from '../node/node.constants.js';
+import { TREE_CHANNEL_NAME, VIEWS_CHANNEL_NAME } from '../node/node.constants.js';
 import { treeChannelEntrySchema, treeSnapshotSchema } from '../tree/tree.validator.js';
 import { usageChannelEntrySchema, usageSnapshotSchema } from '../usage/usage-channel.validator.js';
 import { viewsChannelEntrySchema, viewsSnapshotSchema } from '../views/views-channel.validator.js';
@@ -19,6 +19,7 @@ import {
   TAIL_PATTERN,
 } from './subscription.constants.js';
 import { literalTypesOf, tailCount, tailLimit } from './subscription.utils.js';
+import { attachedUiCapabilitiesSchema } from './ui-capabilities.validator.js';
 
 /**
  * Where in a channel to start. `start`: the first entry. `now`: nothing that is already there,
@@ -51,22 +52,30 @@ const subscriptionSchema = z.object({ channel: channelNameSchema, from: subscrib
 const followsTree = (subscriptions: readonly { channel: string }[]) =>
   subscriptions.some(({ channel }) => channel === TREE_CHANNEL_NAME);
 
+/** Whether the request follows the views channel. */
+const followsViews = (subscriptions: readonly { channel: string }[]) =>
+  subscriptions.some(({ channel }) => channel === VIEWS_CHANNEL_NAME);
+
 /**
  * `QUERY /conversations/:id/subscribe`: the channels to follow and where to start in each. The
  * server keeps no connection state, so on a reconnect a client sends its last cursor for each
  * channel again. `approvals`: this client answers approvals, so while it is connected one waits for
  * an answer; with none connected an approval is refused at once. It is a claim, not a check.
+ * `ui`: what the UI that follows the views channel can draw and take; the host keeps it while the
+ * subscription is open, so an extension learns which surfaces and components are attached. A
+ * subscription that follows the views channel without `ui` is a UI that draws the transcript only.
  *
  * The request holds together: at least one channel and at most `MAX_SUBSCRIPTIONS`, none twice,
  * `snapshot` only on a channel of the conversation itself, those channels numbered (a byte offset
- * or a tail over `MAX_TAIL` on one is refused), and `approvals` only with the tree channel, where
- * an approval can be seen. Whether a channel is the conversation's, and whether a cursor is past the end or before
+ * or a tail over `MAX_TAIL` on one is refused), `approvals` only with the tree channel, where
+ * an approval can be seen, and `ui` only with the views channel. Whether a channel is the conversation's, and whether a cursor is past the end or before
  * what the log still holds (`cursor_out_of_range`), only the server can tell.
  */
 export const subscribeRequestSchema = z
   .object({
     subscriptions: z.array(subscriptionSchema).min(1).max(MAX_SUBSCRIPTIONS),
     approvals: z.boolean().exactOptional(),
+    ui: attachedUiCapabilitiesSchema.exactOptional(),
   })
   .refine(
     ({ subscriptions }) =>
@@ -103,6 +112,10 @@ export const subscribeRequestSchema = z
   .refine(({ subscriptions, approvals }) => approvals !== true || followsTree(subscriptions), {
     error: 'approvals needs the tree channel, where an approval is seen',
     path: ['approvals'],
+  })
+  .refine(({ subscriptions, ui }) => ui === undefined || followsViews(subscriptions), {
+    error: 'ui needs the views channel, where the views it describes are drawn',
+    path: ['ui'],
   });
 
 /**

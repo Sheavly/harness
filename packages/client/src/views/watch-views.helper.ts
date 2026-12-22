@@ -1,5 +1,6 @@
 import { VIEWS_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
+import type { AttachedUiCapabilities } from '@sheavly/protocol/subscription/subscription.types';
 import type { ViewsState } from '@sheavly/protocol/views/views.types';
 import { emptyViews } from '@sheavly/protocol/views/views.utils';
 import type { createClient } from '../client/client.helper.js';
@@ -68,6 +69,12 @@ function keepWithinBudget(params: { refusals: number[]; at: number }): void {
  * what a hostile server can cost the client at about five snapshots (about 56 MB) per window, an
  * estimate extrapolated from these figures and not measured at full size.
  *
+ * `capabilities` says what this UI can draw and take (`AttachedUiCapabilities`: a catalogue's
+ * components and surfaces, and what the app adds); it is sent as `ui` on every connection, so the
+ * conversation counts this watch as an attached UI for as long as it is open. Nothing is sent
+ * without it, and then the watch counts as a UI that draws the transcript only. It is not
+ * checked here: the server's schema refuses a value off the type.
+ *
  * `onFrame` is handed the event frozen one level deep (the snapshot's `views` array is the watch's
  * own state): the payload is read-only, do not mutate it. `now` is the clock in ms
  * (`performance.now()` unless set), for a test that must not wait.
@@ -77,10 +84,19 @@ export async function watchViews(params: {
   id: ConversationId;
   onChange: (views: ViewsState) => void;
   onFrame?: (event: ViewsFrameEvent) => void;
+  capabilities?: AttachedUiCapabilities;
   signal: AbortSignal;
   now?: () => number;
 }): Promise<WatchedViews> {
-  const { client, id, onChange, onFrame, signal, now = () => performance.now() } = params;
+  const {
+    client,
+    id,
+    onChange,
+    onFrame,
+    capabilities,
+    signal,
+    now = () => performance.now(),
+  } = params;
   const refusals: number[] = [];
   const watch = await followChannelView({
     client,
@@ -89,6 +105,7 @@ export async function watchViews(params: {
     signal,
     channel: VIEWS_CHANNEL_NAME,
     empty: emptyViews(),
+    ...(capabilities !== undefined && { capabilities }),
     fold: ({ view, frame }) => {
       const event = viewsEventOf(frame);
 

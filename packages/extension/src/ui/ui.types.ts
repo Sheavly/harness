@@ -1,4 +1,5 @@
 import type { NodeId } from '@sheavly/protocol/node/node.types';
+import type { AttachedUiCapabilities } from '@sheavly/protocol/subscription/subscription.types';
 import type { ViewInline, ViewIssueCode, ViewTone } from '@sheavly/protocol/view/view.types';
 import type { componentIdSchema } from '@sheavly/protocol/view/view.validator';
 import type { VIEW_SURFACES } from '@sheavly/protocol/views/views.constants';
@@ -82,13 +83,93 @@ export type ViewHandle = {
   close(): void;
 };
 
-/** What `context.ui` offers an extension, built for it by the host and held to its manifest. */
-export type ExtensionUi = {
+/** What `context.ui` offers an extension to show views with, built for it by the host and held to its manifest. */
+export type ExtensionViewWriter = {
   /** Puts a view, or replaces the extension's view of this key whole. */
   put(params: UiPutParams): ViewHandle;
   /** Shows a notification: a view on the `notification` surface that expires. */
   notify(params: UiNotifyParams): void;
 };
+
+/** An optional surface an attached UI says it draws; `transcript` is implied and never listed. */
+export type PresenceSurface = AttachedUiCapabilities['surfaces'][number];
+
+/** An extended component an attached UI says it draws natively; the core ones are implied. */
+export type PresenceComponent = AttachedUiCapabilities['components'][number];
+
+/** A live source an attached UI says it can follow. */
+export type PresenceSource = AttachedUiCapabilities['sources'][number];
+
+/**
+ * Which UIs are attached to the conversation, as one aggregate: how many follow its views, and
+ * the union of what they say they draw. A snapshot: it never changes after it is read. `surfaces`
+ * holds only the optional surfaces, since `transcript` is always drawn. A UI attached without
+ * saying what it draws counts in `subscribers` and adds nothing to the sets. With nobody
+ * attached, and for a host that tells nothing, it is `{ subscribers: 0 }` and empty sets, so a
+ * reader that needs a UI (a prompt) finds none and fails closed.
+ */
+export type Presence = {
+  subscribers: number;
+  surfaces: ReadonlySet<PresenceSurface>;
+  components: ReadonlySet<PresenceComponent>;
+  sources: ReadonlySet<PresenceSource>;
+};
+
+/**
+ * What a listener of `onPresence` is: it may be async. What it throws, or what a promise it
+ * returns rejects with, is reported and never rethrown; nothing waits for the promise.
+ */
+export type PresenceListener = (presence: Presence) => unknown;
+
+/**
+ * Where the host reads which UIs are attached: the conversation's own record of its
+ * subscriptions. Kept behind `context.ui`, so an extension cannot reach what feeds it. `subscribe`
+ * calls `listener` with the new presence each time it changes, never otherwise, and returns a stop
+ * that is safe to call twice.
+ */
+export type ExtensionPresenceSource = {
+  snapshot(): Presence;
+  subscribe(listener: PresenceListener): () => void;
+};
+
+/**
+ * What the app supplies as `ExtensionHostOptions.presence`: the source, and where to tell what an
+ * extension's listener did wrong (it threw, or returned a promise that rejected). The reporter is
+ * required with the source, so an app that gives one cannot forget the other; it may throw, or be
+ * async and reject, which is warned and goes no further.
+ */
+export type ExtensionPresenceOption = {
+  source: ExtensionPresenceSource;
+  report: (error: unknown) => unknown;
+};
+
+/** What `context.ui` offers an extension to learn which UIs are attached. */
+export type ExtensionPresence = {
+  /**
+   * Which UIs are attached now. An extension that decides whether something can be shown (a
+   * prompt, a live view) reads it; it never changes what a view holds, which is the same for every
+   * UI. Throws `undeclared` when the manifest has no `ui` section, `not-activated` before
+   * `activate` returned and `deactivated` after the host stopped the extension.
+   */
+  presence: () => Presence;
+  /**
+   * Calls `listener` with the new presence each time the aggregate changes (not with the current
+   * one), synchronously, on the turn of whatever changed it (a subscribe request): a listener that
+   * blocks stalls that request and the host cannot stop it. Returns a stop, safe to call twice. A
+   * listener that throws anything, or returns a promise that rejects, never breaks the host,
+   * another listener or the change that told it: the error is told to the app's reporter and
+   * nothing is rethrown. At most `MAX_PRESENCE_LISTENERS` at once (`budget-exceeded` past it, a
+   * stop frees a slot); the same function twice is two listeners. The host removes the listeners of
+   * an extension it stops. Refused as `presence` is.
+   *
+   * Presence is a claim, not a check: a UI says what it draws, and one that died without a trace
+   * still counts until the server notices its connection is gone.
+   */
+  onPresence: (listener: PresenceListener) => () => void;
+};
+
+/** What `context.ui` offers an extension: its views and the presence of the UIs. */
+export type ExtensionUi = ExtensionViewWriter & ExtensionPresence;
 
 /**
  * What the host needs to write views: the registry of the conversation (the methods an extension's
@@ -114,12 +195,22 @@ export type UiPolicy = {
 
 /** The capability the host builds for one extension, and the switches it flips around its life. */
 export type UiCapability = {
-  ui: ExtensionUi;
+  ui: ExtensionViewWriter;
   /** Lets `ui` work: the host calls it once the extension's contributions passed the manifest check. */
   arm: () => void;
   /**
    * Ends the capability for good and removes the extension's views as `owner-stopped`. The host
    * calls it wherever it stops, drops or fails the extension; calling it again does nothing.
    */
+  disarm: () => void;
+};
+
+/** The presence half of `context.ui` for one extension, with the switches the host flips around its life. */
+export type PresenceCapability = {
+  /** The functions `context.ui` gets, for the host to spread in beside the ones that write views. */
+  api: ExtensionPresence;
+  /** Lets `presence` and `onPresence` work, once the extension's contributions passed the check. */
+  arm: () => void;
+  /** Ends it for good and stops every listener the extension registered; calling it again does nothing. */
   disarm: () => void;
 };

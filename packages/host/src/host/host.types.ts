@@ -12,6 +12,7 @@ import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import type { ViewsRegistry } from '@sheavly/runtime/views/views-registry.service';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { SystemPrompt } from '../instructions/system-prompt.service.js';
+import type { PresenceRegistry } from '../presence/presence-registry.service.js';
 
 /**
  * What any run needs, from the UI: the provider it picked and a title. Nothing here says which
@@ -127,4 +128,12 @@ export type Harness = {
    * subscriber they're refused.
    */
   approvals: ApprovalRegistry;
+  /**
+   * Which UIs follow the conversation's views channel, and what they say they draw: a
+   * subscription that follows it attaches once it has opened and detaches when it closes
+   * (`SubscriptionHub`), and an app hands the aggregate to the extension host as its presence
+   * source. An extension never holds it, as with `approvals`: it reads the aggregate through
+   * `context.ui`.
+   */
+  presence: PresenceRegistry;
 };

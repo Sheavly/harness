@@ -24,7 +24,7 @@ import type {
   WorkKindContribution,
 } from '../extension/extension.types.js';
 import type { SettingPrecedence, SettingType } from '../manifest/manifest.types.js';
-import type { ExtensionViewsSink } from '../ui/ui.types.js';
+import type { ExtensionPresenceOption, ExtensionViewsSink } from '../ui/ui.types.js';
 import type { SettingSource } from './setting-layers.types.js';
 
 /** Builds the instance of one per-extension service for a consuming extension, if it has one to give. */
@@ -78,6 +78,15 @@ export type ExtensionHostOptions = {
    * `no-sink`.
    */
   views?: ExtensionViewsSink | undefined;
+  /**
+   * Where the host reads which UIs are attached to the conversation, for `context.ui.presence()`
+   * and `onPresence`. Not a service, so an extension cannot reach it. The host removes an
+   * extension's listeners when it stops it. Without it nobody is ever attached as far as an
+   * extension can tell: presence is empty and no listener is called, so what needs a UI fails
+   * closed. It carries the reporter a listener's failure is told to (an error it threw, or a
+   * promise it returned that rejected), which is required with the source: nothing is rethrown.
+   */
+  presence?: ExtensionPresenceOption | undefined;
 };
 
 /**

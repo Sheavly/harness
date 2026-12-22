@@ -517,7 +517,7 @@ One endpoint, `QUERY /conversations/{id}/subscribe`. Its body is a list of chann
 start in each:
 
 ```
-{ subscriptions: [ { channel, from }, ... ], approvals?: boolean }
+{ subscriptions: [ { channel, from }, ... ], approvals?: boolean, ui?: AttachedUiCapabilities }
 ```
 
 `from` is `start`, `now`, `tail:<n>`, a cursor the client was given, or, for a channel of the
@@ -597,6 +597,21 @@ counts. It is a claim, not a check: any holder of the token may set it and may a
 approval of the conversation, as today, and a client that sets it and never answers holds every
 approval until it disconnects. A request that sets it without the tree channel is refused, since it
 could not see an approval to answer.
+
+**The `ui` object says what a UI that follows the views channel can draw and take**
+(`AttachedUiCapabilities`, `attachedUiCapabilitiesSchema`). Every field is required and an unknown
+one is refused: `catalogue` (`{ major: 1, minor }`), `components` (the extended components it draws
+natively, at most `MAX_UI_COMPONENTS`, none twice; the core ones are implied), `surfaces` (the
+optional ones: `status`, `panel`, `notification`, `prompt`; `transcript` is implied), `sources`
+(`node-output`, `node-entries`, `frames`) and `input` (`pointer`, `wheel`, `key`, `text`). The
+lists are derived from the protocol's own constants, never copied. It is a claim like `approvals`:
+the host keeps it while the subscription is open and tells an extension which surfaces and
+components are attached, and it never changes what the views channel holds for anyone (a view is
+not tailored per UI, which would break replay). A request that sends `ui` without the views channel
+is refused, since there is no view it could describe. A subscription that follows the views channel
+without `ui` is a UI that draws the transcript only, and a request from before `ui` existed parses
+unchanged. The terminal and the web UI do not send it yet. The runtime's derived `UiCapabilities`
+(`@sheavly/ui-runtime`) is the part of the object a catalogue derives, its components and surfaces.
 
 A client subscribes to the tree channel to know what exists, and to a node's channel only when it
 shows that node. Following one sub-agent is one subscription, not a filter over everything.

@@ -1,6 +1,13 @@
 /** The most issues one `ExtensionUiError` carries, as many as one view validation reports. */
 export const MAX_UI_ISSUES = 20;
 
+/**
+ * The most `onPresence` listeners one extension holds at once, so one that registers without
+ * stopping cannot make every change of presence cost without bound; the one past it is refused as
+ * `budget-exceeded`, and a stop frees a slot.
+ */
+export const MAX_PRESENCE_LISTENERS = 32;
+
 /** How long a notification stays when `notify` is not given a `ttl`: ten seconds. */
 export const DEFAULT_NOTIFY_TTL_MS = 10_000;
 

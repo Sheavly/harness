@@ -1,5 +1,6 @@
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type {
+  AttachedUiCapabilities,
   SubscribeFrame,
   SubscribeRequest,
 } from '@sheavly/protocol/subscription/subscription.types';
@@ -121,15 +122,21 @@ async function pauseAfter(params: {
  * it is sent on every connection. Resolves once the server has accepted the first connection,
  * which is when the claim counts: what the caller does next is after it. The first connection is
  * held open until the frames are read to their end or `signal` aborts.
+ *
+ * `capabilities` says what this UI can draw and take; it is sent as `ui` on every connection (the
+ * server keeps nothing between them) and needs the views channel. Nothing is sent when it is
+ * omitted. The client does not check it: its type is the contract's, and the server's schema
+ * refuses a value off it (`bad_request`) as it refuses any other body.
  */
 export async function subscribeChannels(params: {
   client: ReturnType<typeof createClient>;
   id: ConversationId;
   subscriptions: SubscribeRequest['subscriptions'];
   approvals?: boolean;
+  capabilities?: AttachedUiCapabilities;
   signal: AbortSignal;
 }): Promise<AsyncGenerator<SubscribeFrame>> {
-  const { client, id, approvals, signal } = params;
+  const { client, id, approvals, capabilities, signal } = params;
   const progress = new SubscribeProgress(params.subscriptions);
   const connect = async (): Promise<OpenedStream> => {
     const leave = new AbortController();
@@ -138,6 +145,7 @@ export async function subscribeChannels(params: {
       body: {
         subscriptions: progress.nextRequest(),
         ...(approvals !== undefined && { approvals }),
+        ...(capabilities !== undefined && { ui: capabilities }),
       },
       signal: AbortSignal.any([signal, leave.signal]),
     });

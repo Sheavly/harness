@@ -1,6 +1,15 @@
 /** The most channels one subscribe request may follow. Past it the request is refused, not cut. */
 export const MAX_SUBSCRIPTIONS = 32;
 
+/** The most extended components a subscription's `ui` may name: the 11 reserved ones, with room to grow. */
+export const MAX_UI_COMPONENTS = 64;
+
+/** The live sources a UI that follows a conversation can draw. */
+export const UI_SOURCES = ['node-output', 'node-entries', 'frames'] as const;
+
+/** The kinds of input a UI that follows a conversation can take. */
+export const UI_INPUTS = ['pointer', 'wheel', 'key', 'text'] as const;
+
 /**
  * The most entries `tail:<n>` may ask for on a channel that numbers its entries, the tree
  * channel's and an agent's: enough for a screenful of history, not a whole log. The schema applies

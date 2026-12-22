@@ -27,7 +27,11 @@ import { lateAttachmentAccess } from './attachment-access.helper.js';
 import { runAttachmentTypes } from './attachment-types.helper.js';
 import { routeEmission } from './extension-emit.helper.js';
 import { safeProblemReporter } from './extension-problems.helper.js';
-import { removeStoredExtensionViews, viewsSinkOf } from './extension-views.helper.js';
+import {
+  presenceSinkOf,
+  removeStoredExtensionViews,
+  viewsSinkOf,
+} from './extension-views.helper.js';
 import type { BackendHarness, BackendHarnessOptions } from './harness.types.js';
 import { resolveSettings } from './setting-layers.helper.js';
 import { promptContribution } from './system-prompt.utils.js';
@@ -170,6 +174,10 @@ export async function createBackendHarness(
   // does a failure to build the host, since the timer would otherwise outlive a registry that was
   // never handed out.
   const lifetime = new AbortController();
+  // The run goes on without what a problem concerns, so a UI hears of it, never the run. Made
+  // before the host: a presence listener's failure is told to it, and a reporter that throws is
+  // warned about, never rethrown.
+  const onProblem = safeProblemReporter(onExtensionProblem);
   // Annotated: `attachments`' importer reads the host, which is made from the extensions.
   let host: ExtensionHost;
 
@@ -196,14 +204,15 @@ export async function createBackendHarness(
       // own `context.ui`, which stamps its name as the owner. A harness that keeps no channels has
       // no registry, and `context.ui` then refuses with `no-sink`.
       views: viewsSinkOf(harness),
+      // Also the host's option and no service: an extension reads which UIs are attached only
+      // through `context.ui`, which is held to its manifest, and never holds the registry. What a
+      // listener of its own throws or rejects with goes to the run's problem reporter.
+      presence: presenceSinkOf({ harness, report: onProblem }),
     });
   } catch (caughtError) {
     lifetime.abort(caughtError);
     throw caughtError;
   }
-
-  // The run goes on without what a problem concerns, so a UI hears of it, never the run.
-  const onProblem = safeProblemReporter(onExtensionProblem);
 
   // Stops the extensions once, however many times it is asked: the conversation's close asks (its
   // main session stays open for a reopen), and so does the main session ending.

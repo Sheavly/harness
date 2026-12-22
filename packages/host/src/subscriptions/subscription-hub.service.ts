@@ -14,6 +14,7 @@ import { ConversationsError } from '../errors/conversations.errors.js';
 import { SubscriptionError } from '../errors/subscription.errors.js';
 import type { LiveConversation } from '../conversations/conversations.types.js';
 import { HeldBytes } from './held-bytes.service.js';
+import { holdPresence } from './presence-hold.helper.js';
 import { readHistoryPage } from './history-page.helper.js';
 import { entryFrame } from './subscription-frames.utils.js';
 import { checkPosition, kindOf, outputRefOf } from './subscription-read.helper.js';
@@ -86,8 +87,9 @@ export class SubscriptionHub {
    * a caller that built one by hand gets the contract's bounds too (a ZodError for one it refuses,
    * such as `approvals` with no tree channel). A request with `approvals: true` counts as someone
    * who can answer approvals until the subscription closes, or the request is refused; only an
-   * opened subscription makes the conversation keep asking after it leaves. The caller
-   * closes what it gets.
+   * opened subscription makes the conversation keep asking after it leaves. A request that follows
+   * the views channel counts as an attached UI, with the `ui` it sent, from the moment its
+   * subscription has opened until it closes. The caller closes what it gets.
    */
   async open(params: {
     id: ConversationId;
@@ -102,9 +104,13 @@ export class SubscriptionHub {
     // too. Only a subscription that opens confirms the approver, so a refused claim never makes
     // later requests wait; a request already waiting when it is refused stays pending.
     const approver = listenForApprovals({ live, request });
+    // Unlike the approver, counted only once the subscription has opened: a refused or aborted
+    // request is never a UI, and nothing counts it after its subscription closed.
+    const presence = holdPresence({ presence: live.harness.presence, request });
     const release = () => {
       releaseConnection();
       approver.stop();
+      presence.stop();
     };
 
     try {
@@ -130,6 +136,7 @@ export class SubscriptionHub {
       });
 
       approver.confirm();
+      presence.confirm();
 
       return subscription;
     } catch (caughtError) {

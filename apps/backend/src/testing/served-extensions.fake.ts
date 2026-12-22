@@ -4,6 +4,7 @@ import type { Extension } from '@sheavly/extension/extension/extension.types';
 import { Conversations } from '@sheavly/host/conversations/conversations.service';
 import { twoModelRun } from '@sheavly/host/testing/run.fake';
 import { useTempFolders } from '@sheavly/testing/files/temp-folders.fake';
+import { MemoryConversationStore } from '@sheavly/testing/store/memory-store.fake';
 import { harnessConversation } from '../harness/conversation.helper.js';
 import { testApiWith } from './api.fake.js';
 import { collectingLogs } from './logs.fake.js';
@@ -31,14 +32,29 @@ export function useServedExtensions() {
   return {
     /** The temporary folder a test may keep a `sheavly.json` in, beside the workspace. */
     folder: () => folders.base,
-    serve: async (params: { extensions: Extension[] }) => {
-      const { extensions } = params;
+    serve: async (params: {
+      extensions: Extension[];
+      kept?: boolean;
+      /** The app's `onExtensionProblem`: where an extension's failure the run goes on without is told. */
+      onProblem?: ((error: unknown) => void) | undefined;
+    }) => {
+      const { extensions, kept = false, onProblem } = params;
       const { logs, entries } = collectingLogs();
+      // A kept conversation has the channels a UI follows (the views channel among them); one
+      // that is not has none.
+      const store = kept ? new MemoryConversationStore() : undefined;
       const conversations = new Conversations({
-        create: async ({ id, messages }) =>
+        ...(store && { store }),
+        create: async ({ id, messages, storage }) =>
           harnessConversation({
-            harness: await openBackendRun({ base: folders.app, extensions }),
+            harness: await openBackendRun({
+              base: folders.app,
+              extensions,
+              ...(onProblem && { onExtensionProblem: onProblem }),
+              ...(storage && { channels: storage.channels, attachmentStore: storage.attachments }),
+            }),
             messages,
+            storage,
             logger: logs.conversation(id),
             run: twoModelRun(),
           }),
@@ -51,7 +67,7 @@ export function useServedExtensions() {
       const client = createClient({ url, token: TEST_TOKEN });
       const { id } = await client.call('startConversation', { body: {} });
 
-      return { client, url, api, id, entries, conversations };
+      return { client, url, api, id, entries, conversations, store };
     },
   };
 }
