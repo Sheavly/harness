@@ -413,8 +413,8 @@ thinking budget or adaptive mode), since thinking requires the default temperatu
 sends it only when the model's `reasoning` is off and no effort is set, since reasoning models
 reject it. Nothing retries after a rejection: the fallback is to omit the field.
 
-Azure Claude's `maxTokens` defaults to 128000 for the recognized Foundry IDs `claude-sonnet-5-5`,
-`claude-opus-5-5`, `claude-haiku-5-5` and `claude-fable-5-1`, whose documented output limit is 128K
+Azure Claude's `maxTokens` defaults to 128000 for the recognized Foundry IDs `claude-sonnet-5-6`,
+`claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5` and `claude-fable-5-1`, whose documented output limit is 128K
 ([model specifications](https://platform.claude.com/docs/en/models/overview)). The value is a
 ceiling, not a target: only generated tokens are billed. Unknown or custom
 deployment names keep a conservative 8192 default, because the Messages API requires

@@ -5,6 +5,7 @@
 export const MODEL_OUTPUT_DEFAULTS: Readonly<Record<string, number>> = {
   'claude-fable-5-1': 128_000,
   'claude-opus-5-5': 128_000,
+  'claude-sonnet-5-6': 128_000,
   'claude-sonnet-5-5': 128_000,
   'claude-haiku-5-5': 128_000,
 };

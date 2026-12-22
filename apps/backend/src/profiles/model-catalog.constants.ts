@@ -6,6 +6,7 @@ export const SETUP_MODELS: SetupModelTemplate[] = [
   { name: 'GPT-6 Astra', identity: { model: 'gpt-6-astra', family: 'gpt' } },
   { name: 'GPT-6 Luna', identity: { model: 'gpt-6-luna', family: 'gpt' } },
   { name: 'Claude Opus 5.5', identity: { model: 'claude-opus-5-5', family: 'claude' } },
+  { name: 'Claude Sonnet 5.6', identity: { model: 'claude-sonnet-5-6', family: 'claude' } },
   { name: 'Claude Sonnet 5.5', identity: { model: 'claude-sonnet-5-5', family: 'claude' } },
   {
     name: 'DeepSeek V4 Flash',

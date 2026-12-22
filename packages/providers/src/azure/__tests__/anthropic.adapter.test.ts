@@ -14,6 +14,7 @@ const parse = (config: object) =>
 
 describe('azureAnthropicAdapter', () => {
   it.each([
+    ['claude-sonnet-5-6', 128_000],
     ['claude-sonnet-5-5', 128_000],
     ['claude-opus-5-5', 128_000],
     ['claude-fable-5-1', 128_000],
