@@ -65,7 +65,7 @@ describe('Messages API: what the adapter says it takes', () => {
   it('states the most pixels on a side of an image its API takes, for the loop to read', () => {
     const { provider } = send({ histories: [] });
 
-    expect(provider.nativeLimits).toEqual({ maxImageSide: 8_000 });
+    expect(provider.nativeLimits).toEqual({ maxImageSide: 2_000 });
     expect(Object.isFrozen(provider.nativeLimits)).toBe(true);
   });
 });
@@ -107,7 +107,7 @@ describe('Messages API: images in a user message', () => {
     ]);
   });
 
-  it('names an image with a side over 8000 pixels in the text, so a stored one cannot break the chat', async () => {
+  it('names an image with a side over 2000 pixels in the text, so a stored one cannot break the chat', async () => {
     const tall = pngOfSize({ width: 1_200, height: 9_000 });
     const [first] = await sentMessages([userWith({ content: 'see', attachments: [tall] })]);
 

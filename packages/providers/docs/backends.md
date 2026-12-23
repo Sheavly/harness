@@ -487,14 +487,15 @@ a per-protocol limit read by `presentMessages` and is not built.
 
 Enforced per image: the most pixels on a side. An adapter states it as `Provider.nativeLimits`
 (`maxImageSide`, from its file rule), which the loop reads for the model in use. Messages states
-8000; Chat Completions and Responses state none, since their guides give no limit. A tool image
-past it is refused with a note that names the limit, and an image already in history is named in
-text, never sent. Core's own cap of 8000 px on a side still applies to every kept image.
+2000, Anthropic's limit per side when a request has more than 20 images, applied to every image
+because a conversation grows into that case; Chat Completions and Responses state none, since
+their guides give no limit. A tool image past it is refused with a note that names the limit, and
+an image already in history is named in text, never sent. Core's own cap of 8000 px on a side
+still applies to every kept image.
 
 Not enforced, so the API may refuse the request:
 
-- Anthropic's 2000 px per side when a request has more than 20 images, and its 100 images per
-  request.
+- Anthropic's 100 images per request.
 - An image the adapter refuses as too large (past the size column above) still counts against
   core's 20 MiB budget before the adapter names it in text, so it can push older sendable images
   out of the budget.

@@ -6,7 +6,7 @@ each linked from the README.
 
 ## Why a fitter, and why scale or tile
 
-A model API refuses an image with a side past its limit (Anthropic: 8000 pixels), and one refused
+A model API refuses an image with a side past its limit (Anthropic: 2000 pixels once a request holds many images), and one refused
 image in history fails every later request. The core therefore refuses such an image when it is
 kept, and an extension that can do better contributes a fitter: the core hands it the bytes and the
 limit, and keeps what it returns (see `@sheavly/core`, attachments). The scaler lives here because
