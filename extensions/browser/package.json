@@ -1,0 +1,39 @@
+{
+  "name": "@sheavly/browser",
+  "version": "0.0.0",
+  "description": "Browser tools for agents: guarded Playwright pages, URL policy and approvals.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -b tsconfig.build.json",
+    "lint": "eslint .",
+    "test": "vitest run --config ../../vitest.config.ts",
+    "prepack": "npm run build"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "sheavly": {
+    "domain": "generic"
+  },
+  "private": true,
+  "exports": {
+    "./*.helper": {
+      "@sheavly/source": "./src/*.helper.ts",
+      "default": "./dist/*.helper.js"
+    },
+    "./settings/*": null
+  },
+  "files": [
+    "dist",
+    "docs",
+    "sheavly.json"
+  ],
+  "dependencies": {
+    "@sheavly/agents": "^0.0.0",
+    "@sheavly/extension": "^0.0.0",
+    "playwright-core": "^1.66.1"
+  },
+  "devDependencies": {
+    "@sheavly/host": "^0.0.0",
+    "@sheavly/testing": "^0.0.0"
+  }
+}

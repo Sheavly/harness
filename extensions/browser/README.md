@@ -1,0 +1,25 @@
+# @sheavly/browser
+
+Browser tools for agents: guarded Playwright pages, URL policy and approvals.
+
+`createBrowserExtension()` is the extension. Its `sheavly.json` names it, its dependency on
+`agents`, the services it requires (`sub-agents`, `session-info`, `background-tasks`,
+`approvals`), the grants it holds, the tools, the `browser.session` work kind and the settings.
+It drives a browser already on the machine through `playwright-core` and never downloads one.
+
+```ts
+import { createBrowserExtension } from '@sheavly/browser/browser/browser.helper';
+
+const browser = createBrowserExtension();
+```
+
+| Module     | What it holds            |
+| ---------- | ------------------------ |
+| `browser/` | `createBrowserExtension` |
+
+Internal (not API): the `driver` module holds `PlaywrightDriver`, the one file that calls
+Playwright, and the `settings` module reads the manifest's settings.
+
+## Docs
+
+- [Design](docs/design.md): how it works, and how to extend it.

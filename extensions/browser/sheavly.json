@@ -1,0 +1,84 @@
+{
+  "$schema": "../../packages/extension/sheavly.schema.json",
+  "name": "browser",
+  "dependsOn": ["agents"],
+  "services": {
+    "requires": ["sub-agents", "session-info", "background-tasks", "approvals"]
+  },
+  "grants": [
+    "session:read",
+    "task:start",
+    "task:read",
+    "task:cancel",
+    "approval:request",
+    "approval:keep",
+    "sub-agent:share"
+  ],
+  "tools": [
+    "browser_open",
+    "browser_navigate",
+    "browser_snapshot",
+    "browser_screenshot",
+    "browser_click",
+    "browser_type",
+    "browser_extract_text",
+    "browser_close"
+  ],
+  "workKinds": ["browser.session"],
+  "settings": [
+    {
+      "name": "browser.headless",
+      "type": "boolean",
+      "default": true,
+      "description": "Run the browser without a window. Turn off to watch the pages the agent visits."
+    },
+    {
+      "name": "browser.allowed-origins",
+      "type": "string-list",
+      "default": [],
+      "description": "Origins (scheme://host[:port]) the agent may visit without asking. This only skips the question: an address the built-in policy refuses (localhost, private networks) stays refused."
+    },
+    {
+      "name": "browser.blocked-origins",
+      "type": "string-list",
+      "default": [],
+      "description": "Origins (scheme://host[:port]) the agent may never visit. It wins over the allowed origins."
+    },
+    {
+      "name": "browser.block-third-party-requests",
+      "type": "boolean",
+      "default": false,
+      "description": "Strict mode. A page may only load things (images, scripts, styles, fonts, fetch, XHR, beacons, event streams, frames) from its own origin (scheme, host and port all equal), from an origin you allowed for the session, or from browser.allowed-origins: any other request is refused before anything is sent, and never asked about. Subdomains and CDNs of the page count as other origins, so a page may look or work worse. Off by default, where a page may send what it holds to any public website without asking."
+    },
+    {
+      "name": "browser.executable-path",
+      "type": "string",
+      "default": "",
+      "description": "Path of the Chrome or Chromium program to launch. Empty looks in the usual places. A browser is never downloaded."
+    },
+    {
+      "name": "browser.max-page-bytes",
+      "type": "number",
+      "default": 50000,
+      "description": "The most bytes of page text a browser tool returns to the model."
+    },
+    {
+      "name": "browser.max-screenshot-bytes",
+      "type": "number",
+      "default": 1000000,
+      "description": "The most bytes of one screenshot a browser tool returns to the model."
+    },
+    {
+      "name": "browser.max-pages",
+      "type": "number",
+      "default": 1,
+      "description": "The most pages (tabs) the browser keeps open at once."
+    },
+    {
+      "name": "browser.action-timeout-ms",
+      "type": "number",
+      "default": 15000,
+      "description": "How long one browser action (a navigation, a click, a snapshot) may take before it is stopped."
+    }
+  ]
+}
