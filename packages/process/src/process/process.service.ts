@@ -1,27 +1,13 @@
 import { spawn } from 'node:child_process';
-import { ProcessInterruptedError, ProcessKillError } from '../errors/process.errors.js';
-import { errorCode } from '@sheavly/runtime/errors/errors.utils';
-import { MAX_OUTPUT_CHARS, SECRET_ENV } from './process.constants.js';
+import { ProcessInterruptedError } from '../errors/process.errors.js';
+import { KILL_GRACE_MS, MAX_OUTPUT_CHARS, SECRET_ENV } from './process.constants.js';
+import { gracefulStop, signalGroup } from './graceful-stop.helper.js';
 import { OutputBuffer } from '@sheavly/runtime/output/output.service';
 import { connectStreams } from './process-streams.helper.js';
 import { runScript } from './script.helper.js';
 import { withDeadline } from './deadline.helper.js';
 import type { Environment } from '@sheavly/core/environment/environment.types';
 import type { ProcessParams, ProcessResult, ScriptParams } from './process.types.js';
-
-/** Kills a process group. Returns why it couldn't, unless the group had already exited. */
-function killGroup(pid: number): ProcessKillError | undefined {
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch (caughtError) {
-    // ESRCH: the group already exited, so there's nothing left to stop.
-    if (errorCode(caughtError) === 'ESRCH') return undefined;
-
-    return new ProcessKillError({ pid, cause: caughtError });
-  }
-
-  return undefined;
-}
 
 /**
  * Runs commands, each in its own process group, starting from the environment the host passed in
@@ -45,7 +31,10 @@ export class ProcessRunner {
   readonly #live = new Set<number>();
   readonly #onExit = () => {
     // At exit there is no caller left to tell: an orphaned group fails the exit loudly.
-    const failed = [...this.#live].map(killGroup).find(Boolean);
+    // SIGKILL: an exit hook is synchronous, so it cannot wait out a grace period.
+    const failed = [...this.#live]
+      .map((pid) => signalGroup({ pid, signal: 'SIGKILL' }))
+      .find(Boolean);
 
     if (failed) throw failed;
   };
@@ -108,14 +97,12 @@ export class ProcessRunner {
         options.onOutput?.(text);
       };
 
-      const kill = () => {
-        const failed = child.pid ? killGroup(child.pid) : undefined;
-
-        // The command may still be running: fail it now rather than wait for a close that may
-        // never come. Its group stays tracked, so exit tries again.
-        if (!failed) return;
-        reject(failed);
-      };
+      const stopper = gracefulStop({
+        pid: child.pid,
+        graceMs: options.killGraceMs ?? KILL_GRACE_MS,
+        onFailure: reject,
+      });
+      const kill = stopper.stop;
 
       const streams = connectStreams({
         child,
@@ -130,18 +117,43 @@ export class ProcessRunner {
 
       const cleanup = () => {
         deadline.signal.removeEventListener('abort', kill);
+        stopper.dispose();
         streams.disconnect();
         if (child.pid) this.#untrack(child.pid);
+      };
+
+      let finished = false;
+      const finish = (exitCode: number | null) => {
+        if (finished) return;
+        finished = true;
+
+        // A command that ended after a stop may leave group members that ignored SIGTERM.
+        const failed = stopper.sweep();
+
+        cleanup();
+
+        if (failed) {
+          reject(failed);
+
+          return;
+        }
+
+        resolve({ exitCode, output: output.text, timedOut: deadline.timedOut() });
       };
 
       child.on('error', (error) => {
         cleanup();
         reject(error);
       });
-      child.on('close', (exitCode) => {
-        cleanup();
-        resolve({ exitCode, output: output.text, timedOut: deadline.timedOut() });
+      // `close` waits for the output pipes; after a stop they can stay open, so settle anyway.
+      child.on('exit', (exitCode) => {
+        stopper.drainAfterExit(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          finish(exitCode);
+        });
       });
+      child.on('close', finish);
     });
   }
 }
