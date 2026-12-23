@@ -348,6 +348,13 @@ sources }`, snapshots) and `context.ui.onPresence(listener)` (the new presence o
    `apps/backend/src/api/__tests__/view-not-tailored.test.ts` checks that every call of `context.ui`
    stores the same entries whoever is attached. The full description is in
    `packages/extension/docs/ui.md`.
+   Stream live images (a browser page, a camera) with `context.live.frames(name)`, a stream
+   declared under `ui.streams`: the host checks the media type against the bytes, the size, the
+   rate and the open streams before the app's sink gets a copy, and nothing is ever stored or
+   replayed. `harness/no-live-frames-in-storage` keeps the `live/` folders of the extension and
+   host packages from importing or reaching storage, and
+   `apps/backend/src/api/__tests__/live-frames-guardrail.test.ts` scans real files for a frame.
+   The full description is in `packages/extension/docs/live.md`.
 6. Test it without a UI with `@sheavly/ui`'s helpers (`validateView`, `renderText`, `simulate`), and
    the calls with `uiWorld` (`@sheavly/extension/testing/ui-world.fake`), which runs your
    extension in a real host over a real registry and reads back the entries; see

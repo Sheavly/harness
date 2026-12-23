@@ -90,6 +90,24 @@ const PRESENCE_MEMBER = '/^(presence|onPresence)$/';
 const PRESENCE_IN_VIEW_MESSAGE =
   "Code that writes a view never reads presence. A view is the same for every UI, and a views channel that differed for each audience could not be replayed (spec 9.5: the host never tailors views per subscriber). `context.ui.presence()` and `onPresence` are for deciding whether to ask or show something, and are built in `ui-presence.utils.ts`, the one module of `packages/extension/src` that touches the host's `presence` option, which is also why nothing else there names a member `presence` or `onPresence`. To make a decision from presence, do it in the extension's own code (a tool or a hook), outside the extension package. `apps/backend/src/api/__tests__/view-not-tailored.test.ts` is the executable guard. It sees imports of that module, of its names and of the source's types, and any member named `presence` or `onPresence` (a call, an alias, `ui['presence']`, a destructuring, a re-export of the name): a read through another name, `Reflect.get` or a re-export through another file is left to review, and so are the host's and the runtime's own view writers, which the rule does not cover (none read presence today).";
 
+/**
+ * What a live frames module must not import, by path or package subpath, `.js` or not: the file
+ * system (`node:fs`, `fs`, their promises), the store and its files (`@sheavly/core/store`,
+ * `@sheavly/storage`), the channel writers and the views registry of the runtime
+ * (`@sheavly/runtime/nodes`, `@sheavly/runtime/views`), the attachments (`@sheavly/core/attachment`,
+ * `attachments.helper`, `upload.helper`), the workspace's files (`@sheavly/workspace`) and the host's
+ * `conversations/` and `subscriptions/` folders, which keep, read and replay what a conversation stores.
+ */
+const LIVE_STORAGE_MODULE =
+  '/^((node:)?fs(\\u002Fpromises)?|@sheavly\\u002F(core\\u002F(store|attachment|errors\\u002F(store|attachment)[^\\u002F]*)|storage|runtime\\u002F(nodes|views)|workspace)(\\u002F.*)?|(\\.\\.?\\u002F)+(conversations|subscriptions)\\u002F.*|.*\\u002F(attachments|upload|attachment-handlers)\\.helper(\\.js)?)$/';
+
+/** The members a store, a channel writer, the attachments and the file system are reached by. */
+const LIVE_STORAGE_MEMBER =
+  '/^(viewsChannel|treeChannel|usageChannel|nodeChannels|conversationChannels|keepHistory|attachments|attachmentStore|store|writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|mkdir|mkdirSync|readFile|readFileSync|readdir|openSync)$/';
+
+const LIVE_STORAGE_MESSAGE =
+  "Code that carries live frames never stores, reads back or replays one. A frame is presentation, not record: the spec's one documented replay gap (the poster a view keeps is what replays), and a conversation's files, channels and history must hold none of its bytes. So the live frames modules (`packages/extension/src/live`, `packages/host/src/live`) do not import the file system, the store, the channel writers, the views registry, the attachments, the workspace's files, or the host's `conversations/` and `subscriptions/` folders, and name no member that reaches one (`viewsChannel`, `store`, `attachments`, `writeFile`, `appendFile`, `createWriteStream`...), whether called or read. Keep a frame in memory until it is read or replaced, and hand it on through the sink. `apps/backend/src/api/__tests__/live-frames-guardrail.test.ts` is the executable guard: it scans every file a conversation wrote and every answer of the stored and replay routes for the bytes of a frame. The rule sees imports of those modules (static, `import()`, `require()`, a re-export) and members by those names; a frame stored through an object handed in under another name, or a module that is not under a `live/` folder, is left to review and to that test.";
+
 export const SYNTAX_RULES = {
   ...SAFE_TEXT_SYNTAX_RULES,
   ...VIEWS_FEED_SYNTAX_RULES,
@@ -583,6 +601,40 @@ export const SYNTAX_RULES = {
       // `export { presence } from './elsewhere'`.
       selector: `ExportSpecifier[local.name=${PRESENCE_MEMBER}]`,
       message: PRESENCE_IN_VIEW_MESSAGE,
+    },
+  ],
+  // The live frames modules never store a frame: enabled for `packages/extension/src/live/**` and
+  // `packages/host/src/live/**` (tests and fakes exempt) by those packages' eslint.config.js.
+  'no-live-frames-in-storage': [
+    {
+      // `import x from 'node:fs'`, `import type`, `export … from`, `import('node:fs')`.
+      selector: `:matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=${LIVE_STORAGE_MODULE}]`,
+      message: LIVE_STORAGE_MESSAGE,
+    },
+    {
+      // `require('node:fs')`.
+      selector: `CallExpression[callee.name='require'] > Literal[value=${LIVE_STORAGE_MODULE}]`,
+      message: LIVE_STORAGE_MESSAGE,
+    },
+    {
+      // `harness.viewsChannel`, `store.append`, `fs.writeFile(...)`, `this.#store`.
+      selector: `MemberExpression[computed=false][property.name=${LIVE_STORAGE_MEMBER}]`,
+      message: LIVE_STORAGE_MESSAGE,
+    },
+    {
+      // `harness['viewsChannel']`.
+      selector: `MemberExpression[computed=true][property.value=${LIVE_STORAGE_MEMBER}]`,
+      message: LIVE_STORAGE_MESSAGE,
+    },
+    {
+      // `const { viewsChannel } = harness`, a parameter `{ store }`.
+      selector: `ObjectPattern > Property:matches([computed=false][key.name=${LIVE_STORAGE_MEMBER}], [computed=true][key.value=${LIVE_STORAGE_MEMBER}])`,
+      message: LIVE_STORAGE_MESSAGE,
+    },
+    {
+      // `writeFile(path, bytes)` after a destructured or aliased import.
+      selector: `CallExpression[callee.type='Identifier'][callee.name=${LIVE_STORAGE_MEMBER}]`,
+      message: LIVE_STORAGE_MESSAGE,
     },
   ],
 };
