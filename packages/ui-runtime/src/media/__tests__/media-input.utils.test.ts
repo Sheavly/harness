@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { key, pointer, text } from '../../testing/media-events.fake.js';
+import { key, pointer, shiftingKey, text } from '../../testing/media-events.fake.js';
 import { readInput } from '../media-input.utils.js';
 
 describe('readInput', () => {
@@ -56,18 +56,7 @@ describe('readInput', () => {
   });
 
   it('uses what it checked: a getter that says Escape only the second time gives the first', () => {
-    let reads = 0;
-    const event = {
-      t: 'key',
-      phase: 'down',
-      get key() {
-        reads += 1;
-
-        return reads === 1 ? 'a' : 'Escape';
-      },
-      mods: { shift: false, ctrl: false, alt: false, meta: false },
-    };
-    const read = readInput({ input: event });
+    const read = readInput({ input: shiftingKey({ first: 'a', later: 'Escape' }) });
 
     expect(read.ok && read.input.t === 'key' && read.input.key).toBe('a');
   });

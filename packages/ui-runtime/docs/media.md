@@ -81,7 +81,10 @@ session.dispose(); // the component unmounted
 ```
 
 The runtime holds these rules, so a UI cannot get them wrong and an extension can lean on them (the
-guard tests are in `media/__tests__/` and `testing/__tests__/media-input-safety.test.ts`):
+guard tests are in `media/__tests__/`, and the closing guardrail is three files in
+`testing/__tests__/`: `media-input-safety.test.ts` (a table of every spelling of Escape in every
+state), `media-input-keyboard.test.ts` (every way the component is not captured) and
+`media-input-property.test.ts` (random sequences against a model)):
 
 | Rule                       | What the runtime does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
