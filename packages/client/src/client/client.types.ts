@@ -65,6 +65,11 @@ export type StreamRoute = {
   [N in RouteName]: RouteOf<N>['response'] extends { stream: z.ZodType } ? N : never;
 }[RouteName];
 
+/** The routes that answer length-prefixed binary live frames. */
+export type FramesRoute = {
+  [N in RouteName]: RouteOf<N>['response'] extends { frames: z.ZodType } ? N : never;
+}[RouteName];
+
 /** What each frame of stream route `N` holds, parsed with the route's schema. */
 export type ItemOf<N extends StreamRoute> = RouteOf<N>['response'] extends { stream: infer S }
   ? S extends z.ZodType

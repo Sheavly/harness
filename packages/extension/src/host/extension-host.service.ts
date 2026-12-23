@@ -155,7 +155,7 @@ export class ExtensionHost {
   }): Promise<ActivationStep> {
     const { extension, progress, readable, signal } = params;
     const readableNames = readable.get(extension.name) ?? new Set<string>();
-    const { emit, ui } = this.#capabilities.create(extension.manifest);
+    const { emit, ui, live } = this.#capabilities.create(extension.manifest);
 
     this.#enter({ extension: extension.name, to: 'activating' });
 
@@ -194,6 +194,7 @@ export class ExtensionHost {
         settings: settingsFor({ extension, values: this.#settings }),
         emit,
         ui,
+        live,
         signal,
       });
 

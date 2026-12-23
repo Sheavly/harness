@@ -37,6 +37,7 @@ import { usageSnapshotSchema } from '../usage/usage-channel.validator.js';
 import { ATTACHMENT_ROUTES } from './attachment-routes.constants.js';
 import { EXTENSION_ROUTES } from './extension-routes.constants.js';
 import { FOLDER_ROUTES } from './folder-routes.constants.js';
+import { LIVE_ROUTES } from './live-routes.constants.js';
 import { PUBLIC_ROUTES } from './public-routes.constants.js';
 import { SETUP_ROUTES } from './setup-routes.constants.js';
 import type { ApiRoute } from './api.types.js';
@@ -279,6 +280,7 @@ export const API_ROUTES = {
     response: { status: 200, schema: migrationStatusSchema },
   },
   ...ATTACHMENT_ROUTES,
+  ...LIVE_ROUTES,
   ...EXTENSION_ROUTES,
   ...SETUP_ROUTES,
   ...FOLDER_ROUTES,

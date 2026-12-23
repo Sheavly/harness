@@ -132,7 +132,7 @@ The gateway does not forward `/api/*` as a whole. `ROUTE_ACCESS`
 (`src/route-access/route-access.constants.ts`) says, for every route of the backend's API, whether
 it is forwarded or withheld, and it is typed over the protocol's `RouteName`: a route added to the
 API is a type error here until someone decides. The conversation, stored conversation, attachment,
-extension and health routes are forwarded. The setup, profile, model, credential, workspace
+live frames, extension and health routes are forwarded. The setup, profile, model, credential, workspace
 binding, trust and permission routes and the handshake are withheld, so a page that holds a session,
 and any script that runs in it, cannot write a provider key, trust a folder or loosen what the
 agent may run without asking.
@@ -186,11 +186,42 @@ identity`, one plain `Accept` if the browser sent one, the body's type and lengt
   itself, whatever type the backend declared (an HTML or SVG file with a script runs nowhere), and
   keeps `nosniff`. The backend's file name is kept only when it is plain (letters, digits, dot,
   dash, underscore, space, at most 100 characters); anything else is served as `download`.
+- **The live frames are a stream of a stranger's bytes.** `QUERY /conversations/{id}/live` (images
+  an extension pushes, `application/octet-stream` frames, never server-sent events) is forwarded
+  like any private route: the same Host, Origin, Sec-Fetch-Site and session checks, the token added
+  by the gateway, a JSON body and no query. It is a stream (`isStream`): its headers are flushed at
+  once, it is tracked with the session that opened it and ends with it (a logout, the absolute
+  limit, the gateway closing), and a page that leaves ends it at the backend. It has no class of
+  limits of its own because none of the proxy's limits is a cap on the volume or the time of an
+  answer after its headers (a test passes 48 MiB of frames through): the only clocks are the
+  connect and first-answer ones, which stop when the backend's headers arrive. Its policy is the
+  download's, `sandbox; default-src 'none'`, though it is no file (no `Content-Disposition`),
+  `nosniff` and `no-store` stay, and the token scanner stays on: a frame that carries the token, or
+  a start of it at the end of a write, cuts the stream and not a byte of it reaches the page.
+  **A known limit, on purpose.** The scanner holds back at most the token's length minus one bytes
+  of a write, and only when they equal the START of the token, until the next write, and no timer
+  releases them (measured: 1, 4 and 48 bytes held, released by the next frame). A whole frame can
+  never be held (a frame is over 100 bytes), but the NEWEST frame can stay invisible to the page
+  until the next one arrives when it ends in bytes equal to the token's first bytes: in practice a
+  WebP whose last byte equals the token's first byte (a PNG ends in `0x82`, a JPEG in `0xD9`). It is
+  late, never lost or reordered, and `gateway-live-frames.test.ts` pins it. An idle-timer flush
+  is NOT added: it would let a compromised backend split the token across chunks with a delay and
+  slip it past the scanner, which is what the scanner is for. The wire has no heartbeat, so a quiet stream
+  carries no byte, and neither the gateway nor the backend sets an idle bound for this route: a
+  client that connects and dies without a trace, or just holds its socket, keeps one of the
+  conversation's 16 follower slots until the transport notices (about the operating system's TCP
+  timeout, an estimate, not measured), and 16 such connections make the real page get
+  `too_many_subscriptions`: a holder of the session can lock the page out of live frames. The cap
+  protects memory, not access; a dead client noticed within a bounded time is issue #825, and the
+  gateway adds no keepalive or idle timer here. What
+  the frames hold is never trusted: the page draws them as images from a hostile server and checks
+  them again.
 - **Nothing is buffered.** Event streams and uploads pipe through with backpressure. The headers
   of an event stream are flushed at once so the first event is not held back; those of every other
   answer go out with its first body byte, so a body that has to be refused can still get the fixed 502. A browser that leaves, or a backend that stops, ends the other side. Nothing limits a stream
-  after its headers, since the backend sends a heartbeat every 15 seconds and a dead connection
-  ends it.
+  after its headers. A server-sent event stream has the backend's heartbeat every 15 seconds,
+  which a dead connection fails to answer; the live frames stream has none (see above), and a dead
+  peer of it is noticed by the transport alone.
 - **Failures are fixed answers.** The backend cannot be reached or is not what was verified: 502.
   It does not answer within 130 seconds, or 5 seconds to connect: 504 and 502. The answers name no
   address, no error and no cause. A failure after the headers went out destroys the response. A

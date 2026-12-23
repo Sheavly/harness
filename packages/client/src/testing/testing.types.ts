@@ -10,11 +10,13 @@ import type {
   DownloadedFile,
   DownloadRoute,
   EmptyRoute,
+  FramesRoute,
   ItemOf,
   JsonRoute,
   StreamRoute,
   UploadRoute,
 } from '../client/client.types.js';
+import type { FollowedFrame } from '../live/live.types.js';
 
 /** Test-only: one request a recording `fetch` received, whole, for a test to look through. */
 export type SentRequest = {
@@ -80,6 +82,17 @@ export type FakeHandlers = Partial<{
     [N in UploadRoute]: (call: FakeCall & { body: FakeUpload }) => Answer<AnswerOf<N>>;
   }> &
   Partial<Record<DownloadRoute, (call: FakeCall) => Answer<DownloadedFile>>> &
+  Partial<
+    Record<
+      FramesRoute,
+      (
+        call: FakeCall,
+      ) =>
+        | AsyncIterable<FollowedFrame>
+        | FakeRefusal
+        | Promise<AsyncIterable<FollowedFrame> | FakeRefusal>
+    >
+  > &
   Partial<{
     [N in StreamRoute]: (
       call: FakeCall,

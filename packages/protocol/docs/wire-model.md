@@ -944,6 +944,39 @@ bearer token, so that output with secrets is never readable on a server without 
 is `403 forbidden` before any route, public ones included; the names and origins are
 `SERVER_ALLOWED_HOSTS` and `SERVER_ALLOWED_ORIGINS` ([the API](../../../apps/backend/docs/api.md#security)).
 
+### Live frames
+
+`QUERY /conversations/{id}/live` with `{ streams: string[] }` (one to four distinct namespaced stream
+names) answers `application/octet-stream`, never server-sent events, until the client leaves or the
+conversation closes. The body is a sequence of frames, each
+`[u32 headerLength][header JSON][u32 payloadLength][payload]`: both lengths are **big-endian**
+(network order), the header is UTF-8 JSON `{ stream, seq, mediaType, width, height, at }`
+(`liveFrameHeaderSchema`), the payload the image. Every length is bounded and refused past its cap by
+the writer (`encodeLiveFrame`) and by the reader, before it allocates: the header at
+`MAX_LIVE_HEADER_BYTES` (1024), the payload at `MAX_LIVE_FRAME_BYTES` (2 MiB). The media types are
+`LIVE_MEDIA_TYPES` (`image/jpeg`, `image/png`, `image/webp`), checked by magic bytes by the host that
+takes the frame, on its own copy of the bytes (size, signature and type are judged on the copy that
+is sent); `seq` counts the frames a stream passed (a gap means some were dropped).
+
+**For a consumer of frames.** A frame is untrusted bytes from an extension. The signature check
+proves only the first bytes, so a JPEG may carry trailing HTML, and `width` and `height` are the
+extension's claim, not what the image holds. A consumer bounds the decoded size itself, never builds
+a `data:` or `blob:` URL from the header's `mediaType` unless it is in the allow-list and the bytes
+are checked again, never writes a frame anywhere, and treats `seq` and `at` as the extension's
+frame, not as more than the host's order and wall-clock time of taking it.
+
+The wire has no heartbeat and no idle bound: a follower that connects and goes silent keeps one of
+the conversation's follower slots until the transport notices (about the operating system's TCP
+timeout, an estimate, not measured). The cap of followers protects memory, not access; a dead client
+noticed within a bounded time is issue #825.
+
+Frames are **not stored**: they are never written to a channel, the history or any file, and a
+request sees only the frames pushed after it was accepted. This is the one documented replay gap: a
+UI that was away sees no frame it missed, and the record that replays is the poster a view keeps. A
+reader that is slower than the stream sees the newest frame of each stream, never a backlog. Up to
+`MAX_LIVE_FRAMES_PER_SECOND` (30) frames per second pass per stream and up to `MAX_LIVE_STREAMS` (4)
+streams are open per conversation.
+
 ## Free text in the schemas
 
 Every free-text field of a node and of the tree channel is untrusted text, whatever the schema

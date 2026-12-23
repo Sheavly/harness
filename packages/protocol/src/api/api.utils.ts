@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { contractDefinitions, contractName } from '../contract/contract.utils.js';
+import {
+  LIVE_CONTENT_TYPE,
+  MAX_LIVE_FRAME_BYTES,
+  MAX_LIVE_HEADER_BYTES,
+} from '../live/live.constants.js';
 import { serverErrorSchema } from '../server/server.validator.js';
 import { PROTOCOL_VERSION } from '../version/protocol-version.constants.js';
 import { API_ROUTES, OPENAPI_VERSION, ROUTE_TABLE_MARKERS, SCHEMAS } from './api.constants.js';
@@ -42,6 +47,17 @@ function successOf(response: ApiResponse): Record<string, unknown> {
     return {
       description: 'Server-sent events: each frame’s data is one item',
       content: { 'text/event-stream': { itemSchema: refTo(response.stream) } },
+    };
+  }
+
+  if ('frames' in response) {
+    return {
+      description: `Length-prefixed binary frames, each [u32 big-endian header length][header JSON: ${contractName(response.frames) ?? '?'}][u32 big-endian payload length][payload], at most ${String(MAX_LIVE_HEADER_BYTES)} header bytes and ${String(MAX_LIVE_FRAME_BYTES)} payload bytes; never stored, never replayed`,
+      headers: {
+        'X-Content-Type-Options': { schema: { type: 'string', const: 'nosniff' } },
+        'Cache-Control': { schema: { type: 'string', const: 'private, no-store' } },
+      },
+      content: { [LIVE_CONTENT_TYPE]: { schema: { type: 'string', format: 'binary' } } },
     };
   }
 
@@ -111,6 +127,10 @@ function answerCell(response: ApiResponse): string {
   if ('schema' in response) return `\`${contractName(response.schema) ?? '?'}\``;
   if ('stream' in response) return `\`${contractName(response.stream) ?? '?'}\`s (SSE)`;
   if ('bytes' in response) return 'the file’s bytes';
+
+  if ('frames' in response) {
+    return `length-prefixed binary \`${contractName(response.frames) ?? '?'}\` frames`;
+  }
 
   return `nothing (\`${response.status}\`)`;
 }

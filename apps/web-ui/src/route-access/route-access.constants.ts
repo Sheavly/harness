@@ -5,7 +5,7 @@ import type { RouteAccess } from './route-access.types.js';
  * What the gateway does with each route of the API: forward it or withhold it. It is typed over
  * every `RouteName`, so a route added to the API is a type error here until someone decides, which
  * is the default-deny: nothing is forwarded because nobody looked. The conversation, stored
- * conversation, attachment, extension and health routes are forwarded; setup, profile, model,
+ * conversation, attachment, live frames, extension and health routes are forwarded; setup, profile, model,
  * credential, workspace-binding, trust and permission routes and the handshake are withheld,
  * because a page that holds a session (and so any script that runs in it) must not be able to
  * write a key, trust a folder or loosen what the agent may run.
@@ -39,6 +39,7 @@ export const ROUTE_ACCESS = {
   getStoredConversationMigration: 'forward',
   uploadAttachment: 'forward',
   getAttachment: 'forward',
+  streamLiveFrames: 'forward',
   callExtensionAction: 'forward',
   getHealth: 'forward',
   getSetup: 'withhold',

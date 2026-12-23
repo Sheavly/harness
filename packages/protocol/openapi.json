@@ -711,6 +711,39 @@
         }
       }
     },
+    "/conversations/{id}/live": {
+      "query": {
+        "operationId": "streamLiveFrames",
+        "summary": "Follow the live frames of up to four streams an extension of the conversation has open, as length-prefixed binary frames that carry a JPEG, PNG or WebP image: only frames pushed after the request was accepted, the newest one when the reader is slow (older ones are dropped, never queued), and none of them stored or replayed",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/LiveRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Length-prefixed binary frames, each [u32 big-endian header length][header JSON: LiveFrameHeader][u32 big-endian payload length][payload], at most 1024 header bytes and 2097152 payload bytes; never stored, never replayed",
+            "headers": {
+              "X-Content-Type-Options": { "schema": { "type": "string", "const": "nosniff" } },
+              "Cache-Control": { "schema": { "type": "string", "const": "private, no-store" } }
+            },
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "default": {
+            "description": "Refused: its `code` says why",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ServerError" } }
+            }
+          }
+        }
+      }
+    },
     "/conversations/{id}/extensions/{extension}/{action}": {
       "post": {
         "operationId": "callExtensionAction",
@@ -6187,6 +6220,40 @@
             "additionalProperties": false
           }
         ]
+      },
+      "LiveRequest": {
+        "type": "object",
+        "properties": {
+          "streams": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 257,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          }
+        },
+        "required": ["streams"],
+        "additionalProperties": false
+      },
+      "LiveFrameHeader": {
+        "type": "object",
+        "properties": {
+          "stream": {
+            "type": "string",
+            "maxLength": 257,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "seq": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "mediaType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+          "width": { "type": "integer", "minimum": 1, "maximum": 16384 },
+          "height": { "type": "integer", "minimum": 1, "maximum": 16384 },
+          "at": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["stream", "seq", "mediaType", "width", "height", "at"],
+        "additionalProperties": false
       },
       "ViewsRecord": {
         "type": "object",

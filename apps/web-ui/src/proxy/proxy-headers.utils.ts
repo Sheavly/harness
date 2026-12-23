@@ -128,6 +128,10 @@ export function downstreamHeaders(params: {
     if (typeof value === 'string') headers[name] = value;
   }
 
+  // The live frames are a stranger's bytes like a file: the same inert policy, and no disposition
+  // since they are a stream and not a file.
+  if (route.isFrames) headers['content-security-policy'] = DOWNLOAD_POLICY;
+
   if (route.isDownload) {
     headers['content-security-policy'] = DOWNLOAD_POLICY;
     headers['content-disposition'] = downloadDisposition({

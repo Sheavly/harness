@@ -100,6 +100,9 @@ export async function closeLiveConversation(params: {
   try {
     await closeThenDispose(live);
   } finally {
+    // Whatever the close did: a follower of live frames must not wait on a conversation that is gone.
+    live.harness.live.close();
+
     try {
       keeper?.keepIndex({ status: 'closed' });
       await keeper?.flush();

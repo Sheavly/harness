@@ -37,6 +37,7 @@ const FORWARDED_NAMES = [
   'startConversation',
   'stopPrompt',
   'streamChannels',
+  'streamLiveFrames',
   'switchModel',
   'uploadAttachment',
   'yieldPrompt',
@@ -218,6 +219,23 @@ describe('what is derived from the route table', () => {
     expect(find('GET', '/api/conversations/c1/attachments/a1')?.isDownload).toBe(true);
     expect(find('GET', '/api/conversations')?.isStream).toBe(false);
     expect(find('GET', '/api/conversations')?.isDownload).toBe(false);
+  });
+
+  it('marks the live frames route as a stream of frames that takes a JSON body and no query', () => {
+    const live = find('QUERY', '/api/conversations/c1/live');
+
+    expect(live).toMatchObject({
+      name: 'streamLiveFrames',
+      isStream: true,
+      isFrames: true,
+      isDownload: false,
+      bodyKind: 'json',
+      queryKeys: [],
+    });
+    expect(find('QUERY', '/api/conversations/c1/subscribe')?.isFrames).toBe(false);
+    expect(matchRoute({ method: 'QUERY', path: '/api/conversations/c1/live', query: '?x=1' })).toBe(
+      undefined,
+    );
   });
 
   it('gives a JSON route a JSON body and a route with none no body', () => {

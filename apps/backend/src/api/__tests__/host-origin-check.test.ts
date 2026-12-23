@@ -195,6 +195,25 @@ describe('a server on loopback', () => {
     expect(bare.status).toBe(200);
   });
 
+  it('lets the live frames route through both checks for a plain local client, and still wants its token and a valid body', async () => {
+    const port = await listening();
+    const host = `localhost:${String(port)}`;
+    const live = routes.find(({ name }) => name === 'streamLiveFrames');
+
+    expect(live).toMatchObject({ method: 'QUERY', path: '/conversations/x/live' });
+
+    const { method = '', path = '' } = live ?? {};
+    // Past the Host and Origin checks and the token, the body is what refuses it: `{}` names no stream.
+    const checked = await send({ port, method, path, headers: { ...WITH_TOKEN, host } });
+    const noToken = await send({ port, method, path, headers: { host } });
+
+    expect(checked).toEqual({
+      status: 400,
+      body: { error: { code: 'bad_request', message: expect.any(String) as unknown } },
+    });
+    expect(noToken.status).toBe(401);
+  });
+
   it('says only fixed text: nothing the request sent is in the answer', async () => {
     const port = await listening();
     const answer = await send({

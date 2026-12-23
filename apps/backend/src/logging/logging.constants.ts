@@ -16,6 +16,7 @@ export const LOG_EVENT = {
   FORMAT_UPGRADED: 'conversation.format_upgraded',
   FORMAT_REFUSED: 'conversation.format_refused',
   FORMAT_STEP_SKIPPED: 'conversation.format_step_skipped',
+  LIVE_FRAME_SKIPPED: 'live.frame_skipped',
 } as const;
 
 /** @public Read as text by the log-event catalogue suite, never imported. */
@@ -46,4 +47,6 @@ export const LOG_EVENT_MEANING = {
     'A stored conversation was not opened because of the form it is stored in, and its files were left as they were (steps before the one that refused may already have run), so this is told in the server log, not in a log of the conversation: its version is newer than this program reads, its format.json cannot be read, an upgrade step failed or failed its check, or a step that is not optional has nothing to work on (stuck below the latest version: run `sheavly conversations migrate` after repairing it) (fields: conversationId, reason the closed reason newer_version, unreadable_version_file, upgrade_failed, step_check_failed or not_current); never a path or stored text.',
   FORMAT_STEP_SKIPPED:
     'An optional upgrade step failed (a folder it could not write, a full disk) and the conversation was opened as it is, still in the older form, which stays readable; the step is asked again when the files change or after a while, and this is told once for the conversation, in the server log (fields: conversationId, code the step name, fromVersion the format version it stays at); never a path or stored text.',
+  LIVE_FRAME_SKIPPED:
+    'A live frame the host handed the live route could not be written on the wire (a payload over its cap or a header the schema refuses: the host judges both first, so this is a defect, not a client): it was skipped, never sent, and the stream and every other follower went on; told once for the frame, not once for each follower that met it (fields: conversationId, seq the number of the frame); never the frame bytes, the error or a stack.',
 } satisfies Record<keyof typeof LOG_EVENT, string>;

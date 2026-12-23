@@ -6,7 +6,9 @@ import type { ProxyLimits } from './proxy.types.js';
  * to start its answer, from the start of the request; the backend's own limit for an upload is
  * 125 s (`UPLOAD_REQUEST_TIMEOUT_MS` of its listen constants), so this is a little more and its
  * own 408 arrives first. A stream's headers come at once and nothing limits the stream after
- * them: the backend heartbeats every 15 s and a dead connection ends it. `bodyIdleMs`: how long a
+ * them. For the server-sent event routes the backend heartbeats every 15 s, which a dead connection
+ * fails to answer; the live frames route has NO heartbeat, so a silent client is noticed by the
+ * transport alone. `bodyIdleMs`: how long a
  * request body may go without a byte before the gateway gives up on it, the backend's own idle
  * limit for an upload (`UPLOAD_IDLE_TIMEOUT_MS`).
  */

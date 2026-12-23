@@ -10,6 +10,12 @@ export default [
     rules: { 'harness/no-presence-in-view-writing': 'error' },
   },
   {
+    // The live frames modules check a frame and hand it to the app's sink: they never store one.
+    files: ['src/live/**/*.ts'],
+    ignores: ['src/live/**/__tests__/**'],
+    rules: { 'harness/no-live-frames-in-storage': 'error' },
+  },
+  {
     // The one module that builds `presence` and `onPresence` and reads the host's option.
     files: ['src/ui/ui-presence.utils.ts'],
     rules: { 'harness/no-presence-in-view-writing': 'off' },

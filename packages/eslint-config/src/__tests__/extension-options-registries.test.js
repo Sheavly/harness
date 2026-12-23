@@ -192,6 +192,7 @@ describe('the registries are read from the Harness type, not listed', () => {
     expect(Object.fromEntries(registries)).toEqual({
       ApprovalRegistry: '@sheavly/runtime/approvals/approvals.service',
       ConversationChannels: '@sheavly/runtime/nodes/conversation-channels.service',
+      LiveFramesHub: '../live/live-frames-hub.service',
       NodeChannelWriter: '@sheavly/runtime/nodes/node-channel-writer.service',
       NodeRegistry: '@sheavly/runtime/nodes/node-registry.service',
       PresenceRegistry: '../presence/presence-registry.service',

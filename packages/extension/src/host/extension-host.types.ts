@@ -23,6 +23,7 @@ import type {
   SettingValue,
   WorkKindContribution,
 } from '../extension/extension.types.js';
+import type { ExtensionLiveOption } from '../live/live.types.js';
 import type { SettingPrecedence, SettingType } from '../manifest/manifest.types.js';
 import type { ExtensionPresenceOption, ExtensionViewsSink } from '../ui/ui.types.js';
 import type { SettingSource } from './setting-layers.types.js';
@@ -87,6 +88,13 @@ export type ExtensionHostOptions = {
    * promise it returned that rejected), which is required with the source: nothing is rethrown.
    */
   presence?: ExtensionPresenceOption | undefined;
+  /**
+   * Where the host sends the live frames an extension pushes with `context.live`, once checked,
+   * with the reporter a failing sink is told to and the clock the frame rate counts on. Not a
+   * service, so an extension cannot reach it. The host closes an extension's streams when it stops
+   * it. Without it a `context.live.frames` call throws `no-sink`.
+   */
+  live?: ExtensionLiveOption | undefined;
 };
 
 /**

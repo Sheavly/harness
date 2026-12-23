@@ -909,6 +909,28 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   another file, and the view writers of the host and the runtime (`packages/host`,
   `packages/runtime`), which the rule does not cover because none reads presence today: the
   closing test is the guard there.
+- **Live frames never stored** (`harness/no-live-frames-in-storage`, `packages/extension/src/live`
+  and `packages/host/src/live`, tests and fakes exempt, turned on by those two packages'
+  `eslint.config.js`): a live frame is presentation, not record, and the one documented replay gap is
+  that none is stored or replayed (the poster a view keeps is what replays). So the modules that
+  carry frames import none of the file system (`node:fs`, `fs`, their promises), the store
+  (`@sheavly/core/store`, `@sheavly/storage`), the channel writers and the views registry
+  (`@sheavly/runtime/nodes`, `@sheavly/runtime/views`), the attachments (`@sheavly/core/attachment`,
+  `attachments.helper`, `upload.helper`), the workspace's files (`@sheavly/workspace`) or the host's
+  `conversations/` and `subscriptions/` folders, whether by `import`, `import()`, `require()` or a
+  re-export, and name no member that reaches one (`viewsChannel`, `treeChannel`, `usageChannel`,
+  `nodeChannels`, `conversationChannels`, `keepHistory`, `attachments`, `attachmentStore`, `store`,
+  `writeFile`, `appendFile`, `createWriteStream`, `mkdir`, `readFile`, `readdir` and their sync
+  forms; not `open`, which the live sink's own `open(stream)` is): read, called, computed (`x['store']`), destructured or called bare after an alias.
+  `no-live-frames-in-storage.test.js` pins what it accepts and refuses and the files it is on for.
+  **What it cannot see:** a frame stored through an object a module is handed under another name
+  (a `sink` that writes, as the app supplies it); a module of the live path that is not under a
+  `live/` folder (the host's `followLiveFrames` helper and the backend's route and sink); a member
+  named otherwise; `Reflect.get` and a template-literal key; a file that is added outside these two
+  folders. The executable guard is `apps/backend/src/api/__tests__/live-frames-guardrail.test.ts`:
+  with a real backend and real files, it scans every file a conversation wrote and every answer of
+  the stored and replay routes for the bytes of a frame, and fails a change that stores one however
+  it did it.
 - **Worker threads** (`harness/no-direct-worker`, every workspace's source except tests): hostile
   bytes are parsed in a worker thread of the process's ONE `WorkerPool` (`@sheavly/worker-pool`),
   whose bound on workers is global only if every format runs on it, and whose deadline, heap

@@ -18,6 +18,7 @@ import { attachmentHandlers } from './attachment-handlers.helper.js';
 import { refuseDeclaredOver } from './upload-body.helper.js';
 import { apiHandlers, idOf } from './handlers.helper.js';
 import { identityHandlers } from './identity-handlers.helper.js';
+import { liveHandlers } from './live-handlers.helper.js';
 import { permissionHandlers } from './permission-handlers.helper.js';
 import { allowedRequests, refusalOf } from './request-origin.utils.js';
 import { setupHandlers } from './setup-handlers.helper.js';
@@ -118,6 +119,7 @@ export function createApiApp(options: ApiOptions): Hono {
     ...identityHandlers({ token, instanceId, serverVersion }),
     ...apiHandlers(conversations),
     ...attachmentHandlers({ conversations, timeouts: options.uploadTimeouts }),
+    ...liveHandlers({ conversations, logs }),
     ...setupHandlers(setup),
     ...workspaceHandlers(workspaces),
     ...permissionHandlers(permissions),
