@@ -1,6 +1,7 @@
 import { API_ROUTES } from '@sheavly/protocol/api/api.constants';
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { MAX_ATTACHMENT_BYTES } from '@sheavly/protocol/attachment/attachment.constants';
+import { LIVE_CONTENT_TYPE } from '@sheavly/protocol/live/live.constants';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { ExtensionActionCalls } from '../extension/extension-action-caller.service.js';
 import type { ExtensionActionCaller } from '../extension/extension-actions.types.js';
@@ -13,6 +14,7 @@ import type {
   DownloadedFile,
   DownloadRoute,
   EmptyRoute,
+  FramesRoute,
   JsonRoute,
   PublicClientOptions,
   PublicJsonRoute,
@@ -119,6 +121,27 @@ export function createClient(options: ClientOptions) {
       // is collected while it is still unread and unlocked, which ends the stream with nothing
       // wrong on the wire: the reader sees a clean end and misses what the server sent. Piping it
       // locks the original body now; the pipe moves only as fast as the caller reads.
+      return response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>());
+    },
+    /**
+     * Opens the route that answers live frames: its body, raw, for `followFrames` to decode. It
+     * is `application/octet-stream` or it is refused (`AnswerError`) and the body cancelled, so a
+     * server that answers anything else is never parsed as frames. The caller ends it as `open`'s.
+     */
+    async openFrames<N extends FramesRoute>(
+      name: N,
+      call: CallParams<N>,
+    ): Promise<ReadableStream<Uint8Array>> {
+      const response = await send({ name, call });
+      const type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+
+      if (!response.body || type !== LIVE_CONTENT_TYPE) {
+        await response.body?.cancel();
+
+        throw new AnswerError({ route: name, cause: 'not a live frame stream' });
+      }
+
+      // Piped for the reason `open` pipes: the body must be locked before the caller reads it.
       return response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>());
     },
   };

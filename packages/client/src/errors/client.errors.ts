@@ -128,6 +128,34 @@ export class MigrationTimeoutError extends Error {
 }
 
 /**
+ * A live frame stream's bytes were not what the wire says, so the stream was cancelled and no more
+ * of it is read. `reason`: `truncated` (it ended inside a frame), `header_length` or `payload_length`
+ * (a length that is zero or over its cap, refused before anything was allocated for it),
+ * `header_not_json` (not UTF-8 JSON), `header_invalid` (JSON that is not a frame header: a media
+ * type outside the allow-list, a seq that is not a whole number, sizes out of bounds, a field of its
+ * own), `unexpected_stream` (a frame of a stream that was not asked for) and `out_of_order` (a seq
+ * that does not rise). Whatever the server sent is never quoted.
+ */
+export class LiveFrameError extends Error {
+  override name = 'LiveFrameError';
+  readonly reason:
+    | 'truncated'
+    | 'header_length'
+    | 'payload_length'
+    | 'header_not_json'
+    | 'header_invalid'
+    | 'unexpected_stream'
+    | 'out_of_order';
+
+  constructor(params: { reason: LiveFrameError['reason']; cause?: unknown }) {
+    super(`The live frame stream broke the wire format: ${params.reason}`, {
+      cause: params.cause,
+    });
+    this.reason = params.reason;
+  }
+}
+
+/**
  * A backend's answer didn't match the contract: the route's schema refused it. A client and
  * backend that drifted apart fail here, loudly, instead of passing on data no type describes.
  */

@@ -4,7 +4,9 @@ import type { SubscribeFrame } from '@sheavly/protocol/subscription/subscription
 import type { RouteName } from '@sheavly/protocol/api/api.types';
 import { createClient } from '../client/client.helper.js';
 import type { DownloadedFile } from '../client/client.types.js';
+import type { FollowedFrame } from '../live/live.types.js';
 import { fileResponse, isOverRawLimit, uploadOf } from './fake-file.fake.js';
+import { framesResponse } from './live-frames.fake.js';
 import type { FakeCall, FakeHandlers, FakeRefusal } from './testing.types.js';
 
 /** A route of the API, as a fake matches a request against it. */
@@ -142,6 +144,8 @@ async function answer(params: {
   if ('stream' in route.response) {
     return sse({ items: result as AsyncIterable<SubscribeFrame>, encode: subscribeFrame });
   }
+
+  if ('frames' in route.response) return framesResponse(result as AsyncIterable<FollowedFrame>);
 
   if ('schema' in route.response) {
     const schema: z.ZodType = route.response.schema;
