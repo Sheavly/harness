@@ -1,0 +1,241 @@
+import { serviceWork, startWork } from '@sheavly/runtime/tasks/work.utils';
+import type { DriverBrowser, DriverPage, RequestGuard } from '../driver/browser-driver.types.js';
+import { PageActionError } from '../driver/driver.errors.js';
+import { bounded } from '../driver/driver-timing.helper.js';
+import { BROWSER_WORK_DESCRIPTION } from './browser-sessions.constants.js';
+import type { ActionContext, BrowserSessionsOptions } from './browser-sessions.types.js';
+import { decideRequest, verdictOf } from './request-guard.helper.js';
+
+/** The page the one browser of the session has open. */
+type Running = { page: DriverPage };
+
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (caughtError: unknown) => void;
+};
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (caughtError: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+
+  return { promise, resolve, reject };
+}
+
+/** Settles when any of the signals aborts or the browser ends, whichever is first. */
+function untilEnd(params: {
+  signals: readonly AbortSignal[];
+  closed: Promise<void>;
+}): Promise<void> {
+  return new Promise((resolve) => {
+    void params.closed.then(resolve);
+
+    for (const signal of params.signals) {
+      if (signal.aborted) {
+        resolve();
+      } else {
+        signal.addEventListener('abort', () => resolve(), { once: true });
+      }
+    }
+  });
+}
+
+/**
+ * The one browser of a session. It starts on the first use as background work of the kind
+ * `browser.session`, so it is a node a user can see and stop, and it ends with that work: when
+ * it is cancelled, when its session ends, when the extension is deactivated, when the browser
+ * closes or crashes. Its profile folder is new for each browser and removed when it ends, and
+ * nothing is kept between browsers. Tool calls take turns on its one page.
+ */
+export class BrowserSessions {
+  private running: Promise<Running> | undefined;
+  private ended: Promise<void> = Promise.resolve();
+  private stop: AbortController | undefined;
+  private action: ActionContext | undefined;
+  private queue: Promise<void> = Promise.resolve();
+  private readonly shutdown = new AbortController();
+
+  constructor(private readonly options: BrowserSessionsOptions) {}
+
+  /**
+   * What decides every request of the browser. A navigation inside a tool call may ask the user
+   * about a new origin, for that call; a navigation the page starts on its own never asks, and a
+   * script, image or fetch is held to the URL policy only.
+   */
+  readonly guard: RequestGuard = async (request) => {
+    const decision = await decideRequest({
+      gate: this.options.gate,
+      strict: this.options.settings.blockThirdPartyRequests,
+      call: this.action,
+      request,
+    });
+
+    return verdictOf(decision);
+  };
+
+  /**
+   * Runs `run` on the page, starting the browser first if it is not running. Calls take turns, so
+   * one never sees the page in the middle of another's navigation, and a call that is cancelled
+   * while it waits for its turn stops waiting.
+   */
+  async act<T>(params: {
+    context: ActionContext;
+    run: (page: DriverPage) => Promise<T>;
+  }): Promise<T> {
+    const { context, run } = params;
+    const previous = this.queue;
+    let release: () => void = () => undefined;
+
+    this.queue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    try {
+      await bounded({
+        operation: previous,
+        ms: this.options.settings.actionTimeoutMs * 4,
+        signal: context.signal,
+      });
+
+      const { page } = await this.ensure();
+
+      this.action = context;
+
+      return await run(page);
+    } finally {
+      this.action = undefined;
+      release();
+    }
+  }
+
+  /** Closes the browser if it is open; the next call starts a new one, with a new profile. */
+  async close(): Promise<void> {
+    this.stop?.abort();
+    await this.ended;
+  }
+
+  /** Ends the browser for good, when the extension is deactivated. Nothing starts afterwards. */
+  async dispose(): Promise<void> {
+    this.shutdown.abort();
+    await this.ended;
+  }
+
+  private async ensure(): Promise<Running> {
+    if (this.shutdown.signal.aborted) {
+      throw new PageActionError('page-closed');
+    }
+
+    this.running ??= this.launch();
+
+    try {
+      return await this.running;
+    } catch (caughtError) {
+      this.running = undefined;
+
+      throw caughtError;
+    }
+  }
+
+  private launch(): Promise<Running> {
+    const ready = deferred<Running>();
+    const ended = deferred<undefined>();
+    const stop = new AbortController();
+
+    startWork({
+      tasks: this.options.tasks,
+      work: serviceWork({
+        command: 'browser',
+        description: BROWSER_WORK_DESCRIPTION,
+        sessionId: this.options.ownerSession,
+        run: async ({ signal }) => {
+          try {
+            return await this.runBrowser({ signal, stop, ready });
+          } finally {
+            this.running = undefined;
+            ended.resolve(undefined);
+          }
+        },
+      }),
+    });
+    this.stop = stop;
+    this.ended = ended.promise;
+
+    return ready.promise;
+  }
+
+  /** The browser's whole life, as the work: start it, hand the page over, wait for the end, clean up. */
+  private async runBrowser(params: {
+    signal: AbortSignal;
+    stop: AbortController;
+    ready: Deferred<Running>;
+  }): Promise<{ exitCode: number }> {
+    const { signal, stop, ready } = params;
+    let browser: DriverBrowser | undefined;
+    let profileDir: string | undefined;
+
+    try {
+      profileDir = await this.options.makeProfileDir();
+      browser = await this.start(profileDir);
+      ready.resolve({ page: await browser.openPage() });
+    } catch (caughtError) {
+      ready.reject(caughtError);
+      await this.finish({ browser, profileDir });
+
+      return { exitCode: 1 };
+    }
+
+    await untilEnd({
+      signals: [signal, stop.signal, this.shutdown.signal],
+      closed: browser.closed,
+    });
+    await this.finish({ browser, profileDir });
+
+    return { exitCode: 0 };
+  }
+
+  private async start(profileDir: string): Promise<DriverBrowser> {
+    const { settings } = this.options;
+    const executablePath = await this.options.findExecutable(settings.executablePath);
+
+    return this.options.driver.launch({
+      executablePath,
+      profileDir,
+      headless: settings.headless,
+      guard: this.guard,
+      sandbox: this.options.sandbox,
+      onProblem: this.options.onProblem,
+      limits: {
+        actionTimeoutMs: settings.actionTimeoutMs,
+        maxPages: settings.maxPages,
+        requestTimeoutMs: this.options.requestTimeoutMs,
+        maxResponseBytes: this.options.maxResponseBytes,
+      },
+    });
+  }
+
+  /** Closes the browser (killing it after the grace) and removes its profile; reports, never throws. */
+  private async finish(params: {
+    browser: DriverBrowser | undefined;
+    profileDir: string | undefined;
+  }): Promise<void> {
+    const { browser, profileDir } = params;
+
+    try {
+      await browser?.close({ graceMs: this.options.closeGraceMs });
+    } catch (caughtError) {
+      this.options.onProblem(caughtError);
+    }
+
+    try {
+      if (profileDir !== undefined) {
+        await this.options.removeProfileDir(profileDir);
+      }
+    } catch (caughtError) {
+      this.options.onProblem(caughtError);
+    }
+  }
+}

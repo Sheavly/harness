@@ -1,3 +1,6 @@
+import type { PageFailure } from './browser-driver.types.js';
+import { PAGE_FAILURE_MESSAGES } from './driver.constants.js';
+
 /**
  * The browser could not be started. The message is fixed: it never carries a path, a URL or the
  * text of the library's own error (that is `cause`, for the problem report).
@@ -9,5 +12,43 @@ export class BrowserUnavailableError extends Error {
       options,
     );
     this.name = 'BrowserUnavailableError';
+  }
+}
+
+/**
+ * A page action failed. The message is one fixed sentence for the `code`: it holds no URL, no
+ * page text and nothing the browser library said (that is `cause`, for the problem report).
+ */
+export class PageActionError extends Error {
+  constructor(
+    readonly code: PageFailure,
+    options?: { cause: unknown },
+  ) {
+    super(PAGE_FAILURE_MESSAGES[code], options);
+    this.name = 'PageActionError';
+  }
+}
+
+/** A response was larger than the limit: the request is refused and nothing of it is kept. */
+export class ResponseLimitError extends Error {
+  constructor() {
+    super('A response was larger than the limit.');
+    this.name = 'ResponseLimitError';
+  }
+}
+
+/** A page started a download, which is never accepted: it is cancelled and the host is told. */
+export class DownloadRefusedError extends Error {
+  constructor() {
+    super('A download was refused.');
+    this.name = 'DownloadRefusedError';
+  }
+}
+
+/** A host has no address, or one that is not public: the request is refused and nothing is sent. */
+export class NoPublicAddressError extends Error {
+  constructor() {
+    super('The host has no public address.');
+    this.name = 'NoPublicAddressError';
   }
 }

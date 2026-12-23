@@ -9,6 +9,7 @@ import { runServices } from '@sheavly/host/run-services/run-services.helper';
 import { noSubAgentRuns } from '@sheavly/host/testing/run-loop.fake';
 import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.fake';
 import { createBrowserExtension } from '../browser/browser.helper.js';
+import { FakeDriver } from './driver.fake.js';
 
 /**
  * Activates the browser extension on host services built from a real harness, beside a stand-in
@@ -20,14 +21,15 @@ export async function activateBrowser(params: {
 }) {
   const harness = createHarness({ provider: routedProvider({ go: [say('ok')] }), title: 'go' });
   const shared: string[] = [];
+  const driver = new FakeDriver();
   const host = new ExtensionHost({
-    extensions: [recordingAgents(shared), createBrowserExtension()],
+    extensions: [recordingAgents(shared), createBrowserExtension({ driver })],
     services: runServices({ harness, runSession: noSubAgentRuns }),
     ...(params.settings && { settings: params.settings }),
   });
   const { contributions, failed } = await host.activate({ signal: new AbortController().signal });
 
-  return { contributions, failed, shared, host };
+  return { contributions, failed, shared, host, driver };
 }
 
 /** An `agents` that checks the share grant like the real one and records what is shared. */

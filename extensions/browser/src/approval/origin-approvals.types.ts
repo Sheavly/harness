@@ -8,7 +8,8 @@ import type { BrowserOrigin, UrlRefusal } from '../url-policy/url-policy.types.j
 export type VisitCallId = ExtensionApprovalRequest['callId'];
 
 /** Why a visit is refused: the URL policy's codes, or the user's answer, or nobody to answer. */
-export type VisitRefusal = UrlRefusal | 'approval-denied' | 'approval-unavailable';
+export type VisitRefusal =
+  UrlRefusal | 'approval-denied' | 'approval-unavailable' | 'third-party-blocked';
 
 /** What may be visited, and the address to visit; or why not, as a fixed code that holds no URL. */
 export type VisitDecision =

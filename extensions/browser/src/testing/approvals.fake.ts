@@ -5,6 +5,7 @@ import type {
 } from '@sheavly/extension/run-services/run-services.types';
 import { openOriginApprovals } from '../approval/origin-approvals.helper.js';
 import type { VisitRequest } from '../approval/origin-approvals.types.js';
+import type { BrowserSettings } from '../settings/browser-settings.types.js';
 
 type Answer = Awaited<ReturnType<ApprovalRequester['request']>>;
 
@@ -42,8 +43,24 @@ export function decision(name: 'approve' | 'allow_session' | 'always_allow' | 's
 }
 
 /** The id of a tool call in a test. */
-function testCallId(name = 'call-1'): ExtensionApprovalRequest['callId'] {
+export function testCallId(name = 'call-1'): ExtensionApprovalRequest['callId'] {
   return callIdSchema.parse(name);
+}
+
+/** The settings as the manifest defaults them, with what a test changes. */
+function testSettings(overrides: Partial<BrowserSettings> = {}): BrowserSettings {
+  return {
+    headless: true,
+    allowedOrigins: [],
+    blockedOrigins: [],
+    blockThirdPartyRequests: false,
+    executablePath: '',
+    maxPageBytes: 50000,
+    maxScreenshotBytes: 1000000,
+    maxPages: 1,
+    actionTimeoutMs: 15000,
+    ...overrides,
+  };
 }
 
 /**
@@ -56,24 +73,20 @@ export function openTestGate(params: {
   timeoutMs?: number;
   allowed?: readonly string[];
   blocked?: readonly string[];
+  blockThirdParty?: boolean;
 }) {
   const fake = fakeApprovals({ answer: params.answer, canAsk: params.canAsk ?? true });
   const problems: unknown[] = [];
+  const settings = testSettings({
+    allowedOrigins: params.allowed ?? [],
+    blockedOrigins: params.blocked ?? [],
+    blockThirdPartyRequests: params.blockThirdParty ?? false,
+  });
   const gate = openOriginApprovals({
+    settings,
     approvals: fake.approvals,
     onProblem: (caughtError) => problems.push(caughtError),
     timeoutMs: params.timeoutMs ?? 1000,
-    settings: {
-      headless: true,
-      allowedOrigins: params.allowed ?? [],
-      blockedOrigins: params.blocked ?? [],
-      blockThirdPartyRequests: false,
-      executablePath: '',
-      maxPageBytes: 50000,
-      maxScreenshotBytes: 1000000,
-      maxPages: 1,
-      actionTimeoutMs: 15000,
-    },
   });
   const visit = (url: unknown, extra: Partial<VisitRequest> = {}) =>
     gate.check({
@@ -84,5 +97,5 @@ export function openTestGate(params: {
       ...extra,
     });
 
-  return { gate, requests: fake.requests, problems, visit };
+  return { gate, settings, requests: fake.requests, problems, visit };
 }

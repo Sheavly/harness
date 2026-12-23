@@ -12,7 +12,16 @@
   },
   "references": [
     {
+      "path": "../../packages/core/tsconfig.build.json"
+    },
+    {
       "path": "../../packages/extension/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/runtime/tsconfig.build.json"
+    },
+    {
+      "path": "../../packages/tools/tsconfig.build.json"
     },
     {
       "path": "../agents/tsconfig.build.json"

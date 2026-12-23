@@ -92,6 +92,68 @@ export class OriginApprovals {
     };
   }
 
+  /**
+   * A request a page makes for something it shows or runs (a script, an image, a fetch): the URL
+   * policy and the block list decide, and nobody is asked, since a page may need many hosts and
+   * a page could otherwise fill the user's screen with questions. The page was itself allowed.
+   */
+  checkSubresource(url: unknown): VisitDecision {
+    return decideUrl({ url, blockedOrigins: this.blocked });
+  }
+
+  /**
+   * Strict mode: a request a page makes for something it loads is for the page's own origin, an
+   * origin the user allowed for this session, or an allowed origin, or it is refused, and nobody is
+   * asked. The origins are compared whole (scheme, host and port equal): there is no list of public
+   * suffixes here, so a subdomain, a CDN or another port of the page's own site is another origin.
+   * The URL policy and the block list decide first, so a refused address stays refused, and an
+   * address in both lists is blocked. `top` is the address of the page that made the request.
+   */
+  checkFirstParty(params: { url: unknown; top: unknown }): VisitDecision {
+    const decision = decideUrl({ url: params.url, blockedOrigins: this.blocked });
+
+    if (!decision.allowed) {
+      return decision;
+    }
+
+    const page = decideUrl({ url: params.top, blockedOrigins: [] });
+    const own = page.allowed && page.origin === decision.origin;
+
+    if (
+      own ||
+      decision.origin === BLANK_PAGE ||
+      this.approved.has(decision.origin) ||
+      this.allowed.has(decision.origin)
+    ) {
+      return decision;
+    }
+
+    return { allowed: false, reason: 'third-party-blocked' };
+  }
+
+  /**
+   * A navigation the page started when no tool call is running (a timer, a script): allowed only
+   * for an origin that is already known, never asked about, since no call is there to ask for.
+   */
+  checkKnown(url: unknown): VisitDecision {
+    const decision = decideUrl({ url, blockedOrigins: this.blocked });
+
+    if (!decision.allowed) {
+      return decision;
+    }
+
+    const known =
+      decision.origin === BLANK_PAGE ||
+      this.approved.has(decision.origin) ||
+      this.allowed.has(decision.origin);
+
+    if (this.denied.has(decision.origin)) {
+      return { allowed: false, reason: 'approval-denied' };
+    }
+
+    return known ? decision : { allowed: false, reason: 'approval-unavailable' };
+  }
+
   private async waitForAnswer(params: {
     origin: BrowserOrigin;
     tool: BrowserToolName;
