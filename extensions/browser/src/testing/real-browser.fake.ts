@@ -105,6 +105,19 @@ export async function startPageServer(routes: Record<string, Handler> = {}): Pro
 }
 
 /**
+ * A route that answers with an HTML page. The body may be built when it is asked for, so it can
+ * name a server that starts later.
+ */
+export function html(body: string | (() => string), title = 'start') {
+  return (_request: unknown, response: ServerResponse) => {
+    response.setHeader('content-type', 'text/html');
+    response.end(
+      `<html><head><title>${title}</title></head><body>${typeof body === 'function' ? body() : body}</body></html>`,
+    );
+  };
+}
+
+/**
  * Starts a local server and a real headless browser over it before the tests of a file, and
  * closes both after. `routes` is read once the world exists, so a handler may use `world.server`.
  */

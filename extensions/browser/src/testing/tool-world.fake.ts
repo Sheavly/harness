@@ -1,0 +1,37 @@
+import { runTool } from '@sheavly/core/tool/tool.helper';
+import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import { createBrowserTools } from '../tools/create-browser-tools.helper.js';
+import { sessionWorld } from './session-world.fake.js';
+
+/**
+ * The browser tools over a fake driver, called as the loop calls a tool (`runTool`): what `call`
+ * returns is the message the model reads. `problems` are the failures the tools turned into a
+ * fixed message and reported.
+ */
+export function toolWorld(params: Parameters<typeof sessionWorld>[0] = {}) {
+  const world = sessionWorld(params);
+  const problems: unknown[] = [];
+  const tools = createBrowserTools({
+    sessions: world.sessions,
+    settings: world.gate.settings,
+    onProblem: (caughtError) => problems.push(caughtError),
+  });
+  let calls = 0;
+  const call = (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal) => {
+    calls += 1;
+
+    return runTool({
+      tools,
+      signal: signal ?? new AbortController().signal,
+      call: {
+        id: callIdSchema.parse(`call-${calls}`),
+        name,
+        input: { description: 'a test call', ...input },
+      },
+    });
+  };
+  /** The page of the one browser, once a call has opened it. */
+  const page = () => world.driver.browsers[0]!.page;
+
+  return { ...world, tools, call, page, toolProblems: problems };
+}

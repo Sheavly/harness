@@ -225,6 +225,35 @@ no switch bounds, and the time between a host's death and the next start, when a
 left is swept. The pinned connection is made by Node, so a hosts file or resolver the operating
 system has is the one used, as in `web_fetch`.
 
+## The tools
+
+Eight tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+`browser_click`, `browser_type`, `browser_extract_text`, `browser_close`) share the one session.
+Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`): never the id of a
+task or a session. A reference is letters and digits only, because it is the one thing that is put
+in a selector.
+
+- **Policy and approval.** `browser_open` and `browser_navigate` hold the address to the URL policy
+  and the block list before any browser starts (a refused address starts nothing and asks no one),
+  then the visit goes through the guard, which asks about a new origin for that call. A click or a
+  typed Enter that navigates is the same guard, for the tool call that did it.
+- **Caps.** Page text and the tree are cut to `browser.max-page-bytes` (and say so), a screenshot
+  is a JPEG of the window that is tried at a few qualities until it fits
+  `browser.max-screenshot-bytes`, and the typed text is limited. A screenshot goes through the
+  tool result's `attachments`, which the loop checks and fits for the model in use.
+- **Page content is data.** Everything a page wrote (its text, title, address, tree) comes behind
+  a fixed notice that it is untrusted and not instructions; the text has every `<` swapped so it
+  cannot close or open an envelope, and a title or address is one escaped line so it cannot add a
+  line of the result. The descriptions of the tools (in `tools/browser-tools.prompt.ts`) say the
+  same. Nothing the page says causes a visit: only a tool call does.
+- **Errors.** A failure becomes one fixed sentence by its code (the browser could not start, the
+  page did not answer in time, no element has that reference, the website was not allowed ...);
+  the text a library, a page or a server wrote is never shown, and an error that is not one of
+  ours is reported through `onProblem`. A refused visit says why in a fixed sentence per refusal
+  code, never the address. What a tool types is never repeated back.
+- **Cancel.** A tool's abort signal stops the wait for the user, the wait for its turn and every
+  call on the page; a call cancelled before it begins starts nothing.
+
 ## The dependency
 
 `playwright-core` 1.66.1 (Apache-2.0) drives a browser that is already on the machine. It has no

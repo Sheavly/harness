@@ -71,7 +71,15 @@ export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   cancelled: 'The action was cancelled.',
   'too-many-pages': 'The browser already has as many pages open as it may.',
   'page-closed': 'The page was closed.',
+  'element-not-found': 'No element of the page has that reference. Take a new snapshot.',
+  'too-large': 'The result was larger than the limit.',
 };
+
+/** The JPEG qualities a screenshot is tried at, best first, until it fits the byte limit. */
+export const SCREENSHOT_QUALITIES: readonly number[] = [70, 45, 25];
+
+/** What a reference from a snapshot looks like: the only thing put in a selector. */
+export const ELEMENT_REF_PATTERN = /^[A-Za-z0-9]{1,24}$/u;
 
 /** The pinned fetch is held to the same rules as `web_fetch`; only the size and time are ours. */
 export const NETWORK_POLICY: Omit<WebFetchPolicy, 'maxBytes' | 'timeoutMs'> = {

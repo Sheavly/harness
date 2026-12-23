@@ -18,6 +18,7 @@ import {
 } from '../session/browser-sessions.constants.js';
 import { BrowserSessions } from '../session/browser-sessions.service.js';
 import { readBrowserSettings } from '../settings/browser-settings.helper.js';
+import { createBrowserTools } from '../tools/create-browser-tools.helper.js';
 import type { BrowserExtensionOptions } from './browser.types.js';
 
 // src/browser/ and dist/browser/ are both two levels below the workspace root.
@@ -27,8 +28,8 @@ const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
  * Browser tools for agents. It reads its settings when it activates, so a setting of the wrong
  * type fails the activation and not the first page. Its one browser is background work of the
  * kind `browser.session`, owned by the main session, started on first use and ended when the
- * session ends, when it is cancelled or when the extension is deactivated. It contributes no
- * tool yet.
+ * session ends, when it is cancelled or when the extension is deactivated. It contributes the eight
+ * browser tools, which share that one browser.
  */
 export function createBrowserExtension(options: BrowserExtensionOptions = {}): Extension {
   const { driver = new PlaywrightDriver(), sandbox = true, onProblem = () => undefined } = options;
@@ -39,7 +40,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}): E
     activate: ({ services, settings }) => {
       const config = readBrowserSettings(settings);
 
-      sessions = new BrowserSessions({
+      const opened = new BrowserSessions({
         driver,
         sandbox,
         onProblem,
@@ -59,7 +60,10 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}): E
         maxResponseBytes: DEFAULT_MAX_RESPONSE_BYTES,
       });
 
+      sessions = opened;
+
       return {
+        tools: createBrowserTools({ sessions: opened, settings: config, onProblem }),
         workKinds: [
           {
             name: BROWSER_WORK_KIND,

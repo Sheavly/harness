@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   findSystemBrowser,
+  html,
   startPageServer,
   useRealBrowser,
 } from '../../testing/real-browser.fake.js';
@@ -111,19 +112,6 @@ function watchForFiles(params: { text: string; profileDir: string }) {
 }
 
 const titleOf = async (page: DriverPage) => (await page.location()).title;
-
-/** A page whose body is built when it is asked for, so it may name servers that start later. */
-function html(body: string | (() => string)) {
-  return (
-    _request: unknown,
-    response: { setHeader: (n: string, v: string) => void; end: (b: string) => void },
-  ) => {
-    response.setHeader('content-type', 'text/html');
-    response.end(
-      `<html><head><title>start</title></head><body>${typeof body === 'function' ? body() : body}</body></html>`,
-    );
-  };
-}
 
 describe.skipIf(!executable)(`a hostile page in a real browser (${reason})`, () => {
   let decoy: PageServer;

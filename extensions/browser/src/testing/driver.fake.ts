@@ -3,6 +3,7 @@ import type {
   DriverBrowser,
   DriverPage,
   LaunchParams,
+  PageFailure,
   PageLocation,
   RequestKind,
 } from '../driver/browser-driver.types.js';
@@ -12,8 +13,19 @@ import { PageActionError } from '../driver/driver.errors.js';
 export class FakePage implements DriverPage {
   readonly visited: string[] = [];
   readonly requested: string[] = [];
+  readonly clicked: string[] = [];
+  readonly typed: { ref: string; text: string; submit: boolean }[] = [];
+  /** What the page shows: a test sets it to a hostile page. */
+  content = {
+    text: 'page text',
+    snapshot: '- heading "A page" [ref=e1]\n- button "Go" [ref=e2]',
+    screenshot: new Uint8Array([255, 216, 255, 217]),
+  };
+  /** When set, the next page actions fail with it. */
+  failure: PageFailure | undefined;
   closedCount = 0;
-  private where: PageLocation = { url: 'about:blank', title: '' };
+  /** Where the page is; a test may set it to a hostile title or the error page. */
+  where: PageLocation = { url: 'about:blank', title: '' };
 
   constructor(private readonly params: LaunchParams) {}
 
@@ -45,7 +57,45 @@ export class FakePage implements DriverPage {
   }
 
   async text(params: { maxBytes: number }): Promise<string> {
-    return 'page text'.slice(0, params.maxBytes);
+    this.failIfScripted();
+
+    return this.content.text.slice(0, params.maxBytes);
+  }
+
+  async snapshot(params: { maxBytes: number }): Promise<string> {
+    this.failIfScripted();
+
+    return this.content.snapshot.slice(0, params.maxBytes);
+  }
+
+  async screenshot(params: { maxBytes: number }): Promise<Uint8Array> {
+    this.failIfScripted();
+
+    if (this.content.screenshot.byteLength > params.maxBytes) {
+      throw new PageActionError('too-large');
+    }
+
+    return this.content.screenshot;
+  }
+
+  async click(params: { ref: string }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.clicked.push(params.ref);
+
+    return this.where;
+  }
+
+  async type(params: { ref: string; text: string; submit: boolean }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.typed.push({ ref: params.ref, text: params.text, submit: params.submit });
+
+    return this.where;
+  }
+
+  private failIfScripted(): void {
+    if (this.failure) {
+      throw new PageActionError(this.failure);
+    }
   }
 
   async location(): Promise<PageLocation> {

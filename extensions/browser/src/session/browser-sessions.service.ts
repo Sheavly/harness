@@ -1,4 +1,5 @@
 import { serviceWork, startWork } from '@sheavly/runtime/tasks/work.utils';
+import type { VisitDecision, VisitRefusal } from '../approval/origin-approvals.types.js';
 import type { DriverBrowser, DriverPage, RequestGuard } from '../driver/browser-driver.types.js';
 import { PageActionError } from '../driver/driver.errors.js';
 import { bounded } from '../driver/driver-timing.helper.js';
@@ -56,6 +57,7 @@ export class BrowserSessions {
   private ended: Promise<void> = Promise.resolve();
   private stop: AbortController | undefined;
   private action: ActionContext | undefined;
+  private refusal: VisitRefusal | undefined;
   private queue: Promise<void> = Promise.resolve();
   private readonly shutdown = new AbortController();
 
@@ -73,6 +75,10 @@ export class BrowserSessions {
       call: this.action,
       request,
     });
+
+    if (!decision.allowed && request.kind === 'navigation' && this.action) {
+      this.refusal = decision.reason;
+    }
 
     return verdictOf(decision);
   };
@@ -101,15 +107,42 @@ export class BrowserSessions {
         signal: context.signal,
       });
 
+      // The wait above is already over when nothing was ahead, so a cancelled call is stopped here.
+      if (context.signal.aborted) {
+        throw new PageActionError('cancelled');
+      }
+
       const { page } = await this.ensure();
 
       this.action = context;
+      this.refusal = undefined;
 
       return await run(page);
     } finally {
       this.action = undefined;
       release();
     }
+  }
+
+  /**
+   * Holds an address to the URL policy and the block list alone, before any browser is started or
+   * anyone is asked. An allowed answer carries the address to visit.
+   */
+  screen(url: unknown): VisitDecision {
+    return this.options.gate.checkSubresource(url);
+  }
+
+  /** Whether a browser is started or starting. */
+  isRunning(): boolean {
+    return this.running !== undefined;
+  }
+
+  /**
+   * Why the last navigation of the call that ran last was refused, for the tool to tell the
+   * model; a fixed code that holds no address. Read it right after the call fails.
+   */
+  lastRefusal(): VisitRefusal | undefined {
+    return this.refusal;
   }
 
   /** Closes the browser if it is open; the next call starts a new one, with a new profile. */

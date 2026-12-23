@@ -56,7 +56,14 @@ export type LaunchParams = {
 
 /** Why a page action failed: the only things a tool says about it. */
 export type PageFailure =
-  'navigation-failed' | 'blocked' | 'timed-out' | 'cancelled' | 'too-many-pages' | 'page-closed';
+  | 'navigation-failed'
+  | 'blocked'
+  | 'timed-out'
+  | 'cancelled'
+  | 'too-many-pages'
+  | 'page-closed'
+  | 'element-not-found'
+  | 'too-large';
 
 /** Where the page is. */
 export type PageLocation = { url: string; title: string };
@@ -70,6 +77,25 @@ export type DriverPage = {
   goto: (params: { url: string; signal: AbortSignal }) => Promise<PageLocation>;
   /** The visible text of the page, at most `maxBytes` bytes of it. */
   text: (params: { maxBytes: number; signal: AbortSignal }) => Promise<string>;
+  /**
+   * The page as an accessibility tree in text, each element that can be acted on carrying a
+   * reference (`[ref=e12]`) that `click` and `type` accept; at most `maxBytes` bytes of it.
+   */
+  snapshot: (params: { maxBytes: number; signal: AbortSignal }) => Promise<string>;
+  /**
+   * A JPEG of what the window shows (never more than the window), at most `maxBytes` bytes;
+   * `too-large` when it cannot be made that small.
+   */
+  screenshot: (params: { maxBytes: number; signal: AbortSignal }) => Promise<Uint8Array>;
+  /** Clicks the element a snapshot named by `ref`; `element-not-found` when there is none. */
+  click: (params: { ref: string; signal: AbortSignal }) => Promise<PageLocation>;
+  /** Types `text` into the element named by `ref`, and presses Enter when `submit`. */
+  type: (params: {
+    ref: string;
+    text: string;
+    submit: boolean;
+    signal: AbortSignal;
+  }) => Promise<PageLocation>;
   /** Where the page is now. */
   location: () => Promise<PageLocation>;
   close: () => Promise<void>;

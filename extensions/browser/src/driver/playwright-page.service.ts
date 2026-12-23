@@ -1,13 +1,19 @@
 import type { Page } from 'playwright-core';
-import type { DriverPage, PageLocation } from './browser-driver.types.js';
-import { MAX_REDIRECT_HOPS } from './driver.constants.js';
+import type { DriverPage, PageFailure, PageLocation } from './browser-driver.types.js';
+import {
+  ELEMENT_REF_PATTERN,
+  MAX_REDIRECT_HOPS,
+  SCREENSHOT_QUALITIES,
+} from './driver.constants.js';
 import { DownloadRefusedError, PageActionError } from './driver.errors.js';
 import { bounded } from './driver-timing.helper.js';
 import { truncateUtf8 } from './page-text.utils.js';
 import type { PageHost } from './playwright-page.types.js';
 
 /** A failure of the browser library as the one fixed error a tool may say. */
-function asActionError(caughtError: unknown): PageActionError {
+function asActionError(params: { caughtError: unknown; failure?: PageFailure }): PageActionError {
+  const { caughtError, failure = 'navigation-failed' } = params;
+
   if (caughtError instanceof PageActionError) {
     return caughtError;
   }
@@ -15,7 +21,7 @@ function asActionError(caughtError: unknown): PageActionError {
   const blocked =
     caughtError instanceof Error && caughtError.message.includes('ERR_BLOCKED_BY_CLIENT');
 
-  return new PageActionError(blocked ? 'blocked' : 'navigation-failed', { cause: caughtError });
+  return new PageActionError(blocked ? 'blocked' : failure, { cause: caughtError });
 }
 
 /** What a page may be at: a web page, the blank page, or the browser's own error page. */
@@ -32,6 +38,7 @@ function isExpectedLocation(url: string): boolean {
 export class PlaywrightPage implements DriverPage {
   private pendingRedirect: string | null = null;
   private navigating = false;
+  private following: Promise<void> | null = null;
 
   constructor(
     private page: Page,
@@ -63,11 +70,16 @@ export class PlaywrightPage implements DriverPage {
       host.settle(download.cancel());
     });
     page.on('requestfailed', () => {
-      if (this.pendingRedirect !== null && !this.navigating) {
-        host.settle(this.followPending());
+      // A redirect a call of ours is following is that call's; one the page started is followed here.
+      if (this.pendingRedirect === null || this.navigating) {
+        return;
       }
+
+      this.following = this.followPending();
+      host.settle(this.following);
     });
     page.on('framenavigated', (frame) => {
+      // The page may not be left at a file, a data address or the like by anything it does itself.
       if (frame === page.mainFrame() && !isExpectedLocation(frame.url())) {
         host.settle(page.goto('about:blank'));
       }
@@ -119,7 +131,7 @@ export class PlaywrightPage implements DriverPage {
     this.watch(this.page);
     this.host.settle(old.close({ runBeforeUnload: false }));
 
-    return asActionError(caughtError);
+    return asActionError({ caughtError });
   }
 
   async goto(params: { url: string; signal: AbortSignal }): Promise<PageLocation> {
@@ -132,20 +144,111 @@ export class PlaywrightPage implements DriverPage {
     }
   }
 
-  async text(params: { maxBytes: number; signal: AbortSignal }): Promise<string> {
+  /** One call on the page: bounded in time, and a failure of the library is one fixed error. */
+  private async run<T>(params: {
+    operation: (timeout: number) => Promise<T>;
+    signal: AbortSignal;
+    failure?: PageFailure;
+  }): Promise<T> {
     const { actionTimeoutMs } = this.host.limits;
+    const { failure } = params;
 
     try {
-      const text = await bounded({
-        operation: this.page.locator('body').innerText({ timeout: actionTimeoutMs }),
+      return await bounded({
+        operation: params.operation(actionTimeoutMs),
         ms: actionTimeoutMs + 1000,
         signal: params.signal,
       });
-
-      return truncateUtf8({ text, maxBytes: params.maxBytes });
     } catch (caughtError) {
-      throw asActionError(caughtError);
+      throw asActionError({ caughtError, ...(failure && { failure }) });
     }
+  }
+
+  /** The element a snapshot reference names; only a plain reference is ever put in a selector. */
+  private elementOf(ref: string) {
+    if (!ELEMENT_REF_PATTERN.test(ref)) {
+      throw new PageActionError('element-not-found');
+    }
+
+    return this.page.locator(`aria-ref=${ref}`);
+  }
+
+  /** Where the page is once an action is done, after a navigation the action started has ended. */
+  private async settled(): Promise<PageLocation> {
+    await this.following;
+
+    return this.location();
+  }
+
+  async text(params: { maxBytes: number; signal: AbortSignal }): Promise<string> {
+    const text = await this.run({
+      signal: params.signal,
+      operation: (timeout) => this.page.locator('body').innerText({ timeout }),
+    });
+
+    return truncateUtf8({ text, maxBytes: params.maxBytes });
+  }
+
+  async snapshot(params: { maxBytes: number; signal: AbortSignal }): Promise<string> {
+    const text = await this.run({
+      signal: params.signal,
+      operation: (timeout) => this.page.locator('body').ariaSnapshot({ mode: 'ai', timeout }),
+    });
+
+    return truncateUtf8({ text, maxBytes: params.maxBytes });
+  }
+
+  async screenshot(params: { maxBytes: number; signal: AbortSignal }): Promise<Uint8Array> {
+    for (const quality of SCREENSHOT_QUALITIES) {
+      // The window only, never the whole page: its size is the window's, not the page's.
+      const shot = await this.run({
+        signal: params.signal,
+        operation: (timeout) => this.page.screenshot({ type: 'jpeg', quality, timeout }),
+      });
+
+      if (shot.byteLength <= params.maxBytes) {
+        return shot;
+      }
+    }
+
+    throw new PageActionError('too-large');
+  }
+
+  async click(params: { ref: string; signal: AbortSignal }): Promise<PageLocation> {
+    const element = this.elementOf(params.ref);
+
+    await this.run({
+      signal: params.signal,
+      failure: 'element-not-found',
+      operation: (timeout) => element.click({ timeout }),
+    });
+
+    return this.settled();
+  }
+
+  async type(params: {
+    ref: string;
+    text: string;
+    submit: boolean;
+    signal: AbortSignal;
+  }): Promise<PageLocation> {
+    const element = this.elementOf(params.ref);
+
+    await this.run({
+      signal: params.signal,
+      failure: 'element-not-found',
+      operation: (timeout) => element.fill(params.text, { timeout }),
+    });
+
+    if (params.submit) {
+      await this.run({
+        signal: params.signal,
+        failure: 'element-not-found',
+        operation: (timeout) => element.press('Enter', { timeout }),
+      });
+    }
+
+    return this.settled();
   }
 
   async location(): Promise<PageLocation> {
