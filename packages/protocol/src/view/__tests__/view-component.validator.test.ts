@@ -32,7 +32,7 @@ describe('stack, section and list', () => {
   });
 
   it('keep an unknown child at any depth as an opaque node, with the extended names too', () => {
-    for (const type of ['markdown', 'diff', 'row', 'badge', 'media', 'nope']) {
+    for (const type of ['markdown', 'diff', 'row', 'badge', 'embed', 'nope']) {
       expect(accepts(componentSchema, { type: 'stack', children: [{ type }] })).toBe(true);
       expect(
         accepts(componentSchema, {

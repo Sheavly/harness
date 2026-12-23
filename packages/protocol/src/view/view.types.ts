@@ -3,6 +3,7 @@ import type {
   CATALOGUE_STATUSES,
   CORE_COMPONENT_TYPES,
   VIEW_ISSUE_CODES,
+  WIRE_EXTENDED_COMPONENT_TYPES,
 } from './component.constants.js';
 import type { fieldSchema, optionSchema } from './field.validator.js';
 import type {
@@ -86,10 +87,15 @@ export type CatalogueStatus = (typeof CATALOGUE_STATUSES)[number];
 /** The catalogue's `major.minor`: `major` only for a breaking change, `minor` for additive growth. */
 export type CatalogueVersion = { major: number; minor: number };
 
+export type WireExtendedComponentType = (typeof WIRE_EXTENDED_COMPONENT_TYPES)[number];
+
+/** A component the catalogue lists: a core one, or an extended one with a schema on the wire. */
+export type CatalogueComponentType = CoreComponentType | WireExtendedComponentType;
+
 /** One row of `CATALOGUE`: what a component is, how mature, since which version, and its schema. */
 export type CatalogueEntry = {
-  type: CoreComponentType;
-  tier: 'core';
+  type: CatalogueComponentType;
+  tier: 'core' | 'extended';
   status: CatalogueStatus;
   since: string;
   schema: z.ZodType;

@@ -25,6 +25,7 @@ import {
   VIEW_KEY_PATTERN,
   WIDTH_CLASSES,
 } from './view.constants.js';
+import { mediaInputBatchSchema } from './media-input.validator.js';
 import { isJsonWithinBounds } from './view-json-bounds.utils.js';
 import { isLinkUrl } from './view-link.utils.js';
 
@@ -135,25 +136,41 @@ export const actionRefSchema = z.strictObject({
 });
 
 /**
- * The one body a UI sends for any action. `input`, a media component's forwarded input batch, is
- * left out until the `media` component lands: the strict object refuses it for now.
+ * The one body a UI sends for any action. `input` is a media component's forwarded batch (at most
+ * 64 events, never Escape); `component` then names the media component.
  */
 export const actionInvocationSchema = z.strictObject({
   view: viewKeySchema,
   component: componentIdSchema,
   payload: payloadSchema.exactOptional(),
   values: valuesSchema.exactOptional(),
+  input: mediaInputBatchSchema.exactOptional(),
 });
 
-/**
- * Live data a component binds to by reference. `frames` is reserved for the live media path and
- * is refused until it is built: the union simply does not list it.
- */
-export const sourceRefSchema = z.discriminatedUnion('kind', [
+/** What a `log` binds to: a node's output or an extension node's entries. */
+export const nodeSourceRefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('node-output'), node: nodeIdSchema }),
   z.strictObject({
     kind: z.literal('node-entries'),
     node: nodeIdSchema,
     types: z.array(extensionQualifiedNameSchema).max(MAX_SOURCE_ENTRY_TYPES).exactOptional(),
   }),
+]);
+
+/**
+ * What a `media` component binds to: a live frame stream the extension declared in its manifest
+ * (`<extension>.<name>`). A frame is presentation, never stored.
+ */
+export const framesSourceSchema = z.strictObject({
+  kind: z.literal('frames'),
+  stream: extensionQualifiedNameSchema,
+});
+
+/**
+ * Live data a component binds to by reference: every kind there is. A component takes the kinds
+ * that fit it (a `log` the node ones, a `media` frames), and a runtime has a handler for each.
+ */
+export const sourceRefSchema = z.discriminatedUnion('kind', [
+  ...nodeSourceRefSchema.options,
+  framesSourceSchema,
 ]);

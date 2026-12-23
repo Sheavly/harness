@@ -1,6 +1,8 @@
 import { MAX_LIST_ITEMS, MAX_STACK_CHILDREN } from './component.constants.js';
+import { degrade } from './degrade.utils.js';
 import { isCoreComponentType, isRecord } from './view-bounds.utils.js';
 import { componentSchema } from './view-component.validator.js';
+import { mediaSchema } from './view-media.validator.js';
 import { MAX_FALLBACK_DEPTH, UNKNOWN_TYPE_NAME } from './view-text.constants.js';
 import { COMPONENT_TYPE_PATTERN, MAX_INLINE_TEXT_CHARS } from './view.constants.js';
 import type { ViewComponent } from './view.types.js';
@@ -72,7 +74,22 @@ function resolveAt(params: { node: unknown; depth: number }): ViewComponent {
 
   if (isRecord(node) && isCoreComponentType(node.type)) return resolveKnown({ node, depth });
 
+  if (isRecord(node) && node.type === 'media') return resolveMedia({ node, depth });
+
   return standIn({ node, depth });
+}
+
+/**
+ * A `media` component for a UI that draws core components only: its degradation, resolved in
+ * turn. One that does not pass its schema is replaced like an unknown component, so a malformed
+ * one never reaches `degrade`.
+ */
+function resolveMedia(params: { node: Record<string, unknown>; depth: number }): ViewComponent {
+  const parsed = mediaSchema.safeParse(params.node);
+
+  if (!parsed.success) return standIn(params);
+
+  return resolveAt({ node: degrade(parsed.data), depth: params.depth + 1 });
 }
 
 /**

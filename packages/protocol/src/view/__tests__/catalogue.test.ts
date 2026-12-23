@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOGUE, CATALOGUE_VERSION } from '../catalogue.constants.js';
-import { CORE_COMPONENT_TYPES, EXTENDED_COMPONENT_TYPES } from '../component.constants.js';
+import {
+  CORE_COMPONENT_TYPES,
+  EXTENDED_COMPONENT_TYPES,
+  WIRE_EXTENDED_COMPONENT_TYPES,
+} from '../component.constants.js';
 import { catalogueProblems } from '../testing/catalogue-check.fake.js';
 import { viewTextFixtures } from '../testing/view-text-all-fixtures.fake.js';
 import { resolveCore } from '../view-fallback.utils.js';
@@ -11,15 +15,21 @@ import { validateView } from '../view-validate.utils.js';
 const fixtures = viewTextFixtures();
 
 describe('CATALOGUE', () => {
-  it('lists exactly the core components, each with a schema, a status, a since and a viewText case', () => {
-    expect(Object.keys(CATALOGUE).sort()).toEqual([...CORE_COMPONENT_TYPES].sort());
+  it('lists the core components and the extended ones with a schema, each with a schema, a status, a since and a viewText case', () => {
+    expect(Object.keys(CATALOGUE).sort()).toEqual(
+      [...CORE_COMPONENT_TYPES, ...WIRE_EXTENDED_COMPONENT_TYPES].sort(),
+    );
     expect(catalogueProblems({ catalogue: CATALOGUE, fixtures })).toEqual([]);
   });
 
   it('marks the first release: every core component is stable and since 1.0', () => {
-    for (const entry of Object.values(CATALOGUE)) {
-      expect(entry).toMatchObject({ tier: 'core', status: 'stable', since: '1.0' });
+    for (const type of CORE_COMPONENT_TYPES) {
+      expect(CATALOGUE[type]).toMatchObject({ tier: 'core', status: 'stable', since: '1.0' });
     }
+  });
+
+  it('lists media as an extended, proposed component since 1.0', () => {
+    expect(CATALOGUE.media).toMatchObject({ tier: 'extended', status: 'proposed', since: '1.0' });
   });
 
   it('is at version 1.0 and no component is newer than the catalogue', () => {
@@ -48,8 +58,8 @@ describe('CATALOGUE', () => {
     }
   });
 
-  it('renders every fixture with viewText', () => {
-    for (const type of CORE_COMPONENT_TYPES) {
+  it('renders every fixture with viewText, an extended one as its degradation', () => {
+    for (const type of [...CORE_COMPONENT_TYPES, ...WIRE_EXTENDED_COMPONENT_TYPES]) {
       for (const { component, expected } of fixtures[type]) {
         expect(viewText(componentSchema.parse(component))).toBe(expected);
       }
@@ -58,7 +68,7 @@ describe('CATALOGUE', () => {
 });
 
 describe('the reserved extended names', () => {
-  it('are known but neither core nor in the catalogue yet', () => {
+  it('are known but neither core nor in the catalogue yet, but those with a schema', () => {
     expect([...EXTENDED_COMPONENT_TYPES]).toEqual([
       'row',
       'columns',
@@ -73,7 +83,11 @@ describe('the reserved extended names', () => {
       'embed',
     ]);
 
-    for (const name of EXTENDED_COMPONENT_TYPES) {
+    const reserved = EXTENDED_COMPONENT_TYPES.filter(
+      (name) => !(WIRE_EXTENDED_COMPONENT_TYPES as readonly string[]).includes(name),
+    );
+
+    for (const name of reserved) {
       expect(CORE_COMPONENT_TYPES as readonly string[]).not.toContain(name);
       expect(Object.keys(CATALOGUE)).not.toContain(name);
       expect(componentSchema.parse({ type: name })).toEqual({ type: name });
@@ -119,6 +133,8 @@ describe('the catalogue check, run on broken catalogues, says what to add', () =
     expect(check({ text: { ...entry, type: 'code' } })).toEqual([
       "text: the entry's type is not text",
     ]);
-    expect(check({ text: { ...entry, tier: 'extended' } })).toEqual(["text: tier must be 'core'"]);
+    expect(check({ text: { ...entry, tier: 'optional' } })).toEqual([
+      "text: tier must be 'core' or 'extended'",
+    ]);
   });
 });

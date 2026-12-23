@@ -3,8 +3,8 @@ import { jsonBytes } from '../extension/extension.utils.js';
 import { MAX_VIEW_BYTES, MAX_VIEW_ISSUES, UNKNOWN_COMPONENT_CODE } from './component.constants.js';
 import {
   findForbiddenKeys,
-  isCoreComponentType,
   isRecord,
+  isWireComponentType,
   pathId,
   pathKey,
   walkTree,
@@ -70,8 +70,8 @@ function issuesOf(params: { root: unknown; issue: z.core.$ZodIssue }): ViewIssue
   }
 
   const node = valueAt({ root, segments: issue.path });
-  const isCore = isRecord(node) && isCoreComponentType(node.type);
-  const branch = issue.errors[isCore ? 0 : 1] ?? [];
+  const isKnown = isRecord(node) && isWireComponentType(node.type);
+  const branch = issue.errors[isKnown ? 0 : 1] ?? [];
 
   if (branch.length === 0) return [{ path, code: 'invalid_type' }];
 

@@ -4175,7 +4175,37 @@
                     "additionalProperties": false
                   }
                 },
-                "source": { "$ref": "#/$defs/ViewSourceRef" },
+                "source": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": { "type": "string", "const": "node-output" },
+                        "node": { "$ref": "#/$defs/NodeId" }
+                      },
+                      "required": ["kind", "node"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": { "type": "string", "const": "node-entries" },
+                        "node": { "$ref": "#/$defs/NodeId" },
+                        "types": {
+                          "maxItems": 16,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 257,
+                            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+                          }
+                        }
+                      },
+                      "required": ["kind", "node"],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
                 "ansi": { "type": "string", "enum": ["strip", "sgr"] },
                 "follow": { "type": "boolean" },
                 "tail": { "type": "integer", "minimum": 1, "maximum": 10000 }
@@ -4394,6 +4424,58 @@
               },
               "required": ["id", "type", "title", "message", "confirmLabel", "tone", "child"],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": { "type": "string", "const": "media" },
+                "id": {
+                  "type": "string",
+                  "maxLength": 56,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+                },
+                "alt": { "type": "string", "minLength": 1, "maxLength": 500 },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "type": "string", "const": "frames" },
+                    "stream": {
+                      "type": "string",
+                      "maxLength": 257,
+                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+                    }
+                  },
+                  "required": ["kind", "stream"],
+                  "additionalProperties": false
+                },
+                "poster": { "$ref": "#/$defs/ModelId" },
+                "aspect": {
+                  "type": "object",
+                  "properties": {
+                    "w": { "type": "integer", "minimum": 1, "maximum": 10000 },
+                    "h": { "type": "integer", "minimum": 1, "maximum": 10000 }
+                  },
+                  "required": ["w", "h"],
+                  "additionalProperties": false
+                },
+                "input": {
+                  "type": "object",
+                  "properties": {
+                    "action": { "$ref": "#/$defs/ViewActionRef" },
+                    "events": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": { "type": "string", "enum": ["pointer", "wheel", "key", "text"] }
+                    },
+                    "maxRate": { "type": "integer", "minimum": 1, "maximum": 30 }
+                  },
+                  "required": ["action", "events"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["type", "alt", "source", "aspect"],
+              "additionalProperties": false
             }
           ]
         },
@@ -4431,7 +4513,8 @@
                   "button",
                   "form",
                   "choice",
-                  "confirm"
+                  "confirm",
+                  "media"
                 ]
               }
             },
@@ -4647,7 +4730,8 @@
         "view": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
         "component": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
         "payload": {},
-        "values": {}
+        "values": {},
+        "input": { "$ref": "#/$defs/ViewMediaInputBatch" }
       },
       "required": ["view", "component"],
       "additionalProperties": false
@@ -4680,8 +4764,107 @@
           },
           "required": ["kind", "node"],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "const": "frames" },
+            "stream": {
+              "type": "string",
+              "maxLength": 257,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          "required": ["kind", "stream"],
+          "additionalProperties": false
         }
       ]
+    },
+    "ViewMediaInput": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "t": { "type": "string", "const": "pointer" },
+            "phase": { "type": "string", "enum": ["down", "up", "move"] },
+            "x": { "type": "number", "minimum": 0, "maximum": 1 },
+            "y": { "type": "number", "minimum": 0, "maximum": 1 },
+            "button": { "type": "number", "enum": [0, 1, 2] },
+            "mods": {
+              "type": "object",
+              "properties": {
+                "shift": { "type": "boolean" },
+                "ctrl": { "type": "boolean" },
+                "alt": { "type": "boolean" },
+                "meta": { "type": "boolean" }
+              },
+              "required": ["shift", "ctrl", "alt", "meta"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["t", "phase", "x", "y", "button", "mods"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": { "type": "string", "const": "wheel" },
+            "x": { "type": "number", "minimum": 0, "maximum": 1 },
+            "y": { "type": "number", "minimum": 0, "maximum": 1 },
+            "dx": { "type": "number", "minimum": -10000, "maximum": 10000 },
+            "dy": { "type": "number", "minimum": -10000, "maximum": 10000 },
+            "mods": {
+              "type": "object",
+              "properties": {
+                "shift": { "type": "boolean" },
+                "ctrl": { "type": "boolean" },
+                "alt": { "type": "boolean" },
+                "meta": { "type": "boolean" }
+              },
+              "required": ["shift", "ctrl", "alt", "meta"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["t", "x", "y", "dx", "dy", "mods"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": { "type": "string", "const": "key" },
+            "phase": { "type": "string", "enum": ["down", "up"] },
+            "key": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "mods": {
+              "type": "object",
+              "properties": {
+                "shift": { "type": "boolean" },
+                "ctrl": { "type": "boolean" },
+                "alt": { "type": "boolean" },
+                "meta": { "type": "boolean" }
+              },
+              "required": ["shift", "ctrl", "alt", "meta"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["t", "phase", "key", "mods"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": { "type": "string", "const": "text" },
+            "text": { "type": "string", "minLength": 1, "maxLength": 1000 }
+          },
+          "required": ["t", "text"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ViewMediaInputBatch": {
+      "maxItems": 64,
+      "type": "array",
+      "items": { "$ref": "#/$defs/ViewMediaInput" }
     },
     "LiveRequest": {
       "type": "object",

@@ -4,6 +4,7 @@ import {
   MAX_VIEW_DEPTH,
   MAX_VIEW_ISSUES,
   UNKNOWN_COMPONENT_CODE,
+  WIRE_EXTENDED_COMPONENT_TYPES,
 } from './component.constants.js';
 import { FORBIDDEN_VALUE_NAME } from './field.constants.js';
 import {
@@ -29,6 +30,15 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 /** Whether `type` names one of the 16 core components. */
 export function isCoreComponentType(type: unknown): boolean {
   return typeof type === 'string' && (CORE_COMPONENT_TYPES as readonly string[]).includes(type);
+}
+
+/** Whether `type` has a schema on the wire: one of the 16 core components or a wire extended one. */
+export function isWireComponentType(type: unknown): boolean {
+  return (
+    isCoreComponentType(type) ||
+    (typeof type === 'string' &&
+      (WIRE_EXTENDED_COMPONENT_TYPES as readonly string[]).includes(type))
+  );
 }
 
 /** An id that may appear in a path: one that has the shape of a component id, never any other text. */
@@ -159,6 +169,10 @@ function kindOfFrame(params: {
   const type = typeOf(frame.node);
 
   if (frame.isRow || type === undefined || isCoreComponentType(type)) return 'core';
+
+  // A wire extended component stands only where any component may: never in a cell, a `kv`
+  // value, an action or a `confirm`, which take a core component alone.
+  if (isWireComponentType(type)) return frame.open === true ? 'core' : 'refused';
 
   if (!keepUnknown || frame.open !== true) return 'refused';
 

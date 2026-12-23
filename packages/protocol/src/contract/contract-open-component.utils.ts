@@ -1,5 +1,9 @@
 import type { z } from 'zod';
-import { CORE_COMPONENT_TYPES, MAX_STACK_CHILDREN } from '../view/component.constants.js';
+import {
+  CORE_COMPONENT_TYPES,
+  MAX_STACK_CHILDREN,
+  WIRE_EXTENDED_COMPONENT_TYPES,
+} from '../view/component.constants.js';
 import { COMPONENT_ID_PATTERN, MAX_ALT_CHARS } from '../view/view.constants.js';
 
 /**
@@ -26,7 +30,7 @@ export function describeOpenComponent(params: {
     fallback: component,
   };
   jsonSchema.not = {
-    properties: { type: { enum: [...CORE_COMPONENT_TYPES] } },
+    properties: { type: { enum: [...CORE_COMPONENT_TYPES, ...WIRE_EXTENDED_COMPONENT_TYPES] } },
     required: ['type'],
   };
 }

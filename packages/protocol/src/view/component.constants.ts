@@ -19,9 +19,10 @@ export const CORE_COMPONENT_TYPES = [
 ] as const;
 
 /**
- * The extended components, reserved by name. They are KNOWN here but not yet on the wire (their
- * schemas land with later issues), so this version treats them like any other unknown type: the
- * fallback algorithm shows `fallback`, else `alt`, else a muted marker, never their children.
+ * The extended components, reserved by name. Those in `WIRE_EXTENDED_COMPONENT_TYPES` have their
+ * schema on the wire; every other name is KNOWN here but not yet on the wire (its schema lands
+ * with a later issue), so this version treats it like any other unknown type: the fallback
+ * algorithm shows `fallback`, else `alt`, else a muted marker, never its children.
  */
 export const EXTENDED_COMPONENT_TYPES = [
   'row',
@@ -36,6 +37,12 @@ export const EXTENDED_COMPONENT_TYPES = [
   'media',
   'embed',
 ] as const;
+
+/**
+ * The extended components that have a schema on the wire, and so a degradation (`degrade`). A
+ * type here is validated like a core one and is never an opaque node.
+ */
+export const WIRE_EXTENDED_COMPONENT_TYPES = ['media'] as const;
 
 /** How mature a component is: a `proposed` one needs an opt-in, a `deprecated` one still works. */
 export const CATALOGUE_STATUSES = ['stable', 'proposed', 'deprecated'] as const;

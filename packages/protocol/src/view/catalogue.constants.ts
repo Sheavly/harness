@@ -15,12 +15,13 @@ import {
   confirmSchema,
   formSchema,
 } from './view-interaction.validator.js';
+import { mediaSchema } from './view-media.validator.js';
 import { tableSchema } from './view-table.validator.js';
 import type {
   CatalogueChangelogEntry,
+  CatalogueComponentType,
   CatalogueEntry,
   CatalogueVersion,
-  CoreComponentType,
 } from './view.types.js';
 
 /**
@@ -34,9 +35,10 @@ export const CATALOGUE_VERSION = { major: 1, minor: 0 } satisfies CatalogueVersi
  * it appeared in. `satisfies` makes a missing core component a compile error; the catalogue
  * test fails an entry without a schema, a status, a `since` or a `viewText` fixture.
  *
- * Only core components are listed: the extended names are reserved
- * (`EXTENDED_COMPONENT_TYPES`) and join this table, with their schemas, in the issues that build
- * them. A name in neither list is an unknown component.
+ * The core components and the extended ones that have a schema (`WIRE_EXTENDED_COMPONENT_TYPES`,
+ * today `media`) are listed: the other extended names are reserved (`EXTENDED_COMPONENT_TYPES`)
+ * and join this table, with their schemas and degradations, in the issues that build them. A name
+ * in neither list is an unknown component.
  */
 export const CATALOGUE = {
   stack: { type: 'stack', tier: 'core', status: 'stable', since: '1.0', schema: stackSchema },
@@ -61,7 +63,14 @@ export const CATALOGUE = {
   form: { type: 'form', tier: 'core', status: 'stable', since: '1.0', schema: formSchema },
   choice: { type: 'choice', tier: 'core', status: 'stable', since: '1.0', schema: choiceSchema },
   confirm: { type: 'confirm', tier: 'core', status: 'stable', since: '1.0', schema: confirmSchema },
-} satisfies Record<CoreComponentType, CatalogueEntry>;
+  media: {
+    type: 'media',
+    tier: 'extended',
+    status: 'proposed',
+    since: '1.0',
+    schema: mediaSchema,
+  },
+} satisfies Record<CatalogueComponentType, CatalogueEntry>;
 
 /**
  * Every release of the catalogue, oldest first. A change to a view schema, to a `viewText` rule,
@@ -71,8 +80,8 @@ export const CATALOGUE = {
 export const CATALOGUE_CHANGELOG = [
   {
     version: { major: 1, minor: 0 },
-    fingerprint: '0bc1cdd372224b33688c10b8449e51b9d8825344f0307f946c63118fbd0dd6e5',
+    fingerprint: '57eed0a7deeb8a81b8de8f6f2bad3bf12e8e8ff71ff3661642861142674ad7c5',
     summary:
-      'First catalogue: the 16 core components, the field and constraint language, links, actions (their JSON bounded to 32 levels) and sources, viewText, the fallback and the SGR rule; a view read from the wire keeps a component of a type it does not know as an opaque node (type, id, alt, fallback, children) that the fallback degrades, and the JSON Schema of that node excludes every core type and types its id, alt, children and fallback.',
+      'First catalogue: the 16 core components and the proposed extended component `media` (a live frame stream bound by a `frames` source, an optional poster, and the input it forwards as a batch of at most 64 events that never holds Escape; it degrades to a section titled by its alt with the poster and a note, and its id is capped at 56),  the field and constraint language, links, actions (their JSON bounded to 32 levels) and sources, viewText, the fallback and the SGR rule; a view read from the wire keeps a component of a type it does not know as an opaque node (type, id, alt, fallback, children) that the fallback degrades, and the JSON Schema of that node excludes every core type and types its id, alt, children and fallback.',
   },
 ] satisfies CatalogueChangelogEntry[];
