@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { runtimeWith } from '../../testing/runtime-with-sources.fake.js';
 import { fakeSourcePort, outputParams } from '../../testing/source-port.fake.js';
-import { fakeViewFeed } from '../../testing/view-feed.fake.js';
-import { createUiRuntime } from '../runtime.helper.js';
-import type { SourcePort } from '../../live/live.types.js';
 
 const params = outputParams({ node: 'c1' });
 const turn = () =>
@@ -14,14 +12,6 @@ const tick = async () => {
   await turn();
   await turn();
 };
-
-function runtimeWith(sources?: SourcePort) {
-  return createUiRuntime({
-    feed: fakeViewFeed().feed,
-    capabilities: { components: [], surfaces: [] },
-    ...(sources && { sources }),
-  });
-}
 
 describe('runtime.live()', () => {
   it('follows a source through the port the app gave', async () => {

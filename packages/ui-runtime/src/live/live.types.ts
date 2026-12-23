@@ -1,3 +1,4 @@
+import type { LiveFrameHeader } from '@sheavly/protocol/live/live.types';
 import type { ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import type { ViewOwner } from '@sheavly/protocol/views/views.types';
 
@@ -27,7 +28,23 @@ export type SourcePort = {
     types?: readonly string[];
     signal: AbortSignal;
   }): AsyncIterable<LiveEntry>;
+  /**
+   * The live frames of the named streams, as the client's `followFrames` yields them (it is
+   * wired as `({ streams, signal }) => followFrames({ client, id, streams, signal })`). Resolves
+   * once the server accepted the request and rejects on a refusal. A port without it follows no
+   * frames. The runtime asks for one stream at a time, and what it delivers is untrusted.
+   */
+  frames?(params: {
+    streams: readonly string[];
+    signal: AbortSignal;
+  }): Promise<AsyncIterable<PortFrame>>;
 };
+
+/**
+ * One frame as the port delivers it: the header its schema parsed and the payload. The runtime
+ * reads both again as untrusted: a port is not trusted to have checked.
+ */
+export type PortFrame = { header: LiveFrameHeader; bytes: Uint8Array };
 
 /** What a handler opens a source with: the request, the port and the signal that stops it. */
 export type OpenParams = {
@@ -37,8 +54,24 @@ export type OpenParams = {
   signal: AbortSignal;
 };
 
+/**
+ * What a followed source keeps for its listeners, which `markChanged` and `notifyListeners` work on:
+ * who listens, a version and the snapshot built from the last change, and whether the listeners
+ * have been told (`dirty`) or are about to be (`notifying`).
+ */
+export type Notifiable = {
+  subscriptions: Set<{ listener: () => void }>;
+  version: number;
+  snapshot: unknown;
+  dirty: boolean;
+  notifying: boolean;
+};
+
 /** A throw the live sources caught and did not let out: only the kind is counted, never the value. */
-export type LiveThrow = { kind: 'listenerErrors' | 'sourceErrors'; thrown: unknown };
+export type LiveThrow = {
+  kind: 'errors' | 'listenerErrors' | 'sourceErrors';
+  thrown: unknown;
+};
 
 /**
  * What a bound log asks to follow. `owner` is the view's owner: an extension's view may follow the

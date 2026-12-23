@@ -13,6 +13,7 @@ import {
 } from '@sheavly/ui-runtime/testing/conformance-adapter.fake';
 import { conformanceFixtures } from '@sheavly/ui-runtime/testing/conformance-fixtures.fake';
 import {
+  followedResults,
   liveConformanceResults,
   runLiveConformance,
 } from '@sheavly/ui-runtime/testing/conformance-live-run.fake';
@@ -171,9 +172,9 @@ describe('the React binding against the text renderer', () => {
       ...minimalReactCatalogue(),
       log: (params) => viewText(params.component),
     });
-    const results = await liveConformanceResults({
-      mount: mountReactWith({ catalogue: staticLog }),
-    });
+    const results = followedResults(
+      await liveConformanceResults({ mount: mountReactWith({ catalogue: staticLog }) }),
+    );
 
     expect(results.length).toBeGreaterThan(0);
     expect(results.every(({ problems }) => problems.length > 0)).toBe(true);

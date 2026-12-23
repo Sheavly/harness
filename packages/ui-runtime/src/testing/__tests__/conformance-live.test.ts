@@ -82,11 +82,20 @@ describe('the live fixtures', () => {
 });
 
 describe('the live suite can fail', () => {
-  it('fails every fixture for an adapter that follows no source', async () => {
-    expect(await failing(followsNothing)).toEqual(liveFixtures().map(({ name }) => name));
+  it('fails every fixture of a node for an adapter that follows no source', async () => {
+    // The frames fixture is the exception: a UI that draws no media shows what a media component
+    // degrades to whether it follows the stream or not, so there is nothing for it to miss.
+    expect(await failing(followsNothing)).toEqual(
+      liveFixtures()
+        .map(({ name }) => name)
+        .filter((name) => name !== 'source/frames'),
+    );
   });
 
-  it('fails only the escape-sequence fixture for an adapter that draws the raw lines', async () => {
-    expect(await failing(rawLines)).toEqual(['source/node-output-escape-sequences']);
+  it('fails the escape-sequence fixture for an adapter that draws the raw lines, and the frames one it draws nothing of', async () => {
+    expect(await failing(rawLines)).toEqual([
+      'source/node-output-escape-sequences',
+      'source/frames',
+    ]);
   });
 });

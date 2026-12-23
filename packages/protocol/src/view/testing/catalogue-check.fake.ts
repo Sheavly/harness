@@ -1,5 +1,5 @@
 import { CATALOGUE_STATUSES } from '../component.constants.js';
-import type { CatalogueEntry, CoreComponentType } from '../view.types.js';
+import type { CatalogueEntry } from '../view.types.js';
 
 type Cases = { name: string; component: unknown; expected: string }[];
 type Fixtures = Record<string, Cases>;
@@ -11,7 +11,9 @@ function fieldProblems(params: { type: string; entry: Partial<CatalogueEntry> })
 
   if (entry.type !== type) problems.push(`${type}: the entry's type is not ${type}`);
 
-  if (entry.tier !== 'core') problems.push(`${type}: tier must be 'core'`);
+  if (entry.tier !== 'core' && entry.tier !== 'extended') {
+    problems.push(`${type}: tier must be 'core' or 'extended'`);
+  }
 
   if (!entry.status || !(CATALOGUE_STATUSES as readonly string[]).includes(entry.status)) {
     problems.push(`${type}: add a status (stable, proposed or deprecated)`);
@@ -63,6 +65,6 @@ export function catalogueProblems(params: {
 
   return Object.entries(catalogue).flatMap(([type, entry]) => [
     ...fieldProblems({ type, entry }),
-    ...fixtureProblems({ type, entry, cases: fixtures[type as CoreComponentType] ?? [] }),
+    ...fixtureProblems({ type, entry, cases: fixtures[type] ?? [] }),
   ]);
 }

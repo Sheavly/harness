@@ -102,5 +102,5 @@ flush is added on purpose: a flush on a timer would let a compromised backend sp
 chunks with a delay and slip it past the scanner. The rate limit belongs to the stream, not to a
 handle: closing and opening a stream again does not reset its window.
 
-The `frames` source kind of a view (`{ kind: 'frames', stream }`) is deferred to #702, with its
-ui-runtime handler and conformance fixture.
+A view binds a stream with a `media` component (`source: { kind: 'frames', stream }`), which also
+forwards the user's input to one of the extension's actions: see [the media guide](media.md).

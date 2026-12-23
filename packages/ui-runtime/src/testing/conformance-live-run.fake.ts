@@ -41,6 +41,15 @@ export async function liveConformanceResults(params: {
 }
 
 /**
+ * The results of the live fixtures that a UI must follow a source to pass: all but the frames one.
+ * A UI that draws no media shows what a media component degrades to whether it follows the stream
+ * or not, so a test that shows a UI which follows nothing failing every fixture looks here.
+ */
+export function followedResults(results: ConformanceResult[]): ConformanceResult[] {
+  return results.filter(({ name }) => name !== 'source/frames');
+}
+
+/**
  * Registers the live-source conformance suite for a UI that follows the sources its views bind
  * to, from the UI's own test file: one test for each live fixture. A UI that follows none does
  * not run it.

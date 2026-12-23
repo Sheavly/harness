@@ -239,10 +239,18 @@ describe('an action invocation', () => {
     ).toBe(true);
   });
 
-  it('refuses a missing field, a bad id and a media input batch (not built yet)', () => {
+  it('refuses a missing field and a bad id', () => {
     expect(accepts(actionInvocationSchema, { view: 'run' })).toBe(false);
     expect(accepts(actionInvocationSchema, { ...base, component: 'Bad Id' })).toBe(false);
-    expect(accepts(actionInvocationSchema, { ...base, input: [] })).toBe(false);
+  });
+
+  it('takes a media input batch as `input`, and no other shape of it', () => {
+    expect(accepts(actionInvocationSchema, { ...base, input: [] })).toBe(true);
+    expect(accepts(actionInvocationSchema, { ...base, input: [{ t: 'text', text: 'hi' }] })).toBe(
+      true,
+    );
+    expect(accepts(actionInvocationSchema, { ...base, input: 'x' })).toBe(false);
+    expect(accepts(actionInvocationSchema, { ...base, input: [{ t: 'text' }] })).toBe(false);
   });
 
   it('keeps values to field names, at most 32 of them', () => {
@@ -286,7 +294,10 @@ describe('a source reference', () => {
     expect(accepts(sourceRefSchema, { kind: 'node-output' })).toBe(false);
   });
 
-  it('refuses `frames`, which is reserved for the live media path and not built', () => {
-    expect(accepts(sourceRefSchema, { kind: 'frames', stream: 'browser.page' })).toBe(false);
+  it('is `frames` too, a stream named by its extension and a name', () => {
+    expect(accepts(sourceRefSchema, { kind: 'frames', stream: 'browser.page' })).toBe(true);
+    expect(accepts(sourceRefSchema, { kind: 'frames', stream: 'page' })).toBe(false);
+    expect(accepts(sourceRefSchema, { kind: 'frames' })).toBe(false);
+    expect(accepts(sourceRefSchema, { kind: 'frames', stream: 'a.b', node: 'c1' })).toBe(false);
   });
 });

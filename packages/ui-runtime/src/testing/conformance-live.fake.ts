@@ -3,7 +3,11 @@ import type {
   FixtureExpectation,
   LiveFixtureSource,
 } from '../conformance/conformance.types.js';
+import { mediaComponent } from './conformance-media.fake.js';
 import { entryEvent, putEntry } from './view-entries.fake.js';
+
+/** The signature of a PNG: the first bytes of a frame the fixtures' streams give. */
+const PNG_START = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 type LiveFixtureParams = {
   name: string;
@@ -107,6 +111,27 @@ export function liveFixtures(): Fixture[] {
       root: outputLog(),
       sources: [outputOf(['partial output\n'], 'fail')],
       expect: { text: ['partial output'] },
+    }),
+    liveFixture({
+      name: 'source/frames',
+      covers: ['media', 'source/frames'],
+      owner: 'browser',
+      root: mediaComponent(),
+      sources: [
+        {
+          kind: 'frames',
+          stream: 'browser.page',
+          frames: [
+            { seq: 0, mediaType: 'image/png', width: 2, height: 2, bytes: PNG_START },
+            { seq: 1, mediaType: 'image/png', width: 2, height: 2, bytes: PNG_START },
+          ],
+        },
+      ],
+      // A UI that does not announce media draws what it degrades to, whatever the stream gives.
+      expect: {
+        text: ['Live view of Example', 'live view not available here'],
+        absent: ['browser.page', 'image/png', '137'],
+      },
     }),
     liveFixture({
       name: 'source/node-entries',

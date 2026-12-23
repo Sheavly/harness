@@ -16,7 +16,8 @@ components) and the reasons are in
 | ------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | Shared pieces       | `view.validator.ts`                              | ids, tone, size, width class, runs and inline text, link targets, `textRef`, `base`       |
 | Actions and sources | `view.validator.ts`                              | `ActionRef`, `ActionInvocation`, `SourceRef`                                              |
-| Components          | `view-*.validator.ts`                            | the 16 core components, a union on `type`                                                 |
+| Components          | `view-*.validator.ts`                            | the 16 core components and `media`, a union on `type`                                     |
+| Media               | `media*.ts`, `degrade.utils.ts`                  | `MediaInputBatch`, `isEscapeKey`, the media constants, `degrade`                          |
 | Fields              | `field.validator.ts`, `field-check.utils.ts`     | the field kinds and the constraint language, `validateField`, `validateValues`            |
 | The bounds          | `view-bounds.utils.ts`, `view-validate.utils.ts` | `walkTree`: the one explicit walk; `validateView`, `validateWireView`: size, walk, schema |
 | Text                | `view-text*.utils.ts`                            | `viewText`: the canonical plain-text rendering                                            |
@@ -30,8 +31,9 @@ The schemas are in `contract.schema.json` by name (`ViewComponent`, `ViewField`,
 `ViewSourceRef`), so a client in another language reads them there. Everything is strict: an
 unknown key is refused on the wire, except on a component of a type this version does not know
 (below). **The JSON Schema of `ViewComponent` still says less than the parse.** It is an `anyOf`
-of the 16 strict components and one open branch: an object whose `type` matches the type-name
-pattern, that is NOT any of the 16 core type names (a `not` over `CORE_COMPONENT_TYPES`, so a
+of the strict components (the 16 core ones and `media`) and one open branch: an object whose `type`
+matches the type-name pattern, that is NOT any of their type names (a `not` over
+`CORE_COMPONENT_TYPES` and `WIRE_EXTENDED_COMPONENT_TYPES`, so a
 malformed core component, `{"type":"text","content":5}`, matches no branch and is refused by the
 schema alone), and whose `id`, `alt`, `children` (components, at most 100) and `fallback` (a
 component) have their shapes. What it cannot say: that the open branch drops every other prop
@@ -58,12 +60,45 @@ What is not here, on purpose:
   A bound log with no `tail` shows its last 200 lines and with no `ansi` is drawn in `strip`
   mode (a runtime's default, not a schema default: the wire carries neither field when absent).
 - **The extended components** (`row`, `columns`, `group`, `badge`, `metric`, `tree`, `tabs`,
-  `diff`, `chart`, `media`, `embed`) are reserved by name in `EXTENDED_COMPONENT_TYPES` and are
-  not in the union yet. To this version they are components of an unknown type (below). A `kv` value or a table
+  `diff`, `chart`, `media`, `embed`) are reserved by name in `EXTENDED_COMPONENT_TYPES`. Only
+  those in `WIRE_EXTENDED_COMPONENT_TYPES` (today `media`) have a schema and a degradation; the
+  others are to this version components of an unknown type (below). A `kv` value or a table
   cell can be a `text`, a `progress` or a `link`; the `badge` joins them when it is built.
-- **`SourceRef` has `node-output` and `node-entries`.** `frames` is reserved for the live media
-  path and is refused until it is built. `ActionInvocation` has no `input` yet: it is a `media`
-  component's forwarded input batch, and arrives with that component.
+- **`SourceRef` has `node-output`, `node-entries` and `frames`.** A `log` binds the node kinds
+  (`nodeSourceRefSchema`); `frames` (`{ kind: 'frames', stream }`, a stream the extension declared
+  in `ui.streams`) belongs to `media`. `ActionInvocation` has an optional `input`: a `media`
+  component's forwarded batch.
+- **`media`** is the first extended component (`status: 'proposed'`, an extension opts in with
+  `ui.proposed: ["media"]`): a frame stream, an `alt` (required, 1 to 500 characters: it is the
+  title when the component degrades), an `aspect`, an optional `poster` attachment and an optional
+  `input` (`action`, the `events` it forwards, `maxRate` of at most 30 batches a second). It is
+  valid only where a container holds components of any type, never in a table cell, a `kv`
+  value, an action or a `confirm`, and its `id` is capped at 56 because its degradation derives ids.
+  `degrade(media)` is a section titled by the alt holding the poster (as an image with the id
+  `<id>-poster`) and the muted note "live view not available here"; the section keeps the id and
+  carries no `alt` (the alt is the title, and an `alt` would replace the text). `resolveCore`
+  applies it, and so does `viewText`, so the text of a media component is that of its degradation.
+- **`MediaInputBatch`** is what an invocation's `input` holds: at most 64 events, in the order they
+  happened, each a `pointer` (phase, `x` and `y` from 0 to 1, button, modifiers), a `wheel`, a
+  `key` (at most 32 characters; `code` optional) or a `text` (at most 1,000 characters). Positions
+  are fractions of the frame and are never clamped: NaN, Infinity and anything outside 0 to 1 is
+  refused. **Escape is never in a batch**: `isEscapeKey` names every spelling (the key or code
+  `Escape` or `Esc` in any case and with stray spaces, controls or full-width letters, the
+  Escape character itself, the legacy code 27, Control with `[` or `3`, which a terminal reads
+  as Escape) and the schema refuses a key event that is one, and a text event that holds any
+  control character but a tab and a line feed (the C1 controls U+0080 to U+009F included, since
+  U+009B and U+009D open a terminal escape sequence; a UI sends LF for a pasted CRLF). **The
+  generated JSON Schema and the contract cannot say this**: they hold the shape of a batch
+  (`ViewMediaInputBatch`) but a JSON Schema has no way to say "no spelling of Escape", so the rule
+  lives in the Zod schema and in the host, which refuses any invocation whose `input` looks like
+  a batch and fails `mediaInputBatchSchema` before a handler runs (the extension package's
+  media guide says how). "Looks like a batch" is exact: the top-level field `input` is an array
+  with at least one object tagged `t: 'pointer' | 'wheel' | 'key' | 'text'`. Any such array that
+  is not a valid batch is refused, so an action cannot carry its own `[{ t: 'text', … }]` under
+  `input` (use another field name). A batch under another field (`events`, `payload`), in a JSON
+  string or in a nested array is not looked at, and is the action author's concern. The runtime
+  aborts an input call after 10 s while the host lets an action run for 30 s, so a slow handler
+  may still finish after the abort and a later batch can run beside it.
 - **`secret` is a reserved field kind**, for the prompts issue: refused until it is built.
 - **The `danger` button rule** (a `danger` button only inside a `confirm`) needs the whole tree
   and the owner, so it is the host's check with the rest of the host validation, not a schema.
@@ -346,7 +381,9 @@ through `resolveCore` or `viewText` and never narrows a child by `type` alone.
 ## The fallback
 
 `resolveCore(node)` is the fallback algorithm of the spec for a runtime that implements only the
-16 core components: a known component is kept (checked against its schema); any other, the
+16 core components: a known component is kept (checked against its schema); a `media` component
+is replaced by its degradation (`degrade`, then resolved in turn), a malformed one like an unknown
+one; any other, the
 extended names and an opaque node included, becomes its `fallback`, else its `alt` as `text`, else
 a muted `[type not shown]` marker (the type is named only when it is a short lowercase word).
 **Never its children**: an unknown container may be gated by semantics this version does not know

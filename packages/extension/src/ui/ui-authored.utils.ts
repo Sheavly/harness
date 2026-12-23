@@ -6,7 +6,7 @@ import type { UiIssue, UiPolicy } from './ui.types.js';
 /** One place in the authored value still to look at. */
 type Pending = { node: unknown; path: string; depth: number };
 
-/** Whether `type` names an extended component: reserved by the catalogue, not on the wire yet. */
+/** Whether `type` names an extended component: every one needs the manifest's opt-in. */
 function isExtendedType(type: unknown): boolean {
   return typeof type === 'string' && (EXTENDED_COMPONENT_TYPES as readonly string[]).includes(type);
 }
@@ -57,9 +57,9 @@ function childrenOf(item: Pending): Pending[] {
 /**
  * What an authored value uses that its manifest does not declare, before `normaliseView` sees it:
  * a component of an extended type the extension did not propose (`proposed_not_opted_in`), and a
- * `frames` source whose stream it did not declare (`undeclared_stream`). Neither can reach the
- * wire yet, so the normaliser would refuse them as unknown, and a refusal that says which
- * declaration is missing is the one an author can act on. Looks at every object by shape, without
+ * `frames` source whose stream it did not declare (`undeclared_stream`). Both are judged before
+ * the normaliser, so a refusal that says which declaration is missing is the one an author can
+ * act on, whatever else is wrong with the view. Looks at every object by shape, without
  * recursion, at most `MAX_AUTHORED_WALK_DEPTH` levels down (a deeper value is the normaliser's to
  * refuse), and needs the value's size already checked. Paths are keys and indexes only.
  */

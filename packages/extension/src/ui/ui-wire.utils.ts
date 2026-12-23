@@ -44,7 +44,7 @@ function checkSource(params: { walk: Walk; source: unknown; path: string }): voi
   }
 }
 
-/** The actions a button, a form, a choice or a table's paging names, and a `danger` button outside a `confirm`. */
+/** The actions a button, a form, a choice, a media input or a table's paging names, and a `danger` button outside a `confirm`. */
 function checkInteraction(params: {
   walk: Walk;
   node: Record<string, unknown>;
@@ -65,6 +65,13 @@ function checkInteraction(params: {
       break;
     case 'choice':
       checkAction({ ...at('action'), ref: node.action });
+      break;
+    case 'media':
+      checkAction({
+        walk,
+        path: `${path}.input.action`,
+        ref: isRecord(node.input) ? node.input.action : undefined,
+      });
       break;
     case 'form':
       checkAction({

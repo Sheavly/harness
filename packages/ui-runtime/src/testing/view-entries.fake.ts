@@ -1,4 +1,4 @@
-import type { ViewFeedEvent } from '../runtime/runtime.types.js';
+import type { ViewFeedEvent, ViewRef } from '../runtime/runtime.types.js';
 
 /** Who a test view belongs to: an extension by its name, or the harness. */
 type Owner = { by: 'extension'; extension: string } | { by: 'harness' };
@@ -6,6 +6,11 @@ type Owner = { by: 'extension'; extension: string } | { by: 'harness' };
 /** An owner as a test names it: `'harness'`, or an extension's name. */
 function ownerOf(name: string): Owner {
   return name === 'harness' ? { by: 'harness' } : { by: 'extension', extension: name };
+}
+
+/** The reference to a test view: `main` of the extension `owner`, or of the harness. */
+export function viewRefOf(owner: string): ViewRef {
+  return { owner: ownerOf(owner), key: 'main' };
 }
 
 /** The fields every entry of the views channel has, for the cursor at `position`. */

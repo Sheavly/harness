@@ -17,8 +17,33 @@ ui.stack(
 
 There is one builder for each core component: `stack`, `section`, `divider`, `text`, `code`,
 `list`, `table`, `kv`, `progress`, `link`, `image`, `log`, `button`, `form`, `choice`, `confirm`.
-The extended components (`row`, `badge`, `metric`, ...) are not built yet: they join the
-catalogue, the builders and the normaliser together.
+The extended components join the catalogue, the builders and the normaliser together, and `media`
+is the first (below); `row`, `badge`, `metric` and the others are not built yet.
+
+## `ui.media`
+
+A live picture bound to a frame stream, which forwards input to one of the extension's actions
+(spec §4.4, §7.5). An extension that uses it opts in with `ui.proposed: ["media"]` and declares the
+stream in `ui.streams`; a UI that does not draw media shows the `alt` as a title, the `poster`
+and the note "live view not available here", and the view's other controls keep working.
+
+```ts
+ui.media({
+  id: 'page', // at most 56 characters: a degradation derives ids from it
+  source: { kind: 'frames', stream: 'browser.page' },
+  poster, // an attachment, refreshed at a low rate, is what a replay shows
+  alt: `Live view of ${title}`, // required, 1 to 500 characters
+  aspect: { w: 1280, h: 800 },
+  input: { action: 'page-input', events: ['pointer', 'wheel', 'key', 'text'], maxRate: 30 },
+});
+```
+
+`input.action` may be a name alone, like a button's. `mediaInvocationOf({ payload? })` is the
+`request` schema of that action: the wire invocation with the batch as `input` (required, at most 64
+events, positions from 0 to 1, never Escape), typed. `invocationOf` takes no `input`, so an action
+that is not a media action never sees input events. The batch is hostile input like any other:
+the extension applies its own policy to what the events do (see the extension's
+[media guide](../../extension/docs/media.md)).
 
 ## What a builder does, and does not
 
@@ -78,8 +103,8 @@ catalogue, the builders and the normaliser together.
   The UI validates what the schema validates, within the language's limits (the UI is never looser;
   a `z.url()` of another scheme is refused by the UI's stricter `http`/`https` format).
 - **`invocationOf({ payload, values })`** is the `request` schema of an action: it validates
-  exactly the protocol's `ActionInvocation` (strict, with its size caps, no `input` until media
-  exists) and then parses `payload` and `values` with the author's schemas, so the handler's input
+  exactly the protocol's `ActionInvocation` (strict, with its size caps, no `input`: that is
+  `mediaInvocationOf`'s) and then parses `payload` and `values` with the author's schemas, so the handler's input
   is typed. A schema left out accepts what the protocol does. It takes one params object (the repo's
   rule for functions with more than one input), unlike the `ui.*` methods, whose call shape is the
   author's. The key a `choice`'s selection has in `values` is the protocol's `CHOICE_VALUES_KEY`
@@ -89,5 +114,5 @@ catalogue, the builders and the normaliser together.
 
 ## Not here
 
-Builders for `markdown` (#690) and `diff` (#697) and the extended components, `ui.chart.fromSeries`
+Builders for `markdown` (#690) and `diff` (#697) and the other extended components, `ui.chart.fromSeries`
 and `ui.diff.between`, and JSX (#693, a thin layer over these builders).

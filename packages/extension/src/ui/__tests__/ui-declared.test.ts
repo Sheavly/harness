@@ -219,7 +219,7 @@ describe('a view held to the manifest', () => {
     expect((await world.registry.snapshot()).views).toHaveLength(1);
   });
 
-  it('refuses a frames source whose stream is not declared, and one that is declared (the wire has none yet)', async () => {
+  it('refuses a frames source whose stream is not declared, and one that is declared on a log, which binds nodes only', async () => {
     const frames = (stream: string) => ({
       type: 'log',
       id: 'l',
@@ -243,21 +243,71 @@ describe('a view held to the manifest', () => {
     expect(error.issues.map(({ code }) => code)).toEqual(['invalid_type']);
   });
 
-  it('refuses a proposed component the extension did not opt into, and one it did (the wire has none yet)', async () => {
+  it('refuses a proposed component the extension did not opt into', async () => {
     const media = { type: 'media', id: 'm' };
 
-    expect((await refused({ put: { view: ui.stack(media as never) } })).issues).toEqual([
-      'root.children.0:proposed_not_opted_in',
-    ]);
-
-    const world = await uiWorld({
-      extensions: [{ ...declared, ui: { ...declared.ui, proposed: ['media'] } }],
+    const { error, issues, written } = await refused({
+      put: { view: ui.stack(media) },
     });
-    const error = refusalOf(() =>
-      world.ui('tests').put({ key: 'run', surface: 'transcript', view: ui.stack(media) }),
-    );
 
-    expect(error.issues).toEqual([{ path: 'root.children.0', code: 'unknown_component' }]);
+    expect(issues).toEqual(['root.children.0:proposed_not_opted_in']);
+    expect(error.failure).toBe('undeclared');
+    expect(written.map(({ type }) => type)).toEqual(['opened']);
+  });
+
+  describe('a media component', () => {
+    const media = (extra: Record<string, unknown> = {}) => ({
+      type: 'media',
+      id: 'page',
+      alt: 'Live page',
+      source: { kind: 'frames', stream: 'tests.page' },
+      aspect: { w: 1280, h: 800 },
+      ...extra,
+    });
+    const manifest = (extra: Record<string, unknown>) => ({
+      ...declared,
+      ui: { ...declared.ui, ...extra },
+    });
+    const putMedia = async (params: { manifestUi: Record<string, unknown>; view: unknown }) => {
+      const world = await uiWorld({ extensions: [manifest(params.manifestUi)] });
+
+      return refused({ world, put: { view: ui.stack(params.view as never) } });
+    };
+
+    it('is refused, complete as it is, while the manifest does not opt into media', async () => {
+      const { issues } = await putMedia({ manifestUi: { streams: ['tests.page'] }, view: media() });
+
+      expect(issues).toEqual(['root.children.0:proposed_not_opted_in']);
+    });
+
+    it('is accepted once the extension opted in and declared its stream', async () => {
+      const world = await uiWorld({
+        extensions: [manifest({ streams: ['tests.page'], proposed: ['media'] })],
+      });
+      const input = { action: { name: 'rerun-failed' }, events: ['pointer', 'key'], maxRate: 30 };
+
+      world
+        .ui('tests')
+        .put({ key: 'run', surface: 'transcript', view: ui.stack(media({ input })) });
+
+      expect((await world.registry.snapshot()).views).toHaveLength(1);
+    });
+
+    it('is refused when its stream is not declared', async () => {
+      const { issues } = await putMedia({ manifestUi: { proposed: ['media'] }, view: media() });
+
+      expect(issues).toEqual(['root.children.0.source:undeclared_stream']);
+    });
+
+    it('is refused when its input names an action the extension does not serve', async () => {
+      const input = { action: { name: 'not-served' }, events: ['pointer'] };
+      const { issues } = await putMedia({
+        manifestUi: { streams: ['tests.page'], proposed: ['media'] },
+        view: media({ input }),
+      });
+
+      expect(issues).toEqual(['root.children.0.input.action:undeclared_action']);
+    });
   });
 
   it('does not take an action’s static payload for a component', async () => {

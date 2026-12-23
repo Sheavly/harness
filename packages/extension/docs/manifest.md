@@ -238,11 +238,12 @@ so an extension that declares nothing can show nothing.
   (`prompt` is another issue's own request), once each. Declaring `views` with no `surfaces` is
   refused: no view could be put.
 - `streams`: the frame streams (live media, spec §6.3) it may bind, `<extension>.<name>` in its
-  own namespace. The wire does not carry a `frames` source yet, so a view that binds one is
-  refused at the wire even when it is declared; the declaration is what the host will check.
+  own namespace. A `media` component binds one as `source: { kind: 'frames', stream }`; a `log`
+  binds nodes only, so a `frames` source on a `log` is refused.
 - `proposed`: the extended components (`media`, `chart`, `tree`, …: the catalogue's reserved
-  names) it opts into. They are not on the wire yet either: opting in is the declaration, and the
-  host degrades them when they land.
+  names) it opts into. Only `media` has a schema on the wire so far; opting into one that has not
+  is the declaration, and a view that holds it is refused as an unknown component. See
+  [the media guide](media.md).
 
 The names are checked like the other names a manifest holds (length, charset, no control
 characters echoed in a message), and each problem is reported at its own path (`ui.views.1`).
@@ -251,8 +252,8 @@ characters echoed in a message), and each problem is reported at its own path (`
 hooks and background work, like an emit): a `kind` that is not in `views` is refused as
 `undeclared_view_kind`, a surface that is not in `surfaces` as `undeclared_surface`, a component
 of an extended type that is not in `proposed` as `proposed_not_opted_in`, a `frames` source whose
-stream is not in `streams` as `undeclared_stream`, and a button or form that names an action not
-in `serves.actions` as `undeclared_action`. See [Views](ui.md).
+stream is not in `streams` as `undeclared_stream`, and a button, form, choice or media input that
+names an action not in `serves.actions` as `undeclared_action`. See [Views](ui.md).
 
 ## Reading it
 

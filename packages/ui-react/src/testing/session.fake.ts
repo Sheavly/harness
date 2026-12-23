@@ -1,7 +1,12 @@
 import { createElement, StrictMode, type ReactNode } from 'react';
 import type { ActionPort } from '@sheavly/ui-runtime/action/action.types';
-import type { Catalogue, WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type {
+  Catalogue,
+  ExtendedComponentType,
+  WidthClass,
+} from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import type { SourcePort } from '@sheavly/ui-runtime/live/live.types';
+import type { MediaTimers } from '@sheavly/ui-runtime/media/media.types';
 import { createUiRuntime } from '@sheavly/ui-runtime/runtime/runtime.helper';
 import { entryEvent } from '@sheavly/ui-runtime/testing/view-entries.fake';
 import { fakeViewFeed } from '@sheavly/ui-runtime/testing/view-feed.fake';
@@ -27,6 +32,9 @@ export function startSession(
     widthClass?: WidthClass;
     sources?: SourcePort;
     actions?: ActionPort;
+    timers?: MediaTimers;
+    /** The extended components the UI announces (none unless said). */
+    components?: ExtendedComponentType[];
     thrown?: readonly string[];
   } & Partial<Pick<UiRuntimeProviderProps, 'frame' | 'failed' | 'onViewError'>>,
 ) {
@@ -34,10 +42,11 @@ export function startSession(
   const driver = fakeViewFeed();
   const real = createUiRuntime({
     feed: driver.feed,
-    capabilities: { components: [], surfaces: [] },
+    capabilities: { components: params.components ?? [], surfaces: [] },
     ...(params.widthClass && { widthClass: params.widthClass }),
     ...(params.sources && { sources: params.sources }),
     ...(params.actions && { actions: params.actions }),
+    ...(params.timers && { timers: params.timers }),
   });
   const { runtime, active } = spyRuntime(real);
   const provider = createElement(

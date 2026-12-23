@@ -1,4 +1,5 @@
-import { CHUNKS_PER_TURN, MAX_LIVE_SOURCES } from './live.constants.js';
+import { drainIterator, markChanged, stopIterator } from './follow-support.helper.js';
+import { MAX_LIVE_SOURCES } from './live.constants.js';
 import type {
   LiveParams,
   LiveSnapshot,
@@ -10,7 +11,6 @@ import type {
 import { openSource } from './live-handlers.helper.js';
 import { liveKeyOf, tailLinesOf } from './live-key.utils.js';
 import { LiveTail } from './live-tail.service.js';
-import { yieldTurn } from './yield-turn.helper.js';
 
 type Subscription = { listener: () => void };
 
@@ -184,32 +184,19 @@ export class LiveSourcesService implements LiveSources {
     }
   }
 
-  async #drain(params: {
-    following: Following;
-    iterator: AsyncIterator<Uint8Array>;
-  }): Promise<void> {
+  #drain(params: { following: Following; iterator: AsyncIterator<Uint8Array> }): Promise<void> {
     const { following, iterator } = params;
-    let sinceYield = 0;
 
-    // Driven by hand, not `for await`: leaving has to ask the iterator to stop while a `next()` is
-    // still pending, which a `for await` loop cannot be asked to do from outside.
-    for (;;) {
-      const step = await iterator.next();
+    return drainIterator({
+      iterator,
+      signal: following.controller.signal,
+      onItem: (chunk) => {
+        if (!(chunk instanceof Uint8Array)) return;
 
-      if (step.done || following.controller.signal.aborted) return;
-
-      if (step.value instanceof Uint8Array) {
-        following.tail.push(step.value);
+        following.tail.push(chunk);
         this.#markChanged(following);
-      }
-
-      sinceYield += 1;
-
-      if (sinceYield >= CHUNKS_PER_TURN) {
-        sinceYield = 0;
-        await yieldTurn();
-      }
-    }
+      },
+    });
   }
 
   /** A slot is free: the sources that waited for one open, in the order they asked, while slots last. */
@@ -249,54 +236,12 @@ export class LiveSourcesService implements LiveSources {
     if (this.#followings.get(key) === following) this.#followings.delete(key);
   }
 
-  /** Asks the source to stop; not awaited, since a source that never answers would hold the caller with it. */
   #stopIterator(following: Following): void {
-    const { iterator } = following;
-
-    if (!iterator) return;
-
-    void Promise.resolve()
-      .then(() => iterator.return?.())
-      .catch((caughtError: unknown) => {
-        this.#onThrow({ kind: 'sourceErrors', thrown: caughtError });
-      });
+    stopIterator({ iterator: following.iterator, onThrow: this.#onThrow });
   }
 
   /** The lines or the status changed: the listeners are told at once or, for a chunk, on the next turn. */
   #markChanged(following: Following, when: 'now' | 'next-turn' = 'next-turn'): void {
-    following.version += 1;
-    following.snapshot = undefined;
-    following.dirty = true;
-
-    if (when === 'now') {
-      this.#notify(following);
-
-      return;
-    }
-
-    if (following.notifying) return;
-
-    following.notifying = true;
-    void yieldTurn().then(() => {
-      following.notifying = false;
-      this.#notify(following);
-    });
-  }
-
-  #notify(following: Following): void {
-    if (!following.dirty) return;
-
-    following.dirty = false;
-
-    for (const subscription of [...following.subscriptions]) {
-      // One listener may have removed another while it ran: a removed one is not called.
-      if (!following.subscriptions.has(subscription)) continue;
-
-      try {
-        subscription.listener();
-      } catch (caughtError) {
-        this.#onThrow({ kind: 'listenerErrors', thrown: caughtError });
-      }
-    }
+    markChanged({ following, when, onThrow: this.#onThrow });
   }
 }

@@ -40,6 +40,13 @@ export function spyRuntime(runtime: UiRuntime): { runtime: UiRuntime; active: ()
       isLive: (params) => runtime.live().isLive(params),
       hasLive: () => runtime.live().hasLive(),
     }),
+    frames: () => ({
+      subscribe: (params) => counted(runtime.frames().subscribe(params)),
+      snapshot: (params) => runtime.frames().snapshot(params),
+    }),
+    media: () => ({
+      mount: (params) => runtime.media().mount(params),
+    }),
     local: () => ({
       read: (ref) => runtime.local().read(ref),
       fill: (params) => runtime.local().fill(params),

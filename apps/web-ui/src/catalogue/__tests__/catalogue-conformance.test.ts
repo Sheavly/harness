@@ -23,12 +23,12 @@ runLiveConformance({ name: 'the web catalogue, in StrictMode', mount: strictMoun
 runInteractionConformance({ name: 'the web catalogue, in StrictMode', mount: strictMount });
 
 describe('what the real components draw is safe markup', () => {
-  it('leaves nothing unsafe in any of the 89 fixtures and the hostile views, in StrictMode too', async () => {
+  it('leaves nothing unsafe in any of the 95 fixtures and the hostile views, in StrictMode too', async () => {
     for (const mounter of [mount, strictMount]) {
       const results = await sweepFixtures({ mount: mounter });
       const problems = results.filter((result) => result.problems.length > 0);
 
-      expect(results).toHaveLength(89);
+      expect(results).toHaveLength(95);
       expect(problems).toEqual([]);
     }
   }, 240_000);

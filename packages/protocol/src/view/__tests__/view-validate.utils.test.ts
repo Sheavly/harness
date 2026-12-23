@@ -205,7 +205,7 @@ describe('duplicate ids', () => {
 });
 
 describe('unknown components', () => {
-  it.each(['markdown', 'diff', 'row', 'badge', 'media', 'embed', 'nope'])(
+  it.each(['markdown', 'diff', 'row', 'badge', 'embed', 'nope'])(
     'refuses %s with its path',
     (type) => {
       expect(validateView(stack([text(), { type }]))).toEqual([

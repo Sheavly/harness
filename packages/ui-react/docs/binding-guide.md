@@ -216,6 +216,42 @@ The port owns any deadline: unmounting a component aborts nothing, and only `run
 what is in flight. The runtime's [actions guide](../../ui-runtime/docs/actions.md) has the port's
 contract, the fixed messages and the closed table of harness actions.
 
+## Drawing media: `useMedia`
+
+A catalogue that announces `media` draws it with `useMedia({ id })`. It mounts the component of the
+frame's own view in an effect and disposes it on unmount (React's development double mount
+leaves one stream open), so the frames stop with the component.
+
+```tsx
+media: ({ component }) => <MediaView id={component.id} alt={component.alt} />;
+
+function MediaView({ id, alt }) {
+  const { snapshot, capture, release, send } = useMedia({ id });
+  const frame = snapshot.frame.frame; // shared and frozen: never write to frame.bytes
+
+  return (
+    <canvas
+      aria-label={alt}
+      tabIndex={0}
+      onClick={(event) => capture({ via: 'click', trusted: event.nativeEvent.isTrusted })}
+      onBlur={release}
+      onKeyDown={(event) =>
+        send({ input: toKeyInput(event), legacyCode: event.nativeEvent.keyCode })
+      }
+    />
+  );
+}
+```
+
+The component forwards what the user does and leaves the rules to the runtime: a key or text event
+goes only while the user has captured the component (`capture` takes the gesture and `isTrusted`),
+Escape releases the capture and is never sent in any spelling, a position outside the frame is
+refused, and batching and the rate are the runtime's. While `snapshot.captured` the component shows
+a capture indicator and stops its own shortcuts. Drawing a frame is the web UI's job: check the
+media type against the allow-list and the first bytes, bound the decoded size, and never build a
+`data:` URL from the bytes without that. The [runtime's media guide](../../ui-runtime/docs/media.md)
+has the rules.
+
 ## When something throws
 
 A catalogue component that throws is caught per view: the frame stays, `failed` is drawn, and

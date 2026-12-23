@@ -22,7 +22,8 @@ import {
   confirmSchema,
   formSchema,
 } from './view-interaction.validator.js';
-import { isCoreComponentType } from './view-bounds.utils.js';
+import { isWireComponentType } from './view-bounds.utils.js';
+import { mediaSchema } from './view-media.validator.js';
 import { tableSchema } from './view-table.validator.js';
 import { COMPONENT_TYPE_PATTERN } from './view.constants.js';
 import type { ViewComponent } from './view.types.js';
@@ -96,6 +97,16 @@ export const coreComponentSchema = z.discriminatedUnion('type', [
 ]);
 
 /**
+ * Every component with a schema on the wire: the core ones and the wire extended ones (`media`).
+ * Only where a container holds components of any type: a place that takes a core component keeps
+ * its own union.
+ */
+const wireComponentSchema = z.discriminatedUnion('type', [
+  ...coreComponentSchema.options,
+  mediaSchema,
+]);
+
+/**
  * A component of a type this version does not know, kept as an opaque node so the view holding it
  * is kept too and a runtime degrades it (`resolveCore`: its `fallback`, else its `alt`, else a
  * marker, never its children). It holds only what that needs: `type`, `id`, `alt`, `fallback` and
@@ -108,7 +119,7 @@ export const opaqueComponentTypeSchema = z.looseObject({
   type: z
     .string()
     .regex(COMPONENT_TYPE_PATTERN)
-    .refine((type) => !isCoreComponentType(type), { message: 'must not be a core type' }),
+    .refine((type) => !isWireComponentType(type), { message: 'must not be a known type' }),
 });
 
 const opaqueComponentSchema = opaqueComponentTypeSchema.pipe(
@@ -134,6 +145,6 @@ const opaqueComponentSchema = opaqueComponentTypeSchema.pipe(
  * wire may also hold.
  */
 export const componentSchema = z.union([
-  coreComponentSchema,
+  wireComponentSchema,
   opaqueComponentSchema,
 ]) as unknown as z.ZodType<ViewComponent>;

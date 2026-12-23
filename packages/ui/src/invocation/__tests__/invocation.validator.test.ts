@@ -53,7 +53,7 @@ describe('invocationOf with the author’s schemas', () => {
     ['a missing payload', { view: 'run', component: 'rerun', values: { name: 'Jo' } }],
     ['values of the wrong shape', { ...valid, values: { name: 'J' } }],
     ['a key the values do not have', { ...valid, values: { name: 'Jo', extra: 1 } }],
-    ['an `input`, which exists only once media does', { ...valid, input: {} }],
+    ['an `input`, which only a media action takes', { ...valid, input: [] }],
     ['an unknown key', { ...valid, extra: true }],
     ['a view key that is not one', { ...valid, view: 'Bad Key' }],
     ['a component id that is not one', { ...valid, component: 'x y' }],

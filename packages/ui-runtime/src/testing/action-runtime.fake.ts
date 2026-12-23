@@ -1,10 +1,8 @@
 import { componentIdSchema } from '@sheavly/protocol/view/view.validator';
-import type { ViewOwner } from '@sheavly/protocol/views/views.types';
 import { createUiRuntime } from '../runtime/runtime.helper.js';
-import type { ViewRef } from '../runtime/runtime.types.js';
 import { fakeActionPort } from './action-port.fake.js';
 import type { FakeAnswer } from './action-port.types.js';
-import { entryEvent, putEntry } from './view-entries.fake.js';
+import { entryEvent, putEntry, viewRefOf } from './view-entries.fake.js';
 import { fakeViewFeed } from './view-feed.fake.js';
 
 /**
@@ -27,9 +25,7 @@ export function startActionRuntime(params: {
     capabilities: { components: [], surfaces: [] },
     ...(withPort && { actions: port.port }),
   });
-  const stamped: ViewOwner =
-    owner === 'harness' ? { by: 'harness' } : { by: 'extension', extension: owner };
-  const view: ViewRef = { owner: stamped, key: 'main' };
+  const view = viewRefOf(owner);
   let rev = 1;
 
   driver.emit(entryEvent(putEntry({ root, owner })));

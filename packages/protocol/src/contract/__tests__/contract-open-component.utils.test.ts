@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CORE_COMPONENT_TYPES } from '../../view/component.constants.js';
+import {
+  CORE_COMPONENT_TYPES,
+  WIRE_EXTENDED_COMPONENT_TYPES,
+} from '../../view/component.constants.js';
 import { coreComponentSchema } from '../../view/view-component.validator.js';
 import { contractDefinitions, contractJsonSchema } from '../contract.utils.js';
 
@@ -28,11 +31,14 @@ describe('the discriminator of the core components', () => {
 });
 
 describe('the JSON Schema of the open branch of ViewComponent', () => {
-  it('excludes every core type, from the one list of them', () => {
+  it('excludes every type with a schema on the wire, from the lists of them', () => {
     const { not } = openBranchOf(contractJsonSchema().$defs);
 
     expect(not.required).toEqual(['type']);
-    expect(not.properties.type.enum).toEqual([...CORE_COMPONENT_TYPES]);
+    expect(not.properties.type.enum).toEqual([
+      ...CORE_COMPONENT_TYPES,
+      ...WIRE_EXTENDED_COMPONENT_TYPES,
+    ]);
   });
 
   it('types its id, alt, children and fallback, referencing ViewComponent under the document’s own prefix', () => {
