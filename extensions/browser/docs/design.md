@@ -25,6 +25,46 @@ the allowed origins, choose the program to launch or turn the window on.
 | `browser.max-pages`            | 1       | The most pages open at once.                                        |
 | `browser.action-timeout-ms`    | 15000   | How long one action may take.                                       |
 
+## Which URLs may be visited
+
+`decideUrl({ url, blockedOrigins })` in `url-policy/` answers `{ allowed: true, origin, url }` or
+`{ allowed: false, reason }`. It is pure: it imports only its own files (a test holds that: nothing
+else, not even the standard library's network or file modules), starts no browser and makes no
+request. The reason is one fixed code
+(`invalid-url`, `url-too-long`, `scheme-not-allowed`, `credentials-not-allowed`,
+`local-host-name`, `non-public-address`, `blocked-origin`), never the URL, so a refusal can be
+logged, shown and sent to the model without leaking a query.
+
+- **Scheme.** Only `http` and `https`, and the exact page `about:blank`. `file:`, `data:`,
+  `javascript:`, `blob:`, `ftp:`, `chrome:`, `view-source:`, `ws:` and everything else is refused.
+- **Parsed, never matched on the raw text.** The decision is made on `new URL(...)`: the parser
+  turns `2130706433`, `0177.0.0.1`, `0x7f.1`, `127.1`, percent-encoded and full-width digits and
+  IPv4-mapped IPv6 into their real address first. A URL with a space, a control or format
+  character, a line separator or a backslash is refused outright, because a browser strips or
+  rewrites those and a parser would then disagree with it. A URL over 2048 characters is refused.
+- **Credentials.** `http://good@evil` is refused whatever the host.
+- **Hosts.** `localhost` and `*.localhost`, `.local`, `.internal`, `.lan`, `.home.arpa` and a few
+  more private suffixes, and any name with no dot (it resolves through the machine's own search
+  domains) are refused. IPv4 loopback, this-network, private, carrier-grade NAT, link-local
+  (with the cloud metadata address), documentation, benchmarking, multicast and reserved ranges
+  are refused; IPv6 is allowed only inside global unicast (`2000::/3`), minus documentation and
+  protocol-assignment ranges, and an address that embeds IPv4 (mapped, NAT64, 6to4) is public
+  only when the embedded address is.
+- **Origins.** The canonical form is `scheme://host[:port]`: lower case, punycode host (so a
+  look-alike name is shown as `xn--...`), no trailing dot, default port left out. `example.com.`
+  and `example.com` are one origin, so a block entry cannot be dodged with a dot.
+- **The block list wins; the allow list skips only the question.** `blockedOrigins` always
+  refuses. The allow list (`browser.allowed-origins`) is not an input of `decideUrl` at all: it is
+  read after the policy has allowed a URL, only to skip the approval, so an allowed
+  `http://localhost` is still refused. `parseOriginList` reads either setting into canonical
+  origins and counts the entries that are not an origin (no path, query, fragment or credentials
+  allowed); the caller reports those, because a block entry that is dropped blocks nothing.
+- **Visit the answer, not the question.** An allowed decision carries `url`, the normalised
+  address (no fragment, no trailing dot). The string that was checked is never the one visited.
+
+What the policy cannot see: a name that resolves to a private address (`127.0.0.1.nip.io`, a
+rebinding name). That needs the network and is handled where the browser connects, not here.
+
 ## One door to Playwright
 
 `driver/playwright-driver.service.ts` is the only file that imports `playwright-core`. It is a
