@@ -6,9 +6,14 @@ workspaces or code, only how to start a command and make sure it ends.
 ## One group per command
 
 `ProcessRunner.run` spawns `file` with `args`, detached, so the command leads its own process
-group. Aborting stops the whole group with `SIGKILL` (`process.kill(-pid)`), including anything the
-command started. A group that already exited (`ESRCH`) is not an error; any other failure (such as
-`EPERM`) rejects the run with `ProcessKillError`, because the command may still be running.
+group. Aborting (or a timeout) stops the whole group (`process.kill(-pid)`), including anything the
+command started, in two steps (`gracefulStop`): `SIGTERM` so it can clean up, then `SIGKILL` after
+`KILL_GRACE_MS` (20 seconds; `killGraceMs` overrides it per run). If the command exits after a
+stop, the runner waits `PIPE_DRAIN_MS` for its output pipes, then destroys them and settles, so a
+descendant that left the group and holds the pipes cannot keep the run open; whatever is left of
+the group is sent `SIGKILL` first. A group that already exited (`ESRCH`) is not an error; any other
+failure (such as `EPERM`) rejects the run with `ProcessKillError`, because the command may still be
+running. The grace timer is not a deadline: `withDeadline` still alone decides `timedOut`.
 `shell: true` runs `file` through `/bin/sh`, for a caller that already holds a trusted line.
 
 ## Scripts without a shell
@@ -46,7 +51,7 @@ Each stream has its own UTF-8 decoder, so a character split across chunks is not
 ## Shutdown
 
 The runner tracks the groups it started. While at least one runs, it holds a `process` `exit`
-listener that kills them, so a forced exit does not orphan commands; the listener is removed when
+listener that kills them with `SIGKILL` at once (an exit hook cannot wait), so a forced exit does not orphan commands; the listener is removed when
 the last one ends. If a group cannot be killed at exit, the exit fails loudly. Each runner has its
 own set and listener, so tests build their own with `testProcesses()`
 (`@sheavly/process/testing/process-runner.fake`).
