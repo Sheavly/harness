@@ -60,6 +60,7 @@ flowchart BT
   subgraph group_extensions ["extensions"]
     agents["@sheavly/agents"]
     attachments["@sheavly/attachments"]
+    browser["@sheavly/browser"]
     coding["@sheavly/coding"]
     image_scale["@sheavly/image-scale"]
     pdf["@sheavly/pdf"]
@@ -87,6 +88,7 @@ flowchart BT
   backend --> summary
   backend --> text_files
   backend --> web
+  browser --> agents
   client --> protocol
   coding --> agents
   coding --> process

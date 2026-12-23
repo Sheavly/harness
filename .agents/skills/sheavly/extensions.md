@@ -146,6 +146,11 @@ A contribution adds to the loop and never owns it. It can be:
   `Worker`) anywhere in source but the pool's own service; whether a format's job has a deadline,
   heap limits and a parent-side check of what the worker posts, and whether the worker file
   imports only `.ts` siblings so Node can run it from source, stays review-only;
+  a browser in an extension is held the same way: `extensions/browser` reaches Playwright only in
+  `src/driver/playwright-*.service.ts`, where the URL policy and the approval gate decide every
+  address and request, and `harness/no-browser-navigation-outside-driver` fails an import of
+  Playwright, a page, context or interception call, a Playwright `goto(url)`, a script that moves
+  the page and `window.open` anywhere else in its source;
 - `workKinds`, a declared kind of background work (name and whether it is `finite` or a
   `service`); the work itself still starts through `startWork` ([sessions-and-background-work.md](sessions-and-background-work.md));
 - `events` and `notices`, the kinds and topics it may emit, each with the schema of its `data`;

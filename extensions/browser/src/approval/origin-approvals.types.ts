@@ -1,0 +1,49 @@
+import type {
+  ApprovalRequester,
+  ExtensionApprovalRequest,
+} from '@sheavly/extension/run-services/run-services.types';
+import type { BrowserOrigin, UrlRefusal } from '../url-policy/url-policy.types.js';
+
+/** The id of the tool call a visit belongs to, as the approvals service takes it. */
+export type VisitCallId = ExtensionApprovalRequest['callId'];
+
+/** Why a visit is refused: the URL policy's codes, or the user's answer, or nobody to answer. */
+export type VisitRefusal =
+  UrlRefusal | 'approval-denied' | 'approval-unavailable' | 'third-party-blocked';
+
+/** What may be visited, and the address to visit; or why not, as a fixed code that holds no URL. */
+export type VisitDecision =
+  { allowed: true; origin: BrowserOrigin; url: string } | { allowed: false; reason: VisitRefusal };
+
+/** A browser tool, as the user reads it in a question. */
+export type BrowserToolName =
+  | 'browser_open'
+  | 'browser_navigate'
+  | 'browser_snapshot'
+  | 'browser_screenshot'
+  | 'browser_click'
+  | 'browser_type'
+  | 'browser_extract_text'
+  | 'browser_close';
+
+/** One wish to visit a URL, by one tool call. */
+export type VisitRequest = {
+  url: unknown;
+  tool: BrowserToolName;
+  callId: VisitCallId;
+  /** Aborts the wait for an answer when the tool call is cancelled. */
+  signal: AbortSignal;
+};
+
+/** What the approval gate is built from. */
+export type OriginApprovalsOptions = {
+  approvals: ApprovalRequester;
+  /** Canonical origins (`parseOriginList`) that are never visited. */
+  blockedOrigins: readonly BrowserOrigin[];
+  /** Canonical origins that need no question. They never override the URL policy. */
+  allowedOrigins: readonly BrowserOrigin[];
+  /** How long to wait for an answer before the visit is refused. */
+  timeoutMs: number;
+  /** Told of an approvals service that failed; the visit is refused and the run goes on. */
+  onProblem: (caughtError: unknown) => void;
+};

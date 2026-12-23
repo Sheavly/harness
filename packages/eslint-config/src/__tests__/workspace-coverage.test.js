@@ -156,8 +156,10 @@ const STORED_DATA_ALLOWED = new RegExp(STORED_DATA_EXCEPTIONS.map((e) => e.files
  * `O_RDONLY` only to read through the open handle (`open` is on the rule's list because it can
  * write; this one never does), and the attachment store's files helper, which writes a file's
  * binary bytes (up to 32 MiB) atomically (exclusive temp file, fsync, rename) and reads them back
- * through a checked open handle: the text writers cannot hold bytes. Anything else goes through
- * `@sheavly/storage`.
+ * through a checked open handle: the text writers cannot hold bytes, and the browser extension's
+ * profile helper, which makes a fresh private folder in the temp folder for one browser run and
+ * removes it (it holds the browser's own files, no user data, and is nobody's store). Anything
+ * else goes through `@sheavly/storage`.
  */
 const FILE_WRITERS = new RegExp(
   [
@@ -165,6 +167,7 @@ const FILE_WRITERS = new RegExp(
     '^packages[/\\\\]storage[/\\\\]src[/\\\\]output-store[/\\\\]output-(store|writer)\\.service\\.ts$',
     '^packages[/\\\\]storage[/\\\\]src[/\\\\]attachment-store[/\\\\]attachment-files\\.helper\\.ts$',
     '^extensions[/\\\\]coding[/\\\\]src[/\\\\]files[/\\\\]file-effects\\.helper\\.ts$',
+    '^extensions[/\\\\]browser[/\\\\]src[/\\\\]driver[/\\\\]profile-dir\\.helper\\.ts$',
     '^packages[/\\\\]workspace[/\\\\]src[/\\\\]scratch[/\\\\]scratch(-root)?\\.helper\\.ts$',
     '^packages[/\\\\]workspace[/\\\\]src[/\\\\]instruction-context[/\\\\]confined-read\\.helper\\.ts$',
     '^apps[/\\\\]backend[/\\\\]src[/\\\\]harness[/\\\\]model-calls\\.helper\\.ts$',

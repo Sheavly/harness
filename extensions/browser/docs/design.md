@@ -1,0 +1,395 @@
+# Design
+
+How the browser extension works inside, and why. It grows with each part that lands.
+
+## The threat model
+
+The model drives a real browser on pages nobody vetted, on the user's machine and network. So
+every page, redirect, header, script, tool input and URL is treated as hostile, and every check
+fails closed: when a decision cannot be made, the answer is no.
+
+## Settings
+
+All settings are declared in `sheavly.json`. None can hold a credential (the manifest check
+refuses such names), and each is a `user` setting: a repository's own settings file cannot widen
+the allowed origins, choose the program to launch or turn the window on.
+
+| Setting                        | Default | What it does                                                        |
+| ------------------------------ | ------- | ------------------------------------------------------------------- |
+| `browser.headless`             | `true`  | Run without a window.                                               |
+| `browser.allowed-origins`      | empty   | Origins that need no approval; never overrides the built-in policy. |
+| `browser.blocked-origins`      | empty   | Origins that are always refused; wins over the allowed ones.        |
+| `browser.executable-path`      | empty   | The browser program; empty looks in the usual places.               |
+| `browser.max-page-bytes`       | 50000   | The most bytes of page text returned to the model.                  |
+| `browser.max-screenshot-bytes` | 1000000 | The most bytes of one screenshot returned.                          |
+| `browser.max-pages`            | 1       | The most pages open at once.                                        |
+| `browser.action-timeout-ms`    | 15000   | How long one action may take.                                       |
+
+## Which URLs may be visited
+
+`decideUrl({ url, blockedOrigins })` in `url-policy/` answers `{ allowed: true, origin, url }` or
+`{ allowed: false, reason }`. It is pure: it imports only its own files (a test holds that: nothing
+else, not even the standard library's network or file modules), starts no browser and makes no
+request. The reason is one fixed code
+(`invalid-url`, `url-too-long`, `scheme-not-allowed`, `credentials-not-allowed`,
+`local-host-name`, `non-public-address`, `blocked-origin`), never the URL, so a refusal can be
+logged, shown and sent to the model without leaking a query.
+
+- **Scheme.** Only `http` and `https`, and the exact page `about:blank`. `file:`, `data:`,
+  `javascript:`, `blob:`, `ftp:`, `chrome:`, `view-source:`, `ws:` and everything else is refused.
+- **Parsed, never matched on the raw text.** The decision is made on `new URL(...)`: the parser
+  turns `2130706433`, `0177.0.0.1`, `0x7f.1`, `127.1`, percent-encoded and full-width digits and
+  IPv4-mapped IPv6 into their real address first. A URL with a space, a control or format
+  character, a line separator or a backslash is refused outright, because a browser strips or
+  rewrites those and a parser would then disagree with it. A URL over 2048 characters is refused.
+- **Credentials.** `http://good@evil` is refused whatever the host.
+- **Hosts.** `localhost` and `*.localhost`, `.local`, `.internal`, `.lan`, `.home.arpa` and a few
+  more private suffixes, and any name with no dot (it resolves through the machine's own search
+  domains) are refused. IPv4 loopback, this-network, private, carrier-grade NAT, link-local
+  (with the cloud metadata address), documentation, benchmarking, multicast and reserved ranges
+  are refused; IPv6 is allowed only inside global unicast (`2000::/3`), minus documentation and
+  protocol-assignment ranges, and an address that embeds IPv4 (mapped, NAT64, 6to4) is public
+  only when the embedded address is.
+- **Origins.** The canonical form is `scheme://host[:port]`: lower case, punycode host (so a
+  look-alike name is shown as `xn--...`), no trailing dot, default port left out. `example.com.`
+  and `example.com` are one origin, so a block entry cannot be dodged with a dot.
+- **The block list wins; the allow list skips only the question.** `blockedOrigins` always
+  refuses. The allow list (`browser.allowed-origins`) is not an input of `decideUrl` at all: it is
+  read after the policy has allowed a URL, only to skip the approval, so an allowed
+  `http://localhost` is still refused. `parseOriginList` reads either setting into canonical
+  origins and counts the entries that are not an origin (no path, query, fragment or credentials
+  allowed); the caller reports those, because a block entry that is dropped blocks nothing.
+- **Visit the answer, not the question.** An allowed decision carries `url`, the normalised
+  address (no fragment, no trailing dot). The string that was checked is never the one visited.
+
+What the policy cannot see: a name that resolves to a private address (`127.0.0.1.nip.io`, a
+rebinding name). That needs the network and is handled where the browser connects, not here.
+
+## Asking before a new origin
+
+`OriginApprovals.check({ url, tool, callId, signal })` in `approval/` is the one gate a visit
+goes through, in this order:
+
+1. **The policy.** A URL the policy refuses, or a blocked origin, is refused and nobody is asked.
+2. **The session's memory.** An origin the user allowed for the session is not asked twice; an
+   origin the user refused stays refused for the session, and is not asked again.
+3. **The allowed origins** (`browser.allowed-origins`) and the blank page need no question. This
+   comes after the policy, so an allowed `http://localhost` is still refused.
+4. **The question**, through the `APPROVALS` service (grants `approval:request` and
+   `approval:keep`), offering approve (this visit only), allow for the session (what it keeps is
+   the origin) and skip. The question names the tool and the origin and nothing from the URL's
+   path, its query or the page, and a look-alike name is shown in its punycode form.
+
+It fails closed. When no UI can answer (`canAsk` is false), when the approvals service throws or
+rejects, when it never answers within `APPROVAL_TIMEOUT_MS` (the question is withdrawn), when the
+tool call is cancelled, or when the answer is anything but a clear approve or allow for the
+session, the visit is refused. Only a real answer is remembered: a failure or a time-out is not a
+denial, so the next visit asks again. A throwing approvals service is reported through the
+extension's problem callback, with the visit refused and the run going on. Visits to one new origin
+that arrive together share one question, and it is withdrawn when the last of them is cancelled.
+
+One gate serves one session, so a sub-agent that shares the extension shares what the user allowed.
+
+## One door to Playwright
+
+`driver/playwright-driver.service.ts` and `driver/playwright-page.service.ts` are the only files
+that import `playwright-core`; everything else talks to the `BrowserDriver` port
+(`driver/browser-driver.types.ts`), and the unit tests use a fake behind it. They are `service`
+files (they own the browser) because every module file has one of the repository's file kinds, and
+they are named `playwright-*` so one rule can say where Playwright may be called. A browser that
+cannot start is a `BrowserUnavailableError` with a fixed message: it names no path and repeats
+nothing the library said. The program is the one the `browser.executable-path` setting names, or
+the first of the usual places (`WELL_KNOWN_BROWSERS`); the extension reads no environment
+variable, and never downloads a browser.
+
+## One browser per session
+
+`BrowserSessions` starts the browser on the first use, as background work of the kind
+`browser.session` (a service: never awaited, never held open for) owned by the main session, so it
+is a node a user can see and stop. A second use reuses it. It ends, and its profile folder is
+removed, when its work is cancelled, when the main session ends, when `close()` is called, when
+the extension is deactivated and when the browser itself crashes; the next use starts a new one.
+The host disarms the task scope before `deactivate`, so deactivation stops the browser through the
+sessions' own abort and not through the scope. Tool calls take turns on its one page.
+
+The profile is a new folder in the temp folder (mode 0700) for each browser, never reused and
+never read from the settings: no cookie, storage or login outlives the browser. The browser is
+closed with a grace, then killed with its whole process group. A host that is killed without a
+chance to clean up leaves no browser behind: Playwright talks to it over a pipe, and the browser
+ends when the pipe closes (a test kills a host and waits for that). The profile folder of such a
+host stays in the temp folder until the next browser starts: each folder holds a file naming the
+process that made it (`sheavly-owner.pid`), and the next start removes the `sheavly-browser-*`
+folders it is sure about and no others: a real folder (never a link) owned by this user, whose
+owning process is gone, and whose browser, if its lock names one, is gone too. A folder with no
+such file, one whose owner may be alive, and another user's folder are left. A process id that has
+been given to another process since counts as alive, so that case leaves a folder, never removes
+one that is in use. The owner file is opened without following a link and without waiting (a FIFO
+of that name would hold a plain read for ever), must be a regular file, and at most 32 bytes of it
+are read; anything else leaves the folder. The sweep is a courtesy: a folder it cannot list or
+remove is left, every failure of it goes to `onProblem`, and a launch waits for it at most three
+seconds (it goes on by itself after that), so it can never block or fail a launch.
+
+## Every request goes through the guard
+
+All traffic of a page is served by the extension, never by the browser:
+
+- `context.route('**/*')` takes every request (document, frame, script, image, fetch, XHR). Each
+  is put to a `RequestGuard` first, and a refusal is aborted: the address is never contacted.
+- The request is then made from Node over a connection pinned like `web_fetch`'s (the name is
+  resolved once, every address must be public, and the connection is pinned to what was checked;
+  `pinned-network.helper.ts`), and its answer is handed to the browser (`route.fulfill`). The
+  pin covers every checked address, not the first, and the connection tries them in turn, so a
+  host that lists an IPv6 address first is still reached by its IPv4 address on a machine with no
+  IPv6 route (pinning only the first address failed on exactly that: Hacker News, Wikipedia and
+  Cloudflare could not be loaded here). A name that resolves to a private address, and a DNS
+  rebinding between the check and the connection, never reach the browser's network: this closes
+  the gap the policy alone cannot see.
+- Playwright does not route the redirect hops of a request it lets the browser make. So a redirect
+  is never left to the browser: a script, image or fetch follows its redirects in the extension,
+  each hop put to the guard before it is sent; a document's redirect is answered with an empty
+  page, and the page object then visits the target as a new navigation, through the guard (a
+  redirect inside a frame just ends there). The empty page, not an aborted request: an abort
+  commits the browser's error page, which landed in the middle of the next hop of a chain
+  (`http://wikipedia.org` goes through two). A hop limit bounds it. A 307 or 308 of a request with
+  a body is refused.
+- The size of a response is bounded (declared or not), a request has a time limit, and a hung page
+  does not hold a call: every wait on the browser library is bounded.
+- The browser is started with no name that resolves and a closed local port as its proxy
+  (loopback included), so a connection a page can make with no request (a preconnect, a prefetch)
+  goes nowhere. A test pins the arguments and shows a decoy server is never connected to.
+- **WebRTC** is the one thing a page can use that is not a request, because a page may name any
+  STUN or TURN server and send it UDP, which neither the proxy nor a route sees. In Chrome 153
+  `--force-webrtc-ip-handling-policy` does nothing for this (measured: ten datagrams reached a
+  decoy). `--webrtc-ip-handling-policy=disable_non_proxied_udp` (no `force-`) does, and so does the
+  same policy as a preference written into the fresh profile before the browser starts; both are
+  used. A test with a real decoy UDP socket and TCP server (for TURN over TCP and `turns:`) counts
+  zero packets and zero connections with them, and counts them without (so the test can see what
+  it looks for). As a third line only, a script run before the scripts of every page and frame
+  removes `RTCPeerConnection`; it cannot reach a worker (a page has none that holds the object)
+  and is not relied on.
+- WebSockets are never connected: the page is told the socket closed. A service worker is not
+  loaded or run: Playwright's `block` lets a page call `register` but never fetches or runs the
+  worker's script (measured in a browser with no proxy against a local server: with `allow` the
+  server is asked for the script and for what the worker fetches, with `block` it is not). In the
+  driver the closed proxy would refuse the script too, so the server sees nothing either way; what
+  tells the modes apart is the call itself: with `allow` it is rejected within a second, with
+  `block` it is never rejected (left pending or answered at once). A test through the driver pins
+  that, and fails with `allow`. Downloads are
+  denied by the context and by a profile preference, and a download that is started anyway is
+  cancelled and reported to the host; a test watches the profile and the temp folders for the
+  file while it happens. `alert`, `confirm` and `prompt` are dismissed, `beforeunload` is accepted
+  so a page cannot hold the agent; permission prompts are denied by the browser. A popup is closed
+  at once, and a flood of them ends in the one page the browser has.
+- **What a request carries on a redirect.** The browser's own `Cookie` header is never passed on:
+  the cookie of every address, the first and each hop, is the jar's for that address alone. A
+  redirect to another origin keeps only the headers a browser sets for every request (accept,
+  language, user agent, content type, client hints and fetch metadata): `Authorization`,
+  `Proxy-Authorization` and every header the page set itself (a token in `X-Api-Key`, say) stay
+  behind, the `Origin` becomes `null`, and the `Referer` is cut to its origin and dropped when the
+  redirect leaves https for http. Once left behind a header is not given back when the chain
+  returns to the first origin. That is stricter than the Fetch standard, which keeps a page's
+  own headers on a cross-origin redirect after a preflight; here no preflight is made, so none is
+  kept.
+- **Memory.** The browser is started with `--js-flags=--max-old-space-size=512`: a page that
+  allocates without end dies at that script heap (its tab crashes, the browser and the next page
+  go on; a test allocates a gigabyte and a half). Only the script heap is limited. A page can still
+  hold a lot in images, layers, WebAssembly and the like, which no browser switch bounds, and the
+  size of the window and of a response are the other limits. That is a limit of this design.
+
+What decides: a navigation inside a tool call may ask the user about a new origin, for that call. A
+navigation the page starts on its own (a timer, a script) is held to the origins already known, and
+a script, image or fetch is held to the URL policy and the block list only: asking about every
+host a page loads from would fill the user's screen, and a page that was itself allowed may use
+what it needs. That last choice is a decision for the owner, not a limit the policy states, and it
+has a price, stated plainly in "Known limits"; the setting `browser.block-third-party-requests`
+is the way to pay it differently.
+
+**Strict mode** (`browser.block-third-party-requests`, off by default, a user setting like the
+others so a repository's file cannot turn it off): a script, image, style, font, fetch, XHR,
+beacon, event stream, frame document, and every redirect hop of any of these, is refused before
+anything is sent unless its origin is the origin of the page's own address, an origin the user
+allowed for this session (`allow_session`), or in `browser.allowed-origins`. Nothing in strict
+mode asks anyone: a refusal is a refusal. The URL policy and the block list decide first, so an
+address in both the allowed and the blocked list is blocked. Origins are compared whole (scheme,
+host and port equal): there is no list of public suffixes here, so a page's own subdomains, its
+CDN and another port of its own host are other origins, and a page that depends on them may look
+or work worse; nothing here guesses "the same site". A visit the user chose (a navigation of the
+page itself) is asked about as in every mode. The decision is `decideRequest` in
+`session/request-guard.helper.ts`, shared by the session and by the tests that run it over the
+real driver.
+
+What this does not cover: a flaw in the browser itself (a renderer escape), a `blob:` document the
+page makes of its own content, a page that reads what it was allowed to load and sends it to a
+public host (see "Known limits"; strict mode is what stops it), memory and disk a page uses that
+no switch bounds, and the time between a host's death and the next start, when a profile folder it
+left is swept. The pinned connection is made by Node, so a hosts file or resolver the operating
+system has is the one used, as in `web_fetch`.
+
+## The tools
+
+Eight tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+`browser_click`, `browser_type`, `browser_extract_text`, `browser_close`) share the one session.
+Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`): never the id of a
+task or a session. A reference is letters and digits only, because it is the one thing that is put
+in a selector.
+
+- **Policy and approval.** `browser_open` and `browser_navigate` hold the address to the URL policy
+  and the block list before any browser starts (a refused address starts nothing and asks no one),
+  then the visit goes through the guard, which asks about a new origin for that call. A click or a
+  typed Enter that navigates is the same guard, for the tool call that did it.
+- **Caps.** Page text and the tree are cut to `browser.max-page-bytes` (and say so), a screenshot
+  is a JPEG of the window that is tried at a few qualities until it fits
+  `browser.max-screenshot-bytes`, and the typed text is limited. A screenshot goes through the
+  tool result's `attachments`, which the loop checks and fits for the model in use.
+- **Page content is data.** Everything a page wrote (its text, title, address, tree) comes behind
+  a fixed notice that it is untrusted and not instructions; the text has every `<` swapped so it
+  cannot close or open an envelope, and a title or address is one escaped line so it cannot add a
+  line of the result. The descriptions of the tools (in `tools/browser-tools.prompt.ts`) say the
+  same. Nothing the page says causes a visit: only a tool call does.
+- **Errors.** A failure becomes one fixed sentence by its code (the browser could not start, the
+  page did not answer in time, no element has that reference, the website was not allowed ...);
+  the text a library, a page or a server wrote is never shown, and an error that is not one of
+  ours is reported through `onProblem`. A refused visit says why in a fixed sentence per refusal
+  code, never the address. What a tool types is never repeated back.
+- **Cancel.** A tool's abort signal stops the wait for the user, the wait for its turn and every
+  call on the page; a call cancelled before it begins starts nothing.
+
+## Sub-agents share the one browser
+
+The tools are shared with sub-agents through `sub-agent:share`, as the web extension does (the
+grant and the `sub-agents` service are in the manifest, and `dependsOn` names `agents`). The share
+is the last step of `activate`, so a failed activation shares nothing, and it is revoked when the
+extension stops, so a sub-agent started afterwards has no browser tool.
+
+Decision: one browser per session, shared, not one per sub-agent. The tools a sub-agent gets are
+built over the same `BrowserSessions`, so a visit by a sub-agent goes through the same URL policy,
+the same block list and the same approval gate and answers (an origin the user allowed or refused
+for the session holds for every agent), and the number of browsers a user must watch, stop and
+trust stays one. The cost is that agents take turns on one page, and one can leave the page where
+another does not expect it; each call says where the page is after it. A sub-agent that needs its
+own page should be given its own session by a later change, not a second path around the gate.
+
+## The closing guardrail
+
+Three executable checks keep every navigation behind the policy.
+
+- `driver/__tests__/navigation-guardrail.real.test.ts` (a real Chrome, headless, against a local
+  server that counts what it is asked for) opens a page for each way a page can reach an address:
+  a script setting `location`, `location.replace`, `window.open`, a form submitted by a script, a
+  meta refresh, an iframe, an image, a script element, a stylesheet, `fetch`, `XMLHttpRequest`,
+  `sendBeacon`, a hyperlink ping, a WebSocket, an EventSource and a clicked link, each aimed at an
+  address on the loopback interface that the policy refuses. The server must see none of them, and
+  no WebSocket upgrade. It also sends the page by server redirect to loopback, `file:`, a private
+  address, the cloud metadata address and `data:`, and sends it directly to `file:`, `data:`,
+  `javascript:`, `view-source:`, `chrome:`, `blob:` and `ftp:`; each is refused. It is skipped, with
+  the reason in the test name, when no Chrome or Chromium is found.
+- `tools/__tests__/navigation-guardrail.test.ts` (the fake driver) runs the same table through the
+  tools and the session guard: a refused address starts nothing and asks no one, a page cannot
+  reach it as a navigation or as a subresource, the block list beats the allow list, and the allow
+  list never opens an address the policy blocks.
+- `driver/__tests__/one-door.test.ts` scans the production source: `playwright-core` is imported
+  only by the driver files, and no other file calls a method that navigates or intercepts. A lint
+  rule that does the same in the editor follows in the next change.
+
+Writing it showed that a `data:` or `chrome:` address never makes a request a route can refuse, so
+`goto` asked the guard only for web addresses and the page sat on the refused page for a moment.
+The page object now asks the guard for every address it is sent to, before it is sent, as well as
+the route asking for every request.
+
+Hostile pages (a thousand popups, an endless or two-gigabyte response, a download, an alert loop,
+a camera request, a page that tells the model to visit a local address) are in
+`playwright-driver.hostile.real.test.ts` and `tools/__tests__/browser-tools.hostile.test.ts`.
+
+## The dependency
+
+`playwright-core` 1.66.1 (Apache-2.0) drives a browser that is already on the machine. It has no
+install script and no dependencies of its own, and this extension never downloads a browser: a
+missing one is an error that says how to install one.
+
+## Known limits
+
+Because the browser has no network of its own and Node fetches every request for it, a page is not
+quite the page a person sees. Checked with the real driver and a system Chrome, on real sites and
+against a local server that serves each case.
+
+Real sites: `news.ycombinator.com` (snapshot, text, a click on a link of the same site),
+`en.wikipedia.org/wiki/Web_browser` (snapshot and text, both cut at the byte limit),
+`http://wikipedia.org/` (an http to https to www redirect chain, then a click through to
+`en.wikipedia.org`), `www.cloudflare.com` and `nowsecure.nl` (both load, and a bot-check page is
+served its normal content here). `example.com` could not be tried: this machine's resolver answers
+NXDOMAIN for it (Node, `curl` and `getent` alike, while a public resolver answers), which is the
+machine and not the extension.
+
+What works: gzip and brotli responses (decoded in Node, the encoding headers dropped), redirect
+chains of 301, 302 and 307 for documents and for requests a page makes, cookies set by a response
+(plain, `HttpOnly`, `Max-Age`) and sent on the next navigation and on a `fetch` the page makes, a
+cookie set by a redirect response (see below), and an oversized asset, which is refused alone while
+the page goes on.
+
+What the default mode lets a page do, which is the biggest limit of all: **a page on an approved
+origin can send anything it holds, including text the agent typed into it, to any public origin,
+with no question.** Only a navigation of the page itself asks. A script, an image, a `fetch`, an
+XHR, `navigator.sendBeacon`, an event stream and a frame at another public address are all held
+to the URL policy and the block list and nothing else, so a page, or an advertisement or a script
+it loads, can read the page and post it to a server of its own choosing; the closed proxy, the
+pinned public connection and the guard stop it from reaching the machine or its network, not from
+reaching the internet. Turn on `browser.block-third-party-requests` to close it: then only the
+page's own origin, the origins the user allowed for the session and `browser.allowed-origins` can
+be reached, at the cost that a page which loads from its own subdomains or CDNs, or from a
+partner, looks or works worse (see "What decides"). Strict mode does not stop a page from sending
+what it holds to its **own** origin, which the page's author controls, and it does not stop an
+origin the user allowed from doing the same.
+
+What does not work, and why:
+
+- **Streaming responses are buffered whole.** A request is made from Node and its body is read
+  to the end (up to `maxResponseBytes`, 10 MB, and the request time limit of 20 seconds) before the
+  page is given any of it. A server-sent events stream (`EventSource`), a long poll, video or audio
+  that streams, and a very large download therefore never start: the page sees no event and the
+  call fails at the limit. A single asset over the byte cap is refused (a script that large does
+  not run), and the failure is reported through `onProblem` only.
+- **WebSockets never connect.** The page is told the socket closed, at once. Chat, live
+  dashboards, collaborative editors and anything that needs a socket to render show their
+  "disconnected" state.
+- **The network client is not Chrome's.** Requests carry Chrome's headers but leave Node's TLS
+  hello (measured: the JA3 hash a fingerprint service reports for the driver is the same as for a
+  plain Node `fetch`, and it speaks HTTP/2 but not HTTP/3). A site that tells a browser from a
+  script by its TLS fingerprint (the bot checks of the large CDNs) may serve a challenge or refuse
+  even though the page is in a real browser. None of the sites tried did; that is no promise for
+  the others, and a challenge page that needs the browser's own TLS cannot be passed.
+- **No proxy.** Node's connection ignores `HTTP_PROXY`, `HTTPS_PROXY` and the system proxy, and
+  reads no environment variable on purpose. On a network that reaches the internet only through a
+  proxy the extension cannot browse.
+- **Cookies are sent as Node sends them.** The cookie header holds every cookie of the session's
+  jar that matches the address, and `SameSite` is not applied to a request a page makes to another
+  site, so a cross-site image or script is sent a `Lax` or `Strict` cookie a browser would hold
+  back. The jar is new for each browser and holds only what the visited sites set, which bounds
+  what can be sent, but the deviation is real.
+- **A cookie set by a redirect is host-only.** A redirect response is never seen by the browser,
+  so its cookies are kept by the extension (`set-cookie.helper.ts`): the `Domain` attribute is ignored,
+  so a cookie meant for a parent domain reaches only the host that set it, and a cookie a browser
+  would refuse (`Secure` from a page that is not https, a broken `__Host-` prefix, `SameSite=None`
+  without `Secure`) is dropped. The cookies of the final response of a request go to the browser
+  whole, with the full rules.
+- **Redirects of a request with a body.** A 307 or 308 of a POST made by a page is refused rather
+  than sent again, so a form that relies on it fails. 301, 302 and 303 become a GET.
+- **No prompts of the browser.** HTTP authentication (a 401 with `WWW-Authenticate`), client
+  certificates, permission prompts, file pickers and uploads, downloads and `window.open` popups
+  are refused or closed, and the page shows what a browser shows without them. A service worker is
+  never loaded or run, so an installed web app does not work offline or in the background.
+- **A click on an element that is not usable waits out the time limit.** A hidden skip link
+  (Wikipedia's "Jump to content" is one), a covered or a disabled element is in the snapshot but
+  cannot be clicked: the call waits for `browser.action-timeout-ms` and then says the element could
+  not be used, without saying which of the reasons it is.
+- **One page, one turn at a time.** A site that needs two windows (an opener and its popup, an
+  OAuth login in a popup) does not work, and calls of different agents take turns on the page.
+
+What these limits do and do not say about the policy. The limits above that are about what does
+not work (streaming, WebSockets, TLS, proxies, prompts, one page) fail closed: a page that needs
+them does not get them, and none of them lets a request past the guard. The first limit in this
+section is the opposite kind: by default the policy is about where a page may _go_, and a page
+that was allowed to load may _send_ what it holds to any public origin. And two things the page
+can do without a request are held by the browser's own options rather than by the guard (WebRTC
+and a service worker, above), which is why each has a test with a real counter. A change that
+lifts a limit (streaming a response through, a proxy, HTTP/2) has to keep every address, redirect
+hop and byte count under the guard, as the current design does.
