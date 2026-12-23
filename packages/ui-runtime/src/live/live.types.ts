@@ -68,7 +68,10 @@ export type Notifiable = {
 };
 
 /** A throw the live sources caught and did not let out: only the kind is counted, never the value. */
-export type LiveThrow = { kind: 'listenerErrors' | 'sourceErrors'; thrown: unknown };
+export type LiveThrow = {
+  kind: 'errors' | 'listenerErrors' | 'sourceErrors';
+  thrown: unknown;
+};
 
 /**
  * What a bound log asks to follow. `owner` is the view's owner: an extension's view may follow the

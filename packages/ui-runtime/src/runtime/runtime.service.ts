@@ -13,6 +13,9 @@ import type { LiveSources, LiveThrow, SourcePort } from '../live/live.types.js';
 import type { LocalStateService } from '../local/local-state.service.js';
 import type { LocalState } from '../local/local.types.js';
 import { LiveSourcesService } from '../live/live-sources.service.js';
+import type { MediaSessions, MediaTimers } from '../media/media.types.js';
+import { MediaSessionsService } from '../media/media-sessions.service.js';
+import { systemTimers } from '../media/media-timers.helper.js';
 import { countUnknownComponents } from '../resolve/resolve-unknown.utils.js';
 import { resolve } from '../resolve/resolve.utils.js';
 import { createInteraction } from './runtime-interaction.helper.js';
@@ -59,6 +62,7 @@ export class UiRuntimeService implements UiRuntime {
 
   readonly #live: LiveSourcesService;
   readonly #frames: FrameSourcesService;
+  readonly #media: MediaSessionsService;
   readonly #local: LocalStateService;
   readonly #actions: ActionDispatcherService;
 
@@ -68,8 +72,9 @@ export class UiRuntimeService implements UiRuntime {
     widthClass: WidthClass;
     sources?: SourcePort;
     actions?: ActionPort;
+    timers?: MediaTimers;
   }) {
-    const { feed, capabilities, widthClass, sources, actions } = params;
+    const { feed, capabilities, widthClass, sources, actions, timers } = params;
 
     const onThrow = (throwParams: LiveThrow) => {
       this.#store.countThrow(throwParams);
@@ -77,6 +82,17 @@ export class UiRuntimeService implements UiRuntime {
 
     this.#live = new LiveSourcesService({ ...(sources && { port: sources }), onThrow });
     this.#frames = new FrameSourcesService({ ...(sources && { port: sources }), onThrow });
+    this.#media = new MediaSessionsService({
+      recordOf: (ref) => this.#store.records().find((record) => viewId(record) === viewId(ref)),
+      announced: () => this.#capabilities.components.includes('media'),
+      frames: this.#frames,
+      port: actions,
+      timers: timers ?? systemTimers(),
+      count: (kind) => {
+        this.#store.countAction(kind);
+      },
+      onThrow,
+    });
     const interaction = createInteraction({
       heldViewOf: (ref) => this.#heldView(ref),
       port: actions,
@@ -179,6 +195,10 @@ export class UiRuntimeService implements UiRuntime {
     return this.#frames;
   }
 
+  media(): MediaSessions {
+    return this.#media;
+  }
+
   local(): LocalState {
     return this.#local;
   }
@@ -190,6 +210,7 @@ export class UiRuntimeService implements UiRuntime {
   close(): void {
     this.#closed = true;
     this.#live.close();
+    this.#media.close();
     this.#frames.close();
     this.#actions.close();
     this.#local.close();
@@ -318,6 +339,7 @@ export class UiRuntimeService implements UiRuntime {
 
     this.#local.reconcile({ touched: change.touched, removed: change.removed });
     this.#actions.reconcile({ touched: change.touched, removed: change.removed });
+    this.#media.reconcile({ touched: change.touched, removed: change.removed });
 
     const affected = [...change.touched, ...change.removed].map(viewId);
     const pending = [

@@ -10,6 +10,7 @@ import type { ViewActions } from '../action/action.types.js';
 import type { FrameSources } from '../frames/frames.types.js';
 import type { LiveSources } from '../live/live.types.js';
 import type { LocalState } from '../local/local.types.js';
+import type { MediaSessions } from '../media/media.types.js';
 
 /**
  * What a feed delivers, as untrusted values: the views channel's snapshot, or one of its entries.
@@ -197,6 +198,14 @@ export type UiRuntime = {
    * port every stream is `unavailable`, and `close()` stops them all.
    */
   frames(): FrameSources;
+  /**
+   * The media components mounted: `mount({ view, id })` gives a session of a media component a held
+   * view holds, with its newest frame, its capture state and its input (`send`, `capture`,
+   * `release`). The runtime batches the input and sends it to the component's action as the
+   * view's owner, keeps the keyboard out unless the user captured the component, and never
+   * forwards Escape. `close()` ends every session.
+   */
+  media(): MediaSessions;
   /**
    * What the user changed in the components of the views held, kept per component and dropped with
    * it: the values typed into a form (a field the user edited keeps them whatever its default
