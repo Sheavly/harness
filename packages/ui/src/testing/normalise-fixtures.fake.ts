@@ -93,6 +93,26 @@ export function normaliseFixtures(): NormaliseFixture[] {
       ),
     },
     {
+      name: 'media: kept as the wire holds it',
+      authored: ui.stack(
+        ui.media({
+          id: 'page',
+          alt: 'Live view of Example',
+          source: { kind: 'frames', stream: 'browser.page' },
+          aspect: { w: 1280, h: 800 },
+          poster: '11111111-1111-4111-8111-111111111111',
+        }),
+      ),
+    },
+    {
+      name: 'refusal: a media component with no alt and a zero aspect is at its parts',
+      authored: ui.stack({
+        type: 'media',
+        source: { kind: 'frames', stream: 'browser.page' },
+        aspect: { w: 0, h: 800 },
+      } as never),
+    },
+    {
       name: 'refusal: too many lines is at the log',
       authored: ui.stack(
         ui.divider(),

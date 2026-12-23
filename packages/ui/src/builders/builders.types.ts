@@ -12,6 +12,7 @@ import type {
   AuthoredKv,
   AuthoredList,
   AuthoredLog,
+  AuthoredMedia,
   AuthoredProgress,
   AuthoredSection,
   AuthoredStack,
@@ -48,6 +49,11 @@ export type LogProps = Omit<AuthoredLog, 'type'>;
 export type ButtonProps = Omit<AuthoredButton, 'type' | 'action'> & { action: ActionInput };
 export type ChoiceProps = Omit<AuthoredChoice, 'type' | 'action'> & { action: ActionInput };
 export type ConfirmProps = Omit<AuthoredConfirm, 'type'>;
+
+/** A media component's props; the `action` of its `input` may be a name alone. */
+export type MediaProps = Omit<AuthoredMedia, 'type' | 'input'> & {
+  input?: Omit<NonNullable<AuthoredMedia['input']>, 'action'> & { action: ActionInput };
+};
 
 /** A form's submit and cancel, with their actions in the shorthand a builder takes. */
 export type FormProps = Omit<AuthoredForm, 'type' | 'submit' | 'cancel'> & {

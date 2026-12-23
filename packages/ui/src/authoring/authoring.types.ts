@@ -20,6 +20,7 @@ import type {
   confirmSchema,
   formSchema,
 } from '@sheavly/protocol/view/view-interaction.validator';
+import type { mediaSchema } from '@sheavly/protocol/view/view-media.validator';
 import type { tableSchema } from '@sheavly/protocol/view/view-table.validator';
 import type { authoredLogLineSchema } from './authoring.validator.js';
 
@@ -40,6 +41,9 @@ export type AuthoredButton = z.input<typeof buttonSchema>;
 export type AuthoredForm = z.input<typeof formSchema>;
 export type AuthoredChoice = z.input<typeof choiceSchema>;
 export type AuthoredConfirm = z.input<typeof confirmSchema>;
+
+/** The extended `media` component: the wire shape, which an extension opts into with `ui.proposed`. */
+export type AuthoredMedia = z.input<typeof mediaSchema>;
 
 /**
  * A `log` as an author writes it: `lines` are raw, and `ansi` says how their SGR sequences are
@@ -78,4 +82,5 @@ export type AuthoredComponent =
   | AuthoredButton
   | AuthoredForm
   | AuthoredChoice
-  | AuthoredConfirm;
+  | AuthoredConfirm
+  | AuthoredMedia;
