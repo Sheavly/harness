@@ -78,7 +78,9 @@ goes through, in this order:
 4. **The question**, through the `APPROVALS` service (grants `approval:request` and
    `approval:keep`), offering approve (this visit only), allow for the session (what it keeps is
    the origin) and skip. The question names the tool and the origin and nothing from the URL's
-   path, its query or the page, and a look-alike name is shown in its punycode form.
+   path, its query or the page, and a look-alike name is shown in its punycode form. "This visit"
+   is the whole tool call: the gate is consulted for the address before it goes, again for the
+   request and for each redirect, and a yes for once covers all of them and nothing after the call.
 
 It fails closed. When no UI can answer (`canAsk` is false), when the approvals service throws or
 rejects, when it never answers within `APPROVAL_TIMEOUT_MS` (the question is withdrawn), when the

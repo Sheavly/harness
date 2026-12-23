@@ -76,13 +76,23 @@ export class OriginApprovals {
       return decision;
     }
 
+    if (request.approvedOnce?.has(origin)) {
+      return decision;
+    }
+
     if (!this.options.approvals.canAsk) {
       return { allowed: false, reason: 'approval-unavailable' };
     }
 
     const answer = await this.waitForAnswer({ origin, tool, callId, signal });
 
-    if (answer === 'approve' || answer === 'allow_session') {
+    if (answer === 'approve') {
+      request.approvedOnce?.add(origin);
+
+      return decision;
+    }
+
+    if (answer === 'allow_session') {
       return decision;
     }
 

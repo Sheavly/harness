@@ -33,6 +33,11 @@ export type VisitRequest = {
   callId: VisitCallId;
   /** Aborts the wait for an answer when the tool call is cancelled. */
   signal: AbortSignal;
+  /**
+   * The origins the user allowed once during this call, kept by whoever runs the call and dropped
+   * with it. A call reaches the gate more than once for one visit, and must be asked only once.
+   */
+  approvedOnce?: Set<BrowserOrigin> | undefined;
 };
 
 /** What the approval gate is built from. */

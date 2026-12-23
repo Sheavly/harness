@@ -1,5 +1,5 @@
 import type { OriginApprovals } from '../approval/origin-approvals.service.js';
-import type { VisitDecision } from '../approval/origin-approvals.types.js';
+import type { VisitDecision, VisitRequest } from '../approval/origin-approvals.types.js';
 import type { GuardRequest, GuardVerdict } from '../driver/browser-driver.types.js';
 import type { ActionContext } from './browser-sessions.types.js';
 
@@ -15,8 +15,8 @@ import type { ActionContext } from './browser-sessions.types.js';
 export async function decideRequest(params: {
   gate: OriginApprovals;
   strict: boolean;
-  /** The tool call that is running, if one is. */
-  call: ActionContext | undefined;
+  /** The tool call that is running, if one is, with what it was allowed once. */
+  call: (ActionContext & Pick<VisitRequest, 'approvedOnce'>) | undefined;
   request: GuardRequest;
 }): Promise<VisitDecision> {
   const { gate, strict, call, request } = params;
@@ -38,6 +38,7 @@ export async function decideRequest(params: {
     tool: call.tool,
     callId: call.callId,
     signal: call.signal,
+    approvedOnce: call.approvedOnce,
   });
 }
 
