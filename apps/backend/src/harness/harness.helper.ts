@@ -26,6 +26,7 @@ import { SystemPromptFailedAbort } from '../errors/system-prompt.errors.js';
 import { lateAttachmentAccess } from './attachment-access.helper.js';
 import { runAttachmentTypes } from './attachment-types.helper.js';
 import { routeEmission } from './extension-emit.helper.js';
+import { liveSinkOf } from './extension-live.helper.js';
 import { safeProblemReporter } from './extension-problems.helper.js';
 import {
   presenceSinkOf,
@@ -208,6 +209,10 @@ export async function createBackendHarness(
       // through `context.ui`, which is held to its manifest, and never holds the registry. What a
       // listener of its own throws or rejects with goes to the run's problem reporter.
       presence: presenceSinkOf({ harness, report: onProblem }),
+      // Likewise the host's option: an extension pushes frames only through its own `context.live`,
+      // held to the streams its manifest declares. The hub keeps the newest unread frame of a
+      // stream for each follower and stores none.
+      live: liveSinkOf({ harness, report: onProblem }),
     });
   } catch (caughtError) {
     lifetime.abort(caughtError);

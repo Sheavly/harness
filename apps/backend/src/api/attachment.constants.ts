@@ -13,6 +13,17 @@ export const ATTACHMENT_DOWNLOAD_HEADERS = {
   'Cache-Control': 'private, no-store',
 } as const;
 
+/**
+ * The headers of the live frame stream, besides its `Content-Type`. The bytes are images an
+ * extension pushed, served from the API's own origin and never to be rendered or run there, so
+ * they carry the download's own protections: `nosniff`, an inert `sandbox` policy, `private,
+ * no-store`, same-origin only; and no buffering proxy may hold a frame back.
+ */
+export const LIVE_STREAM_HEADERS = {
+  ...ATTACHMENT_DOWNLOAD_HEADERS,
+  'X-Accel-Buffering': 'no',
+} as const;
+
 /** The name a download has when the file was uploaded without one, followed by its reference. */
 export const UNNAMED_DOWNLOAD_PREFIX = 'attachment-';
 

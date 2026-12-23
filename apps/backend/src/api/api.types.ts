@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { Conversations } from '@sheavly/host/conversations/conversations.service';
 import type { ATTACHMENT_ROUTES } from '@sheavly/protocol/api/attachment-routes.constants';
+import type { LIVE_ROUTES } from '@sheavly/protocol/api/live-routes.constants';
 import type { PublicRouteName, RouteBody, RouteName } from '@sheavly/protocol/api/api.types';
 import type { InstanceId } from '@sheavly/protocol/handshake/handshake.types';
 import type { ServerVersion } from '@sheavly/protocol/version/version.types';
@@ -113,11 +114,19 @@ export type PermissionRouteName =
 /** The routes on a conversation's attachments: a file's bytes in, and its bytes out. */
 export type AttachmentRouteName = keyof typeof ATTACHMENT_ROUTES;
 
+/** The route that streams a conversation's live frames as binary, served apart from the JSON ones. */
+export type LiveRouteName = keyof typeof LIVE_ROUTES;
+
 /**
- * The routes on the live conversations: all but the setup's, the folders', the attachments' and
- * the public ones, which `identityHandlers` serves without any of the user's data.
+ * The routes on the live conversations: all but the setup's, the folders', the attachments', the
+ * live frames' and the public ones, which `identityHandlers` serves without any of the user's data.
  */
 export type ConversationRouteName = Exclude<
   RouteName,
-  SetupRouteName | WorkspaceRouteName | PermissionRouteName | AttachmentRouteName | PublicRouteName
+  | SetupRouteName
+  | WorkspaceRouteName
+  | PermissionRouteName
+  | AttachmentRouteName
+  | LiveRouteName
+  | PublicRouteName
 >;

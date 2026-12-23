@@ -29,6 +29,7 @@ without one (the contract marks them `public`; every other route needs the token
 | `GET /conversations/:id/queue`                                                | `{ queued }`: the lines waiting to start; kept across a restart, outside history, and never started by reopening                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `PUT /conversations/:id/queue`, `{ queued }`                                  | `204`: replaces the waiting lines whole; they start in their new order. A line kept keeps its id; the ids of the lines left out arrive as `dropped` on the `queue_changed` it makes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `QUERY /conversations/:id/subscribe`, `{ subscriptions, approvals?, ui? }`    | channels (a node's, or the conversation's tree, usage or views), as SSE: the stored history each position asks for, then what is stored next ([following channels](#following-channels))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `QUERY /conversations/:id/live`, `{ streams }`                                | live frames (images an extension pushes) of one to four streams, as `application/octet-stream` length-prefixed frames, the newest one when the reader is slow, never stored or replayed ([live frames](#live-frames))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `GET /conversations/:id/tree`                                                 | the tree as it stands: every node, ended ones included, every approval waiting, and the cursor to follow the tree channel from ([the tree](#the-tree))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `GET /conversations/:id/usage`                                                | what the conversation has used: the total of every model call and each node's own, with the cursor to follow the usage channel from ([usage](#usage))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `POST /conversations/:id/stop`                                                | `204`: the running prompt stops; history stays valid                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -958,6 +959,58 @@ curl -N -X QUERY "$URL/conversations/$ID/subscribe" \
 `watchViews` in `@sheavly/client` does all of this: it starts from the snapshot, resumes after a
 dropped connection, asks again from the snapshot when it must, and keeps `views()` as the
 registry stands.
+
+## Live frames
+
+An extension that has a picture that changes (`context.live`, declared under `ui.streams` in its
+manifest) streams it to the UIs that follow its conversation. The frames are presentation, not
+record: they are **never written** to the conversation's files, channels or history, never
+replayed and never returned by any other route. A UI that was away sees no frame it missed, and
+what a replay shows is the poster a view keeps. This is the one documented exception to "replay
+shows what the user saw" ([the UI framework](../../../docs/ui-framework.md), the live frames).
+
+```bash
+curl -N -X QUERY "$URL/conversations/$ID/live" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"streams":["browser.page"]}' --output frames.bin
+```
+
+- **The request.** `{ streams }`: one to four distinct names, each `<extension>.<name>`
+  (`bad_request` otherwise, before any stream opens). A name no extension has open yields nothing,
+  and one nobody declares stays as silent: the request is accepted either way, so it tells a client
+  nothing about which streams exist. An unknown conversation is `not_found`, one that already serves
+  16 live followers `too_many_subscriptions` (429). It needs the token and the `Host` and `Origin`
+  checks like every private route.
+- **The answer.** `application/octet-stream`, never server-sent events, until the client leaves or
+  the conversation closes. Each frame is `[u32 header length][header JSON][u32 payload length][payload]`,
+  both lengths **big-endian** and bounded (the header 1,024 bytes, the payload 2 MiB, neither zero), the
+  header `{ stream, seq, mediaType, width, height, at }` with `mediaType` one of `image/jpeg`,
+  `image/png` and `image/webp`. `seq` counts the frames a stream passed, so a gap says frames were
+  dropped. The answer carries `nosniff`, `private, no-store`, the download's `sandbox` policy and
+  `Cross-Origin-Resource-Policy: same-origin`: it is a stranger's bytes and is never to be rendered
+  from the API's origin. `@sheavly/client`'s `followFrames` reads it with every length bounded.
+- **Backpressure.** Per follower the host holds at most the newest unread frame of each stream,
+  and the response takes a frame only when the connection has drained the last: a reader that
+  stalls sees the newest frame when it resumes and never a backlog, and costs the server one frame
+  of each stream it follows. A follower that leaves (a closed connection, an aborted request) hands
+  its slot back at once, also when the socket is destroyed with no abort (the body's `cancel`). A
+  frame that cannot be written (the host judges size and type first, so this is a defect) is skipped
+  and logged as `live.frame_skipped`, never an error of the body: no other follower is ended.
+- **A silent client keeps its slot.** The wire has no heartbeat, and neither the backend nor the
+  gateway sets an idle bound for this route: a client that connects and dies without a trace, or
+  just holds its socket, keeps one of the conversation's 16 follower slots until the transport
+  notices (about the operating system's TCP timeout, an estimate, not measured). Sixteen such
+  connections make the real UI get `too_many_subscriptions`: a token holder can lock the UI out of
+  live frames. The cap protects memory (16 followers x 4 streams x 2 MiB at most), not access. A dead
+  client noticed within a bounded time is issue #825; no keepalive or idle timer is added here.
+- **The body.** The request's JSON body is held to the generic 5,000,000 bytes of every JSON route
+  (a larger one is `413`), not to a few KiB: the route table has no per-route limit for a JSON body,
+  so a smaller one is left for a later change, and the schema then refuses anything but one to four
+  names.
+- **What the host checks of a frame before it goes out.** The extension's host refuses a frame whose
+  bytes are not the declared type (PNG signature, JPEG `FF D8 FF`, `RIFF....WEBP`), over 2 MiB, or
+  with sizes that are not whole pixels up to 16,384, and passes at most 30 frames per second of each
+  stream, dropping and counting the excess; at most four streams are open in a conversation.
 
 ## Several UIs on one conversation
 
