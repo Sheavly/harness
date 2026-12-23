@@ -25,7 +25,8 @@ function forwardedRouteOf(params: { name: RouteName; route: ApiRoute }): Forward
     bodyKind,
     maxBodyBytes: hasRawBody ? route.rawBody.maxBytes : MAX_JSON_BODY_BYTES,
     needsToken: route.public !== true,
-    isStream: 'stream' in route.response,
+    isStream: 'stream' in route.response || 'frames' in route.response,
+    isFrames: 'frames' in route.response,
     isDownload: 'bytes' in route.response,
     queryKeys: hasRawBody ? Object.keys(route.rawBody.query.shape) : [],
   };

@@ -28,8 +28,16 @@ export type ForwardedRoute = {
   maxBodyBytes: number;
   /** Whether the backend wants the token: false for a route that answers without one. */
   needsToken: boolean;
-  /** Whether the answer is a stream with no end of its own (server-sent events). */
+  /**
+   * Whether the answer is a stream with no end of its own: server-sent events, or the live frames'
+   * binary stream. Its headers are sent at once, and it ends with the session that opened it.
+   */
   isStream: boolean;
+  /**
+   * Whether the answer is the live frames' binary stream: a stranger's bytes that no page ever
+   * renders, so it carries a download's inert policy though it is no file.
+   */
+  isFrames: boolean;
   /** Whether the answer is a stored file, whose own Content-Security-Policy is kept. */
   isDownload: boolean;
   /** The only query keys the route takes; empty for a route that takes none. */
