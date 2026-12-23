@@ -9,6 +9,7 @@ import { ExtensionActionError } from '../errors/action.errors.js';
 import { ACTION_TIMEOUT_MS, MAX_ACTION_RESPONSE_BYTES, REASON_TEXT } from './action.constants.js';
 import type { ActionCall, RecordedAction } from './action.types.js';
 import { describeAnswerIssues, describeRequestIssues } from './action.utils.js';
+import { copiedRequestBody, mediaBatchProblem } from './media-batch.utils.js';
 
 /** The fixed failures `#run` built for a handler's failure, to tell them from an error a handler threw. */
 const fixedFailures = new WeakSet<object>();
@@ -160,17 +161,39 @@ function reasonOf(params: {
 }
 
 /**
- * `call.body` as the action's request schema parses it. A body it refuses is `invalid_request`,
- * the only failure whose message is for the caller; a schema that throws is the extension's own
+ * `call.body` as the action's request schema parses it, after the host's own media check (a body
+ * whose `input` looks like a media batch must be a valid one). A body either refuses is
+ * `invalid_request`, the only failure whose message is for the caller; a schema that throws is the extension's own
  * failure.
  */
 function parsedInput(params: { found: RecordedAction; call: ActionCall }): unknown {
   const { found, call } = params;
   const identity = { extension: found.extension, action: found.name };
+  const copy = copiedRequestBody(call.body);
   let parsed: ReturnType<typeof found.request.safeParse>;
 
+  if (!copy.ok) {
+    throw new ExtensionActionError({
+      ...identity,
+      reason: 'invalid_request',
+      message: copy.message,
+    });
+  }
+
+  const mediaProblem = mediaBatchProblem(copy.body);
+
+  // Before the action's own schema, which may be lax: the Escape rule is the host's to hold. The
+  // check, the schema and (through the parse) the handler all use the one copy read above.
+  if (mediaProblem !== undefined) {
+    throw new ExtensionActionError({
+      ...identity,
+      reason: 'invalid_request',
+      message: mediaProblem,
+    });
+  }
+
   try {
-    parsed = found.request.safeParse(call.body);
+    parsed = found.request.safeParse(copy.body);
   } catch (caughtError) {
     throw new ExtensionActionError({
       ...identity,

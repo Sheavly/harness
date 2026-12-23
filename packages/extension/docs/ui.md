@@ -106,12 +106,13 @@ refusal at any step throws an `ExtensionUiError` and the view keeps its last goo
    title and `ttl` rules of the surface. The owner is the extension's own name; the call carries
    no owner.
 3. **Check what the view uses against the manifest**: a component of an extended type it did not
-   list in `ui.proposed`, a `frames` source whose stream is not in `ui.streams`.
+   list in `ui.proposed` (`media` among them), a `frames` source whose stream is not in
+   `ui.streams`.
 4. **Normalise** (`normaliseView`): log lines become runs with no escape or control character. Its
    bounds (the view's size, depth and component count) are checked on the normalised tree, and an
    issue is reported at the **authored** component that grew, never inside the expansion.
 5. **Check what the normalised tree uses**: every action name is one the extension serves
-   (`undeclared_action`), a `danger` button is the child of a `confirm`
+   (`undeclared_action`; a media component's `input.action` is one too), a `danger` button is the child of a `confirm`
    (`danger_without_confirm`; a replacement that is a `danger` button is refused unless it brings
    its own `confirm`, so replace the `confirm`), and a `node-entries` source is on a node of the
    extension's own kinds (`source_not_owned`; a `node-output` source may name any node, as its data
