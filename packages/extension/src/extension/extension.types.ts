@@ -11,6 +11,7 @@ import type {
   NoticeContribution,
   RecordedNodeKind,
 } from '../emit/emit.types.js';
+import type { ExtensionLive } from '../live/live.types.js';
 import type {
   ExtensionManifest,
   SettingPrecedence,
@@ -325,6 +326,12 @@ export type ExtensionContext = {
    * sink; the host removes the extension's views when it stops.
    */
   ui: ExtensionUi;
+  /**
+   * Streams live frames (images) to the UIs that follow the conversation, on the streams its
+   * manifest's `ui.streams` declares. Usable like `ui`; nothing is stored, and the host closes
+   * the extension's streams when it stops. See `ExtensionLive`.
+   */
+  live: ExtensionLive;
   /** Aborted when the session ends while the extension is still activating. */
   signal: AbortSignal;
 };
