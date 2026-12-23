@@ -12,15 +12,16 @@ const harness = createHarness({ provider, title: prompt });
 // harness: { provider, instructions, sessions, mainSession, tasks, approvals }
 ```
 
-| Module           | What it holds                                                                                                   |
-| ---------------- | --------------------------------------------------------------------------------------------------------------- |
-| `host/`          | `createHarness`, and its `HarnessOptions` and `Harness` types                                                   |
-| `instructions/`  | `SystemPrompt`, `composeSystemPrompt`: base, extensions' sections, then extras                                  |
-| `presence/`      | `PresenceRegistry` (`Harness.presence`): which UIs follow the views channel and what they draw, as an aggregate |
-| `run-services/`  | `runServices`: the services behind the keys `@sheavly/extension` defines                                        |
-| `conversation/`  | `createConversation`: one conversation across prompts, in one session                                           |
-| `conversations/` | `Conversations`: the live conversations a host serves, by id, and kept ones                                     |
-| `errors/`        | `ConversationsError`; scope errors `ScopeArgumentError`, `ApprovalToolNotContributedError`, `ChildRunningError` |
+| Module           | What it holds                                                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host/`          | `createHarness`, and its `HarnessOptions` and `Harness` types                                                                                                                                                                 |
+| `instructions/`  | `SystemPrompt`, `composeSystemPrompt`: base, extensions' sections, then extras                                                                                                                                                |
+| `presence/`      | `PresenceRegistry` (`Harness.presence`): which UIs follow the views channel and what they draw, as an aggregate                                                                                                               |
+| `live/`          | `LiveFramesHub` (`Harness.live`): where the live frames of a conversation go, the extension host's sink in and the followers out, each holding only the newest unread frame of a stream; `LiveFrames`, `MAX_LIVE_SUBSCRIBERS` |
+| `run-services/`  | `runServices`: the services behind the keys `@sheavly/extension` defines                                                                                                                                                      |
+| `conversation/`  | `createConversation`: one conversation across prompts, in one session                                                                                                                                                         |
+| `conversations/` | `Conversations`: the live conversations a host serves, by id, and kept ones                                                                                                                                                   |
+| `errors/`        | `ConversationsError`; scope errors `ScopeArgumentError`, `ApprovalToolNotContributedError`, `ChildRunningError`                                                                                                               |
 
 A UI the user keeps talking to wraps the harness in a conversation: each prompt continues from
 the history so far, in the same session, idle between prompts until `close`. A failed prompt
@@ -549,6 +550,24 @@ channel as `failed` (the writer stopped; the channel itself stays open). An abor
 `signal` given to `subscribe` stops the reading of history, so a client that left costs no more.
 What the writer stores while the history is read is kept up to 1,000 events and 1 MiB of their JSON
 for a channel, and not counted against the pool; past either the channel is cut off when joined.
+
+**Live frames.** `followLiveFrames({ live: conversations.get(id), streams, signal })`
+(`conversations/live-frames.helper`: a helper and not a `Conversations` method, which is at its line
+cap) follows the frames an extension pushes with `context.live` (`Harness.live`, a
+`LiveFramesHub`: the app gives its `sink` to the extension host as the `live` option, with a
+reporter and a clock). It answers an async iterable of frames (`ExtensionLiveFrame`, bytes included) and is not a subscription: no channel, no cursor, no
+history. Only the frames pushed after the call are seen, and a follower holds at most the newest
+unread frame of each stream it asked for (at most four): a frame it did not read in time is
+replaced, never queued, so a reader that stalls costs the host one frame for each stream, and
+`MAX_LIVE_SUBSCRIBERS` (16) followers at most four streams of 2 MiB each. The stream a follower
+reads next is the one updated longest ago, so a stream that floods does not keep a quiet one
+waiting. A name no extension has open yields nothing, and the frames of one are dropped, so a request
+for an undeclared name is accepted and stays silent (it tells a client nothing about which names
+exist); a stream that closes takes its unread frame with it. The iterable ends when the signal aborts,
+when the reader calls `return`, or when the conversation closes; one past the cap is refused as
+`too_many_subscriptions`, and a list that is not one to four distinct names as `bad_request`. The
+module reads and writes no store, no channel, no attachment and no file: a frame lives in memory
+until it is read or replaced.
 
 **Earlier history.** `await conversations.historyPage({ id, query, signal })` (`SubscriptionHub.page`,
 `readHistoryPage`) is the page of at most `limit` entries just before `query.before` on the tree

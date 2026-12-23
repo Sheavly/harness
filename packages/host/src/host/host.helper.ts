@@ -11,6 +11,7 @@ import { ViewsRegistry } from '@sheavly/runtime/views/views-registry.service';
 import type { ConversationChannel } from '@sheavly/runtime/nodes/nodes.types';
 import type { Harness, HarnessOptions } from './host.types.js';
 import { SystemPrompt } from '../instructions/system-prompt.service.js';
+import { LiveFramesHub } from '../live/live-frames-hub.service.js';
 import { PresenceRegistry } from '../presence/presence-registry.service.js';
 
 /** The channels of the conversation itself that exist, held together by name. */
@@ -141,5 +142,6 @@ export function createHarness(options: HarnessOptions): Harness {
     ...(options.channels && { conversationChannels }),
     approvals,
     presence: new PresenceRegistry(),
+    live: new LiveFramesHub(),
   };
 }

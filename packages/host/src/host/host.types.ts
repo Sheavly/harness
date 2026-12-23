@@ -12,6 +12,7 @@ import type { TaskRegistry } from '@sheavly/runtime/tasks/tasks.service';
 import type { ViewsRegistry } from '@sheavly/runtime/views/views-registry.service';
 import type { SessionRef } from '@sheavly/protocol/session/session.types';
 import type { SystemPrompt } from '../instructions/system-prompt.service.js';
+import type { LiveFramesHub } from '../live/live-frames-hub.service.js';
 import type { PresenceRegistry } from '../presence/presence-registry.service.js';
 
 /**
@@ -136,4 +137,12 @@ export type Harness = {
    * `context.ui`.
    */
   presence: PresenceRegistry;
+  /**
+   * Where the live frames of the conversation go: the extension host's sink in (the app gives it
+   * as the `live` option of its extension host, with a reporter and a clock) and the followers
+   * out (`Conversations.followFrames`). It holds the newest unread frame of each stream for each
+   * follower and nothing else: it is never stored and never replayed. An extension never holds it,
+   * as with `approvals`: it pushes frames through `context.live`.
+   */
+  live: LiveFramesHub;
 };
