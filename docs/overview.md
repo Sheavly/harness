@@ -78,6 +78,7 @@ flowchart BT
   agents --> tools
   attachments --> extension
   backend --> attachments
+  backend --> browser
   backend --> coding
   backend --> host
   backend --> image_scale

@@ -18,6 +18,9 @@
       "path": "../../extensions/attachments/tsconfig.build.json"
     },
     {
+      "path": "../../extensions/browser/tsconfig.build.json"
+    },
+    {
       "path": "../../extensions/coding/tsconfig.build.json"
     },
     {
