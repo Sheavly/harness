@@ -9,4 +9,16 @@ export default defineConfig([
     files: ['src/driver/profile-dir.helper.ts'],
     rules: { 'harness/no-direct-file-writes': 'off' },
   },
+  {
+    // Nothing reaches Playwright, opens a page or moves one but the driver files: every address
+    // and request is put to the URL policy and the approval gate there.
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/__tests__/**', 'src/testing/**'],
+    rules: { 'harness/no-browser-navigation-outside-driver': 'error' },
+  },
+  {
+    // The driver files, named by their role: the only code that calls Playwright.
+    files: ['src/driver/playwright-*.service.ts', 'src/driver/playwright-*.types.ts'],
+    rules: { 'harness/no-browser-navigation-outside-driver': 'off' },
+  },
 ]);

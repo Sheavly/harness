@@ -931,6 +931,33 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   with a real backend and real files, it scans every file a conversation wrote and every answer of
   the stored and replay routes for the bytes of a frame, and fails a change that stores one however
   it did it.
+- **Browser navigation** (`harness/no-browser-navigation-outside-driver`, all of
+  `extensions/browser/src` except tests and fakes): the browser extension drives a real browser on
+  pages nobody trusts, so every address a page is sent to and every request it makes is put to the
+  URL policy and the approval gate in the driver files, which are the one `files:` exception
+  (`src/driver/playwright-*.service.ts` and `playwright-*.types.ts`, named by role, in
+  extensions/browser/eslint.config.js). Refused elsewhere: an import of `playwright` or
+  `playwright-core` (also `export … from`, `import()` and `require`); the calls only Playwright has
+  (`newPage`, `newContext` (so `request.newContext` too), `route`, `unroute`, `routeWebSocket`,
+  `routeFromHAR`, `setContent`, `launchPersistentContext`, `connectOverCDP`, `addInitScript`,
+  `goBack`, `goForward`, `reload`, `waitForURL`, `setExtraHTTPHeaders`, and the page-to-host
+  bridges `exposeFunction` and `exposeBinding`);
+  `chromium|firefox|webkit` `.launch`, `.launchServer`, `.connect`, `.connectOverCDP` and
+  `.launchPersistentContext`; the request client of a page or a context (`x.request.get`, `.post`,
+  `.put`, `.patch`, `.delete`, `.head`, `.fetch`, `.storageState`: anything with a member named
+  `request` and one of those methods, so a map or cache of that name takes another name here);
+  `goto` with anything but an object first (the port's `goto({ url, signal })` takes one,
+  Playwright's takes the address); `evaluate`, `evaluateHandle`, `$eval` and `$$eval` whose function
+  or text names `location`, `history.` or `window.open`; and `window.open`. The port's own names
+  (`openPage`, `goto({ … })`, `driver.launch`) share none of this vocabulary, so ordinary code
+  passes. `no-browser-navigation-outside-driver.test.js` pins what it accepts and refuses and where
+  the config applies it; `extensions/browser/src/driver/__tests__/one-door.test.ts` is the
+  executable check of the import, and `navigation-guardrail.real.test.ts` of the behaviour (a real
+  Chrome and a counting server). What it cannot see: a method called through an alias (`const f =
+page.exposeFunction; f(…)`, a destructured `goBack`), a Playwright object reached under another
+  name for a method the list lacks, a script a string builds from pieces, `goto` with a variable
+  that holds an object, a call through `Reflect` or an index, and another workspace that imports
+  Playwright (the rule is enabled in this one only; the dependency check and review cover that).
 - **Worker threads** (`harness/no-direct-worker`, every workspace's source except tests): hostile
   bytes are parsed in a worker thread of the process's ONE `WorkerPool` (`@sheavly/worker-pool`),
   whose bound on workers is global only if every format runs on it, and whose deadline, heap

@@ -554,6 +554,69 @@ export const SYNTAX_RULES = {
         "Do not reach `worker_threads` for a `Worker` yourself (`require(…).Worker`, `process.getBuiltinModule`). Run the job in the process's one `WorkerPool` (`@sheavly/worker-pool/worker-pool/worker-pool.service`): its bound on workers, deadline, heap limits, abort and close are what keep a hostile file from costing the server. See packages/worker-pool/docs/design.md.",
     },
   ],
+  // The browser extension drives a real browser on pages nobody trusts, so every address a page
+  // is sent to and every request it makes is decided by the URL policy and the approval gate in
+  // the driver files (`src/driver/playwright-*.service.ts`, the one `files:` exception, in
+  // extensions/browser/eslint.config.js). Anything else that reaches Playwright (an import, a
+  // browser or context call that opens, navigates or intercepts, a script that moves the page)
+  // goes around that. Enabled for `extensions/browser/src/**` (tests and fakes exempt). Refused:
+  // an import of `playwright` or `playwright-core`; the Playwright-only calls `newPage`,
+  // `newContext` (so `request.newContext`), `route`, `unroute`, `routeWebSocket`, `routeFromHAR`,
+  // `setContent`, `launchPersistentContext`, `connectOverCDP`, `addInitScript`, `goBack`,
+  // `goForward`, `reload`, `waitForURL` and `setExtraHTTPHeaders`; `chromium|firefox|webkit`
+  // `.launch`, `.launchServer`, `.connect`, `.connectOverCDP` and `.launchPersistentContext`;
+  // the request client of a page or a context (`x.request.get|post|put|patch|delete|head|fetch`,
+  // which is anything named `request` with those methods: a map or a cache of that name needs
+  // another name here); `x.goto(url, …)` with anything but an object first (the port's `goto`
+  // takes one; Playwright's takes the address); `evaluate` and its kin whose function or text
+  // names `location`; and `window.open`. Not covered: a Playwright object reached under another name
+  // for a method this list lacks, a navigation a script string builds from pieces, `goto` with a
+  // variable that holds an object, and a second workspace that imports Playwright (this one's
+  // lint does not run there).
+  'no-browser-navigation-outside-driver': [
+    {
+      selector:
+        ":matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/^playwright(-core)?(\\/.*)?$/], CallExpression[callee.name='require'][arguments.0.value=/^playwright(-core)?(\\/.*)?$/]",
+      message:
+        'Do not import Playwright here. Every page, request and navigation of the browser goes through the driver files (`src/driver/playwright-*.service.ts`), where the URL policy and the approval gate decide it; the rest of the extension uses the `BrowserDriver` port (`extensions/browser/src/driver/browser-driver.types.ts`). If a page needs a new action, add it to the port and implement it in the driver. See extensions/browser/docs/design.md.',
+    },
+    {
+      selector:
+        'CallExpression[callee.property.name=/^(newPage|newContext|route|unroute|routeWebSocket|routeFromHAR|setContent|launchPersistentContext|connectOverCDP|addInitScript|goBack|goForward|reload|waitForURL|setExtraHTTPHeaders|exposeFunction|exposeBinding)$/]',
+      message:
+        'Do not open, route, fill, move, bridge or add headers to a browser page here. A page, a context, a request interception, a history move (`goBack`, `goForward`, `reload`, `waitForURL`), a bridge from the page into this process (`exposeFunction`, `exposeBinding`) and the headers of every request (`setExtraHTTPHeaders`) exist only in the driver files (`src/driver/playwright-*.service.ts`), where every request is put to the URL policy and the approval gate first. Ask for it through the `BrowserDriver` port. See extensions/browser/docs/design.md.',
+    },
+    {
+      selector:
+        'CallExpression[callee.property.name=/^(launch|launchServer|connect|connectOverCDP|launchPersistentContext)$/][callee.object.name=/^(chromium|firefox|webkit)$/]',
+      message:
+        'Do not launch or connect to a browser here. The driver starts it with a fresh private profile, no network of its own and the guard on every request (`PlaywrightDriver.launch`); start one through `BrowserDriver.launch`. See extensions/browser/docs/design.md.',
+    },
+    {
+      selector: "CallExpression[callee.property.name='goto'][arguments.0.type!='ObjectExpression']",
+      message:
+        "Do not send a Playwright page to an address here: `page.goto(url, …)` is Playwright's. The port's `goto({ url, signal })` takes an object, and the driver puts the address to the URL policy and the approval gate before the page moves. See extensions/browser/docs/design.md.",
+    },
+    {
+      selector:
+        'CallExpression[callee.property.name=/^(evaluate|evaluateHandle|\\$eval|\\$\\$eval)$/]:has(:matches(Identifier[name=/^(location|history)$/], Literal[value=/location|window\\.open|history\\./]))',
+      message:
+        'Do not move a page with a script here (`location`, `history`, `window.open` in `evaluate`). A page changes address only through the driver, which puts every address to the URL policy and the approval gate first. See extensions/browser/docs/design.md.',
+    },
+    {
+      selector: "MemberExpression[object.name='window'][property.name='open']",
+      message:
+        'Do not open a window here. A popup is a page nobody guarded: the driver closes every one, and the one page changes address only through the port. See extensions/browser/docs/design.md.',
+    },
+    {
+      // `page.request.get(…)`, `context.request.fetch(…)`: Playwright's own HTTP client, which sends
+      // a request with no guard and the browser's cookies.
+      selector:
+        'CallExpression[callee.object.property.name="request"][callee.property.name=/^(get|post|put|patch|delete|head|fetch|storageState|dispose)$/]',
+      message:
+        "Do not use the page's or the context's request client here (`page.request.get`, `context.request.fetch`): it sends a request that no guard has seen, with the browser's cookies. Every request is made by the driver files (`src/driver/playwright-*.service.ts`) after the URL policy and the approval gate. See extensions/browser/docs/design.md.",
+    },
+  ],
   // `relative.startsWith('..')` also matches a folder named `..x/`, so an "is inside" check built
   // on it lets that folder count as outside (or refuses it as inside).
   'no-dotdot-prefix': [
