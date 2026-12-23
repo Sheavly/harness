@@ -66,11 +66,26 @@ export type LiveFixtureChunk = { text: string } | { bytes: number[] };
 /**
  * What a node gives a UI in a `live` fixture, by node id. A command's `chunks` arrive in order and
  * the source then ends, or fails (`finish: 'fail'`); an extension node's `entries` arrive in order
- * and it ends. A UI follows the sources its views bind to, and shows the lines.
+ * and it ends; a stream's `frames` arrive in order and it ends. A UI follows the sources its views
+ * bind to, and shows the lines; a UI that does not draw media shows what a media component
+ * degrades to, whatever frames its stream gives.
  */
 export type LiveFixtureSource =
   | { kind: 'node-output'; node: string; chunks: LiveFixtureChunk[]; finish?: 'fail' }
-  | { kind: 'node-entries'; node: string; entries: LiveEntry[] };
+  | { kind: 'node-entries'; node: string; entries: LiveEntry[] }
+  | { kind: 'frames'; stream: string; frames: LiveFixtureFrame[] };
+
+/**
+ * One frame of a stream in a `live` fixture: the header fields a stream gives and the payload as
+ * numbers (a fixture is JSON). The stream's name is the source's, and `at` is the fixture's own.
+ */
+export type LiveFixtureFrame = {
+  seq: number;
+  mediaType: 'image/png' | 'image/jpeg' | 'image/webp';
+  width: number;
+  height: number;
+  bytes: number[];
+};
 
 /** What a UI must show, as strings of what it draws; whitespace is normalised on both sides. */
 export type FixtureExpectation = {

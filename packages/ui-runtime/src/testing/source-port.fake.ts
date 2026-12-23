@@ -1,7 +1,12 @@
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
 import type { ViewOwner } from '@sheavly/protocol/views/views.types';
-import type { LiveEntry, LiveParams, SourcePort } from '../live/live.types.js';
-import type { FakeSource, FakeSourcePort } from './source-port.types.js';
+import type { LiveEntry, LiveParams, PortFrame, SourcePort } from '../live/live.types.js';
+import type {
+  FakeDriver,
+  FakeFrameStream,
+  FakeSource,
+  FakeSourcePort,
+} from './source-port.types.js';
 
 /** The request to follow a node's output, for a view of `owner` (the harness when not said). */
 export function outputParams(params: {
@@ -32,10 +37,11 @@ export function entriesParams(params: {
   };
 }
 
-type Open = { node: string; types?: readonly string[]; signal: AbortSignal };
-
 /** The source a test drives: items pushed are read in order, and `end` and `fail` finish it. */
-function drivenSource<T>(open: Open): { source: FakeSource<T>; iterable: AsyncIterable<T> } {
+function drivenSource<T>(open: { signal: AbortSignal }): {
+  source: FakeDriver<T>;
+  iterable: AsyncIterable<T>;
+} {
   const queue: T[] = [];
   let wake: (() => void) | undefined;
   let ended = false;
@@ -66,8 +72,8 @@ function drivenSource<T>(open: Open): { source: FakeSource<T>; iterable: AsyncIt
     }
   }
 
-  const source: FakeSource<T> = {
-    ...open,
+  const source: FakeDriver<T> = {
+    signal: open.signal,
     push: (item) => {
       queue.push(item);
       poke();
@@ -86,27 +92,38 @@ function drivenSource<T>(open: Open): { source: FakeSource<T>; iterable: AsyncIt
   return { source, iterable: read() };
 }
 
-/** A fake port: each `nodeOutput` and `nodeEntries` call opens a source the test drives. */
+/**
+ * A fake port: each `nodeOutput`, `nodeEntries` and `frames` call opens a source the test drives.
+ * `frames` answers like the client's `followFrames`: a promise of the iterable.
+ */
 export function fakeSourcePort(): FakeSourcePort {
   const outputs: FakeSource<Uint8Array>[] = [];
   const entries: FakeSource<LiveEntry>[] = [];
+  const frames: FakeFrameStream[] = [];
 
   const port: SourcePort = {
     nodeOutput: (params) => {
       const { source, iterable } = drivenSource<Uint8Array>(params);
 
-      outputs.push(source);
+      outputs.push({ ...source, node: params.node });
 
       return iterable;
     },
     nodeEntries: (params) => {
       const { source, iterable } = drivenSource<LiveEntry>(params);
 
-      entries.push(source);
+      entries.push({ ...source, node: params.node, ...(params.types && { types: params.types }) });
 
       return iterable;
     },
+    frames: (params) => {
+      const { source, iterable } = drivenSource<PortFrame>(params);
+
+      frames.push({ ...source, streams: params.streams });
+
+      return Promise.resolve(iterable);
+    },
   };
 
-  return { port, outputs, entries };
+  return { port, outputs, entries, frames };
 }

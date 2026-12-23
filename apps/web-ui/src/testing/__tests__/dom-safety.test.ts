@@ -36,8 +36,8 @@ describe('the sweep covers what the three suites run, and the hostile views', ()
       Object.entries(sweptFixtureGroups()).map(([group, fixtures]) => [group, fixtures.length]),
     );
 
-    expect(counts).toEqual({ conformance: 69, interaction: 11, live: 6, hostile: 3 });
-    expect(sweptFixtures()).toHaveLength(89);
+    expect(counts).toEqual({ conformance: 73, interaction: 12, live: 7, hostile: 3 });
+    expect(sweptFixtures()).toHaveLength(95);
   });
 
   it('refuses to sweep nothing', async () => {
@@ -51,7 +51,7 @@ describe('the sweep covers what the three suites run, and the hostile views', ()
       const mount = mountDomWith({ catalogue: probeCatalogue(), strict });
       const results = await sweepFixtures({ mount });
 
-      expect(results).toHaveLength(89);
+      expect(results).toHaveLength(95);
       expect([...failing(results)]).toEqual([]);
     }
   });

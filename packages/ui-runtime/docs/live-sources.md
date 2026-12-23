@@ -106,8 +106,10 @@ the work; nothing else limits how a view chooses its `tail`.
 
 ## A new kind of source
 
-`SourceRef` is a union in the protocol (`sourceRefSchema`), and a kind added to it needs a handler in
-`openSource` (`live-handlers.helper.ts`) and a live conformance fixture that names `source/<kind>`
+`SourceRef` is a union in the protocol (`sourceRefSchema`), and a kind added to it needs a handler
+(`openSource` in `live-handlers.helper.ts` for what a `log` binds; `openFrames` for the `frames` kind
+of a `media` component, which holds a frame and not lines: [media](media.md)) and a live conformance
+fixture that names `source/<kind>`
 in its `covers` and gives a source of that kind. A test reads the kinds from the schema's union and
 fails a kind that has either missing (`source-kinds.test.ts`, shown failing by a fake kind, a
 removed handler and a removed fixture). It checks presence, not correctness: that the handler is

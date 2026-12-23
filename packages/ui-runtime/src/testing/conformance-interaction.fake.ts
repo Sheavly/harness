@@ -4,6 +4,7 @@ import {
   formInteractionFixtures,
 } from './conformance-interaction-forms.fake.js';
 import { ownerInteractionFixtures } from './conformance-interaction-owners.fake.js';
+import { mediaInteractionFixtures } from './conformance-media.fake.js';
 import {
   action,
   button,
@@ -115,5 +116,6 @@ export function interactionFixtures(): Fixture[] {
     ...choiceInteractionFixtures(),
     ...tableAndErrorFixtures(),
     ...ownerInteractionFixtures(),
+    ...mediaInteractionFixtures(),
   ];
 }

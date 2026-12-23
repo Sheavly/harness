@@ -18,6 +18,7 @@ import {
 } from '@sheavly/ui-runtime/testing/conformance-interaction-run.fake';
 import { liveFixtures as liveConformanceFixtures } from '@sheavly/ui-runtime/testing/conformance-live.fake';
 import {
+  followedResults,
   liveConformanceResults,
   runLiveConformance,
 } from '@sheavly/ui-runtime/testing/conformance-live-run.fake';
@@ -114,11 +115,13 @@ describe('the jsdom mount can fail for a web catalogue', () => {
   });
 
   it('fails every live fixture for a catalogue whose bound log never follows its source', async () => {
-    const results = await liveConformanceResults({
-      mount: mountDomWith({
-        catalogue: defineCatalogue<ReactNode>({ ...probeCatalogue(), log: () => null }),
+    const results = followedResults(
+      await liveConformanceResults({
+        mount: mountDomWith({
+          catalogue: defineCatalogue<ReactNode>({ ...probeCatalogue(), log: () => null }),
+        }),
       }),
-    });
+    );
 
     expect(results.length).toBeGreaterThan(0);
     expect(results.every(({ problems }) => problems.length > 0)).toBe(true);

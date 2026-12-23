@@ -7,7 +7,9 @@ import type { ActionDispatcherService } from '../action/action-dispatcher.servic
 import type { HeldView } from '../action/dispatch.types.js';
 import { viewIndexOf } from '../action/view-index.utils.js';
 import type { ViewIndex } from '../action/view-index.types.js';
-import type { LiveSources, SourcePort } from '../live/live.types.js';
+import { FrameSourcesService } from '../frames/frame-sources.service.js';
+import type { FrameSources } from '../frames/frames.types.js';
+import type { LiveSources, LiveThrow, SourcePort } from '../live/live.types.js';
 import type { LocalStateService } from '../local/local-state.service.js';
 import type { LocalState } from '../local/local.types.js';
 import { LiveSourcesService } from '../live/live-sources.service.js';
@@ -56,6 +58,7 @@ export class UiRuntimeService implements UiRuntime {
   #closed = false;
 
   readonly #live: LiveSourcesService;
+  readonly #frames: FrameSourcesService;
   readonly #local: LocalStateService;
   readonly #actions: ActionDispatcherService;
 
@@ -68,12 +71,12 @@ export class UiRuntimeService implements UiRuntime {
   }) {
     const { feed, capabilities, widthClass, sources, actions } = params;
 
-    this.#live = new LiveSourcesService({
-      ...(sources && { port: sources }),
-      onThrow: (throwParams) => {
-        this.#store.countThrow(throwParams);
-      },
-    });
+    const onThrow = (throwParams: LiveThrow) => {
+      this.#store.countThrow(throwParams);
+    };
+
+    this.#live = new LiveSourcesService({ ...(sources && { port: sources }), onThrow });
+    this.#frames = new FrameSourcesService({ ...(sources && { port: sources }), onThrow });
     const interaction = createInteraction({
       heldViewOf: (ref) => this.#heldView(ref),
       port: actions,
@@ -172,6 +175,10 @@ export class UiRuntimeService implements UiRuntime {
     return this.#live;
   }
 
+  frames(): FrameSources {
+    return this.#frames;
+  }
+
   local(): LocalState {
     return this.#local;
   }
@@ -183,6 +190,7 @@ export class UiRuntimeService implements UiRuntime {
   close(): void {
     this.#closed = true;
     this.#live.close();
+    this.#frames.close();
     this.#actions.close();
     this.#local.close();
     this.#stop?.();

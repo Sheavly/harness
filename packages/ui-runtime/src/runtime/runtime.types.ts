@@ -7,6 +7,7 @@ import type {
 } from '@sheavly/protocol/views/views.types';
 import type { UiCapabilities, ViewSurface, WidthClass } from '../catalogue/catalogue.types.js';
 import type { ViewActions } from '../action/action.types.js';
+import type { FrameSources } from '../frames/frames.types.js';
 import type { LiveSources } from '../live/live.types.js';
 import type { LocalState } from '../local/local.types.js';
 
@@ -189,6 +190,13 @@ export type UiRuntime = {
    * subscribes while it draws a bound log and leaves when it stops; `close()` stops them all.
    */
   live(): LiveSources;
+  /**
+   * The frame streams `media` components bind to: the newest frame of each stream from the port
+   * the app gave (`sources.frames`), one held frame for each stream, decoded once and shared.
+   * A UI subscribes while a media component is mounted and leaves when it unmounts; without a
+   * port every stream is `unavailable`, and `close()` stops them all.
+   */
+  frames(): FrameSources;
   /**
    * What the user changed in the components of the views held, kept per component and dropped with
    * it: the values typed into a form (a field the user edited keeps them whatever its default
