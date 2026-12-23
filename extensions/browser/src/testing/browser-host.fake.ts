@@ -1,7 +1,9 @@
-import { SUB_AGENTS } from '@sheavly/agents/agents/agents.utils';
-import type { SubAgentShare } from '@sheavly/agents/agents/agents.types';
-import type { ServiceConsumer, SettingValue } from '@sheavly/extension/extension/extension.types';
-import { requireGrant } from '@sheavly/extension/extension/grants.utils';
+import {
+  createConsumerScope,
+  createSubAgentScope,
+  SUB_AGENTS,
+} from '@sheavly/agents/agents/agents.utils';
+import type { Extension, SettingValue } from '@sheavly/extension/extension/extension.types';
 import { ExtensionHost } from '@sheavly/extension/host/extension-host.service';
 import { fakeExtension } from '@sheavly/extension/testing/extension.fake';
 import { createHarness } from '@sheavly/host/host/host.helper';
@@ -11,49 +13,50 @@ import { routedProvider, say } from '@sheavly/testing/provider/routed-provider.f
 import { createBrowserExtension } from '../browser/browser.helper.js';
 import { FakeDriver } from './driver.fake.js';
 
+/** An `agents` whose `sub-agents` service is the real per-consumer scope over `raw`. */
+function agentsOver(raw: Parameters<typeof createConsumerScope>[0]['raw']) {
+  const grants: Record<string, string[]> = {};
+
+  grants[SUB_AGENTS.name] = ['sub-agent:share'];
+
+  return fakeExtension({
+    name: 'agents',
+    provides: [SUB_AGENTS.name],
+    serviceGrants: grants,
+    activate: ({ services }) => {
+      const create = (consumer: Parameters<typeof createConsumerScope>[0]['consumer']) =>
+        createConsumerScope({ raw, consumer });
+
+      services.provideFor({ create, key: SUB_AGENTS });
+
+      return {};
+    },
+  });
+}
+
 /**
- * Activates the browser extension on host services built from a real harness, beside a stand-in
- * for `agents` whose write-only `sub-agents` service records the tool names shared with
- * sub-agents (the real one keeps them private).
+ * Activates the browser extension on host services built from a real harness, beside an `agents`
+ * stand-in that provides the real per-consumer share scope of `@sheavly/agents` (the grant is
+ * checked, and what an extension shared is revoked when its scope is disarmed). `shared` holds
+ * the lists a sub-agent starts with, live.
  */
-export async function activateBrowser(params: {
-  settings?: Readonly<Record<string, SettingValue>>;
-}) {
+export async function activateBrowser(
+  params: {
+    settings?: Readonly<Record<string, SettingValue>>;
+    adjust?: (browser: Extension) => Extension;
+  } = {},
+) {
   const harness = createHarness({ provider: routedProvider({ go: [say('ok')] }), title: 'go' });
-  const shared: string[] = [];
+  const { scope: raw, shared } = createSubAgentScope();
   const driver = new FakeDriver();
+  const agents = agentsOver(raw);
+  const browser = (params.adjust ?? ((extension) => extension))(createBrowserExtension({ driver }));
   const host = new ExtensionHost({
-    extensions: [recordingAgents(shared), createBrowserExtension({ driver })],
+    extensions: [agents, browser],
     services: runServices({ harness, runSession: noSubAgentRuns }),
     ...(params.settings && { settings: params.settings }),
   });
   const { contributions, failed } = await host.activate({ signal: new AbortController().signal });
 
   return { contributions, failed, shared, host, driver };
-}
-
-/** An `agents` that checks the share grant like the real one and records what is shared. */
-function recordingAgents(shared: string[]) {
-  const grantedShare = (consumer: ServiceConsumer) => (share: SubAgentShare) => {
-    const grants = consumer.manifest.grants ?? [];
-
-    requireGrant({ extension: consumer.name, grants, grant: 'sub-agent:share' });
-
-    for (const tool of share.tools ?? []) {
-      shared.push(tool.name);
-    }
-  };
-
-  return fakeExtension({
-    name: 'agents',
-    provides: [SUB_AGENTS.name],
-    serviceGrants: { [SUB_AGENTS.name]: ['sub-agent:share'] },
-    activate: ({ services }) => {
-      const create = (consumer: ServiceConsumer) => ({ value: { share: grantedShare(consumer) } });
-
-      services.provideFor({ key: SUB_AGENTS, create });
-
-      return {};
-    },
-  });
 }

@@ -254,6 +254,21 @@ in a selector.
 - **Cancel.** A tool's abort signal stops the wait for the user, the wait for its turn and every
   call on the page; a call cancelled before it begins starts nothing.
 
+## Sub-agents share the one browser
+
+The tools are shared with sub-agents through `sub-agent:share`, as the web extension does (the
+grant and the `sub-agents` service are in the manifest, and `dependsOn` names `agents`). The share
+is the last step of `activate`, so a failed activation shares nothing, and it is revoked when the
+extension stops, so a sub-agent started afterwards has no browser tool.
+
+Decision: one browser per session, shared, not one per sub-agent. The tools a sub-agent gets are
+built over the same `BrowserSessions`, so a visit by a sub-agent goes through the same URL policy,
+the same block list and the same approval gate and answers (an origin the user allowed or refused
+for the session holds for every agent), and the number of browsers a user must watch, stop and
+trust stays one. The cost is that agents take turns on one page, and one can leave the page where
+another does not expect it; each call says where the page is after it. A sub-agent that needs its
+own page should be given its own session by a later change, not a second path around the gate.
+
 ## The dependency
 
 `playwright-core` 1.66.1 (Apache-2.0) drives a browser that is already on the machine. It has no

@@ -1,3 +1,4 @@
+import { SUB_AGENTS } from '@sheavly/agents/agents/agents.utils';
 import type { Extension } from '@sheavly/extension/extension/extension.types';
 import { defineExtension } from '@sheavly/extension/extension/extension.utils';
 import { readManifest } from '@sheavly/extension/manifest/manifest.helper';
@@ -62,8 +63,15 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}): E
 
       sessions = opened;
 
+      const tools = createBrowserTools({ sessions: opened, settings: config, onProblem });
+
+      // Last, once nothing after it can fail: what is shared reaches sub-agents at once. They get
+      // the same tools over the same session, so one browser, one policy and one set of answers
+      // serve the main run and every sub-agent, and calls take turns on its one page.
+      services.get(SUB_AGENTS).share({ tools });
+
       return {
-        tools: createBrowserTools({ sessions: opened, settings: config, onProblem }),
+        tools,
         workKinds: [
           {
             name: BROWSER_WORK_KIND,
