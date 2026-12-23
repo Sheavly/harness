@@ -19,7 +19,9 @@ const browser = createBrowserExtension();
 
 Internal (not API): the `driver` module holds `PlaywrightDriver`, the one file that calls
 Playwright; the `settings` module reads the manifest's settings; the `url-policy` module decides
-which URLs the browser may visit (`decideUrl`, `parseOriginList`), with no browser and no network.
+which URLs the browser may visit (`decideUrl`, `parseOriginList`), with no browser and no network;
+the `approval` module is the gate every visit goes through (`OriginApprovals`): the policy, then
+the session's memory, then the allowed origins, then the user.
 
 ## Docs
 

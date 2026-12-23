@@ -20,7 +20,8 @@
       "@sheavly/source": "./src/*.helper.ts",
       "default": "./dist/*.helper.js"
     },
-    "./settings/*": null
+    "./settings/*": null,
+    "./approval/*": null
   },
   "files": [
     "dist",
@@ -34,6 +35,7 @@
   },
   "devDependencies": {
     "@sheavly/host": "^0.0.0",
+    "@sheavly/protocol": "^0.1.0",
     "@sheavly/testing": "^0.0.0"
   }
 }

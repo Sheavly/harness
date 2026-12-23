@@ -65,6 +65,31 @@ logged, shown and sent to the model without leaking a query.
 What the policy cannot see: a name that resolves to a private address (`127.0.0.1.nip.io`, a
 rebinding name). That needs the network and is handled where the browser connects, not here.
 
+## Asking before a new origin
+
+`OriginApprovals.check({ url, tool, callId, signal })` in `approval/` is the one gate a visit
+goes through, in this order:
+
+1. **The policy.** A URL the policy refuses, or a blocked origin, is refused and nobody is asked.
+2. **The session's memory.** An origin the user allowed for the session is not asked twice; an
+   origin the user refused stays refused for the session, and is not asked again.
+3. **The allowed origins** (`browser.allowed-origins`) and the blank page need no question. This
+   comes after the policy, so an allowed `http://localhost` is still refused.
+4. **The question**, through the `APPROVALS` service (grants `approval:request` and
+   `approval:keep`), offering approve (this visit only), allow for the session (what it keeps is
+   the origin) and skip. The question names the tool and the origin and nothing from the URL's
+   path, its query or the page, and a look-alike name is shown in its punycode form.
+
+It fails closed. When no UI can answer (`canAsk` is false), when the approvals service throws or
+rejects, when it never answers within `APPROVAL_TIMEOUT_MS` (the question is withdrawn), when the
+tool call is cancelled, or when the answer is anything but a clear approve or allow for the
+session, the visit is refused. Only a real answer is remembered: a failure or a time-out is not a
+denial, so the next visit asks again. A throwing approvals service is reported through the
+extension's problem callback, with the visit refused and the run going on. Visits to one new origin
+that arrive together share one question, and it is withdrawn when the last of them is cancelled.
+
+One gate serves one session, so a sub-agent that shares the extension shares what the user allowed.
+
 ## One door to Playwright
 
 `driver/playwright-driver.service.ts` is the only file that imports `playwright-core`. It is a
