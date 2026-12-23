@@ -15,8 +15,9 @@ export function sessionWorld(
     answer?: Parameters<typeof openTestGate>[0]['answer'];
     allowed?: readonly string[];
     failRemoval?: boolean;
-    blockThirdParty?: boolean;
     canAsk?: boolean;
+    blocked?: readonly string[];
+    blockThirdParty?: boolean;
   } = {},
 ) {
   const tasks = new TaskRegistry();
@@ -24,8 +25,9 @@ export function sessionWorld(
   const gate = openTestGate({
     answer: params.answer ?? (() => decision('allow_session')),
     ...(params.allowed && { allowed: params.allowed }),
-    ...(params.blockThirdParty !== undefined && { blockThirdParty: params.blockThirdParty }),
     ...(params.canAsk !== undefined && { canAsk: params.canAsk }),
+    ...(params.blocked && { blocked: params.blocked }),
+    ...(params.blockThirdParty !== undefined && { blockThirdParty: params.blockThirdParty }),
   });
   const owner = sessionIdSchema.parse('main');
   const made: string[] = [];

@@ -71,7 +71,8 @@ export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   cancelled: 'The action was cancelled.',
   'too-many-pages': 'The browser already has as many pages open as it may.',
   'page-closed': 'The page was closed.',
-  'element-not-found': 'No element of the page has that reference. Take a new snapshot.',
+  'element-not-found':
+    'That element could not be used: no element has that reference, or it is hidden, covered or disabled. Take a new snapshot and choose another.',
   'too-large': 'The result was larger than the limit.',
 };
 
@@ -90,6 +91,16 @@ export const NETWORK_POLICY: Omit<WebFetchPolicy, 'maxBytes' | 'timeoutMs'> = {
 
 /** The status codes that send the request somewhere else. */
 export const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
+
+/**
+ * How long after a click or a typed Enter the page is given to start the navigation it caused (a
+ * link, a form) before it is called settled: the navigation starts a moment after the action
+ * returns, and the call then waits for it to end.
+ */
+export const NAVIGATION_GRACE_MS = 100;
+
+/** How long the empty page that answers a redirect is waited for before the redirect is followed. */
+export const REDIRECT_COMMIT_MS = 5000;
 
 /** The longest `Set-Cookie` header of a redirect that is kept; a browser refuses a larger cookie. */
 export const MAX_SET_COOKIE_LENGTH = 4096;

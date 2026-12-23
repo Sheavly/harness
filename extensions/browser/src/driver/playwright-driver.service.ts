@@ -34,6 +34,7 @@ import type { FlowOutcome } from './request-flow.types.js';
 class PlaywrightBrowser implements DriverBrowser, PageHost {
   readonly closed: Promise<void>;
   readonly limits: LaunchParams['limits'];
+  readonly guard: LaunchParams['guard'];
   processId: number | undefined;
   private readonly pages: PlaywrightPage[] = [];
   private readonly unclaimed: Page[] = [];
@@ -48,6 +49,7 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
     private readonly network: NetworkAccess,
   ) {
     this.limits = params.limits;
+    this.guard = params.guard;
     this.starting = context.pages();
     this.closed = new Promise((resolve) => {
       context.on('close', () => resolve());
@@ -235,7 +237,7 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
   }
 
   /** Ends a request without a response; a request the browser has already dropped is not a failure. */
-  private async refuse(params: { route: Route; code: 'failed' | 'blockedbyclient' | 'aborted' }) {
+  private async refuse(params: { route: Route; code: 'failed' | 'blockedbyclient' }) {
     await params.route.abort(params.code).catch((caughtError: unknown) => {
       this.report(caughtError);
     });
@@ -263,11 +265,13 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
       const page = frame.page();
 
       // Only the main frame's redirect is followed; a frame's own redirect just ends there.
-      if (
-        frame === page.mainFrame() &&
-        this.pages.some((owner) => owner.noteRedirect({ page, to: outcome.to }))
-      ) {
-        await this.refuse({ route, code: 'aborted' });
+      const owner =
+        frame === page.mainFrame()
+          ? this.pages.find((each) => each.noteRedirect({ page, to: outcome.to }))
+          : undefined;
+
+      if (owner) {
+        await owner.fulfillRedirect(route);
 
         return;
       }

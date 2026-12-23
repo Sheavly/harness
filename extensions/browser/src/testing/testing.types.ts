@@ -16,6 +16,25 @@ export type PageServer = {
   close: () => Promise<void>;
 };
 
+/** A UDP socket and a TCP server on one loopback port that count what reaches them. */
+export type DecoySockets = {
+  port: number;
+  /** How many datagrams the UDP socket received. */
+  udpPackets: () => number;
+  /** How many connections the TCP server accepted. */
+  tcpConnections: () => number;
+  close: () => Promise<void>;
+};
+
+/** A real browser with one page and nothing of the driver's request serving, for one test. */
+export type RawChrome = {
+  profileDir: string;
+  goto: (url: string) => Promise<void>;
+  /** Runs a script in the page and gives back what it returned. */
+  evaluate: (script: string) => Promise<unknown>;
+  close: () => Promise<void>;
+};
+
 /** A real browser, its one page, and the local server it is pointed at, for one test file. */
 export type RealWorld = {
   readonly server: PageServer;

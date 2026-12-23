@@ -197,7 +197,10 @@ describe('a failure inside the browser', () => {
 
   it.each([
     ['timed-out', 'The page did not answer in time.'],
-    ['element-not-found', 'No element of the page has that reference. Take a new snapshot.'],
+    [
+      'element-not-found',
+      'That element could not be used: no element has that reference, or it is hidden, covered or disabled. Take a new snapshot and choose another.',
+    ],
     ['page-closed', 'The page was closed.'],
   ] as const)('is %s: one fixed sentence', async (code, sentence) => {
     const world = await openWorld();

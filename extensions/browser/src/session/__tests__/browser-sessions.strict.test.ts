@@ -88,17 +88,12 @@ describe('the browser session in strict mode', () => {
     expect(gate.requests).toEqual([]);
   });
 
-  it('keeps the URL policy first: an address on the machine is refused even for the page itself', async () => {
-    const { sessions } = sessionWorld({ blockThirdParty: true });
+  it('keeps the URL policy and the block list first, strict or not', async () => {
+    const { sessions } = sessionWorld({ blockThirdParty: true, blocked: ['https://shop.example'] });
 
     expect(
-      (
-        await sessions.guard({
-          url: 'http://127.0.0.1/x',
-          kind: 'subresource',
-          top: 'http://127.0.0.1/',
-        })
-      ).allowed,
+      (await sessions.guard({ url: 'http://127.0.0.1/x', kind: 'subresource', top: TOP })).allowed,
     ).toBe(false);
+    expect((await sessions.guard({ url: OWN, kind: 'subresource', top: TOP })).allowed).toBe(false);
   });
 });

@@ -16,6 +16,7 @@ describe.skipIf(!executable)(`acting on a page in a real browser (${reason})`, (
         'Form',
         `<h1>Search</h1><input aria-label="Query" id="q"><button onclick="document.title = 'clicked'">Go</button>
          <form action="/submitted"><input aria-label="Terms" name="q"></form>
+         <button disabled>Off</button>
          <a href="/to-public">public</a> <a href="/to-private">private</a>`,
       ),
       '/submitted': page('Submitted', 'done'),
@@ -104,6 +105,17 @@ describe.skipIf(!executable)(`acting on a page in a real browser (${reason})`, (
     await expect(world.page.click({ ref: "e1'] >> text=x", signal: never })).rejects.toMatchObject({
       code: 'element-not-found',
     });
+  });
+
+  it('says an element that is there but cannot be clicked (disabled, hidden) could not be used, within the time limit', async () => {
+    await open();
+
+    const started = performance.now();
+
+    await expect(
+      world.page.click({ ref: await refOf('button "Off"'), signal: never }),
+    ).rejects.toMatchObject({ code: 'element-not-found' });
+    expect(performance.now() - started).toBeLessThan(8000);
   });
 
   it('takes a JPEG of the window within the byte limit, and refuses to when it cannot', async () => {

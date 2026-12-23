@@ -269,6 +269,37 @@ trust stays one. The cost is that agents take turns on one page, and one can lea
 another does not expect it; each call says where the page is after it. A sub-agent that needs its
 own page should be given its own session by a later change, not a second path around the gate.
 
+## The closing guardrail
+
+Three executable checks keep every navigation behind the policy.
+
+- `driver/__tests__/navigation-guardrail.real.test.ts` (a real Chrome, headless, against a local
+  server that counts what it is asked for) opens a page for each way a page can reach an address:
+  a script setting `location`, `location.replace`, `window.open`, a form submitted by a script, a
+  meta refresh, an iframe, an image, a script element, a stylesheet, `fetch`, `XMLHttpRequest`,
+  `sendBeacon`, a hyperlink ping, a WebSocket, an EventSource and a clicked link, each aimed at an
+  address on the loopback interface that the policy refuses. The server must see none of them, and
+  no WebSocket upgrade. It also sends the page by server redirect to loopback, `file:`, a private
+  address, the cloud metadata address and `data:`, and sends it directly to `file:`, `data:`,
+  `javascript:`, `view-source:`, `chrome:`, `blob:` and `ftp:`; each is refused. It is skipped, with
+  the reason in the test name, when no Chrome or Chromium is found.
+- `tools/__tests__/navigation-guardrail.test.ts` (the fake driver) runs the same table through the
+  tools and the session guard: a refused address starts nothing and asks no one, a page cannot
+  reach it as a navigation or as a subresource, the block list beats the allow list, and the allow
+  list never opens an address the policy blocks.
+- `driver/__tests__/one-door.test.ts` scans the production source: `playwright-core` is imported
+  only by the driver files, and no other file calls a method that navigates or intercepts. A lint
+  rule that does the same in the editor follows in the next change.
+
+Writing it showed that a `data:` or `chrome:` address never makes a request a route can refuse, so
+`goto` asked the guard only for web addresses and the page sat on the refused page for a moment.
+The page object now asks the guard for every address it is sent to, before it is sent, as well as
+the route asking for every request.
+
+Hostile pages (a thousand popups, an endless or two-gigabyte response, a download, an alert loop,
+a camera request, a page that tells the model to visit a local address) are in
+`playwright-driver.hostile.real.test.ts` and `tools/__tests__/browser-tools.hostile.test.ts`.
+
 ## The dependency
 
 `playwright-core` 1.66.1 (Apache-2.0) drives a browser that is already on the machine. It has no

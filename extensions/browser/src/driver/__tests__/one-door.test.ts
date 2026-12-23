@@ -1,0 +1,47 @@
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const SRC = path.join(import.meta.dirname, '..', '..');
+const DOORS = new Set([
+  'driver/playwright-driver.service.ts',
+  'driver/playwright-page.service.ts',
+  // Types only: the page's view of its browser.
+  'driver/playwright-page.types.ts',
+]);
+
+async function productionSources(): Promise<{ file: string; text: string }[]> {
+  const entries = await readdir(SRC, { withFileTypes: true, recursive: true });
+  const files = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
+    .map((entry) => path.relative(SRC, path.join(entry.parentPath, entry.name)))
+    .filter((file) => !file.includes('__tests__') && !file.startsWith('testing'));
+
+  return Promise.all(
+    files.map(async (file) => ({ file, text: await readFile(path.join(SRC, file), 'utf8') })),
+  );
+}
+
+describe('nothing outside the Playwright driver files can drive a browser', () => {
+  it('imports playwright-core only in the driver files', async () => {
+    const importing = (await productionSources())
+      .filter(({ text }) => /from 'playwright(-core)?'|require\('playwright/u.test(text))
+      .map(({ file }) => file);
+
+    expect(new Set(importing)).toEqual(DOORS);
+  });
+
+  it('calls no browser, page or context method that navigates or intercepts outside them', async () => {
+    const calls =
+      /\.(goto|newPage|newContext|route|unroute|routeWebSocket|setContent|launch|launchPersistentContext)\(/u;
+    const offenders = (await productionSources())
+      .filter(({ file }) => !DOORS.has(file))
+      // The port's own methods (`page.goto` of a DriverPage) are the guarded ones.
+      .filter(({ text }) =>
+        calls.test(text.replaceAll(/\b(page|driver|this)\.(goto|launch)\(/gu, '')),
+      )
+      .map(({ file }) => file);
+
+    expect(offenders).toEqual([]);
+  });
+});

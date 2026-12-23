@@ -46,6 +46,22 @@ describe.skipIf(!executable)(`the Playwright driver with a real browser (${reaso
         response.writeHead(302, { location: `http://app.example.test:${live.server.port}/landed` });
         response.end();
       },
+      '/chain-1': (_request, response) => {
+        response.writeHead(301, {
+          location: `http://app.example.test:${live.server.port}/chain-2`,
+        });
+        response.end();
+      },
+      '/chain-2': (_request, response) => {
+        response.writeHead(302, {
+          location: `http://app.example.test:${live.server.port}/chain-3`,
+        });
+        response.end();
+      },
+      '/chain-3': (_request, response) => {
+        response.writeHead(307, { location: `http://app.example.test:${live.server.port}/landed` });
+        response.end();
+      },
       '/hostile-cookies': (_request, response) => {
         response.writeHead(302, {
           location: `http://app.example.test:${live.server.port}/whoami`,
@@ -116,6 +132,17 @@ describe.skipIf(!executable)(`the Playwright driver with a real browser (${reaso
     });
 
     expect(location.url).toBe(world.server.url('/landed'));
+  });
+
+  it('follows a chain of redirects (301, 302, 307) to the page it ends on, each hop through the guard', async () => {
+    const location = await world.page.goto({ url: world.server.url('/chain-1'), signal: never });
+
+    expect(location.url).toBe(world.server.url('/landed'));
+    expect(world.server.hits.filter((hit) => hit.startsWith('/chain'))).toEqual([
+      '/chain-1',
+      '/chain-2',
+      '/chain-3',
+    ]);
   });
 
   it('keeps a cookie set on a redirect, so the page it leads to is served with it', async () => {
