@@ -73,7 +73,7 @@ describe('browser_open and browser_navigate', () => {
     expect(result).toMatchObject({
       isError: true,
       content:
-        'Tool browser_open failed: Addresses on this machine or its network are never visited.',
+        'Tool browser_open failed: That address is never visited: it is link-local, a cloud metadata, shared, reserved or not an address of a machine.',
     });
     expect(world.driver.browsers).toHaveLength(0);
     expect(world.gate.requests).toEqual([]);

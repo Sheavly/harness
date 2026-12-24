@@ -47,10 +47,13 @@ export function loopbackNetwork(): NetworkAccess {
 
 /** A guard made of the URL policy alone: what the real session would answer without asking anyone. */
 export function policyGuard(blockedOrigins: readonly string[] = []): RequestGuard {
-  return async ({ url }) => {
-    const decision = decideUrl({ url, blockedOrigins });
+  return async ({ url, reach }) => {
+    // A request that says nothing of who made it is a public page's, as in the session's guard.
+    const decision = decideUrl({ url, blockedOrigins, reach: reach ?? 'public' });
 
-    return decision.allowed ? { allowed: true, url: decision.url } : { allowed: false };
+    return decision.allowed
+      ? { allowed: true, url: decision.url, scope: decision.scope }
+      : { allowed: false };
   };
 }
 
@@ -94,7 +97,7 @@ export async function startPageServer(routes: Record<string, Handler> = {}): Pro
     hits,
     upgrades,
     connections: () => connections,
-    url: (target) => `http://app.example.test:${port}${target}`,
+    url: (target) => `http://app.example.com:${port}${target}`,
     localUrl: (target) => `http://127.0.0.1:${port}${target}`,
     close: () =>
       new Promise((resolve) => {

@@ -3,10 +3,13 @@ import type { LookupAddress } from 'node:dns';
 import { Agent } from 'undici';
 import { withAbort } from '@sheavly/tools/web-fetch/abort.helper';
 import { resolvePublicHost } from '@sheavly/tools/web-fetch/address.helper';
-import { assertAllowedUrl, isPublicAddress } from '@sheavly/tools/web-fetch/address.utils';
+import { classifyIpAddress, mayReach } from '../url-policy/ip-address.utils.js';
+import { ALLOWED_PROTOCOLS } from '../url-policy/url-policy.constants.js';
+import type { AddressClass, HostClass } from '../url-policy/url-policy.types.js';
+import { classifyHost } from '../url-policy/url-policy.utils.js';
 import type { NetworkAccess } from './browser-driver.types.js';
-import { NETWORK_POLICY } from './driver.constants.js';
-import { NoPublicAddressError } from './driver.errors.js';
+import { LOOPBACK_ADDRESSES } from './driver.constants.js';
+import { NoReachableAddressError } from './driver.errors.js';
 
 /**
  * A connection pinned to `addresses`, which were checked: the name is never resolved again, so the
@@ -19,7 +22,7 @@ export function pinnedAgent(addresses: readonly LookupAddress[]): Agent {
   const first = addresses[0];
 
   if (!first) {
-    throw new NoPublicAddressError();
+    throw new NoReachableAddressError();
   }
 
   return new Agent({
@@ -38,30 +41,74 @@ export function pinnedAgent(addresses: readonly LookupAddress[]): Agent {
   });
 }
 
+/** The address a host written as one is, with its family, or null when it is a name. */
+function literalOf(hostname: string): LookupAddress | null {
+  const address = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
+  const family = isIP(address);
+
+  return family === 4 || family === 6 ? { address, family } : null;
+}
+
 /**
- * The network as `web_fetch` reaches it, except that the connection may use every address of the
- * host: the name is resolved once, every address must be public (one that is not refuses the whole
- * host), and the connection is pinned to those addresses. The browser itself never resolves a
- * name. `resolve` is the resolver, a parameter so a test can name the answer.
+ * Whether every address is where the host's name says (`lookup`: a public name has public
+ * addresses only, a local network name private or loopback ones, an address itself whatever it
+ * is) and none is further than `reach`. An address that is never reached fails it.
  */
-export function publicNetwork(
+function acceptable(params: {
+  addresses: readonly LookupAddress[];
+  lookup: Extract<HostClass, { lookup: unknown }>['lookup'];
+  reach: AddressClass;
+}): boolean {
+  const { addresses, lookup, reach } = params;
+
+  return (
+    addresses.length > 0 &&
+    addresses.every(({ address }) => {
+      const scope = classifyIpAddress(address);
+
+      if (scope === null || !mayReach({ reach, scope })) {
+        return false;
+      }
+
+      return lookup === 'public' ? scope === 'public' : lookup === 'none' || scope !== 'public';
+    })
+  );
+}
+
+/**
+ * The network the browser reaches, which is the only way it does: the name is resolved once (a
+ * name on this machine is never looked up and goes to 127.0.0.1 then ::1; an address is its own),
+ * every address must be where the name says and no further than the request's `reach`, and the
+ * connection is pinned to those addresses. A public name that resolves to a private or loopback
+ * address is refused whole (a name made to point inside); a local network name that resolves to a
+ * public one is too. The browser itself never resolves a name. `resolve` is the resolver, a
+ * parameter so a test can name the answer.
+ */
+export function pinnedNetwork(
   resolve: (hostname: string) => Promise<LookupAddress[]> = resolvePublicHost,
 ): NetworkAccess {
   return {
-    dispatcherFor: async ({ url, signal }) => {
-      const hostname = assertAllowedUrl({
-        url,
-        policy: { ...NETWORK_POLICY, maxBytes: 1, timeoutMs: 1 },
-      });
-      const family = isIP(hostname);
-      const addresses = family
-        ? [{ address: hostname, family }]
-        : await withAbort({ operation: resolve(hostname), signal });
+    dispatcherFor: async ({ url, signal, reach }) => {
+      if (!ALLOWED_PROTOCOLS.includes(url.protocol) || url.username || url.password) {
+        throw new NoReachableAddressError();
+      }
+
+      const hostname = url.hostname.replace(/\.+$/u, '').toLowerCase();
+      const host = classifyHost(hostname);
+
+      if ('refusal' in host || !mayReach({ reach, scope: host.scope })) {
+        throw new NoReachableAddressError();
+      }
+
+      const addresses =
+        host.lookup === 'none'
+          ? [literalOf(hostname) ?? LOOPBACK_ADDRESSES].flat()
+          : await withAbort({ operation: resolve(hostname), signal });
 
       signal.throwIfAborted();
 
-      if (addresses.length === 0 || addresses.some(({ address }) => !isPublicAddress(address))) {
-        throw new NoPublicAddressError();
+      if (!acceptable({ addresses, lookup: host.lookup, reach })) {
+        throw new NoReachableAddressError();
       }
 
       return pinnedAgent(addresses);

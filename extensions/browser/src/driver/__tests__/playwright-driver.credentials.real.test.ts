@@ -25,7 +25,7 @@ describe.skipIf(!executable)(`credentials of a page across two origins (${reason
   const world = useRealBrowser({
     executable: executable!,
     routes: (live) => {
-      const other = (target: string) => `http://other.example.test:${live.server.port}${target}`;
+      const other = (target: string) => `http://other.example.com:${live.server.port}${target}`;
       const record = (path: string) => (request: { headers: Seen['headers'] }) =>
         seen.push({ host: String(request.headers.host), path, headers: request.headers });
 
@@ -68,7 +68,7 @@ describe.skipIf(!executable)(`credentials of a page across two origins (${reason
     expect(String(first?.headers.cookie)).toContain('session=OWN-SESSION');
 
     // The origin it was sent on to gets none of it.
-    expect(second?.host).toContain('other.example.test');
+    expect(second?.host).toContain('other.example.com');
 
     const received = JSON.stringify(second?.headers);
 

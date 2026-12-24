@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuardRequest, GuardVerdict } from '../browser-driver.types.js';
 import { serveRequest } from '../request-flow.helper.js';
-import type { HopRequest, HopResponse } from '../request-flow.types.js';
+import type { HopRequest, HopResponse, HopSend } from '../request-flow.types.js';
 
 const OK: HopResponse = {
   status: 200,
@@ -25,9 +25,9 @@ function world(params: { pages: Record<string, HopResponse>; refused?: readonly 
 
     return params.refused?.includes(request.url)
       ? { allowed: false }
-      : { allowed: true, url: request.url };
+      : { allowed: true, url: request.url, scope: 'public' };
   };
-  const fetchHop = async (request: HopRequest): Promise<HopResponse> => {
+  const fetchHop = async (request: HopSend): Promise<HopResponse> => {
     fetched.push(request);
 
     return params.pages[request.url] ?? OK;
@@ -35,6 +35,7 @@ function world(params: { pages: Record<string, HopResponse>; refused?: readonly 
   const serve = (request: Partial<HopRequest> & { url: string }, navigation = false) =>
     serveRequest({
       navigation,
+      reach: 'public',
       guard,
       fetchHop,
       maxHops: 3,
@@ -60,10 +61,11 @@ describe('serving one request of the browser', () => {
     const asked: string[] = [];
     const outcome = await serveRequest({
       navigation: false,
+      reach: 'public',
       maxHops: 1,
       withCookies: async () => ({}),
       storeCookies: async () => undefined,
-      guard: async () => ({ allowed: true, url: 'https://normalised.example/' }),
+      guard: async () => ({ allowed: true, url: 'https://normalised.example/', scope: 'public' }),
       fetchHop: async (request) => {
         asked.push(request.url);
 
@@ -150,8 +152,9 @@ describe('serving one request of the browser', () => {
     expect(await serve({ url: 'https://a.example/' }, true)).toEqual({
       kind: 'redirect',
       to: 'https://b.example/next',
+      reach: 'public',
     });
-    expect(asked).toEqual([{ url: 'https://a.example/', kind: 'navigation' }]);
+    expect(asked).toEqual([{ url: 'https://a.example/', kind: 'navigation', reach: 'public' }]);
     expect(fetched).toHaveLength(1);
   });
 

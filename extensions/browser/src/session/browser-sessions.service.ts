@@ -141,7 +141,8 @@ export class BrowserSessions {
    * anyone is asked. An allowed answer carries the address to visit.
    */
   screen(url: unknown): VisitDecision {
-    return this.options.gate.checkSubresource(url);
+    // The agent itself asks here, so it reaches as far as an address can be reached.
+    return this.options.gate.checkSubresource({ url, reach: 'loopback' });
   }
 
   /** Whether a browser is started or starting. */

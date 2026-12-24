@@ -30,7 +30,11 @@ export class FakePage implements DriverPage {
   constructor(private readonly params: LaunchParams) {}
 
   async goto(params: { url: string }): Promise<PageLocation> {
-    const verdict = await this.params.guard({ url: params.url, kind: 'navigation' });
+    const verdict = await this.params.guard({
+      url: params.url,
+      kind: 'navigation',
+      reach: 'loopback',
+    });
 
     if (!verdict.allowed) {
       throw new PageActionError('blocked');

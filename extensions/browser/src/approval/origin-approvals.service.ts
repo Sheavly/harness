@@ -1,6 +1,6 @@
 import { keepsFit } from '@sheavly/extension/approval/approval-keeps.utils';
 import { BLANK_PAGE } from '../url-policy/url-policy.constants.js';
-import type { BrowserOrigin } from '../url-policy/url-policy.types.js';
+import type { AddressClass, BrowserOrigin } from '../url-policy/url-policy.types.js';
 import { decideUrl } from '../url-policy/url-policy.utils.js';
 import { NEW_ORIGIN_REASON } from './origin-approvals.constants.js';
 import type {
@@ -60,7 +60,11 @@ export class OriginApprovals {
   /** Decides one visit. Visit the `url` of an allowed answer, never the string that was given. */
   async check(request: VisitRequest): Promise<VisitDecision> {
     const { url, tool, callId, signal } = request;
-    const decision = decideUrl({ url, blockedOrigins: this.blocked });
+    const decision = decideUrl({
+      url,
+      blockedOrigins: this.blocked,
+      ...(request.reach && { reach: request.reach }),
+    });
 
     if (!decision.allowed) {
       return decision;
@@ -107,8 +111,8 @@ export class OriginApprovals {
    * policy and the block list decide, and nobody is asked, since a page may need many hosts and
    * a page could otherwise fill the user's screen with questions. The page was itself allowed.
    */
-  checkSubresource(url: unknown): VisitDecision {
-    return decideUrl({ url, blockedOrigins: this.blocked });
+  checkSubresource(params: { url: unknown; reach: AddressClass }): VisitDecision {
+    return decideUrl({ ...params, blockedOrigins: this.blocked });
   }
 
   /**
@@ -119,8 +123,12 @@ export class OriginApprovals {
    * The URL policy and the block list decide first, so a refused address stays refused, and an
    * address in both lists is blocked. `top` is the address of the page that made the request.
    */
-  checkFirstParty(params: { url: unknown; top: unknown }): VisitDecision {
-    const decision = decideUrl({ url: params.url, blockedOrigins: this.blocked });
+  checkFirstParty(params: { url: unknown; top: unknown; reach: AddressClass }): VisitDecision {
+    const decision = decideUrl({
+      url: params.url,
+      blockedOrigins: this.blocked,
+      reach: params.reach,
+    });
 
     if (!decision.allowed) {
       return decision;
@@ -145,8 +153,8 @@ export class OriginApprovals {
    * A navigation the page started when no tool call is running (a timer, a script): allowed only
    * for an origin that is already known, never asked about, since no call is there to ask for.
    */
-  checkKnown(url: unknown): VisitDecision {
-    const decision = decideUrl({ url, blockedOrigins: this.blocked });
+  checkKnown(params: { url: unknown; reach: AddressClass }): VisitDecision {
+    const decision = decideUrl({ ...params, blockedOrigins: this.blocked });
 
     if (!decision.allowed) {
       return decision;

@@ -20,17 +20,19 @@ export async function decideRequest(params: {
   request: GuardRequest;
 }): Promise<VisitDecision> {
   const { gate, strict, call, request } = params;
+  // A request that says nothing of who made it is a public page's: it reaches the least.
+  const reach = request.reach ?? 'public';
 
   if (strict && request.kind !== 'navigation') {
-    return gate.checkFirstParty({ url: request.url, top: request.top });
+    return gate.checkFirstParty({ url: request.url, top: request.top, reach });
   }
 
   if (request.kind === 'subresource') {
-    return gate.checkSubresource(request.url);
+    return gate.checkSubresource({ url: request.url, reach });
   }
 
   if (!call) {
-    return gate.checkKnown(request.url);
+    return gate.checkKnown({ url: request.url, reach });
   }
 
   return gate.check({
@@ -39,10 +41,13 @@ export async function decideRequest(params: {
     callId: call.callId,
     signal: call.signal,
     approvedOnce: call.approvedOnce,
+    reach,
   });
 }
 
 /** The driver's answer for a decision: where to go, or no, with no reason the page could read. */
 export function verdictOf(decision: VisitDecision): GuardVerdict {
-  return decision.allowed ? { allowed: true, url: decision.url } : { allowed: false };
+  return decision.allowed
+    ? { allowed: true, url: decision.url, scope: decision.scope }
+    : { allowed: false };
 }

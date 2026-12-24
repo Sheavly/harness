@@ -1,3 +1,4 @@
+import { narrower } from '../url-policy/ip-address.utils.js';
 import type { RequestKind } from './browser-driver.types.js';
 import { REDIRECT_STATUSES } from './driver.constants.js';
 import { redirectedHeaders, withoutCookie } from './redirect-headers.utils.js';
@@ -60,11 +61,13 @@ function followingRequest(params: {
 export async function serveRequest(params: ServeParams): Promise<FlowOutcome> {
   const { navigation, guard, fetchHop, maxHops, withCookies } = params;
   let current = params.request;
+  let { reach } = params;
 
   for (let hop = 0; hop <= maxHops; hop += 1) {
     const verdict = await guard({
       url: current.url,
       kind: kindOf({ navigation, subframe: params.subframe ?? false }),
+      reach,
       ...(params.top !== undefined && { top: params.top }),
     });
 
@@ -76,6 +79,7 @@ export async function serveRequest(params: ServeParams): Promise<FlowOutcome> {
     const cookies = await withCookies(verdict.url);
     const response = await fetchHop({
       ...sent,
+      reach,
       headers: { ...withoutCookie(sent.headers), ...cookies },
     });
 
@@ -91,8 +95,13 @@ export async function serveRequest(params: ServeParams): Promise<FlowOutcome> {
       return { kind: 'refused' };
     }
 
+    // The next hop reaches no further than this one's address does: a chain that went through a
+    // public address never comes back to the local network or to this machine, nor one that went
+    // through the local network back to this machine.
+    reach = narrower({ first: reach, second: verdict.scope });
+
     if (navigation) {
-      return { kind: 'redirect', to: target };
+      return { kind: 'redirect', to: target, reach };
     }
 
     const next = followingRequest({ request: sent, response, target });

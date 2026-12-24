@@ -43,20 +43,31 @@ logged, shown and sent to the model without leaking a query.
   character, a line separator or a backslash is refused outright, because a browser strips or
   rewrites those and a parser would then disagree with it. A URL over 2048 characters is refused.
 - **Credentials.** `http://good@evil` is refused whatever the host.
-- **Hosts.** `localhost` and `*.localhost`, `.local`, `.internal`, `.lan`, `.home.arpa` and a few
-  more private suffixes, and any name with no dot (it resolves through the machine's own search
-  domains) are refused. IPv4 loopback, this-network, private, carrier-grade NAT, link-local
-  (with the cloud metadata address), documentation, benchmarking, multicast and reserved ranges
-  are refused; IPv6 is allowed only inside global unicast (`2000::/3`), minus documentation and
-  protocol-assignment ranges, and an address that embeds IPv4 (mapped, NAT64, 6to4) is public
-  only when the embedded address is.
+- **Hosts: three classes.** Every address is `loopback` (`localhost`, `*.localhost`, 127/8, `::1`),
+  `lan` (10/8, 172.16/12, 192.168/16, IPv6 unique-local `fc00::/7`, and the names `*.local`,
+  `*.lan`, `*.internal`, `*.home.arpa`, `*.test` and any name with no dot) or `public`. All three
+  can be visited by the agent, each origin (port included) after the question. Never reached, by
+  anyone: link-local 169.254/16 and `fe80::/10` (cloud metadata), the AWS IPv6 metadata range
+  `fd00:ec2::/32` (compared on the parsed groups, so every spelling is caught), carrier-grade NAT
+  100.64/10 (with 100.100.100.200), this-network 0/8 (`0.0.0.0`, `::`), documentation,
+  benchmarking, multicast and reserved ranges, and the names `.localdomain`, `.intranet`, `.corp`,
+  `.home`, `.private`. A decimal, octal or hex spelling of 127.0.0.1 is read by the URL parser into
+  127.0.0.1 before it is judged, and an IPv4-mapped IPv6 address is the IPv4 address it holds, so
+  `::ffff:127.0.0.1` is loopback and `::ffff:169.254.169.254` is refused. Other IPv6 is public
+  only inside global unicast (`2000::/3`), minus documentation and protocol-assignment ranges.
+- **Who may reach what (three levels, as in Private Network Access).** A request carries a
+  `reach`, the narrowest class of every document that could have made it: a public page reaches
+  only public addresses, a LAN page LAN and public ones (never this machine), a page on this
+  machine all three. A redirect chain takes the strictest: after a public hop no LAN or loopback
+  hop, after a LAN hop no loopback hop. The agent itself, with a tool call, reaches all three.
 - **Origins.** The canonical form is `scheme://host[:port]`: lower case, punycode host (so a
   look-alike name is shown as `xn--...`), no trailing dot, default port left out. `example.com.`
   and `example.com` are one origin, so a block entry cannot be dodged with a dot.
 - **The block list wins; the allow list skips only the question.** `blockedOrigins` always
   refuses. The allow list (`browser.allowed-origins`) is not an input of `decideUrl` at all: it is
-  read after the policy has allowed a URL, only to skip the approval, so an allowed
-  `http://localhost` is still refused. `parseOriginList` reads either setting into canonical
+  read after the policy has allowed a URL, only to skip the approval: an allowed
+  `http://localhost:3000` or `http://192.168.1.20` is visited without a question, and an allowed
+  metadata address is still refused. `parseOriginList` reads either setting into canonical
   origins and counts the entries that are not an origin (no path, query, fragment or credentials
   allowed); the caller reports those, because a block entry that is dropped blocks nothing.
 - **Visit the answer, not the question.** An allowed decision carries `url`, the normalised
@@ -74,7 +85,7 @@ goes through, in this order:
 2. **The session's memory.** An origin the user allowed for the session is not asked twice; an
    origin the user refused stays refused for the session, and is not asked again.
 3. **The allowed origins** (`browser.allowed-origins`) and the blank page need no question. This
-   comes after the policy, so an allowed `http://localhost` is still refused.
+   comes after the policy, so an allowed metadata address is still refused.
 4. **The question**, through the `APPROVALS` service (grants `approval:request` and
    `approval:keep`), offering approve (this visit only), allow for the session (what it keeps is
    the origin) and skip. The question names the tool and the origin and nothing from the URL's
@@ -94,8 +105,9 @@ One gate serves one session, so a sub-agent that shares the extension shares wha
 
 ## One door to Playwright
 
-`driver/playwright-driver.service.ts` and `driver/playwright-page.service.ts` are the only files
-that import `playwright-core`; everything else talks to the `BrowserDriver` port
+`driver/playwright-driver.service.ts`, `driver/playwright-page.service.ts` and
+`driver/playwright-request.service.ts` (who made a request) are the only files that import
+`playwright-core` (apart from the types of `driver/playwright-page.types.ts`); everything else talks to the `BrowserDriver` port
 (`driver/browser-driver.types.ts`), and the unit tests use a fake behind it. They are `service`
 files (they own the browser) because every module file has one of the repository's file kinds, and
 they are named `playwright-*` so one rule can say where Playwright may be called. A browser that
@@ -341,6 +353,59 @@ be reached, at the cost that a page which loads from its own subdomains or CDNs,
 partner, looks or works worse (see "What decides"). Strict mode does not stop a page from sending
 what it holds to its **own** origin, which the page's author controls, and it does not stop an
 origin the user allowed from doing the same.
+
+**Local servers and the local network: who made a request (`reachOf` in the driver).** Probed with
+a real Chrome 153: a request at interception shows its frame (`request.frame()`) and the frame
+chain up to the main frame, with the url of each document; `Referer` is set by the browser but
+absent for `data:` and sandboxed documents, and `Origin`/`Sec-Fetch-Site` are not shown, so none of
+the headers is relied on. A subresource (a script, image, fetch, beacon, event stream, also from a
+worker) is attributed to its frame, and reaches no further than the narrowest document of the
+chain: a public frame inside a page on this machine reaches only public addresses. An empty frame
+(`about:blank`, `about:srcdoc`) takes its parent's origin; a `data:` or `blob:` document, a frame
+whose url is unknown and a request with no frame are public (what cannot be attributed is public).
+A navigation is either the driver's own (a visit of the agent, or the next hop of a chain,
+carrying the reach it was allowed with) or one the page made; Chrome does not say which document
+made the latter (a frame can navigate its parent or the top page, a window its opener), so it
+reaches no further than every document of that page does and than the floor of the page (below).
+So a public iframe doing `top.location = 'http://localhost:…'` is refused. The
+cost: a page on this machine that holds a public frame cannot navigate to a local address with a
+link or a script while that frame is there (the agent's own tool call still can). Local `https`
+with a self-signed certificate is refused (the connection is made by Node, which does not trust it).
+
+**A page is never upgraded: the floor, and a brand-new page.** A popup, a frame that removes
+itself or the old document of the page can be gone, or still be running, when the request it made
+reaches the route, so what exists then cannot say who made it. A page that goes from a public site
+to a local one keeps the old document alive until the new one commits, and the browser names both
+by the same frame. So a page is never taken to a more private place than a document it has run.
+Each page of the driver has a floor: the narrowest reach of every document any of its frames has
+run (every document comes through the route, and every frame navigation the browser reports also
+counts, so `data:` and `blob:` documents are public; an empty frame takes its creator's). The
+floor only narrows and is never reset. A page-made navigation reaches no further than the narrower
+of the documents the page holds and its floor. When the agent's own visit goes to a destination
+more private than the floor (public to local network or this machine, local network to this
+machine), the driver retires the page and opens a brand-new one for that visit, with a new floor:
+the old page stops being current in the same call, before anything is awaited, and is closed
+after, with every window the driver did not make. Every request whose page is not a current page of
+the driver (a retired page, a popup, any other window) is refused outright, whatever its frame
+says. A request with no page at all (a worker the browser does not tie to a frame) is a public
+page's: a shared worker that outlived a retirement can reach public addresses only, and Chrome ends
+it with its last client. Not a rule of timing: it holds however late the old page's requests arrive.
+Measured: the reviewer's two probes (a public or local network page looping `location`, and
+firing `fetch`, `sendBeacon`, images, scripts and `pagehide`, `beforeunload`, `unload` and
+`visibilitychange` handlers while the agent goes to a local page) reached the decoy before this and
+do not in 50 runs each, and the popup cases in 50 runs. Page-made subresource requests are
+attributed by the frame that made them: a public frame that fetches and removes itself, inside a
+local page, reached nothing in 200 runs, so they are not held to the floor (that would break the
+API calls of a local page that holds a third-party frame). A redirect of the agent's visit from a
+public to a local address is refused (the chain takes the strictest class), and what a click or
+typing starts is page-made: it is held to the floor and never gets a fresh page. The cost, in plain
+words: moving from a more public site to a more private one in one visit loses the page's in-page
+state (sessionStorage, history, scroll, open dialogs); cookies and localStorage stay, they belong
+to the browser context. After a public document has loaded anywhere in a page (a third-party
+frame on a local page), the page itself cannot navigate to local addresses; the agent's own next
+visit opens a new page for that. `Cross-Origin-Opener-Policy` is not relied on (it is ignored on
+insecure http origins on the local network) and not added; `Sec-Fetch-Site` is not computed for
+the requests Node sends, so a local server sees none.
 
 What does not work, and why:
 

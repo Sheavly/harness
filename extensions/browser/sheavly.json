@@ -28,7 +28,7 @@
       "name": "browser.allowed-origins",
       "type": "string-list",
       "default": [],
-      "description": "Origins (scheme://host[:port]) the agent may visit without asking. This only skips the question: an address the built-in policy refuses (localhost, private networks) stays refused."
+      "description": "Origins (scheme://host[:port]) the agent may visit without asking. This only skips the question: an address the built-in policy refuses (cloud metadata, link-local, shared address space) stays refused. A local address such as http://localhost:3000 or http://192.168.1.20 may be listed to skip the question."
     },
     {
       "name": "browser.blocked-origins",

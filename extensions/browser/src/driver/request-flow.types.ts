@@ -1,3 +1,4 @@
+import type { AddressClass } from '../url-policy/url-policy.types.js';
 import type { RequestGuard } from './browser-driver.types.js';
 
 /** One request on the network, as the browser made it (its cookies added by the caller). */
@@ -7,6 +8,9 @@ export type HopRequest = {
   headers: Readonly<Record<string, string>>;
   body: Uint8Array | null;
 };
+
+/** A request as it is sent: with how far the chain it belongs to may reach, for the network to hold to. */
+export type HopSend = HopRequest & { reach: AddressClass };
 
 /** What the network answered, decoded, with its cookies and redirect apart from the headers. */
 export type HopResponse = {
@@ -24,7 +28,7 @@ export type HopResponse = {
 export type FlowOutcome =
   | { kind: 'response'; response: HopResponse }
   | { kind: 'refused' }
-  | { kind: 'redirect'; to: string };
+  | { kind: 'redirect'; to: string; reach: AddressClass };
 
 /** A cookie to keep in the browser: always one of the host that set it, as `Domain` is ignored. */
 export type StoredCookie = {
@@ -48,8 +52,10 @@ export type ServeParams = {
   subframe?: boolean;
   /** The address of the page that made the request, for the guard. */
   top?: string;
+  /** How far whoever made the request may reach; each hop narrows it to its own address's scope. */
+  reach: AddressClass;
   guard: RequestGuard;
-  fetchHop: (request: HopRequest) => Promise<HopResponse>;
+  fetchHop: (request: HopSend) => Promise<HopResponse>;
   maxHops: number;
   /** Headers to add to a request just before it is sent (the browser's cookies for that URL). */
   withCookies: (url: string) => Promise<Readonly<Record<string, string>>>;

@@ -43,28 +43,28 @@ describe.skipIf(!executable)(`the Playwright driver with a real browser (${reaso
         response.end();
       },
       '/redirect-public': (_request, response) => {
-        response.writeHead(302, { location: `http://app.example.test:${live.server.port}/landed` });
+        response.writeHead(302, { location: `http://app.example.com:${live.server.port}/landed` });
         response.end();
       },
       '/chain-1': (_request, response) => {
         response.writeHead(301, {
-          location: `http://app.example.test:${live.server.port}/chain-2`,
+          location: `http://app.example.com:${live.server.port}/chain-2`,
         });
         response.end();
       },
       '/chain-2': (_request, response) => {
         response.writeHead(302, {
-          location: `http://app.example.test:${live.server.port}/chain-3`,
+          location: `http://app.example.com:${live.server.port}/chain-3`,
         });
         response.end();
       },
       '/chain-3': (_request, response) => {
-        response.writeHead(307, { location: `http://app.example.test:${live.server.port}/landed` });
+        response.writeHead(307, { location: `http://app.example.com:${live.server.port}/landed` });
         response.end();
       },
       '/hostile-cookies': (_request, response) => {
         response.writeHead(302, {
-          location: `http://app.example.test:${live.server.port}/whoami`,
+          location: `http://app.example.com:${live.server.port}/whoami`,
           'set-cookie': [
             'forever=1; Path=/; Max-Age=999999999999',
             'far=1; Path=/; Expires=Fri, 31 Dec 9999 23:59:59 GMT',
@@ -75,7 +75,7 @@ describe.skipIf(!executable)(`the Playwright driver with a real browser (${reaso
       },
       '/login-redirect': (_request, response) => {
         response.writeHead(302, {
-          location: `http://app.example.test:${live.server.port}/whoami`,
+          location: `http://app.example.com:${live.server.port}/whoami`,
           'set-cookie': ['hop=1; Path=/', 'gone=1; Path=/; Max-Age=0'],
         });
         response.end();
@@ -191,7 +191,10 @@ describe.skipIf(!executable)(`the Playwright driver with a real browser (${reaso
 
   it('refuses the page itself at a refused address, and reports no failure it did not cause', async () => {
     await expect(
-      world.page.goto({ url: world.server.localUrl('/secret-direct'), signal: never }),
+      world.page.goto({
+        url: `http://169.254.169.254:${world.server.port}/secret-direct`,
+        signal: never,
+      }),
     ).rejects.toMatchObject({ code: 'blocked' });
     expect(secretHits()).toEqual([]);
     expect(world.problems).toEqual([]);

@@ -2,7 +2,7 @@ import type {
   ApprovalRequester,
   ExtensionApprovalRequest,
 } from '@sheavly/extension/run-services/run-services.types';
-import type { BrowserOrigin, UrlRefusal } from '../url-policy/url-policy.types.js';
+import type { AddressClass, BrowserOrigin, UrlRefusal } from '../url-policy/url-policy.types.js';
 
 /** The id of the tool call a visit belongs to, as the approvals service takes it. */
 export type VisitCallId = ExtensionApprovalRequest['callId'];
@@ -13,7 +13,8 @@ export type VisitRefusal =
 
 /** What may be visited, and the address to visit; or why not, as a fixed code that holds no URL. */
 export type VisitDecision =
-  { allowed: true; origin: BrowserOrigin; url: string } | { allowed: false; reason: VisitRefusal };
+  | { allowed: true; origin: BrowserOrigin; url: string; scope: AddressClass }
+  | { allowed: false; reason: VisitRefusal };
 
 /** A browser tool, as the user reads it in a question. */
 export type BrowserToolName =
@@ -33,6 +34,11 @@ export type VisitRequest = {
   callId: VisitCallId;
   /** Aborts the wait for an answer when the tool call is cancelled. */
   signal: AbortSignal;
+  /**
+   * How far whoever asks may reach: `loopback` when the agent itself goes to the address (the
+   * default), the initiator's for a navigation a page or a redirect leads to.
+   */
+  reach?: AddressClass | undefined;
   /**
    * The origins the user allowed once during this call, kept by whoever runs the call and dropped
    * with it. A call reaches the gate more than once for one visit, and must be asked only once.

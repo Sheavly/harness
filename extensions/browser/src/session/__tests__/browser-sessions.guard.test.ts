@@ -147,7 +147,7 @@ describe('what decides the requests of the browser', () => {
   it('refuses a navigation to an address the policy blocks, and asks nobody', async () => {
     const world = sessionWorld();
 
-    await expect(world.visit('http://127.0.0.1:8080/admin')).rejects.toMatchObject({
+    await expect(world.visit('http://169.254.169.254/latest/meta-data/')).rejects.toMatchObject({
       code: 'blocked',
     });
     expect(world.gate.requests).toEqual([]);

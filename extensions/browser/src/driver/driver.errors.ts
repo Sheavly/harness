@@ -45,10 +45,14 @@ export class DownloadRefusedError extends Error {
   }
 }
 
-/** A host has no address, or one that is not public: the request is refused and nothing is sent. */
-export class NoPublicAddressError extends Error {
+/**
+ * A host has no address that may be reached from where the request comes (one that is not where
+ * its name says, or further than the requester may reach, or never reached at all): the request
+ * is refused and nothing is sent.
+ */
+export class NoReachableAddressError extends Error {
   constructor() {
-    super('The host has no public address.');
-    this.name = 'NoPublicAddressError';
+    super('The host has no address that may be reached from here.');
+    this.name = 'NoReachableAddressError';
   }
 }

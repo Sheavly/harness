@@ -21,7 +21,7 @@ describe.skipIf(!executable)(`acting on a page in a real browser (${reason})`, (
       ),
       '/submitted': page('Submitted', 'done'),
       '/to-public': (_request, response) => {
-        response.writeHead(302, { location: `http://app.example.test:${live.server.port}/landed` });
+        response.writeHead(302, { location: `http://app.example.com:${live.server.port}/landed` });
         response.end();
       },
       '/to-private': (_request, response) => {

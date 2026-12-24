@@ -55,7 +55,7 @@ describe.skipIf(!executable)(`a page that loads from another origin (${reason})`
   describe.each(MODES)('$name', (mode) => {
     let gate: ReturnType<typeof openTestGate> | undefined;
     // The server starts after the routes are made, so its port is read when a request comes.
-    const third = (target: string) => `http://third.example.test:${world.server.port}${target}`;
+    const third = (target: string) => `http://third.example.com:${world.server.port}${target}`;
     const guard = async (request: GuardRequest): Promise<GuardVerdict> => {
       // The page itself was chosen by the user, as a tool call would have asked.
       if (request.kind === 'navigation') {

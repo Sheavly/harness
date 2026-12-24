@@ -80,7 +80,7 @@ describe.skipIf(!executable)(`what the driver does to every page (${reason})`, (
     executable: executable!,
     limits: { actionTimeoutMs: 6000, requestTimeoutMs: 3000 },
     // Everything is allowed here: what is asked is what the browser does by its own options.
-    guard: async ({ url }) => ({ allowed: true, url }),
+    guard: async ({ url }) => ({ allowed: true, url, scope: 'public' }),
     routes: () => ({
       '/sw-page': html(`<script>
         navigator.serviceWorker.register('/sw.js').then(

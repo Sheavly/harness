@@ -32,6 +32,12 @@ as untrusted data, and says only a fixed sentence when it fails:
 | `browser_extract_text` | none                     | The visible text of the page.                         |
 | `browser_close`        | none                     | Ends the browser and discards everything it stored.   |
 
+The agent can open local development servers (`localhost`, `127.0.0.1`) and devices on the local
+network (`192.168.x.x`, `10.x.x.x`, `*.local`, `*.lan`): each origin, port included, is asked about
+once, or listed in `browser.allowed-origins`. A public page can never make the browser reach this
+machine or the local network by any route, a page on the local network reaches the network but not
+this machine, and cloud metadata and link-local addresses are never reached.
+
 By default a page that was allowed to load can send what it holds, including text the agent typed
 into it, to any public origin without a question: only a navigation of the page itself asks. Turn
 on the user setting `browser.block-third-party-requests` (strict mode) to refuse every request for
