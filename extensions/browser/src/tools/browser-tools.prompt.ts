@@ -29,11 +29,23 @@ export const BROWSER_PROMPTS = {
   type: `Type text into the element a snapshot named by its reference, and press Enter when asked. What you type is not repeated back. ${VISITS}`,
   width: 'The width of the page area in pixels, a whole number from 320 to 3840',
   height: 'The height of the page area in pixels, a whole number from 320 to 2160',
+  direction: 'Which way to scroll',
+  pixels: 'How many pixels to scroll, a whole number from 1 to 5000 (600 when left out)',
+  dragTo: 'The reference of the element to drop on. Leave out when dx and dy are given.',
+  dx: 'How far to drag to the right in pixels (left when negative), a whole number',
+  dy: 'How far to drag down in pixels (up when negative), a whole number',
   close: 'Close the browser. Its cookies and everything it stored are discarded.',
 };
 
 /** The description of `browser_resize`. */
 export const RESIZE_DESCRIPTION = `Set the size of the page area the browser lays pages out in and screenshots show, in pixels (width 320 to 3840, height 320 to 2160), for the open page and every page after it until the browser is closed. It does not move or resize a window. A very large size can make a screenshot lower in quality. ${UNTRUSTED}`;
+
+/** The descriptions of the tools that act with the pointer. */
+export const POINTER_DESCRIPTIONS = {
+  hover: `Move the pointer over the element a snapshot named by its reference, for a menu or a tip that shows only on hover. Take a new snapshot afterwards. ${UNTRUSTED}`,
+  scroll: `Scroll the page up, down, left or right by a number of pixels (600 by default), or bring the element a snapshot named into view: give a direction or a reference, not both. A new snapshot or screenshot shows where it scrolled to. ${UNTRUSTED}`,
+  drag: `Drag the element a snapshot named onto another one, or by dx and dy pixels (to move a slider): give the element to drop on or dx and dy, not both. Take a new snapshot afterwards. ${UNTRUSTED}`,
+};
 
 /** The description of `browser_snapshot`, with the most bytes it returns. */
 export function snapshotDescription(maxBytes: number): string {

@@ -469,12 +469,21 @@ system has is the one used, as in `web_fetch`.
 
 ## The tools
 
-Nine tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
-`browser_click`, `browser_type`, `browser_resize`, `browser_extract_text`, `browser_close`) share
-the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
+Twelve tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+`browser_click`, `browser_type`, `browser_resize`, `browser_hover`, `browser_scroll`,
+`browser_drag`, `browser_extract_text`, `browser_close`) share the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
 `width`, `height`): never the id of a task or a session. A reference is letters and digits only, because it is the one thing that is put
 in a selector.
 
+- **Pointer tools (`browser_hover`, `browser_scroll`, `browser_drag`).** All three take a reference
+  from a snapshot, as a click does, and say where the page is afterwards. A scroll is a mouse wheel
+  over the middle of the page (so the page cannot tell it from a user's), by 1 to 5000 pixels in one
+  of four directions (600 when none is given), or `scrollIntoViewIfNeeded` on an element; exactly
+  one of a direction and a reference is taken, and a snapshot or a screenshot taken afterwards shows
+  where it went. A drag goes from one element onto another (HTML5 drag and drop works), or by
+  `dx` and `dy` of at most 3840 pixels each from the middle of the element, in eight steps (a
+  slider); both are bounded and a call that names both ways, or none, is refused with a fixed
+  sentence. What a drag or a hover makes a page do on its own is held to the same rules as a click.
 - **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers, 320 to
   3840 and 320 to 2160 (`VIEWPORT_LIMITS`), refused outside them before anything reaches the page.
   The driver sets the size the page is laid out in (`setViewportSize`, a call only the driver files

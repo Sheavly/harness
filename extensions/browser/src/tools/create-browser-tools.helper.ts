@@ -1,5 +1,6 @@
-import { createBrowserActTools } from './browser-act.tool.js';
+import { createBrowserActTools, createBrowserCloseTool } from './browser-act.tool.js';
 import { createBrowserPageTools } from './browser-page.tool.js';
+import { createBrowserPointerTools } from './browser-pointer.tool.js';
 import type { BrowserToolsServices } from './browser-tools.types.js';
 
 /**
@@ -8,5 +9,10 @@ import type { BrowserToolsServices } from './browser-tools.types.js';
  * `browser_resize`, `browser_extract_text` and `browser_close`. The names are the manifest's `tools`.
  */
 export function createBrowserTools(services: BrowserToolsServices) {
-  return [...createBrowserPageTools(services), ...createBrowserActTools(services)];
+  return [
+    ...createBrowserPageTools(services),
+    ...createBrowserActTools(services),
+    ...createBrowserPointerTools(services),
+    createBrowserCloseTool(services),
+  ];
 }

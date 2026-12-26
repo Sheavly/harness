@@ -1,4 +1,7 @@
 import type {
+  ConsoleEntry,
+  DragTarget,
+  ScrollTarget,
   BrowserDriver,
   DriverBrowser,
   DriverPage,
@@ -24,6 +27,16 @@ export class FakePage implements DriverPage {
   /** When set, the next page actions fail with it. */
   failure: PageFailure | undefined;
   closedCount = 0;
+  readonly hovered: string[] = [];
+  readonly scrolled: ScrollTarget[] = [];
+  readonly dragged: { from: string; to: DragTarget }[] = [];
+  readonly pressed: string[] = [];
+  readonly selected: { ref: string; choice: { value: string } | { label: string } }[] = [];
+  /** The moves through history that were asked for, in order. */
+  readonly moves: string[] = [];
+  /** What the console holds; a read empties it. */
+  consoleEntries: ConsoleEntry[] = [];
+  consoleDropped = 0;
   /** Every size the page area was set to, in order. */
   readonly resized: { width: number; height: number }[] = [];
   /** Where the page is; a test may set it to a hostile title or the error page. */
@@ -88,6 +101,60 @@ export class FakePage implements DriverPage {
   async resize(params: { width: number; height: number }): Promise<void> {
     this.failIfScripted();
     this.resized.push({ width: params.width, height: params.height });
+  }
+
+  async hover(params: { ref: string }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.hovered.push(params.ref);
+
+    return this.where;
+  }
+
+  async scroll(params: { target: ScrollTarget }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.scrolled.push(params.target);
+
+    return this.where;
+  }
+
+  async drag(params: { from: string; to: DragTarget }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.dragged.push({ from: params.from, to: params.to });
+
+    return this.where;
+  }
+
+  async press(params: { key: string }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.pressed.push(params.key);
+
+    return this.where;
+  }
+
+  async select(params: {
+    ref: string;
+    choice: { value: string } | { label: string };
+  }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.selected.push({ ref: params.ref, choice: params.choice });
+
+    return this.where;
+  }
+
+  async history(params: { move: 'back' | 'forward' | 'reload' }): Promise<PageLocation> {
+    this.failIfScripted();
+    this.moves.push(params.move);
+
+    return this.where;
+  }
+
+  async takeConsole(): Promise<{ entries: ConsoleEntry[]; dropped: number }> {
+    const taken = { entries: this.consoleEntries, dropped: this.consoleDropped };
+
+    this.consoleEntries = [];
+    this.consoleDropped = 0;
+
+    return taken;
   }
 
   async click(params: { ref: string }): Promise<PageLocation> {

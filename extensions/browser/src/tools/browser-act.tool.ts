@@ -139,7 +139,7 @@ function createResizeTool(services: BrowserToolsServices) {
 }
 
 /** `browser_close`: ends the browser, and with it every cookie and everything it stored. */
-function createCloseTool(services: BrowserToolsServices) {
+export function createBrowserCloseTool(services: BrowserToolsServices) {
   return defineTool({
     name: 'browser_close',
     description: BROWSER_PROMPTS.close,
@@ -161,6 +161,5 @@ export function createBrowserActTools(services: BrowserToolsServices) {
     createClickTool(services),
     createTypeTool(services),
     createResizeTool(services),
-    createCloseTool(services),
   ];
 }

@@ -17,6 +17,12 @@ export const REFUSAL_MESSAGES: Record<VisitRefusal, string> = {
   'third-party-blocked': 'This request was blocked: it is for a website other than the page.',
 };
 
+/** What a tool says of a call that names where to go in two ways, or in none. */
+export const SCROLL_CHOICE_MESSAGE =
+  'Give either a direction (with pixels, if you like) or an element reference, not both and not neither.';
+export const DRAG_CHOICE_MESSAGE =
+  'Give either the reference of the element to drop on, or dx and dy, not both and not neither.';
+
 /** What a tool says of a failure it has no sentence for: the library's own text is never shown. */
 export const ACTION_FAILED_MESSAGE = 'The browser action failed.';
 

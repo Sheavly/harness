@@ -10,6 +10,10 @@ const DOORS = new Set([
   'driver/playwright-page.service.ts',
   // What every page is held to whatever it does: its dialogs, downloads, sockets and documents.
   'driver/playwright-page-guards.service.ts',
+  // What a page does to its document: read it, and act on it with the pointer and the keyboard.
+  'driver/playwright-page-actions.service.ts',
+  // What a page told of itself: its console, its errors and its failed requests.
+  'driver/playwright-page-console.service.ts',
   // The size the agent set for the page area, kept for the page that takes a page's place.
   'driver/playwright-page-viewport.service.ts',
   // Reads who made a request from what the library shows of it.

@@ -14,6 +14,9 @@
     "browser_click",
     "browser_type",
     "browser_resize",
+    "browser_hover",
+    "browser_scroll",
+    "browser_drag",
     "browser_extract_text",
     "browser_close"
   ],

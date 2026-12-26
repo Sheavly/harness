@@ -82,7 +82,25 @@ export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   'element-not-found':
     'That element could not be used: no element has that reference, or it is hidden, covered or disabled. Take a new snapshot and choose another.',
   'too-large': 'The result was larger than the limit.',
+  'no-earlier-page': 'There is no earlier page in the history of this page.',
+  'no-later-page': 'There is no later page in the history of this page.',
 };
+
+/** The most pixels one scroll moves, and what it moves when no number is given. */
+export const MAX_SCROLL_PIXELS = 5000;
+export const DEFAULT_SCROLL_PIXELS = 600;
+
+/** How long a scroll is given to settle (a page may scroll smoothly) before the page is read. */
+export const SCROLL_SETTLE_MS = 150;
+
+/** The farthest a drag by an offset goes in either direction, and the steps it moves in. */
+export const MAX_DRAG_OFFSET = 3840;
+export const DRAG_STEPS = 8;
+
+/** The console of a page: the most entries kept (the oldest are dropped), and the cut of each part. */
+export const MAX_CONSOLE_ENTRIES = 200;
+export const MAX_CONSOLE_TEXT = 500;
+export const MAX_CONSOLE_URL = 300;
 
 /** The JPEG qualities a screenshot is tried at, best first, until it fits the byte limit. */
 export const SCREENSHOT_QUALITIES: readonly number[] = [70, 45, 25, 10];

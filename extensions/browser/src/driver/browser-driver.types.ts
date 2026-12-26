@@ -91,10 +91,35 @@ export type PageFailure =
   | 'too-many-pages'
   | 'page-closed'
   | 'element-not-found'
-  | 'too-large';
+  | 'too-large'
+  | 'no-earlier-page'
+  | 'no-later-page';
 
 /** Where the page is. */
 export type PageLocation = { url: string; title: string };
+
+/** Where a scroll goes: a way and a number of pixels, or to an element a snapshot named. */
+export type ScrollTarget =
+  | { kind: 'direction'; direction: 'up' | 'down' | 'left' | 'right'; pixels: number }
+  | { kind: 'element'; ref: string };
+
+/** Where a drag ends: on an element a snapshot named, or this many pixels from where it began. */
+export type DragTarget =
+  { kind: 'element'; ref: string } | { kind: 'offset'; dx: number; dy: number };
+
+/** What a page told of itself since the last read: one entry of the console. */
+export type ConsoleEntry =
+  | { kind: 'console'; level: string; text: string }
+  | { kind: 'error'; text: string }
+  | {
+      kind: 'request';
+      method: string;
+      /** The address without its query and fragment: both can hold what the page keeps secret. */
+      url: string;
+      /** The status of the answer; none when the request failed before one. */
+      status: number | null;
+      failure: 'blocked' | 'failed' | null;
+    };
 
 /** One page of the browser. */
 export type DriverPage = {
@@ -130,6 +155,35 @@ export type DriverPage = {
     submit: boolean;
     signal: AbortSignal;
   }) => Promise<PageLocation>;
+  /** Moves the pointer over the element named by `ref`; `element-not-found` when there is none. */
+  hover: (params: { ref: string; signal: AbortSignal }) => Promise<PageLocation>;
+  /** Scrolls the page, or brings an element into view. */
+  scroll: (params: { target: ScrollTarget; signal: AbortSignal }) => Promise<PageLocation>;
+  /** Drags the element named by `from` onto another, or by an offset (a slider). */
+  drag: (params: { from: string; to: DragTarget; signal: AbortSignal }) => Promise<PageLocation>;
+  /**
+   * Presses a key or a chord. The caller has put it to the allow-list (`checkKey`): the driver
+   * sends it to the page as it is given.
+   */
+  press: (params: { key: string; signal: AbortSignal }) => Promise<PageLocation>;
+  /** Picks an option of a native `<select>` by its value or its label. */
+  select: (params: {
+    ref: string;
+    choice: { value: string } | { label: string };
+    signal: AbortSignal;
+  }) => Promise<PageLocation>;
+  /**
+   * Moves one step back or forward in the history of this page, or loads it again. The address it
+   * goes to is held to the guard and to what this page may reach, as any move the page makes: one
+   * that is more private than a document the page has run is refused, and the page stays where it
+   * is. A page that replaced another has none of its history (`no-earlier-page`).
+   */
+  history: (params: {
+    move: 'back' | 'forward' | 'reload';
+    signal: AbortSignal;
+  }) => Promise<PageLocation>;
+  /** What the page logged, threw and failed to load since the last read, which empties it. */
+  takeConsole: () => Promise<{ entries: ConsoleEntry[]; dropped: number }>;
   /** Where the page is now. */
   location: () => Promise<PageLocation>;
   close: () => Promise<void>;

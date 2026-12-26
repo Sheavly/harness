@@ -18,7 +18,21 @@ describe('the browser tools', () => {
     const { tools } = toolWorld();
     const fields = tools.flatMap((tool) => Object.keys(tool.inputSchema.shape));
 
-    expect(new Set(fields)).toEqual(new Set(['url', 'ref', 'text', 'submit', 'width', 'height']));
+    expect(new Set(fields)).toEqual(
+      new Set([
+        'url',
+        'ref',
+        'text',
+        'submit',
+        'width',
+        'height',
+        'direction',
+        'pixels',
+        'to',
+        'dx',
+        'dy',
+      ]),
+    );
   });
 
   it('refuse a call with a missing or empty field before anything starts', async () => {

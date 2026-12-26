@@ -26,7 +26,7 @@ describe('sharing the browser tools with sub-agents', () => {
   it('takes them back when the extension stops, so a sub-agent started afterwards has none', async () => {
     const { shared, host } = await activateBrowser();
 
-    expect(shared.tools).toHaveLength(9);
+    expect(shared.tools).toHaveLength(12);
 
     await host.deactivate();
 
