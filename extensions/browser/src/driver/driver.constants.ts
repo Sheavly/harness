@@ -13,6 +13,14 @@ export const MAX_REDIRECT_HOPS = 5;
 /** The size of the window the pages are drawn in. */
 const VIEWPORT = { width: 1280, height: 800 } as const;
 
+/** The smallest and the largest page area, in pixels, that `browser_resize` sets. */
+export const VIEWPORT_LIMITS = {
+  minWidth: 320,
+  maxWidth: 3840,
+  minHeight: 320,
+  maxHeight: 2160,
+} as const;
+
 /**
  * What the browser context is made with, besides where it lives: no download is accepted, no
  * service worker may register (one is a second place a page runs, and fetches, on its own), and
@@ -77,7 +85,7 @@ export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
 };
 
 /** The JPEG qualities a screenshot is tried at, best first, until it fits the byte limit. */
-export const SCREENSHOT_QUALITIES: readonly number[] = [70, 45, 25];
+export const SCREENSHOT_QUALITIES: readonly number[] = [70, 45, 25, 10];
 
 /** What a reference from a snapshot looks like: the only thing put in a selector. */
 export const ELEMENT_REF_PATTERN = /^[A-Za-z0-9]{1,24}$/u;

@@ -8,6 +8,10 @@ const DOORS = new Set([
   // The running browser: the requests it serves, its pages and its windows.
   'driver/playwright-browser.service.ts',
   'driver/playwright-page.service.ts',
+  // What every page is held to whatever it does: its dialogs, downloads, sockets and documents.
+  'driver/playwright-page-guards.service.ts',
+  // The size the agent set for the page area, kept for the page that takes a page's place.
+  'driver/playwright-page-viewport.service.ts',
   // Reads who made a request from what the library shows of it.
   'driver/playwright-request.service.ts',
   'driver/playwright-relay-route.service.ts',

@@ -21,16 +21,17 @@ The tools, all on the session's one browser. Each takes plain fields (never a ta
 id), goes through the URL policy and the approval gate, caps what it returns, returns page content
 as untrusted data, and says only a fixed sentence when it fails:
 
-| Tool                   | Input                    | What it does                                          |
-| ---------------------- | ------------------------ | ----------------------------------------------------- |
-| `browser_open`         | `url`                    | Starts the browser if needed and visits a page.       |
-| `browser_navigate`     | `url`                    | Visits another page in the open browser.              |
-| `browser_snapshot`     | none                     | The page as an accessibility tree, with `[ref=...]`.  |
-| `browser_screenshot`   | none                     | A JPEG of the window, as an image, within a byte cap. |
-| `browser_click`        | `ref`                    | Clicks the element a snapshot named.                  |
-| `browser_type`         | `ref`, `text`, `submit?` | Types into it, and presses Enter if asked.            |
-| `browser_extract_text` | none                     | The visible text of the page.                         |
-| `browser_close`        | none                     | Ends the browser and discards everything it stored.   |
+| Tool                   | Input                    | What it does                                                 |
+| ---------------------- | ------------------------ | ------------------------------------------------------------ |
+| `browser_open`         | `url`                    | Starts the browser if needed and visits a page.              |
+| `browser_navigate`     | `url`                    | Visits another page in the open browser.                     |
+| `browser_snapshot`     | none                     | The page as an accessibility tree, with `[ref=...]`.         |
+| `browser_screenshot`   | none                     | A JPEG of the window, as an image, within a byte cap.        |
+| `browser_click`        | `ref`                    | Clicks the element a snapshot named.                         |
+| `browser_type`         | `ref`, `text`, `submit?` | Types into it, and presses Enter if asked.                   |
+| `browser_resize`       | `width`, `height`        | Sets the size of the page area (320 to 3840 by 320 to 2160). |
+| `browser_extract_text` | none                     | The visible text of the page.                                |
+| `browser_close`        | none                     | Ends the browser and discards everything it stored.          |
 
 The agent can open local development servers (`localhost`, `127.0.0.1`) and devices on the local
 network (`192.168.x.x`, `10.x.x.x`, `*.local`, `*.lan`) with no question by default. Text on a page

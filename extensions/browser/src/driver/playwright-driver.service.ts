@@ -28,6 +28,9 @@ export class PlaywrightDriver implements BrowserDriver {
 
     return chromium.launchPersistentContext(params.profileDir, {
       ...CONTEXT_OPTIONS,
+      // A window follows its size, so a page of one that the user resizes is laid out again; the
+      // size is only fixed once the agent sets it. Without a window it is the same every run.
+      viewport: headless ? CONTEXT_OPTIONS.viewport : null,
       executablePath: params.executablePath,
       headless,
       args: chromeArgs(port),

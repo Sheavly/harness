@@ -8,12 +8,14 @@ import {
   REDIRECT_COMMIT_MS,
   SCREENSHOT_QUALITIES,
 } from './driver.constants.js';
-import { DownloadRefusedError, PageActionError } from './driver.errors.js';
+import { PageActionError } from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
 import { isOwnNavigation } from './own-navigation.utils.js';
-import { asActionError, isExpectedLocation } from './page-failure.utils.js';
+import { asActionError } from './page-failure.utils.js';
 import { truncateUtf8 } from './page-text.utils.js';
 import { DocumentFloor } from './document-floor.service.js';
+import { PageGuards } from './playwright-page-guards.service.js';
+import { PageViewport } from './playwright-page-viewport.service.js';
 import type { PageHost } from './playwright-page.types.js';
 
 /**
@@ -36,26 +38,30 @@ export class PlaywrightPage implements DriverPage {
   /** The navigation the driver itself is making, and how far it may reach, until it ends. */
   private driven: { url: string; reach: AddressClass } | null = null;
   private navigating = false;
+  private readonly viewport = new PageViewport();
   private following: Promise<void> | null = null;
   /** Navigations of the main frame that have been asked for and have not ended. */
   private navigationsOpen = 0;
+
+  private readonly guards: PageGuards;
 
   constructor(
     private page: Page,
     private readonly host: PageHost,
   ) {
+    this.guards = new PageGuards(host);
     this.watch(page);
+  }
+
+  /** Whether `page` is this page's current page: a page being retired, or retired, is not. */
+  owns(page: Page): boolean {
+    return !this.retiring && page === this.page;
   }
 
   /**
    * The main frame of `page` was sent elsewhere: remember where and how far the chain it is part
    * of may reach, for whoever follows it.
    */
-  /** Whether `page` is this page's current page: a page being retired, or retired, is not. */
-  owns(page: Page): boolean {
-    return !this.retiring && page === this.page;
-  }
-
   noteRedirect(params: { page: Page; to: string; reach: AddressClass }): boolean {
     if (!this.owns(params.page)) {
       return false;
@@ -119,29 +125,7 @@ export class PlaywrightPage implements DriverPage {
   }
 
   private watch(page: Page): void {
-    const { host } = this;
-
-    page.on('dialog', (dialog) => {
-      // Leaving a page is allowed, so a page cannot trap the agent; every other dialog is refused.
-      host.settle(dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss());
-    });
-    page.on('close', () => host.endStreamsOf(page));
-    // A socket of this page is relayed, or closed: the browser has none of its own.
-    host.settle(page.routeWebSocket(/.*/u, (route) => host.relaySocket({ page, route })));
-    page.on('download', (download) => {
-      host.report(new DownloadRefusedError());
-      host.settle(download.cancel());
-    });
-    const { floor } = this;
-
-    page.on('framenavigated', (frame) => {
-      floor.note(frame.url());
-
-      // The page may not be left at a file, a data address or the like by anything it does itself.
-      if (frame === page.mainFrame() && !isExpectedLocation(frame.url())) {
-        host.settle(page.goto('about:blank'));
-      }
-    });
+    this.guards.watch({ page, floor: this.floor });
     // What a call waits for after a click: the navigations of the main frame still open.
     const isMainNavigation = (request: Request) =>
       request.isNavigationRequest() && request.frame() === page.mainFrame();
@@ -283,6 +267,8 @@ export class PlaywrightPage implements DriverPage {
 
     const fresh = await this.host.newPage();
 
+    await this.viewport.applyTo(fresh);
+
     this.page = fresh;
     this.floor = new DocumentFloor();
     this.navigationsOpen = 0;
@@ -290,6 +276,13 @@ export class PlaywrightPage implements DriverPage {
     this.retiring = false;
     this.host.settle(old.close({ runBeforeUnload: false }));
     this.host.closeForeignWindows();
+  }
+
+  async resize(params: { width: number; height: number; signal: AbortSignal }): Promise<void> {
+    await this.run({
+      signal: params.signal,
+      operation: () => this.viewport.set({ ...params, page: this.page }),
+    });
   }
 
   /** A failed navigation leaves the browser's error page behind: start again on a new page. */

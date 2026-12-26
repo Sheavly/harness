@@ -106,8 +106,11 @@ One gate serves one session, so a sub-agent that shares the extension shares wha
 
 ## One door to Playwright
 
-`driver/playwright-driver.service.ts`, `driver/playwright-page.service.ts` and
-`driver/playwright-request.service.ts` (who made a request) and `driver/playwright-stream.service.ts` (which requests the browser makes itself) are the only files that import
+`driver/playwright-driver.service.ts` (the launch), `driver/playwright-browser.service.ts` (the
+running browser), `driver/playwright-page.service.ts` (a page), `driver/playwright-page-guards.service.ts`
+(what every page is held to), `driver/playwright-page-viewport.service.ts` (the size the agent set),
+`driver/playwright-request.service.ts` (who made a request) and `driver/playwright-stream.service.ts`
+(which requests the browser makes itself) are the only files that import
 `playwright-core` (apart from the types of `driver/playwright-page.types.ts`); everything else talks to the `BrowserDriver` port
 (`driver/browser-driver.types.ts`), and the unit tests use a fake behind it. They are `service`
 files (they own the browser) because every module file has one of the repository's file kinds, and
@@ -466,12 +469,24 @@ system has is the one used, as in `web_fetch`.
 
 ## The tools
 
-Eight tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
-`browser_click`, `browser_type`, `browser_extract_text`, `browser_close`) share the one session.
-Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`): never the id of a
-task or a session. A reference is letters and digits only, because it is the one thing that is put
+Nine tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+`browser_click`, `browser_type`, `browser_resize`, `browser_extract_text`, `browser_close`) share
+the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
+`width`, `height`): never the id of a task or a session. A reference is letters and digits only, because it is the one thing that is put
 in a selector.
 
+- **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers, 320 to
+  3840 and 320 to 2160 (`VIEWPORT_LIMITS`), refused outside them before anything reaches the page.
+  The driver sets the size the page is laid out in (`setViewportSize`, a call only the driver files
+  may make, by the lint rule) and keeps it for the page that takes this one's place when a visit
+  to a more private address replaces it; it lasts as long as the browser (a closed or crashed
+  browser starts at the default 1280 by 800 again). It does not move or resize a window: with a
+  window the size is the page area the agent set, whatever the window is. A browser with a window
+  starts with no fixed size, so the page follows the window when the user resizes it (measured: a
+  fixed size does not follow, and none does), until the agent sets one. A screenshot is a picture
+  of that area; at the largest size the quality is lowered (70, 45, 25, 10) until the picture is
+  within the byte limit, and only when not even the lowest fits is it refused with the fixed
+  sentence (a page of noise at 3840 by 2160 came to 708 KB).
 - **Policy and approval.** `browser_open` and `browser_navigate` hold the address to the URL policy
   and the block list before any browser starts (a refused address starts nothing and asks no one),
   then the visit goes through the guard, which asks about a new origin for that call. A click or a

@@ -115,6 +115,12 @@ export type DriverPage = {
    * `too-large` when it cannot be made that small.
    */
   screenshot: (params: { maxBytes: number; signal: AbortSignal }) => Promise<Uint8Array>;
+  /**
+   * Sets the size of the page area, in pixels, for this page and every page that takes its place
+   * (a visit to a more private address makes a new one). The caller keeps the size within
+   * `VIEWPORT_LIMITS`.
+   */
+  resize: (params: { width: number; height: number; signal: AbortSignal }) => Promise<void>;
   /** Clicks the element a snapshot named by `ref`; `element-not-found` when there is none. */
   click: (params: { ref: string; signal: AbortSignal }) => Promise<PageLocation>;
   /** Types `text` into the element named by `ref`, and presses Enter when `submit`. */

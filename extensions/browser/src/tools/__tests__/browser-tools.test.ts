@@ -18,7 +18,7 @@ describe('the browser tools', () => {
     const { tools } = toolWorld();
     const fields = tools.flatMap((tool) => Object.keys(tool.inputSchema.shape));
 
-    expect(new Set(fields)).toEqual(new Set(['url', 'ref', 'text', 'submit']));
+    expect(new Set(fields)).toEqual(new Set(['url', 'ref', 'text', 'submit', 'width', 'height']));
   });
 
   it('refuse a call with a missing or empty field before anything starts', async () => {
@@ -214,6 +214,51 @@ describe('acting on the page', () => {
       expect(world.page().clicked).toEqual([]);
     },
   );
+
+  it('sets the size of the page area, says the new size, and is shared like the other tools', async () => {
+    const world = toolWorld();
+
+    await world.call('browser_open', { url: SITE });
+
+    const result = await world.call('browser_resize', { width: 1024, height: 768 });
+
+    expect(result.isError).toBe(false);
+    expect(result.content).toContain('The page area is now 1024 by 768 pixels.');
+    expect(world.page().resized).toEqual([{ width: 1024, height: 768 }]);
+  });
+
+  it.each([
+    [320, 320, true],
+    [3840, 2160, true],
+    [319, 768, false],
+    [3841, 768, false],
+    [1024, 319, false],
+    [1024, 2161, false],
+    [1024.5, 768, false],
+    [-1, 768, false],
+    ['1024', 768, false],
+    [Number.NaN, 768, false],
+  ])(
+    'takes the size %j by %j: %s, and only a size in bounds reaches the page',
+    async (width, height, ok) => {
+      const world = toolWorld();
+
+      await world.call('browser_open', { url: SITE });
+
+      expect((await world.call('browser_resize', { width, height })).isError).toBe(!ok);
+      expect(world.page().resized).toEqual(ok ? [{ width, height }] : []);
+    },
+  );
+
+  it('refuses a missing field, and a call with no browser open', async () => {
+    const world = toolWorld();
+
+    expect((await world.call('browser_resize', { width: 800, height: 600 })).isError).toBe(true);
+    await world.call('browser_open', { url: SITE });
+    expect((await world.call('browser_resize', { width: 800 })).isError).toBe(true);
+    expect((await world.call('browser_resize', { height: 600 })).isError).toBe(true);
+    expect(world.page().resized).toEqual([]);
+  });
 
   it('closes the browser, and says when none was open', async () => {
     const world = toolWorld();

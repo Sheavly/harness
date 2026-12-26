@@ -27,8 +27,13 @@ export const BROWSER_PROMPTS = {
   navigate: `Visit another page in the open browser. ${VISITS} ${UNTRUSTED}`,
   click: `Click the element a snapshot named by its reference. A click that opens another page is a visit: ${VISITS} Take a new snapshot afterwards.`,
   type: `Type text into the element a snapshot named by its reference, and press Enter when asked. What you type is not repeated back. ${VISITS}`,
+  width: 'The width of the page area in pixels, a whole number from 320 to 3840',
+  height: 'The height of the page area in pixels, a whole number from 320 to 2160',
   close: 'Close the browser. Its cookies and everything it stored are discarded.',
 };
+
+/** The description of `browser_resize`. */
+export const RESIZE_DESCRIPTION = `Set the size of the page area the browser lays pages out in and screenshots show, in pixels (width 320 to 3840, height 320 to 2160), for the open page and every page after it until the browser is closed. It does not move or resize a window. A very large size can make a screenshot lower in quality. ${UNTRUSTED}`;
 
 /** The description of `browser_snapshot`, with the most bytes it returns. */
 export function snapshotDescription(maxBytes: number): string {
