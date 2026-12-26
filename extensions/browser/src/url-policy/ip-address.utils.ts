@@ -1,4 +1,5 @@
-import { IPV4_NON_PUBLIC } from './url-policy.constants.js';
+import { IPV4_LAN, IPV4_LOOPBACK, IPV4_NON_PUBLIC, SCOPE_RANK } from './url-policy.constants.js';
+import type { AddressClass } from './url-policy.types.js';
 
 /** The address as one number, or null unless it is four plain decimal parts of 0 to 255. */
 function parseIpv4(address: string): number | null {
@@ -21,19 +22,33 @@ function parseIpv4(address: string): number | null {
   return value;
 }
 
-function isPublicIpv4Number(value: number): boolean {
-  return !IPV4_NON_PUBLIC.some(([first, prefix]) => {
-    const size = 2 ** (32 - prefix);
+function inRange(params: { value: number; range: readonly [number, number] }): boolean {
+  const [first, prefix] = params.range;
+  const size = 2 ** (32 - prefix);
 
-    return Math.floor(value / size) === Math.floor(first / size);
-  });
+  return Math.floor(params.value / size) === Math.floor(first / size);
 }
 
-/** Whether `address` is a public dotted IPv4 address; anything that does not parse is not. */
-export function isPublicIpv4(address: string): boolean {
-  const value = parseIpv4(address);
+function isPublicIpv4Number(value: number): boolean {
+  return !IPV4_NON_PUBLIC.some((range) => inRange({ value, range }));
+}
 
-  return value !== null && isPublicIpv4Number(value);
+/**
+ * Where an IPv4 address is: loopback (127/8), the local network (10/8, 172.16/12, 192.168/16),
+ * public, or null for every other range (this network, carrier-grade NAT with a cloud's metadata
+ * address, link-local with the cloud metadata address, multicast, reserved ...), which is never
+ * reached.
+ */
+function classifyIpv4Number(value: number): AddressClass | null {
+  if (inRange({ value, range: IPV4_LOOPBACK })) {
+    return 'loopback';
+  }
+
+  if (IPV4_LAN.some((range) => inRange({ value, range }))) {
+    return 'lan';
+  }
+
+  return isPublicIpv4Number(value) ? 'public' : null;
 }
 
 /** The 16-bit groups of one side of an address, or null. A dotted IPv4 may only end the last side. */
@@ -117,7 +132,7 @@ function embeddedAddressVerdict(groups: readonly number[]): boolean | null {
  * ranges, and an address that embeds an IPv4 one (mapped, NAT64, 6to4) is public only when the
  * embedded address is. An address that does not parse is not.
  */
-export function isPublicIpv6(address: string): boolean {
+function isPublicIpv6(address: string): boolean {
   const groups = parseIpv6(address);
 
   if (!groups) {
@@ -140,4 +155,58 @@ export function isPublicIpv6(address: string): boolean {
   const documentation = (g0 === 0x2001 && g1 === 0x0db8) || (g0 === 0x3fff && g1 < 0x1000);
 
   return !protocolAssignment && !documentation;
+}
+
+/**
+ * Where an IPv6 address (no brackets) is: loopback (::1), the local network (unique-local
+ * fc00::/7, except the cloud metadata range fd00:ec2::/32, which holds fd00:ec2::254 in every way
+ * it can be written, since the groups are what is compared), public (as `isPublicIpv6` says), or
+ * null for everything else (link-local, multicast, the unspecified address, reserved and
+ * translation ranges that embed a non-public IPv4 address). An IPv4-mapped address is the IPv4
+ * address it holds, so `::ffff:127.0.0.1` is loopback and `::ffff:169.254.169.254` is refused.
+ */
+function classifyIpv6(address: string): AddressClass | null {
+  const groups = parseIpv6(address);
+
+  if (!groups) {
+    return null;
+  }
+
+  const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = groups;
+  const zeroHead = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+
+  if (zeroHead && g5 === 0 && g6 === 0 && g7 === 1) {
+    return 'loopback';
+  }
+
+  if (zeroHead && g5 === 0xffff) {
+    return classifyIpv4Number(g6 * 65536 + g7);
+  }
+
+  if ((g0 & 0xfe00) === 0xfc00) {
+    return g0 === 0xfd00 && g1 === 0x0ec2 ? null : 'lan';
+  }
+
+  return isPublicIpv6(address) ? 'public' : null;
+}
+
+/** Where an address is, as `classifyIpv4Number` and `classifyIpv6` say; null when it is never reached. */
+export function classifyIpAddress(address: string): AddressClass | null {
+  if (address.includes(':')) {
+    return classifyIpv6(address);
+  }
+
+  const value = parseIpv4(address);
+
+  return value === null ? null : classifyIpv4Number(value);
+}
+
+/** Whether something that may reach `reach` may reach an address in `scope`. */
+export function mayReach(params: { reach: AddressClass; scope: AddressClass }): boolean {
+  return SCOPE_RANK[params.scope] <= SCOPE_RANK[params.reach];
+}
+
+/** The narrower of two reaches: a chain of requests reaches no further than its narrowest link. */
+export function narrower(params: { first: AddressClass; second: AddressClass }): AddressClass {
+  return SCOPE_RANK[params.first] <= SCOPE_RANK[params.second] ? params.first : params.second;
 }

@@ -61,7 +61,12 @@ describe('the URL policy allows a public page', () => {
   it.each(CANONICAL.map(([input, origin, url]) => ({ input, origin, url })))(
     'allows $input as the origin $origin and visits $url',
     ({ input, origin, url }) => {
-      expect(decideUrl({ url: input, blockedOrigins: [] })).toEqual({ allowed: true, origin, url });
+      expect(decideUrl({ url: input, blockedOrigins: [] })).toMatchObject({
+        allowed: true,
+        origin,
+        url,
+        scope: 'public',
+      });
     },
   );
 
@@ -86,6 +91,7 @@ describe('the URL policy allows a public page', () => {
       allowed: true,
       origin: 'http://example.com',
       url: 'http://example.com/a',
+      scope: 'public',
     });
   });
 });
@@ -115,11 +121,14 @@ describe('the URL policy block list', () => {
     },
   );
 
-  it('wins over everything the policy would allow, and a built-in refusal is not turned into one', () => {
+  it('wins over everything the policy would allow, a local address too, and a built-in refusal is not turned into one', () => {
     expect(decideUrl({ url: 'http://127.0.0.1/', blockedOrigins: ['http://127.0.0.1'] })).toEqual({
       allowed: false,
-      reason: 'non-public-address',
+      reason: 'blocked-origin',
     });
+    expect(
+      decideUrl({ url: 'http://169.254.169.254/', blockedOrigins: ['http://169.254.169.254'] }),
+    ).toEqual({ allowed: false, reason: 'non-public-address' });
   });
 });
 
@@ -159,11 +168,11 @@ describe('reading an origin setting', () => {
     expect(parseOriginList([entry])).toEqual({ origins: [], rejected: 1 });
   });
 
-  it('keeps a localhost entry as an origin, and the policy still refuses the page', () => {
+  it('keeps a localhost entry as an origin, and the page is a loopback one', () => {
     expect(parseOriginList(['http://localhost:3000']).origins).toEqual(['http://localhost:3000']);
-    expect(decideUrl({ url: 'http://localhost:3000/', blockedOrigins: [] })).toEqual({
-      allowed: false,
-      reason: 'local-host-name',
+    expect(decideUrl({ url: 'http://localhost:3000/', blockedOrigins: [] })).toMatchObject({
+      allowed: true,
+      scope: 'loopback',
     });
   });
 });
@@ -202,7 +211,7 @@ describe('the URL policy on hostile input of every shape', () => {
 
       if (decision.allowed) {
         expect(decision.origin).toMatch(/^https?:\/\/[^\s/@\\]+$/);
-        expect(decision.origin).not.toMatch(/localhost|\/\/127\.|\/\/\[::/);
+        expect(decision.origin).not.toMatch(/\/\/169\.254\.|\/\/0\.0\.0\.0|\/\/\[fe80|\/\/\[::\]/);
         expect(decision.url).not.toContain('#');
       }
     }

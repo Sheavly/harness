@@ -6,8 +6,11 @@ export const REFUSAL_MESSAGES: Record<VisitRefusal, string> = {
   'url-too-long': 'That address is too long to visit.',
   'scheme-not-allowed': 'Only http and https pages can be visited.',
   'credentials-not-allowed': 'An address with a user name or password is not visited.',
-  'local-host-name': 'Addresses on this machine or its network are never visited.',
-  'non-public-address': 'Addresses on this machine or its network are never visited.',
+  'local-host-name': 'That host name is not one that can be visited.',
+  'non-public-address':
+    'That address is never visited: it is link-local, a cloud metadata, shared, reserved or not an address of a machine.',
+  'address-not-reachable':
+    'A web page cannot reach an address on this machine or its network from where it is: it was not visited.',
   'blocked-origin': 'This website is blocked in the settings and is not visited.',
   'approval-denied': 'The user did not allow this website for this session. Do not try it again.',
   'approval-unavailable': 'No one could be asked about this website, so it was not visited.',

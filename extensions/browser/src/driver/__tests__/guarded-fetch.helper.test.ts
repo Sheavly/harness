@@ -58,7 +58,13 @@ function get(params: {
     maxBytes: params.maxBytes ?? 1000,
     timeoutMs: params.timeoutMs ?? 3000,
     signal: params.signal ?? new AbortController().signal,
-    request: { url: server.url(params.path), method: 'GET', headers: {}, body: null },
+    request: {
+      url: server.url(params.path),
+      method: 'GET',
+      headers: {},
+      body: null,
+      reach: 'public',
+    },
   });
 }
 
@@ -98,6 +104,7 @@ describe('one request on the network for the browser', () => {
         method: 'GET',
         headers: { cookie: 'sid=1', host: 'evil.example', connection: 'upgrade', 'x-kept': '1' },
         body: null,
+        reach: 'public',
       },
     });
     const seen = JSON.parse(Buffer.from(response.body).toString()) as {
@@ -106,7 +113,7 @@ describe('one request on the network for the browser', () => {
     };
 
     expect(seen.cookie).toBe('sid=1');
-    expect(seen.host).toBe(`app.example.test:${server.port}`);
+    expect(seen.host).toBe(`app.example.com:${server.port}`);
   });
 
   it('refuses a body over the limit, and stops reading it', async () => {

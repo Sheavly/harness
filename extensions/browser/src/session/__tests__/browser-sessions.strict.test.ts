@@ -16,6 +16,7 @@ describe('the browser session in strict mode', () => {
     expect(await sessions.guard({ url: OWN, kind: 'subresource', top: TOP })).toEqual({
       allowed: true,
       url: OWN,
+      scope: 'public',
     });
     expect(gate.requests).toEqual([]);
   });
@@ -84,6 +85,7 @@ describe('the browser session in strict mode', () => {
     expect(await sessions.guard({ url: THIRD, kind: 'subresource', top: TOP })).toEqual({
       allowed: true,
       url: THIRD,
+      scope: 'public',
     });
     expect(gate.requests).toEqual([]);
   });

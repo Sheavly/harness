@@ -1,5 +1,9 @@
 import { serviceWork, startWork } from '@sheavly/runtime/tasks/work.utils';
-import type { VisitDecision, VisitRefusal } from '../approval/origin-approvals.types.js';
+import type {
+  VisitDecision,
+  VisitRefusal,
+  VisitRequest,
+} from '../approval/origin-approvals.types.js';
 import type { DriverBrowser, DriverPage, RequestGuard } from '../driver/browser-driver.types.js';
 import { PageActionError } from '../driver/driver.errors.js';
 import { bounded } from '../driver/driver-timing.helper.js';
@@ -56,7 +60,7 @@ export class BrowserSessions {
   private running: Promise<Running> | undefined;
   private ended: Promise<void> = Promise.resolve();
   private stop: AbortController | undefined;
-  private action: ActionContext | undefined;
+  private action: (ActionContext & Pick<VisitRequest, 'approvedOnce'>) | undefined;
   private refusal: VisitRefusal | undefined;
   private queue: Promise<void> = Promise.resolve();
   private readonly shutdown = new AbortController();
@@ -100,6 +104,10 @@ export class BrowserSessions {
       release = resolve;
     });
 
+    // What this call sets as the running action, so the end of this call clears only that: a call
+    // that gave up waiting for its turn never set one, and the call that holds the page still has its.
+    let mine: BrowserSessions['action'];
+
     try {
       await bounded({
         operation: previous,
@@ -114,12 +122,16 @@ export class BrowserSessions {
 
       const { page } = await this.ensure();
 
-      this.action = context;
+      mine = { ...context, approvedOnce: new Set() };
+      this.action = mine;
       this.refusal = undefined;
 
       return await run(page);
     } finally {
-      this.action = undefined;
+      if (mine !== undefined && this.action === mine) {
+        this.action = undefined;
+      }
+
       release();
     }
   }
@@ -129,7 +141,8 @@ export class BrowserSessions {
    * anyone is asked. An allowed answer carries the address to visit.
    */
   screen(url: unknown): VisitDecision {
-    return this.options.gate.checkSubresource(url);
+    // The agent itself asks here, so it reaches as far as an address can be reached.
+    return this.options.gate.checkSubresource({ url, reach: 'loopback' });
   }
 
   /** Whether a browser is started or starting. */

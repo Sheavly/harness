@@ -1,4 +1,4 @@
-import type { WebFetchPolicy } from '@sheavly/tools/web-fetch/web-fetch.types';
+import type { LookupAddress } from 'node:dns';
 import type { PageFailure } from './browser-driver.types.js';
 
 /** How long the browser program may take to start before the launch is given up. */
@@ -82,12 +82,11 @@ export const SCREENSHOT_QUALITIES: readonly number[] = [70, 45, 25];
 /** What a reference from a snapshot looks like: the only thing put in a selector. */
 export const ELEMENT_REF_PATTERN = /^[A-Za-z0-9]{1,24}$/u;
 
-/** The pinned fetch is held to the same rules as `web_fetch`; only the size and time are ours. */
-export const NETWORK_POLICY: Omit<WebFetchPolicy, 'maxBytes' | 'timeoutMs'> = {
-  maxChars: 0,
-  maxRedirects: 0,
-  deniedDomains: [],
-};
+/** The addresses of a name on this machine (`localhost`, `*.localhost`): never looked up. */
+export const LOOPBACK_ADDRESSES: readonly LookupAddress[] = [
+  { address: '127.0.0.1', family: 4 },
+  { address: '::1', family: 6 },
+];
 
 /** The status codes that send the request somewhere else. */
 export const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];

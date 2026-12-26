@@ -97,8 +97,8 @@ describe('createBackendHarness: what a backend run includes', () => {
     const harness = await open(false);
 
     expect(harness.workspace.root).toBe(realpathSync(root));
-    // Extension order: agents (which web and coding depend on to share with sub-agents), web,
-    // attachments (for every run), coding.
+    // Extension order: agents (which web, browser and coding depend on to share with sub-agents),
+    // web, browser, attachments (for every run), coding.
     expect(harness.tools.map((tool) => tool.name)).toEqual([
       'await_tasks',
       'nodes',
@@ -107,6 +107,14 @@ describe('createBackendHarness: what a backend run includes', () => {
       'control',
       'web_fetch',
       'web_search',
+      'browser_open',
+      'browser_navigate',
+      'browser_snapshot',
+      'browser_extract_text',
+      'browser_screenshot',
+      'browser_click',
+      'browser_type',
+      'browser_close',
       'read_attachment',
       'attach_file',
       'read_file',
@@ -189,6 +197,8 @@ describe('createBackendHarness: what a backend run includes', () => {
       'read_skill',
       'web_fetch',
       'web_search',
+      'browser_open',
+      'browser_close',
       'run_command',
       'start_service',
       'control',

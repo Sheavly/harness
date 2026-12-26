@@ -48,7 +48,8 @@ describe('a third-party extension on the backend run', () => {
 
     expect(harness.tools.map((tool) => tool.name)).toContain('jot');
     expect(harness.hooks.map((hook) => hook.name)).toContain('notes-hint');
-    expect(harness.workKinds.map((kind) => kind.name)).toEqual(['notes.sync']);
+    // `browser.session` is the built-in browser's own kind.
+    expect(harness.workKinds.map((kind) => kind.name)).toEqual(['browser.session', 'notes.sync']);
   });
 
   it('runs its tool and its hook in the loop like a built-in one', async () => {

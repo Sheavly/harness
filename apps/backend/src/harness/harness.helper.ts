@@ -1,5 +1,6 @@
 import { createAgentsExtension } from '@sheavly/agents/agents/agents.helper';
 import { createAttachmentsExtension } from '@sheavly/attachments/attachments/attachments.helper';
+import { createBrowserExtension } from '@sheavly/browser/browser/browser.helper';
 import { AttachmentFitters } from '@sheavly/core/attachment/attachment-fitters.service';
 import { MemoryAttachments } from '@sheavly/core/attachment/memory-attachments.service';
 import { createCodingExtension } from '@sheavly/coding/extension/coding-extension.helper';
@@ -38,8 +39,9 @@ import { resolveSettings } from './setting-layers.helper.js';
 import { promptContribution } from './system-prompt.utils.js';
 
 /**
- * What a backend run includes, chosen here and nowhere else: seven extensions, composed by an
- * `ExtensionHost`. `text-files` contributes the attachment type for text and data files (plain
+ * What a backend run includes, chosen here and nowhere else: these extensions, composed by an
+ * `ExtensionHost`. `browser` adds the `browser_*` tools, shared with sub-agents, over one real
+ * browser for the session. `text-files` contributes the attachment type for text and data files (plain
  * text, Markdown, CSV, TSV, JSON, NDJSON), so such a file is accepted and read as text. `pdf`
  * contributes the one for PDF files, whose text is extracted in worker threads (the app's
  * process-wide `pdfReader`, else one of this run's own), and `spreadsheet` the one for Excel
@@ -115,8 +117,14 @@ export async function createBackendHarness(
     idleSubAgentTimeoutMs,
     ...harnessOptions
   } = options;
+  // The run goes on without what a problem concerns, so a UI hears of it, never the run. Made
+  // before everything that reports: a reporter that throws is warned about, never rethrown.
+  const onProblem = safeProblemReporter(onExtensionProblem);
   const allExtensions = [
     createWebExtension({ webFetch, webSearch }),
+    // A real browser for pages that need one, for every run. It starts on first use, asks before
+    // the first visit to each site, and needs a Chrome or Chromium that is already installed.
+    createBrowserExtension({ onProblem }),
     createAgentsExtension({ subAgentProvider, subAgentModels, summarizeWith, keepAgentHistory }),
     // For every run, coding or not. The folder it may import from is the one coding confines the
     // file tools to, read when the tool runs (coding has activated by then).
@@ -175,10 +183,6 @@ export async function createBackendHarness(
   // does a failure to build the host, since the timer would otherwise outlive a registry that was
   // never handed out.
   const lifetime = new AbortController();
-  // The run goes on without what a problem concerns, so a UI hears of it, never the run. Made
-  // before the host: a presence listener's failure is told to it, and a reporter that throws is
-  // warned about, never rethrown.
-  const onProblem = safeProblemReporter(onExtensionProblem);
   // Annotated: `attachments`' importer reads the host, which is made from the extensions.
   let host: ExtensionHost;
 

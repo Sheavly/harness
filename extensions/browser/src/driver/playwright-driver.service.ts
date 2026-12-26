@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core';
-import type { BrowserContext, Page, Request, Route } from 'playwright-core';
+import type { BrowserContext, Page, Route } from 'playwright-core';
 import { now } from '@sheavly/core/clock/clock.helper';
 import type {
   BrowserDriver,
@@ -19,8 +19,9 @@ import {
 import { BrowserUnavailableError, PageActionError } from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
 import { fetchOnce } from './guarded-fetch.helper.js';
-import { publicNetwork } from './pinned-network.helper.js';
+import { pinnedNetwork } from './pinned-network.helper.js';
 import { PlaywrightPage } from './playwright-page.service.js';
+import { PlaywrightRequests } from './playwright-request.service.js';
 import type { PageHost } from './playwright-page.types.js';
 import { endProcess } from './process-tree.helper.js';
 import { prepareProfileDir } from './profile-dir.helper.js';
@@ -42,6 +43,14 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
   private readonly stop = new AbortController();
   private closing = false;
   private opening = 0;
+  private readonly requests = new PlaywrightRequests({
+    ownerOf: (page) => this.pages.find((each) => each.owns(page)),
+    noteEverywhere: (url) => {
+      for (const each of this.pages) {
+        each.floor.note(url);
+      }
+    },
+  });
 
   constructor(
     private readonly context: BrowserContext,
@@ -67,15 +76,36 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
     await context.route('**/*', (route) => this.serve(route));
     // No WebSocket is connected: the page is told it closed and nothing is requested.
     await context.routeWebSocket(/.*/u, (socket) => socket.close());
+
     context.on('page', (popup) => {
       // While a page of ours is being made, a new page may be it or a popup: told apart afterwards.
       if (this.opening > 0) {
         this.unclaimed.push(popup);
       } else {
-        this.settle(popup.close({ runBeforeUnload: false }));
+        this.closePopup(popup);
       }
     });
     this.processId = await this.findProcessId();
+  }
+
+  private closePopup(popup: Page): void {
+    this.settle(popup.close({ runBeforeUnload: false }));
+  }
+
+  /**
+   * Closes every window that no page of the driver holds as its current one (a retired page, a
+   * popup), unless a page is being made, which closes what it finds itself.
+   */
+  closeForeignWindows(): void {
+    if (this.opening > 0) {
+      return;
+    }
+
+    for (const window of this.context.pages()) {
+      if (!this.starting.includes(window) && !this.pages.some((each) => each.owns(window))) {
+        this.closePopup(window);
+      }
+    }
   }
 
   private async findProcessId(): Promise<number | undefined> {
@@ -137,7 +167,7 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
   private closePopups(ours: Page | undefined): void {
     for (const popup of this.unclaimed.splice(0)) {
       if (popup !== ours) {
-        this.settle(popup.close({ runBeforeUnload: false }));
+        this.closePopup(popup);
       }
     }
   }
@@ -179,34 +209,24 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
     });
   }
 
-  /**
-   * Whether a request is of a frame inside the page, and the address of the page. A navigation made
-   * before its frame exists (a popup, a new window) has no frame yet: it is judged as a frame of
-   * no page, which is the strictest case.
-   */
-  private pageOf(request: Request): { subframe: boolean; top: string | undefined } {
-    try {
-      const frame = request.frame();
-      const main = frame.page().mainFrame();
-
-      return { subframe: frame !== main, top: main.url() };
-    } catch (caughtError) {
-      if (caughtError instanceof Error && caughtError.message.includes('is not available')) {
-        return { subframe: true, top: undefined };
-      }
-
-      throw caughtError;
-    }
-  }
-
   /** Serves one request: through the guard and the pinned network, never by the browser itself. */
   private async serve(route: Route): Promise<void> {
     const request = route.request();
 
     try {
-      const { subframe, top } = this.pageOf(request);
+      const reach = this.requests.reachOf(request);
+
+      if (reach === null) {
+        // Not a page that is current: a retired page, a popup. Whatever its frame says, it is refused.
+        await this.refuse({ route, code: 'blockedbyclient' });
+
+        return;
+      }
+
+      const { subframe, top } = this.requests.pageOf(request);
       const outcome = await serveRequest({
         navigation: request.isNavigationRequest(),
+        reach,
         subframe,
         ...(top !== undefined && { top }),
         guard: this.params.guard,
@@ -248,6 +268,12 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
 
     if (outcome.kind === 'response') {
       const { response } = outcome;
+
+      // Whatever document this is, a frame is about to run it: the floor of its page remembers it.
+      if (route.request().isNavigationRequest()) {
+        this.requests.noteDocument(route.request());
+      }
+
       const cookies =
         response.setCookies.length > 0 ? { 'set-cookie': response.setCookies.join('\n') } : {};
 
@@ -267,7 +293,9 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
       // Only the main frame's redirect is followed; a frame's own redirect just ends there.
       const owner =
         frame === page.mainFrame()
-          ? this.pages.find((each) => each.noteRedirect({ page, to: outcome.to }))
+          ? this.pages.find((each) =>
+              each.noteRedirect({ page, to: outcome.to, reach: outcome.reach }),
+            )
           : undefined;
 
       if (owner) {
@@ -297,7 +325,7 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
 
 /** The driver that calls Playwright: no page, request or navigation exists outside these files. */
 export class PlaywrightDriver implements BrowserDriver {
-  constructor(private readonly network: NetworkAccess = publicNetwork()) {}
+  constructor(private readonly network: NetworkAccess = pinnedNetwork()) {}
 
   async launch(params: LaunchParams): Promise<DriverBrowser> {
     let context: BrowserContext;

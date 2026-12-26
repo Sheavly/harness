@@ -4,7 +4,7 @@ import { withAbort } from '@sheavly/tools/web-fetch/abort.helper';
 import type { NetworkAccess } from './browser-driver.types.js';
 import { DROPPED_REQUEST_HEADERS, DROPPED_RESPONSE_HEADERS } from './driver.constants.js';
 import { ResponseLimitError } from './driver.errors.js';
-import type { HopRequest, HopResponse } from './request-flow.types.js';
+import type { HopResponse, HopSend } from './request-flow.types.js';
 
 /** The request headers the browser wants sent, without the ones that are the connection's own. */
 function forwardedHeaders(headers: Readonly<Record<string, string>>): Record<string, string> {
@@ -59,10 +59,11 @@ async function readCapped(params: {
  * One request on the network, with no redirect followed: the answer as it is, for the caller to
  * judge. The body is read up to `maxBytes` (a larger one, declared or not, ends the request),
  * and the whole call, the connection and the body included, ends after `timeoutMs` or when
- * `signal` aborts. Throws when the host has no public address.
+ * `signal` aborts. Throws when the host has no address that may be reached from where the request
+ * comes (see `NetworkAccess`).
  */
 export async function fetchOnce(params: {
-  request: HopRequest;
+  request: HopSend;
   network: NetworkAccess;
   maxBytes: number;
   timeoutMs: number;
@@ -71,7 +72,7 @@ export async function fetchOnce(params: {
   const { request, network, maxBytes, timeoutMs } = params;
   const signal = AbortSignal.any([params.signal, AbortSignal.timeout(timeoutMs)]);
   const url = new URL(request.url);
-  const dispatcher = await network.dispatcherFor({ url, signal });
+  const dispatcher = await network.dispatcherFor({ url, signal, reach: request.reach });
   const hasBody = request.body !== null && !['GET', 'HEAD'].includes(request.method);
 
   try {

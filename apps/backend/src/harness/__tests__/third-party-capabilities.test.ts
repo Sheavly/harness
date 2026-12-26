@@ -203,7 +203,8 @@ describe('a third party extends the program without editing our source', () => {
       meanwhile: () => until(() => ended.length > 0),
     });
 
-    expect(harness.workKinds.map((kind) => kind.name)).toEqual(['jobs.index']);
+    // `browser.session` is the built-in browser's own kind.
+    expect(harness.workKinds.map((kind) => kind.name)).toEqual(['browser.session', 'jobs.index']);
     expect(ended).toEqual([
       expect.objectContaining({ command: 'jobs.index', status: 'completed' }),
     ]);

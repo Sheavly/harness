@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { findSystemBrowser, html, useRealBrowser } from '../../testing/real-browser.fake.js';
+import {
+  findSystemBrowser,
+  html,
+  useRealBrowser,
+  realBrowserTitle,
+} from '../../testing/real-browser.fake.js';
 import { PageActionError } from '../driver.errors.js';
 
 const executable = await findSystemBrowser();
-const reason = 'no Chrome or Chromium was found on this machine, so the real-browser tests skip';
 const never = new AbortController().signal;
 
 /** Every way a page can try to reach `target`, as the markup or script that does it. */
@@ -48,7 +52,7 @@ const WAYS: readonly { way: string; page: (target: string, socket: string) => st
 ];
 
 describe.skipIf(!executable)(
-  `every way to reach a page keeps behind the policy (${reason})`,
+  realBrowserTitle({ title: 'every way to reach a page keeps behind the policy', executable }),
   () => {
     const world = useRealBrowser({
       executable: executable!,
