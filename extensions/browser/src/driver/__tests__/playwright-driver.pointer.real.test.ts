@@ -5,24 +5,11 @@ import {
   realBrowserTitle,
   useRealBrowser,
 } from '../../testing/real-browser.fake.js';
+import { refNamed } from '../../testing/snapshot-ref.fake.js';
 
 const executable = await findSystemBrowser();
 const never = new AbortController().signal;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** The reference a snapshot gives the element whose line names `label`. */
-function refNamed(snapshot: string, label: string): string {
-  const line = snapshot
-    .split('\n')
-    .find((each) => each.includes(`"${label}"`) || each.endsWith(`: ${label}`));
-  const ref = line === undefined ? undefined : /\[ref=([A-Za-z0-9]+)\]/u.exec(line)?.[1];
-
-  if (ref === undefined) {
-    throw new Error(`no element named ${label} in:\n${snapshot}`);
-  }
-
-  return ref;
-}
 
 describe.skipIf(!executable)(
   realBrowserTitle({ title: 'acting on a page with the pointer', executable }),

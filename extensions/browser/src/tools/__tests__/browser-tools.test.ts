@@ -31,6 +31,9 @@ describe('the browser tools', () => {
         'to',
         'dx',
         'dy',
+        'key',
+        'value',
+        'label',
       ]),
     );
   });

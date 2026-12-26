@@ -34,6 +34,9 @@ export const BROWSER_PROMPTS = {
   dragTo: 'The reference of the element to drop on. Leave out when dx and dy are given.',
   dx: 'How far to drag to the right in pixels (left when negative), a whole number',
   dy: 'How far to drag down in pixels (up when negative), a whole number',
+  key: 'A key or a chord, such as Tab, Shift+Tab, Enter, Escape, ArrowDown, a, or Control+a',
+  optionValue: 'The value attribute of the option. Leave out when the label is given.',
+  optionLabel: 'The text of the option. Leave out when the value is given.',
   close: 'Close the browser. Its cookies and everything it stored are discarded.',
 };
 
@@ -45,6 +48,12 @@ export const POINTER_DESCRIPTIONS = {
   hover: `Move the pointer over the element a snapshot named by its reference, for a menu or a tip that shows only on hover. Take a new snapshot afterwards. ${UNTRUSTED}`,
   scroll: `Scroll the page up, down, left or right by a number of pixels (600 by default), or bring the element a snapshot named into view: give a direction or a reference, not both. A new snapshot or screenshot shows where it scrolled to. ${UNTRUSTED}`,
   drag: `Drag the element a snapshot named onto another one, or by dx and dy pixels (to move a slider): give the element to drop on or dx and dy, not both. Take a new snapshot afterwards. ${UNTRUSTED}`,
+};
+
+/** The descriptions of the tools that press keys and pick options. */
+export const KEY_DESCRIPTIONS = {
+  press: `Press a key or a chord on the page, as a person at the keyboard would: Tab and Shift+Tab to move the focus, Enter, Escape, Space, Backspace, Delete, the arrows, PageUp, PageDown, Home, End, one letter or digit, and Control+a, Control+z or Control+y (select all, undo, redo). Shortcuts of the browser itself (a new window or tab, developer tools, print, save, open a file, downloads, history, the address bar, reload, and copy, cut and paste of the clipboard) are refused. ${UNTRUSTED}`,
+  select: `Choose an option of a native select element a snapshot named, by the value or by the label of the option, not both. ${UNTRUSTED}`,
 };
 
 /** The description of `browser_snapshot`, with the most bytes it returns. */

@@ -469,9 +469,10 @@ system has is the one used, as in `web_fetch`.
 
 ## The tools
 
-Twelve tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+Fourteen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
 `browser_click`, `browser_type`, `browser_resize`, `browser_hover`, `browser_scroll`,
-`browser_drag`, `browser_extract_text`, `browser_close`) share the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
+`browser_drag`, `browser_press`, `browser_select`, `browser_extract_text`, `browser_close`) share
+the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
 `width`, `height`): never the id of a task or a session. A reference is letters and digits only, because it is the one thing that is put
 in a selector.
 
@@ -484,6 +485,23 @@ in a selector.
   `dx` and `dy` of at most 3840 pixels each from the middle of the element, in eight steps (a
   slider); both are bounded and a call that names both ways, or none, is refused with a fixed
   sentence. What a drag or a hover makes a page do on its own is held to the same rules as a click.
+- **Keys and options (`browser_press`, `browser_select`).** A key press can reach what a page
+  cannot: the browser's own shortcuts and the system clipboard. So `browser_press` takes an
+  allow-list, parsed in `key-allow-list.utils.ts` before anything is sent: the named keys (Tab,
+  Enter, Escape, Space, Backspace, Delete, the four arrows, PageUp, PageDown, Home, End) or one
+  letter or digit, alone or with Shift; with Control or Meta only `a`, `z` and `y` (select all,
+  undo, redo); never with Alt (a browser's menus and its history); no function key, no platform
+  key, no modifier twice or alone. Refused, with one fixed sentence that names them: a new window
+  or tab (Control+n, +t, +Shift+n), closing one, switching (Control+Tab, Control+1), developer
+  tools (F12, Control+Shift+i, +j, +c), the page source (Control+u), print (Control+p), save
+  (Control+s), open a file (Control+o), downloads (Control+j), history (Alt+Left, Control+h), the
+  address bar (Control+l, +k), reload (Control+r, F5) and copy, cut and paste (Control+c, +x, +v:
+  the clipboard of the system holds what the user copied, and a window may be theirs). A test
+  runs every one of these against the allow-list and the tool. Enter, Tab and the arrows act on
+  the page as they do for a person, so a page that navigates on Enter is held to the same rules
+  as a click. `browser_select` takes the value or the label of an option (not both, at most 500
+  characters) of a native `<select>`; any other element, and an option that is not there, fail
+  with the same fixed sentence as an element that cannot be used.
 - **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers, 320 to
   3840 and 320 to 2160 (`VIEWPORT_LIMITS`), refused outside them before anything reaches the page.
   The driver sets the size the page is laid out in (`setViewportSize`, a call only the driver files

@@ -23,6 +23,44 @@ export const SCROLL_CHOICE_MESSAGE =
 export const DRAG_CHOICE_MESSAGE =
   'Give either the reference of the element to drop on, or dx and dy, not both and not neither.';
 
+/** What a tool says of a call that names an option in two ways, or in none. */
+export const SELECT_CHOICE_MESSAGE =
+  'Give either the value or the label of the option, not both and not neither.';
+
+/** What a tool says of a key it does not press. */
+export const KEY_REFUSED_MESSAGE =
+  'That key is not pressed. Allowed: Tab, Enter, Escape, Space, Backspace, Delete, the arrows, PageUp, PageDown, Home, End, one letter or digit, Shift with any of them, and Control or Meta with a, z or y (select all, undo, redo). Shortcuts of the browser itself are refused: a new window or tab, developer tools, print, save, open a file, downloads, history, the address bar, reload, and copy, cut and paste of the system clipboard.';
+
+/** The keys that are named, and the only ones that are not one letter or digit. */
+export const NAMED_KEYS: readonly string[] = [
+  'Tab',
+  'Enter',
+  'Escape',
+  'Space',
+  'Backspace',
+  'Delete',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+];
+
+/** One letter or digit, which a key may be besides the named ones. */
+export const PLAIN_KEY = /^[A-Za-z0-9]$/u;
+
+/** The modifiers a key may be pressed with. */
+export const KEY_MODIFIERS: readonly string[] = ['Control', 'Meta', 'Alt', 'Shift'];
+
+/** The only keys that may be pressed with Control or Meta: select all, undo and redo. */
+export const EDIT_SHORTCUT_KEYS: readonly string[] = ['a', 'z', 'y'];
+
+/** The longest key a tool takes, as it is written (`Control+Shift+ArrowRight` is 25). */
+export const MAX_KEY_LENGTH = 40;
+
 /** What a tool says of a failure it has no sentence for: the library's own text is never shown. */
 export const ACTION_FAILED_MESSAGE = 'The browser action failed.';
 

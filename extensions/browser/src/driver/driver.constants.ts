@@ -86,6 +86,9 @@ export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   'no-later-page': 'There is no later page in the history of this page.',
 };
 
+/** The longest value or label of an option a tool names. */
+export const MAX_OPTION_TEXT = 500;
+
 /** The most pixels one scroll moves, and what it moves when no number is given. */
 export const MAX_SCROLL_PIXELS = 5000;
 export const DEFAULT_SCROLL_PIXELS = 600;
