@@ -35,6 +35,9 @@ as untrusted data, and says only a fixed sentence when it fails:
 | `browser_drag`         | `ref`, `to` or `dx`, `dy`       | Drags an element onto another, or by an offset (a slider).                   |
 | `browser_press`        | `key`                           | Presses a key or a chord from an allow-list (Tab, Enter, arrows, Control+a). |
 | `browser_select`       | `ref`, `value` or `label`       | Chooses an option of a native select.                                        |
+| `browser_back`         | none                            | One page back in the history of the page (held to the same address rules).   |
+| `browser_forward`      | none                            | One page forward.                                                            |
+| `browser_reload`       | none                            | Loads the page again.                                                        |
 | `browser_extract_text` | none                            | The visible text of the page.                                                |
 | `browser_close`        | none                            | Ends the browser and discards everything it stored.                          |
 

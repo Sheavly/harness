@@ -1,4 +1,5 @@
 import { createBrowserActTools, createBrowserCloseTool } from './browser-act.tool.js';
+import { createBrowserHistoryTools } from './browser-history.tool.js';
 import { createBrowserKeyTools } from './browser-keys.tool.js';
 import { createBrowserPageTools } from './browser-page.tool.js';
 import { createBrowserPointerTools } from './browser-pointer.tool.js';
@@ -15,6 +16,7 @@ export function createBrowserTools(services: BrowserToolsServices) {
     ...createBrowserActTools(services),
     ...createBrowserPointerTools(services),
     ...createBrowserKeyTools(services),
+    ...createBrowserHistoryTools(services),
     createBrowserCloseTool(services),
   ];
 }

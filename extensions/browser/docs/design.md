@@ -469,10 +469,10 @@ system has is the one used, as in `web_fetch`.
 
 ## The tools
 
-Fourteen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+Seventeen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
 `browser_click`, `browser_type`, `browser_resize`, `browser_hover`, `browser_scroll`,
-`browser_drag`, `browser_press`, `browser_select`, `browser_extract_text`, `browser_close`) share
-the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
+`browser_drag`, `browser_press`, `browser_select`, `browser_back`, `browser_forward`,
+`browser_reload`, `browser_extract_text`, `browser_close`) share the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
 `width`, `height`): never the id of a task or a session. A reference is letters and digits only, because it is the one thing that is put
 in a selector.
 
@@ -502,6 +502,23 @@ in a selector.
   as a click. `browser_select` takes the value or the label of an option (not both, at most 500
   characters) of a native `<select>`; any other element, and an option that is not there, fail
   with the same fixed sentence as an element that cannot be used.
+- **History (`browser_back`, `browser_forward`, `browser_reload`).** A move through the history
+  is a navigation the page makes, so it is held to the rules of every such navigation and may not
+  go around the rule that a page is never taken to a more private place than a document it has
+  run. Before anything moves, the driver reads the address of the entry it would go to from the
+  browser's history (this entry, for a reload) and puts it to the guard with the reach of the page
+  (the narrowest of the documents it holds and its floor): an address the policy refuses, the
+  user has blocked since, or that is more private than the page may reach (a back from a public
+  page to a page of this machine, from the local network to this machine) is refused, the page
+  stays where it is and the call fails with the fixed sentence for a refused address. The request
+  the move makes is then held to the same rule by the route, which is a second layer: with the
+  first removed a refused back still never reached the server and left the page in place (both
+  are tested). The way to such an address is `browser_navigate`, which opens a new page. That new
+  page has no history behind it: a page that replaced another starts at the blank page, and a back
+  to the blank page is answered `no earlier page`, never followed. The back/forward cache is
+  off (a browser argument the library sets), and a test shows a reload asks the server again, so
+  a move goes through the guard; a page that cannot be loaded again (the result of a form that
+  was posted) fails with the fixed sentence for a failed page.
 - **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers, 320 to
   3840 and 320 to 2160 (`VIEWPORT_LIMITS`), refused outside them before anything reaches the page.
   The driver sets the size the page is laid out in (`setViewportSize`, a call only the driver files

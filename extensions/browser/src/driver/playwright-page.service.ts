@@ -1,6 +1,7 @@
 import type { Page, Request, Route } from 'playwright-core';
 import type { AddressClass } from '../url-policy/url-policy.types.js';
 import { reachOfDocuments } from '../url-policy/initiator-reach.utils.js';
+import { BLANK_PAGE } from '../url-policy/url-policy.constants.js';
 import type { ConsoleEntry, DriverPage, PageLocation } from './browser-driver.types.js';
 import { MAX_REDIRECT_HOPS, NAVIGATION_GRACE_MS, REDIRECT_COMMIT_MS } from './driver.constants.js';
 import { PageActionError } from './driver.errors.js';
@@ -286,7 +287,8 @@ export class PlaywrightPage extends PageActions implements DriverPage {
       const step = { back: -1, forward: 1, reload: 0 }[move];
       const entry = entries[currentIndex + step];
 
-      if (entry === undefined) {
+      // The blank page a page starts with is where its history begins, not an earlier page.
+      if (entry === undefined || (move !== 'reload' && entry.url === BLANK_PAGE)) {
         throw new PageActionError(move === 'back' ? 'no-earlier-page' : 'no-later-page');
       }
 

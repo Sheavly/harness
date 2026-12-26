@@ -19,6 +19,9 @@
     "browser_drag",
     "browser_press",
     "browser_select",
+    "browser_back",
+    "browser_forward",
+    "browser_reload",
     "browser_extract_text",
     "browser_close"
   ],

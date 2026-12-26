@@ -56,6 +56,13 @@ export const KEY_DESCRIPTIONS = {
   select: `Choose an option of a native select element a snapshot named, by the value or by the label of the option, not both. ${UNTRUSTED}`,
 };
 
+/** The descriptions of the tools that move through the history of the page. */
+export const HISTORY_DESCRIPTIONS = {
+  back: `Go back one page in the history of the open page. Like every move of a page it is held to the address rules: a page is never taken to this machine or the local network from a page that was public or from the local network, so a back to such an address is refused and the page stays where it is (visit it with browser_navigate, which opens a new page). A visit that opened a new page left no history behind it. ${UNTRUSTED}`,
+  forward: `Go forward one page in the history of the open page, after browser_back. Held to the same address rules as browser_back. ${UNTRUSTED}`,
+  reload: `Load the open page again. Held to the same address rules as browser_back. ${UNTRUSTED}`,
+};
+
 /** The description of `browser_snapshot`, with the most bytes it returns. */
 export function snapshotDescription(maxBytes: number): string {
   return (
