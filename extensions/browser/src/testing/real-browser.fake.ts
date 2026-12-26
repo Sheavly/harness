@@ -32,6 +32,19 @@ export async function findSystemBrowser(): Promise<string | undefined> {
   }
 }
 
+/**
+ * The name of a real-browser suite: the plain title when a browser was found, so a log that shows
+ * the suite shows that it ran, and the title with the reason when there is none and it skips.
+ */
+export function realBrowserTitle(params: {
+  title: string;
+  executable: string | undefined;
+}): string {
+  return params.executable === undefined
+    ? `${params.title} (no Chrome or Chromium was found on this machine, so the real-browser tests skip)`
+    : params.title;
+}
+
 /** Every name resolves to this machine, so a test can visit its own server under a public-looking name. */
 export function loopbackNetwork(): NetworkAccess {
   return {

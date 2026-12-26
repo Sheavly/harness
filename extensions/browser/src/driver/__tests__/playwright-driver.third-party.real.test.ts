@@ -7,11 +7,11 @@ import {
   html,
   policyGuard,
   useRealBrowser,
+  realBrowserTitle,
 } from '../../testing/real-browser.fake.js';
 import type { RealWorld } from '../../testing/testing.types.js';
 
 const executable = await findSystemBrowser();
-const reason = 'no Chrome or Chromium was found on this machine, so the real-browser tests skip';
 const never = new AbortController().signal;
 const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -51,33 +51,35 @@ const MODES: Mode[] = [
   },
 ];
 
-describe.skipIf(!executable)(`a page that loads from another origin (${reason})`, () => {
-  describe.each(MODES)('$name', (mode) => {
-    let gate: ReturnType<typeof openTestGate> | undefined;
-    // The server starts after the routes are made, so its port is read when a request comes.
-    const third = (target: string) => `http://third.example.com:${world.server.port}${target}`;
-    const guard = async (request: GuardRequest): Promise<GuardVerdict> => {
-      // The page itself was chosen by the user, as a tool call would have asked.
-      if (request.kind === 'navigation') {
-        return policyGuard()(request);
-      }
+describe.skipIf(!executable)(
+  realBrowserTitle({ title: 'a page that loads from another origin', executable }),
+  () => {
+    describe.each(MODES)('$name', (mode) => {
+      let gate: ReturnType<typeof openTestGate> | undefined;
+      // The server starts after the routes are made, so its port is read when a request comes.
+      const third = (target: string) => `http://third.example.com:${world.server.port}${target}`;
+      const guard = async (request: GuardRequest): Promise<GuardVerdict> => {
+        // The page itself was chosen by the user, as a tool call would have asked.
+        if (request.kind === 'navigation') {
+          return policyGuard()(request);
+        }
 
-      gate ??= openTestGate({
-        answer: () => decision('skip'),
-        allowed: mode.allowThird ? [third('')] : [],
-      });
+        gate ??= openTestGate({
+          answer: () => decision('skip'),
+          allowed: mode.allowThird ? [third('')] : [],
+        });
 
-      return verdictOf(
-        await decideRequest({ gate: gate.gate, strict: mode.strict, call: undefined, request }),
-      );
-    };
-    const world: RealWorld = useRealBrowser({
-      executable: executable!,
-      guard,
-      limits: { actionTimeoutMs: 6000, requestTimeoutMs: 3000 },
-      routes: () => ({
-        '/page': html(
-          () => `
+        return verdictOf(
+          await decideRequest({ gate: gate.gate, strict: mode.strict, call: undefined, request }),
+        );
+      };
+      const world: RealWorld = useRealBrowser({
+        executable: executable!,
+        guard,
+        limits: { actionTimeoutMs: 6000, requestTimeoutMs: 3000 },
+        routes: () => ({
+          '/page': html(
+            () => `
             <img src="${third('/third-img')}">
             <script src="${third('/third-script.js')}"></script>
             <link rel="stylesheet" href="${third('/third-style.css')}">
@@ -96,40 +98,41 @@ describe.skipIf(!executable)(`a page that loads from another origin (${reason})`
               new Image().src = '/own-img';
               document.title = 'ran';
             </script>`,
-        ),
-        '/redirect-to-third': (_request, response) => {
-          response.writeHead(302, { location: third('/third-redirected') });
-          response.end();
-        },
-      }),
-    });
-    const hitsOf = (paths: readonly string[]) =>
-      paths.filter((path) => world.server.hits.some((hit) => hit.startsWith(path)));
+          ),
+          '/redirect-to-third': (_request, response) => {
+            response.writeHead(302, { location: third('/third-redirected') });
+            response.end();
+          },
+        }),
+      });
+      const hitsOf = (paths: readonly string[]) =>
+        paths.filter((path) => world.server.hits.some((hit) => hit.startsWith(path)));
 
-    it('loads what is for the page itself, whatever the mode', async () => {
-      world.server.hits.length = 0;
-      await world.page.goto({ url: world.server.url('/page'), signal: never });
-      await settle(1500);
-
-      expect((await world.page.location()).title).toBe('ran');
-      expect(hitsOf(['/own-fetch', '/own-img', '/redirect-to-third'])).toEqual([
-        '/own-fetch',
-        '/own-img',
-        '/redirect-to-third',
-      ]);
-    });
-
-    it(
-      mode.hears.length === 0
-        ? 'sends the other origin nothing at all: no image, script, style, frame, fetch, XHR, beacon, event stream or redirect to it'
-        : 'lets the other origin hear from the page: an image, script, style, fetch, XHR, beacon, event stream and a redirect to it',
-      async () => {
+      it('loads what is for the page itself, whatever the mode', async () => {
         world.server.hits.length = 0;
         await world.page.goto({ url: world.server.url('/page'), signal: never });
         await settle(1500);
 
-        expect(hitsOf(THIRD_PATHS)).toEqual(mode.hears);
-      },
-    );
-  });
-});
+        expect((await world.page.location()).title).toBe('ran');
+        expect(hitsOf(['/own-fetch', '/own-img', '/redirect-to-third'])).toEqual([
+          '/own-fetch',
+          '/own-img',
+          '/redirect-to-third',
+        ]);
+      });
+
+      it(
+        mode.hears.length === 0
+          ? 'sends the other origin nothing at all: no image, script, style, frame, fetch, XHR, beacon, event stream or redirect to it'
+          : 'lets the other origin hear from the page: an image, script, style, fetch, XHR, beacon, event stream and a redirect to it',
+        async () => {
+          world.server.hits.length = 0;
+          await world.page.goto({ url: world.server.url('/page'), signal: never });
+          await settle(1500);
+
+          expect(hitsOf(THIRD_PATHS)).toEqual(mode.hears);
+        },
+      );
+    });
+  },
+);
