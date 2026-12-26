@@ -563,7 +563,8 @@ export const SYNTAX_RULES = {
   // an import of `playwright` or `playwright-core`; the Playwright-only calls `newPage`,
   // `newContext` (so `request.newContext`), `route`, `unroute`, `routeWebSocket`, `routeFromHAR`,
   // `setContent`, `launchPersistentContext`, `connectOverCDP`, `addInitScript`, `goBack`,
-  // `goForward`, `reload`, `waitForURL`, `setExtraHTTPHeaders` and `setViewportSize`; `chromium|firefox|webkit`
+  // `goForward`, `reload`, `waitForURL`, `setExtraHTTPHeaders`, `setViewportSize` and `newCDPSession`
+  // (a direct channel to the browser: input, emulation, history); `chromium|firefox|webkit`
   // `.launch`, `.launchServer`, `.connect`, `.connectOverCDP` and `.launchPersistentContext`;
   // the request client of a page or a context (`x.request.get|post|put|patch|delete|head|fetch`,
   // which is anything named `request` with those methods: a map or a cache of that name needs
@@ -582,9 +583,9 @@ export const SYNTAX_RULES = {
     },
     {
       selector:
-        'CallExpression[callee.property.name=/^(newPage|newContext|route|unroute|routeWebSocket|routeFromHAR|setContent|launchPersistentContext|connectOverCDP|addInitScript|goBack|goForward|reload|waitForURL|setExtraHTTPHeaders|setViewportSize|exposeFunction|exposeBinding)$/]',
+        'CallExpression[callee.property.name=/^(newPage|newContext|route|unroute|routeWebSocket|routeFromHAR|setContent|launchPersistentContext|connectOverCDP|addInitScript|goBack|goForward|reload|waitForURL|setExtraHTTPHeaders|setViewportSize|exposeFunction|exposeBinding|newCDPSession)$/]',
       message:
-        'Do not open, route, fill, move, bridge or add headers to a browser page here. A page, a context, a request interception, a history move (`goBack`, `goForward`, `reload`, `waitForURL`), a bridge from the page into this process (`exposeFunction`, `exposeBinding`) the headers of every request (`setExtraHTTPHeaders`) and the size of the page area (`setViewportSize`) exist only in the driver files (`src/driver/playwright-*.service.ts`), where every request is put to the URL policy and the approval gate first. Ask for it through the `BrowserDriver` port. See extensions/browser/docs/design.md.',
+        'Do not open, route, fill, move, bridge or add headers to a browser page here. A page, a context, a request interception, a history move (`goBack`, `goForward`, `reload`, `waitForURL`), a bridge from the page into this process (`exposeFunction`, `exposeBinding`) the headers of every request (`setExtraHTTPHeaders`), the size of the page area (`setViewportSize`) and a channel straight to the browser (`newCDPSession`, which can send input, emulate a device or read what the page does) exist only in the driver files (`src/driver/playwright-*.service.ts`), where every request is put to the URL policy and the approval gate first. Ask for it through the `BrowserDriver` port. See extensions/browser/docs/design.md.',
     },
     {
       selector:

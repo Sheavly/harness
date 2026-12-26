@@ -84,6 +84,16 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
     { code: "await page.setExtraHTTPHeaders({ authorization: 'x' });", errors: [PAGE_CALL] },
     { code: 'await page.setViewportSize({ width: 3840, height: 2160 });', errors: [PAGE_CALL] },
     { code: 'await this.page.setViewportSize(size);', errors: [PAGE_CALL] },
+    // A channel straight to the browser, which can send input and emulate a device.
+    { code: 'const session = await context.newCDPSession(page);', errors: [PAGE_CALL] },
+    {
+      code: 'const session = await this.page.context().newCDPSession(this.page);',
+      errors: [PAGE_CALL],
+    },
+    {
+      code: "await session.send('Input.dispatchTouchEvent', params); await ctx.newCDPSession?.(p);",
+      errors: [PAGE_CALL],
+    },
     { code: 'const api = await request.newContext({ baseURL });', errors: [PAGE_CALL] },
     { code: 'const api = await playwright.request.newContext();', errors: [PAGE_CALL] },
     // A launch, or a connection to a browser that is already running.
