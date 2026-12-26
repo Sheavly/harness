@@ -24,6 +24,7 @@ describe('the browser extension', () => {
 
     expect(settings).toEqual({
       headless: false,
+      askBeforeVisit: false,
       allowedOrigins: [],
       blockedOrigins: [],
       blockThirdPartyRequests: false,
@@ -61,5 +62,6 @@ describe('the browser extension', () => {
     expect(scopes['browser.allowed-origins']).toBe('user');
     expect(scopes['browser.executable-path']).toBe('user');
     expect(scopes['browser.headless']).toBe('user');
+    expect(scopes['browser.ask-before-visit']).toBe('user');
   });
 });

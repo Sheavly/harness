@@ -51,6 +51,7 @@ export function testCallId(name = 'call-1'): ExtensionApprovalRequest['callId'] 
 function testSettings(overrides: Partial<BrowserSettings> = {}): BrowserSettings {
   return {
     headless: true,
+    askBeforeVisit: true,
     allowedOrigins: [],
     blockedOrigins: [],
     blockThirdPartyRequests: false,
@@ -74,10 +75,13 @@ export function openTestGate(params: {
   allowed?: readonly string[];
   blocked?: readonly string[];
   blockThirdParty?: boolean;
+  /** Whether the gate asks; a test of what asking does leaves it on, as the tests always did. */
+  ask?: boolean;
 }) {
   const fake = fakeApprovals({ answer: params.answer, canAsk: params.canAsk ?? true });
   const problems: unknown[] = [];
   const settings = testSettings({
+    askBeforeVisit: params.ask ?? true,
     allowedOrigins: params.allowed ?? [],
     blockedOrigins: params.blocked ?? [],
     blockThirdPartyRequests: params.blockThirdParty ?? false,

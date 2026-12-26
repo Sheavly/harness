@@ -190,7 +190,10 @@ export class PlaywrightPage implements DriverPage {
       this.pendingRedirect = null;
 
       try {
-        await this.moveTo({ url: target, reach, own: params.own, signal: params.signal });
+        // Only the address the agent named is its own choice: not where a redirect of it leads.
+        const named = params.own && hop === 0;
+
+        await this.moveTo({ url: target, reach, own: params.own, named, signal: params.signal });
 
         // A redirect is answered with an empty page, so the move succeeds and the next address is
         // here: going on from it, not from a browser error page, is what keeps a chain of
@@ -221,6 +224,8 @@ export class PlaywrightPage implements DriverPage {
     url: string;
     reach: AddressClass;
     own: boolean;
+    /** The address is the one the agent named, not a redirect target. */
+    named: boolean;
     signal?: AbortSignal | undefined;
   }): Promise<void> {
     // Not only the network sees an address: a `data:` or `file:` page never makes a request a
@@ -229,6 +234,7 @@ export class PlaywrightPage implements DriverPage {
       url: params.url,
       kind: 'navigation',
       reach: params.reach,
+      ...(params.named && { named: true }),
     });
 
     if (!verdict.allowed) {

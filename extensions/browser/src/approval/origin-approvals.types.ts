@@ -44,11 +44,22 @@ export type VisitRequest = {
    * with it. A call reaches the gate more than once for one visit, and must be asked only once.
    */
   approvedOnce?: Set<BrowserOrigin> | undefined;
+  /**
+   * The address is the one the agent itself named (see `GuardRequest`). With no question asked
+   * this is the only visit that makes an origin count as the page itself in strict mode.
+   */
+  named?: boolean | undefined;
 };
 
 /** What the approval gate is built from. */
 export type OriginApprovalsOptions = {
   approvals: ApprovalRequester;
+  /**
+   * Ask the user before the first visit to an origin. When off nobody is asked, whatever the
+   * route (a tool, a click, a redirect, a page's own navigation) and whether or not anyone could
+   * answer: the URL policy and the block list decide alone.
+   */
+  ask: boolean;
   /** Canonical origins (`parseOriginList`) that are never visited. */
   blockedOrigins: readonly BrowserOrigin[];
   /** Canonical origins that need no question. They never override the URL policy. */

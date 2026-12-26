@@ -33,8 +33,10 @@ as untrusted data, and says only a fixed sentence when it fails:
 | `browser_close`        | none                     | Ends the browser and discards everything it stored.   |
 
 The agent can open local development servers (`localhost`, `127.0.0.1`) and devices on the local
-network (`192.168.x.x`, `10.x.x.x`, `*.local`, `*.lan`): each origin, port included, is asked about
-once, or listed in `browser.allowed-origins`. A public page can never make the browser reach this
+network (`192.168.x.x`, `10.x.x.x`, `*.local`, `*.lan`) with no question by default. Text on a page
+can steer the agent to any such address and what it reads there can be sent out, so the user
+setting `browser.ask-before-visit` turns the question back on: each origin, port included, is then
+asked about once, or listed in `browser.allowed-origins`. A public page can never make the browser reach this
 machine or the local network by any route, a page on the local network reaches the network but not
 this machine, and cloud metadata and link-local addresses are never reached.
 

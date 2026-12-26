@@ -20,6 +20,12 @@ export type GuardRequest = {
   kind: RequestKind;
   top?: string;
   reach?: AddressClass;
+  /**
+   * The address is the one the agent itself named for a visit (the first hop of its own `goto`),
+   * not a redirect target, nor anything a page navigated to: only such an address may be taken as
+   * the agent's own choice.
+   */
+  named?: boolean;
 };
 
 /**

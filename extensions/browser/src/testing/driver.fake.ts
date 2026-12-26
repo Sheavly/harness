@@ -34,6 +34,7 @@ export class FakePage implements DriverPage {
       url: params.url,
       kind: 'navigation',
       reach: 'loopback',
+      named: true,
     });
 
     if (!verdict.allowed) {

@@ -78,6 +78,7 @@ describe('the approval gate when the user cannot be reached', () => {
       onProblem: (caughtError) => problems.push(caughtError),
       settings: {
         headless: true,
+        askBeforeVisit: true,
         allowedOrigins: ['https://good.example', 'secret-entry'],
         blockedOrigins: ['not an origin either'],
         blockThirdPartyRequests: false,

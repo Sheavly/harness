@@ -72,6 +72,17 @@ export class OriginApprovals {
 
     const { origin } = decision;
 
+    if (!this.options.ask) {
+      // Nobody is asked. An address the agent itself named counts as the page itself for strict
+      // mode (a page may load from it), as an origin the user allowed for the session would. What
+      // a page navigated to, or a redirect led to, is not the agent's choice and marks nothing.
+      if (request.named) {
+        this.approved.add(origin);
+      }
+
+      return decision;
+    }
+
     if (this.denied.has(origin)) {
       return { allowed: false, reason: 'approval-denied' };
     }
@@ -156,7 +167,7 @@ export class OriginApprovals {
   checkKnown(params: { url: unknown; reach: AddressClass }): VisitDecision {
     const decision = decideUrl({ ...params, blockedOrigins: this.blocked });
 
-    if (!decision.allowed) {
+    if (!decision.allowed || !this.options.ask) {
       return decision;
     }
 

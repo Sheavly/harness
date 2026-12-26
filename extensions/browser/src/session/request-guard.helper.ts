@@ -42,6 +42,7 @@ export async function decideRequest(params: {
     signal: call.signal,
     approvedOnce: call.approvedOnce,
     reach,
+    named: request.named,
   });
 }
 

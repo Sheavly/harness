@@ -14,16 +14,17 @@ All settings are declared in `sheavly.json`. None can hold a credential (the man
 refuses such names), and each is a `user` setting: a repository's own settings file cannot widen
 the allowed origins, choose the program to launch or turn the window on.
 
-| Setting                        | Default | What it does                                                        |
-| ------------------------------ | ------- | ------------------------------------------------------------------- |
-| `browser.headless`             | `false` | Run without a window. A machine with no display falls back to it.   |
-| `browser.allowed-origins`      | empty   | Origins that need no approval; never overrides the built-in policy. |
-| `browser.blocked-origins`      | empty   | Origins that are always refused; wins over the allowed ones.        |
-| `browser.executable-path`      | empty   | The browser program; empty looks in the usual places.               |
-| `browser.max-page-bytes`       | 50000   | The most bytes of page text returned to the model.                  |
-| `browser.max-screenshot-bytes` | 1000000 | The most bytes of one screenshot returned.                          |
-| `browser.max-pages`            | 1       | The most pages open at once.                                        |
-| `browser.action-timeout-ms`    | 15000   | How long one action may take.                                       |
+| Setting                        | Default | What it does                                                          |
+| ------------------------------ | ------- | --------------------------------------------------------------------- |
+| `browser.headless`             | `false` | Run without a window. A machine with no display falls back to it.     |
+| `browser.ask-before-visit`     | `false` | Ask before the first visit to each origin; off means nobody is asked. |
+| `browser.allowed-origins`      | empty   | Origins that need no approval; never overrides the built-in policy.   |
+| `browser.blocked-origins`      | empty   | Origins that are always refused; wins over the allowed ones.          |
+| `browser.executable-path`      | empty   | The browser program; empty looks in the usual places.                 |
+| `browser.max-page-bytes`       | 50000   | The most bytes of page text returned to the model.                    |
+| `browser.max-screenshot-bytes` | 1000000 | The most bytes of one screenshot returned.                            |
+| `browser.max-pages`            | 1       | The most pages open at once.                                          |
+| `browser.action-timeout-ms`    | 15000   | How long one action may take.                                         |
 
 ## Which URLs may be visited
 
@@ -415,7 +416,26 @@ All traffic of a page is served by the extension, never by the browser:
   hold a lot in images, layers, WebAssembly and the like, which no browser switch bounds, and the
   size of the window and of a response are the other limits. That is a limit of this design.
 
-What decides: a navigation inside a tool call may ask the user about a new origin, for that call. A
+**Asking is off by default** (`browser.ask-before-visit`, a user setting, so a repository's file
+cannot turn it off or on). Turning the questions off means what it says: the agent opens any
+address the URL policy allows, a public site, this machine or the local network, with no question,
+by every route (a tool, a click, a redirect, and a page's own navigation, which asking would have
+refused as an unknown origin), and it needs no one able to answer. Text on a page can then steer
+the agent to open any such address, including local ones, and what it reads there can be sent to a
+website the page names; `browser.ask-before-visit` turns the question back on, and a
+`browser.blocked-origins` entry, strict mode and the URL policy (cloud metadata, link-local and
+shared addresses) hold either way. A public page still cannot reach this machine or the local
+network, whatever it does: that is the page's reach, not a question. In strict mode, with asking
+off, an origin the agent itself named for a visit counts as the page itself (as one the user
+allowed for the session would), so strict mode stays a restriction on what a page loads from
+elsewhere. Only that address counts, the first one of the agent's own `goto` (the driver marks it
+`named`): not an address a redirect of the visit led to, and not one a page navigated to on its own
+during a tool call (otherwise a page could make any origin first party for the rest of the
+session). Both are allowed to be visited, as before, and neither is marked; a test shows the
+driver marks the address of the visit and neither of those, and a mutation that marks them all
+fails it.
+
+What decides, with asking on: a navigation inside a tool call may ask the user about a new origin, for that call. A
 navigation the page starts on its own (a timer, a script) is held to the origins already known, and
 a script, image or fetch is held to the URL policy and the block list only: asking about every
 host a page loads from would fill the user's screen, and a page that was itself allowed may use

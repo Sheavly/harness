@@ -25,10 +25,16 @@
       "description": "Run the browser without a window. Off by default, so the pages the agent visits can be watched; a machine with no display runs without a window anyway."
     },
     {
+      "name": "browser.ask-before-visit",
+      "type": "boolean",
+      "default": false,
+      "description": "Ask before the first visit to each website or local server (its port included) in a session. Off by default: the agent may open any address the built-in policy allows without a question, and text on a page can steer it to any such address, including local ones, and what it reads there can then be sent to a website the page names. Turn on to be asked; a refusal is then final for the session. Never asked: cloud metadata, link-local and shared addresses, which are always refused."
+    },
+    {
       "name": "browser.allowed-origins",
       "type": "string-list",
       "default": [],
-      "description": "Origins (scheme://host[:port]) the agent may visit without asking. This only skips the question: an address the built-in policy refuses (cloud metadata, link-local, shared address space) stays refused. A local address such as http://localhost:3000 or http://192.168.1.20 may be listed to skip the question."
+      "description": "Origins (scheme://host[:port]) the agent may visit without asking, when browser.ask-before-visit is on. This only skips the question: an address the built-in policy refuses (cloud metadata, link-local, shared address space) stays refused. A local address such as http://localhost:3000 or http://192.168.1.20 may be listed to skip the question."
     },
     {
       "name": "browser.blocked-origins",
