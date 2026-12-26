@@ -1,8 +1,15 @@
-import { MAX_CONSOLE_TEXT, MAX_CONSOLE_URL } from './driver.constants.js';
+import { ADDRESS_IN_TEXT, MAX_CONSOLE_TEXT, MAX_CONSOLE_URL } from './driver.constants.js';
 
-/** `text` cut to the most a part of an entry holds, so a page cannot fill the ring with one line. */
+/**
+ * `text` as the console shows it: every address in it without its query, its fragment or a user
+ * name (a message of the browser about a blocked request holds the whole address, and a page may
+ * log one), then cut to the most a part of an entry holds, so a page cannot fill the ring with one
+ * line. Only the first part is read, so a text of any length costs the same.
+ */
 export function cutText(text: string): string {
-  return text.length > MAX_CONSOLE_TEXT ? `${text.slice(0, MAX_CONSOLE_TEXT)}…` : text;
+  const read = text.slice(0, MAX_CONSOLE_TEXT * 4).replace(ADDRESS_IN_TEXT, shownAddress);
+
+  return read.length > MAX_CONSOLE_TEXT ? `${read.slice(0, MAX_CONSOLE_TEXT)}…` : read;
 }
 
 /**

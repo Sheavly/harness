@@ -38,6 +38,7 @@ as untrusted data, and says only a fixed sentence when it fails:
 | `browser_back`         | none                            | One page back in the history of the page (held to the same address rules).   |
 | `browser_forward`      | none                            | One page forward.                                                            |
 | `browser_reload`       | none                            | Loads the page again.                                                        |
+| `browser_console`      | none                            | What the page logged, threw and failed to load since the last read.          |
 | `browser_extract_text` | none                            | The visible text of the page.                                                |
 | `browser_close`        | none                            | Ends the browser and discards everything it stored.                          |
 

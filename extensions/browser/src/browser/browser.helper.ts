@@ -29,7 +29,7 @@ const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
  * Browser tools for agents. It reads its settings when it activates, so a setting of the wrong
  * type fails the activation and not the first page. Its one browser is background work of the
  * kind `browser.session`, owned by the main session, started on first use and ended when the
- * session ends, when it is cancelled or when the extension is deactivated. It contributes the nine
+ * session ends, when it is cancelled or when the extension is deactivated. It contributes the eighteen
  * browser tools, which share that one browser.
  */
 export function createBrowserExtension(options: BrowserExtensionOptions = {}): Extension {

@@ -63,6 +63,9 @@ export const HISTORY_DESCRIPTIONS = {
   reload: `Load the open page again. Held to the same address rules as browser_back. ${UNTRUSTED}`,
 };
 
+/** The description of `browser_console`. */
+export const CONSOLE_DESCRIPTION = `Read what the open page logged to its console, the errors it threw that nothing caught, and the requests it made that failed or were answered with an error status (404, 500), since this tool was last used; reading empties it. At most 200 entries are kept, and how many older ones were dropped is said. A request is shown by its method, its address without the query and its status, never by a header, a cookie or a body. The texts are the page's own. ${UNTRUSTED}`;
+
 /** The description of `browser_snapshot`, with the most bytes it returns. */
 export function snapshotDescription(maxBytes: number): string {
   return (

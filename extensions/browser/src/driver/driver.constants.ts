@@ -71,6 +71,58 @@ export const NO_WEBRTC_SCRIPT = `(() => {
   }
 })();`;
 
+/** An address in a text: a scheme, then everything up to a space or a quote. */
+export const ADDRESS_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>()]+/giu;
+
+/** The most characters of a console text that are kept. */
+export const MAX_CONSOLE_TEXT = 500;
+
+/**
+ * Run before any script of a page, in every frame it reaches: a string or an error handed to a
+ * `console` method is cut to the most the console shows before the browser takes it, so a page
+ * that logs a string of 150 megabytes costs no memory here (the browser would otherwise send it
+ * whole, and the library would hold it). What it does not reach is measured and said in the
+ * design notes.
+ */
+export const CONSOLE_BOUND_SCRIPT = `(() => {
+  const limit = ${MAX_CONSOLE_TEXT};
+  const cut = (value) => {
+    let text = null;
+
+    if (typeof value === 'string') {
+      text = value;
+    } else if (value instanceof Error) {
+      text = String(value.name) + ': ' + String(value.message);
+    }
+
+    if (text === null) {
+      return value;
+    }
+
+    return text.length > limit ? text.slice(0, limit) + '…' : text;
+  };
+
+  for (const name of Object.getOwnPropertyNames(console)) {
+    const original = console[name];
+
+    if (typeof original !== 'function') {
+      continue;
+    }
+
+    try {
+      Object.defineProperty(console, name, {
+        configurable: true,
+        writable: true,
+        value: function (...args) {
+          return original.apply(console, args.map(cut));
+        },
+      });
+    } catch (error) {
+      // A method that cannot be replaced is left: its text is cut again when it is heard.
+    }
+  }
+})();`;
+
 /** The only sentence a tool says about a failed page action, by why it failed. */
 export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   'navigation-failed': 'The page could not be loaded.',
@@ -102,7 +154,6 @@ export const DRAG_STEPS = 8;
 
 /** The console of a page: the most entries kept (the oldest are dropped), and the cut of each part. */
 export const MAX_CONSOLE_ENTRIES = 200;
-export const MAX_CONSOLE_TEXT = 500;
 export const MAX_CONSOLE_URL = 300;
 
 /** The JPEG qualities a screenshot is tried at, best first, until it fits the byte limit. */

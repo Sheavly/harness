@@ -469,10 +469,11 @@ system has is the one used, as in `web_fetch`.
 
 ## The tools
 
-Seventeen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+Eighteen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
 `browser_click`, `browser_type`, `browser_resize`, `browser_hover`, `browser_scroll`,
 `browser_drag`, `browser_press`, `browser_select`, `browser_back`, `browser_forward`,
-`browser_reload`, `browser_extract_text`, `browser_close`) share the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
+`browser_reload`, `browser_console`, `browser_extract_text`, `browser_close`) share the one
+session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
 `width`, `height`): never the id of a task or a session. A reference is letters and digits only, because it is the one thing that is put
 in a selector.
 
@@ -519,6 +520,37 @@ in a selector.
   off (a browser argument the library sets), and a test shows a reload asks the server again, so
   a move goes through the guard; a page that cannot be loaded again (the result of a form that
   was posted) fails with the fixed sentence for a failed page.
+- **The console (`browser_console`).** What the page logged (`console.*`), threw and nothing caught
+  (the message of the error, never its stack), and the requests it made that failed or were
+  answered with a status of 400 or more, since the tool was last read, which empties it. It lives
+  in a ring of 200 entries (the oldest are dropped, and how many is said), each text cut at 500
+  characters. A request is a method, an address, a status or the one word `blocked` (refused by
+  the browser's policy) or `failed`: the text of the library's error is never shown. The address
+  is shown without its query, its fragment and any user name, because a query can hold what the
+  page keeps secret (a token) and a log is read by a model that may repeat it; that is the
+  default and there is no way to turn it off. A header, a cookie, a body or a ticket is never
+  read, so none can be shown (a test gives an entry that carries them and shows none comes out).
+  Only the current page is heard: what a page that was replaced goes on saying is dropped. It is
+  page content, so it is cleaned as page text is (hidden and control characters removed, tags
+  swapped), cut to `browser.max-page-bytes` and given behind the notice that it is data. A
+  message of the browser itself about a request that failed (`Failed to load resource`) is in
+  it as any console message is. Every address in any text of it, the page's own and the browser's
+  (a message about a blocked request holds the whole address), is shown without its query, its
+  fragment and its user name, as an address of a request line is; only the first 2000 characters
+  of a text are read for that, so a text of any length costs the same (a text of the form
+  `a.a.a.…` is quadratic for the pattern read whole, and a test shows it is not read whole).
+  **Memory.** The ring is bounded, but the library builds each message whole before the ring sees
+  it: two strings of 150 megabytes logged by a page took this process from 155 to 973 megabytes
+  (measured, from the main frame; a fresh frame, 300 megabytes more). An init script of the
+  context now cuts a string or an error handed to any `console` method to 500 characters before
+  the browser takes it: the same page costs 2 megabytes, from the main frame, from a frame it made
+  and from `window[0]` (Chrome runs the script in a new frame too, so the bypass by a fresh frame
+  that was feared is not there; a test measures all three). **Not covered**, measured, so said: the
+  `console` of a worker (a text of 150 megabytes twice cost about 590 megabytes here) and an
+  error the page throws without catching it, whose message the browser sends whole (about 370
+  megabytes). An init script does not run in a worker and cannot cut what is thrown; closing them
+  is the owner's to decide: workers could be turned off for every page (which breaks the sites
+  that use one), or the process watched and the browser closed past a size.
 - **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers, 320 to
   3840 and 320 to 2160 (`VIEWPORT_LIMITS`), refused outside them before anything reaches the page.
   The driver sets the size the page is laid out in (`setViewportSize`, a call only the driver files
