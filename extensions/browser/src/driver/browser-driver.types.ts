@@ -93,19 +93,56 @@ export type PageFailure =
   | 'element-not-found'
   | 'too-large'
   | 'no-earlier-page'
-  | 'no-later-page';
+  | 'no-later-page'
+  | 'would-resend-form'
+  | 'point-outside'
+  | 'touch-off';
 
 /** Where the page is. */
 export type PageLocation = { url: string; title: string };
+
+/** A point of the page area, in pixels from its top left corner. */
+export type PagePoint = { x: number; y: number };
+
+/** What an action is aimed at: an element a snapshot named, or a point of the page area. */
+export type PageTarget = { kind: 'element'; ref: string } | ({ kind: 'point' } & PagePoint);
 
 /** Where a scroll goes: a way and a number of pixels, or to an element a snapshot named. */
 export type ScrollTarget =
   | { kind: 'direction'; direction: 'up' | 'down' | 'left' | 'right'; pixels: number }
   | { kind: 'element'; ref: string };
 
-/** Where a drag ends: on an element a snapshot named, or this many pixels from where it began. */
-export type DragTarget =
-  { kind: 'element'; ref: string } | { kind: 'offset'; dx: number; dy: number };
+/** Where a drag ends: on a target, or this many pixels from where it began. */
+export type DragTarget = PageTarget | { kind: 'offset'; dx: number; dy: number };
+
+/** How a click is made. Only Shift can be held: the other modifiers open tabs and save links. */
+export type ClickOptions = {
+  button: 'left' | 'right' | 'middle';
+  clicks: 1 | 2 | 3;
+  holdMs: number;
+  shift: boolean;
+};
+
+/** One key or one text, typed key by key. The caller has put a key to the allow-list. */
+export type KeyStroke =
+  { action: 'down' | 'up'; key: string } | { action: 'type'; text: string; delayMs: number };
+
+/** What the page area is made like: its size, and whether it is a touch screen, a phone, how sharp. */
+export type DeviceSpec = {
+  width: number;
+  height: number;
+  touch: boolean;
+  mobile: boolean;
+  deviceScaleFactor: number;
+};
+
+/** A gesture of fingers. Every one needs touch to be on (`touch-off` otherwise). */
+export type TouchGesture =
+  | { kind: 'tap'; at: PageTarget; taps: 1 | 2; holdMs: number }
+  | { kind: 'swipe'; at: PageTarget; dx: number; dy: number; speed: number; fling: boolean }
+  | { kind: 'pinch'; at: PageTarget; scale: number; speed: number }
+  | { kind: 'two-finger'; at: PageTarget; dx: number; dy: number; durationMs: number }
+  | { kind: 'rotate'; at: PageTarget; degrees: number; radius: number; durationMs: number };
 
 /** What a page told of itself since the last read: one entry of the console. */
 export type ConsoleEntry =
@@ -141,13 +178,16 @@ export type DriverPage = {
    */
   screenshot: (params: { maxBytes: number; signal: AbortSignal }) => Promise<Uint8Array>;
   /**
-   * Sets the size of the page area, in pixels, for this page and every page that takes its place
-   * (a visit to a more private address makes a new one). The caller keeps the size within
-   * `VIEWPORT_LIMITS`.
+   * Sets what the page area is made like, for this page and every page that takes its place (a
+   * visit to a more private address makes a new one). The caller keeps it within the limits.
    */
-  resize: (params: { width: number; height: number; signal: AbortSignal }) => Promise<void>;
-  /** Clicks the element a snapshot named by `ref`; `element-not-found` when there is none. */
-  click: (params: { ref: string; signal: AbortSignal }) => Promise<PageLocation>;
+  resize: (params: { device: DeviceSpec; signal: AbortSignal }) => Promise<void>;
+  /** Clicks the target; `element-not-found` when there is no such element, `point-outside` for a point off the page. */
+  click: (params: {
+    target: PageTarget;
+    options: ClickOptions;
+    signal: AbortSignal;
+  }) => Promise<PageLocation>;
   /** Types `text` into the element named by `ref`, and presses Enter when `submit`. */
   type: (params: {
     ref: string;
@@ -155,17 +195,34 @@ export type DriverPage = {
     submit: boolean;
     signal: AbortSignal;
   }) => Promise<PageLocation>;
-  /** Moves the pointer over the element named by `ref`; `element-not-found` when there is none. */
-  hover: (params: { ref: string; signal: AbortSignal }) => Promise<PageLocation>;
+  /** Moves the pointer over the target. */
+  hover: (params: { target: PageTarget; signal: AbortSignal }) => Promise<PageLocation>;
   /** Scrolls the page, or brings an element into view. */
   scroll: (params: { target: ScrollTarget; signal: AbortSignal }) => Promise<PageLocation>;
-  /** Drags the element named by `from` onto another, or by an offset (a slider). */
-  drag: (params: { from: string; to: DragTarget; signal: AbortSignal }) => Promise<PageLocation>;
+  /** Drags from a target to another, or by an offset (a slider, a canvas). */
+  drag: (params: {
+    from: PageTarget;
+    to: DragTarget;
+    signal: AbortSignal;
+  }) => Promise<PageLocation>;
+  /** Turns the mouse wheel by `dx` and `dy` pixels over `at` (the middle of the page when none). */
+  wheel: (params: {
+    at: PagePoint | null;
+    dx: number;
+    dy: number;
+    signal: AbortSignal;
+  }) => Promise<PageLocation>;
+  /** Presses the mouse at the first point, moves it through the others and lets go at the last. */
+  path: (params: { points: readonly PagePoint[]; signal: AbortSignal }) => Promise<PageLocation>;
   /**
-   * Presses a key or a chord. The caller has put it to the allow-list (`checkKey`): the driver
-   * sends it to the page as it is given.
+   * Presses a key or a chord. The caller has put it to the allow-list: the driver sends it to the
+   * page as it is given.
    */
   press: (params: { key: string; signal: AbortSignal }) => Promise<PageLocation>;
+  /** Holds a key down, lets it up, or types a text key by key. */
+  key: (params: { stroke: KeyStroke; signal: AbortSignal }) => Promise<PageLocation>;
+  /** A gesture of fingers; `touch-off` when touch is not on. */
+  touch: (params: { gesture: TouchGesture; signal: AbortSignal }) => Promise<PageLocation>;
   /** Picks an option of a native `<select>` by its value or its label. */
   select: (params: {
     ref: string;

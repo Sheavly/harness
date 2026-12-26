@@ -136,6 +136,10 @@ export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   'too-large': 'The result was larger than the limit.',
   'no-earlier-page': 'There is no earlier page in the history of this page.',
   'no-later-page': 'There is no later page in the history of this page.',
+  'would-resend-form':
+    'That page is the answer to a form. Loading it again would send the form again, so it is refused.',
+  'point-outside': 'That point is outside the page area.',
+  'touch-off': 'Touch is off. Turn it on with browser_resize (touch: true).',
 };
 
 /** The longest value or label of an option a tool names. */
@@ -145,11 +149,46 @@ export const MAX_OPTION_TEXT = 500;
 export const MAX_SCROLL_PIXELS = 5000;
 export const DEFAULT_SCROLL_PIXELS = 600;
 
+/** The bounds of the pointer: a hold, the points of a path, a turn of the wheel, a key's delay. */
+export const MAX_HOLD_MS = 5000;
+export const MAX_PATH_POINTS = 50;
+export const MAX_WHEEL_DELTA = 5000;
+export const MAX_KEY_DELAY_MS = 200;
+export const MIN_TOUCH_DURATION_MS = 50;
+
+/** The bounds of the fingers: a swipe, its speed, a pinch, a turn, and how many steps a gesture is cut into. */
+export const MAX_TOUCH_DISTANCE = 3840;
+export const MIN_TOUCH_SPEED = 50;
+export const MAX_TOUCH_SPEED = 10_000;
+export const DEFAULT_SWIPE_SPEED = 1200;
+export const FLING_SPEED = 8000;
+export const MIN_PINCH_SCALE = 0.1;
+export const MAX_PINCH_SCALE = 10;
+export const MAX_ROTATE_DEGREES = 360;
+export const MAX_TOUCH_RADIUS = 1000;
+export const TOUCH_STEP_MS = 16;
+export const MAX_TOUCH_STEPS = 120;
+export const MAX_GESTURE_MS = 5000;
+export const DOUBLE_TAP_GAP_MS = 60;
+export const FLING_STOP_MS = 150;
+export const MAX_TOUCH_POINTS = 5;
+
+/** How far apart two fingers that move together are put, in pixels. */
+export const FINGER_GAP = 30;
+
+/** How far each finger of a pinch is from the middle before it starts, in pixels. */
+export const PINCH_START_HALF = 50;
+
+/** How long a call that has been cancelled or has run out of time waits for what it started to end. */
+export const ACTION_SETTLE_GRACE_MS = 1000;
+
+/** The bounds of a device the page area can be made like. */
+export const DEVICE_SCALE_LIMITS = { min: 1, max: 4 } as const;
+
 /** How long a scroll is given to settle (a page may scroll smoothly) before the page is read. */
 export const SCROLL_SETTLE_MS = 150;
 
-/** The farthest a drag by an offset goes in either direction, and the steps it moves in. */
-export const MAX_DRAG_OFFSET = 3840;
+/** The steps a drag moves in. */
 export const DRAG_STEPS = 8;
 
 /** The console of a page: the most entries kept (the oldest are dropped), and the cut of each part. */

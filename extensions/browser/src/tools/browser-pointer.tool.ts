@@ -1,71 +1,54 @@
 import { z } from 'zod';
 import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
-import type { ScrollTarget } from '../driver/browser-driver.types.js';
-import {
-  DEFAULT_SCROLL_PIXELS,
-  ELEMENT_REF_PATTERN,
-  MAX_DRAG_OFFSET,
-  MAX_SCROLL_PIXELS,
-} from '../driver/driver.constants.js';
+import type { DriverPage } from '../driver/browser-driver.types.js';
+import { MAX_PATH_POINTS, MAX_SCROLL_PIXELS } from '../driver/driver.constants.js';
 import { runBrowserAction } from './browser-action.helper.js';
-import { DRAG_CHOICE_MESSAGE, SCROLL_CHOICE_MESSAGE } from './browser-tools.constants.js';
-import { BROWSER_PROMPTS, POINTER_DESCRIPTIONS } from './browser-tools.prompt.js';
-import type { BrowserToolsServices } from './browser-tools.types.js';
+import { ACTION_INPUT_MESSAGE } from './browser-tools.constants.js';
+import { BROWSER_PROMPTS, INPUT_DESCRIPTIONS } from './browser-tools.prompt.js';
+import type { BrowserToolsServices, PointerCall } from './browser-tools.types.js';
 import { describeAction } from './browser-tools.utils.js';
+import { deltaField, directionField, refField, xField, yField } from './input-schemas.validator.js';
+import { pointerCallOf } from './pointer-input.utils.js';
 
-const refSchema = z.string().regex(ELEMENT_REF_PATTERN).describe(BROWSER_PROMPTS.ref);
-const offsetSchema = z.number().int().min(-MAX_DRAG_OFFSET).max(MAX_DRAG_OFFSET);
+/** Makes the call on the page, and says in one word what was done. */
+async function perform(params: { page: DriverPage; call: PointerCall; signal: AbortSignal }) {
+  const { page, call, signal } = params;
 
-/** `browser_hover`: the pointer over an element, for what shows only on hover. */
-function createHoverTool(services: BrowserToolsServices) {
-  return defineTool({
-    name: 'browser_hover',
-    description: POINTER_DESCRIPTIONS.hover,
-    inputSchema: z.strictObject({ ref: refSchema }),
-    execute: async ({ input, signal, context }) => {
-      const location = await runBrowserAction({
-        services,
-        tool: 'browser_hover',
-        execution: { signal, context },
-        needsBrowser: true,
-        run: (page) => page.hover({ ref: input.ref, signal }),
-      });
-
-      return describeAction({ done: 'The pointer is over the element.', location });
-    },
-  });
+  switch (call.kind) {
+    case 'hover':
+      return { done: 'Hovered.', location: await page.hover({ target: call.target, signal }) };
+    case 'scroll':
+      return { done: 'Scrolled.', location: await page.scroll({ target: call.target, signal }) };
+    case 'wheel':
+      return {
+        done: 'The wheel turned.',
+        location: await page.wheel({ at: call.at, dx: call.dx, dy: call.dy, signal }),
+      };
+    case 'drag':
+      return {
+        done: 'Dragged.',
+        location: await page.drag({ from: call.from, to: call.to, signal }),
+      };
+    case 'path':
+      return {
+        done: 'The path was made.',
+        location: await page.path({ points: call.points, signal }),
+      };
+  }
 }
 
-/** Where a scroll goes: a direction (with pixels, or the default) or an element, not both and not neither. */
-function scrollTargetOf(input: {
-  direction?: 'up' | 'down' | 'left' | 'right' | undefined;
-  pixels?: number | undefined;
-  ref?: string | undefined;
-}): ScrollTarget {
-  const { direction, pixels, ref } = input;
-
-  if (ref !== undefined && direction === undefined && pixels === undefined) {
-    return { kind: 'element', ref };
-  }
-
-  if (ref === undefined && direction !== undefined) {
-    return { kind: 'direction', direction, pixels: pixels ?? DEFAULT_SCROLL_PIXELS };
-  }
-
-  throw new ToolCallError({ reason: 'invalid_input', message: SCROLL_CHOICE_MESSAGE });
-}
-
-/** `browser_scroll`: a direction and a number of pixels, or an element brought into view. */
-function createScrollTool(services: BrowserToolsServices) {
+/** `browser_pointer`: hover, scroll, wheel, drag and a path of the mouse, by element or by point. */
+export function createBrowserPointerTool(services: BrowserToolsServices) {
   return defineTool({
-    name: 'browser_scroll',
-    description: POINTER_DESCRIPTIONS.scroll,
+    name: 'browser_pointer',
+    description: INPUT_DESCRIPTIONS.pointer,
     inputSchema: z.strictObject({
-      direction: z
-        .enum(['up', 'down', 'left', 'right'])
-        .optional()
-        .describe(BROWSER_PROMPTS.direction),
+      action: z.enum(['hover', 'scroll', 'wheel', 'drag', 'path']).describe(BROWSER_PROMPTS.action),
+      ref: refField.optional().describe(BROWSER_PROMPTS.ref),
+      x: xField.optional().describe(BROWSER_PROMPTS.x),
+      y: yField.optional().describe(BROWSER_PROMPTS.y),
+      direction: directionField.optional().describe(BROWSER_PROMPTS.direction),
       pixels: z
         .number()
         .int()
@@ -73,59 +56,34 @@ function createScrollTool(services: BrowserToolsServices) {
         .max(MAX_SCROLL_PIXELS)
         .optional()
         .describe(BROWSER_PROMPTS.pixels),
-      ref: refSchema.optional(),
+      to_ref: refField.optional().describe(BROWSER_PROMPTS.toRef),
+      to_x: xField.optional().describe(BROWSER_PROMPTS.toX),
+      to_y: yField.optional().describe(BROWSER_PROMPTS.toY),
+      dx: deltaField.optional().describe(BROWSER_PROMPTS.dx),
+      dy: deltaField.optional().describe(BROWSER_PROMPTS.dy),
+      points: z
+        .array(z.strictObject({ x: xField, y: yField }))
+        .min(2)
+        .max(MAX_PATH_POINTS)
+        .optional()
+        .describe(BROWSER_PROMPTS.points),
     }),
     execute: async ({ input, signal, context }) => {
-      const target = scrollTargetOf(input);
-      const location = await runBrowserAction({
-        services,
-        tool: 'browser_scroll',
-        execution: { signal, context },
-        needsBrowser: true,
-        run: (page) => page.scroll({ target, signal }),
-      });
+      const call = pointerCallOf(input);
 
-      return describeAction({ done: 'Scrolled.', location });
-    },
-  });
-}
-
-/** `browser_drag`: an element onto another, or by an offset. */
-function createDragTool(services: BrowserToolsServices) {
-  return defineTool({
-    name: 'browser_drag',
-    description: POINTER_DESCRIPTIONS.drag,
-    inputSchema: z.strictObject({
-      ref: refSchema,
-      to: refSchema.optional().describe(BROWSER_PROMPTS.dragTo),
-      dx: offsetSchema.optional().describe(BROWSER_PROMPTS.dx),
-      dy: offsetSchema.optional().describe(BROWSER_PROMPTS.dy),
-    }),
-    execute: async ({ input, signal, context }) => {
-      const byOffset = input.dx !== undefined || input.dy !== undefined;
-
-      if ((input.to === undefined) === !byOffset) {
-        throw new ToolCallError({ reason: 'invalid_input', message: DRAG_CHOICE_MESSAGE });
+      if (call === null) {
+        throw new ToolCallError({ reason: 'invalid_input', message: ACTION_INPUT_MESSAGE });
       }
 
-      const to =
-        input.to === undefined
-          ? { kind: 'offset' as const, dx: input.dx ?? 0, dy: input.dy ?? 0 }
-          : { kind: 'element' as const, ref: input.to };
-      const location = await runBrowserAction({
+      const { done, location } = await runBrowserAction({
         services,
-        tool: 'browser_drag',
+        tool: 'browser_pointer',
         execution: { signal, context },
         needsBrowser: true,
-        run: (page) => page.drag({ from: input.ref, to, signal }),
+        run: (page) => perform({ page, call, signal }),
       });
 
-      return describeAction({ done: 'Dragged.', location });
+      return describeAction({ done, location });
     },
   });
-}
-
-/** The tools that act with the pointer: hover, scroll and drag. */
-export function createBrowserPointerTools(services: BrowserToolsServices) {
-  return [createHoverTool(services), createScrollTool(services), createDragTool(services)];
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { clickOnce, element } from '../../testing/page-calls.fake.js';
 import {
   findSystemBrowser,
   html,
@@ -6,6 +7,7 @@ import {
   realBrowserTitle,
   useRealBrowser,
 } from '../../testing/real-browser.fake.js';
+import { refNamed } from '../../testing/snapshot-ref.fake.js';
 
 const executable = await findSystemBrowser();
 const signalNone = new AbortController().signal;
@@ -28,6 +30,9 @@ describe.skipIf(!executable)(
         '/one': html('<p>one</p>', 'One'),
         '/two': html('<p>two</p>', 'Two'),
         '/private': html('<p>private</p>', 'Private'),
+        '/form': html('<form method="post" action="/posted"><button>Send</button></form>', 'Form'),
+        '/posted': html('<p>posted</p>', 'Posted'),
+        '/get-form': html('<form action="/posted"><button>Look</button></form>', 'Get form'),
       }),
     });
 
@@ -69,6 +74,42 @@ describe.skipIf(!executable)(
 
       expect(ended).toMatchObject({ code: 'no-earlier-page' });
       expect((await world.page.location()).url).not.toBe('about:blank');
+    });
+
+    it('never loads the answer to a form again, by a reload or by a move to it, so no form is sent twice', async () => {
+      blocked.paths.length = 0;
+      await visit(world.server.url('/form'));
+
+      const ref = refNamed(
+        await world.page.snapshot({ maxBytes: 20_000, signal: signalNone }),
+        'Send',
+      );
+
+      expect(
+        (await world.page.click({ target: element(ref), options: clickOnce(), signal: signalNone }))
+          .title,
+      ).toBe('Posted');
+
+      const sent = hitsOf('/posted');
+
+      await expect(move('reload')).rejects.toMatchObject({ code: 'would-resend-form' });
+      expect((await move('back')).title).toBe('Form');
+      await expect(move('forward')).rejects.toMatchObject({ code: 'would-resend-form' });
+      expect(hitsOf('/posted')).toBe(sent);
+      expect((await world.page.location()).title).toBe('Form');
+    });
+
+    it('leaves the answer to a form of method GET alone as well: the history cannot tell it from a post', async () => {
+      blocked.paths.length = 0;
+      await visit(world.server.url('/get-form'));
+
+      const ref = refNamed(
+        await world.page.snapshot({ maxBytes: 20_000, signal: signalNone }),
+        'Look',
+      );
+
+      await world.page.click({ target: element(ref), options: clickOnce(), signal: signalNone });
+      await expect(move('reload')).rejects.toMatchObject({ code: 'would-resend-form' });
     });
 
     it.each([

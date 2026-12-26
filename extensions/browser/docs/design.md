@@ -469,25 +469,42 @@ system has is the one used, as in `web_fetch`.
 
 ## The tools
 
-Eighteen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
-`browser_click`, `browser_type`, `browser_resize`, `browser_hover`, `browser_scroll`,
-`browser_drag`, `browser_press`, `browser_select`, `browser_back`, `browser_forward`,
-`browser_reload`, `browser_console`, `browser_extract_text`, `browser_close`) share the one
-session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
+Fifteen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+`browser_click`, `browser_type`, `browser_resize`, `browser_pointer`, `browser_keyboard`,
+`browser_select`, `browser_touch`, `browser_history`, `browser_console`, `browser_extract_text`,
+`browser_close`) share the one session. The ways of acting are grouped under an `action` field
+(the mouse, the keyboard, the fingers, the history) and not one tool each. The definitions of the
+fifteen are 16.7 thousand characters (about 4,170 tokens by characters over four, every field
+described, which the served definitions require); the eighteen tools before this were 13.8
+thousand (about 3,440), with none of the pointer, touch, key and device options below. An input that does not fit its action (a field the
+action does not take, one it needs and has not got, two ways of aiming) is refused with one fixed
+sentence and does nothing. The core drops a field a tool does not name before the tool sees it,
+so a field that is not offered (a Control modifier on a click) is not refused: it never reaches
+the page, which a test shows. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
 `width`, `height`): never the id of a task or a session. A reference is letters and digits only, because it is the one thing that is put
 in a selector.
 
-- **Pointer tools (`browser_hover`, `browser_scroll`, `browser_drag`).** All three take a reference
-  from a snapshot, as a click does, and say where the page is afterwards. A scroll is a mouse wheel
-  over the middle of the page (so the page cannot tell it from a user's), by 1 to 5000 pixels in one
-  of four directions (600 when none is given), or `scrollIntoViewIfNeeded` on an element; exactly
-  one of a direction and a reference is taken, and a snapshot or a screenshot taken afterwards shows
-  where it went. A drag goes from one element onto another (HTML5 drag and drop works), or by
-  `dx` and `dy` of at most 3840 pixels each from the middle of the element, in eight steps (a
-  slider); both are bounded and a call that names both ways, or none, is refused with a fixed
-  sentence. What a drag or a hover makes a page do on its own is held to the same rules as a click.
-- **Keys and options (`browser_press`, `browser_select`).** A key press can reach what a page
-  cannot: the browser's own shortcuts and the system clipboard. So `browser_press` takes an
+- **The mouse (`browser_pointer`, `browser_click`).** Every action aims at an element a snapshot
+  named (`ref`) or at a point (`x`, `y`, whole pixels of the page area), never both. A point is
+  checked against the page area as the page sees it (its inner width and height) before the
+  mouse goes near it, and one that is not on it fails with the fixed sentence for a point outside:
+  nothing is aimed at a place a page does not have. `hover` moves the pointer; `scroll` is a
+  wheel over the middle of the page, by 1 to 5000 pixels one of four ways (600 when none), or
+  `scrollIntoViewIfNeeded` on an element; `wheel` turns it by `dx` and `dy` of at most 5000
+  each over a point or the middle (a map, a zoomable canvas); `drag` goes from an element or a
+  point to an element, a point or an offset, in eight steps, and HTML5 drag and drop works; `path`
+  presses at the first of 2 to 50 points, moves through the others and lets go at the last
+  (drawing, a game). The button is let go of when the action ends, however it ends. A click is
+  left, right (the page gets the context menu, no menu of the browser opens) or middle, one to
+  three times (a double click is two clicks and a `dblclick`), held for 0 to 5000 ms (a long
+  press), with Shift when asked. Control, Meta and Alt are not offered: with a click they open
+  tabs, save a link or open a window. Shift opens a link in a window too, so what opens a window
+  is contained as before: the driver closes every window it did not make and refuses its first
+  request (a test clicks a link to a new tab with Shift and with the middle button, and the
+  server never sees it). What a click, a drag or a hover makes a page do on its own is held to the
+  same rules as any click.
+- **Keys and options (`browser_keyboard`, `browser_select`).** A key press can reach what a page
+  cannot: the browser's own shortcuts and the system clipboard. So `browser_keyboard` takes an
   allow-list, parsed in `key-allow-list.utils.ts` before anything is sent: the named keys (Tab,
   Enter, Escape, Space, Backspace, Delete, the four arrows, PageUp, PageDown, Home, End) or one
   letter or digit, alone or with Shift; with Control or Meta only `a`, `z` and `y` (select all,
@@ -503,7 +520,12 @@ in a selector.
   as a click. `browser_select` takes the value or the label of an option (not both, at most 500
   characters) of a native `<select>`; any other element, and an option that is not there, fail
   with the same fixed sentence as an element that cannot be used.
-- **History (`browser_back`, `browser_forward`, `browser_reload`).** A move through the history
+- **Holding and typing (`browser_keyboard`).** `press` is a key or a chord from the list below;
+  `down` and `up` hold a key and let it go, and only a key of that list alone or Shift can be held,
+  never Control, Meta or Alt (a held modifier is how a shortcut is made); `type` types a text key
+  by key with 0 to 200 ms between the keys (a page that reads each key). Typing is not pressing:
+  it sends characters, never a chord.
+- **History (`browser_history`: back, forward, reload).** A move through the history
   is a navigation the page makes, so it is held to the rules of every such navigation and may not
   go around the rule that a page is never taken to a more private place than a document it has
   run. Before anything moves, the driver reads the address of the entry it would go to from the
@@ -518,8 +540,13 @@ in a selector.
   page has no history behind it: a page that replaced another starts at the blank page, and a back
   to the blank page is answered `no earlier page`, never followed. The back/forward cache is
   off (a browser argument the library sets), and a test shows a reload asks the server again, so
-  a move goes through the guard; a page that cannot be loaded again (the result of a form that
-  was posted) fails with the fixed sentence for a failed page.
+  a move goes through the guard. A page that is the answer to a form is never loaded again, by a
+  reload or by a move to it: a reload sends the form again (it was seen to), and the agent never
+  saw what it would send. The history entry says it (its transition is `form_submit`), and the
+  call fails with a fixed sentence before anything moves; a test shows the server is asked once
+  by the form and not again by a reload or a move forward to it. Every form submission has that
+  transition, so a page that a form of method GET led to is left alone as well: this is the
+  stricter reading, the history cannot tell the two apart.
 - **The console (`browser_console`).** What the page logged (`console.*`), threw and nothing caught
   (the message of the error, never its stack), and the requests it made that failed or were
   answered with a status of 400 or more, since the tool was last read, which empties it. It lives
@@ -551,7 +578,8 @@ in a selector.
   megabytes). An init script does not run in a worker and cannot cut what is thrown; closing them
   is the owner's to decide: workers could be turned off for every page (which breaks the sites
   that use one), or the process watched and the browser closed past a size.
-- **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers, 320 to
+- **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers (or come from a
+  preset), 320 to
   3840 and 320 to 2160 (`VIEWPORT_LIMITS`), refused outside them before anything reaches the page.
   The driver sets the size the page is laid out in (`setViewportSize`, a call only the driver files
   may make, by the lint rule) and keeps it for the page that takes this one's place when a visit
@@ -563,6 +591,28 @@ in a selector.
   of that area; at the largest size the quality is lowered (70, 45, 25, 10) until the picture is
   within the byte limit, and only when not even the lowest fits is it refused with the fixed
   sentence (a page of noise at 3840 by 2160 came to 708 KB).
+- **Fingers (`browser_touch`).** A page that handles touch (a map, a swipe, a pinch) needs touch
+  to be on: `browser_resize` takes `touch`, `mobile` (the layout of a phone), `device_scale_factor`
+  (1 to 4) and the presets `phone`, `tablet` and `desktop`, and the driver turns the browser's own
+  device emulation on (`Emulation.setDeviceMetricsOverride` and `setTouchEmulationEnabled`, in the
+  the driver files that hold a channel to the browser: the viewport, the fingers and the history
+  reader; the lint rule that keeps the library in the driver refuses `newCDPSession` anywhere
+  else). Without it a finger fails with the fixed sentence for touch off, and
+  an emulation the agent turned on lasts for the pages that take the place of this one. The
+  gestures are touch points moved through `Input.dispatchTouchEvent`, as the library's own
+  touchscreen does, a step each 16 ms: a tap and a double tap (the click of a tap comes with them), a
+  long press (held up to 5 seconds), a swipe or a fling by a direction and a distance or to a
+  point, at a speed of 50 to 10,000 pixels a second (a swipe stops for a moment before the finger
+  leaves, so it is a drag and not a throw; a fling leaves moving), a two-finger scroll and a
+  rotation by up to 360 degrees. A pinch is the browser's own gesture. Measured in a real Chrome,
+  with a page that logs what it receives: `Input.synthesizeTapGesture` gives touch and pointer
+  events and no click, and `Input.synthesizeScrollGesture` gives no touchmove at all, so neither is
+  used; each finger that lands is a `touchstart` of its own, as on a screen. Every point a gesture
+  reaches is checked against the page area before the first finger is down (a swipe's end, the
+  two fingers of a scroll, the four extremes of a rotation), a gesture takes at most 5 seconds and
+  120 steps, the abort is looked for at every step, and the fingers are lifted whenever a gesture
+  ends, is aborted or fails. A page that a finger takes to another address is held to the same
+  rules as a click.
 - **Policy and approval.** `browser_open` and `browser_navigate` hold the address to the URL policy
   and the block list before any browser starts (a refused address starts nothing and asks no one),
   then the visit goes through the guard, which asks about a new origin for that call. A click or a
@@ -582,7 +632,20 @@ in a selector.
   ours is reported through `onProblem`. A refused visit says why in a fixed sentence per refusal
   code, never the address. What a tool types is never repeated back.
 - **Cancel.** A tool's abort signal stops the wait for the user, the wait for its turn and every
-  call on the page; a call cancelled before it begins starts nothing.
+  call on the page; a call cancelled before it begins starts nothing. A call that is cancelled or
+  runs out of time also stops what it was doing: nothing long is handed to the library (a held
+  button, a typed text, a drag, a gesture), each is a loop of small steps that looks at the signal
+  before each one, and the call does not end until the loop has (a second at most), so nothing of
+  it reaches the page once the next call begins. What was held is let go of: a button at once where
+  it is, which the browser makes a click of (a release with a click count of 0 gives the same, so a
+  cancelled hold is a click that ended early); a drag or a path that stops half way is brought back
+  where it began and dropped there; Shift after a click; the fingers of a gesture are cancelled
+  (`touchcancel`), which gives the page no click. A key held with `down` stays held until `up`:
+  that is what was asked. A text typed key by key must be able to finish in 10 seconds (its
+  characters times `delay_ms`) or it is refused before the first key, since a call has less time
+  than that. A test shows each: typing cut off by a cancel and by the time limit, a press held for
+  5 seconds let go of at once, Shift released, a drag dropped at its start, fingers cancelled, and
+  nothing arriving after the call returned or during the next.
 
 ## Sub-agents share the one browser
 

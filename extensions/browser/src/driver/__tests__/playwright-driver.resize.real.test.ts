@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { plainDevice } from '../../testing/page-calls.fake.js';
 import {
   findSystemBrowser,
   html,
@@ -73,7 +74,7 @@ describe.skipIf(!executable)(
       await world.page.goto({ url: world.server.url('/size'), signal: never });
       expect(await text()).toBe('1280x800');
 
-      await world.page.resize({ width: 640, height: 480, signal: never });
+      await world.page.resize({ device: plainDevice(640, 480), signal: never });
       await wait(100);
 
       expect(await text()).toBe('640x480');
@@ -81,7 +82,7 @@ describe.skipIf(!executable)(
 
     it('keeps the size across a page that takes the place of this one', async () => {
       await world.page.goto({ url: world.server.url('/size'), signal: never });
-      await world.page.resize({ width: 700, height: 500, signal: never });
+      await world.page.resize({ device: plainDevice(700, 500), signal: never });
 
       // A visit to a more private address replaces the page with a brand-new one.
       await world.page.goto({ url: world.server.localUrl('/size'), signal: never });
@@ -93,7 +94,7 @@ describe.skipIf(!executable)(
     /** A picture of `path` at the largest size, within `maxBytes`, or what went wrong. */
     async function pictureAtLargestSize(params: { path: string; maxBytes: number }) {
       await world.page.goto({ url: world.server.url(params.path), signal: never });
-      await world.page.resize({ width: 3840, height: 2160, signal: never });
+      await world.page.resize({ device: plainDevice(3840, 2160), signal: never });
       // Visited again, so that the page lays itself out at the new size.
       await world.page.goto({ url: world.server.url(params.path), signal: never });
       await wait(300);

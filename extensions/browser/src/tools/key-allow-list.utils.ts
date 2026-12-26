@@ -1,5 +1,6 @@
 import {
   EDIT_SHORTCUT_KEYS,
+  HOLDABLE_MODIFIER,
   KEY_MODIFIERS,
   MAX_KEY_LENGTH,
   NAMED_KEYS,
@@ -15,6 +16,11 @@ import {
  * (the menus and history of a browser); no key that is not named here (function keys, the
  * platform keys), no modifier twice, no modifier alone.
  */
+/** Whether a key may be held down: one named key, one letter or digit, or Shift. Never Control, Meta or Alt. */
+export function mayHoldKey(key: string): boolean {
+  return key === HOLDABLE_MODIFIER || NAMED_KEYS.includes(key) || PLAIN_KEY.test(key);
+}
+
 export function mayPressKey(key: string): boolean {
   if (key.length === 0 || key.length > MAX_KEY_LENGTH) {
     return false;

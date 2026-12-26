@@ -17,11 +17,13 @@ export const REFUSAL_MESSAGES: Record<VisitRefusal, string> = {
   'third-party-blocked': 'This request was blocked: it is for a website other than the page.',
 };
 
-/** What a tool says of a call that names where to go in two ways, or in none. */
-export const SCROLL_CHOICE_MESSAGE =
-  'Give either a direction (with pixels, if you like) or an element reference, not both and not neither.';
-export const DRAG_CHOICE_MESSAGE =
-  'Give either the reference of the element to drop on, or dx and dy, not both and not neither.';
+/** What a tool says of a call that aims at an element and a point, or at neither. */
+export const TARGET_MESSAGE =
+  'Aim at an element with ref, or at a point with x and y, not both and not neither.';
+
+/** What a tool says of an action given fields it needs and does not have, or fields it does not take. */
+export const ACTION_INPUT_MESSAGE =
+  'That action is missing a field it needs, or was given one it does not take. See the description of the tool.';
 
 /** What a tool says of a call that names an option in two ways, or in none. */
 export const SELECT_CHOICE_MESSAGE =
@@ -29,7 +31,10 @@ export const SELECT_CHOICE_MESSAGE =
 
 /** What a tool says of a key it does not press. */
 export const KEY_REFUSED_MESSAGE =
-  'That key is not pressed. Allowed: Tab, Enter, Escape, Space, Backspace, Delete, the arrows, PageUp, PageDown, Home, End, one letter or digit, Shift with any of them, and Control or Meta with a, z or y (select all, undo, redo). Shortcuts of the browser itself are refused: a new window or tab, developer tools, print, save, open a file, downloads, history, the address bar, reload, and copy, cut and paste of the system clipboard.';
+  'That key is not pressed. Allowed: Tab, Enter, Escape, Space, Backspace, Delete, the arrows, PageUp, PageDown, Home, End, one letter or digit, Shift with any of them, and Control or Meta with a, z or y (select all, undo, redo). Holding a key down takes one of these keys or Shift, never Control, Meta or Alt. Shortcuts of the browser itself are refused: a new window or tab, developer tools, print, save, open a file, downloads, history, the address bar, reload, and copy, cut and paste of the system clipboard.';
+
+/** The one modifier that may be held down, and the keys that may be held: Control, Meta and Alt never. */
+export const HOLDABLE_MODIFIER = 'Shift';
 
 /** The keys that are named, and the only ones that are not one letter or digit. */
 export const NAMED_KEYS: readonly string[] = [
@@ -60,6 +65,33 @@ export const EDIT_SHORTCUT_KEYS: readonly string[] = ['a', 'z', 'y'];
 
 /** The longest key a tool takes, as it is written (`Control+Shift+ArrowRight` is 25). */
 export const MAX_KEY_LENGTH = 40;
+
+/** What a tool says of a call that names no size, neither of its own nor by a preset. */
+export const DEVICE_MESSAGE = 'Give a width and a height, or a preset (phone, tablet or desktop).';
+
+/** The presets of `browser_resize`: what a phone, a tablet and a desktop are, which the other fields change. */
+export const DEVICE_PRESETS = {
+  phone: { width: 390, height: 844, touch: true, mobile: true, deviceScaleFactor: 3 },
+  tablet: { width: 820, height: 1180, touch: true, mobile: true, deviceScaleFactor: 2 },
+  desktop: { width: 1280, height: 800, touch: false, mobile: false, deviceScaleFactor: 1 },
+} as const;
+
+/** What `browser_history` says of each move it made. */
+export const HISTORY_DONE = {
+  back: 'Went back one page.',
+  forward: 'Went forward one page.',
+  reload: 'The page is loaded again.',
+} as const;
+
+/** The fields every action that aims at something takes. */
+export const AIM_FIELDS: readonly string[] = ['action', 'ref', 'x', 'y'];
+
+/** The most time, in milliseconds, a text may take to type key by key: a call has less than that to run in. */
+export const MAX_TYPING_MS = 10_000;
+
+/** What a tool says of a text that would take longer than that to type at the delay asked. */
+export const TYPING_TIME_MESSAGE =
+  'That text would take too long to type at that delay: at most 10 seconds, the number of characters times delay_ms. Type it in parts or with a shorter delay.';
 
 /** What a tool says of a failure it has no sentence for: the library's own text is never shown. */
 export const ACTION_FAILED_MESSAGE = 'The browser action failed.';

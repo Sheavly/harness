@@ -1,17 +1,17 @@
-import type { Page, Request, Route } from 'playwright-core';
+import type { CDPSession, Page, Request, Route } from 'playwright-core';
 import type { AddressClass } from '../url-policy/url-policy.types.js';
 import { reachOfDocuments } from '../url-policy/initiator-reach.utils.js';
-import { BLANK_PAGE } from '../url-policy/url-policy.constants.js';
-import type { ConsoleEntry, DriverPage, PageLocation } from './browser-driver.types.js';
+import type { ConsoleEntry, DeviceSpec, DriverPage, PageLocation } from './browser-driver.types.js';
 import { MAX_REDIRECT_HOPS, NAVIGATION_GRACE_MS, REDIRECT_COMMIT_MS } from './driver.constants.js';
 import { PageActionError } from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
 import { isOwnNavigation } from './own-navigation.utils.js';
 import { asActionError } from './page-failure.utils.js';
 import { DocumentFloor } from './document-floor.service.js';
-import { PageActions } from './playwright-page-actions.service.js';
 import { PageConsole } from './playwright-page-console.service.js';
 import { PageGuards } from './playwright-page-guards.service.js';
+import { PageHistory } from './playwright-page-history.service.js';
+import { PagePointer } from './playwright-page-pointer.service.js';
 import { PageViewport } from './playwright-page-viewport.service.js';
 import type { PageHost } from './playwright-page.types.js';
 
@@ -21,7 +21,7 @@ import type { PageHost } from './playwright-page.types.js';
  * ever sent to an address the guard allowed, through `goto`, or by the page itself, which the
  * guard still decides).
  */
-export class PlaywrightPage extends PageActions implements DriverPage {
+export class PlaywrightPage extends PagePointer implements DriverPage {
   /**
    * The narrowest reach of every document this page has run. It is never raised: a page that would
    * be taken to a more private place is replaced by a brand-new one with a new floor.
@@ -36,6 +36,7 @@ export class PlaywrightPage extends PageActions implements DriverPage {
   private driven: { url: string; reach: AddressClass } | null = null;
   private navigating = false;
   private readonly viewport = new PageViewport();
+  private readonly historyOf = new PageHistory();
   private following: Promise<void> | null = null;
   /** Navigations of the main frame that have been asked for and have not ended. */
   private navigationsOpen = 0;
@@ -278,26 +279,6 @@ export class PlaywrightPage extends PageActions implements DriverPage {
     this.host.closeForeignWindows();
   }
 
-  /** The address of the history entry a move goes to (this one, for a reload), or its error. */
-  private async historyEntry(move: 'back' | 'forward' | 'reload'): Promise<string> {
-    const session = await this.page.context().newCDPSession(this.page);
-
-    try {
-      const { currentIndex, entries } = await session.send('Page.getNavigationHistory');
-      const step = { back: -1, forward: 1, reload: 0 }[move];
-      const entry = entries[currentIndex + step];
-
-      // The blank page a page starts with is where its history begins, not an earlier page.
-      if (entry === undefined || (move !== 'reload' && entry.url === BLANK_PAGE)) {
-        throw new PageActionError(move === 'back' ? 'no-earlier-page' : 'no-later-page');
-      }
-
-      return entry.url;
-    } finally {
-      await session.detach().catch((caughtError: unknown) => caughtError);
-    }
-  }
-
   /**
    * Goes where the history says, once the address is held to the guard and to what this page may
    * reach: a page is never taken to a more private place than a document it has run, which a
@@ -309,7 +290,7 @@ export class PlaywrightPage extends PageActions implements DriverPage {
   }): Promise<PageLocation> {
     const { move, signal } = params;
     const url = await bounded({
-      operation: this.historyEntry(move),
+      operation: this.historyOf.entryOf({ page: this.page, move }),
       ms: this.host.limits.actionTimeoutMs,
       signal,
     });
@@ -347,11 +328,15 @@ export class PlaywrightPage extends PageActions implements DriverPage {
     return Promise.resolve(this.console.take());
   }
 
-  async resize(params: { width: number; height: number; signal: AbortSignal }): Promise<void> {
+  async resize(params: { device: DeviceSpec; signal: AbortSignal }): Promise<void> {
     await this.run({
       signal: params.signal,
-      operation: () => this.viewport.set({ ...params, page: this.page }),
+      operation: () => this.viewport.set({ device: params.device, page: this.page }),
     });
+  }
+
+  protected touchSession(): CDPSession {
+    return this.viewport.touchSession();
   }
 
   /** A failed navigation leaves the browser's error page behind: start again on a new page. */

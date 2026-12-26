@@ -63,3 +63,20 @@ export type RealWorld = {
   /** Every failure the browser reported that no call was waiting on. */
   readonly problems: unknown[];
 };
+
+/** One event the logging page saw: what the page itself could tell of a pointer, a finger or a key. */
+export type LoggedEvent = {
+  type: string;
+  /** Milliseconds since the page started, as the page's own clock says. */
+  t: number;
+  x?: number;
+  y?: number;
+  button?: number;
+  shift?: boolean;
+  key?: string;
+  deltaX?: number;
+  deltaY?: number;
+  pointerType?: string;
+  /** Where each finger is, for a touch event. */
+  touches?: [number, number][];
+};

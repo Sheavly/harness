@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { refNamed } from '../../testing/snapshot-ref.fake.js';
+import { clickOnce, element } from '../../testing/page-calls.fake.js';
 import {
   findSystemBrowser,
   html,
@@ -51,7 +52,11 @@ describe.skipIf(!executable)(
 
     it('moves the focus with Tab and back with Shift+Tab, and Escape closes the dialog', async () => {
       await world.page.goto({ url: world.server.url('/keys'), signal: noAbort });
-      await world.page.click({ ref: await refFor('First'), signal: noAbort });
+      await world.page.click({
+        target: element(await refFor('First')),
+        options: clickOnce(),
+        signal: noAbort,
+      });
       expect(await title()).toBe('focus one');
 
       await world.page.press({ key: 'Tab', signal: noAbort });

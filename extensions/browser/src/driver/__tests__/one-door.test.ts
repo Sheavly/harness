@@ -12,6 +12,12 @@ const DOORS = new Set([
   'driver/playwright-page-guards.service.ts',
   // What a page does to its document: read it, and act on it with the pointer and the keyboard.
   'driver/playwright-page-actions.service.ts',
+  // The pointer, the keyboard and the fingers of a page: what it does with input.
+  'driver/playwright-page-pointer.service.ts',
+  'driver/playwright-page-input.service.ts',
+  'driver/playwright-page-touch.service.ts',
+  // Where a move through the history would go, read from the browser.
+  'driver/playwright-page-history.service.ts',
   // What a page told of itself: its console, its errors and its failed requests.
   'driver/playwright-page-console.service.ts',
   // The size the agent set for the page area, kept for the page that takes a page's place.

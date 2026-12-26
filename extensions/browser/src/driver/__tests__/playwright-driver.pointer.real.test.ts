@@ -6,6 +6,7 @@ import {
   useRealBrowser,
 } from '../../testing/real-browser.fake.js';
 import { refNamed } from '../../testing/snapshot-ref.fake.js';
+import { element } from '../../testing/page-calls.fake.js';
 
 const executable = await findSystemBrowser();
 const never = new AbortController().signal;
@@ -54,7 +55,7 @@ describe.skipIf(!executable)(
         'Hidden item',
       );
 
-      await world.page.hover({ ref: await refFor('Menu'), signal: never });
+      await world.page.hover({ target: element(await refFor('Menu')), signal: never });
 
       expect(await world.page.snapshot({ maxBytes: 20_000, signal: never })).toContain(
         'Hidden item',
@@ -64,7 +65,9 @@ describe.skipIf(!executable)(
     it('fails for a reference that names no element', async () => {
       await world.page.goto({ url: world.server.url('/menu'), signal: never });
 
-      await expect(world.page.hover({ ref: 'e999', signal: never })).rejects.toMatchObject({
+      await expect(
+        world.page.hover({ target: element('e999'), signal: never }),
+      ).rejects.toMatchObject({
         code: 'element-not-found',
       });
     });
@@ -111,7 +114,7 @@ describe.skipIf(!executable)(
     it('moves a slider by an offset', async () => {
       await world.page.goto({ url: world.server.url('/drag'), signal: never });
       await world.page.drag({
-        from: await refFor('Volume'),
+        from: element(await refFor('Volume')),
         to: { kind: 'offset', dx: 200, dy: 0 },
         signal: never,
       });
@@ -123,8 +126,8 @@ describe.skipIf(!executable)(
     it('drops an element on another', async () => {
       await world.page.goto({ url: world.server.url('/drag'), signal: never });
       await world.page.drag({
-        from: await refFor('Card'),
-        to: { kind: 'element', ref: await refFor('Zone') },
+        from: element(await refFor('Card')),
+        to: element(await refFor('Zone')),
         signal: never,
       });
       await wait(100);
