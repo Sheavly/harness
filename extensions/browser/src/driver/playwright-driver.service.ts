@@ -8,7 +8,8 @@ import type {
   LaunchParams,
   NetworkAccess,
 } from './browser-driver.types.js';
-import { keepCookies } from './cookie-store.helper.js';
+import { cookieHeaderOf, keepCookies } from './cookie-store.helper.js';
+import { withoutPartitionedCookies } from './set-cookie.helper.js';
 import {
   CHROME_ARGS,
   CONTEXT_OPTIONS,
@@ -189,11 +190,7 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
   }
 
   private async cookieHeader(url: string): Promise<Record<string, string>> {
-    const cookies = await this.context.cookies(url);
-
-    return cookies.length > 0
-      ? { cookie: cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ') }
-      : {};
+    return cookieHeaderOf(await this.context.cookies(url));
   }
 
   /** Puts the cookies a redirect response set into the browser, as it would have kept them. */
@@ -225,6 +222,7 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
 
       const { subframe, top } = this.requests.pageOf(request);
       const outcome = await serveRequest({
+        context: this.requests.fetchContextOf(request),
         navigation: request.isNavigationRequest(),
         reach,
         subframe,
@@ -274,8 +272,8 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
         this.requests.noteDocument(route.request());
       }
 
-      const cookies =
-        response.setCookies.length > 0 ? { 'set-cookie': response.setCookies.join('\n') } : {};
+      const kept = withoutPartitionedCookies(response.setCookies);
+      const cookies = kept.length > 0 ? { 'set-cookie': kept.join('\n') } : {};
 
       await route.fulfill({
         status: response.status,

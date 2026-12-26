@@ -1,5 +1,6 @@
 import type { AddressClass } from '../url-policy/url-policy.types.js';
 import type { RequestGuard } from './browser-driver.types.js';
+import type { FetchContext } from './fetch-rules.types.js';
 
 /** One request on the network, as the browser made it (its cookies added by the caller). */
 export type HopRequest = {
@@ -46,6 +47,13 @@ export type StoredCookie = {
 /** What serving a request needs. */
 export type ServeParams = {
   request: HopRequest;
+  /**
+   * What the route showed of the request: which document made it, whether it is in CORS mode,
+   * and the cookies the browser itself would send. The rules of the Fetch standard are held to
+   * from it: a response of another origin is read only when the server allows it, and cookies go
+   * only where the browser would send them.
+   */
+  context: FetchContext;
   /** A navigation is never followed here: its redirect goes back to the driver. */
   navigation: boolean;
   /** The navigation is of a frame inside the page, not of the page. */

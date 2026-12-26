@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuardRequest, GuardVerdict } from '../browser-driver.types.js';
+import { plainContext } from '../../testing/fetch-context.fake.js';
+import type { FetchContext } from '../fetch-rules.types.js';
 import { serveRequest } from '../request-flow.helper.js';
 import type { HopRequest, HopResponse, HopSend } from '../request-flow.types.js';
 
@@ -32,8 +34,13 @@ function world(params: { pages: Record<string, HopResponse>; refused?: readonly 
 
     return params.pages[request.url] ?? OK;
   };
-  const serve = (request: Partial<HopRequest> & { url: string }, navigation = false) =>
+  const serve = (
+    request: Partial<HopRequest> & { url: string },
+    navigation = false,
+    context: FetchContext = plainContext(),
+  ) =>
     serveRequest({
+      context,
       navigation,
       reach: 'public',
       guard,
@@ -60,6 +67,7 @@ describe('serving one request of the browser', () => {
   it('sends the address the guard answered with, not the one that was asked about', async () => {
     const asked: string[] = [];
     const outcome = await serveRequest({
+      context: plainContext(),
       navigation: false,
       reach: 'public',
       maxHops: 1,
@@ -179,15 +187,15 @@ describe('serving one request of the browser', () => {
       referer: 'https://a.example/private?token=SECRET',
     };
 
-    it('never send the cookie the browser held, to the first address or a later one', async () => {
+    it('send the cookie the browser itself sent to the first address, and none the browser held to a later one of another origin', async () => {
       const { serve, fetched } = world({
-        pages: { 'https://a.example/': redirect(302, 'https://a.example/next') },
+        pages: { 'https://a.example/': redirect(302, 'https://b.example/next') },
       });
 
       await serve({ url: 'https://a.example/', headers: CREDENTIALS });
 
       expect(fetched).toHaveLength(2);
-      expect(fetched.map((request) => request.headers.cookie)).toEqual([undefined, undefined]);
+      expect(fetched.map((request) => request.headers.cookie)).toEqual(['stale=SECRET', undefined]);
     });
 
     it('go to the address asked for and the redirects within its origin, and no further', async () => {
@@ -220,17 +228,34 @@ describe('serving one request of the browser', () => {
     });
   });
 
-  it("adds the browser's cookies for each address it sends to", async () => {
-    const { serve, fetched } = world({
-      pages: { 'https://a.example/': redirect(302, 'https://cookies.example/') },
+  describe('the cookies of a later address of a chain', () => {
+    const SAME_ORIGIN = { documentOrigin: 'https://a.example', cors: false, cookie: 'x=1' };
+
+    it("are the jar's only where the browser would send them: the request had cookies and the chain is of the document's origin", async () => {
+      const { serve, fetched } = world({
+        pages: { 'https://a.example/': redirect(302, 'https://a.example/cookies') },
+      });
+
+      await serve({ url: 'https://a.example/', headers: { cookie: 'x=1' } }, false, SAME_ORIGIN);
+
+      expect(fetched.map((request) => request.headers.cookie)).toEqual(['x=1', 'a=1']);
     });
 
-    await serve({ url: 'https://a.example/' });
+    it.each([
+      ['another origin', 'https://cookies.example/', SAME_ORIGIN],
+      ['a request that had no cookies', 'https://a.example/cookies', plainContext()],
+    ])('are none for %s', async (_name, next, context) => {
+      const { serve, fetched } = world({
+        pages: { 'https://a.example/': redirect(302, next) },
+      });
 
-    expect(fetched.map((request) => request.headers.cookie)).toEqual([undefined, 'a=1']);
+      await serve({ url: 'https://a.example/' }, false, context);
+
+      expect(fetched[1]?.headers.cookie).toBeUndefined();
+    });
   });
 
-  it('keeps the cookies a redirect hop set before it follows the redirect, and the next hop carries them', async () => {
+  it('keeps the cookies a redirect hop set when the browser would have, and not those of another origin', async () => {
     const { serve, stored } = world({
       pages: {
         'https://a.example/': { ...redirect(302, 'https://b.example/'), setCookies: ['sid=1'] },
@@ -238,12 +263,13 @@ describe('serving one request of the browser', () => {
       },
     });
 
-    await serve({ url: 'https://a.example/' });
+    await serve({ url: 'https://a.example/' }, false, {
+      documentOrigin: 'https://a.example',
+      cors: false,
+      cookie: 'x=1',
+    });
 
-    expect(stored).toEqual([
-      { url: 'https://a.example/', setCookies: ['sid=1'] },
-      { url: 'https://b.example/', setCookies: ['hop=2', 'x=3'] },
-    ]);
+    expect(stored).toEqual([{ url: 'https://a.example/', setCookies: ['sid=1'] }]);
   });
 
   it('keeps the cookies of a navigation redirect too, before it hands the redirect back', async () => {
@@ -265,5 +291,188 @@ describe('serving one request of the browser', () => {
     await serve({ url: 'https://a.example/' });
 
     expect(stored).toEqual([]);
+  });
+});
+
+describe('a redirect of a request that is not in CORS mode', () => {
+  const HERE = 'http://page.test';
+  const own = (path: string) => `${HERE}${path}`;
+  const there = (path: string) => `http://cdn.test${path}`;
+  const context = (cors: boolean): FetchContext => ({
+    documentOrigin: HERE,
+    cors,
+    cookie: undefined,
+  });
+
+  const credentialed: FetchContext = { ...context(false), cookie: 'sid=1' };
+  const carrying = { cookie: 'sid=1', authorization: 'Bearer SECRET', 'x-api-key': 'SECRET' };
+
+  it('is followed out of the origin of the page, and what is sent there carries no cookie, authorization or header of the page', async () => {
+    const { serve, fetched } = world({
+      pages: { [own('/img')]: redirect(302, there('/pic')) },
+    });
+
+    expect((await serve({ url: own('/img'), headers: carrying }, false, credentialed)).kind).toBe(
+      'response',
+    );
+    expect(fetched.map((request) => request.url)).toEqual([own('/img'), there('/pic')]);
+    expect(JSON.stringify(fetched[1]?.headers)).not.toMatch(/sid=1|SECRET/u);
+    expect(Object.keys(fetched[1]?.headers ?? {})).not.toContain('cookie');
+  });
+
+  it('is followed by a second hop too, and the jar is not used for any hop after it left', async () => {
+    const { serve, fetched } = world({
+      pages: {
+        [own('/img')]: redirect(302, there('/pic')),
+        [there('/pic')]: redirect(302, own('/cookies')),
+      },
+    });
+
+    await serve({ url: own('/img'), headers: carrying }, false, credentialed);
+
+    expect(fetched.map((request) => request.url)).toEqual([
+      own('/img'),
+      there('/pic'),
+      own('/cookies'),
+    ]);
+
+    for (const request of fetched.slice(1)) {
+      expect(request.headers.cookie).toBeUndefined();
+      expect(JSON.stringify(request.headers)).not.toContain('SECRET');
+    }
+  });
+
+  it('keeps no cookie that a hop after it left sets, in the jar or on the answer', async () => {
+    const { serve, stored } = world({
+      pages: {
+        [own('/img')]: { ...redirect(302, there('/pic')), setCookies: ['own=1'] },
+        [there('/pic')]: { ...redirect(302, there('/last')), setCookies: ['hop=2'] },
+        [there('/last')]: { ...OK, setCookies: ['final=3'] },
+      },
+    });
+    const outcome = await serve({ url: own('/img') }, false, credentialed);
+
+    expect(stored).toEqual([{ url: own('/img'), setCookies: ['own=1'] }]);
+    expect(outcome).toMatchObject({ kind: 'response', response: { setCookies: [] } });
+  });
+
+  it('puts the hop that left to the guard first and sends nothing when it is refused', async () => {
+    const { serve, fetched, asked } = world({
+      pages: { [own('/img')]: redirect(302, there('/pic')) },
+      refused: [there('/pic')],
+    });
+
+    expect(await serve({ url: own('/img') }, false, context(false))).toEqual({ kind: 'refused' });
+    expect(asked.map((request) => request.url)).toEqual([own('/img'), there('/pic')]);
+    expect(fetched.map((request) => request.url)).toEqual([own('/img')]);
+  });
+
+  it.each([
+    ['stays on the origin of the page', own('/img'), own('/other'), false],
+    ['began on another origin', there('/img'), own('/pic'), false],
+    ['is in CORS mode, which has its own rules', own('/img'), there('/pic'), true],
+  ])('is followed when it %s', async (_name, start, to, cors) => {
+    const { serve } = world({
+      pages: {
+        [start]: redirect(302, to),
+        [to]: { ...OK, headers: cors ? { 'access-control-allow-origin': HERE } : {} },
+      },
+    });
+
+    expect((await serve({ url: start }, false, context(cors))).kind).toBe('response');
+  });
+});
+
+describe('a request that needs a preflight and is redirected to another origin', () => {
+  const HERE = 'http://page.test';
+  const TO = 'http://api.test/items';
+  const context: FetchContext = { documentOrigin: HERE, cors: true, cookie: undefined };
+  const CUSTOM = { 'x-custom': '1' };
+  const allowing: HopResponse = {
+    ...OK,
+    status: 204,
+    headers: {
+      'access-control-allow-origin': HERE,
+      'access-control-allow-methods': 'PUT',
+      'access-control-allow-headers': 'x-custom',
+    },
+  };
+
+  /** A server by method and address; what was sent to it, and with which headers, is recorded. */
+  function serving(answers: Record<string, HopResponse>) {
+    const sent: string[] = [];
+    const headers: Record<string, Readonly<Record<string, string>>> = {};
+    const serve = (request: { method: string; headers: Record<string, string> }) =>
+      serveRequest({
+        context,
+        navigation: false,
+        reach: 'public',
+        maxHops: 3,
+        guard: async (asked) => ({ allowed: true, url: asked.url, scope: 'public' }),
+        withCookies: async () => ({}),
+        storeCookies: async () => undefined,
+        fetchHop: async (hop) => {
+          sent.push(`${hop.method} ${hop.url}`);
+          headers[`${hop.method} ${hop.url}`] = hop.headers;
+
+          return answers[`${hop.method} ${hop.url}`] ?? OK;
+        },
+        request: { url: `${HERE}/start`, body: null, ...request },
+      });
+
+    return { sent, headers, serve };
+  }
+
+  it('is preflighted at the new address for what the page asked, and sent, plainer, when the server allows it', async () => {
+    const { sent, headers, serve } = serving({
+      [`GET ${HERE}/start`]: redirect(302, TO),
+      [`OPTIONS ${TO}`]: allowing,
+      [`GET ${TO}`]: { ...OK, headers: { 'access-control-allow-origin': HERE } },
+    });
+
+    expect((await serve({ method: 'GET', headers: CUSTOM })).kind).toBe('response');
+    expect(sent).toEqual([`GET ${HERE}/start`, `OPTIONS ${TO}`, `GET ${TO}`]);
+    // The request that follows has left the header of the page behind, as it does on another origin.
+    expect(headers[`GET ${TO}`]).not.toHaveProperty('x-custom');
+    expect(headers[`OPTIONS ${TO}`]).toMatchObject({
+      'access-control-request-headers': 'x-custom',
+    });
+  });
+
+  it('is not sent to the new address when the server does not allow it, though what follows would be plain', async () => {
+    const { sent, serve } = serving({
+      [`GET ${HERE}/start`]: redirect(302, TO),
+      [`OPTIONS ${TO}`]: { ...OK, status: 204 },
+      [`GET ${TO}`]: { ...OK, headers: { 'access-control-allow-origin': HERE } },
+    });
+
+    expect(await serve({ method: 'GET', headers: CUSTOM })).toEqual({ kind: 'refused' });
+    expect(sent).toEqual([`GET ${HERE}/start`, `OPTIONS ${TO}`]);
+  });
+
+  it('is preflighted for its method too, when a redirect turns it into a GET', async () => {
+    const { sent, headers, serve } = serving({
+      [`PUT ${HERE}/start`]: redirect(302, TO),
+      [`OPTIONS ${TO}`]: { ...OK, status: 204 },
+    });
+
+    expect(await serve({ method: 'PUT', headers: {} })).toEqual({ kind: 'refused' });
+    expect(sent).toEqual([`PUT ${HERE}/start`, `OPTIONS ${TO}`]);
+    expect(headers[`OPTIONS ${TO}`]).toMatchObject({ 'access-control-request-method': 'PUT' });
+  });
+
+  it('is not preflighted when it needs none, or when the new address is of its own origin', async () => {
+    const simple = serving({
+      [`GET ${HERE}/start`]: redirect(302, TO),
+      [`GET ${TO}`]: { ...OK, headers: { 'access-control-allow-origin': HERE } },
+    });
+    const own = serving({
+      [`GET ${HERE}/start`]: redirect(302, `${HERE}/other`),
+    });
+
+    expect((await simple.serve({ method: 'GET', headers: {} })).kind).toBe('response');
+    expect(simple.sent).toEqual([`GET ${HERE}/start`, `GET ${TO}`]);
+    expect((await own.serve({ method: 'GET', headers: CUSTOM })).kind).toBe('response');
+    expect(own.sent).toEqual([`GET ${HERE}/start`, `GET ${HERE}/other`]);
   });
 });

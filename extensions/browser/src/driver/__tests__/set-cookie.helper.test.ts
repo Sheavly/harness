@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseSetCookie } from '../set-cookie.helper.js';
+import {
+  isPartitionedSetCookie,
+  parseSetCookie,
+  withoutPartitionedCookies,
+} from '../set-cookie.helper.js';
 
 const NOW = 1_800_000_000;
 const parse = (header: string, url = 'https://shop.example/login/start') =>
@@ -83,5 +87,23 @@ describe('the cookie a redirect response sets', () => {
   it('accepts a __Host- cookie that keeps its promise and SameSite=None with Secure', () => {
     expect(parse('__Host-a=1; Secure; Path=/')).toMatchObject({ name: '__Host-a', secure: true });
     expect(parse('a=1; Secure; SameSite=None')).toMatchObject({ sameSite: 'None' });
+  });
+});
+
+describe('a partitioned cookie in a response the driver hands over', () => {
+  it.each([
+    ['a plain one', 'a=1', false],
+    ['one with attributes', 'a=1; Path=/; Secure; SameSite=None', false],
+    ['one that is partitioned', 'a=1; Secure; Partitioned; SameSite=None', true],
+    ['one that names it in another case', 'a=1; secure; PARTITIONED', true],
+    ['one whose name says so', 'partitioned=1; Path=/', false],
+  ])('is told apart: %s', (_name, header, partitioned) => {
+    expect(isPartitionedSetCookie(header)).toBe(partitioned);
+  });
+
+  it('is left out, and the others are kept in their order', () => {
+    expect(
+      withoutPartitionedCookies(['a=1', 'b=2; Partitioned; Secure; SameSite=None', 'c=3; Path=/']),
+    ).toEqual(['a=1', 'c=3; Path=/']);
   });
 });

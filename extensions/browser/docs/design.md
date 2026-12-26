@@ -116,6 +116,111 @@ nothing the library said. The program is the one the `browser.executable-path` s
 the first of the usual places (`WELL_KNOWN_BROWSERS`); the extension reads no environment
 variable, and never downloads a browser.
 
+## The rules of the Fetch standard
+
+A response the extension hands the browser (`route.fulfill`) is not checked by the browser: it takes
+away the CORS check, and a request Node makes carries only what Node puts on it. So a page could read
+what plain Chrome would have refused it (a response of another origin with no `Access-Control-Allow-Origin`,
+or what a redirect to such an origin answered, shown under the first address) and the cookies of the
+jar went with every request. The rules are therefore held to here, in `fetch-rules.utils.ts` and one
+`FetchChain` for each request:
+
+- **What the route shows.** The `Origin` the browser would send, the cookies it would send (so its
+  credentials mode, SameSite and Secure rules are already applied) and the kind of resource. It does
+  not show the credentials mode, the redirect mode or the fetch mode. What cannot be told is read
+  strictly: a request with no cookie is one without credentials, a request that carried a cookie is
+  taken as one that included credentials.
+- **Cookies.** The first request goes out with the cookies the browser put on it, no more (the jar
+  is not added). A later hop of a redirect is sent the jar's cookies for its address only when the
+  request had cookies and every address so far, that one included, is of the document's own origin;
+  the cookies a redirect response sets are kept on the same terms (a visit, a navigation, keeps
+  them). A partitioned cookie (CHIPS) belongs to one top-level site, which a request the driver
+  makes itself does not say, so none is ever added to such a request: one of another partition would
+  cross to a site that was never given it. This was measured (a frame of one site set a
+  partitioned cookie; a page of another site fetched an address that redirected; the second hop,
+  made by the driver, carried the cookie of the first site's partition before this, and carries
+  none now). The cost is that a partitioned cookie is not sent on the later hops of a redirect
+  chain, where the browser would send it within its own partition; and a `Set-Cookie` of a
+  redirect response that says `Partitioned` is not kept, since kept without its partition it
+  would be an ordinary cookie, sent to every site. The same was found for every response the
+  driver hands to the browser, which is every response of a page that is not served through the
+  proxy: a `Set-Cookie ... Partitioned` header on such a response (the browser keeps the cookies
+  of a handed-over response without the partition of the page that asked) made the cookie one
+  that a page of another site sent, on a fetch with credentials, an image with
+  `crossorigin=use-credentials`, a script, a beacon and an event source (measured; a cookie set by
+  script is kept in its partition and is not sent). The driver now leaves a `Partitioned` cookie
+  out of the response it hands over. Cost: a site that sets a partitioned cookie by header, on a
+  response served here, gets none (a widget in a frame that keeps its state in one); one that sets
+  it by script keeps it. A response of the proxy is the browser's own and was not tried.
+  The cookie header of the first request is the browser's own and was measured to carry no cookie
+  of another partition.
+- **Reading.** A request in CORS mode that goes to another origin than its document's is read by the
+  page only when the response names the origin (`Access-Control-Allow-Origin`), or `*` for a request
+  with no cookies, and `Access-Control-Allow-Credentials: true` when it had cookies. This is held for
+  every hop of a redirect, so what a redirect to another origin answered is never read under the first
+  address. A request that fails it is refused (the browser gets a failed request).
+- **Preflight.** A cross-origin request in CORS mode that needs one (a method other than GET, HEAD
+  and POST, a header the page set, a content type that is not a simple one) is sent only after a
+  `OPTIONS` made here has been allowed. This is asked of every hop of a redirect that is of another
+  origin than the document's, and for what the page asked (its method and the headers it set), not
+  for what the hop is: a redirect turns a request into a GET and leaves the page's headers behind on
+  another origin, so the hop would look plain while the browser, which keeps them, asks the server
+  of the new address first and sends nothing when it does not allow it. Tested on the buffered path
+  and on the streamed one (the proxy), and against plain Chrome with a page header and with a
+  method; both agree where the server does not allow it.
+- **The redirect mode and the fetch mode are not shown, so they cannot be honoured.** Measured: the
+  route sees no `Sec-Fetch-*` header, and a fetch with the default mode, `redirect: 'manual'`,
+  `redirect: 'error'`, `mode: 'same-origin'` and an XHR reach it with the same headers. So a
+  `manual` or `error` request is followed like any other (the page gets the final response where
+  Chrome gives it an opaque redirect or a failure), and the hop after the redirect is made, under
+  the guard, the narrowing of reach, the CORS rules, the preflight of the hop and the cookie rules
+  above. What this does more than Chrome: one more request, to an address the guard allowed, whose
+  answer the page can read only where the server names its origin (so with an ordinary fetch it
+  could read it as well). What would honour the modes is to hand the redirect to the browser, which
+  was tried and cannot be used: a redirect that is fulfilled is followed by the browser without
+  asking the route, so the next hop would not be put to the guard. It is left as it is, and said.
+- **Tainting.** A chain that left the document's origin and went on to a third origin sends
+  `Origin: null`.
+- **Where the driver is stricter than plain Chrome** (the differential test lists them): a
+  cross-origin redirect hop of a request that had cookies is sent none and its answer needs
+  `Allow-Credentials` (Chrome clears credentials for a same-origin-mode hop and does not ask); a
+  chain that was tainted and is read by a server that echoes `null` is refused. A request that
+  Chrome would send with a `crossorigin` attribute (an image or a script) is not in CORS mode here,
+  since the route does not show it, so it keeps today's rules (the URL policy and the guard).
+- **A request that is not in CORS mode is followed out of the origin of the page, bare.** An
+  image, a stylesheet, a script, an audio or video, an object or a preload of the page's own origin
+  whose server answers with a redirect to another origin loads, as it does in plain Chrome. Every
+  hop passes the URL policy, the block list, the reach levels and the page floor, and strict mode,
+  before anything is sent. Once a hop has left the document's origin, what is sent is only what the
+  browser sets for every request: no cookie (neither the jar's nor the browser's own first-hop
+  one), no `Authorization` and no header the page set, and the `Set-Cookie` of those hops is
+  stored by no one (not by the jar, and the answer given to the browser has none). The same holds
+  for a request in CORS mode, once the chain has left the origin the request began at (also when
+  it came back): the browser reads the answer as the answer of the
+  first address, so the headers of it that act on that origin are not given to it
+  (`ORIGIN_ACTING_RESPONSE_HEADERS`): `Set-Cookie` and `Set-Cookie2` (a cookie planted for the
+  page's host), `Clear-Site-Data` (wipes its cookies and storage; honoured on a loopback page),
+  `Strict-Transport-Security` (pins the host), `Service-Worker-Allowed`, `Accept-CH` and
+  `Critical-CH` (client hints), `NEL`, `Report-To` and `Reporting-Endpoints` (reports of the page
+  go to the other origin), `Refresh` and `Link` (navigate or preload for the page), and the
+  `Content-Security-Policy` headers (a report endpoint of the other origin). A chain that stayed
+  keeps them, and so keeps its cookies. The answer
+  cannot be kept opaque from here: handing the redirect to the browser was tried, and a redirect
+  that is fulfilled is followed by the browser without asking the route (the load of the next hop
+  failed, the browser having no network of its own), so no later hop would be put to the guard by
+  this way. The route does not show a `crossorigin` attribute either, so such an element that
+  starts on the page's own origin is served the same way: bare, and not held to the CORS check
+  that Chrome would apply. Anything in CORS mode (a fetch, an XHR, an event stream, a font, and a
+  request with an `Origin`) is held to the rules above as before, and a credentialed read across
+  origins stays refused. The differential test records the pixel and the rules read as a known,
+  owner-accepted difference (`ACCEPTED_READS`) and still asserts that the server of the other
+  origin was sent no cookie or `Authorization`; `playwright-driver.redirect-out.real.test.ts`
+  loads each kind in real Chrome.
+- **Test.** `playwright-driver.differential.real.test.ts` runs the same page in plain headless Chrome
+  and through the driver (fetch with each credentials mode, no-cors, preflighted requests, XHR,
+  images, event streams, redirects and a chain across three origins, against servers that allow
+  nothing, the origin, and anyone) and fails when the driver reads or sends more than Chrome.
+
 ## One browser per session
 
 `BrowserSessions` starts the browser on the first use, as background work of the kind
@@ -339,6 +444,8 @@ chains of 301, 302 and 307 for documents and for requests a page makes, cookies 
 (plain, `HttpOnly`, `Max-Age`) and sent on the next navigation and on a `fetch` the page makes, a
 cookie set by a redirect response (see below), and an oversized asset, which is refused alone while
 the page goes on.
+
+A page can read the pixels or the CSS rules of an image or a stylesheet that its own origin redirects to another origin, which plain Chrome would not allow it (only a file that can be fetched without logging in, since nothing of the page goes along, and a public page still cannot reach this machine or the local network).
 
 What the default mode lets a page do, which is the biggest limit of all: **a page on an approved
 origin can send anything it holds, including text the agent typed into it, to any public origin,

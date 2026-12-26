@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_COOKIES_PER_HOP } from '../driver.constants.js';
-import { keepCookies } from '../cookie-store.helper.js';
+import { cookieHeaderOf, keepCookies } from '../cookie-store.helper.js';
 import type { StoredCookie } from '../request-flow.types.js';
 
 const NOW = 1_800_000_000;
@@ -52,5 +52,48 @@ describe('keeping the cookies of a redirect', () => {
     await keep(Array.from({ length: MAX_COOKIES_PER_HOP + 10 }, (_each, index) => `c${index}=1`));
 
     expect(added).toHaveLength(MAX_COOKIES_PER_HOP);
+  });
+});
+
+describe('the cookies a request the driver makes itself carries', () => {
+  it('are the ordinary cookies of the jar for its address, joined as a browser writes them', () => {
+    expect(
+      cookieHeaderOf([
+        { name: 'a', value: '1' },
+        { name: 'b', value: '2', partitionKey: undefined },
+        { name: 'c', value: '3', partitionKey: '' },
+      ]),
+    ).toEqual({ cookie: 'a=1; b=2; c=3' });
+  });
+
+  it('never include a partitioned cookie, whichever partition it is of, since the site of the request is not known', () => {
+    expect(
+      cookieHeaderOf([
+        { name: 'plain', value: '1' },
+        { name: 'chips', value: '2', partitionKey: 'https://top.example' },
+      ]),
+    ).toEqual({ cookie: 'plain=1' });
+    expect(
+      cookieHeaderOf([{ name: 'chips', value: '2', partitionKey: 'https://top.example' }]),
+    ).toEqual({});
+  });
+
+  it('have no header at all when there is nothing to send', () => {
+    expect(cookieHeaderOf([])).toEqual({});
+  });
+});
+
+describe('a partitioned cookie of a redirect response', () => {
+  it('is not kept, since kept without its partition it would be sent to every site', async () => {
+    const { added, reported, keep } = store();
+
+    await keep([
+      'plain=1',
+      '__Host-chips=1; Secure; Partitioned; SameSite=None; Path=/',
+      'other=1; partitioned; Secure; SameSite=None',
+    ]);
+
+    expect(added).toEqual(['plain']);
+    expect(reported).toEqual([]);
   });
 });
