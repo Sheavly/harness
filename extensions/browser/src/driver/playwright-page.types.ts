@@ -1,4 +1,4 @@
-import type { Page } from 'playwright-core';
+import type { Page, WebSocketRoute } from 'playwright-core';
 import type { AddressClass } from '../url-policy/url-policy.types.js';
 import type { DocumentFloor } from './document-floor.service.js';
 import type { DriverLimits, RequestGuard } from './browser-driver.types.js';
@@ -12,6 +12,8 @@ export type PageHost = {
   closeForeignWindows: () => void;
   /** Ends, at once, what a page has open through the proxy: its streams and its tickets. */
   endStreamsOf: (page: Page) => void;
+  /** Gives a WebSocket of `page` its other end, or closes it: see `WebSocketRelay`. */
+  relaySocket: (params: { page: Page; route: WebSocketRoute }) => void;
   /** A new page of the browser, made under its own watch. */
   newPage: () => Promise<Page>;
   /** Lets a call finish on its own: its failure is reported, never thrown. */

@@ -279,6 +279,48 @@ All traffic of a page is served by the extension, never by the browser:
   and is refused: it forwards nothing without a ticket (below). A test starts a raw browser with
   the same arguments and shows a decoy server is never connected to while the proxy counts the
   refusals.
+- **The WebSocket relay (`websocket-relay.service.ts`).** The browser has no connection of its
+  own, so a socket a page asks for is a mock whose other end is made here: through the same guard
+  and the same pinned network as every request, with the `Origin` of the page and the subprotocols
+  it asked for (Vite's `vite-hmr`), text and binary messages, and the close codes both ways (a
+  code that only describes a state, 1005 or 1006, is sent as a normal close). The route has no
+  frame, so the page is the unit: a socket reaches no further than the narrowest document the
+  page holds and its floor, and a public page, a popup, a frame that is public, a retired page and
+  a worker (whose socket the browser makes itself and the proxy refuses) get nothing. It carries
+  `ws:` to a local address only. Bounds: 16 sockets at once, 1 MB a message, 64 queued messages
+  and 4 MB waiting to be written before the server answers, and a socket ends with its page (a
+  retired or closed page ends its sockets in the same call). A socket is counted until its
+  connection is really gone: a close is asked for and the connection is destroyed after one
+  second whether the server answered or not (a server that ignores a close does not keep a
+  connection of ours open, and the cap cannot be got around by closing), and a page that goes away
+  or a browser that closes destroys its connections at once (the dispatcher no longer owns the
+  connection of an upgrade, so its sockets are tracked as they are opened). That tracking is a
+  contract of the network the relay is given, and it is enforced twice: a socket whose connection
+  was not handed over is closed before it carries anything and the host is told (so a network
+  that forgets cannot leave connections open behind a relay that believes it ends them), and both
+  networks that exist (the extension's and the fixture's of the real-browser tests) are tested to
+  hand over every connection they open. A real browser, a raw server that never answers a close
+  and 200 sockets opened and closed by a page left no connection and no file open, and none after
+  the browser was closed with sockets open; the same test on a network that does not hand over
+  its connections left every one of them open. What the server sends the page goes in batches of
+  4 MB: past one, the connection is no longer read (TCP holds the server back) until the page has
+  said it took them, which it does by running a call in every frame of the page after them (what
+  is sent to a page runs in the frame that opened the socket, in order, so the call returns after
+  them), and a page that has not said so in 10 seconds loses its socket (1013). So what waits in
+  this process is one batch, however slow the page is. Measured in a real Chrome with a raw server
+  and the production network: a gigabyte pushed at a page that reads it took 25 seconds and the
+  host's memory rose by 216 MB at most (before: 420 MB pushed took it to 3.2 GB), and a gigabyte
+  pushed at a page that does nothing for 20 seconds rose it by 11 MB, the server having written
+  a few batches before the socket was closed. A socket opened by a frame of another site (a
+  frame in a process of its own) is not tried: the call that says the page has taken what was sent
+  runs in every frame, which should cover it, but no test shows it. A frame that cannot run that
+  call because it was navigated away (its context is gone) is not a page that stalls: the call
+  failing there is left out of the wait, and only one that does not return in time loses the
+  socket. It was found that one failing call ended the socket (an iframe that reloaded every 60 ms
+  made a socket lose it after 5 MB), and a test now has such an iframe while 30 MB is pushed. What the page sends the
+  instant its end opens is kept, since the library drops what no handler is there for. Tested with a real Vite
+  server: an edit of a file updates the page without a reload, for a page on this machine and one
+  on the local network. Webpack's dev server and Next are not tried here.
 - **The ticketed proxy (`stream-proxy.service.ts`).** A fetch, an XHR or an event stream to a
   local address (this machine or the local network, over http) is made by the browser itself, so
   what the server sends reaches the page as it comes. The guard decides first, as for every
@@ -582,9 +624,10 @@ What does not work, and why:
   byte cap is refused (a script that large does not run), and the failure is reported through
   `onProblem` only. A local address streams (see the ticketed proxy above), for a fetch, an XHR and
   an event stream; images, scripts, styles and documents are still buffered.
-- **WebSockets never connect.** The page is told the socket closed, at once. Chat, live
-  dashboards, collaborative editors and anything that needs a socket to render show their
-  "disconnected" state.
+- **WebSockets of a public site never connect.** The page is told the socket closed, at once.
+  Chat, live dashboards, collaborative editors and anything that needs a socket to render show
+  their "disconnected" state. A page on this machine or the local network gets its sockets
+  relayed (below), so a dev server's hot reload works; `wss:` is not relayed.
 - **The network client is not Chrome's.** Requests carry Chrome's headers but leave Node's TLS
   hello (measured: the JA3 hash a fingerprint service reports for the driver is the same as for a
   plain Node `fetch`, and it speaks HTTP/2 but not HTTP/3). A site that tells a browser from a

@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Route } from 'playwright-core';
+import type { BrowserContext, Page, Route, WebSocketRoute } from 'playwright-core';
 import { now } from '@sheavly/core/clock/clock.helper';
 import type {
   DriverBrowser,
@@ -12,6 +12,8 @@ import { PageActionError } from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
 import { fetchOnce } from './guarded-fetch.helper.js';
 import { PlaywrightPage } from './playwright-page.service.js';
+import { reachOfDocuments } from '../url-policy/initiator-reach.utils.js';
+import { PlaywrightRelayRoutes } from './playwright-relay-route.service.js';
 import { PlaywrightRequests } from './playwright-request.service.js';
 import { PlaywrightStreams } from './playwright-stream.service.js';
 import type { PageHost } from './playwright-page.types.js';
@@ -20,6 +22,7 @@ import { serveRequest } from './request-flow.helper.js';
 import type { FlowOutcome, HopResponse, HopSend } from './request-flow.types.js';
 import { withoutPartitionedCookies } from './set-cookie.helper.js';
 import type { StreamProxy } from './stream-proxy.service.js';
+import { WebSocketRelay } from './websocket-relay.service.js';
 
 /**
  * One running browser: every request it makes is served by this class, so none leaves unchecked,
@@ -37,6 +40,7 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
   private closing = false;
   private opening = 0;
   private readonly streams: PlaywrightStreams;
+  private readonly sockets: WebSocketRelay;
   private readonly requests = new PlaywrightRequests({
     ownerOf: (page) => this.pages.find((each) => each.owns(page)),
     noteEverywhere: (url) => {
@@ -53,6 +57,12 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
     private readonly proxy: StreamProxy,
   ) {
     this.streams = new PlaywrightStreams(proxy, params.guard, (hop) => this.fetchHop(hop));
+    this.sockets = new WebSocketRelay({
+      network,
+      guard: params.guard,
+      isCurrent: (owner) => this.holdsPage(owner),
+      report: (caughtError) => this.report(caughtError),
+    });
     this.limits = params.limits;
     this.guard = params.guard;
     this.starting = context.pages();
@@ -70,7 +80,7 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
     // Defence in depth: the browser's own options already keep WebRTC from any network.
     await context.addInitScript(NO_WEBRTC_SCRIPT);
     await context.route('**/*', (route) => this.serve(route));
-    // No WebSocket is connected: the page is told it closed and nothing is requested.
+    // A socket of a page that is not a current page of ours is closed: nothing is requested.
     await context.routeWebSocket(/.*/u, (socket) => socket.close());
 
     context.on('page', (popup) => {
@@ -192,6 +202,34 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
   /** Ends, at once, what a page has open through the proxy: its streams and its tickets. */
   endStreamsOf(page: Page): void {
     this.proxy.endStreamsOf(page);
+    this.sockets.endSocketsOf(page);
+  }
+
+  /**
+   * Gives a socket of a current page its other end, as far as that page may reach: the narrowest
+   * of the documents it holds and of its floor, so a public page gets none. A socket of a page
+   * that is not current is closed.
+   */
+  relaySocket(params: { page: Page; route: WebSocketRoute }): void {
+    const { page, route } = params;
+    const owner = this.pages.find((each) => each.owns(page));
+    const top = page.mainFrame().url();
+
+    if (!owner) {
+      this.settle(route.close({ code: 1008 }));
+
+      return;
+    }
+
+    this.settle(
+      this.sockets.connect({
+        route: new PlaywrightRelayRoutes().adapt({ page, route }),
+        owner: page,
+        top,
+        reach: owner.floor.holds(reachOfDocuments(page.frames().map((frame) => frame.url()))),
+        origin: URL.canParse(top) && top.startsWith('http') ? new URL(top).origin : undefined,
+      }),
+    );
   }
 
   async cookieHeader(url: string): Promise<Record<string, string>> {
@@ -324,6 +362,7 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
   async close(params: { graceMs: number }): Promise<void> {
     this.closing = true;
     this.stop.abort();
+    this.sockets.endAll();
     await this.proxy.stop();
     await Promise.race([
       this.context.close().catch((caughtError: unknown) => this.params.onProblem(caughtError)),

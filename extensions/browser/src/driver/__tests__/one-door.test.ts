@@ -10,6 +10,7 @@ const DOORS = new Set([
   'driver/playwright-page.service.ts',
   // Reads who made a request from what the library shows of it.
   'driver/playwright-request.service.ts',
+  'driver/playwright-relay-route.service.ts',
   // Lets the browser make a streamed request through the proxy, with a ticket.
   'driver/playwright-stream.service.ts',
   // Types only: the page's view of its browser.

@@ -16,6 +16,18 @@ export type PageServer = {
   close: () => Promise<void>;
 };
 
+/** A WebSocket server that never answers a frame or closes a connection, and what it holds open. */
+export type RawSocketServer = {
+  port: number;
+  /** How many connections it still holds open: one that its other end destroyed is not counted. */
+  alive: () => number;
+  /** How many connections were upgraded, in all. */
+  connections: () => number;
+  /** How many bytes it has written to the connections, when it was asked to push. */
+  pushed: () => number;
+  close: () => Promise<void>;
+};
+
 /** Another process that opens connections to a port over and over, until it is stopped. */
 export type SocketFlood = {
   stop: () => Promise<void>;

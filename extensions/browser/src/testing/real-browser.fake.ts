@@ -3,7 +3,6 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Agent } from 'undici';
 import { afterAll, beforeAll } from 'vitest';
 import type {
   DriverBrowser,
@@ -15,6 +14,7 @@ import type {
 } from '../driver/browser-driver.types.js';
 import { findBrowserExecutable } from '../driver/browser-executable.helper.js';
 import { BrowserUnavailableError } from '../driver/driver.errors.js';
+import { pinnedAgent } from '../driver/pinned-network.helper.js';
 import { PlaywrightDriver } from '../driver/playwright-driver.service.js';
 import type { PageServer, RealWorld } from './testing.types.js';
 import { decideUrl } from '../url-policy/url-policy.utils.js';
@@ -48,13 +48,8 @@ export function realBrowserTitle(params: {
 /** Every name resolves to this machine, so a test can visit its own server under a public-looking name. */
 export function loopbackNetwork(): NetworkAccess {
   return {
-    dispatcherFor: async () =>
-      new Agent({
-        connect: {
-          autoSelectFamily: false,
-          lookup: (_name, _options, done) => done(null, '127.0.0.1', 4),
-        },
-      }),
+    dispatcherFor: async ({ onSocket }) =>
+      pinnedAgent({ addresses: [{ address: '127.0.0.1', family: 4 }], onSocket }),
   };
 }
 
@@ -142,6 +137,8 @@ export function useRealBrowser(params: {
   routes?: (world: RealWorld) => Record<string, Handler>;
   guard?: RequestGuard;
   limits?: Partial<DriverLimits>;
+  /** The network the browser reaches; every name leads to this machine when none is given. */
+  network?: NetworkAccess;
 }): RealWorld {
   const state: Partial<{
     server: PageServer;
@@ -178,7 +175,7 @@ export function useRealBrowser(params: {
 
     state.remove = remove;
     state.profileDir = launch.profileDir;
-    state.browser = await new PlaywrightDriver(loopbackNetwork()).launch({
+    state.browser = await new PlaywrightDriver(params.network ?? loopbackNetwork()).launch({
       ...launch,
       limits: { ...launch.limits, ...params.limits },
     });

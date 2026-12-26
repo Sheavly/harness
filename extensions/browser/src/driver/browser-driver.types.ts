@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net';
 import type { Dispatcher } from 'undici';
 import type { AddressClass } from '../url-policy/url-policy.types.js';
 
@@ -41,6 +42,11 @@ export type NetworkAccess = {
     url: URL;
     signal: AbortSignal;
     reach: AddressClass;
+    /**
+     * Told of every socket the dispatcher opens, so a caller that upgrades a connection (a
+     * WebSocket, whose socket the dispatcher no longer owns) can end it itself.
+     */
+    onSocket?: (socket: Socket) => void;
   }) => Promise<Dispatcher>;
 };
 

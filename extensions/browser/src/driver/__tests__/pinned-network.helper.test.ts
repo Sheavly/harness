@@ -1,6 +1,7 @@
 import type { LookupAddress } from 'node:dns';
+import type { Socket } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startPageServer } from '../../testing/real-browser.fake.js';
+import { loopbackNetwork, startPageServer } from '../../testing/real-browser.fake.js';
 import type { PageServer } from '../../testing/testing.types.js';
 import type { AddressClass } from '../../url-policy/url-policy.types.js';
 import { NoReachableAddressError } from '../driver.errors.js';
@@ -44,10 +45,12 @@ describe('the connection pinned to the checked addresses', () => {
   it('falls back to a later address when the first cannot be reached, as a browser does', async () => {
     // Nothing listens on ::1 at this port (or the machine has no IPv6 route at all), as on a host
     // whose first address is IPv6 and whose network has no IPv6: the IPv4 one must still be used.
-    const agent = pinnedAgent([
-      { address: '::1', family: 6 },
-      { address: '127.0.0.1', family: 4 },
-    ]);
+    const agent = pinnedAgent({
+      addresses: [
+        { address: '::1', family: 6 },
+        { address: '127.0.0.1', family: 4 },
+      ],
+    });
     const response = await get({
       url: server.url('/hello'),
       network: { dispatcherFor: async () => agent },
@@ -58,7 +61,7 @@ describe('the connection pinned to the checked addresses', () => {
   });
 
   it('never resolves the name again: the connection goes to the addresses it was given', async () => {
-    const agent = pinnedAgent([{ address: '127.0.0.1', family: 4 }]);
+    const agent = pinnedAgent({ addresses: [{ address: '127.0.0.1', family: 4 }] });
     const response = await get({
       url: `http://does-not-resolve.invalid:${server.port}/pinned`,
       network: { dispatcherFor: async () => agent },
@@ -69,7 +72,7 @@ describe('the connection pinned to the checked addresses', () => {
   });
 
   it('has nothing to connect to without an address', () => {
-    expect(() => pinnedAgent([])).toThrow(NoReachableAddressError);
+    expect(() => pinnedAgent({ addresses: [] })).toThrow(NoReachableAddressError);
   });
 });
 
@@ -260,5 +263,30 @@ describe('the network the extension really uses: the local network and this mach
       }),
     ).rejects.toBeInstanceOf(NoReachableAddressError);
     expect(server.hits).toHaveLength(before);
+  });
+});
+
+describe.each([
+  ['the network of the extension', () => pinnedNetwork(answering([]))],
+  ['the network the real-browser fixture gives a browser', () => loopbackNetwork()],
+])('%s', (_name, network) => {
+  it('hands over every connection it opens, so a caller that upgrades one can end it', async () => {
+    const handedOver: Socket[] = [];
+    const dispatcher = await network().dispatcherFor({
+      url: new URL(server.localUrl('/')),
+      signal: new AbortController().signal,
+      reach: 'loopback',
+      onSocket: (socket) => handedOver.push(socket),
+    });
+    const response = await dispatcher.request({
+      origin: server.localUrl('/'),
+      path: '/',
+      method: 'GET',
+    });
+
+    await response.body.dump();
+    expect(handedOver).toHaveLength(1);
+    expect(handedOver[0]!.remotePort).toBe(server.port);
+    await dispatcher.destroy();
   });
 });

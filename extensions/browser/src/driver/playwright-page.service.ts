@@ -126,6 +126,8 @@ export class PlaywrightPage implements DriverPage {
       host.settle(dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss());
     });
     page.on('close', () => host.endStreamsOf(page));
+    // A socket of this page is relayed, or closed: the browser has none of its own.
+    host.settle(page.routeWebSocket(/.*/u, (route) => host.relaySocket({ page, route })));
     page.on('download', (download) => {
       host.report(new DownloadRefusedError());
       host.settle(download.cancel());

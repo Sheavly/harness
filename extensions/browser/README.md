@@ -41,7 +41,8 @@ this machine, and cloud metadata and link-local addresses are never reached.
 A fetch, an XHR or an event stream to a local address is made by the browser itself, through a
 proxy on the loopback address that forwards nothing without a one-time ticket the extension made
 for exactly that request, so a local app's server-sent events and streamed responses reach the page
-as they are sent. Public addresses are still buffered, and local https is not supported.
+as they are sent, and a dev server's hot reload works over a relayed WebSocket. Public addresses
+are still buffered and their sockets closed, and local https is not supported.
 
 By default a page that was allowed to load can send what it holds, including text the agent typed
 into it, to any public origin without a question: only a navigation of the page itself asks. Turn

@@ -53,12 +53,15 @@ describe.skipIf(!executable)(
       await world.page.goto({ url: world.server.localUrl(`/${kind}`), signal: noAbort });
       await wait(700);
 
-      return { fetched: world.server.hits.includes(`/hit-${kind}`) };
+      return {
+        fetched: world.server.hits.includes(`/hit-${kind}`),
+        socket: world.server.upgrades.includes(`/sock-${kind}`),
+      };
     };
 
     it.each([
-      ['srcdoc', { fetched: true }],
-      ['blank', { fetched: true }],
+      ['srcdoc', { fetched: true, socket: true }],
+      ['blank', { fetched: true, socket: true }],
     ])(
       'reaches the local server from a %s frame of a local page, as the page itself does',
       async (kind, expected) => {
@@ -69,12 +72,12 @@ describe.skipIf(!executable)(
     it.each(['blob', 'data'])(
       'reaches nothing from a %s frame, whose origin nobody can attribute',
       async (kind) => {
-        expect(await reached(kind)).toEqual({ fetched: false });
+        expect(await reached(kind)).toEqual({ fetched: false, socket: false });
       },
     );
 
     it('reaches nothing from a shared worker, which is of no page the driver holds', async () => {
-      expect(await reached('shared')).toEqual({ fetched: false });
+      expect(await reached('shared')).toEqual({ fetched: false, socket: false });
     });
   },
 );

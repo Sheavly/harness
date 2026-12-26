@@ -76,6 +76,17 @@ export class StreamRefusedError extends Error {
   }
 }
 
+/**
+ * The network opened the connection of a relayed socket without handing it over, so it could be
+ * neither held back nor ended: the socket is closed before it carries anything, and the host is told.
+ */
+export class UntrackedConnectionError extends Error {
+  constructor() {
+    super('A relayed connection was not handed over, so it cannot be ended.');
+    this.name = 'UntrackedConnectionError';
+  }
+}
+
 /** A stream went over what one may carry in a window of time, and was ended. */
 export class StreamLimitError extends Error {
   constructor() {
