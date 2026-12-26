@@ -402,7 +402,13 @@ All traffic of a page is served by the extension, never by the browser:
   cancelled and reported to the host; a test watches the profile and the temp folders for the
   file while it happens. `alert`, `confirm` and `prompt` are dismissed, `beforeunload` is accepted
   so a page cannot hold the agent; permission prompts are denied by the browser. A popup is closed
-  at once, and a flood of them ends in the one page the browser has.
+  at once, and a flood of them ends in the one page the browser has. The chooser of files that a
+  click on a file input opens is taken by the library (it listens for it) and left unanswered, so
+  with a window the user's own file dialog never opens over what they are doing and no file is given
+  to the page; and `window.print` is replaced, in every frame, by a function that does nothing, since
+  with a window the browser would show its print dialog as often as the page asks. A unit test
+  shows the chooser is taken and never answered, and a real-Chrome test that no frame has the
+  native `print`; that neither dialog opens can only be seen in a window, which no test opens.
 - **What a request carries on a redirect.** The browser's own `Cookie` header is never passed on:
   the cookie of every address, the first and each hop, is the jar's for that address alone. A
   redirect to another origin keeps only the headers a browser sets for every request (accept,

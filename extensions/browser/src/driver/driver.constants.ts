@@ -78,6 +78,24 @@ export const ADDRESS_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>()]+/giu;
 export const MAX_CONSOLE_TEXT = 500;
 
 /**
+ * Run before any script of a page, in every frame it reaches: `window.print` does nothing. With a
+ * window the browser would open its own print dialog, which a page could open as often as it likes
+ * over what the user is doing. The browser's own shortcut for it is refused with the other
+ * shortcuts; the headless browser has no dialog, so this is seen only in a window.
+ */
+export const NO_PRINT_SCRIPT = `(() => {
+  try {
+    Object.defineProperty(window, 'print', {
+      configurable: true,
+      writable: true,
+      value: function print() {},
+    });
+  } catch (error) {
+    // A property that cannot be redefined is left as it is.
+  }
+})();`;
+
+/**
  * Run before any script of a page, in every frame it reaches: a string or an error handed to a
  * `console` method is cut to the most the console shows before the browser takes it, so a page
  * that logs a string of 150 megabytes costs no memory here (the browser would otherwise send it
