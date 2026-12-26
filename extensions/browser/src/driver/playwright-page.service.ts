@@ -125,6 +125,7 @@ export class PlaywrightPage implements DriverPage {
       // Leaving a page is allowed, so a page cannot trap the agent; every other dialog is refused.
       host.settle(dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss());
     });
+    page.on('close', () => host.endStreamsOf(page));
     page.on('download', (download) => {
       host.report(new DownloadRefusedError());
       host.settle(download.cancel());
@@ -269,6 +270,8 @@ export class PlaywrightPage implements DriverPage {
     const old = this.page;
 
     this.retiring = true;
+    // Before anything is awaited: what the old page has open through the proxy ends with it.
+    this.host.endStreamsOf(old);
 
     const fresh = await this.host.newPage();
 

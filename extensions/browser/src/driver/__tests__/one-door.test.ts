@@ -5,9 +5,13 @@ import { describe, expect, it } from 'vitest';
 const SRC = path.join(import.meta.dirname, '..', '..');
 const DOORS = new Set([
   'driver/playwright-driver.service.ts',
+  // The running browser: the requests it serves, its pages and its windows.
+  'driver/playwright-browser.service.ts',
   'driver/playwright-page.service.ts',
   // Reads who made a request from what the library shows of it.
   'driver/playwright-request.service.ts',
+  // Lets the browser make a streamed request through the proxy, with a ticket.
+  'driver/playwright-stream.service.ts',
   // Types only: the page's view of its browser.
   'driver/playwright-page.types.ts',
 ]);

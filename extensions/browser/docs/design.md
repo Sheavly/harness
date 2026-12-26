@@ -106,7 +106,7 @@ One gate serves one session, so a sub-agent that shares the extension shares wha
 ## One door to Playwright
 
 `driver/playwright-driver.service.ts`, `driver/playwright-page.service.ts` and
-`driver/playwright-request.service.ts` (who made a request) are the only files that import
+`driver/playwright-request.service.ts` (who made a request) and `driver/playwright-stream.service.ts` (which requests the browser makes itself) are the only files that import
 `playwright-core` (apart from the types of `driver/playwright-page.types.ts`); everything else talks to the `BrowserDriver` port
 (`driver/browser-driver.types.ts`), and the unit tests use a fake behind it. They are `service`
 files (they own the browser) because every module file has one of the repository's file kinds, and
@@ -273,9 +273,67 @@ All traffic of a page is served by the extension, never by the browser:
   a body is refused.
 - The size of a response is bounded (declared or not), a request has a time limit, and a hung page
   does not hold a call: every wait on the browser library is bounded.
-- The browser is started with no name that resolves and a closed local port as its proxy
-  (loopback included), so a connection a page can make with no request (a preconnect, a prefetch)
-  goes nowhere. A test pins the arguments and shows a decoy server is never connected to.
+- The browser is started with no name that resolves (but the proxy's own address, `EXCLUDE
+127.0.0.1`) and the extension's own proxy as its only proxy, loopback included. A connection a
+  page can make with no request (a preconnect, a prefetch, a worker's socket) goes to that proxy
+  and is refused: it forwards nothing without a ticket (below). A test starts a raw browser with
+  the same arguments and shows a decoy server is never connected to while the proxy counts the
+  refusals.
+- **The ticketed proxy (`stream-proxy.service.ts`).** A fetch, an XHR or an event stream to a
+  local address (this machine or the local network, over http) is made by the browser itself, so
+  what the server sends reaches the page as it comes. The guard decides first, as for every
+  request. The route then makes a ticket for exactly that method and address (16 random bytes,
+  used once, valid 15 seconds, at most 256 waiting) and lets the browser go on with the ticket as
+  a header, set after the page's own headers. The proxy is a listening socket on the loopback
+  address, the only one the extension has. It forwards nothing without a valid ticket for the
+  very request, from a page that is still current (a retired or closed page's tickets and streams
+  end in the same call); it never tunnels (`CONNECT` gets a 403) and never upgrades; it refuses
+  its own port as a target, however written (the port is the proxy's and the host is on this
+  machine: any spelling the URL parser normalised, a name of this machine, any address of the
+  loopback range); it takes the ticket off before the server sees the request; and it
+  logs nothing (a refusal is only counted). The page cannot read a ticket: it is added below the
+  page's reach, to a request the page cannot see, and a ticket the page invents is one nobody made.
+  A redirect is never passed to the browser (the browser follows a continued request's redirects
+  without asking anyone): the proxy follows it itself, hop by hop, under the same guard and the
+  same reach (the narrowest address passed so far), with the same rules of the Fetch standard as
+  the buffered path ("The rules of the Fetch standard"): a hop of another origin than the document's
+  is read by the page only when the server allows it, which Chrome cannot check for a response it
+  is given under the first address, so an ordinary fetch of a local app that redirects works as before, and a hop the
+  guard refuses ends the request with a 403. The response is decoded in the proxy (gzip, deflate,
+  br; another coding is refused) so what is counted is what the page gets. Bounds: 16 streams at
+  once per browser, 5 minutes of silence, `maxResponseBytes` per 10 seconds per stream, a request
+  body of at most 8 MB (it is read whole so a redirect can send it again), and backpressure all
+  the way, nothing is buffered beyond what the next step takes. Public addresses stay on the
+  buffered path in Node, held to size and time; local https stays unsupported (a tunnel hides the
+  method and address a ticket is for).
+  Connections the proxy does not know are bounded too: one that has not sent its headers within
+  5 seconds is closed, and no more than 32 connections that have not yet shown a ticket are kept
+  (the oldest is dropped for the next), so another process on this machine that opens connections
+  and says nothing cannot take the places the browser needs; the browser's own connections show a
+  ticket with their first request and are not counted among them. Measured with a real Chrome
+  whose page opens 80 requests on new connections (rounds of 24, 32 and 24 that each need a
+  connection of their own) while other processes hold connections to the proxy and open each again
+  the moment it is closed: 300 sockets of one process that say nothing, 300 that send a request
+  the proxy refuses, and 900 of three processes that do, every request of the browser was
+  answered. A proxy asked for a login by the browser (credentials only the browser knows) was
+  considered and not made: a credential is checked in the first request of a connection, as a
+  ticket is (and a ticket is for one request, which a shared credential is not), so it ends
+  nothing at accept, and the places are already held for the browser by the count. What would
+  hurt the browser is shown by two changes that fail these tests: no room for connections that
+  have not shown a ticket yet, and a limit of connections lower than the browser needs. The
+  proxy takes one connection per turn of its event loop, and reads the browser's first request
+  within two, so a burst of connections cannot drop the browser's before its ticket is read (a
+  trace of the order, not a guarantee of the platform).
+  What moves from Node to the browser for these requests, and how each guarantee is kept: cookies
+  are the browser's own jar (a `Set-Cookie` of a streamed response is stored by it, the cookies of
+  a redirect hop are added and kept by the proxy as before; but the final answer of a chain that
+  left the origin the request began at, or went through another and came back, is given to the
+  browser without the headers that act on an origin, `Set-Cookie` and `Clear-Site-Data` among
+  them, as in "The rules of the Fetch standard", since the browser would apply them to the page's
+  own host; `playwright-driver.stream-planting.real.test.ts` shows it); CORS and credentials are applied by
+  the browser itself (preflights are answered by the library and never reach the proxy);
+  the guard, strict mode and the block list are asked for every address, the first and each hop;
+  and the size limit becomes a limit per window.
 - **WebRTC** is the one thing a page can use that is not a request, because a page may name any
   STUN or TURN server and send it UDP, which neither the proxy nor a route sees. In Chrome 153
   `--force-webrtc-ip-handling-policy` does nothing for this (measured: ten datagrams reached a
@@ -516,12 +574,14 @@ the requests Node sends, so a local server sees none.
 
 What does not work, and why:
 
-- **Streaming responses are buffered whole.** A request is made from Node and its body is read
-  to the end (up to `maxResponseBytes`, 10 MB, and the request time limit of 20 seconds) before the
-  page is given any of it. A server-sent events stream (`EventSource`), a long poll, video or audio
-  that streams, and a very large download therefore never start: the page sees no event and the
-  call fails at the limit. A single asset over the byte cap is refused (a script that large does
-  not run), and the failure is reported through `onProblem` only.
+- **Public streaming responses are buffered whole.** A request to a public address is made from
+  Node and its body is read to the end (up to `maxResponseBytes`, 10 MB, and the request time limit
+  of 20 seconds) before the page is given any of it. A server-sent events stream (`EventSource`), a
+  long poll, video or audio that streams, and a very large download from a public site therefore
+  never start: the page sees no event and the call fails at the limit. A single asset over the
+  byte cap is refused (a script that large does not run), and the failure is reported through
+  `onProblem` only. A local address streams (see the ticketed proxy above), for a fetch, an XHR and
+  an event stream; images, scripts, styles and documents are still buffered.
 - **WebSockets never connect.** The page is told the socket closed, at once. Chat, live
   dashboards, collaborative editors and anything that needs a socket to render show their
   "disconnected" state.

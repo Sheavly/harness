@@ -170,15 +170,11 @@ export const DROPPED_RESPONSE_HEADERS: readonly string[] = [
 ];
 
 /**
- * What the browser is started with, besides its profile. Everything it fetches goes through the
- * extension, so it is also given no way to reach the network itself: no name resolves, and the
- * proxy it would use for the rest (a connection a page can make without a request, such as a
- * preconnect) is a closed local port, loopback included.
+ * What the browser is started with, besides its profile and its way to the network (see
+ * `chromeArgs`, which adds the proxy and the resolver rules to these). Everything it fetches goes
+ * through the extension.
  */
 export const CHROME_ARGS: readonly string[] = [
-  '--proxy-server=http://127.0.0.1:1',
-  '--proxy-bypass-list=<-loopback>',
-  '--host-resolver-rules=MAP * ~NOTFOUND',
   '--deny-permission-prompts',
   // Not `--force-webrtc-ip-handling-policy`, which has no effect in Chrome 153: a page still sent
   // UDP to a STUN server of its choosing. The profile holds the same policy as a second mechanism.

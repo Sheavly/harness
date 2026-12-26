@@ -38,6 +38,11 @@ once, or listed in `browser.allowed-origins`. A public page can never make the b
 machine or the local network by any route, a page on the local network reaches the network but not
 this machine, and cloud metadata and link-local addresses are never reached.
 
+A fetch, an XHR or an event stream to a local address is made by the browser itself, through a
+proxy on the loopback address that forwards nothing without a one-time ticket the extension made
+for exactly that request, so a local app's server-sent events and streamed responses reach the page
+as they are sent. Public addresses are still buffered, and local https is not supported.
+
 By default a page that was allowed to load can send what it holds, including text the agent typed
 into it, to any public origin without a question: only a navigation of the page itself asks. Turn
 on the user setting `browser.block-third-party-requests` (strict mode) to refuse every request for
@@ -57,5 +62,5 @@ the allowed origins, then the user.
 ## Docs
 
 - [Design](docs/design.md): how it works, and how to extend it. Its "Known limits" section lists
-  what does not work (streaming responses, WebSockets, bot checks that read the TLS fingerprint,
+  what does not work (public streaming responses, WebSockets, bot checks that read the TLS fingerprint,
   proxies) and why.

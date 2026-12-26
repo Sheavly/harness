@@ -18,7 +18,7 @@ function kindOf(params: { navigation: boolean; subframe: boolean }): RequestKind
 }
 
 /** Whether the server lets the request be sent: asks it, with the preflight of the Fetch standard. */
-async function preflightPasses(params: {
+export async function preflightPasses(params: {
   request: HopRequest;
   reach: AddressClass;
   context: FetchContext;
@@ -58,7 +58,7 @@ async function preflightPasses(params: {
  * the page asked, though the hop that follows is plainer), and its `Origin` is the chain's (`null`
  * once it was tainted).
  */
-async function hopPreflightPasses(params: {
+export async function hopPreflightPasses(params: {
   chain: FetchChain;
   request: HopRequest;
   reach: AddressClass;

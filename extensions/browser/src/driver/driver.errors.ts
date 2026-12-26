@@ -67,3 +67,19 @@ export class HeadedLaunchFailedError extends Error {
     this.name = 'HeadedLaunchFailedError';
   }
 }
+
+/** The proxy refused a request: no ticket, a spent one, an address the guard refused, a redirect it cannot follow. */
+export class StreamRefusedError extends Error {
+  constructor() {
+    super('The request was refused.');
+    this.name = 'StreamRefusedError';
+  }
+}
+
+/** A stream went over what one may carry in a window of time, and was ended. */
+export class StreamLimitError extends Error {
+  constructor() {
+    super('The stream carried more than it may.');
+    this.name = 'StreamLimitError';
+  }
+}

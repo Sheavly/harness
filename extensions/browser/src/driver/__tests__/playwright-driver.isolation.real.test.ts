@@ -44,10 +44,9 @@ describe.skipIf(!executable)(
     });
 
     it('is heard by a decoy when WebRTC is not restricted: the test can see what it looks for', async () => {
-      const withoutPolicy = CHROME_ARGS.filter((arg) => !arg.includes('webrtc'));
       const chrome = await launchRawChrome({
         executable: executable!,
-        browserArgs: withoutPolicy,
+        without: 'webrtc',
         prepareProfile: false,
       });
 
@@ -71,6 +70,32 @@ describe.skipIf(!executable)(
       }
 
       expect(decoy.udpPackets() - udpBefore).toBe(0);
+      expect(decoy.tcpConnections() - tcpBefore).toBe(0);
+    });
+
+    it('reaches nothing without a ticket: what a page asks for on its own is refused by the proxy', async () => {
+      const tcpBefore = decoy.tcpConnections();
+      const chrome = await launchRawChrome({ executable: executable! });
+
+      try {
+        await chrome.evaluate(`(async () => {
+          const target = 'http://127.0.0.1:${decoy.port}';
+          await fetch(target + '/plain', { mode: 'no-cors' }).catch(() => 0);
+          await fetch(target + '/forged', { headers: { 'x-sheavly-ticket': 'f'.repeat(32) }, mode: 'no-cors' }).catch(() => 0);
+          for (const rel of ['preconnect', 'prefetch']) {
+            const link = document.createElement('link'); link.rel = rel; link.href = target + '/hint'; document.head.append(link);
+          }
+          new WebSocket('ws://127.0.0.1:${decoy.port}/socket');
+          new Worker(URL.createObjectURL(new Blob(["new WebSocket('ws://127.0.0.1:${decoy.port}/in-worker')"])));
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          return 'tried';
+        })()`);
+        // It did reach the proxy: the proxy is what said no, and nothing went on to the decoy.
+        expect(chrome.refusedByProxy()).toBeGreaterThan(0);
+      } finally {
+        await chrome.close();
+      }
+
       expect(decoy.tcpConnections() - tcpBefore).toBe(0);
     });
 

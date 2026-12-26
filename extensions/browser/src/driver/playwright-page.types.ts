@@ -10,6 +10,8 @@ export type PageHost = {
   guard: RequestGuard;
   /** Closes every window of the browser that no page of the driver holds as its current one. */
   closeForeignWindows: () => void;
+  /** Ends, at once, what a page has open through the proxy: its streams and its tickets. */
+  endStreamsOf: (page: Page) => void;
   /** A new page of the browser, made under its own watch. */
   newPage: () => Promise<Page>;
   /** Lets a call finish on its own: its failure is reported, never thrown. */
