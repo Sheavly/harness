@@ -23,7 +23,7 @@ describe('the browser extension', () => {
     const settings = readBrowserSettings({ get: (key) => key.default });
 
     expect(settings).toEqual({
-      headless: true,
+      headless: false,
       allowedOrigins: [],
       blockedOrigins: [],
       blockThirdPartyRequests: false,

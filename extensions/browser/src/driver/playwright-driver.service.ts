@@ -17,7 +17,11 @@ import {
   MAX_REDIRECT_HOPS,
   NO_WEBRTC_SCRIPT,
 } from './driver.constants.js';
-import { BrowserUnavailableError, PageActionError } from './driver.errors.js';
+import {
+  BrowserUnavailableError,
+  HeadedLaunchFailedError,
+  PageActionError,
+} from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
 import { fetchOnce } from './guarded-fetch.helper.js';
 import { pinnedNetwork } from './pinned-network.helper.js';
@@ -325,19 +329,45 @@ class PlaywrightBrowser implements DriverBrowser, PageHost {
 export class PlaywrightDriver implements BrowserDriver {
   constructor(private readonly network: NetworkAccess = pinnedNetwork()) {}
 
+  /** Starts the program, with a window or without; the profile folder is made ready first. */
+  private async start(params: LaunchParams, headless: boolean): Promise<BrowserContext> {
+    await prepareProfileDir(params.profileDir);
+
+    return chromium.launchPersistentContext(params.profileDir, {
+      ...CONTEXT_OPTIONS,
+      executablePath: params.executablePath,
+      headless,
+      args: [...CHROME_ARGS],
+      chromiumSandbox: params.sandbox,
+      timeout: LAUNCH_TIMEOUT_MS,
+    });
+  }
+
+  /**
+   * A browser with a window is tried first when one is asked for. A machine with no display makes
+   * that launch fail at once, and the browser is then started without a window, once, with the
+   * reason reported (not the library's text): there is no portable way to ask for a display
+   * beforehand, and an extension does not read the environment.
+   */
+  private async open(params: LaunchParams): Promise<BrowserContext> {
+    try {
+      return await this.start(params, params.headless);
+    } catch (caughtError) {
+      if (params.headless) {
+        throw caughtError;
+      }
+
+      params.onProblem(new HeadedLaunchFailedError({ cause: caughtError }));
+
+      return this.start(params, true);
+    }
+  }
+
   async launch(params: LaunchParams): Promise<DriverBrowser> {
     let context: BrowserContext;
 
     try {
-      await prepareProfileDir(params.profileDir);
-      context = await chromium.launchPersistentContext(params.profileDir, {
-        ...CONTEXT_OPTIONS,
-        executablePath: params.executablePath,
-        headless: params.headless,
-        args: [...CHROME_ARGS],
-        chromiumSandbox: params.sandbox,
-        timeout: LAUNCH_TIMEOUT_MS,
-      });
+      context = await this.open(params);
     } catch (caughtError) {
       throw new BrowserUnavailableError({ cause: caughtError });
     }

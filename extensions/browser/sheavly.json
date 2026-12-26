@@ -21,8 +21,8 @@
     {
       "name": "browser.headless",
       "type": "boolean",
-      "default": true,
-      "description": "Run the browser without a window. Turn off to watch the pages the agent visits."
+      "default": false,
+      "description": "Run the browser without a window. Off by default, so the pages the agent visits can be watched; a machine with no display runs without a window anyway."
     },
     {
       "name": "browser.allowed-origins",

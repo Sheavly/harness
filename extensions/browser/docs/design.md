@@ -16,7 +16,7 @@ the allowed origins, choose the program to launch or turn the window on.
 
 | Setting                        | Default | What it does                                                        |
 | ------------------------------ | ------- | ------------------------------------------------------------------- |
-| `browser.headless`             | `true`  | Run without a window.                                               |
+| `browser.headless`             | `false` | Run without a window. A machine with no display falls back to it.   |
 | `browser.allowed-origins`      | empty   | Origins that need no approval; never overrides the built-in policy. |
 | `browser.blocked-origins`      | empty   | Origins that are always refused; wins over the allowed ones.        |
 | `browser.executable-path`      | empty   | The browser program; empty looks in the usual places.               |

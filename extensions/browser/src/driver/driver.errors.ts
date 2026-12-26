@@ -56,3 +56,14 @@ export class NoReachableAddressError extends Error {
     this.name = 'NoReachableAddressError';
   }
 }
+
+/**
+ * A browser with a window could not start, so it is started without one: reported to the host,
+ * never thrown. It holds the library's error as `cause` only, so no text of it is ever shown.
+ */
+export class HeadedLaunchFailedError extends Error {
+  constructor(options: ErrorOptions) {
+    super('The browser could not open a window, so it runs without one.', options);
+    this.name = 'HeadedLaunchFailedError';
+  }
+}
