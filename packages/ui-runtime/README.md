@@ -85,5 +85,9 @@ runtime.close();
 - [Actions and local state](docs/actions.md): the `ActionPort`, what a gesture comes to, who an action
   reaches, the closed harness table, forms and choices, the fixed error messages, local state with
   dirty tracking, and the bounds.
+- [Presenters](docs/presenters.md): the harness's own items as views, the harness action table they
+  emit, how an approval offers exactly its options, and that a UI not built on this runtime
+  reimplements them.
 - [A UI author's guide](docs/ui-authors-guide.md): the catalogue, the feed port, `runConformance`,
-  actions and the interaction fixtures, the fixtures as JSON, and what is deliberately not here.
+  actions and the interaction fixtures, the presenters, the fixtures as JSON, and what is
+  deliberately not here.
