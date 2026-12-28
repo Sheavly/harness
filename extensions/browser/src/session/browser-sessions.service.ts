@@ -11,7 +11,7 @@ import { BROWSER_WORK_DESCRIPTION } from './browser-sessions.constants.js';
 import type { ActionContext, BrowserSessionsOptions } from './browser-sessions.types.js';
 import { decideRequest, verdictOf } from './request-guard.helper.js';
 
-/** The page the one browser of the session has open. */
+/** The page the browser has open. */
 type Running = { page: DriverPage };
 
 type Deferred<T> = {
@@ -50,11 +50,12 @@ function untilEnd(params: {
 }
 
 /**
- * The one browser of a session. It starts on the first use as background work of the kind
- * `browser.session`, so it is a node a user can see and stop, and it ends with that work: when
- * it is cancelled, when its session ends, when the extension is deactivated, when the browser
- * closes or crashes. Its profile folder is new for each browser and removed when it ends, and
- * nothing is kept between browsers. Tool calls take turns on its one page.
+ * The browser of one agent session (`ownerSession`). It starts on the first use as background work
+ * of the kind `browser.session` owned by that session, so it is a node under that agent that a
+ * user can see and stop, and it ends with that work: when it is cancelled, when its session ends,
+ * when the extension is deactivated, when the browser closes or crashes. Its profile folder is new
+ * for each browser and removed when it ends, and nothing is kept between browsers. Tool calls of
+ * that agent take turns on its one page; other agents have browsers of their own.
  */
 export class BrowserSessions {
   private running: Promise<Running> | undefined;
@@ -122,11 +123,19 @@ export class BrowserSessions {
 
       const { page } = await this.ensure();
 
+      // The session can end while the browser starts: the page then is one that is being closed.
+      this.refuseAfterShutdown();
+
       mine = { ...context, approvedOnce: new Set() };
       this.action = mine;
       this.refusal = undefined;
 
-      return await run(page);
+      const result = await run(page);
+
+      // An end during the call stops the call too, so nothing reports success for a closed browser.
+      this.refuseAfterShutdown();
+
+      return result;
     } finally {
       if (mine !== undefined && this.action === mine) {
         this.action = undefined;
@@ -170,10 +179,14 @@ export class BrowserSessions {
     await this.ended;
   }
 
-  private async ensure(): Promise<Running> {
+  private refuseAfterShutdown(): void {
     if (this.shutdown.signal.aborted) {
       throw new PageActionError('page-closed');
     }
+  }
+
+  private async ensure(): Promise<Running> {
+    this.refuseAfterShutdown();
 
     this.running ??= this.launch();
 
@@ -190,23 +203,34 @@ export class BrowserSessions {
     const ready = deferred<Running>();
     const ended = deferred<undefined>();
     const stop = new AbortController();
+    // Before anything starts, so a call past the limit fails with nothing to clean up. The place is
+    // given back when the work ends, after the process is gone and the profile removed.
+    const giveBack = this.options.takeSlot();
 
-    startWork({
-      tasks: this.options.tasks,
-      work: serviceWork({
-        command: 'browser',
-        description: BROWSER_WORK_DESCRIPTION,
-        sessionId: this.options.ownerSession,
-        run: async ({ signal }) => {
-          try {
-            return await this.runBrowser({ signal, stop, ready });
-          } finally {
-            this.running = undefined;
-            ended.resolve(undefined);
-          }
-        },
-      }),
-    });
+    try {
+      startWork({
+        tasks: this.options.tasks,
+        work: serviceWork({
+          command: 'browser',
+          description: BROWSER_WORK_DESCRIPTION,
+          sessionId: this.options.ownerSession,
+          run: async ({ signal }) => {
+            try {
+              return await this.runBrowser({ signal, stop, ready });
+            } finally {
+              this.running = undefined;
+              giveBack();
+              ended.resolve(undefined);
+            }
+          },
+        }),
+      });
+    } catch (caughtError) {
+      giveBack();
+
+      throw caughtError;
+    }
+
     this.stop = stop;
     this.ended = ended.promise;
 

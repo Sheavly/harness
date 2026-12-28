@@ -58,5 +58,5 @@ export async function activateBrowser(
   });
   const { contributions, failed } = await host.activate({ signal: new AbortController().signal });
 
-  return { contributions, failed, shared, host, driver };
+  return { contributions, failed, shared, host, driver, harness };
 }

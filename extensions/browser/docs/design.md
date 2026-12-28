@@ -102,7 +102,12 @@ denial, so the next visit asks again. A throwing approvals service is reported t
 extension's problem callback, with the visit refused and the run going on. Visits to one new origin
 that arrive together share one question, and it is withdrawn when the last of them is cancelled.
 
-One gate serves one session, so a sub-agent that shares the extension shares what the user allowed.
+Each browser has a gate of its own (`forAgent`) over the user's answers, which the gates of all
+agents share: what the user allowed for the session or refused applies to every agent. What an
+agent itself visited (the origins it named when nobody was asked, which count as the page itself in
+strict mode) is kept by its gate alone, and so are its questions, which are attributed to its
+session (`sessionId` of the approval request), so the user is told which agent asks and a question
+goes away with that agent.
 
 ## One door to Playwright
 
@@ -225,15 +230,39 @@ jar went with every request. The rules are therefore held to here, in `fetch-rul
   images, event streams, redirects and a chain across three origins, against servers that allow
   nothing, the origin, and anyone) and fails when the driver reads or sends more than Chrome.
 
-## One browser per session
+## One browser per agent
 
-`BrowserSessions` starts the browser on the first use, as background work of the kind
-`browser.session` (a service: never awaited, never held open for) owned by the main session, so it
-is a node a user can see and stop. A second use reuses it. It ends, and its profile folder is
-removed, when its work is cancelled, when the main session ends, when `close()` is called, when
-the extension is deactivated and when the browser itself crashes; the next use starts a new one.
-The host disarms the task scope before `deactivate`, so deactivation stops the browser through the
-sessions' own abort and not through the scope. Tool calls take turns on its one page.
+`BrowserFleet` holds one `BrowserSessions` for each agent session that calls a browser tool (the
+main session and each sub-agent, found by `context.session` of the call). `BrowserSessions`
+starts its browser on the first use, as background work of the kind `browser.session` (a service:
+never awaited, never held open for) owned by that agent's session, so it is a node under that
+agent that a user can see and stop. A second use by the same agent reuses it. It ends, and its
+profile folder is removed, when its work is cancelled, when its session ends or is released (the
+fleet hears it through `SESSION_INFO.onLifecycle`, and the session's own end cancels its work
+too), when `close()` is called (`browser_close`), when the extension is deactivated and when the
+browser itself crashes; the next use starts a new one. A session that ended gets no new browser.
+The host disarms the task scope before `deactivate`, so deactivation stops the browsers through
+the fleet's own abort and not through the scope. Calls of one agent take turns on its own page;
+agents never wait for each other.
+
+Each browser has its own Chrome process, fresh profile, page, document floor, stream proxy and
+tickets, console log and size and touch settings; nothing of these is module-level state, and the
+network (`pinnedNetwork`) holds none. The sweep of stale profiles removes only a folder whose
+owner file names a process that is gone, and the owner file of every browser of this process names
+this process, so it never removes the folder of another live browser in the same process (a test
+checks it). Logins and cookies are not shared between agents: an agent that must be logged in logs
+in itself. Shared for the conversation: the user's answers (`allow_session` and denials), the allow and
+block lists and the settings.
+
+At most `MAX_BROWSERS` (4) browsers are alive at once, because each is a whole Chrome process
+tree and the number of parallel sub-agents must not decide the user's memory. A browser holds a
+place from before it starts until its process is gone and its profile removed. A call that needs a
+new browser past the limit fails at once with a fixed message telling the model to close one
+(`browser_close`) or wait; nothing queues. One place is kept for the main agent: sub-agents
+together hold at most `MAX_BROWSERS - 1`, so parallel sub-agents cannot leave the main agent
+without a browser (their message says so). `browser_close`, an agent ending and a crash free a
+place. A call whose session ends while its browser starts, or while the call runs, fails as a
+closed page and never reports success.
 
 The profile is a new folder in the temp folder (mode 0700) for each browser, never reused and
 never read from the settings: no cookie, storage or login outlives the browser. The browser is
@@ -478,7 +507,7 @@ system has is the one used, as in `web_fetch`.
 Fifteen tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
 `browser_click`, `browser_type`, `browser_resize`, `browser_pointer`, `browser_keyboard`,
 `browser_select`, `browser_touch`, `browser_history`, `browser_console`, `browser_extract_text`,
-`browser_close`) share the one session. The ways of acting are grouped under an `action` field
+`browser_close`) act on the browser of the calling agent. The ways of acting are grouped under an `action` field
 (the mouse, the keyboard, the fingers, the history) and not one tool each. The definitions of the
 fifteen are 16.7 thousand characters (about 4,170 tokens by characters over four, every field
 described, which the served definitions require); the eighteen tools before this were 13.8
@@ -653,20 +682,19 @@ in a selector.
   5 seconds let go of at once, Shift released, a drag dropped at its start, fingers cancelled, and
   nothing arriving after the call returned or during the next.
 
-## Sub-agents share the one browser
+## Sub-agents get their own browser
 
 The tools are shared with sub-agents through `sub-agent:share`, as the web extension does (the
 grant and the `sub-agents` service are in the manifest, and `dependsOn` names `agents`). The share
 is the last step of `activate`, so a failed activation shares nothing, and it is revoked when the
 extension stops, so a sub-agent started afterwards has no browser tool.
 
-Decision: one browser per session, shared, not one per sub-agent. The tools a sub-agent gets are
-built over the same `BrowserSessions`, so a visit by a sub-agent goes through the same URL policy,
-the same block list and the same approval gate and answers (an origin the user allowed or refused
-for the session holds for every agent), and the number of browsers a user must watch, stop and
-trust stays one. The cost is that agents take turns on one page, and one can leave the page where
-another does not expect it; each call says where the page is after it. A sub-agent that needs its
-own page should be given its own session by a later change, not a second path around the gate.
+Decision (issue #575, replacing one shared browser): one browser per calling session. Parallel
+sub-agents testing a UI moved each other's page away when they shared one. The tools a sub-agent
+gets are the same tool objects over the same `BrowserFleet`, and each call uses the browser of the
+session that made it, so a visit by any agent goes through the same URL policy, the same block list
+and the same approval gate and answers (an origin the user allowed or refused holds for every
+agent). The cost is more processes (capped at four) and no shared login: cookies are per browser.
 
 ## The closing guardrail
 

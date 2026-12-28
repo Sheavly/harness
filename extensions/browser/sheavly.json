@@ -3,9 +3,9 @@
   "name": "browser",
   "dependsOn": ["agents"],
   "services": {
-    "requires": ["sub-agents", "main-session", "background-tasks", "approvals"]
+    "requires": ["sub-agents", "main-session", "session-info", "background-tasks", "approvals"]
   },
-  "grants": ["task:start", "approval:request", "approval:keep", "sub-agent:share"],
+  "grants": ["task:start", "session:read", "approval:request", "approval:keep", "sub-agent:share"],
   "tools": [
     "browser_open",
     "browser_navigate",

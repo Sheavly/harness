@@ -16,6 +16,21 @@ export class BrowserUnavailableError extends Error {
 }
 
 /**
+ * Too many browsers are open at once, one per agent. The message is fixed and tells the model what
+ * to do: close its own or wait for another agent's.
+ */
+export class BrowserLimitError extends Error {
+  constructor(readonly limit: { max: number; reserved: boolean }) {
+    super(
+      `Too many browsers are open at once (at most ${limit.max}, one per agent` +
+        `${limit.reserved ? ', and one place is kept for the main agent' : ''}). ` +
+        'Close one you no longer need with browser_close, or wait for another agent to finish, then try again.',
+    );
+    this.name = 'BrowserLimitError';
+  }
+}
+
+/**
  * A page action failed. The message is one fixed sentence for the `code`: it holds no URL, no
  * page text and nothing the browser library said (that is `cause`, for the problem report).
  */

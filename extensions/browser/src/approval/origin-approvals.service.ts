@@ -1,4 +1,5 @@
 import { keepsFit } from '@sheavly/extension/approval/approval-keeps.utils';
+import type { ExtensionApprovalRequest } from '@sheavly/extension/run-services/run-services.types';
 import { BLANK_PAGE } from '../url-policy/url-policy.constants.js';
 import type { AddressClass, BrowserOrigin } from '../url-policy/url-policy.types.js';
 import { decideUrl } from '../url-policy/url-policy.utils.js';
@@ -6,6 +7,7 @@ import { NEW_ORIGIN_REASON } from './origin-approvals.constants.js';
 import type {
   BrowserToolName,
   OriginApprovalsOptions,
+  UserAnswers,
   VisitCallId,
   VisitDecision,
   VisitRequest,
@@ -41,20 +43,44 @@ function aborted(signal: AbortSignal): Promise<'aborted'> {
  * question. It fails closed: with nobody to answer, an answer that is not a clear yes, an
  * approvals service that throws or never answers, the visit is refused.
  *
- * One gate serves one session, so what the user allowed or denied lasts as long as the session
- * does. The question names the origin and the tool and nothing from the page or the URL's path
+ * What the user allowed or denied lasts as long as the conversation does, and holds for every
+ * agent (the gates `forAgent` makes share it); what an agent visited itself is its own. The question names the origin and the tool and nothing from the page or the URL's path
  * and query. Visits to one new origin that arrive together share one question.
  */
 export class OriginApprovals {
-  private readonly approved = new Set<BrowserOrigin>();
-  private readonly denied = new Set<BrowserOrigin>();
+  private readonly approved: Set<BrowserOrigin>;
+  private readonly denied: Set<BrowserOrigin>;
+  /** The origins this gate's agent named when nobody was asked: its own, never another agent's. */
+  private readonly visited = new Set<BrowserOrigin>();
   private readonly asking = new Map<BrowserOrigin, Asking>();
   private readonly blocked: readonly BrowserOrigin[];
   private readonly allowed: ReadonlySet<BrowserOrigin>;
 
-  constructor(private readonly options: OriginApprovalsOptions) {
+  /**
+   * `answers` are the user's, shared by the gates of all agents (`forAgent`); `session` is the
+   * agent a question is for, so the user is told who asks.
+   */
+  constructor(
+    private readonly options: OriginApprovalsOptions,
+    answers: UserAnswers = { approved: new Set(), denied: new Set() },
+    private readonly session?: ExtensionApprovalRequest['sessionId'],
+  ) {
     this.blocked = [...options.blockedOrigins];
     this.allowed = new Set(options.allowedOrigins);
+    this.approved = answers.approved;
+    this.denied = answers.denied;
+  }
+
+  /**
+   * The gate of one agent's browser: the same lists and the same answers of the user, but what the
+   * agent visited and the questions it asks are its own, and a question is attributed to `session`.
+   */
+  forAgent(session: ExtensionApprovalRequest['sessionId']): OriginApprovals {
+    return new OriginApprovals(
+      this.options,
+      { approved: this.approved, denied: this.denied },
+      session,
+    );
   }
 
   /** Decides one visit. Visit the `url` of an allowed answer, never the string that was given. */
@@ -77,7 +103,7 @@ export class OriginApprovals {
       // mode (a page may load from it), as an origin the user allowed for the session would. What
       // a page navigated to, or a redirect led to, is not the agent's choice and marks nothing.
       if (request.named) {
-        this.approved.add(origin);
+        this.visited.add(origin);
       }
 
       return decision;
@@ -151,6 +177,7 @@ export class OriginApprovals {
     if (
       own ||
       decision.origin === BLANK_PAGE ||
+      this.visited.has(decision.origin) ||
       this.approved.has(decision.origin) ||
       this.allowed.has(decision.origin)
     ) {
@@ -243,6 +270,7 @@ export class OriginApprovals {
     try {
       const question = this.options.approvals.request({
         callId,
+        sessionId: this.session,
         command: `${tool}: visit ${origin}`,
         concerns: [{ argument: origin, reason: NEW_ORIGIN_REASON }],
         options: keeps ? ['approve', 'allow_session', 'skip'] : ['approve', 'skip'],

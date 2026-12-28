@@ -14,7 +14,7 @@ describe('sharing the browser tools with sub-agents', () => {
     expect(names(contributions.tools)).toEqual(names(shared.tools));
   });
 
-  it('gives a sub-agent the same tools the main run has, built over one session: one browser, one policy, one set of answers', async () => {
+  it('gives a sub-agent the same tools the main run has, built over one fleet: one policy and one set of answers, a browser for each agent', async () => {
     const { shared, contributions } = await activateBrowser();
 
     expect(names(shared.tools)).toEqual(names(contributions.tools));
@@ -35,7 +35,13 @@ describe('sharing the browser tools with sub-agents', () => {
 
   it('declares the grant to share, and fails to activate without it, sharing nothing', async () => {
     const { failed, shared } = await activateBrowser({
-      adjust: (browser) => ({ ...browser, manifest: { ...browser.manifest, grants: [] } }),
+      adjust: (browser) => ({
+        ...browser,
+        manifest: {
+          ...browser.manifest,
+          grants: (browser.manifest.grants ?? []).filter((grant) => grant !== 'sub-agent:share'),
+        },
+      }),
     });
 
     expect(manifest.grants).toContain('sub-agent:share');

@@ -3,8 +3,8 @@
 Browser tools for agents: guarded Playwright pages, URL policy and approvals.
 
 `createBrowserExtension()` is the extension. Its `sheavly.json` names it, its dependency on
-`agents`, the services it requires (`sub-agents`, `main-session`, `background-tasks`,
-`approvals`), the grants it holds, the tools, the `browser.session` work kind and the settings.
+`agents`, the services it requires (`sub-agents`, `main-session`, `session-info`,
+`background-tasks`, `approvals`), the grants it holds, the tools, the `browser.session` work kind and the settings.
 It drives a browser already on the machine through `playwright-core` and never downloads one.
 
 ```ts
@@ -17,7 +17,13 @@ const browser = createBrowserExtension();
 | ---------- | ------------------------ |
 | `browser/` | `createBrowserExtension` |
 
-The tools, all on the session's one browser. Each takes plain fields (never a task or session
+Each agent (the main one and every sub-agent) has a browser of its own, started on its first call:
+its own process, profile, page, console and size, so parallel agents never move each other's page,
+and no login or cookie is shared between agents. At most 4 browsers are open at once; a call past
+that fails at once and tells the model to close one with `browser_close` or wait. What the user
+answers about a site, the allow and block lists and the settings are shared by all agents.
+
+The tools, all on the calling agent's browser. Each takes plain fields (never a task or session
 id), goes through the URL policy and the approval gate, caps what it returns, returns page content
 as untrusted data, and says only a fixed sentence when it fails:
 
@@ -62,8 +68,9 @@ subdomains and CDNs are blocked too and the page may look or work worse. See "Kn
 design doc.
 
 Internal (not API): the `tools` module builds those tools (`createBrowserTools`); the `driver` module is the `BrowserDriver` port and `PlaywrightDriver`, the
-only files that call Playwright (`playwright-*.service.ts`); the `session` module is the one
-browser of a session (`BrowserSessions`), run as the `browser.session` work; the `settings` module
+only files that call Playwright (`playwright-*.service.ts`); the `session` module is the
+browser of one agent session (`BrowserSessions`), run as the `browser.session` work owned by that
+session, and the `BrowserFleet` holding one per agent, capped; the `settings` module
 reads the manifest's settings; the `url-policy` module decides which URLs the browser may visit
 (`decideUrl`, `parseOriginList`), with no browser and no network; the `approval` module is the
 gate every visit goes through (`OriginApprovals`): the policy, then the session's memory, then

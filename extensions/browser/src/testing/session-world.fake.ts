@@ -19,9 +19,13 @@ export function sessionWorld(
     blocked?: readonly string[];
     blockThirdParty?: boolean;
     ask?: boolean;
+    /** The place the browser takes; none is limited by default. */
+    takeSlot?: () => () => void;
+    /** The registry its work starts in, for a test that makes starting fail. */
+    tasks?: TaskRegistry;
   } = {},
 ) {
-  const tasks = new TaskRegistry();
+  const tasks = params.tasks ?? new TaskRegistry();
   const driver = new FakeDriver();
   const gate = openTestGate({
     answer: params.answer ?? (() => decision('allow_session')),
@@ -41,6 +45,7 @@ export function sessionWorld(
     gate: gate.gate,
     settings: gate.settings,
     ownerSession: owner,
+    takeSlot: params.takeSlot ?? (() => () => undefined),
     sandbox: true,
     closeGraceMs: 25,
     requestTimeoutMs: 1000,
