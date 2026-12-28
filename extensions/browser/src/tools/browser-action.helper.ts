@@ -2,7 +2,12 @@ import { ToolCallError } from '@sheavly/core/errors/tool.errors';
 import type { BrowserToolName } from '../approval/origin-approvals.types.js';
 import type { DriverPage, PageFailure, PageLocation } from '../driver/browser-driver.types.js';
 import { PAGE_FAILURE_MESSAGES } from '../driver/driver.constants.js';
-import { BrowserUnavailableError, PageActionError } from '../driver/driver.errors.js';
+import {
+  BrowserLimitError,
+  BrowserUnavailableError,
+  PageActionError,
+} from '../driver/driver.errors.js';
+import type { BrowserSessions } from '../session/browser-sessions.service.js';
 import {
   ACTION_FAILED_MESSAGE,
   NOT_OPEN_MESSAGE,
@@ -26,10 +31,11 @@ function reasonOf(code: PageFailure): 'forbidden' | 'not_found' | 'unavailable' 
  */
 function toolFailure(params: {
   services: BrowserToolsServices;
+  browser?: BrowserSessions | undefined;
   caughtError: unknown;
   signal: AbortSignal;
 }): ToolCallError {
-  const { services, caughtError, signal } = params;
+  const { services, browser, caughtError, signal } = params;
 
   if (signal.aborted) {
     return new ToolCallError({ reason: 'unavailable', message: PAGE_FAILURE_MESSAGES.cancelled });
@@ -40,10 +46,14 @@ function toolFailure(params: {
   }
 
   if (caughtError instanceof PageActionError) {
-    const refusal = caughtError.code === 'blocked' ? services.sessions.lastRefusal() : undefined;
+    const refusal = caughtError.code === 'blocked' ? browser?.lastRefusal() : undefined;
     const message = refusal ? REFUSAL_MESSAGES[refusal] : caughtError.message;
 
     return new ToolCallError({ reason: reasonOf(caughtError.code), message });
+  }
+
+  if (caughtError instanceof BrowserLimitError) {
+    return new ToolCallError({ reason: 'unavailable', message: caughtError.message });
   }
 
   services.onProblem(caughtError);
@@ -53,6 +63,23 @@ function toolFailure(params: {
     message:
       caughtError instanceof BrowserUnavailableError ? caughtError.message : ACTION_FAILED_MESSAGE,
   });
+}
+
+/**
+ * The browser of the session that made the call, never another agent's. Throws only a
+ * `ToolCallError`: a session that ended has no browser to give.
+ */
+export function browserOf(params: {
+  services: BrowserToolsServices;
+  execution: Execution;
+}): BrowserSessions {
+  const { services, execution } = params;
+
+  try {
+    return services.browsers.of(execution.context.session);
+  } catch (caughtError) {
+    throw toolFailure({ services, caughtError, signal: execution.signal });
+  }
 }
 
 /**
@@ -69,17 +96,19 @@ export async function runBrowserAction<T>(params: {
 }): Promise<T> {
   const { services, tool, execution, needsBrowser, run } = params;
 
-  if (needsBrowser && !services.sessions.isRunning()) {
+  const browser = browserOf({ services, execution });
+
+  if (needsBrowser && !browser.isRunning()) {
     throw new ToolCallError({ reason: 'unavailable', message: NOT_OPEN_MESSAGE });
   }
 
   try {
-    return await services.sessions.act({
+    return await browser.act({
       run,
       context: { tool, callId: execution.context.callId, signal: execution.signal },
     });
   } catch (caughtError) {
-    throw toolFailure({ services, caughtError, signal: execution.signal });
+    throw toolFailure({ services, browser, caughtError, signal: execution.signal });
   }
 }
 
@@ -96,7 +125,7 @@ export async function visitPage(params: {
   needsBrowser: boolean;
 }): Promise<PageLocation> {
   const { services, url, execution } = params;
-  const screened = services.sessions.screen(url);
+  const screened = browserOf({ services, execution }).screen(url);
 
   if (!screened.allowed) {
     throw new ToolCallError({ reason: 'forbidden', message: REFUSAL_MESSAGES[screened.reason] });

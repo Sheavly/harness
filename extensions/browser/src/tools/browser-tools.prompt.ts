@@ -22,9 +22,9 @@ export const BROWSER_PROMPTS = {
   text: 'The text to type into the element',
   submit: 'Press Enter after typing, to submit a form or a search',
   open:
-    'Open the browser (one for the whole session, with no cookies or login from before) and visit ' +
-    `a page. ${VISITS} ${UNTRUSTED}`,
-  navigate: `Visit another page in the open browser. ${VISITS} ${UNTRUSTED}`,
+    'Open your own browser (each agent has its own, with its own page and no cookies or login from ' +
+    `before or from other agents; at most 4 are open at once) and visit a page. ${VISITS} ${UNTRUSTED}`,
+  navigate: `Visit another page in your open browser. ${VISITS} ${UNTRUSTED}`,
   type: `Type text into the element a snapshot named by its reference, and press Enter when asked. What you type is not repeated back. ${VISITS}`,
   width: 'The width of the page area in pixels, a whole number from 320 to 3840',
   height: 'The height of the page area in pixels, a whole number from 320 to 2160',
@@ -58,7 +58,8 @@ export const BROWSER_PROMPTS = {
   mobile: 'Use the layout of a phone',
   deviceScaleFactor: 'How sharp the screen is, 1 to 4',
   preset: 'phone, tablet or desktop; the other fields change it',
-  close: 'Close the browser. Its cookies and everything it stored are discarded.',
+  close:
+    'Close your own browser, which frees a place for other agents. Its cookies and everything it stored are discarded.',
 };
 
 /** The description of `browser_resize`. */

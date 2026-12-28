@@ -17,8 +17,13 @@ export type BrowserSessionsOptions = {
   driver: BrowserDriver;
   /** Where the browser's work starts, so it is a node a user can see and stop. */
   tasks: TaskStarter;
-  /** The session that owns the browser: it ends the browser when it ends. */
+  /** The agent session that owns the browser: it ends the browser when it ends. */
   ownerSession: WorkInput['sessionId'];
+  /**
+   * Takes a place among the conversation's browsers before one starts (throws `BrowserLimitError`
+   * past the limit) and returns the function that gives it back.
+   */
+  takeSlot: () => () => void;
   settings: BrowserSettings;
   gate: OriginApprovals;
   /** The browser program to start, from the setting or the usual places. */

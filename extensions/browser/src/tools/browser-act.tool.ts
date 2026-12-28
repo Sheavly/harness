@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
-import { runBrowserAction } from './browser-action.helper.js';
+import { browserOf, runBrowserAction } from './browser-action.helper.js';
 import { MAX_TYPED_CHARACTERS } from './browser-tools.constants.js';
 import { BROWSER_PROMPTS, screenshotDescription } from './browser-tools.prompt.js';
 import type { BrowserToolsServices } from './browser-tools.types.js';
@@ -79,10 +79,11 @@ export function createBrowserCloseTool(services: BrowserToolsServices) {
     name: 'browser_close',
     description: BROWSER_PROMPTS.close,
     inputSchema: z.strictObject({}),
-    execute: async () => {
-      const wasOpen = services.sessions.isRunning();
+    execute: async ({ signal, context }) => {
+      const browser = browserOf({ services, execution: { signal, context } });
+      const wasOpen = browser.isRunning();
 
-      await services.sessions.close();
+      await browser.close();
 
       return wasOpen ? 'The browser is closed.' : 'No browser was open.';
     },

@@ -1,5 +1,7 @@
 import { runTool } from '@sheavly/core/tool/tool.helper';
 import { callIdSchema } from '@sheavly/protocol/message/message.validator';
+import { MAX_BROWSERS } from '../session/browser-sessions.constants.js';
+import { BrowserFleet } from '../session/browser-fleet.service.js';
 import { createBrowserTools } from '../tools/create-browser-tools.helper.js';
 import { sessionWorld } from './session-world.fake.js';
 
@@ -11,8 +13,14 @@ import { sessionWorld } from './session-world.fake.js';
 export function toolWorld(params: Parameters<typeof sessionWorld>[0] = {}) {
   const world = sessionWorld(params);
   const problems: unknown[] = [];
+  // The one browser of the main session, which is where a call with no session of its own goes.
+  const browsers = new BrowserFleet({
+    main: world.owner,
+    max: MAX_BROWSERS,
+    create: () => world.sessions,
+  });
   const tools = createBrowserTools({
-    sessions: world.sessions,
+    browsers,
     settings: world.gate.settings,
     onProblem: (caughtError) => problems.push(caughtError),
   });

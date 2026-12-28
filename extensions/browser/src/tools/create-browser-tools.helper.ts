@@ -8,7 +8,7 @@ import { createBrowserTouchTool } from './browser-touch.tool.js';
 import type { BrowserToolsServices } from './browser-tools.types.js';
 
 /**
- * The fifteen browser tools, over one session: `browser_open`, `browser_navigate`,
+ * The fifteen browser tools, over a fleet, each call on the browser of its own session: `browser_open`, `browser_navigate`,
  * `browser_snapshot`, `browser_extract_text`, `browser_screenshot`, `browser_click`,
  * `browser_type`, `browser_resize`, `browser_pointer`, `browser_keyboard`, `browser_select`,
  * `browser_touch`, `browser_history`, `browser_console` and `browser_close`. The names are the

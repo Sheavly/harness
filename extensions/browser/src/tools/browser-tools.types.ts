@@ -5,7 +5,7 @@ import type {
   ScrollTarget,
   PageTarget,
 } from '../driver/browser-driver.types.js';
-import type { BrowserSessions } from '../session/browser-sessions.service.js';
+import type { BrowserFleet } from '../session/browser-fleet.service.js';
 import type { BrowserSettings } from '../settings/browser-settings.types.js';
 
 /** The call a tool runs for: its abort signal and the call's own context. */
@@ -13,7 +13,8 @@ export type Execution = { signal: AbortSignal; context: ToolContext };
 
 /** What the browser tools are made from. */
 export type BrowserToolsServices = {
-  sessions: BrowserSessions;
+  /** The browsers, one for each agent: a call uses the one of the session that made it. */
+  browsers: BrowserFleet;
   settings: BrowserSettings;
   /** Told of a failure a tool turned into a fixed message, so it is not lost. */
   onProblem: (caughtError: unknown) => void;

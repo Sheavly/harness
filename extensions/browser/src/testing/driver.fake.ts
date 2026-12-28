@@ -236,8 +236,12 @@ export class FakeBrowser implements DriverBrowser {
 export class FakeDriver implements BrowserDriver {
   readonly browsers: FakeBrowser[] = [];
   failure: Error | undefined;
+  /** When set, a launch waits for it, so a test can end a session while its browser starts. */
+  holdLaunch: Promise<void> | undefined;
 
   async launch(params: LaunchParams): Promise<DriverBrowser> {
+    await this.holdLaunch;
+
     if (this.failure) {
       throw this.failure;
     }

@@ -58,6 +58,16 @@ export type VisitRequest = {
   named?: boolean | undefined;
 };
 
+/**
+ * What the user answered, which holds for every agent of the conversation: the origins allowed for
+ * the session and the ones refused. What an agent itself visited is not here: each browser keeps
+ * its own.
+ */
+export type UserAnswers = {
+  approved: Set<BrowserOrigin>;
+  denied: Set<BrowserOrigin>;
+};
+
 /** What the approval gate is built from. */
 export type OriginApprovalsOptions = {
   approvals: ApprovalRequester;

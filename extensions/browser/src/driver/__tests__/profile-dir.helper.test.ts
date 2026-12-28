@@ -56,6 +56,21 @@ describe('the folder of a browser profile', () => {
     expect(await exists(dir)).toBe(false);
   });
 
+  it('is not swept away by the start of another browser of the same process: its owner is alive', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'sheavly-test-root-'));
+    const first = await makeProfileDir({ root });
+
+    try {
+      const second = await makeProfileDir({ root });
+
+      expect(await sweepStaleProfiles(root)).toBe(0);
+      expect(await exists(first)).toBe(true);
+      expect(await exists(second)).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('is made even when a folder of an earlier run holds a FIFO as its owner file', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'sheavly-test-root-'));
     const hostile = path.join(root, `${PROFILE_FOLDER_PREFIX}fifo`);
