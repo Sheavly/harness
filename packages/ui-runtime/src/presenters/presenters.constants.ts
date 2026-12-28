@@ -39,6 +39,18 @@ export const MAX_SHOWN_TEXT_CHARS = 16_000;
 /** The most characters of a view's title (the wire's `MAX_VIEW_TITLE_CHARS`; a presenter imports no views module). */
 export const MAX_PRESENTED_TITLE_CHARS = 120;
 
+/** The most characters of one line of model text a presenter shows (a title, a concern, a status). */
+export const MAX_SHOWN_LINE_CHARS = 200;
+
+/** The most characters of a tool call's input shown as JSON. */
+export const MAX_SHOWN_INPUT_CHARS = 4_000;
+
+/**
+ * The tools whose output is a node's: their view binds a log to the node and never holds the
+ * output. A name, not an import: the generic runtime knows no coding tool.
+ */
+export const COMMAND_TOOLS = ['run_command'] as const;
+
 /** What a presenter says when everything else failed: the item is never lost, only its detail. */
 export const UNSHOWN_ITEM_TEXT = 'This item could not be shown.';
 

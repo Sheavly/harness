@@ -23,7 +23,7 @@ export function messageItem(raw: object): MessageItem {
 }
 
 /** A tool call item parsed from `raw`. */
-function toolCallItem(raw: object): CompletedToolCall {
+export function toolCallItem(raw: object): CompletedToolCall {
   const parsed = item(raw);
 
   if (parsed.kind !== 'tool_call') throw new TypeError('not a tool call item');

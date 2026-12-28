@@ -56,6 +56,28 @@ export function shownLine(params: { text: string; maxChars: number }): ShownText
   return shownText({ ...params, multiline: false });
 }
 
+/**
+ * The first `maxChars` UTF-16 units of text that is read as markdown, which the host's rule
+ * cleans itself: a cut is reported and a cut pair becomes U+FFFD, never a lone surrogate.
+ */
+export function headOf(params: { text: string; maxChars: number }): ShownText {
+  const { text, maxChars } = params;
+
+  return {
+    text: text.slice(0, maxChars).toWellFormed(),
+    whole: text.length,
+    cut: text.length > maxChars,
+    escaped: 0,
+  };
+}
+
+/** One line of untrusted text as a title: escaped, and ending in `…` when it was cut. */
+export function shownTitle(params: { text: string; maxChars: number }): string {
+  const shown = shownLine(params);
+
+  return shown.cut ? `${shown.text}…` : shown.text;
+}
+
 /** What a cut or an escape of `shown` must say next to it, or nothing when it was shown as it is. */
 export function shownNotes(params: { shown: ShownText; what: string }): string[] {
   const { shown, what } = params;

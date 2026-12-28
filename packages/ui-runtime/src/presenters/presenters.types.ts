@@ -14,6 +14,16 @@ export type PresentedView = Pick<ViewHeader, 'owner' | 'key' | 'surface'> & {
   root: ViewComponent;
 };
 
+/** What a presenter needs of the conversation beyond the item: which node a tool call is. */
+export type ToolCallPlace = {
+  /**
+   * The command node the call started, found by the caller in the tree (the node whose
+   * `spawnedBy` is the call). A call that launched a task names its node itself, so this is for
+   * a foreground command.
+   */
+  node?: NodeId;
+};
+
 /** One tool call item of an agent's channel. */
 export type CompletedToolCall = Extract<Item, { kind: 'tool_call' }>;
 

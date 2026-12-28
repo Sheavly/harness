@@ -8,7 +8,7 @@ import {
   UNSHOWN_ITEM_TEXT,
 } from './presenters.constants.js';
 import type { PresentedView } from './presenters.types.js';
-import { shownLine } from './shown-text.utils.js';
+import { shownTitle } from './shown-text.utils.js';
 
 /** What a view key may hold after the kind: the name of the thing, lowercase, with anything else as `-`. */
 function slugOf(name: string): string {
@@ -125,16 +125,16 @@ export function presentedView(params: {
   build: (plain: boolean) => AuthoredComponent;
 }): PresentedView {
   const { key, surface, title, anchor, build } = params;
-  const shownTitle =
+  const line =
     title === undefined
       ? undefined
-      : shownLine({ text: title, maxChars: MAX_PRESENTED_TITLE_CHARS }).text;
+      : shownTitle({ text: title, maxChars: MAX_PRESENTED_TITLE_CHARS - 1 });
 
   return {
     owner: HARNESS_OWNER,
     key,
     surface,
-    ...(shownTitle === undefined || shownTitle === '' ? {} : { title: shownTitle }),
+    ...(line === undefined || line === '' ? {} : { title: line }),
     ...(anchor === undefined ? {} : { anchor }),
     root: normalisedRoot(build),
   };

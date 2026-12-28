@@ -1,4 +1,5 @@
 import { viewText } from '@sheavly/protocol/view/view-text.utils';
+import type { ViewComponent, ViewComponentOf } from '@sheavly/protocol/view/view.types';
 import { viewKeySchema } from '@sheavly/protocol/view/view.validator';
 import {
   holdsHeaderRules,
@@ -29,6 +30,43 @@ export function presentedViewProblems(view: PresentedView): string[] {
   if (header.owner.by !== 'harness') problems.push('the owner is not the harness');
 
   return problems;
+}
+
+/** The components held directly by `component`: its children, items, section actions and a confirm's child. */
+function heldBy(component: ViewComponent): ViewComponent[] {
+  const held: ViewComponent[] = [];
+
+  if ('children' in component) held.push(...component.children);
+
+  if ('items' in component && component.type === 'list') held.push(...component.items);
+
+  if (component.type === 'section') held.push(...(component.actions ?? []));
+
+  if (component.type === 'confirm') held.push(component.child);
+
+  return held;
+}
+
+/** Every component of `type` in the tree, in document order: what a test asserts a view holds. */
+export function componentsOf<T extends ViewComponent['type']>(params: {
+  root: ViewComponent;
+  type: T;
+}): ViewComponentOf<T>[] {
+  const { root, type } = params;
+  const found: ViewComponentOf<T>[] = [];
+  const pending: ViewComponent[] = [root];
+
+  while (pending.length > 0) {
+    const next = pending.shift();
+
+    if (next === undefined) break;
+
+    if (next.type === type) found.push(next as ViewComponentOf<T>);
+
+    pending.unshift(...heldBy(next));
+  }
+
+  return found;
 }
 
 /** What a core-only text UI shows of a presented view: the protocol's own plain-text rendering. */
