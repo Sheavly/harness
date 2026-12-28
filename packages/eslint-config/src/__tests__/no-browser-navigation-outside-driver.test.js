@@ -36,6 +36,8 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
     'const run = jobs.launch(task); const w = chromium;',
     // Names that only look like the navigation or request calls.
     'const reload = true; const goBack = history; const forward = goForward;',
+    // The port's own call takes sizes and a signal, and is made on a page of the driver.
+    'await page.resize({ width, height, signal }); const setViewportSize = size;',
     'const exposeFunction = pick(list); const bound = exposeBinding;',
     // An alias is not seen (documented in rules.md): the call is of a bare name.
     'const send = page.exposeFunction; await send(name, handler);',
@@ -80,6 +82,8 @@ tester.run(RULE, harnessPlugin.rules[RULE], {
     { code: 'await frame.waitForURL(/done/);', errors: [PAGE_CALL] },
     { code: "await context.setExtraHTTPHeaders({ 'x-a': '1' });", errors: [PAGE_CALL] },
     { code: "await page.setExtraHTTPHeaders({ authorization: 'x' });", errors: [PAGE_CALL] },
+    { code: 'await page.setViewportSize({ width: 3840, height: 2160 });', errors: [PAGE_CALL] },
+    { code: 'await this.page.setViewportSize(size);', errors: [PAGE_CALL] },
     { code: 'const api = await request.newContext({ baseURL });', errors: [PAGE_CALL] },
     { code: 'const api = await playwright.request.newContext();', errors: [PAGE_CALL] },
     // A launch, or a connection to a browser that is already running.

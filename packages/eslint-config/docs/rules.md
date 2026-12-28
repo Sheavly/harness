@@ -940,7 +940,7 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   `playwright-core` (also `export … from`, `import()` and `require`); the calls only Playwright has
   (`newPage`, `newContext` (so `request.newContext` too), `route`, `unroute`, `routeWebSocket`,
   `routeFromHAR`, `setContent`, `launchPersistentContext`, `connectOverCDP`, `addInitScript`,
-  `goBack`, `goForward`, `reload`, `waitForURL`, `setExtraHTTPHeaders`, and the page-to-host
+  `goBack`, `goForward`, `reload`, `waitForURL`, `setExtraHTTPHeaders`, `setViewportSize`, and the page-to-host
   bridges `exposeFunction` and `exposeBinding`);
   `chromium|firefox|webkit` `.launch`, `.launchServer`, `.connect`, `.connectOverCDP` and
   `.launchPersistentContext`; the request client of a page or a context (`x.request.get`, `.post`,
