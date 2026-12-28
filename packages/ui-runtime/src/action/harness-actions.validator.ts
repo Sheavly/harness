@@ -25,12 +25,33 @@ function recordWithKeys(params: {
   return own.length === keys.length && keys.every((key) => own.includes(key)) ? value : undefined;
 }
 
+/**
+ * The response of an approval answer: the payload's, whole, or for `skip_with_message` the
+ * decision the author fixed plus the one `message` field the user typed. Nothing else is taken
+ * from the values, so a field never picks the decision.
+ */
+function approvalResponseOf(params: { response: unknown; values: unknown }) {
+  const { response, values } = params;
+  const decision = recordWithKeys({ value: response, keys: ['decision'] });
+
+  if (decision?.decision !== 'skip_with_message') {
+    return values === undefined ? approvalResponseSchema.safeParse(response) : undefined;
+  }
+
+  const typed = recordWithKeys({ value: values, keys: ['message'] });
+
+  return approvalResponseSchema.safeParse({
+    decision: 'skip_with_message',
+    message: typed?.message,
+  });
+}
+
 function answerApproval(args: Arguments): HarnessCall | undefined {
   const payload = recordWithKeys({ value: args.payload, keys: ['approval', 'response'] });
   const approval = approvalIdSchema.safeParse(payload?.approval);
-  const response = approvalResponseSchema.safeParse(payload?.response);
+  const response = approvalResponseOf({ response: payload?.response, values: args.values });
 
-  if (args.values !== undefined || !approval.success || !response.success) return undefined;
+  if (!approval.success || !response?.success) return undefined;
 
   return { name: 'answer-approval', approval: approval.data, response: response.data };
 }
