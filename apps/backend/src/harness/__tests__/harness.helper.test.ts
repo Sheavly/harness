@@ -123,6 +123,7 @@ describe('createBackendHarness: what a backend run includes', () => {
       'browser_back',
       'browser_forward',
       'browser_reload',
+      'browser_console',
       'browser_close',
       'read_attachment',
       'attach_file',

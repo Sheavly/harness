@@ -37,6 +37,7 @@ const sharedNames = [
   'browser_back',
   'browser_forward',
   'browser_reload',
+  'browser_console',
   'browser_extract_text',
   'browser_close',
   'run_command',
