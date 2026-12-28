@@ -12,6 +12,7 @@ import type {
   AuthoredKv,
   AuthoredList,
   AuthoredLog,
+  AuthoredMarkdown,
   AuthoredMedia,
   AuthoredProgress,
   AuthoredSection,
@@ -46,6 +47,8 @@ export type ProgressProps = Omit<AuthoredProgress, 'type'>;
 export type LinkProps = Omit<AuthoredLink, 'type'>;
 export type ImageProps = Omit<AuthoredImage, 'type'>;
 export type LogProps = Omit<AuthoredLog, 'type'>;
+/** A markdown component's props: its `source`, and its `id` and `alt`. */
+export type MarkdownProps = Omit<AuthoredMarkdown, 'type'>;
 export type ButtonProps = Omit<AuthoredButton, 'type' | 'action'> & { action: ActionInput };
 export type ChoiceProps = Omit<AuthoredChoice, 'type' | 'action'> & { action: ActionInput };
 export type ConfirmProps = Omit<AuthoredConfirm, 'type'>;

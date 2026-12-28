@@ -8,14 +8,14 @@ import type {
   RowColumn,
   TableProps,
 } from './builders.types.js';
-import { code, image, kv, link, log, progress, text } from './content.utils.js';
+import { code, image, kv, link, log, markdown, progress, text } from './content.utils.js';
 import { button, choice, confirm, form } from './interaction.utils.js';
 import { divider, list, section, stack } from './layout.utils.js';
 import { media } from './media.utils.js';
 import { table, tableFromRows } from './table.utils.js';
 
 /**
- * The builders, one for each core component and for `media`: pure functions that return plain JSON (the
+ * The builders, one for each core component, for `media` and for the authoring-only `markdown`: pure functions that return plain JSON (the
  * authoring shape of the component), so a view is a value. Containers take their children as
  * arguments and drop the falsy ones; a button's `action` may be a name alone. Builders write
  * nothing the author did not: no defaults are filled, since a default is the reader's.
@@ -36,6 +36,7 @@ export const ui = {
   link,
   image,
   log,
+  markdown,
   button,
   choice,
   confirm,

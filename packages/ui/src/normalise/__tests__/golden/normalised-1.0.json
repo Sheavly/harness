@@ -509,6 +509,2204 @@
           "code": "invalid_type"
         }
       ]
+    },
+    "markdown: paragraph with strong, em, code and strikethrough": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "A "
+                  },
+                  {
+                    "text": "strong",
+                    "strong": true
+                  },
+                  {
+                    "text": " and "
+                  },
+                  {
+                    "text": "em",
+                    "em": true
+                  },
+                  {
+                    "text": " and "
+                  },
+                  {
+                    "text": "both",
+                    "strong": true,
+                    "em": true
+                  },
+                  {
+                    "text": " with "
+                  },
+                  {
+                    "text": "code",
+                    "code": true
+                  },
+                  {
+                    "text": " and ~~struck~~ words."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: headings make sections that hold what follows, deeper ones clamp to 3": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "One"
+                  }
+                ],
+                "level": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "intro"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Two"
+                  }
+                ],
+                "level": 2,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "two text"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Four"
+                  }
+                ],
+                "level": 3,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "four text"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Five"
+                  }
+                ],
+                "level": 3,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "five text"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Next"
+                  }
+                ],
+                "level": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "last"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: an empty heading and a heading with styled text": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "section",
+                "title": "",
+                "level": 1,
+                "children": []
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "A "
+                  },
+                  {
+                    "text": "styled",
+                    "em": true
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "text": "head",
+                    "code": true
+                  }
+                ],
+                "level": 2,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: nested unordered and ordered lists": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "list",
+                "items": [
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "one"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "list",
+                        "items": [
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "nested a"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "text",
+                                "content": [
+                                  {
+                                    "text": "nested b"
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "list",
+                                "ordered": true,
+                                "items": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "deep first"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "deep second"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "two"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "list",
+                "ordered": true,
+                "items": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "first"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "second"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: a list item with several blocks and an empty item": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "list",
+                "items": [
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "first"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "second paragraph"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "code",
+                        "text": "x()",
+                        "language": "js"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "content": ""
+                  },
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "last"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: fenced code with and without a language, and indented code": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "code",
+                "text": "const a = 1;",
+                "language": "ts"
+              },
+              {
+                "type": "code",
+                "text": "plain\n  indented"
+              },
+              {
+                "type": "code",
+                "text": "x",
+                "language": "not"
+              },
+              {
+                "type": "code",
+                "text": "indented code\nmore"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: a table with alignment, styled cells, an escaped pipe and a short row": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "table",
+                "columns": [
+                  {
+                    "key": "c0",
+                    "label": "Name",
+                    "align": "start",
+                    "format": "text"
+                  },
+                  {
+                    "key": "c1",
+                    "label": "Count",
+                    "align": "end",
+                    "format": "text"
+                  },
+                  {
+                    "key": "c2",
+                    "label": "Note",
+                    "align": "center",
+                    "format": "text"
+                  }
+                ],
+                "rows": [
+                  {
+                    "id": "md-0-t0-r0",
+                    "cells": {
+                      "c0": [
+                        {
+                          "text": "a",
+                          "strong": true
+                        }
+                      ],
+                      "c1": [
+                        {
+                          "text": "1"
+                        }
+                      ],
+                      "c2": [
+                        {
+                          "text": "x",
+                          "code": true
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "md-0-t0-r1",
+                    "cells": {
+                      "c0": [
+                        {
+                          "text": "b | c"
+                        }
+                      ],
+                      "c1": [
+                        {
+                          "text": "22"
+                        }
+                      ],
+                      "c2": ""
+                    }
+                  },
+                  {
+                    "id": "md-0-t0-r2",
+                    "cells": {
+                      "c0": "",
+                      "c1": "",
+                      "c2": [
+                        {
+                          "text": "l",
+                          "href": {
+                            "url": "https://example.com"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: two tables in one view get different row ids": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "table",
+                "columns": [
+                  {
+                    "key": "c0",
+                    "label": "a",
+                    "format": "text"
+                  }
+                ],
+                "rows": [
+                  {
+                    "id": "md-0-t0-r0",
+                    "cells": {
+                      "c0": [
+                        {
+                          "text": "1"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "table",
+                "columns": [
+                  {
+                    "key": "c0",
+                    "label": "a",
+                    "format": "text"
+                  }
+                ],
+                "rows": [
+                  {
+                    "id": "md-1-t0-r0",
+                    "cells": {
+                      "c0": [
+                        {
+                          "text": "1"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "content": "between"
+          }
+        ]
+      }
+    },
+    "markdown: block quotes are stacks of muted text, nested and with a list": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "quoted"
+                      }
+                    ],
+                    "tone": "muted"
+                  },
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "deeper"
+                          }
+                        ],
+                        "tone": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "list",
+                    "items": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "item"
+                          }
+                        ],
+                        "tone": "muted"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "after"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: thematic breaks, hard breaks and soft breaks": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "one\ntwo\nsoft"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "three\nfour"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "end"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: links to http, https and mailto, an autolink and a reference link": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "a",
+                    "href": {
+                      "url": "http://example.com/a"
+                    }
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "text": "b",
+                    "href": {
+                      "url": "https://example.com/b?q=1"
+                    }
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "text": "m",
+                    "href": {
+                      "url": "mailto:x@example.com"
+                    }
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "text": "https://example.com/auto",
+                    "href": {
+                      "url": "https://example.com/auto"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "ref",
+                    "href": {
+                      "url": "https://example.com/ref"
+                    }
+                  },
+                  {
+                    "text": " and "
+                  },
+                  {
+                    "text": "r",
+                    "href": {
+                      "url": "https://example.com/ref"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: unsafe and relative link targets are literal text": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "js JS data file rel anchor space tab"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: a link whose text names another host is followed by the real host": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "bank.com",
+                    "href": {
+                      "url": "https://evil.example/login"
+                    }
+                  },
+                  {
+                    "text": " (evil.example) "
+                  },
+                  {
+                    "text": "https://bank.com/x",
+                    "href": {
+                      "url": "https://evil.example"
+                    }
+                  },
+                  {
+                    "text": " (evil.example) "
+                  },
+                  {
+                    "text": "bank.com",
+                    "href": {
+                      "url": "https://evil.example/i.png"
+                    }
+                  },
+                  {
+                    "text": " (evil.example) "
+                  },
+                  {
+                    "text": "example.com",
+                    "href": {
+                      "url": "https://www.example.com/same"
+                    }
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "text": "the docs",
+                    "href": {
+                      "url": "https://example.com"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: images are link runs labelled with their alt": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "logo",
+                    "href": {
+                      "url": "https://example.com/logo.png"
+                    }
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "text": "https://example.com/n.png",
+                    "href": {
+                      "url": "https://example.com/n.png"
+                    }
+                  },
+                  {
+                    "text": " bad "
+                  },
+                  {
+                    "text": "ref",
+                    "href": {
+                      "url": "https://example.com/i.png"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: raw HTML is literal text, inline and block": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "inline <b>bold</b> and <script>alert(1)</script> text"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "<div class=\"x\">\nblock <i>html</i>\n</div>"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "<!-- comment -->"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: entities and escapes are decoded": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "& <b> *not em* ©"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: control, bidi and zero-width characters are removed": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "abcd‍e "
+                  },
+                  {
+                    "text": "x",
+                    "href": {
+                      "url": "https://example.com/"
+                    }
+                  },
+                  {
+                    "text": " [31mred\nnext"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: id and alt go to the stack, and an empty source is an empty stack": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "id": "empty",
+            "type": "stack",
+            "children": []
+          },
+          {
+            "id": "note",
+            "alt": "A note",
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: a long paragraph splits into runs and texts within the wire caps": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w "
+                  },
+                  {
+                    "text": "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "content": [
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b "
+                  },
+                  {
+                    "text": "a",
+                    "em": true
+                  },
+                  {
+                    "text": " b"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: markdown inside a section, a list and next to a log": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "section",
+            "title": "Notes",
+            "children": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "section",
+                    "title": [
+                      {
+                        "text": "Inner"
+                      }
+                    ],
+                    "level": 1,
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "text"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "items": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "list",
+                    "items": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "a"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "log",
+                "lines": [
+                  {
+                    "text": [
+                      {
+                        "text": "x"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "refusal: a markdown over the 20,000 character cap is at its source": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.0.source",
+          "code": "too_big"
+        }
+      ]
+    },
+    "refusal: a markdown that expands past the view size is at the markdown": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.1.children.0",
+          "code": "too_big"
+        }
+      ]
+    },
+    "markdown: a reply with headings, bullets four deep, steps, code, a table and a quote": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Fixing the flaky test"
+                  }
+                ],
+                "level": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "The failure comes from a race in the test setup. Here is what I found and what I changed."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Root cause"
+                  }
+                ],
+                "level": 2,
+                "children": [
+                  {
+                    "type": "list",
+                    "items": [
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "The fixture starts the server asynchronously"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "list",
+                            "items": [
+                              {
+                                "type": "stack",
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "it returns before the port is bound"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "- on a slow machine the first request is refused\n  - which shows up as "
+                                      },
+                                      {
+                                        "text": "ECONNREFUSED",
+                                        "code": true
+                                      },
+                                      {
+                                        "text": " in the log"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "The retry helper swallows the error, so the failure moves to the next test"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Steps"
+                  }
+                ],
+                "level": 2,
+                "children": [
+                  {
+                    "type": "list",
+                    "ordered": true,
+                    "items": [
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "Wait for the server before the first request:"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "code",
+                            "text": "await server.ready();",
+                            "language": "ts"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "Remove the retry helper"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "list",
+                            "ordered": true,
+                            "items": [
+                              {
+                                "type": "text",
+                                "content": [
+                                  {
+                                    "text": "delete "
+                                  },
+                                  {
+                                    "text": "retry.ts",
+                                    "code": true
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "stack",
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "update the three imports"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "- "
+                                      },
+                                      {
+                                        "text": "api.test.ts",
+                                        "code": true
+                                      },
+                                      {
+                                        "text": "\n- "
+                                      },
+                                      {
+                                        "text": "login.test.ts",
+                                        "code": true
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "Run the suite twice"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Results"
+                  }
+                ],
+                "level": 2,
+                "children": [
+                  {
+                    "type": "table",
+                    "columns": [
+                      {
+                        "key": "c0",
+                        "label": "Run",
+                        "format": "text"
+                      },
+                      {
+                        "key": "c1",
+                        "label": "Before",
+                        "format": "text"
+                      },
+                      {
+                        "key": "c2",
+                        "label": "After",
+                        "align": "end",
+                        "format": "text"
+                      }
+                    ],
+                    "rows": [
+                      {
+                        "id": "md-0-t0-r0",
+                        "cells": {
+                          "c0": [
+                            {
+                              "text": "1"
+                            }
+                          ],
+                          "c1": [
+                            {
+                              "text": "fail"
+                            }
+                          ],
+                          "c2": [
+                            {
+                              "text": "pass"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "md-0-t0-r1",
+                        "cells": {
+                          "c0": [
+                            {
+                              "text": "2"
+                            }
+                          ],
+                          "c1": [
+                            {
+                              "text": "pass"
+                            }
+                          ],
+                          "c2": [
+                            {
+                              "text": "pass"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "Note: the second run was on CI, where the port is bound faster."
+                          }
+                        ],
+                        "tone": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "content": [
+                      {
+                        "text": "See "
+                      },
+                      {
+                        "text": "the docs",
+                        "href": {
+                          "url": "https://example.com/docs"
+                        }
+                      },
+                      {
+                        "text": " for the "
+                      },
+                      {
+                        "text": "ready()",
+                        "code": true
+                      },
+                      {
+                        "text": " contract."
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: the same reply inside a section inside a stack": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "section",
+            "title": "Answer",
+            "children": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "section",
+                    "title": [
+                      {
+                        "text": "Fixing the flaky test"
+                      }
+                    ],
+                    "level": 1,
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "The failure comes from a race in the test setup. Here is what I found and what I changed."
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "section",
+                    "title": [
+                      {
+                        "text": "Root cause"
+                      }
+                    ],
+                    "level": 2,
+                    "children": [
+                      {
+                        "type": "list",
+                        "items": [
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "text",
+                                "content": [
+                                  {
+                                    "text": "The fixture starts the server asynchronously"
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "list",
+                                "items": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "it returns before the port is bound\n- on a slow machine the first request is refused\n  - which shows up as "
+                                      },
+                                      {
+                                        "text": "ECONNREFUSED",
+                                        "code": true
+                                      },
+                                      {
+                                        "text": " in the log"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "The retry helper swallows the error, so the failure moves to the next test"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "section",
+                    "title": [
+                      {
+                        "text": "Steps"
+                      }
+                    ],
+                    "level": 2,
+                    "children": [
+                      {
+                        "type": "list",
+                        "ordered": true,
+                        "items": [
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "text",
+                                "content": [
+                                  {
+                                    "text": "Wait for the server before the first request:"
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "code",
+                                "text": "await server.ready();",
+                                "language": "ts"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "text",
+                                "content": [
+                                  {
+                                    "text": "Remove the retry helper"
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "list",
+                                "ordered": true,
+                                "items": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "delete "
+                                      },
+                                      {
+                                        "text": "retry.ts",
+                                        "code": true
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "update the three imports\n- "
+                                      },
+                                      {
+                                        "text": "api.test.ts",
+                                        "code": true
+                                      },
+                                      {
+                                        "text": "\n- "
+                                      },
+                                      {
+                                        "text": "login.test.ts",
+                                        "code": true
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "Run the suite twice"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "section",
+                    "title": [
+                      {
+                        "text": "Results"
+                      }
+                    ],
+                    "level": 2,
+                    "children": [
+                      {
+                        "type": "table",
+                        "columns": [
+                          {
+                            "key": "c0",
+                            "label": "Run",
+                            "format": "text"
+                          },
+                          {
+                            "key": "c1",
+                            "label": "Before",
+                            "format": "text"
+                          },
+                          {
+                            "key": "c2",
+                            "label": "After",
+                            "align": "end",
+                            "format": "text"
+                          }
+                        ],
+                        "rows": [
+                          {
+                            "id": "md-0-0-t0-r0",
+                            "cells": {
+                              "c0": [
+                                {
+                                  "text": "1"
+                                }
+                              ],
+                              "c1": [
+                                {
+                                  "text": "fail"
+                                }
+                              ],
+                              "c2": [
+                                {
+                                  "text": "pass"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "id": "md-0-0-t0-r1",
+                            "cells": {
+                              "c0": [
+                                {
+                                  "text": "2"
+                                }
+                              ],
+                              "c1": [
+                                {
+                                  "text": "pass"
+                                }
+                              ],
+                              "c2": [
+                                {
+                                  "text": "pass"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "Note: the second run was on CI, where the port is bound faster."
+                              }
+                            ],
+                            "tone": "muted"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "See "
+                          },
+                          {
+                            "text": "the docs",
+                            "href": {
+                              "url": "https://example.com/docs"
+                            }
+                          },
+                          {
+                            "text": " for the "
+                          },
+                          {
+                            "text": "ready()",
+                            "code": true
+                          },
+                          {
+                            "text": " contract."
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: nesting past the wire is flattened into indented lines, never dropped": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "section",
+                "title": [
+                  {
+                    "text": "Notes"
+                  }
+                ],
+                "level": 1,
+                "children": [
+                  {
+                    "type": "list",
+                    "items": [
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "text",
+                            "content": [
+                              {
+                                "text": "one"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "list",
+                            "items": [
+                              {
+                                "type": "stack",
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "two"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "- three\n  - four\n    - five\n      - six\n        - seven"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "text",
+                        "content": [
+                          {
+                            "text": "a quote"
+                          }
+                        ],
+                        "tone": "muted"
+                      },
+                      {
+                        "type": "list",
+                        "items": [
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "text",
+                                "content": [
+                                  {
+                                    "text": "with a list"
+                                  }
+                                ],
+                                "tone": "muted"
+                              },
+                              {
+                                "type": "list",
+                                "items": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "and a deeper one\n> and a quote in it\n> - and a list in that"
+                                      }
+                                    ],
+                                    "tone": "muted"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "markdown: a heading with no room for a section is a bold text": {
+      "ok": true,
+      "view": {
+        "type": "stack",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "stack",
+                "children": [
+                  {
+                    "type": "stack",
+                    "children": [
+                      {
+                        "type": "stack",
+                        "children": [
+                          {
+                            "type": "stack",
+                            "children": [
+                              {
+                                "type": "stack",
+                                "children": [
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "Title",
+                                        "strong": true
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "text",
+                                    "content": [
+                                      {
+                                        "text": "- a\n  - b"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "refusal: a markdown standing on the deepest depth has no room, at the markdown": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.0.children.0.children.0.children.0.children.0.children.0.children.0",
+          "code": "too_deep"
+        }
+      ]
+    },
+    "refusal: too many table columns is at the markdown": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.0",
+          "code": "too_big"
+        }
+      ]
+    },
+    "refusal: container nesting past the bound is at the markdown": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.0",
+          "code": "too_deep"
+        }
+      ]
+    },
+    "refusal: a markdown with a wrong shape is at the markdown": {
+      "ok": false,
+      "issues": [
+        {
+          "path": "root.children.0.source",
+          "code": "invalid_type"
+        }
+      ]
     }
   }
 }

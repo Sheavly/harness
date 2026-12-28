@@ -124,6 +124,7 @@ function randomNode(params: { random: Random; depth: number }): unknown {
   const kind = pick(random, [
     'log',
     'log',
+    'markdown',
     'text',
     'divider',
     'container',
@@ -136,6 +137,10 @@ function randomNode(params: { random: Random; depth: number }): unknown {
   if (kind === 'log') return randomLog(random);
 
   if (kind === 'text') return { type: 'text', content: randomText(random) };
+
+  if (kind === 'markdown') {
+    return { type: 'markdown', source: `# ${randomText(random)}\n\n- *${randomText(random)}*` };
+  }
 
   if (kind === 'divider') return { type: 'divider', ...(random() < 0.2 ? { id: 'dup' } : {}) };
 
@@ -159,7 +164,13 @@ function randomNode(params: { random: Random; depth: number }): unknown {
   }
 
   if (kind === 'junk') {
-    return pick(random, [{ type: 'markdown', source: MARKER }, { type: 'text' }, 5, null, 'x']);
+    return pick(random, [
+      { type: 'diff', change: { unified: MARKER } },
+      { type: 'text' },
+      5,
+      null,
+      'x',
+    ]);
   }
 
   return randomContainer({ random, depth: depth + 1 });
@@ -226,7 +237,11 @@ describe('normaliseView, over random authored trees with hostile strings', () =>
     for (const { seed, result } of outcomes) {
       if (!result.ok) continue;
 
-      const dirty = runTexts(result.view).filter((text) => hasDangerousCharacter({ text }));
+      // A line break is allowed: a markdown's hard break and its code blocks hold them, and a log
+      // line never does (the log tests pin that).
+      const dirty = runTexts(result.view).filter((text) =>
+        hasDangerousCharacter({ text, allowNewline: true }),
+      );
 
       expect(dirty, `seed ${String(seed)}`).toEqual([]);
     }

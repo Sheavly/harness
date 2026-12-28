@@ -24,6 +24,9 @@ export type RuleIssue = { path: string; code: ViewIssueCode };
 
 export type RuleResult = { ok: true; node: RuleNode } | { ok: false; issues: RuleIssue[] };
 
+/** Where the node is in the authored view (`root.children.1`): unique, so a rule can derive ids from it. */
+export type RuleContext = { path: string };
+
 /**
  * One normalisation rule: it replaces a node that `applies` with its wire form, in place (the
  * result stands where the node stood, which is what lets an issue found after normalising be
@@ -33,5 +36,5 @@ export type RuleResult = { ok: true; node: RuleNode } | { ok: false; issues: Rul
 export type NormaliseRule = {
   name: string;
   applies: (node: RuleNode) => boolean;
-  rewrite: (node: RuleNode) => RuleResult;
+  rewrite: (node: RuleNode, context: RuleContext) => RuleResult;
 };
