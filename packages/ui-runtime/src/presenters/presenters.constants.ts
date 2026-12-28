@@ -77,6 +77,22 @@ export const APPROVAL_OPTION_IDS = {
 /** The options that run the command or grant it: never offered for a command the user was not shown whole. */
 export const RUNNING_APPROVAL_OPTIONS = ['approve', 'allow_session', 'always_allow'] as const;
 
+/** The most nodes the task tree draws, and how deep they nest as sections; what is over is counted, never silently dropped. */
+export const MAX_SHOWN_NODES = 40;
+
+export const MAX_SHOWN_NODE_DEPTH = 5;
+
+/** The most context windows the usage view draws as progress. */
+export const MAX_SHOWN_CONTEXTS = 8;
+
+/** The most characters of a message a user types to a node. */
+export const MAX_NODE_MESSAGE_FIELD_CHARS = 2_000;
+
+/** The node states from which a node can still be stopped, and those it can be written to. */
+export const STOPPABLE_NODE_STATES = ['running'] as const;
+
+export const MESSAGEABLE_NODE_STATES = ['running', 'idle'] as const;
+
 /** The most characters of a tool call's input shown as JSON. */
 export const MAX_SHOWN_INPUT_CHARS = 4_000;
 

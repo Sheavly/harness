@@ -3,6 +3,7 @@ import type { ViewComponent } from '@sheavly/protocol/view/view.types';
 import type { Child } from '@sheavly/ui/builders/builders.types';
 import type { ViewHeader } from '@sheavly/protocol/views/views.types';
 import type { Item } from '@sheavly/protocol/item/item.types';
+import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 
 /**
  * A view a presenter made: owned by the harness, its root already through `normaliseView`, so it
@@ -31,6 +32,9 @@ export type ToolCallPlace = {
    */
   node?: NodeId;
 };
+
+/** One node of the tree channel's view. */
+export type TaskTreeNode = TreeView['nodes'][number];
 
 /** One tool call item of an agent's channel. */
 export type CompletedToolCall = Extract<Item, { kind: 'tool_call' }>;

@@ -36,11 +36,12 @@ export function presentedViewProblems(view: PresentedView): string[] {
 function heldBy(component: ViewComponent): ViewComponent[] {
   const held: ViewComponent[] = [];
 
+  // A section's buttons are in its header: they come before what it holds.
+  if (component.type === 'section') held.push(...(component.actions ?? []));
+
   if ('children' in component) held.push(...component.children);
 
   if ('items' in component && component.type === 'list') held.push(...component.items);
-
-  if (component.type === 'section') held.push(...(component.actions ?? []));
 
   if (component.type === 'confirm') held.push(component.child);
 
