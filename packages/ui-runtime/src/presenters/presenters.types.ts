@@ -1,0 +1,32 @@
+import type { NodeId } from '@sheavly/protocol/node/node.types';
+import type { ViewComponent } from '@sheavly/protocol/view/view.types';
+import type { ViewHeader } from '@sheavly/protocol/views/views.types';
+import type { Item } from '@sheavly/protocol/item/item.types';
+
+/**
+ * A view a presenter made: owned by the harness, its root already through `normaliseView`, so it
+ * holds core components only and parses with the wire's view schema. A UI that draws views draws
+ * it like an extension's; an app puts it where its `surface` says.
+ */
+export type PresentedView = Pick<ViewHeader, 'owner' | 'key' | 'surface'> & {
+  title?: string;
+  anchor?: { node: NodeId };
+  root: ViewComponent;
+};
+
+/** One tool call item of an agent's channel. */
+export type CompletedToolCall = Extract<Item, { kind: 'tool_call' }>;
+
+/** One message item of an agent's channel. */
+export type MessageItem = Extract<Item, { kind: 'message' }>;
+
+/**
+ * Untrusted text made safe to draw and bounded: what is shown, how many characters of the whole
+ * it holds, whether it was cut, and how many characters were shown as their code point.
+ */
+export type ShownText = {
+  text: string;
+  whole: number;
+  cut: boolean;
+  escaped: number;
+};
