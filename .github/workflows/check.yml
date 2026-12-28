@@ -29,7 +29,8 @@ jobs:
   check:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The real-browser tests take the workspace tests job close to a quarter of an hour.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
