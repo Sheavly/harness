@@ -32,6 +32,8 @@ const sharedNames = [
   'browser_hover',
   'browser_scroll',
   'browser_drag',
+  'browser_press',
+  'browser_select',
   'browser_extract_text',
   'browser_close',
   'run_command',

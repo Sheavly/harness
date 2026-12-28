@@ -118,6 +118,8 @@ describe('createBackendHarness: what a backend run includes', () => {
       'browser_hover',
       'browser_scroll',
       'browser_drag',
+      'browser_press',
+      'browser_select',
       'browser_close',
       'read_attachment',
       'attach_file',
