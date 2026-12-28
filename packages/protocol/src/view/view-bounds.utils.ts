@@ -164,11 +164,15 @@ function typeOf(node: unknown): string | undefined {
 function kindOfFrame(params: {
   frame: Frame;
   keepUnknown: boolean;
+  authoringTypes: readonly string[];
 }): 'core' | 'kept' | 'refused' | 'malformed' {
-  const { frame, keepUnknown } = params;
+  const { frame, keepUnknown, authoringTypes } = params;
   const type = typeOf(frame.node);
 
   if (frame.isRow || type === undefined || isCoreComponentType(type)) return 'core';
+
+  // An authoring-only type stands where any component may, like a wire extended one.
+  if (authoringTypes.includes(type)) return frame.open === true ? 'core' : 'refused';
 
   // A wire extended component stands only where any component may: never in a cell, a `kv`
   // value, an action or a `confirm`, which take a core component alone.
@@ -242,12 +246,18 @@ function isRepeated(params: { key: string | undefined; seen: Set<string> }): boo
  * `type`, or, with `keepUnknown`, a well-formed one where the schema takes a component of any
  * type (such a node counts, has its depth and id checked, and its children and fallback are
  * walked like any component's; everything else of it is the schema's to drop). It stops at the
- * first count breach and after `MAX_VIEW_ISSUES` issues. Everything else (string and array caps,
+ * first count breach and after `MAX_VIEW_ISSUES` issues. `authoringTypes` are types an authoring
+ * layer rewrites before the wire (a `markdown`): they count as one component where any may stand,
+ * and nothing of them is walked. Everything else (string and array caps,
  * shapes) is the schemas' job. The serialized size is checked by the caller first: it bounds the
  * work this walk does and rejects a cyclic value.
  */
-export function walkTree(params: { root: unknown; keepUnknown: boolean }): ViewIssue[] {
-  const { root, keepUnknown } = params;
+export function walkTree(params: {
+  root: unknown;
+  keepUnknown: boolean;
+  authoringTypes?: readonly string[];
+}): ViewIssue[] {
+  const { root, keepUnknown, authoringTypes = [] } = params;
   const issues: ViewIssue[] = [];
   const ids = new Set<string>();
   const pending: Frame[] = [{ node: root, path: 'root', depth: 1, isRow: false, open: true }];
@@ -258,7 +268,7 @@ export function walkTree(params: { root: unknown; keepUnknown: boolean }): ViewI
 
     if (!frame || !isRecord(frame.node)) continue;
 
-    const kind = kindOfFrame({ frame, keepUnknown });
+    const kind = kindOfFrame({ frame, keepUnknown, authoringTypes });
 
     if (kind === 'refused' || kind === 'malformed') {
       issues.push(typeIssueOf({ path: frame.path, kind }));
