@@ -28,6 +28,7 @@ const sharedNames = [
   'browser_screenshot',
   'browser_click',
   'browser_type',
+  'browser_resize',
   'browser_extract_text',
   'browser_close',
   'run_command',
