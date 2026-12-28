@@ -22,8 +22,12 @@ const MIB = 1_048_576;
 const SPAM_CELLS = 1_800_000;
 /** What the event loop may be held for by a read that runs in a worker: nothing the parent does. */
 const STALL_MS = 1000;
-/** Under the 60 s a test may take, over any load this suite meets. */
-const SLOW_PARSE_DEADLINE_MS = 50_000;
+/**
+ * Under the 60 s a test may take, over any load this suite meets. These tests check what a read is
+ * capped at, not how fast the machine is: the usual 8 s deadline and 9 s call budget cut a busy
+ * runner off before it gets there.
+ */
+const SLOW_PARSE_LIMIT_MS = 50_000;
 const track = useTrackedPools();
 
 let bomb: Buffer | undefined;
@@ -50,7 +54,11 @@ function poolWith(): WorkerPool {
 }
 
 async function read(params: { pool: WorkerPool; bytes: Uint8Array; signal?: AbortSignal }) {
-  return await runSpreadsheet(params);
+  return await runSpreadsheet({
+    ...params,
+    settings: { deadlineMs: SLOW_PARSE_LIMIT_MS },
+    budgetMs: SLOW_PARSE_LIMIT_MS,
+  });
 }
 
 /** A read and how long the event loop was held while it ran (its own delay, not the wall clock). */
@@ -177,13 +185,7 @@ describe('a workbook that tries to be larger than it looks', () => {
       ],
       sharedStringsXml,
     });
-    // This checks the cap, not the machine: the parse takes about 4 s alone, so it gets a deadline
-    // a loaded machine does not cross (the worker's usual one is 8 s).
-    const reading = runSpreadsheet({
-      pool,
-      bytes,
-      settings: { deadlineMs: SLOW_PARSE_DEADLINE_MS },
-    });
+    const reading = read({ pool, bytes });
     const stall = await maxEventLoopDelayMs(reading);
     const text = textOf(await reading).split('\n');
 

@@ -174,24 +174,30 @@ describe('the pool’s bounds', () => {
 
   it('never has more than its workers alive, and serves the rest in order', async () => {
     const pool = track(testWorkerPool({ maxWorkers: 2, maxQueued: 8 }));
-    const finished: number[] = [];
+    const started: number[] = [];
     let most = 0;
     const timer = setInterval(() => {
       most = Math.max(most, pool.liveWorkers);
     }, 5);
-    const runs = Array.from({ length: 6 }, (_unused, index) =>
-      pool
-        .run({ job: toyJob({ workerUrl: slow }), signal: never })
-        .then(() => finished.push(index)),
-    );
+    // The order of starting, not of finishing: how long a worker takes to boot varies, so a later
+    // job may well end before an earlier one. The pool reads a job's file when it starts its worker.
+    const runs = Array.from({ length: 6 }, (_unused, index) => {
+      const job = {
+        ...toyJob({ workerUrl: slow }),
+        get workerUrl() {
+          started.push(index);
+
+          return slow;
+        },
+      };
+
+      return pool.run({ job, signal: never });
+    });
 
     await Promise.all(runs).finally(() => clearInterval(timer));
 
     expect(most).toBe(2);
-    // Two at a time, first come first served: two that run together may end in either order.
-    expect(finished.slice(0, 2).toSorted()).toEqual([0, 1]);
-    expect(finished.slice(2, 4).toSorted()).toEqual([2, 3]);
-    expect(finished.slice(4).toSorted()).toEqual([4, 5]);
+    expect(started).toEqual([0, 1, 2, 3, 4, 5]);
     expect(pool.liveWorkers).toBe(0);
   });
 

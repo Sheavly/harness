@@ -35,14 +35,20 @@ export function testSpreadsheetReader(settings: SpreadsheetReaderSettings = {}):
   };
 }
 
-/** Runs `bytes` through `pool` as a workbook job (no reader, no cache): what a worker answers for it. */
+/**
+ * Runs `bytes` through `pool` as a workbook job (no reader, no cache): what a worker answers for it.
+ * A worker is cut off by the earlier of its deadline and the call's budget, so a test that gives a
+ * slow machine more time raises both.
+ */
 export function runSpreadsheet(params: {
   pool: WorkerPool;
   bytes: Uint8Array;
   signal?: AbortSignal;
   settings?: Omit<SpreadsheetReaderSettings, 'pool' | 'cache'>;
+  budgetMs?: number;
 }) {
-  const { pool, bytes, signal = new AbortController().signal, settings } = params;
+  const { pool, bytes, signal = new AbortController().signal, settings, budgetMs } = params;
+  const job = spreadsheetJobOf(settings)(bytes);
 
-  return pool.run({ job: spreadsheetJobOf(settings)(bytes), signal });
+  return pool.run({ job: budgetMs === undefined ? job : { ...job, budgetMs }, signal });
 }

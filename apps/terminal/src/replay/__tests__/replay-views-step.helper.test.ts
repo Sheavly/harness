@@ -208,7 +208,8 @@ describe('the rows --step draws', () => {
     });
     const lines = out.split('\n');
 
-    expect(performance.now() - started).toBeLessThan(20_000);
+    // A ceiling for a drawing that runs away, not a speed test: a busy runner has taken over 20 s.
+    expect(performance.now() - started).toBeLessThan(45_000);
     expect(warned).toBe('');
     // 190 pairs of 103 + 2 lines fit the budget of 20,000; the 191st put does not.
     expect(lines.filter((line) => /^— s\d+ put /.test(line))).toHaveLength(190);

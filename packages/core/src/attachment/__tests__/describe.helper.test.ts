@@ -74,10 +74,11 @@ describe('describeAttachment', () => {
       store,
       info: () => Promise.reject(new AttachmentError({ reason: 'unavailable', message: 'down' })),
     });
+    // A last digit that differs from the real one, whatever it is: the reference is random.
+    const other = file.attachment.replace(/.$/, (digit) => (digit === 'f' ? '0' : 'f'));
     const wrong = withInfo({
       store,
-      info: () =>
-        Promise.resolve({ ...file, attachment: file.attachment.replace(/.$/, 'f') as never }),
+      info: () => Promise.resolve({ ...file, attachment: other as never }),
     });
 
     for (const broken of [failing, wrong]) {

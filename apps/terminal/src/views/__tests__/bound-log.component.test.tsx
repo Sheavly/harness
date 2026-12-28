@@ -188,22 +188,27 @@ describe.each([20, 30, 60, 120])('hostile lines of a bound log at %i columns', (
     ),
   };
 
-  it.each([false, true])('is escaped, fits the row and is bounded (noColor %s)', (noColor) => {
-    const started = performance.now();
+  it.each([false, true])(
+    'is escaped, fits the row and is bounded (noColor %s)',
+    (noColor) => {
+      const started = performance.now();
 
-    for (const [name, snapshot] of Object.entries(snapshots)) {
-      const params = { component: boundLog({ ansi: 'sgr' }), reader: giving(snapshot) };
-      const raw = withoutOwnEscapes(drawRaw({ node: node(params), columns, noColor }));
+      for (const [name, snapshot] of Object.entries(snapshots)) {
+        const params = { component: boundLog({ ansi: 'sgr' }), reader: giving(snapshot) };
+        const raw = withoutOwnEscapes(drawRaw({ node: node(params), columns, noColor }));
 
-      expect(strayControls(raw), name).toEqual([]);
-      expect(raw.includes('\u2028') || /[\uD800-\uDFFF]/u.test(raw), name).toBe(false);
-      expect(raw, name).not.toContain('https://evil.example');
+        expect(strayControls(raw), name).toEqual([]);
+        expect(raw.includes('\u2028') || /[\uD800-\uDFFF]/u.test(raw), name).toBe(false);
+        expect(raw, name).not.toContain('https://evil.example');
 
-      for (const row of draw({ ...params, columns })) {
-        expect(visibleWidth(row), `${name}: ${row}`).toBeLessThanOrEqual(columns);
+        for (const row of draw({ ...params, columns })) {
+          expect(visibleWidth(row), `${name}: ${row}`).toBeLessThanOrEqual(columns);
+        }
       }
-    }
 
-    expect(performance.now() - started).toBeLessThan(5000);
-  });
+      // A ceiling for a drawing that runs away, not a speed test: a busy runner has taken over 5 s.
+      expect(performance.now() - started).toBeLessThan(15_000);
+    },
+    30_000,
+  );
 });
