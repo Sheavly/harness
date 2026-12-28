@@ -71,6 +71,76 @@ export const NO_WEBRTC_SCRIPT = `(() => {
   }
 })();`;
 
+/** An address in a text: a scheme, then everything up to a space or a quote. */
+export const ADDRESS_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>()]+/giu;
+
+/** The most characters of a console text that are kept. */
+export const MAX_CONSOLE_TEXT = 500;
+
+/**
+ * Run before any script of a page, in every frame it reaches: `window.print` does nothing. With a
+ * window the browser would open its own print dialog, which a page could open as often as it likes
+ * over what the user is doing. The browser's own shortcut for it is refused with the other
+ * shortcuts; the headless browser has no dialog, so this is seen only in a window.
+ */
+export const NO_PRINT_SCRIPT = `(() => {
+  try {
+    Object.defineProperty(window, 'print', {
+      configurable: true,
+      writable: true,
+      value: function print() {},
+    });
+  } catch (error) {
+    // A property that cannot be redefined is left as it is.
+  }
+})();`;
+
+/**
+ * Run before any script of a page, in every frame it reaches: a string or an error handed to a
+ * `console` method is cut to the most the console shows before the browser takes it, so a page
+ * that logs a string of 150 megabytes costs no memory here (the browser would otherwise send it
+ * whole, and the library would hold it). What it does not reach is measured and said in the
+ * design notes.
+ */
+export const CONSOLE_BOUND_SCRIPT = `(() => {
+  const limit = ${MAX_CONSOLE_TEXT};
+  const cut = (value) => {
+    let text = null;
+
+    if (typeof value === 'string') {
+      text = value;
+    } else if (value instanceof Error) {
+      text = String(value.name) + ': ' + String(value.message);
+    }
+
+    if (text === null) {
+      return value;
+    }
+
+    return text.length > limit ? text.slice(0, limit) + '…' : text;
+  };
+
+  for (const name of Object.getOwnPropertyNames(console)) {
+    const original = console[name];
+
+    if (typeof original !== 'function') {
+      continue;
+    }
+
+    try {
+      Object.defineProperty(console, name, {
+        configurable: true,
+        writable: true,
+        value: function (...args) {
+          return original.apply(console, args.map(cut));
+        },
+      });
+    } catch (error) {
+      // A method that cannot be replaced is left: its text is cut again when it is heard.
+    }
+  }
+})();`;
+
 /** The only sentence a tool says about a failed page action, by why it failed. */
 export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   'navigation-failed': 'The page could not be loaded.',
@@ -82,7 +152,66 @@ export const PAGE_FAILURE_MESSAGES: Record<PageFailure, string> = {
   'element-not-found':
     'That element could not be used: no element has that reference, or it is hidden, covered or disabled. Take a new snapshot and choose another.',
   'too-large': 'The result was larger than the limit.',
+  'no-earlier-page': 'There is no earlier page in the history of this page.',
+  'no-later-page': 'There is no later page in the history of this page.',
+  'would-resend-form':
+    'That page is the answer to a form. Loading it again would send the form again, so it is refused.',
+  'point-outside': 'That point is outside the page area.',
+  'touch-off': 'Touch is off. Turn it on with browser_resize (touch: true).',
 };
+
+/** The longest value or label of an option a tool names. */
+export const MAX_OPTION_TEXT = 500;
+
+/** The most pixels one scroll moves, and what it moves when no number is given. */
+export const MAX_SCROLL_PIXELS = 5000;
+export const DEFAULT_SCROLL_PIXELS = 600;
+
+/** The bounds of the pointer: a hold, the points of a path, a turn of the wheel, a key's delay. */
+export const MAX_HOLD_MS = 5000;
+export const MAX_PATH_POINTS = 50;
+export const MAX_WHEEL_DELTA = 5000;
+export const MAX_KEY_DELAY_MS = 200;
+export const MIN_TOUCH_DURATION_MS = 50;
+
+/** The bounds of the fingers: a swipe, its speed, a pinch, a turn, and how many steps a gesture is cut into. */
+export const MAX_TOUCH_DISTANCE = 3840;
+export const MIN_TOUCH_SPEED = 50;
+export const MAX_TOUCH_SPEED = 10_000;
+export const DEFAULT_SWIPE_SPEED = 1200;
+export const FLING_SPEED = 8000;
+export const MIN_PINCH_SCALE = 0.1;
+export const MAX_PINCH_SCALE = 10;
+export const MAX_ROTATE_DEGREES = 360;
+export const MAX_TOUCH_RADIUS = 1000;
+export const TOUCH_STEP_MS = 16;
+export const MAX_TOUCH_STEPS = 120;
+export const MAX_GESTURE_MS = 5000;
+export const DOUBLE_TAP_GAP_MS = 60;
+export const FLING_STOP_MS = 150;
+export const MAX_TOUCH_POINTS = 5;
+
+/** How far apart two fingers that move together are put, in pixels. */
+export const FINGER_GAP = 30;
+
+/** How far each finger of a pinch is from the middle before it starts, in pixels. */
+export const PINCH_START_HALF = 50;
+
+/** How long a call that has been cancelled or has run out of time waits for what it started to end. */
+export const ACTION_SETTLE_GRACE_MS = 1000;
+
+/** The bounds of a device the page area can be made like. */
+export const DEVICE_SCALE_LIMITS = { min: 1, max: 4 } as const;
+
+/** How long a scroll is given to settle (a page may scroll smoothly) before the page is read. */
+export const SCROLL_SETTLE_MS = 150;
+
+/** The steps a drag moves in. */
+export const DRAG_STEPS = 8;
+
+/** The console of a page: the most entries kept (the oldest are dropped), and the cut of each part. */
+export const MAX_CONSOLE_ENTRIES = 200;
+export const MAX_CONSOLE_URL = 300;
 
 /** The JPEG qualities a screenshot is tried at, best first, until it fits the byte limit. */
 export const SCREENSHOT_QUALITIES: readonly number[] = [70, 45, 25, 10];

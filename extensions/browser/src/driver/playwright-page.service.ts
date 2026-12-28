@@ -1,20 +1,17 @@
-import type { Page, Request, Route } from 'playwright-core';
+import type { CDPSession, Page, Request, Route } from 'playwright-core';
 import type { AddressClass } from '../url-policy/url-policy.types.js';
-import type { DriverPage, PageFailure, PageLocation } from './browser-driver.types.js';
-import {
-  ELEMENT_REF_PATTERN,
-  MAX_REDIRECT_HOPS,
-  NAVIGATION_GRACE_MS,
-  REDIRECT_COMMIT_MS,
-  SCREENSHOT_QUALITIES,
-} from './driver.constants.js';
+import { reachOfDocuments } from '../url-policy/initiator-reach.utils.js';
+import type { ConsoleEntry, DeviceSpec, DriverPage, PageLocation } from './browser-driver.types.js';
+import { MAX_REDIRECT_HOPS, NAVIGATION_GRACE_MS, REDIRECT_COMMIT_MS } from './driver.constants.js';
 import { PageActionError } from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
 import { isOwnNavigation } from './own-navigation.utils.js';
 import { asActionError } from './page-failure.utils.js';
-import { truncateUtf8 } from './page-text.utils.js';
 import { DocumentFloor } from './document-floor.service.js';
+import { PageConsole } from './playwright-page-console.service.js';
 import { PageGuards } from './playwright-page-guards.service.js';
+import { PageHistory } from './playwright-page-history.service.js';
+import { PagePointer } from './playwright-page-pointer.service.js';
 import { PageViewport } from './playwright-page-viewport.service.js';
 import type { PageHost } from './playwright-page.types.js';
 
@@ -24,7 +21,7 @@ import type { PageHost } from './playwright-page.types.js';
  * ever sent to an address the guard allowed, through `goto`, or by the page itself, which the
  * guard still decides).
  */
-export class PlaywrightPage implements DriverPage {
+export class PlaywrightPage extends PagePointer implements DriverPage {
   /**
    * The narrowest reach of every document this page has run. It is never raised: a page that would
    * be taken to a more private place is replaced by a brand-new one with a new floor.
@@ -39,16 +36,19 @@ export class PlaywrightPage implements DriverPage {
   private driven: { url: string; reach: AddressClass } | null = null;
   private navigating = false;
   private readonly viewport = new PageViewport();
+  private readonly historyOf = new PageHistory();
   private following: Promise<void> | null = null;
   /** Navigations of the main frame that have been asked for and have not ended. */
   private navigationsOpen = 0;
 
   private readonly guards: PageGuards;
+  private readonly console = new PageConsole((page) => this.owns(page));
 
   constructor(
-    private page: Page,
-    private readonly host: PageHost,
+    protected page: Page,
+    protected readonly host: PageHost,
   ) {
+    super();
     this.guards = new PageGuards(host);
     this.watch(page);
   }
@@ -126,6 +126,7 @@ export class PlaywrightPage implements DriverPage {
 
   private watch(page: Page): void {
     this.guards.watch({ page, floor: this.floor });
+    this.console.watch(page);
     // What a call waits for after a click: the navigations of the main frame still open.
     const isMainNavigation = (request: Request) =>
       request.isNavigationRequest() && request.frame() === page.mainFrame();
@@ -278,11 +279,64 @@ export class PlaywrightPage implements DriverPage {
     this.host.closeForeignWindows();
   }
 
-  async resize(params: { width: number; height: number; signal: AbortSignal }): Promise<void> {
+  /**
+   * Goes where the history says, once the address is held to the guard and to what this page may
+   * reach: a page is never taken to a more private place than a document it has run, which a
+   * move back is no exception to, so one that would is refused and the page stays where it is.
+   */
+  async history(params: {
+    move: 'back' | 'forward' | 'reload';
+    signal: AbortSignal;
+  }): Promise<PageLocation> {
+    const { move, signal } = params;
+    const url = await bounded({
+      operation: this.historyOf.entryOf({ page: this.page, move }),
+      ms: this.host.limits.actionTimeoutMs,
+      signal,
+    });
+    const verdict = await this.host.guard({
+      url,
+      kind: 'navigation',
+      reach: this.floor.holds(reachOfDocuments(this.page.frames().map((frame) => frame.url()))),
+    });
+
+    if (!verdict.allowed) {
+      throw new PageActionError('blocked');
+    }
+
+    const options = {
+      waitUntil: 'domcontentloaded',
+      timeout: this.host.limits.actionTimeoutMs,
+    } as const;
+
+    await this.run({
+      signal,
+      failure: 'navigation-failed',
+      operation: () => {
+        if (move === 'back') {
+          return this.page.goBack(options);
+        }
+
+        return move === 'forward' ? this.page.goForward(options) : this.page.reload(options);
+      },
+    });
+
+    return this.settled();
+  }
+
+  takeConsole(): Promise<{ entries: ConsoleEntry[]; dropped: number }> {
+    return Promise.resolve(this.console.take());
+  }
+
+  async resize(params: { device: DeviceSpec; signal: AbortSignal }): Promise<void> {
     await this.run({
       signal: params.signal,
-      operation: () => this.viewport.set({ ...params, page: this.page }),
+      operation: () => this.viewport.set({ device: params.device, page: this.page }),
     });
+  }
+
+  protected touchSession(): CDPSession {
+    return this.viewport.touchSession();
   }
 
   /** A failed navigation leaves the browser's error page behind: start again on a new page. */
@@ -303,37 +357,8 @@ export class PlaywrightPage implements DriverPage {
     }
   }
 
-  /** One call on the page: bounded in time, and a failure of the library is one fixed error. */
-  private async run<T>(params: {
-    operation: (timeout: number) => Promise<T>;
-    signal: AbortSignal;
-    failure?: PageFailure;
-  }): Promise<T> {
-    const { actionTimeoutMs } = this.host.limits;
-    const { failure } = params;
-
-    try {
-      return await bounded({
-        operation: params.operation(actionTimeoutMs),
-        ms: actionTimeoutMs + 1000,
-        signal: params.signal,
-      });
-    } catch (caughtError) {
-      throw asActionError({ caughtError, ...(failure && { failure }) });
-    }
-  }
-
-  /** The element a snapshot reference names; only a plain reference is ever put in a selector. */
-  private elementOf(ref: string) {
-    if (!ELEMENT_REF_PATTERN.test(ref)) {
-      throw new PageActionError('element-not-found');
-    }
-
-    return this.page.locator(`aria-ref=${ref}`);
-  }
-
   /** Where the page is once an action is done, after a navigation the action started has ended. */
-  private async settled(): Promise<PageLocation> {
+  protected async settled(): Promise<PageLocation> {
     // A link or a form starts its navigation a moment after the click returns.
     await sleep(NAVIGATION_GRACE_MS);
 
@@ -344,77 +369,6 @@ export class PlaywrightPage implements DriverPage {
     }
 
     return this.location();
-  }
-
-  async text(params: { maxBytes: number; signal: AbortSignal }): Promise<string> {
-    const text = await this.run({
-      signal: params.signal,
-      operation: (timeout) => this.page.locator('body').innerText({ timeout }),
-    });
-
-    return truncateUtf8({ text, maxBytes: params.maxBytes });
-  }
-
-  async snapshot(params: { maxBytes: number; signal: AbortSignal }): Promise<string> {
-    const text = await this.run({
-      signal: params.signal,
-      operation: (timeout) => this.page.locator('body').ariaSnapshot({ mode: 'ai', timeout }),
-    });
-
-    return truncateUtf8({ text, maxBytes: params.maxBytes });
-  }
-
-  async screenshot(params: { maxBytes: number; signal: AbortSignal }): Promise<Uint8Array> {
-    for (const quality of SCREENSHOT_QUALITIES) {
-      // The window only, never the whole page: its size is the window's, not the page's.
-      const shot = await this.run({
-        signal: params.signal,
-        operation: (timeout) => this.page.screenshot({ type: 'jpeg', quality, timeout }),
-      });
-
-      if (shot.byteLength <= params.maxBytes) {
-        return shot;
-      }
-    }
-
-    throw new PageActionError('too-large');
-  }
-
-  async click(params: { ref: string; signal: AbortSignal }): Promise<PageLocation> {
-    const element = this.elementOf(params.ref);
-
-    await this.run({
-      signal: params.signal,
-      failure: 'element-not-found',
-      operation: (timeout) => element.click({ timeout }),
-    });
-
-    return this.settled();
-  }
-
-  async type(params: {
-    ref: string;
-    text: string;
-    submit: boolean;
-    signal: AbortSignal;
-  }): Promise<PageLocation> {
-    const element = this.elementOf(params.ref);
-
-    await this.run({
-      signal: params.signal,
-      failure: 'element-not-found',
-      operation: (timeout) => element.fill(params.text, { timeout }),
-    });
-
-    if (params.submit) {
-      await this.run({
-        signal: params.signal,
-        failure: 'element-not-found',
-        operation: (timeout) => element.press('Enter', { timeout }),
-      });
-    }
-
-    return this.settled();
   }
 
   async location(): Promise<PageLocation> {

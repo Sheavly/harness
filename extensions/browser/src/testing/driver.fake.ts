@@ -1,4 +1,13 @@
 import type {
+  ClickOptions,
+  ConsoleEntry,
+  DeviceSpec,
+  DragTarget,
+  KeyStroke,
+  PagePoint,
+  ScrollTarget,
+  PageTarget,
+  TouchGesture,
   BrowserDriver,
   DriverBrowser,
   DriverPage,
@@ -13,7 +22,7 @@ import { PageActionError } from '../driver/driver.errors.js';
 export class FakePage implements DriverPage {
   readonly visited: string[] = [];
   readonly requested: string[] = [];
-  readonly clicked: string[] = [];
+  readonly clicked: { target: PageTarget; options: ClickOptions }[] = [];
   readonly typed: { ref: string; text: string; submit: boolean }[] = [];
   /** What the page shows: a test sets it to a hostile page. */
   content = {
@@ -24,8 +33,22 @@ export class FakePage implements DriverPage {
   /** When set, the next page actions fail with it. */
   failure: PageFailure | undefined;
   closedCount = 0;
+  readonly hovered: PageTarget[] = [];
+  readonly scrolled: ScrollTarget[] = [];
+  readonly dragged: { from: PageTarget; to: DragTarget }[] = [];
+  readonly wheeled: { at: PagePoint | null; dx: number; dy: number }[] = [];
+  readonly paths: (readonly PagePoint[])[] = [];
+  readonly strokes: KeyStroke[] = [];
+  readonly gestures: TouchGesture[] = [];
+  readonly pressed: string[] = [];
+  readonly selected: { ref: string; choice: { value: string } | { label: string } }[] = [];
+  /** The moves through history that were asked for, in order. */
+  readonly moves: string[] = [];
+  /** What the console holds; a read empties it. */
+  consoleEntries: ConsoleEntry[] = [];
+  consoleDropped = 0;
   /** Every size the page area was set to, in order. */
-  readonly resized: { width: number; height: number }[] = [];
+  readonly resized: DeviceSpec[] = [];
   /** Where the page is; a test may set it to a hostile title or the error page. */
   where: PageLocation = { url: 'about:blank', title: '' };
 
@@ -85,23 +108,79 @@ export class FakePage implements DriverPage {
     return this.content.screenshot;
   }
 
-  async resize(params: { width: number; height: number }): Promise<void> {
-    this.failIfScripted();
-    this.resized.push({ width: params.width, height: params.height });
-  }
-
-  async click(params: { ref: string }): Promise<PageLocation> {
-    this.failIfScripted();
-    this.clicked.push(params.ref);
-
-    return this.where;
-  }
-
   async type(params: { ref: string; text: string; submit: boolean }): Promise<PageLocation> {
     this.failIfScripted();
     this.typed.push({ ref: params.ref, text: params.text, submit: params.submit });
 
     return this.where;
+  }
+
+  /** One scripted action: it fails as scripted, or is recorded, and the page stays where it is. */
+  private act<T>(record: T[], entry: T): PageLocation {
+    this.failIfScripted();
+    record.push(entry);
+
+    return this.where;
+  }
+
+  async click(params: { target: PageTarget; options: ClickOptions }): Promise<PageLocation> {
+    return this.act(this.clicked, { target: params.target, options: params.options });
+  }
+
+  async hover(params: { target: PageTarget }): Promise<PageLocation> {
+    return this.act(this.hovered, params.target);
+  }
+
+  async scroll(params: { target: ScrollTarget }): Promise<PageLocation> {
+    return this.act(this.scrolled, params.target);
+  }
+
+  async drag(params: { from: PageTarget; to: DragTarget }): Promise<PageLocation> {
+    return this.act(this.dragged, { from: params.from, to: params.to });
+  }
+
+  async wheel(params: { at: PagePoint | null; dx: number; dy: number }): Promise<PageLocation> {
+    return this.act(this.wheeled, { at: params.at, dx: params.dx, dy: params.dy });
+  }
+
+  async path(params: { points: readonly PagePoint[] }): Promise<PageLocation> {
+    return this.act(this.paths, params.points);
+  }
+
+  async press(params: { key: string }): Promise<PageLocation> {
+    return this.act(this.pressed, params.key);
+  }
+
+  async key(params: { stroke: KeyStroke }): Promise<PageLocation> {
+    return this.act(this.strokes, params.stroke);
+  }
+
+  async touch(params: { gesture: TouchGesture }): Promise<PageLocation> {
+    return this.act(this.gestures, params.gesture);
+  }
+
+  async select(params: {
+    ref: string;
+    choice: { value: string } | { label: string };
+  }): Promise<PageLocation> {
+    return this.act(this.selected, { ref: params.ref, choice: params.choice });
+  }
+
+  async history(params: { move: 'back' | 'forward' | 'reload' }): Promise<PageLocation> {
+    return this.act(this.moves, params.move);
+  }
+
+  async resize(params: { device: DeviceSpec }): Promise<void> {
+    this.act(this.resized, params.device);
+  }
+
+  async takeConsole(): Promise<{ entries: ConsoleEntry[]; dropped: number }> {
+    const taken = { entries: this.consoleEntries, dropped: this.consoleDropped };
+
+    this.consoleEntries = [];
+    this.consoleDropped = 0;
+
+    return taken;
   }
 
   private failIfScripted(): void {

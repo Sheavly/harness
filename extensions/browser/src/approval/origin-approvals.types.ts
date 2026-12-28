@@ -25,6 +25,12 @@ export type BrowserToolName =
   | 'browser_click'
   | 'browser_type'
   | 'browser_resize'
+  | 'browser_pointer'
+  | 'browser_keyboard'
+  | 'browser_select'
+  | 'browser_touch'
+  | 'browser_history'
+  | 'browser_console'
   | 'browser_extract_text'
   | 'browser_close';
 

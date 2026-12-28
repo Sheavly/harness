@@ -7,6 +7,7 @@ import {
   realBrowserTitle,
 } from '../../testing/real-browser.fake.js';
 import type { PageServer } from '../../testing/testing.types.js';
+import { clickOnce, element } from '../../testing/page-calls.fake.js';
 
 const never = new AbortController().signal;
 const executable = await findSystemBrowser();
@@ -170,7 +171,7 @@ describe.skipIf(!executable)(
 
       expect(ref, `the page shows a ${role} to click`).toBeDefined();
       await world.page
-        .click({ ref: ref!, signal: never })
+        .click({ target: element(ref!), options: clickOnce(), signal: never })
         .catch((caughtError: unknown) => caughtError);
     }
 

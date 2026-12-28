@@ -7,7 +7,12 @@ import type {
   NetworkAccess,
 } from './browser-driver.types.js';
 import { cookieHeaderOf, keepCookies } from './cookie-store.helper.js';
-import { MAX_REDIRECT_HOPS, NO_WEBRTC_SCRIPT } from './driver.constants.js';
+import {
+  CONSOLE_BOUND_SCRIPT,
+  MAX_REDIRECT_HOPS,
+  NO_PRINT_SCRIPT,
+  NO_WEBRTC_SCRIPT,
+} from './driver.constants.js';
 import { PageActionError } from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
 import { fetchOnce } from './guarded-fetch.helper.js';
@@ -79,6 +84,8 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
     context.setDefaultNavigationTimeout(this.limits.actionTimeoutMs);
     // Defence in depth: the browser's own options already keep WebRTC from any network.
     await context.addInitScript(NO_WEBRTC_SCRIPT);
+    await context.addInitScript(CONSOLE_BOUND_SCRIPT);
+    await context.addInitScript(NO_PRINT_SCRIPT);
     await context.route('**/*', (route) => this.serve(route));
     // A socket of a page that is not a current page of ours is closed: nothing is requested.
     await context.routeWebSocket(/.*/u, (socket) => socket.close());

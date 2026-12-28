@@ -18,7 +18,45 @@ describe('the browser tools', () => {
     const { tools } = toolWorld();
     const fields = tools.flatMap((tool) => Object.keys(tool.inputSchema.shape));
 
-    expect(new Set(fields)).toEqual(new Set(['url', 'ref', 'text', 'submit', 'width', 'height']));
+    expect(new Set(fields)).toEqual(
+      new Set([
+        'url',
+        'ref',
+        'text',
+        'submit',
+        'width',
+        'height',
+        'touch',
+        'mobile',
+        'device_scale_factor',
+        'preset',
+        'x',
+        'y',
+        'button',
+        'clicks',
+        'hold_ms',
+        'shift',
+        'action',
+        'direction',
+        'pixels',
+        'to_ref',
+        'to_x',
+        'to_y',
+        'dx',
+        'dy',
+        'points',
+        'key',
+        'delay_ms',
+        'value',
+        'label',
+        'distance',
+        'speed',
+        'scale',
+        'degrees',
+        'radius',
+        'duration_ms',
+      ]),
+    );
   });
 
   it('refuse a call with a missing or empty field before anything starts', async () => {
@@ -183,7 +221,12 @@ describe('acting on the page', () => {
     const result = await world.call('browser_click', { ref: 'e2' });
 
     expect(result.content).toContain('Clicked.');
-    expect(world.page().clicked).toEqual(['e2']);
+    expect(world.page().clicked).toEqual([
+      {
+        target: { kind: 'element', ref: 'e2' },
+        options: { button: 'left', clicks: 1, holdMs: 0, shift: false },
+      },
+    ]);
   });
 
   it('types text, presses Enter when asked, and never repeats the text back', async () => {
@@ -224,7 +267,9 @@ describe('acting on the page', () => {
 
     expect(result.isError).toBe(false);
     expect(result.content).toContain('The page area is now 1024 by 768 pixels.');
-    expect(world.page().resized).toEqual([{ width: 1024, height: 768 }]);
+    expect(world.page().resized).toEqual([
+      { width: 1024, height: 768, touch: false, mobile: false, deviceScaleFactor: 1 },
+    ]);
   });
 
   it.each([
@@ -246,7 +291,9 @@ describe('acting on the page', () => {
       await world.call('browser_open', { url: SITE });
 
       expect((await world.call('browser_resize', { width, height })).isError).toBe(!ok);
-      expect(world.page().resized).toEqual(ok ? [{ width, height }] : []);
+      expect(world.page().resized).toEqual(
+        ok ? [{ width, height, touch: false, mobile: false, deviceScaleFactor: 1 }] : [],
+      );
     },
   );
 

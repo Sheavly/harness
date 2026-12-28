@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { clickOnce, element } from '../../testing/page-calls.fake.js';
 import {
   findSystemBrowser,
   html,
@@ -71,7 +72,11 @@ describe.skipIf(!executable)(
     it('clicks the element a reference names', async () => {
       await open();
 
-      const location = await world.page.click({ ref: await refOf('button "Go"'), signal: never });
+      const location = await world.page.click({
+        target: element(await refOf('button "Go"')),
+        options: clickOnce(),
+        signal: never,
+      });
 
       expect(location.title).toBe('clicked');
     });
@@ -93,14 +98,22 @@ describe.skipIf(!executable)(
     it('follows a link whose redirect leads to a public address', async () => {
       await open();
 
-      const location = await world.page.click({ ref: await refOf('link "public"'), signal: never });
+      const location = await world.page.click({
+        target: element(await refOf('link "public"')),
+        options: clickOnce(),
+        signal: never,
+      });
 
       expect(location.url).toBe(world.server.url('/landed'));
     });
 
     it('follows a link whose redirect leads to a refused address nowhere, and asks the server nothing', async () => {
       await open();
-      await world.page.click({ ref: await refOf('link "private"'), signal: never });
+      await world.page.click({
+        target: element(await refOf('link "private"')),
+        options: clickOnce(),
+        signal: never,
+      });
       await new Promise((resolve) => setTimeout(resolve, 500));
 
       expect(secretHits()).toEqual([]);
@@ -109,11 +122,17 @@ describe.skipIf(!executable)(
     it('refuses a reference that names no element, and one that is not a reference at all', async () => {
       await open();
 
-      await expect(world.page.click({ ref: 'zz99', signal: never })).rejects.toMatchObject({
+      await expect(
+        world.page.click({ target: element('zz99'), options: clickOnce(), signal: never }),
+      ).rejects.toMatchObject({
         code: 'element-not-found',
       });
       await expect(
-        world.page.click({ ref: "e1'] >> text=x", signal: never }),
+        world.page.click({
+          target: element("e1'] >> text=x"),
+          options: clickOnce(),
+          signal: never,
+        }),
       ).rejects.toMatchObject({
         code: 'element-not-found',
       });
@@ -125,7 +144,11 @@ describe.skipIf(!executable)(
       const started = performance.now();
 
       await expect(
-        world.page.click({ ref: await refOf('button "Off"'), signal: never }),
+        world.page.click({
+          target: element(await refOf('button "Off"')),
+          options: clickOnce(),
+          signal: never,
+        }),
       ).rejects.toMatchObject({ code: 'element-not-found' });
       expect(performance.now() - started).toBeLessThan(8000);
     });

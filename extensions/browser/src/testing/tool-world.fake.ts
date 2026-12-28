@@ -35,3 +35,12 @@ export function toolWorld(params: Parameters<typeof sessionWorld>[0] = {}) {
 
   return { ...world, tools, call, page, toolProblems: problems };
 }
+
+/** A tool world whose browser is open on a page, as every tool but the first needs. */
+export async function openToolWorld() {
+  const world = toolWorld();
+
+  await world.call('browser_open', { url: 'https://example.com/start' });
+
+  return world;
+}
