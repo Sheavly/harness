@@ -1,5 +1,6 @@
 import type { NodeId } from '@sheavly/protocol/node/node.types';
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
+import type { Child } from '@sheavly/ui/builders/builders.types';
 import type { ViewHeader } from '@sheavly/protocol/views/views.types';
 import type { Item } from '@sheavly/protocol/item/item.types';
 
@@ -13,6 +14,13 @@ export type PresentedView = Pick<ViewHeader, 'owner' | 'key' | 'surface'> & {
   anchor?: { node: NodeId };
   root: ViewComponent;
 };
+
+/**
+ * What an approval view shows of the request, and whether it showed all of it. `complete` is false
+ * when the command, a concern or a kept grant was cut or left out: the user did not see the whole
+ * of what they would agree to, so nothing that runs or grants it may be offered.
+ */
+export type ApprovalDetails = { parts: Child[]; complete: boolean };
 
 /** What a presenter needs of the conversation beyond the item: which node a tool call is. */
 export type ToolCallPlace = {

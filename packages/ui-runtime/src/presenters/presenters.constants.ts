@@ -42,6 +42,41 @@ export const MAX_PRESENTED_TITLE_CHARS = 120;
 /** The most characters of one line of model text a presenter shows (a title, a concern, a status). */
 export const MAX_SHOWN_LINE_CHARS = 200;
 
+/** The most characters of an approval's command shown; a longer one is cut, said, and then never approvable here. */
+export const MAX_SHOWN_COMMAND_CHARS = 16_000;
+
+/** The most characters of one concern or grant an approval view shows. */
+export const MAX_SHOWN_CONCERN_CHARS = 400;
+
+/** The most concerns and the most kept grants an approval view lists; what is over is said, and the answers that run the command are then withheld. */
+export const MAX_SHOWN_CONCERNS = 20;
+
+export const MAX_SHOWN_KEEPS = 20;
+
+/** The most characters of the message a user types to skip with. */
+export const MAX_SKIP_MESSAGE_CHARS = 2_000;
+
+/** The label of the button for each option an approval offers. */
+export const APPROVAL_OPTION_LABELS = {
+  approve: 'Approve',
+  allow_session: 'Allow for this session',
+  always_allow: 'Always allow',
+  skip: 'Skip',
+  skip_with_message: 'Skip with message',
+} as const;
+
+/** The component id of each option's button or form. */
+export const APPROVAL_OPTION_IDS = {
+  approve: 'approve',
+  allow_session: 'allow-session',
+  always_allow: 'always-allow',
+  skip: 'skip',
+  skip_with_message: 'skip-message',
+} as const;
+
+/** The options that run the command or grant it: never offered for a command the user was not shown whole. */
+export const RUNNING_APPROVAL_OPTIONS = ['approve', 'allow_session', 'always_allow'] as const;
+
 /** The most characters of a tool call's input shown as JSON. */
 export const MAX_SHOWN_INPUT_CHARS = 4_000;
 
