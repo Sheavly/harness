@@ -204,6 +204,7 @@ describe.each([20, 30, 60, 120])('hostile lines of a bound log at %i columns', (
       }
     }
 
-    expect(performance.now() - started).toBeLessThan(5000);
-  });
+    // A ceiling for a drawing that runs away, not a speed test: a busy runner has taken over 5 s.
+    expect(performance.now() - started).toBeLessThan(15_000);
+  }, 30_000);
 });
