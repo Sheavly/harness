@@ -33,6 +33,15 @@ never shows what an unknown container held. What your UI announces is derived, n
 capabilitiesOf({ catalogue, surfaces: ['status', 'panel'] }); // { components: [...], surfaces }
 ```
 
+**You never parse markdown.** An extension (or the harness) writes prose as `ui.markdown(...)`, but
+that is an authoring shape: the host expands it into core components (`section`, `text` runs,
+`list`, `code`, `table`, `divider`, link runs) when the view is written, so the wire holds none
+and your catalogue needs no markdown renderer, parser or sanitiser. Raw HTML in the source arrives
+as literal text to draw as text, an image as a link run, and a link whose target was not `http`,
+`https` or `mailto` as plain text (spec [§4.6](../../../docs/ui-framework.md)). A UI that
+presents text of its own (a message) normalises it through `normaliseView` from `@sheavly/ui`, the
+same function.
+
 **Strings reach your renderers raw.** `resolve` replaces components, never text: an `alt`, a
 fallback's content or a text run is the wire's string, an ESC or OSC sequence and a bidi override
 included. A renderer MUST draw strings as text and never interpret escapes: a terminal UI strips or
