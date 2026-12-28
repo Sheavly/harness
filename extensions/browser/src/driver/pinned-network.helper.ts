@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
+import type { Socket } from 'node:net';
 import type { LookupAddress } from 'node:dns';
-import { Agent } from 'undici';
+import { Agent, buildConnector } from 'undici';
 import { withAbort } from '@sheavly/tools/web-fetch/abort.helper';
 import { resolvePublicHost } from '@sheavly/tools/web-fetch/address.helper';
 import { classifyIpAddress, mayReach } from '../url-policy/ip-address.utils.js';
@@ -18,26 +19,42 @@ import { NoReachableAddressError } from './driver.errors.js';
  * still reached on a machine with no IPv6 route, by its IPv4 address. The host name and TLS server
  * name stay the original ones.
  */
-export function pinnedAgent(addresses: readonly LookupAddress[]): Agent {
+export function pinnedAgent(params: {
+  addresses: readonly LookupAddress[];
+  onSocket?: ((socket: Socket) => void) | undefined;
+}): Agent {
+  const { addresses, onSocket } = params;
   const first = addresses[0];
 
   if (!first) {
     throw new NoReachableAddressError();
   }
 
+  const connector = buildConnector({
+    autoSelectFamily: true,
+    lookup: (_hostname, options, callback) => {
+      if (options.all) {
+        callback(null, [...addresses]);
+
+        return;
+      }
+
+      callback(null, first.address, first.family);
+    },
+  });
+
   return new Agent({
-    connect: {
-      autoSelectFamily: true,
-      lookup: (_hostname, options, callback) => {
-        if (options.all) {
-          callback(null, [...addresses]);
+    connect: (options, callback) =>
+      connector(options, (error, socket) => {
+        if (error !== null || socket === null) {
+          callback(error ?? new NoReachableAddressError(), null);
 
           return;
         }
 
-        callback(null, first.address, first.family);
-      },
-    },
+        onSocket?.(socket);
+        callback(null, socket);
+      }),
   });
 }
 
@@ -88,7 +105,7 @@ export function pinnedNetwork(
   resolve: (hostname: string) => Promise<LookupAddress[]> = resolvePublicHost,
 ): NetworkAccess {
   return {
-    dispatcherFor: async ({ url, signal, reach }) => {
+    dispatcherFor: async ({ url, signal, reach, onSocket }) => {
       if (!ALLOWED_PROTOCOLS.includes(url.protocol) || url.username || url.password) {
         throw new NoReachableAddressError();
       }
@@ -111,7 +128,7 @@ export function pinnedNetwork(
         throw new NoReachableAddressError();
       }
 
-      return pinnedAgent(addresses);
+      return pinnedAgent({ addresses, onSocket });
     },
   };
 }

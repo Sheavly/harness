@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net';
 import type { Dispatcher } from 'undici';
 import type { AddressClass } from '../url-policy/url-policy.types.js';
 
@@ -19,6 +20,12 @@ export type GuardRequest = {
   kind: RequestKind;
   top?: string;
   reach?: AddressClass;
+  /**
+   * The address is the one the agent itself named for a visit (the first hop of its own `goto`),
+   * not a redirect target, nor anything a page navigated to: only such an address may be taken as
+   * the agent's own choice.
+   */
+  named?: boolean;
 };
 
 /**
@@ -41,6 +48,11 @@ export type NetworkAccess = {
     url: URL;
     signal: AbortSignal;
     reach: AddressClass;
+    /**
+     * Told of every socket the dispatcher opens, so a caller that upgrades a connection (a
+     * WebSocket, whose socket the dispatcher no longer owns) can end it itself.
+     */
+    onSocket?: (socket: Socket) => void;
   }) => Promise<Dispatcher>;
 };
 
@@ -103,6 +115,12 @@ export type DriverPage = {
    * `too-large` when it cannot be made that small.
    */
   screenshot: (params: { maxBytes: number; signal: AbortSignal }) => Promise<Uint8Array>;
+  /**
+   * Sets the size of the page area, in pixels, for this page and every page that takes its place
+   * (a visit to a more private address makes a new one). The caller keeps the size within
+   * `VIEWPORT_LIMITS`.
+   */
+  resize: (params: { width: number; height: number; signal: AbortSignal }) => Promise<void>;
   /** Clicks the element a snapshot named by `ref`; `element-not-found` when there is none. */
   click: (params: { ref: string; signal: AbortSignal }) => Promise<PageLocation>;
   /** Types `text` into the element named by `ref`, and presses Enter when `submit`. */

@@ -114,6 +114,7 @@ describe('createBackendHarness: what a backend run includes', () => {
       'browser_screenshot',
       'browser_click',
       'browser_type',
+      'browser_resize',
       'browser_close',
       'read_attachment',
       'attach_file',

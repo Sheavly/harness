@@ -18,6 +18,7 @@ export function sessionWorld(
     canAsk?: boolean;
     blocked?: readonly string[];
     blockThirdParty?: boolean;
+    ask?: boolean;
   } = {},
 ) {
   const tasks = new TaskRegistry();
@@ -28,6 +29,7 @@ export function sessionWorld(
     ...(params.canAsk !== undefined && { canAsk: params.canAsk }),
     ...(params.blocked && { blocked: params.blocked }),
     ...(params.blockThirdParty !== undefined && { blockThirdParty: params.blockThirdParty }),
+    ...(params.ask !== undefined && { ask: params.ask }),
   });
   const owner = sessionIdSchema.parse('main');
   const made: string[] = [];

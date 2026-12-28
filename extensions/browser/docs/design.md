@@ -14,16 +14,17 @@ All settings are declared in `sheavly.json`. None can hold a credential (the man
 refuses such names), and each is a `user` setting: a repository's own settings file cannot widen
 the allowed origins, choose the program to launch or turn the window on.
 
-| Setting                        | Default | What it does                                                        |
-| ------------------------------ | ------- | ------------------------------------------------------------------- |
-| `browser.headless`             | `true`  | Run without a window.                                               |
-| `browser.allowed-origins`      | empty   | Origins that need no approval; never overrides the built-in policy. |
-| `browser.blocked-origins`      | empty   | Origins that are always refused; wins over the allowed ones.        |
-| `browser.executable-path`      | empty   | The browser program; empty looks in the usual places.               |
-| `browser.max-page-bytes`       | 50000   | The most bytes of page text returned to the model.                  |
-| `browser.max-screenshot-bytes` | 1000000 | The most bytes of one screenshot returned.                          |
-| `browser.max-pages`            | 1       | The most pages open at once.                                        |
-| `browser.action-timeout-ms`    | 15000   | How long one action may take.                                       |
+| Setting                        | Default | What it does                                                          |
+| ------------------------------ | ------- | --------------------------------------------------------------------- |
+| `browser.headless`             | `false` | Run without a window. A machine with no display falls back to it.     |
+| `browser.ask-before-visit`     | `false` | Ask before the first visit to each origin; off means nobody is asked. |
+| `browser.allowed-origins`      | empty   | Origins that need no approval; never overrides the built-in policy.   |
+| `browser.blocked-origins`      | empty   | Origins that are always refused; wins over the allowed ones.          |
+| `browser.executable-path`      | empty   | The browser program; empty looks in the usual places.                 |
+| `browser.max-page-bytes`       | 50000   | The most bytes of page text returned to the model.                    |
+| `browser.max-screenshot-bytes` | 1000000 | The most bytes of one screenshot returned.                            |
+| `browser.max-pages`            | 1       | The most pages open at once.                                          |
+| `browser.action-timeout-ms`    | 15000   | How long one action may take.                                         |
 
 ## Which URLs may be visited
 
@@ -105,8 +106,11 @@ One gate serves one session, so a sub-agent that shares the extension shares wha
 
 ## One door to Playwright
 
-`driver/playwright-driver.service.ts`, `driver/playwright-page.service.ts` and
-`driver/playwright-request.service.ts` (who made a request) are the only files that import
+`driver/playwright-driver.service.ts` (the launch), `driver/playwright-browser.service.ts` (the
+running browser), `driver/playwright-page.service.ts` (a page), `driver/playwright-page-guards.service.ts`
+(what every page is held to), `driver/playwright-page-viewport.service.ts` (the size the agent set),
+`driver/playwright-request.service.ts` (who made a request) and `driver/playwright-stream.service.ts`
+(which requests the browser makes itself) are the only files that import
 `playwright-core` (apart from the types of `driver/playwright-page.types.ts`); everything else talks to the `BrowserDriver` port
 (`driver/browser-driver.types.ts`), and the unit tests use a fake behind it. They are `service`
 files (they own the browser) because every module file has one of the repository's file kinds, and
@@ -115,6 +119,111 @@ cannot start is a `BrowserUnavailableError` with a fixed message: it names no pa
 nothing the library said. The program is the one the `browser.executable-path` setting names, or
 the first of the usual places (`WELL_KNOWN_BROWSERS`); the extension reads no environment
 variable, and never downloads a browser.
+
+## The rules of the Fetch standard
+
+A response the extension hands the browser (`route.fulfill`) is not checked by the browser: it takes
+away the CORS check, and a request Node makes carries only what Node puts on it. So a page could read
+what plain Chrome would have refused it (a response of another origin with no `Access-Control-Allow-Origin`,
+or what a redirect to such an origin answered, shown under the first address) and the cookies of the
+jar went with every request. The rules are therefore held to here, in `fetch-rules.utils.ts` and one
+`FetchChain` for each request:
+
+- **What the route shows.** The `Origin` the browser would send, the cookies it would send (so its
+  credentials mode, SameSite and Secure rules are already applied) and the kind of resource. It does
+  not show the credentials mode, the redirect mode or the fetch mode. What cannot be told is read
+  strictly: a request with no cookie is one without credentials, a request that carried a cookie is
+  taken as one that included credentials.
+- **Cookies.** The first request goes out with the cookies the browser put on it, no more (the jar
+  is not added). A later hop of a redirect is sent the jar's cookies for its address only when the
+  request had cookies and every address so far, that one included, is of the document's own origin;
+  the cookies a redirect response sets are kept on the same terms (a visit, a navigation, keeps
+  them). A partitioned cookie (CHIPS) belongs to one top-level site, which a request the driver
+  makes itself does not say, so none is ever added to such a request: one of another partition would
+  cross to a site that was never given it. This was measured (a frame of one site set a
+  partitioned cookie; a page of another site fetched an address that redirected; the second hop,
+  made by the driver, carried the cookie of the first site's partition before this, and carries
+  none now). The cost is that a partitioned cookie is not sent on the later hops of a redirect
+  chain, where the browser would send it within its own partition; and a `Set-Cookie` of a
+  redirect response that says `Partitioned` is not kept, since kept without its partition it
+  would be an ordinary cookie, sent to every site. The same was found for every response the
+  driver hands to the browser, which is every response of a page that is not served through the
+  proxy: a `Set-Cookie ... Partitioned` header on such a response (the browser keeps the cookies
+  of a handed-over response without the partition of the page that asked) made the cookie one
+  that a page of another site sent, on a fetch with credentials, an image with
+  `crossorigin=use-credentials`, a script, a beacon and an event source (measured; a cookie set by
+  script is kept in its partition and is not sent). The driver now leaves a `Partitioned` cookie
+  out of the response it hands over. Cost: a site that sets a partitioned cookie by header, on a
+  response served here, gets none (a widget in a frame that keeps its state in one); one that sets
+  it by script keeps it. A response of the proxy is the browser's own and was not tried.
+  The cookie header of the first request is the browser's own and was measured to carry no cookie
+  of another partition.
+- **Reading.** A request in CORS mode that goes to another origin than its document's is read by the
+  page only when the response names the origin (`Access-Control-Allow-Origin`), or `*` for a request
+  with no cookies, and `Access-Control-Allow-Credentials: true` when it had cookies. This is held for
+  every hop of a redirect, so what a redirect to another origin answered is never read under the first
+  address. A request that fails it is refused (the browser gets a failed request).
+- **Preflight.** A cross-origin request in CORS mode that needs one (a method other than GET, HEAD
+  and POST, a header the page set, a content type that is not a simple one) is sent only after a
+  `OPTIONS` made here has been allowed. This is asked of every hop of a redirect that is of another
+  origin than the document's, and for what the page asked (its method and the headers it set), not
+  for what the hop is: a redirect turns a request into a GET and leaves the page's headers behind on
+  another origin, so the hop would look plain while the browser, which keeps them, asks the server
+  of the new address first and sends nothing when it does not allow it. Tested on the buffered path
+  and on the streamed one (the proxy), and against plain Chrome with a page header and with a
+  method; both agree where the server does not allow it.
+- **The redirect mode and the fetch mode are not shown, so they cannot be honoured.** Measured: the
+  route sees no `Sec-Fetch-*` header, and a fetch with the default mode, `redirect: 'manual'`,
+  `redirect: 'error'`, `mode: 'same-origin'` and an XHR reach it with the same headers. So a
+  `manual` or `error` request is followed like any other (the page gets the final response where
+  Chrome gives it an opaque redirect or a failure), and the hop after the redirect is made, under
+  the guard, the narrowing of reach, the CORS rules, the preflight of the hop and the cookie rules
+  above. What this does more than Chrome: one more request, to an address the guard allowed, whose
+  answer the page can read only where the server names its origin (so with an ordinary fetch it
+  could read it as well). What would honour the modes is to hand the redirect to the browser, which
+  was tried and cannot be used: a redirect that is fulfilled is followed by the browser without
+  asking the route, so the next hop would not be put to the guard. It is left as it is, and said.
+- **Tainting.** A chain that left the document's origin and went on to a third origin sends
+  `Origin: null`.
+- **Where the driver is stricter than plain Chrome** (the differential test lists them): a
+  cross-origin redirect hop of a request that had cookies is sent none and its answer needs
+  `Allow-Credentials` (Chrome clears credentials for a same-origin-mode hop and does not ask); a
+  chain that was tainted and is read by a server that echoes `null` is refused. A request that
+  Chrome would send with a `crossorigin` attribute (an image or a script) is not in CORS mode here,
+  since the route does not show it, so it keeps today's rules (the URL policy and the guard).
+- **A request that is not in CORS mode is followed out of the origin of the page, bare.** An
+  image, a stylesheet, a script, an audio or video, an object or a preload of the page's own origin
+  whose server answers with a redirect to another origin loads, as it does in plain Chrome. Every
+  hop passes the URL policy, the block list, the reach levels and the page floor, and strict mode,
+  before anything is sent. Once a hop has left the document's origin, what is sent is only what the
+  browser sets for every request: no cookie (neither the jar's nor the browser's own first-hop
+  one), no `Authorization` and no header the page set, and the `Set-Cookie` of those hops is
+  stored by no one (not by the jar, and the answer given to the browser has none). The same holds
+  for a request in CORS mode, once the chain has left the origin the request began at (also when
+  it came back): the browser reads the answer as the answer of the
+  first address, so the headers of it that act on that origin are not given to it
+  (`ORIGIN_ACTING_RESPONSE_HEADERS`): `Set-Cookie` and `Set-Cookie2` (a cookie planted for the
+  page's host), `Clear-Site-Data` (wipes its cookies and storage; honoured on a loopback page),
+  `Strict-Transport-Security` (pins the host), `Service-Worker-Allowed`, `Accept-CH` and
+  `Critical-CH` (client hints), `NEL`, `Report-To` and `Reporting-Endpoints` (reports of the page
+  go to the other origin), `Refresh` and `Link` (navigate or preload for the page), and the
+  `Content-Security-Policy` headers (a report endpoint of the other origin). A chain that stayed
+  keeps them, and so keeps its cookies. The answer
+  cannot be kept opaque from here: handing the redirect to the browser was tried, and a redirect
+  that is fulfilled is followed by the browser without asking the route (the load of the next hop
+  failed, the browser having no network of its own), so no later hop would be put to the guard by
+  this way. The route does not show a `crossorigin` attribute either, so such an element that
+  starts on the page's own origin is served the same way: bare, and not held to the CORS check
+  that Chrome would apply. Anything in CORS mode (a fetch, an XHR, an event stream, a font, and a
+  request with an `Origin`) is held to the rules above as before, and a credentialed read across
+  origins stays refused. The differential test records the pixel and the rules read as a known,
+  owner-accepted difference (`ACCEPTED_READS`) and still asserts that the server of the other
+  origin was sent no cookie or `Authorization`; `playwright-driver.redirect-out.real.test.ts`
+  loads each kind in real Chrome.
+- **Test.** `playwright-driver.differential.real.test.ts` runs the same page in plain headless Chrome
+  and through the driver (fetch with each credentials mode, no-cors, preflighted requests, XHR,
+  images, event streams, redirects and a chain across three origins, against servers that allow
+  nothing, the origin, and anyone) and fails when the driver reads or sends more than Chrome.
 
 ## One browser per session
 
@@ -168,9 +277,109 @@ All traffic of a page is served by the extension, never by the browser:
   a body is refused.
 - The size of a response is bounded (declared or not), a request has a time limit, and a hung page
   does not hold a call: every wait on the browser library is bounded.
-- The browser is started with no name that resolves and a closed local port as its proxy
-  (loopback included), so a connection a page can make with no request (a preconnect, a prefetch)
-  goes nowhere. A test pins the arguments and shows a decoy server is never connected to.
+- The browser is started with no name that resolves (but the proxy's own address, `EXCLUDE
+127.0.0.1`) and the extension's own proxy as its only proxy, loopback included. A connection a
+  page can make with no request (a preconnect, a prefetch, a worker's socket) goes to that proxy
+  and is refused: it forwards nothing without a ticket (below). A test starts a raw browser with
+  the same arguments and shows a decoy server is never connected to while the proxy counts the
+  refusals.
+- **The WebSocket relay (`websocket-relay.service.ts`).** The browser has no connection of its
+  own, so a socket a page asks for is a mock whose other end is made here: through the same guard
+  and the same pinned network as every request, with the `Origin` of the page and the subprotocols
+  it asked for (Vite's `vite-hmr`), text and binary messages, and the close codes both ways (a
+  code that only describes a state, 1005 or 1006, is sent as a normal close). The route has no
+  frame, so the page is the unit: a socket reaches no further than the narrowest document the
+  page holds and its floor, and a public page, a popup, a frame that is public, a retired page and
+  a worker (whose socket the browser makes itself and the proxy refuses) get nothing. It carries
+  `ws:` to a local address only. Bounds: 16 sockets at once, 1 MB a message, 64 queued messages
+  and 4 MB waiting to be written before the server answers, and a socket ends with its page (a
+  retired or closed page ends its sockets in the same call). A socket is counted until its
+  connection is really gone: a close is asked for and the connection is destroyed after one
+  second whether the server answered or not (a server that ignores a close does not keep a
+  connection of ours open, and the cap cannot be got around by closing), and a page that goes away
+  or a browser that closes destroys its connections at once (the dispatcher no longer owns the
+  connection of an upgrade, so its sockets are tracked as they are opened). That tracking is a
+  contract of the network the relay is given, and it is enforced twice: a socket whose connection
+  was not handed over is closed before it carries anything and the host is told (so a network
+  that forgets cannot leave connections open behind a relay that believes it ends them), and both
+  networks that exist (the extension's and the fixture's of the real-browser tests) are tested to
+  hand over every connection they open. A real browser, a raw server that never answers a close
+  and 200 sockets opened and closed by a page left no connection and no file open, and none after
+  the browser was closed with sockets open; the same test on a network that does not hand over
+  its connections left every one of them open. What the server sends the page goes in batches of
+  4 MB: past one, the connection is no longer read (TCP holds the server back) until the page has
+  said it took them, which it does by running a call in every frame of the page after them (what
+  is sent to a page runs in the frame that opened the socket, in order, so the call returns after
+  them), and a page that has not said so in 10 seconds loses its socket (1013). So what waits in
+  this process is one batch, however slow the page is. Measured in a real Chrome with a raw server
+  and the production network: a gigabyte pushed at a page that reads it took 25 seconds and the
+  host's memory rose by 216 MB at most (before: 420 MB pushed took it to 3.2 GB), and a gigabyte
+  pushed at a page that does nothing for 20 seconds rose it by 11 MB, the server having written
+  a few batches before the socket was closed. A socket opened by a frame of another site (a
+  frame in a process of its own) is not tried: the call that says the page has taken what was sent
+  runs in every frame, which should cover it, but no test shows it. A frame that cannot run that
+  call because it was navigated away (its context is gone) is not a page that stalls: the call
+  failing there is left out of the wait, and only one that does not return in time loses the
+  socket. It was found that one failing call ended the socket (an iframe that reloaded every 60 ms
+  made a socket lose it after 5 MB), and a test now has such an iframe while 30 MB is pushed. What the page sends the
+  instant its end opens is kept, since the library drops what no handler is there for. Tested with a real Vite
+  server: an edit of a file updates the page without a reload, for a page on this machine and one
+  on the local network. Webpack's dev server and Next are not tried here.
+- **The ticketed proxy (`stream-proxy.service.ts`).** A fetch, an XHR or an event stream to a
+  local address (this machine or the local network, over http) is made by the browser itself, so
+  what the server sends reaches the page as it comes. The guard decides first, as for every
+  request. The route then makes a ticket for exactly that method and address (16 random bytes,
+  used once, valid 15 seconds, at most 256 waiting) and lets the browser go on with the ticket as
+  a header, set after the page's own headers. The proxy is a listening socket on the loopback
+  address, the only one the extension has. It forwards nothing without a valid ticket for the
+  very request, from a page that is still current (a retired or closed page's tickets and streams
+  end in the same call); it never tunnels (`CONNECT` gets a 403) and never upgrades; it refuses
+  its own port as a target, however written (the port is the proxy's and the host is on this
+  machine: any spelling the URL parser normalised, a name of this machine, any address of the
+  loopback range); it takes the ticket off before the server sees the request; and it
+  logs nothing (a refusal is only counted). The page cannot read a ticket: it is added below the
+  page's reach, to a request the page cannot see, and a ticket the page invents is one nobody made.
+  A redirect is never passed to the browser (the browser follows a continued request's redirects
+  without asking anyone): the proxy follows it itself, hop by hop, under the same guard and the
+  same reach (the narrowest address passed so far), with the same rules of the Fetch standard as
+  the buffered path ("The rules of the Fetch standard"): a hop of another origin than the document's
+  is read by the page only when the server allows it, which Chrome cannot check for a response it
+  is given under the first address, so an ordinary fetch of a local app that redirects works as before, and a hop the
+  guard refuses ends the request with a 403. The response is decoded in the proxy (gzip, deflate,
+  br; another coding is refused) so what is counted is what the page gets. Bounds: 16 streams at
+  once per browser, 5 minutes of silence, `maxResponseBytes` per 10 seconds per stream, a request
+  body of at most 8 MB (it is read whole so a redirect can send it again), and backpressure all
+  the way, nothing is buffered beyond what the next step takes. Public addresses stay on the
+  buffered path in Node, held to size and time; local https stays unsupported (a tunnel hides the
+  method and address a ticket is for).
+  Connections the proxy does not know are bounded too: one that has not sent its headers within
+  5 seconds is closed, and no more than 32 connections that have not yet shown a ticket are kept
+  (the oldest is dropped for the next), so another process on this machine that opens connections
+  and says nothing cannot take the places the browser needs; the browser's own connections show a
+  ticket with their first request and are not counted among them. Measured with a real Chrome
+  whose page opens 80 requests on new connections (rounds of 24, 32 and 24 that each need a
+  connection of their own) while other processes hold connections to the proxy and open each again
+  the moment it is closed: 300 sockets of one process that say nothing, 300 that send a request
+  the proxy refuses, and 900 of three processes that do, every request of the browser was
+  answered. A proxy asked for a login by the browser (credentials only the browser knows) was
+  considered and not made: a credential is checked in the first request of a connection, as a
+  ticket is (and a ticket is for one request, which a shared credential is not), so it ends
+  nothing at accept, and the places are already held for the browser by the count. What would
+  hurt the browser is shown by two changes that fail these tests: no room for connections that
+  have not shown a ticket yet, and a limit of connections lower than the browser needs. The
+  proxy takes one connection per turn of its event loop, and reads the browser's first request
+  within two, so a burst of connections cannot drop the browser's before its ticket is read (a
+  trace of the order, not a guarantee of the platform).
+  What moves from Node to the browser for these requests, and how each guarantee is kept: cookies
+  are the browser's own jar (a `Set-Cookie` of a streamed response is stored by it, the cookies of
+  a redirect hop are added and kept by the proxy as before; but the final answer of a chain that
+  left the origin the request began at, or went through another and came back, is given to the
+  browser without the headers that act on an origin, `Set-Cookie` and `Clear-Site-Data` among
+  them, as in "The rules of the Fetch standard", since the browser would apply them to the page's
+  own host; `playwright-driver.stream-planting.real.test.ts` shows it); CORS and credentials are applied by
+  the browser itself (preflights are answered by the library and never reach the proxy);
+  the guard, strict mode and the block list are asked for every address, the first and each hop;
+  and the size limit becomes a limit per window.
 - **WebRTC** is the one thing a page can use that is not a request, because a page may name any
   STUN or TURN server and send it UDP, which neither the proxy nor a route sees. In Chrome 153
   `--force-webrtc-ip-handling-policy` does nothing for this (measured: ten datagrams reached a
@@ -210,7 +419,26 @@ All traffic of a page is served by the extension, never by the browser:
   hold a lot in images, layers, WebAssembly and the like, which no browser switch bounds, and the
   size of the window and of a response are the other limits. That is a limit of this design.
 
-What decides: a navigation inside a tool call may ask the user about a new origin, for that call. A
+**Asking is off by default** (`browser.ask-before-visit`, a user setting, so a repository's file
+cannot turn it off or on). Turning the questions off means what it says: the agent opens any
+address the URL policy allows, a public site, this machine or the local network, with no question,
+by every route (a tool, a click, a redirect, and a page's own navigation, which asking would have
+refused as an unknown origin), and it needs no one able to answer. Text on a page can then steer
+the agent to open any such address, including local ones, and what it reads there can be sent to a
+website the page names; `browser.ask-before-visit` turns the question back on, and a
+`browser.blocked-origins` entry, strict mode and the URL policy (cloud metadata, link-local and
+shared addresses) hold either way. A public page still cannot reach this machine or the local
+network, whatever it does: that is the page's reach, not a question. In strict mode, with asking
+off, an origin the agent itself named for a visit counts as the page itself (as one the user
+allowed for the session would), so strict mode stays a restriction on what a page loads from
+elsewhere. Only that address counts, the first one of the agent's own `goto` (the driver marks it
+`named`): not an address a redirect of the visit led to, and not one a page navigated to on its own
+during a tool call (otherwise a page could make any origin first party for the rest of the
+session). Both are allowed to be visited, as before, and neither is marked; a test shows the
+driver marks the address of the visit and neither of those, and a mutation that marks them all
+fails it.
+
+What decides, with asking on: a navigation inside a tool call may ask the user about a new origin, for that call. A
 navigation the page starts on its own (a timer, a script) is held to the origins already known, and
 a script, image or fetch is held to the URL policy and the block list only: asking about every
 host a page loads from would fill the user's screen, and a page that was itself allowed may use
@@ -241,12 +469,24 @@ system has is the one used, as in `web_fetch`.
 
 ## The tools
 
-Eight tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
-`browser_click`, `browser_type`, `browser_extract_text`, `browser_close`) share the one session.
-Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`): never the id of a
-task or a session. A reference is letters and digits only, because it is the one thing that is put
+Nine tools (`browser_open`, `browser_navigate`, `browser_snapshot`, `browser_screenshot`,
+`browser_click`, `browser_type`, `browser_resize`, `browser_extract_text`, `browser_close`) share
+the one session. Each is a strict zod object over plain fields (`url`, `ref`, `text`, `submit`,
+`width`, `height`): never the id of a task or a session. A reference is letters and digits only, because it is the one thing that is put
 in a selector.
 
+- **Size of the page area (`browser_resize`).** `width` and `height` are whole numbers, 320 to
+  3840 and 320 to 2160 (`VIEWPORT_LIMITS`), refused outside them before anything reaches the page.
+  The driver sets the size the page is laid out in (`setViewportSize`, a call only the driver files
+  may make, by the lint rule) and keeps it for the page that takes this one's place when a visit
+  to a more private address replaces it; it lasts as long as the browser (a closed or crashed
+  browser starts at the default 1280 by 800 again). It does not move or resize a window: with a
+  window the size is the page area the agent set, whatever the window is. A browser with a window
+  starts with no fixed size, so the page follows the window when the user resizes it (measured: a
+  fixed size does not follow, and none does), until the agent sets one. A screenshot is a picture
+  of that area; at the largest size the quality is lowered (70, 45, 25, 10) until the picture is
+  within the byte limit, and only when not even the lowest fits is it refused with the fixed
+  sentence (a page of noise at 3840 by 2160 came to 708 KB).
 - **Policy and approval.** `browser_open` and `browser_navigate` hold the address to the URL policy
   and the block list before any browser starts (a refused address starts nothing and asks no one),
   then the visit goes through the guard, which asks about a new origin for that call. A click or a
@@ -340,6 +580,8 @@ chains of 301, 302 and 307 for documents and for requests a page makes, cookies 
 cookie set by a redirect response (see below), and an oversized asset, which is refused alone while
 the page goes on.
 
+A page can read the pixels or the CSS rules of an image or a stylesheet that its own origin redirects to another origin, which plain Chrome would not allow it (only a file that can be fetched without logging in, since nothing of the page goes along, and a public page still cannot reach this machine or the local network).
+
 What the default mode lets a page do, which is the biggest limit of all: **a page on an approved
 origin can send anything it holds, including text the agent typed into it, to any public origin,
 with no question.** Only a navigation of the page itself asks. A script, an image, a `fetch`, an
@@ -409,15 +651,18 @@ the requests Node sends, so a local server sees none.
 
 What does not work, and why:
 
-- **Streaming responses are buffered whole.** A request is made from Node and its body is read
-  to the end (up to `maxResponseBytes`, 10 MB, and the request time limit of 20 seconds) before the
-  page is given any of it. A server-sent events stream (`EventSource`), a long poll, video or audio
-  that streams, and a very large download therefore never start: the page sees no event and the
-  call fails at the limit. A single asset over the byte cap is refused (a script that large does
-  not run), and the failure is reported through `onProblem` only.
-- **WebSockets never connect.** The page is told the socket closed, at once. Chat, live
-  dashboards, collaborative editors and anything that needs a socket to render show their
-  "disconnected" state.
+- **Public streaming responses are buffered whole.** A request to a public address is made from
+  Node and its body is read to the end (up to `maxResponseBytes`, 10 MB, and the request time limit
+  of 20 seconds) before the page is given any of it. A server-sent events stream (`EventSource`), a
+  long poll, video or audio that streams, and a very large download from a public site therefore
+  never start: the page sees no event and the call fails at the limit. A single asset over the
+  byte cap is refused (a script that large does not run), and the failure is reported through
+  `onProblem` only. A local address streams (see the ticketed proxy above), for a fetch, an XHR and
+  an event stream; images, scripts, styles and documents are still buffered.
+- **WebSockets of a public site never connect.** The page is told the socket closed, at once.
+  Chat, live dashboards, collaborative editors and anything that needs a socket to render show
+  their "disconnected" state. A page on this machine or the local network gets its sockets
+  relayed (below), so a dev server's hot reload works; `wss:` is not relayed.
 - **The network client is not Chrome's.** Requests carry Chrome's headers but leave Node's TLS
   hello (measured: the JA3 hash a fingerprint service reports for the driver is the same as for a
   plain Node `fetch`, and it speaks HTTP/2 but not HTTP/3). A site that tells a browser from a

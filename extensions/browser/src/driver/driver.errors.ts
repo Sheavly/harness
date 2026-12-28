@@ -56,3 +56,41 @@ export class NoReachableAddressError extends Error {
     this.name = 'NoReachableAddressError';
   }
 }
+
+/**
+ * A browser with a window could not start, so it is started without one: reported to the host,
+ * never thrown. It holds the library's error as `cause` only, so no text of it is ever shown.
+ */
+export class HeadedLaunchFailedError extends Error {
+  constructor(options: ErrorOptions) {
+    super('The browser could not open a window, so it runs without one.', options);
+    this.name = 'HeadedLaunchFailedError';
+  }
+}
+
+/** The proxy refused a request: no ticket, a spent one, an address the guard refused, a redirect it cannot follow. */
+export class StreamRefusedError extends Error {
+  constructor() {
+    super('The request was refused.');
+    this.name = 'StreamRefusedError';
+  }
+}
+
+/**
+ * The network opened the connection of a relayed socket without handing it over, so it could be
+ * neither held back nor ended: the socket is closed before it carries anything, and the host is told.
+ */
+export class UntrackedConnectionError extends Error {
+  constructor() {
+    super('A relayed connection was not handed over, so it cannot be ended.');
+    this.name = 'UntrackedConnectionError';
+  }
+}
+
+/** A stream went over what one may carry in a window of time, and was ended. */
+export class StreamLimitError extends Error {
+  constructor() {
+    super('The stream carried more than it may.');
+    this.name = 'StreamLimitError';
+  }
+}

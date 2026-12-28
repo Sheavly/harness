@@ -5,9 +5,18 @@ import { describe, expect, it } from 'vitest';
 const SRC = path.join(import.meta.dirname, '..', '..');
 const DOORS = new Set([
   'driver/playwright-driver.service.ts',
+  // The running browser: the requests it serves, its pages and its windows.
+  'driver/playwright-browser.service.ts',
   'driver/playwright-page.service.ts',
+  // What every page is held to whatever it does: its dialogs, downloads, sockets and documents.
+  'driver/playwright-page-guards.service.ts',
+  // The size the agent set for the page area, kept for the page that takes a page's place.
+  'driver/playwright-page-viewport.service.ts',
   // Reads who made a request from what the library shows of it.
   'driver/playwright-request.service.ts',
+  'driver/playwright-relay-route.service.ts',
+  // Lets the browser make a streamed request through the proxy, with a ticket.
+  'driver/playwright-stream.service.ts',
   // Types only: the page's view of its browser.
   'driver/playwright-page.types.ts',
 ]);

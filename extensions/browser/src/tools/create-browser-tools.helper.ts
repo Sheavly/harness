@@ -3,9 +3,9 @@ import { createBrowserPageTools } from './browser-page.tool.js';
 import type { BrowserToolsServices } from './browser-tools.types.js';
 
 /**
- * The eight browser tools, over one session: `browser_open`, `browser_navigate`,
+ * The nine browser tools, over one session: `browser_open`, `browser_navigate`,
  * `browser_snapshot`, `browser_screenshot`, `browser_click`, `browser_type`,
- * `browser_extract_text` and `browser_close`. The names are the manifest's `tools`.
+ * `browser_resize`, `browser_extract_text` and `browser_close`. The names are the manifest's `tools`.
  */
 export function createBrowserTools(services: BrowserToolsServices) {
   return [...createBrowserPageTools(services), ...createBrowserActTools(services)];

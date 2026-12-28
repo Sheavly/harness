@@ -123,7 +123,8 @@ export async function createBackendHarness(
   const allExtensions = [
     createWebExtension({ webFetch, webSearch }),
     // A real browser for pages that need one, for every run. It starts on first use, asks before
-    // the first visit to each site, and needs a Chrome or Chromium that is already installed.
+    // the first visit to each site only when the user turned that on, and needs a Chrome or
+    // Chromium that is already installed.
     createBrowserExtension({ onProblem }),
     createAgentsExtension({ subAgentProvider, subAgentModels, summarizeWith, keepAgentHistory }),
     // For every run, coding or not. The folder it may import from is the one coding confines the

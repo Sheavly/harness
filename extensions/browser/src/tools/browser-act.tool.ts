@@ -1,9 +1,13 @@
 import { z } from 'zod';
 import { defineTool } from '@sheavly/core/tool/tool.utils';
-import { ELEMENT_REF_PATTERN } from '../driver/driver.constants.js';
+import { ELEMENT_REF_PATTERN, VIEWPORT_LIMITS } from '../driver/driver.constants.js';
 import { runBrowserAction } from './browser-action.helper.js';
 import { MAX_TYPED_CHARACTERS } from './browser-tools.constants.js';
-import { BROWSER_PROMPTS, screenshotDescription } from './browser-tools.prompt.js';
+import {
+  BROWSER_PROMPTS,
+  RESIZE_DESCRIPTION,
+  screenshotDescription,
+} from './browser-tools.prompt.js';
 import type { BrowserToolsServices } from './browser-tools.types.js';
 import { describeAction } from './browser-tools.utils.js';
 
@@ -94,6 +98,46 @@ function createTypeTool(services: BrowserToolsServices) {
   });
 }
 
+/** `browser_resize`: sets the size of the page area, within named limits. */
+function createResizeTool(services: BrowserToolsServices) {
+  return defineTool({
+    name: 'browser_resize',
+    description: RESIZE_DESCRIPTION,
+    inputSchema: z.strictObject({
+      width: z
+        .number()
+        .int()
+        .min(VIEWPORT_LIMITS.minWidth)
+        .max(VIEWPORT_LIMITS.maxWidth)
+        .describe(BROWSER_PROMPTS.width),
+      height: z
+        .number()
+        .int()
+        .min(VIEWPORT_LIMITS.minHeight)
+        .max(VIEWPORT_LIMITS.maxHeight)
+        .describe(BROWSER_PROMPTS.height),
+    }),
+    execute: async ({ input, signal, context }) => {
+      const location = await runBrowserAction({
+        services,
+        tool: 'browser_resize',
+        execution: { signal, context },
+        needsBrowser: true,
+        run: async (page) => {
+          await page.resize({ width: input.width, height: input.height, signal });
+
+          return page.location();
+        },
+      });
+
+      return describeAction({
+        done: `The page area is now ${input.width} by ${input.height} pixels.`,
+        location,
+      });
+    },
+  });
+}
+
 /** `browser_close`: ends the browser, and with it every cookie and everything it stored. */
 function createCloseTool(services: BrowserToolsServices) {
   return defineTool({
@@ -116,6 +160,7 @@ export function createBrowserActTools(services: BrowserToolsServices) {
     createScreenshotTool(services),
     createClickTool(services),
     createTypeTool(services),
+    createResizeTool(services),
     createCloseTool(services),
   ];
 }

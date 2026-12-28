@@ -1,6 +1,8 @@
 import type { Frame, Request } from 'playwright-core';
 import { reachOfDocuments } from '../url-policy/initiator-reach.utils.js';
 import type { AddressClass } from '../url-policy/url-policy.types.js';
+import type { FetchContext } from './fetch-rules.types.js';
+import { contextOf } from './fetch-rules.utils.js';
 import type { RequestSources } from './playwright-page.types.js';
 
 /** The frame of a request, or null when the browser has none to show (a popup, a new window). */
@@ -84,6 +86,17 @@ export class PlaywrightRequests {
     }
 
     return owner.floor.holds(reachOfDocuments(page.frames().map((each) => each.url())));
+  }
+
+  /** What the route shows of a request, as the rules of the Fetch standard need it. */
+  fetchContextOf(request: Request): FetchContext {
+    return contextOf({
+      headers: request.headers(),
+      resourceType: request.resourceType(),
+      frameUrl: frameOf(request)?.url() ?? '',
+      url: request.url(),
+      navigation: request.isNavigationRequest(),
+    });
   }
 
   /** The document a navigation request is about to run is remembered by the floor it belongs to. */

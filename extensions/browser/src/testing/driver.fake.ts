@@ -24,6 +24,8 @@ export class FakePage implements DriverPage {
   /** When set, the next page actions fail with it. */
   failure: PageFailure | undefined;
   closedCount = 0;
+  /** Every size the page area was set to, in order. */
+  readonly resized: { width: number; height: number }[] = [];
   /** Where the page is; a test may set it to a hostile title or the error page. */
   where: PageLocation = { url: 'about:blank', title: '' };
 
@@ -34,6 +36,7 @@ export class FakePage implements DriverPage {
       url: params.url,
       kind: 'navigation',
       reach: 'loopback',
+      named: true,
     });
 
     if (!verdict.allowed) {
@@ -80,6 +83,11 @@ export class FakePage implements DriverPage {
     }
 
     return this.content.screenshot;
+  }
+
+  async resize(params: { width: number; height: number }): Promise<void> {
+    this.failIfScripted();
+    this.resized.push({ width: params.width, height: params.height });
   }
 
   async click(params: { ref: string }): Promise<PageLocation> {

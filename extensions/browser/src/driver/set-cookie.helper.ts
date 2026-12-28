@@ -39,6 +39,7 @@ type Attributes = {
   httpOnly: boolean;
   sameSite: StoredCookie['sameSite'] | undefined;
   hasDomain: boolean;
+  partitioned: boolean;
 };
 
 /** An attribute with a value: it is kept only when the value is one a browser would read. */
@@ -66,6 +67,7 @@ function readAttributes(parts: readonly string[]): Attributes {
     httpOnly: false,
     sameSite: undefined,
     hasDomain: false,
+    partitioned: false,
   };
 
   for (const part of parts) {
@@ -82,6 +84,9 @@ function readAttributes(parts: readonly string[]): Attributes {
         break;
       case 'domain':
         attributes.hasDomain = true;
+        break;
+      case 'partitioned':
+        attributes.partitioned = true;
         break;
       default:
         applyValued({ attributes, name, value });
@@ -125,6 +130,24 @@ function keepsItsPrefix(params: { name: string; attributes: Attributes; path: st
   return true;
 }
 
+/** Whether a `Set-Cookie` header asks for a partitioned cookie (CHIPS). */
+export function isPartitionedSetCookie(header: string): boolean {
+  const [, ...parts] = header.split(';');
+
+  return readAttributes(parts).partitioned;
+}
+
+/**
+ * The `Set-Cookie` headers of a response the driver hands to the browser, without the partitioned
+ * ones. A response handed over this way is not the browser's own: the browser keeps its cookies
+ * without the partition of the page that asked, so a partitioned cookie would become one that goes
+ * to every site (measured: it was sent by a page of another site). A page can still set one by
+ * script, which the browser keeps in the right partition.
+ */
+export function withoutPartitionedCookies(setCookies: readonly string[]): string[] {
+  return setCookies.filter((header) => !isPartitionedSetCookie(header));
+}
+
 /**
  * The cookie a `Set-Cookie` header of a redirect response sets, for the browser to keep, or null
  * when a browser would refuse it or it is not one this extension takes. A redirect is followed here
@@ -132,7 +155,8 @@ function keepsItsPrefix(params: { name: string; attributes: Attributes; path: st
  * otherwise lose it. It is always a cookie of the host that sent it: a `Domain` attribute is
  * ignored, which is narrower than a browser's reading and so can never reach another site. A
  * `Secure` cookie from a page that is not https, one that breaks its prefix, and `SameSite=None`
- * without `Secure` are refused as a browser refuses them. `nowSeconds` is the time in seconds, a
+ * without `Secure` are refused as a browser refuses them, and so is a `Partitioned` one (its
+ * partition is not known here, and kept without it the cookie would be sent to every site). `nowSeconds` is the time in seconds, a
  * parameter so a test can fix it.
  */
 export function parseSetCookie(params: {
@@ -165,6 +189,9 @@ export function parseSetCookie(params: {
   const refused =
     (attributes.secure && !secureOrigin) ||
     (attributes.sameSite === 'None' && !attributes.secure) ||
+    // A partitioned cookie belongs to the top-level site of the request, which is not known here:
+    // kept as an ordinary cookie it would reach every site, so it is not kept.
+    attributes.partitioned ||
     !keepsItsPrefix({ name, attributes, path });
 
   if (refused || !['http:', 'https:'].includes(url.protocol)) {

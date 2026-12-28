@@ -16,6 +16,23 @@ export type PageServer = {
   close: () => Promise<void>;
 };
 
+/** A WebSocket server that never answers a frame or closes a connection, and what it holds open. */
+export type RawSocketServer = {
+  port: number;
+  /** How many connections it still holds open: one that its other end destroyed is not counted. */
+  alive: () => number;
+  /** How many connections were upgraded, in all. */
+  connections: () => number;
+  /** How many bytes it has written to the connections, when it was asked to push. */
+  pushed: () => number;
+  close: () => Promise<void>;
+};
+
+/** Another process that opens connections to a port over and over, until it is stopped. */
+export type SocketFlood = {
+  stop: () => Promise<void>;
+};
+
 /** A UDP socket and a TCP server on one loopback port that count what reaches them. */
 export type DecoySockets = {
   port: number;
@@ -28,6 +45,8 @@ export type DecoySockets = {
 
 /** A real browser with one page and nothing of the driver's request serving, for one test. */
 export type RawChrome = {
+  /** How many requests the browser's proxy has refused (it carries none without a ticket). */
+  refusedByProxy: () => number;
   profileDir: string;
   goto: (url: string) => Promise<void>;
   /** Runs a script in the page and gives back what it returned. */

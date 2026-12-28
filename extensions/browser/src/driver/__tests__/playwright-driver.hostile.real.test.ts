@@ -231,9 +231,9 @@ describe.skipIf(!executable)(
         const command = raw.replaceAll('\u0000', ' ');
 
         expect(command).toContain('--deny-permission-prompts');
-        expect(command).toContain('--proxy-server=http://127.0.0.1:1');
+        expect(command).toMatch(/--proxy-server=http:\/\/127\.0\.0\.1:[1-9]\d+/u);
         expect(command).toContain('--proxy-bypass-list=<-loopback>');
-        expect(command).toContain('--host-resolver-rules=MAP * ~NOTFOUND');
+        expect(command).toContain('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1');
         expect(command).toContain(`--user-data-dir=${world.profileDir}`);
       },
     );

@@ -2,6 +2,11 @@
 export type BrowserSettings = {
   /** Run without a window. */
   headless: boolean;
+  /**
+   * Ask the user before the first visit to each origin. Off by default: the URL policy decides
+   * alone, and no approvals service is needed to browse.
+   */
+  askBeforeVisit: boolean;
   /** Origins that need no approval; the built-in policy still refuses what it refuses. */
   allowedOrigins: readonly string[];
   /** Origins that are never visited; they win over the allowed ones. */

@@ -38,6 +38,7 @@ export function openOriginApprovals(params: {
     approvals,
     onProblem,
     timeoutMs,
+    ask: settings.askBeforeVisit,
     blockedOrigins: readOrigins({
       setting: 'browser.blocked-origins',
       entries: settings.blockedOrigins,

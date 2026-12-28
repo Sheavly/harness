@@ -7,6 +7,11 @@ import type { BrowserSettings } from './browser-settings.types.js';
 const manifest = readManifest(new URL('../../sheavly.json', import.meta.url));
 
 const HEADLESS = settingKey({ manifest, name: 'browser.headless', type: 'boolean' });
+const ASK_BEFORE_VISIT = settingKey({
+  manifest,
+  name: 'browser.ask-before-visit',
+  type: 'boolean',
+});
 const ALLOWED_ORIGINS = settingKey({
   manifest,
   name: 'browser.allowed-origins',
@@ -40,6 +45,7 @@ const ACTION_TIMEOUT_MS = settingKey({
 export function readBrowserSettings(settings: Settings): BrowserSettings {
   return {
     headless: settings.get(HEADLESS),
+    askBeforeVisit: settings.get(ASK_BEFORE_VISIT),
     allowedOrigins: settings.get(ALLOWED_ORIGINS),
     blockedOrigins: settings.get(BLOCKED_ORIGINS),
     blockThirdPartyRequests: settings.get(BLOCK_THIRD_PARTY),
