@@ -32,7 +32,7 @@ export function defineCatalogue<Out>(catalogue: Catalogue<Out>): Catalogue<Out> 
 }
 
 /** Whether `type` is an own key of `catalogue` holding a function, which an inherited key is not. */
-function hasRenderer(params: { catalogue: object; type: string }): boolean {
+export function hasRenderer(params: { catalogue: object; type: string }): boolean {
   const { catalogue, type } = params;
 
   return (

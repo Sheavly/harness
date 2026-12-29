@@ -84,7 +84,7 @@ export class UiRuntimeService implements UiRuntime {
     this.#frames = new FrameSourcesService({ ...(sources && { port: sources }), onThrow });
     this.#media = new MediaSessionsService({
       recordOf: (ref) => this.#store.records().find((record) => viewId(record) === viewId(ref)),
-      announced: () => this.#capabilities.components.includes('media'),
+      announced: () => this.#announcesMedia(),
       frames: this.#frames,
       port: actions,
       timers: timers ?? systemTimers(),
@@ -139,7 +139,12 @@ export class UiRuntimeService implements UiRuntime {
   }
 
   resolve(node: unknown): ViewComponent {
-    return resolve({ node, widthClass: this.#widthClass });
+    return resolve({ node, widthClass: this.#widthClass, media: this.#announcesMedia() });
+  }
+
+  /** Whether the UI announced `media`: its views keep a valid media component instead of its degradation. */
+  #announcesMedia(): boolean {
+    return this.#capabilities.components.includes('media');
   }
 
   subscribeView(params: { ref: ViewRef; listener: () => void }): () => void {
@@ -295,7 +300,11 @@ export class UiRuntimeService implements UiRuntime {
 
     if (cached) return cached;
 
-    const root = resolve({ node: record.root, widthClass: this.#widthClass });
+    const root = resolve({
+      node: record.root,
+      widthClass: this.#widthClass,
+      media: this.#announcesMedia(),
+    });
 
     this.#countNewDegraded(record);
 
