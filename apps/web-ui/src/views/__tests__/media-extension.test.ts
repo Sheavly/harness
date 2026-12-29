@@ -149,8 +149,11 @@ describe('a test extension streams frames to the page and gets the user’s inpu
       expect(first).toMatch(/^blob:/u);
       await new Promise((resolve) => setTimeout(resolve, 45));
       extension.frame(2);
+      // The old URL is revoked a moment before the page redraws, so each is waited for.
       await until(() => urls.revoked.length === 1);
-      expect(document.querySelector('img[data-state="live"]')?.getAttribute('src')).not.toBe(first);
+      await until(
+        () => document.querySelector('img[data-state="live"]')?.getAttribute('src') !== first,
+      );
 
       page.leave();
       await until(() => extension.left());
