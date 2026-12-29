@@ -47,10 +47,16 @@ describe('no extension in view code', () => {
           "// 'pdf' in a comment\nconst t = 'pdf viewer'; const u = 'search-box';\n",
         'apps/screen/src/views/__tests__/ok.test.ts': "const a = 'pdf';\n",
         'apps/screen/src/views/page.fake.ts': "const a = 'pdf';\n",
-        'apps/screen/src/testing/page.ts': "const a = 'pdf';\n",
+        'apps/screen/src/testing/page.fake.ts': "const a = 'pdf';\n",
         'apps/launcher/src/compose.ts': "import '@sheavly/pdf';\n",
       }),
     ).toEqual([]);
+  });
+
+  it('scans a file of a testing folder that is not a fake, as shipped code could import it', () => {
+    expect(
+      problems({ 'apps/screen/src/testing/page.constants.ts': "export const a = 'pdf';\n" }),
+    ).toEqual([expect.stringContaining('apps/screen/src/testing/page.constants.ts:1: names')]);
   });
 
   it('holds for the real apps: their view code names no extension', () => {

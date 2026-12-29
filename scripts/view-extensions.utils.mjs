@@ -7,8 +7,10 @@ import path from 'node:path';
 
 const UI_PACKAGES = ['@sheavly/ui-runtime', '@sheavly/ui-react'];
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
-// Tests, fakes and their fixtures may name an extension to drive the app; only shipped code counts.
-const EXEMPT = /(?:^|\/)(?:__tests__|testing|node_modules|dist)\/|\.(?:test|fake)\.[^/]+$/;
+// Test files and fakes may name an extension to drive the app; only shipped code counts. A
+// `testing/` folder is not exempt as such: a file in it that is not a `.fake.` module (a type, a
+// constant) could be imported by shipped code, so it is scanned.
+const EXEMPT = /(?:^|\/)(?:__tests__|node_modules|dist)\/|\.(?:test|fake)\.[^/]+$/;
 const STRING_LITERAL = /(['"`])([^'"`\n]*)\1/g;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
 
