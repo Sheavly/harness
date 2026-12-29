@@ -40,7 +40,7 @@ export function stateOf(item: CompletedToolCall): string {
   if (item.reason !== 'completed') return item.reason;
 
   if (item.task !== undefined)
-    return item.task.info.status === 'completed' ? 'done' : item.task.info.status;
+    {return item.task.info.status === 'completed' ? 'done' : item.task.info.status;}
 
   return item.result?.isError === true ? 'error' : 'done';
 }
