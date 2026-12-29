@@ -28,6 +28,21 @@ export type ImageRefusal =
 export type CheckedImage =
   { kind: 'ready'; blob: Blob } | { kind: 'refused'; reason: ImageRefusal };
 
+/** The width and height of a picture in pixels, as its own header says. */
+export type PictureSize = { width: number; height: number };
+
+/** Why a live frame is not drawn: what an image may be refused for, a size that is too big or unreadable, and an animation. */
+export type FrameRefusal = ImageRefusal | 'too_many_pixels' | 'unreadable_size' | 'animated';
+
+/** What checking a live frame comes to: a blob of a type the page made, or why not. */
+export type FrameCheck = { kind: 'ready'; blob: Blob } | { kind: 'refused'; reason: FrameRefusal };
+
+/** What the page knows of the live picture of a stream: none yet, one at a `blob:` address it made, or one it refused. */
+export type FrameState =
+  | { status: 'none' }
+  | { status: 'ready'; url: string }
+  | { status: 'refused'; reason: FrameRefusal };
+
 /** What the page knows of an image: on its way, ready at a `blob:` address it made, or not shown and why. */
 export type ImageState =
   | { status: 'loading' }
