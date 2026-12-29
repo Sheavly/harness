@@ -73,6 +73,17 @@ export class NoReachableAddressError extends Error {
 }
 
 /**
+ * A page's own request failed on the network: the server is not there, is too slow or sends too
+ * much, or its address may not be reached. The request fails in the page and nothing is reported.
+ */
+export class PageRequestError extends Error {
+  constructor(options: ErrorOptions) {
+    super('A request of the page failed.', options);
+    this.name = 'PageRequestError';
+  }
+}
+
+/**
  * A browser with a window could not start, so it is started without one: reported to the host,
  * never thrown. It holds the library's error as `cause` only, so no text of it is ever shown.
  */

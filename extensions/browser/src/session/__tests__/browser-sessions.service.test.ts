@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { until } from '@sheavly/testing/wait/until.fake';
-import { PageActionError } from '../../driver/driver.errors.js';
+import { DownloadRefusedError, PageActionError } from '../../driver/driver.errors.js';
 import { sessionWorld } from '../../testing/session-world.fake.js';
 
 describe('the one browser of a session', () => {
@@ -180,5 +180,20 @@ describe('calls on the one page', () => {
     await expect(waiting).rejects.toBeInstanceOf(PageActionError);
     await slow;
     expect(ran).toBe(false);
+  });
+
+  it('keep a refused download from the host, and report what fails in the browser', async () => {
+    const world = sessionWorld();
+
+    await world.visit('https://example.com');
+
+    const report = world.driver.browsers[0]?.params.onProblem;
+    // A hung browser times out: that is no page's failure, and the host must hear of it.
+    const hung = new DOMException('the browser did not close', 'TimeoutError');
+
+    report?.(new DownloadRefusedError());
+    report?.(hung);
+
+    expect(world.problems).toEqual([hung]);
   });
 });

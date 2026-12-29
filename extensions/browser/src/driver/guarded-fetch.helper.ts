@@ -4,6 +4,7 @@ import { withAbort } from '@sheavly/tools/web-fetch/abort.helper';
 import type { NetworkAccess } from './browser-driver.types.js';
 import { DROPPED_REQUEST_HEADERS, DROPPED_RESPONSE_HEADERS } from './driver.constants.js';
 import { ResponseLimitError } from './driver.errors.js';
+import { asRequestFailure } from './page-failure.utils.js';
 import type { HopResponse, HopSend } from './request-flow.types.js';
 
 /** The request headers the browser wants sent, without the ones that are the connection's own. */
@@ -53,6 +54,13 @@ async function readCapped(params: {
   }
 
   return Buffer.concat(chunks);
+}
+
+/** `fetchOnce` for a page's own request: a failure that is the page's is marked as one. */
+export function fetchForPage(params: Parameters<typeof fetchOnce>[0]): Promise<HopResponse> {
+  return fetchOnce(params).catch((caughtError: unknown) => {
+    throw asRequestFailure(caughtError);
+  });
 }
 
 /**

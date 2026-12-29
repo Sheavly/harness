@@ -71,6 +71,18 @@ export const NO_WEBRTC_SCRIPT = `(() => {
   }
 })();`;
 
+/** The network failure codes a page's own request or socket ends with: the server is the trouble. */
+export const PAGE_NETWORK_CODES: readonly string[] = [
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EPIPE',
+];
+
 /** An address in a text: a scheme, then everything up to a space or a quote. */
 export const ADDRESS_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>()]+/giu;
 
