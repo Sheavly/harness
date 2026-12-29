@@ -75,13 +75,41 @@ with `tsc -b` and then, through the npm `postbuild` hook, bundles the page with 
 `dist/client`, the folder `startGateway` serves. Vite is a development dependency only; the
 bundle is plain files and the gateway needs no Vite to serve it.
 
-The page shows one thing, the server's version, and an honest message when it cannot. It reads
-the one-time code from the address fragment and removes the fragment with `history.replaceState`
-in the first module it loads, before any other module has run, then posts the code to `/session`
-and asks `getHealth` through the
-gateway with the client's `gateway: true` mode: no token, no `Authorization` header, only the
-session cookie the browser keeps to itself. It has no router, no state library and no web
-storage.
+## Running it
+
+Start a server (`sheavly serve`), build the page once (`npm run build -w @sheavly/web-ui`), then run
+`sheavly web` (`--no-open` prints the link instead of opening a browser; `--dev-server <url>` serves
+the page from Vite). The command finds and verifies the server, starts the gateway and opens
+`http://127.0.0.1:<port>/#code=<one-time code>`. The code works once; a new tab with no session
+says to run `sheavly web` again.
+
+## What the page does
+
+It reads the one-time code from the address fragment, removes it with `history.replaceState` in the
+first module it loads, posts it to `/session`, and from then on reaches the backend only through
+the gateway with the client's `gateway: true` mode: no token, no `Authorization` header, only the
+session cookie. It has no router library, no state library and no web storage: where it is lives in
+the address fragment (`#/` the list, `#/c/<id>` a running conversation, `#/s/<id>` a stored one),
+so a reload or a second tab lands in the same place.
+
+- **The list** shows the running and the stored conversations; a new one is one button.
+- **A conversation** is read from its channels from the start (`attachChannels`) and followed, so
+  every tab, and the terminal, see the same thing. Replies, tool calls, prompts, approvals, the
+  task tree and usage are presented by the runtime's presenters (`src/conversation/`), merged with
+  the views channel into one feed, and drawn through the same catalogue as an extension's views:
+  the transcript (the one part that scrolls, following its end while you are at it), the status bar
+  (usage), panels (the task tree and an extension's, beside the chat on a wide page and folded
+  under it on a narrow one), notices, and **approvals docked above the prompt box**. No code names
+  an extension: [a repository test](../../scripts/__tests__/view-extensions.test.mjs) holds that.
+- **Prompts** are sent with Enter; one sent while a run goes on waits in the conversation's queue.
+  Stop shows while a run goes on; Close asks once more.
+- **A stored conversation** opens read-only (the server has no read of a stored history that does
+  not bring it back), with one explicit Resume.
+- **Streaming** changes only the view that changed: deltas are gathered for 50 ms and presented
+  once; a row is drawn again only when its own view changes; the newest 192 transcript items are
+  drawn and the rest counted.
+
+Out of scope here: attachments in prompts, settings and setup screens.
 
 | Page file                                    | What it does                                                                                    |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |

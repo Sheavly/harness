@@ -32,9 +32,6 @@
     "./dev-server/dev-server-target.utils": {
       "@sheavly/source": "./src/dev-server/dev-server-target.utils.ts",
       "default": "./dist/dev-server/dev-server-target.utils.js"
-    },
-    "./testing/conversation-page.fake": {
-      "@sheavly/source": "./src/testing/conversation-page.fake.ts"
     }
   },
   "dependencies": {
