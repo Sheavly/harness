@@ -270,8 +270,12 @@ approval offers exactly its options, and may check itself against the stored fix
   fixture through the runtime. A UI with real input wires its own events to the same two methods.
 - Overrides: a per-extension renderer for a view kind. They are optional, never required and never
   registered in a conformance run.
-- The native path for an extended component: the protocol reserves the names without schemas or a
-  degradation rule, so every extended component is unknown to `resolve` today.
+- The native path for an extended component other than `media`: the protocol reserves the names
+  without schemas or a degradation rule, so every one of them is unknown to `resolve` today. To
+  draw `media`, register a renderer for it (it announces `media`, and `resolve` then hands you the
+  component itself, valid and with no children, at the root or in a stack, section or list; read
+  it once against `mediaSchema`, draw its `alt` and `poster` and mount it with `runtime.media()`),
+  and your fixtures run with `capabilities.components: ['media']` ([media](media.md)).
 - A way to draw a component of a type this version does not know: the protocol keeps such a
   component in a view from a newer writer (as an opaque node: `type`, `id`, `alt`, `fallback`,
   `children`), the runtime holds the view, and `resolve` degrades the node (its `fallback`, else its

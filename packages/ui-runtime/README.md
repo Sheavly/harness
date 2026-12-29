@@ -10,7 +10,8 @@ UI's code (spec [§9.3](../../docs/ui-framework.md#93-fallback-algorithm-normati
 arrives as the wire carried it, escape sequences and bidi overrides included, so a renderer MUST
 draw strings as text and never interpret them (a terminal UI strips or escapes control characters
 with the protocol's text helpers, as the text UI does). Spec §9.3 rule 1 (an extended component a UI
-registered is kept) is not implemented: every extended component degrades today. A view holding a
+registered is kept) is implemented for `media` only: a UI that announced it gets a valid `media`
+component as it is, and every other extended component degrades today ([media](docs/media.md)). A view holding a
 component this version does not know is kept by the protocol (an opaque node) and degraded by
 `resolve`, so it reaches the UI as what that component falls back to and the unknown type never
 reaches a renderer (counted as `unknownComponents`: once for each node when a view is first held,
