@@ -1,5 +1,9 @@
 import type { DispatchRefusal, PortCall } from '../action/action.types.js';
-import type { OptionalSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import type {
+  ExtendedComponentType,
+  OptionalSurface,
+  WidthClass,
+} from '../catalogue/catalogue.types.js';
 import type { LiveEntry } from '../live/live.types.js';
 import type { ViewFeedEvent } from '../runtime/runtime.types.js';
 
@@ -100,14 +104,16 @@ export type FixtureExpectation = {
 /**
  * One conformance case, as data a UI of any language can run (it is also exported as JSON). The
  * UI announces only what `capabilities` says (core components and the `transcript` surface when
- * absent) and draws in `widthClass` (`medium` when absent).
+ * absent): its `surfaces` and its extended `components`, of which a UI announces those it has a
+ * renderer for and the fixture grants (none when absent, so a fixture that does not say draws what
+ * a UI that announces no extended component draws). It draws in `widthClass` (`medium` when absent).
  */
 export type Fixture = {
   /** `<group>/<case>`, unique. */
   name: string;
   /** The `CATALOGUE` entries (component types) and rules (`surface/status`, `patch/replace`) it exercises. */
   covers: string[];
-  capabilities?: { surfaces: OptionalSurface[] };
+  capabilities?: { surfaces: OptionalSurface[]; components?: ExtendedComponentType[] };
   widthClass?: WidthClass;
   input: FixtureInput;
   expect: FixtureExpectation;
