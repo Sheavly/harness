@@ -3,9 +3,9 @@ import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConversationHeader } from '../conversation-header.component.js';
 import { NOT_STARTED_STATUS } from '../../conversation/conversation.constants.js';
 import type { SessionStatus } from '../../conversation/conversation.types.js';
-import { ConversationHeader } from '../conversation-header.component.js';
 
 afterEach(cleanup);
 
