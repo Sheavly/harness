@@ -15,6 +15,7 @@ export const CHAT_TEXT = {
   back: 'All conversations',
   reconnect: 'Reconnect',
   approvalsEnded: 'This conversation has ended: these can no longer be answered.',
+  approvalsConnecting: 'Connecting: these cannot be answered until the conversation is read again.',
   approvalsLost:
     'The connection to this conversation was lost, so these may be out of date and cannot be answered here. Reconnect first.',
   hiddenApprovals: 'more are waiting and could not be shown here.',

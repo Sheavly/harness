@@ -2,18 +2,11 @@ import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import { useConversationSession } from '../conversation/use-conversation-session.helper.js';
 import { ConversationViews } from '../views/conversation-views.component.js';
 import { CHAT_TEXT } from './chat.constants.js';
-import type { SessionStatus } from '../conversation/conversation.types.js';
 import type { ScreenProps } from './chat.types.js';
 import { ConversationHeader } from './conversation-header.component.js';
+import { approvalsLockedReason } from './approvals-lock.utils.js';
 import { PromptBox } from './prompt-box.component.js';
 import { useConversationTitle } from './use-conversation-title.helper.js';
-
-/** Why the approvals cannot be answered now, in the page's words: the conversation ended, or the stream is lost. */
-function approvalsLockedReason(status: SessionStatus): string | undefined {
-  if (status.phase === 'ended') return CHAT_TEXT.approvalsEnded;
-
-  return status.phase === 'failed' || status.viewsLost ? CHAT_TEXT.approvalsLost : undefined;
-}
 
 /**
  * One running conversation: its header, the views the runtime draws for it (the transcript, the

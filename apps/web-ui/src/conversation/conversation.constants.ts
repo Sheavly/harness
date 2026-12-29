@@ -53,6 +53,7 @@ export const PROBLEM_TEXT = {
   stop: 'Stop could not be sent.',
   close: 'The conversation could not be closed.',
   skip: 'The approvals could not be skipped.',
+  skipSome: 'Some approvals could not be skipped; the others were.',
 } as const;
 
 /** What the page knows of a conversation before its session is made. */

@@ -117,18 +117,26 @@ export class ConversationSession {
    * is never left waiting for a request nobody can see.
    */
   async skipApprovals(ids: readonly ApprovalId[]): Promise<void> {
-    await this.#request({
-      problem: PROBLEM_TEXT.skip,
-      run: () =>
-        Promise.all(
-          ids.map((approval) =>
-            this.#client.send('answerApproval', {
-              id: this.#id,
-              approval,
-              body: { response: { decision: 'skip' } },
-            }),
-          ),
-        ),
+    // allSettled: one refusal must not hide that the others went through.
+    const results = await Promise.allSettled(
+      ids.map((approval) =>
+        this.#client.send('answerApproval', {
+          id: this.#id,
+          approval,
+          body: { response: { decision: 'skip' } },
+        }),
+      ),
+    );
+    const failed = results.filter(({ status }) => status === 'rejected').length;
+
+    if (failed === 0) {
+      this.#change({ problem: undefined });
+
+      return;
+    }
+
+    this.#change({
+      problem: failed === ids.length ? PROBLEM_TEXT.skip : PROBLEM_TEXT.skipSome,
     });
   }
 
