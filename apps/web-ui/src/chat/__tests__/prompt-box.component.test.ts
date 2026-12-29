@@ -35,6 +35,28 @@ describe('the prompt box', () => {
     });
   });
 
+  it('sends a prompt once for two quick Enters, and for Enter and a click, while the first is in flight', async () => {
+    let release: (taken: boolean) => void = () => undefined;
+    const onSend = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+    );
+
+    render(createElement(PromptBox, { status: live, onSend, onStop: vi.fn() }));
+    await userEvent.type(box(), 'once');
+    await userEvent.keyboard('{Enter}{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+
+    release(true);
+    await vi.waitFor(() => {
+      expect((box() as HTMLTextAreaElement).value).toBe('');
+    });
+  });
+
   it('keeps the text when the server did not take it', async () => {
     const { onSend } = mount({ taken: false });
 

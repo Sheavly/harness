@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type SyntheticEvent, type KeyboardEvent } from 'react';
 import type { SessionStatus } from '../conversation/conversation.types.js';
 import { CHAT_TEXT } from './chat.constants.js';
 import type { PromptBoxProps } from './chat.types.js';
@@ -38,13 +38,23 @@ export function PromptBox(props: PromptBoxProps) {
   const { status, onSend, onStop } = props;
   const [text, setText] = useState('');
   const open = status.phase === 'live';
-  const canSend = open && text.trim() !== '';
+  // A ref, not state: two Enters, or Enter and a click, can arrive before a render shows the first.
+  const sending = useRef(false);
+  const [inFlight, setInFlight] = useState(false);
+  const canSend = open && !inFlight && text.trim() !== '';
   const send = () => {
-    if (!canSend) return;
+    if (!canSend || sending.current) return;
 
-    void onSend(text).then((taken) => {
-      if (taken) setText('');
-    });
+    sending.current = true;
+    setInFlight(true);
+    void onSend(text)
+      .then((taken) => {
+        if (taken) setText('');
+      })
+      .finally(() => {
+        sending.current = false;
+        setInFlight(false);
+      });
   };
 
   return (
