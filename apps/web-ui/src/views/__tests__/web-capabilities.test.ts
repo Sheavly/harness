@@ -19,21 +19,21 @@ describe('what the web UI announces to the runtime', () => {
     );
   });
 
-  it('holds no extended component, so every extended one arrives degraded, and draws the status bar, panels and notifications', () => {
+  it('holds only `media` of the extended components, so every other arrives degraded, and draws the status bar, panels and notifications', () => {
     expect(webCapabilities()).toEqual({
-      components: [],
+      components: ['media'],
       surfaces: ['status', 'panel', 'notification'],
     });
     expect(WEB_ANNOUNCED_SURFACES).toEqual(['status', 'panel', 'notification']);
   });
 
-  it('tells the server the same: its components and surfaces, the catalogue it is written with and the sources it follows', () => {
+  it('tells the server the same: its components and surfaces, the catalogue it is written with, the sources it follows (frames among them) and the input it takes', () => {
     expect(webAttachedUi()).toEqual({
       catalogue: { major: 1, minor: 0 },
-      components: [],
+      components: ['media'],
       surfaces: ['status', 'panel', 'notification'],
-      sources: ['node-output', 'node-entries'],
-      input: [],
+      sources: ['node-output', 'node-entries', 'frames'],
+      input: ['pointer', 'wheel', 'key', 'text'],
     });
     expect(attachedUiCapabilitiesSchema.safeParse(webAttachedUi()).success).toBe(true);
   });
@@ -64,14 +64,14 @@ describe('the announcement follows the catalogue and the surfaces, so it cannot 
 
   it('announces a component the catalogue gains, and only that one', () => {
     expect(capabilitiesOf({ catalogue: withExtra, surfaces: [] })).toEqual({
-      components: ['row'],
+      components: ['row', 'media'],
       surfaces: [],
     });
   });
 
   it('announces a surface the page starts to draw, and only that one', () => {
     expect(capabilitiesOf({ catalogue: webCatalogue, surfaces: ['status'] })).toEqual({
-      components: [],
+      components: ['media'],
       surfaces: ['status'],
     });
   });

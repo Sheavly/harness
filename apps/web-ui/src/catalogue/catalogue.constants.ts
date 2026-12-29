@@ -56,6 +56,45 @@ export const PAGE_DIRECTIONS = ['prev', 'next'] as const;
 /** The size an image is drawn in when its view names none, or a word that is not one of the three. */
 export const DEFAULT_IMAGE_SIZE = 'medium';
 
+/** How many pixels one line and one page of a wheel turn are, for a browser that counts in them. */
+export const PIXELS_PER_LINE = 16;
+export const PIXELS_PER_PAGE = 800;
+
+/** The words the stylesheet has for the proportions of a live picture not yet drawn, and where each begins (width over height). */
+export const MEDIA_ASPECT_WORDS = ['widescreen', 'wide', 'standard', 'square', 'tall'] as const;
+export const MEDIA_ASPECT_STEPS: readonly {
+  word: (typeof MEDIA_ASPECT_WORDS)[number];
+  from: number;
+}[] = [
+  { word: 'widescreen', from: 1.7 },
+  { word: 'wide', from: 1.4 },
+  { word: 'standard', from: 1.15 },
+  { word: 'square', from: 0.9 },
+];
+
+/** The most pictures the page keeps across a change of layout: one for each stream, and the runtime follows four. */
+export const MAX_KEPT_FRAMES = 4;
+
+/**
+ * The words of a live media component. They are the page's own, never a view's: the picture is the
+ * only thing of the view in it, and what the user is told about where their typing goes is not
+ * something an extension gets to word.
+ */
+export const MEDIA_TEXT = {
+  unavailable: 'live view not available here',
+  waiting: 'waiting for the first picture',
+  ended: 'the live view has ended',
+  failed: 'the live view was lost',
+  refused: 'a picture of the live view was not shown',
+  canCapture: 'Press Enter or click to type into this view. Escape gives the keyboard back.',
+  pointerOnly: 'Pointer and scroll are sent to this view while they are over it.',
+  captured: 'Keyboard captured',
+  capturedLine: 'Everything you type goes to the view, and nowhere else. Press Escape to release.',
+  approval: 'An approval is waiting for your answer. Press Escape to release the keyboard first.',
+  to: 'Typing goes to extension',
+  picture: 'live picture',
+} as const;
+
 /** The align a column is drawn with when its view names none, or a word that is not one of the three. */
 export const DEFAULT_ALIGN = 'start';
 

@@ -291,6 +291,11 @@
   padding: 0 0.75rem;
 }
 
+/* A panel that holds a live view, folded under the chat: room for the picture, not a strip of it. */
+.sw-panels:has(.sw-media) {
+  max-height: 70%;
+}
+
 .sw-conversation[data-width='wide'] .sw-panels {
   flex-basis: 26rem;
   max-height: none;

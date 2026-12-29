@@ -773,6 +773,140 @@ textarea.sw-field-input {
   margin: 0;
 }
 
+/*
+ * A live view: the picture is one button, so the keyboard reaches it. Before the first picture its
+ * room has the proportions of the nearest word (`data-aspect`); a captured keyboard is drawn with a
+ * thick outline (which forced colours keep) and a loud notice, never by colour alone.
+ */
+.sw-media {
+  /* The picture scales to the room there is: no wider than its box, and no taller than this, which
+     its width follows by the proportions of its aspect word. The stage is exactly the picture, so
+     the fractions input is placed by are those of what the user sees. */
+  --sw-media-max-height: 50vh;
+
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sw-space) / 4);
+  max-width: 100%;
+  margin: 0;
+}
+
+.sw-media-stage {
+  --sw-media-ratio: 1.7778;
+
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, calc(var(--sw-media-max-height) * var(--sw-media-ratio)));
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--sw-rule);
+  background: var(--sw-page-bg);
+  color: inherit;
+  font: inherit;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sw-media-stage[data-aspect='wide'] {
+  --sw-media-ratio: 1.6;
+}
+
+.sw-media-stage[data-aspect='standard'] {
+  --sw-media-ratio: 1.3333;
+}
+
+.sw-media-stage[data-aspect='square'] {
+  --sw-media-ratio: 1;
+}
+
+.sw-media-stage[data-aspect='tall'] {
+  --sw-media-ratio: 0.75;
+}
+
+.sw-media-stage[data-captured='true'] {
+  outline: 4px solid var(--sw-focus);
+  outline-offset: 2px;
+}
+
+.sw-media-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.sw-media-picture[data-state='empty'] {
+  background: var(--sw-page-bg);
+}
+
+.sw-media-picture[data-aspect='widescreen'] {
+  aspect-ratio: 16 / 9;
+}
+
+.sw-media-picture[data-aspect='wide'] {
+  aspect-ratio: 16 / 10;
+}
+
+.sw-media-picture[data-aspect='standard'] {
+  aspect-ratio: 4 / 3;
+}
+
+.sw-media-picture[data-aspect='square'] {
+  aspect-ratio: 1 / 1;
+}
+
+.sw-media-picture[data-aspect='tall'] {
+  aspect-ratio: 3 / 4;
+}
+
+.sw-media figcaption,
+.sw-media-title,
+.sw-media-status {
+  margin: 0;
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+.sw-media-capture {
+  margin: 0;
+  padding: calc(var(--sw-space) / 2);
+  border: 1px solid var(--sw-rule);
+  color: var(--sw-muted);
+  font-size: 0.875rem;
+}
+
+/* Captured: a bar over the top of the window (the component renders it into the body), so it is
+   in view whatever the size, scroll position or panel the picture is in, and above all of them. */
+.sw-media-capture[data-state='captured'] {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483647;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: calc(var(--sw-space) / 2) var(--sw-space);
+  border: 0;
+  border-bottom: 4px solid var(--tone-border);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-size: 1rem;
+}
+
+.sw-media-capture p {
+  margin: 0;
+}
+
+.sw-media-capture-title {
+  font-weight: 700;
+}
+
+.sw-media-capture-title::before {
+  content: '\25cf  ';
+}
+
+.sw-media-capture-approval {
+  margin-top: calc(var(--sw-space) / 4);
+  font-weight: 700;
+}
+
 /* A reader who asked for less motion gets none. */
 @media (prefers-reduced-motion: reduce) {
   * {

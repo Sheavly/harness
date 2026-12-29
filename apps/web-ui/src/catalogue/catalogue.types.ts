@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ClipboardEvent, PointerEvent, ReactNode, RefObject } from 'react';
 import type {
   ComponentId,
   ViewField,
@@ -10,6 +10,15 @@ import type {
 } from '@sheavly/protocol/view/view.types';
 import type { ViewFrameRender } from '@sheavly/ui-react/provider/provider.types';
 import type { RenderContext, WidthClass } from '@sheavly/ui-runtime/catalogue/catalogue.types';
+import type { MediaFrame } from '@sheavly/ui-runtime/frames/frames.types';
+
+/**
+ * The newest frame of each live stream, by the extension that owns it and the stream's name, which
+ * a conversation's page keeps while a change of layout replaces the runtime that holds the
+ * streams, so the picture is not blank until the new runtime hears one. Frames are what the
+ * runtime handed over, untrusted as ever, and are checked again whenever one is drawn.
+ */
+export type KeptFrames = Map<string, MediaFrame>;
 
 /** What the attribution frame of a view is called with: who the view belongs to, and the view. */
 export type AttributionFrameProps = Parameters<ViewFrameRender>[0];
@@ -180,4 +189,53 @@ export type TableGridProps = {
   context: RenderContext<ReactNode>;
   sort: SortOfTable | undefined;
   controls: TableControls | undefined;
+};
+
+/** What `useMediaStage` hands a live picture: the element its positions are measured against, and its pointer and paste handlers. */
+export type MediaStageInput = {
+  ref: RefObject<HTMLButtonElement | null>;
+  props: {
+    onPointerDown: (event: PointerEvent<HTMLElement>) => void;
+    onPointerUp: (event: PointerEvent<HTMLElement>) => void;
+    onPointerMove: (event: PointerEvent<HTMLElement>) => void;
+    onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
+    onPointerCancel: (event: PointerEvent<HTMLElement>) => void;
+    onContextMenu: (event: { preventDefault: () => void }) => void;
+    onPaste: (event: ClipboardEvent<HTMLElement>) => void;
+  };
+};
+
+/** Which modifier keys an event of the browser holds: all that the wire's `mods` is made from. */
+type PressedKeys = { shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean };
+
+/** Where the picture of a media component is on the screen, to turn a position into a fraction of it. */
+type PictureRect = { left: number; top: number; width: number; height: number };
+
+/**
+ * A pointer event of the browser, what it did, and where the picture is. `button` says which
+ * button a `up` is for when the event does not (a pointer that left with a button held).
+ */
+export type PointerGesture = {
+  phase: 'down' | 'up' | 'move';
+  button?: number;
+  event: PressedKeys & { clientX: number; clientY: number; button: number; buttons: number };
+  rect: PictureRect;
+};
+
+/** A wheel event of the browser, and where the picture is. */
+export type WheelGesture = {
+  event: PressedKeys & {
+    clientX: number;
+    clientY: number;
+    deltaX: number;
+    deltaY: number;
+    deltaMode: number;
+  };
+  rect: PictureRect;
+};
+
+/** A key event of the browser and whether it went down or up. */
+export type KeyGesture = {
+  phase: 'down' | 'up';
+  event: PressedKeys & { key: string; code: string };
 };

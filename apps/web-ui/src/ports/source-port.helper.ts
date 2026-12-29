@@ -1,3 +1,4 @@
+import { followFrames } from '@sheavly/client/live/follow-frames.helper';
 import { followNode } from '@sheavly/client/nodes/follow-node.helper';
 import type { NodeChannelEntry } from '@sheavly/client/nodes/nodes.types';
 import { nodeIdSchema } from '@sheavly/protocol/node/node.validator';
@@ -83,7 +84,9 @@ async function* entriesOf(
  * The live sources of conversation `id`, as the runtime reads them through the client: a command's
  * or a service's output (its last `MAX_TAIL_BYTES`, so the first line may be partial; a node of
  * another kind has none and its source ends at once) and an extension node's entries (their last
- * `MAX_TAIL`, of the types asked for). What arrives is untrusted and the runtime treats it so.
+ * `MAX_TAIL`, of the types asked for) and an extension's live frames (the client's `followFrames`,
+ * which never reconnects: a lost stream is failed, and following it again starts afresh). What
+ * arrives is untrusted and the runtime treats it so.
  */
 export function sourcePortOf(params: { client: WebClient; id: ConversationId }): SourcePort {
   const { client, id } = params;
@@ -91,5 +94,6 @@ export function sourcePortOf(params: { client: WebClient; id: ConversationId }):
   return {
     nodeOutput: ({ node, signal }) => outputOf({ client, id, node, signal }),
     nodeEntries: ({ node, types, signal }) => entriesOf({ client, id, node, signal, types }),
+    frames: ({ streams, signal }) => followFrames({ client, id, streams: [...streams], signal }),
   };
 }
