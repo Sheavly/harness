@@ -32,7 +32,7 @@ export type CallNode = { id: NodeId; state: TreeNodeState };
 export type ToolHeader = RunningToolCall & { callId?: CallId };
 
 /** What is drawn of one thing in the transcript, by kind, and where it stands in the write order. */
-export type Slot = {
+export type TranscriptSlot = {
   order: number;
   at: number;
   /** The key of the view drawn for it now; none while it is not drawn (left out, or not yet). */

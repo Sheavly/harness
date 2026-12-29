@@ -7,14 +7,20 @@ import {
 import { presentMessage } from '@sheavly/ui-runtime/presenters/present-message.utils';
 import type { PresentedView } from '@sheavly/ui-runtime/presenters/presenters.types';
 import { MAX_TRANSCRIPT_ITEMS } from './conversation.constants.js';
-import type { CallNode, NoticeKind, Slot, ToolHeader, ViewSink } from './conversation.types.js';
+import type {
+  CallNode,
+  NoticeKind,
+  TranscriptSlot,
+  ToolHeader,
+  ViewSink,
+} from './conversation.types.js';
 import { presentNotice, presentPrompt, withNodeState } from './page-views.utils.js';
 
 /** Where a slot sits in the write order, and when it was written. */
 type Place = { order: number; at: number };
 
 /** The view a slot is drawn as: a presenter's, whatever the slot holds so far. */
-function viewOf(slot: Slot): PresentedView {
+function viewOf(slot: TranscriptSlot): PresentedView {
   const context = slot.node === undefined ? {} : { node: slot.node };
 
   switch (slot.kind) {
@@ -45,7 +51,7 @@ function viewOf(slot: Slot): PresentedView {
  */
 export class TranscriptSlots {
   readonly #sink: ViewSink;
-  readonly #slots = new Map<string, Slot>();
+  readonly #slots = new Map<string, TranscriptSlot>();
   readonly #marked = new Set<string>();
   /** The slots inside the window, kept until a slot is added or moved; none means all are in. */
   #inside: ReadonlySet<string> | undefined;
@@ -243,7 +249,7 @@ export class TranscriptSlots {
     this.#takeOutOutside(inside);
   }
 
-  #add(key: string, slot: Slot): void {
+  #add(key: string, slot: TranscriptSlot): void {
     if (this.#slots.has(key)) return;
 
     this.#slots.set(key, slot);
