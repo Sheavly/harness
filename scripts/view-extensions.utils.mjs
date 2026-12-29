@@ -25,7 +25,7 @@ function subfolders(dir) {
 }
 
 /** Every extension under `extensions/` as `{ folder, names, packageName }`; names are its folder and manifest name. */
-export function readExtensions(root) {
+function readExtensions(root) {
   return subfolders(path.join(root, 'extensions')).map((folder) => {
     const dir = path.join(root, 'extensions', folder);
     const manifest = readJson(path.join(dir, 'sheavly.json'));
@@ -44,7 +44,7 @@ export function readExtensions(root) {
  * runtime or React layer and that have a `src/catalogue/` folder. An app joins the guard the day it
  * gets a catalogue, so one still on its own extension-aware rendering is not yet held to it.
  */
-export function listUiApps(root) {
+function listUiApps(root) {
   return subfolders(path.join(root, 'apps')).filter((app) => {
     const pkg = readJson(path.join(root, 'apps', app, 'package.json'));
     const dependencies = { ...pkg.dependencies, ...pkg.devDependencies };
