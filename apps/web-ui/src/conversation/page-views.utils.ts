@@ -1,0 +1,58 @@
+import type { MessageId } from '@sheavly/protocol/message/message.types';
+import type { ViewComponent } from '@sheavly/protocol/view/view.types';
+import { ui } from '@sheavly/ui/builders/builders.utils';
+import { normaliseView } from '@sheavly/ui/normalise/normalise.utils';
+import type { PresentedView } from '@sheavly/ui-runtime/presenters/presenters.types';
+import {
+  KEY_UNSAFE,
+  UNSHOWN,
+  NOTICE_TEXT,
+  NOTICE_TITLE,
+  PROMPT_TITLE,
+  VIEW_KEY,
+} from './conversation.constants.js';
+import type { NoticeKind } from './conversation.types.js';
+
+/** The part of a key an id makes: lowercase, with anything a key does not hold as `-`. */
+function slugOf(id: string): string {
+  return id.toLowerCase().replaceAll(KEY_UNSAFE, '-').slice(0, 100);
+}
+
+/** A one-line text as the root of a view of the harness, through the host's normalisation. */
+function textRoot(params: { content: string; tone?: 'danger' | 'warning' }): ViewComponent {
+  const normalised = normaliseView(
+    ui.text({ content: params.content, ...(params.tone && { tone: params.tone }) }),
+  );
+
+  return normalised.ok ? normalised.view : UNSHOWN;
+}
+
+/**
+ * What the user sent, as a transcript view of the harness. It is the user's own text and is drawn as
+ * text (never markdown); the title says whose it is, since the frame names the harness as owner.
+ */
+export function presentPrompt(params: { messageId: MessageId; text: string }): PresentedView {
+  return {
+    owner: { by: 'harness' },
+    key: `${VIEW_KEY.prompt}.${slugOf(params.messageId)}`,
+    surface: 'transcript',
+    title: PROMPT_TITLE,
+    root: textRoot({ content: params.text }),
+  };
+}
+
+/** A notice as a view of the harness on the notification surface, keyed by what it is about. */
+export function presentNotice(params: { kind: NoticeKind; about: string }): PresentedView {
+  const { kind, about } = params;
+
+  return {
+    owner: { by: 'harness' },
+    key: `${VIEW_KEY.notice}.${kind}.${slugOf(about)}`,
+    surface: 'notification',
+    title: NOTICE_TITLE[kind],
+    root: textRoot({
+      content: NOTICE_TEXT[kind],
+      tone: kind === 'storage-failed' ? 'danger' : 'warning',
+    }),
+  };
+}

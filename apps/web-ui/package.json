@@ -37,6 +37,7 @@
   "dependencies": {
     "@sheavly/client": "^0.0.0",
     "@sheavly/protocol": "^0.1.0",
+    "@sheavly/ui": "^0.0.0",
     "@sheavly/ui-react": "^0.0.0",
     "@sheavly/ui-runtime": "^0.0.0",
     "react": "^19.3.1",

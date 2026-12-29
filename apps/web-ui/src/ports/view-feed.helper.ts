@@ -2,8 +2,7 @@ import { RefusedError, StreamEndedError } from '@sheavly/client/errors/client.er
 import type { ViewsFrameEvent } from '@sheavly/client/views/views.types';
 import { watchViews } from '@sheavly/client/views/watch-views.helper';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
-import type { ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
-import type { WebClient } from './ports.types.js';
+import type { ChannelViewFeed, WebClient } from './ports.types.js';
 
 /** What the feed does with the one watch it holds, from its start to its end. */
 type Following = {
@@ -35,7 +34,7 @@ export function viewFeedOf(params: {
   client: WebClient;
   id: ConversationId;
   onFailure: (error: unknown) => void;
-}): ViewFeed {
+}): ChannelViewFeed {
   const { client, id, onFailure } = params;
   const listeners = new Set<(event: ViewsFrameEvent) => void>();
   let following: Following | undefined;
