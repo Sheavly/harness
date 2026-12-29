@@ -78,7 +78,8 @@ it imports no `react`, `react-dom`, `ink` or `node:` module in its source.
 
 ## Deliberately not here
 
-- Overrides (per-extension renderers) and presenters (views a host writes itself).
+- Overrides (per-extension renderers). The harness's own items are presented by `presenters/`
+  ([presenters](presenters.md)), which are pure functions over typed data and hold no state.
 - A way for a catalogue renderer to reach `dispatch` and `local` through its `RenderContext`: a
   binding hands them to its components its own way, so the context stays what a non-interactive UI
   needs.

@@ -237,9 +237,33 @@ fixture, feed `input.events` to your implementation of the fold (or resolve `inp
 and check `expect` against what a user sees. The package's `exports` map has no entry for it: the
 layout check allows only whole file kinds, so read it by path.
 
+## 6. The harness's own items: presenters
+
+Tool calls, approvals, tasks and usage need no code of yours: the runtime's presenters
+(`presenters/`, [presenters](presenters.md)) are pure functions that turn the typed items, approval
+requests, nodes and usage into views owned by `harness`, with core components only. You put a
+`PresentedView` where its `surface` says and draw it with your catalogue, as you draw an extension's:
+
+```ts
+const view = presentApproval(request); // { owner: { by: 'harness' }, key, surface: 'panel', title, root }
+```
+
+What you wire for them is the harness half of the action port, which you already have for a view
+that sends a harness action: `answer-approval`, `cancel-node`, `message-node` and `stop`, a closed
+table (`HARNESS_ACTIONS`, [actions](actions.md)) with each call's arguments checked exactly. An
+approval view offers exactly the options the request offers and nothing a request's text says; a
+`log` bound to a node's output is followed through the `SourcePort` like any bound log.
+
+**A UI that is not built on this runtime must reimplement the presenters.** Implementing the
+catalogue alone does not give a UI the built-ins: it follows [the presenters page](presenters.md),
+including the markdown of a reply, the escape rule for what a model wrote and the rule that an
+approval offers exactly its options, and may check itself against the stored fixtures
+(`presentedFixtures()`).
+
 ## What is deliberately not here
 
-- Built-in presenters (a view a host writes itself): the runtime has none.
+- Presenters for what only an app knows: the runtime presents the harness's own items, approvals,
+  nodes and usage ([presenters](presenters.md)), not an app's.
 - A way for a catalogue renderer to reach `dispatch` and `local` through its `context`: a binding
   hands them to its components its own way.
 - Input of its own: the text UI has no gestures, so its mount performs each one of an interaction

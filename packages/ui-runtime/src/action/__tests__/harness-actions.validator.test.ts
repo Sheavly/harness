@@ -59,6 +59,37 @@ describe('parseHarnessCall', () => {
     );
   });
 
+  it('takes the message of a skip_with_message answer from the one typed field', () => {
+    const payload = { approval: 'ap-1', response: { decision: 'skip_with_message' } };
+
+    expect(
+      parseHarnessCall({ name: 'answer-approval', payload, values: { message: 'use git status' } }),
+    ).toEqual({
+      name: 'answer-approval',
+      approval: 'ap-1',
+      response: { decision: 'skip_with_message', message: 'use git status' },
+    });
+  });
+
+  it.each([
+    { values: undefined },
+    { values: { message: '   ' } },
+    { values: { message: 'x', decision: 'approve' } },
+    { values: { text: 'x' } },
+  ])('refuses a skip_with_message answer without exactly a message: %j', ({ values }) => {
+    const payload = { approval: 'ap-1', response: { decision: 'skip_with_message' } };
+
+    expect(parseHarnessCall({ name: 'answer-approval', payload, values })).toBeUndefined();
+  });
+
+  it('never lets a typed value change the decision of another answer', () => {
+    const payload = { approval: 'ap-1', response: approve };
+
+    expect(
+      parseHarnessCall({ name: 'answer-approval', payload, values: { message: 'x' } }),
+    ).toBeUndefined();
+  });
+
   it('builds cancel-node and stop', () => {
     expect(
       parseHarnessCall({ name: 'cancel-node', payload: { node: 'agent-2' }, values: undefined }),

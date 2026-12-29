@@ -109,12 +109,16 @@ one: `component` is the opaque node's own id when it has one. A child the fallba
 A harness view reaches the four actions that have a route today, each with its arguments checked
 exactly (an extra key, a wrong type or a value where none is taken is refused):
 
-| Action            | `payload` (the author's)                        | `values` (the user's) | `HarnessCall`                  |
-| ----------------- | ----------------------------------------------- | --------------------- | ------------------------------ |
-| `answer-approval` | `{ approval, response }` (an approval response) | none                  | `{ name, approval, response }` |
-| `cancel-node`     | `{ node }`                                      | none                  | `{ name, node }`               |
-| `message-node`    | `{ node }`                                      | `{ text }`            | `{ name, node, text }`         |
-| `stop`            | none (or `{}`)                                  | none                  | `{ name }`                     |
+| Action            | `payload` (the author's)                        | `values` (the user's)  | `HarnessCall`                  |
+| ----------------- | ----------------------------------------------- | ---------------------- | ------------------------------ |
+| `answer-approval` | `{ approval, response }` (an approval response) | none, or `{ message }` | `{ name, approval, response }` |
+| `cancel-node`     | `{ node }`                                      | none                   | `{ name, node }`               |
+| `message-node`    | `{ node }`                                      | `{ text }`             | `{ name, node, text }`         |
+| `stop`            | none (or `{}`)                                  | none                   | `{ name }`                     |
+
+An `answer-approval` whose payload response is `{ decision: 'skip_with_message' }` takes the one
+value `message` (a form's text field), which becomes the response's message; any other response is
+sent whole from the payload, with no values. A field never picks the decision.
 
 The node of `message-node` always comes from the author's payload and only the text from the user's
 values: a form field called `node` cannot pick the target. The names are `HARNESS_ACTIONS`; the
