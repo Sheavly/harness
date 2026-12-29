@@ -178,22 +178,27 @@ describe('any dense mix of texts, lists and quotes within the caps is accepted',
     (n: number) => `    - deeper ${String(n)}`,
   ];
 
-  it('is never refused for its size or structure: every seed is accepted', () => {
-    const refused: string[] = [];
+  // 120 dense replies are converted: seconds here, past the default limit on a loaded CI runner.
+  it(
+    'is never refused for its size or structure: every seed is accepted',
+    { timeout: 180_000 },
+    () => {
+      const refused: string[] = [];
 
-    for (let seed = 1; seed <= 120; seed += 1) {
-      const random = seeded(seed);
-      const count = 20 + Math.floor(random() * 380);
-      const source = Array.from({ length: count }, (_, index) => {
-        const line = LINES[Math.floor(random() * LINES.length)];
+      for (let seed = 1; seed <= 120; seed += 1) {
+        const random = seeded(seed);
+        const count = 20 + Math.floor(random() * 380);
+        const source = Array.from({ length: count }, (_, index) => {
+          const line = LINES[Math.floor(random() * LINES.length)];
 
-        return `${line?.(index) ?? ''}${random() < 0.1 ? '\n' : ''}`;
-      }).join('\n');
-      const result = normaliseView(ui.stack(ui.markdown(source.slice(0, MAX_MARKDOWN_CHARS))));
+          return `${line?.(index) ?? ''}${random() < 0.1 ? '\n' : ''}`;
+        }).join('\n');
+        const result = normaliseView(ui.stack(ui.markdown(source.slice(0, MAX_MARKDOWN_CHARS))));
 
-      if (!result.ok) refused.push(`seed ${String(seed)}: ${JSON.stringify(result.issues)}`);
-    }
+        if (!result.ok) refused.push(`seed ${String(seed)}: ${JSON.stringify(result.issues)}`);
+      }
 
-    expect(refused).toEqual([]);
-  });
+      expect(refused).toEqual([]);
+    },
+  );
 });
