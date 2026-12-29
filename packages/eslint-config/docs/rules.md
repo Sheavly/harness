@@ -827,10 +827,10 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   component that renders an unescaped string by a route no selector sees (a string handed to
   `<Text>` in a file on the list, `String.raw`, a `ReactNode` built elsewhere, an `ink-text` tag
   held in a variable), and a relative import of an Ink file by path.
-- **The web UI's page** (`harness/no-web-html-injection`, `harness/no-web-dynamic-code`, `harness/no-web-storage` and `harness/no-web-testing-import`,
+- **The web UI's page** (`harness/no-web-html-injection`, `harness/no-web-dynamic-code`, `harness/no-web-storage`, `harness/no-web-testing-import` and `harness/no-web-document-keys`,
   the source of `apps/web-ui` only; only tests and fakes, named as such, are exempt): the page
   runs in the user's browser under a policy with no inline script and Trusted Types, and the
-  gateway beside it has no use for the same things, so the whole of `src/` is held to four
+  gateway beside it has no use for the same things, so the whole of `src/` is held to five
   rules, one per family so a `files:` override can switch one off with its reason. A file is
   exempt by its exact name, never by the folder it is in: a file in a `__tests__/` folder, a
   name that ends in `.test.ts` or `.test.tsx`, or one that ends in `.fake.ts` or `.fake.tsx`. A
@@ -862,9 +862,39 @@ process`, which also refuses a destructuring of `process`; an assignment, an arg
   dynamic import (a string literal, or a template literal with no expression) of a path with a
   `testing` folder in it, or whose last segment has a `.fake` or `.test` dotted segment
   (`y.fake`, `y.fake.js`, `y.fake.helper.js`, `x.test`, `x.test.helper.js`), in source; a fake of
-  another workspace is `harness/imports`'s (`fakeInSource`). The block is
+  another workspace is `harness/imports`'s (`fakeInSource`). (5) Keys on the whole page
+  (`harness/no-web-document-keys`): `addEventListener` of `keydown`, `keyup` or `keypress` on
+  the page: `document`, `window`, `globalThis`, `self`, `top`, `parent`, `frames`, and what leads
+  to them (`document.body`, `document.documentElement`, `document.defaultView`,
+  `x.ownerDocument`, `window.parent`, `window.top`, `frame.contentWindow`,
+  `frame.contentDocument`), written with a dot, a computed literal or optional chaining, with the
+  event as a string or a template with no part; the same with an event name that cannot be read
+  (a variable, a template with a part); a bare `addEventListener(...)` (the window's own); the
+  method taken from the page to be called later, with `.call`, `.apply` or `.bind`, held in a
+  variable or passed on (`document.addEventListener.call(...)`, `const add =
+window.addEventListener`, `addEventListener.call(window, ...)`) or taken out in a pattern
+  (`const { addEventListener } = document`, `({ addEventListener: add } = window)`); and an
+  assignment to `onkeydown`, `onkeyup` or `onkeypress` of one of them. The page held in a
+  variable is refused too, as it hides all of the above: `const d = document`, `const w =
+window.parent`, `d = document.defaultView`, `const { document: d } = window` (the member must
+  be a member of a page name, so `rect.top` and `props.parent` are fine). A page-wide key
+  listener hears what the user types into anything, so a live view's keyboard capture, which has
+  to stop each key before the page's shortcuts see it, is the one place that has one:
+  `apps/web-ui/src/catalogue/captured-keys.helper.ts`, switched off by name in the confinement
+  block (`DOCUMENT_KEYS_FILE`), and a file of that name anywhere else is not the exception. A key
+  listener on an element a component owns (`onKeyDown`, a ref's `addEventListener`) and any
+  other event on the page (`blur`, `visibilitychange`, `hashchange`) are fine. What stays with
+  review: the method reached through `Reflect.get` or a computed name built at run time,
+  `EventTarget.prototype.addEventListener.call(document, ...)`, the page reached through a
+  function's return or a property the rule does not know. Order matters too: the capture's `stopImmediatePropagation` keeps a key
+  from every listener that comes after it, and the capture listens on the window in the capture
+  phase, the first place a key passes, so only a window capture listener registered before it
+  would hear a key first; the web UI registers none (every other `addEventListener` of its source
+  is for another event, or on an element), which this rule keeps true for key events, and React
+  listens on the root element, below the window. A browser extension's listener is out of reach
+  of any of this. The block is
   `packages/eslint-config/src/web-ui-confinement.js` and the selectors are
-  `packages/eslint-config/src/rules/web-html-syntax.js`; `web-html-syntax.test.js` pins each form
+  `packages/eslint-config/src/rules/web-document-keys-syntax.js`; `web-html-syntax.test.js` pins each form
   (valid and invalid) with a RuleTester, and `web-ui-confinement.test.js` lints a snippet of each
   sink as a file of the app's source, as a helper in a `testing/` folder and as a test or a
   fake, and every current file of the app's source.

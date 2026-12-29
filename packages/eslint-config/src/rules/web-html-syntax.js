@@ -14,6 +14,8 @@
 // name built at run time (`el['inner' + 'HTML']`), `Reflect.get`, a global held in a variable,
 // and the constructor reached through a function (`(() => {}).constructor('code')`).
 
+import { WEB_DOCUMENT_KEYS_RULES } from './web-document-keys-syntax.js';
+
 /** The names that put a string into the document as markup, as a property or a JSX attribute. */
 const HTML_SINKS =
   '/^(innerHTML|outerHTML|insertAdjacentHTML|setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment|srcdoc|srcDoc|dangerouslySetInnerHTML)$/';
@@ -244,6 +246,7 @@ export const WEB_HTML_SYNTAX_RULES = {
       message: COOKIE_MESSAGE,
     },
   ],
+  ...WEB_DOCUMENT_KEYS_RULES,
   'no-web-testing-import': [
     {
       selector: [

@@ -334,6 +334,172 @@ tester.run('no-web-storage', harnessPlugin.rules['no-web-storage'], {
   ],
 });
 
+tester.run('no-web-document-keys', harnessPlugin.rules['no-web-document-keys'], {
+  valid: [
+    // Another event, on the page.
+    "document.addEventListener('visibilitychange', hide);",
+    "window.addEventListener('blur', leave);",
+    "window.addEventListener('hashchange', listener);",
+    "window.removeEventListener('pagehide', leave);",
+    "document.addEventListener('click', onClick, true);",
+    'document.addEventListener(`visibilitychange`, hide);',
+    // A key on an element of the component: it hears only what goes to that element.
+    "stage.addEventListener('keydown', onKey);",
+    "this.node.addEventListener('keyup', onKey);",
+    "ref.current.addEventListener('keydown', onKey);",
+    "const el = document.getElementById('a'); el.addEventListener('keydown', onKey);",
+    "document.querySelector('input').addEventListener('keydown', onKey);",
+    'stage.onkeydown = onKey;',
+    'const view = <input onKeyDown={onKey} onKeyUp={onKey} />;',
+    // Keys named as plain text or as a property of something else.
+    "const events = ['keydown', 'keyup'];",
+    'const options = { keydown: 1, onkeydown: 2 };',
+    "document.body.dataset.keydown = 'x';",
+    "document.write2('keydown');",
+  ],
+  invalid: invalidWith({
+    codes: [
+      // The page's own objects, each of the three key events.
+      "document.addEventListener('keydown', onKey);",
+      "document.addEventListener('keyup', onKey, true);",
+      "document.addEventListener('keypress', onKey, { capture: true });",
+      "window.addEventListener('keydown', onKey);",
+      "globalThis.addEventListener('keyup', onKey);",
+      "self.addEventListener('keypress', onKey);",
+      "top.addEventListener('keydown', onKey);",
+      // The page reached another way.
+      "window.document.addEventListener('keydown', onKey);",
+      "document.body.addEventListener('keydown', onKey);",
+      "document.documentElement.addEventListener('keyup', onKey);",
+      "document.defaultView.addEventListener('keydown', onKey);",
+      "node.ownerDocument.addEventListener('keydown', onKey);",
+      // Another way of writing the call or the event name.
+      "document['addEventListener']('keydown', onKey);",
+      'document.addEventListener(`keydown`, onKey);',
+      "document?.addEventListener('keydown', onKey);",
+      // A type that cannot be read is refused on the page too.
+      'document.addEventListener(type, onKey);',
+      "window.addEventListener(['key', 'down'].join(''), onKey);",
+      'document.addEventListener(`key${phase}`, onKey);',
+      // A handler property.
+      'document.onkeydown = onKey;',
+      'window.onkeyup = onKey;',
+      'document.body.onkeypress = onKey;',
+      "document['onkeydown'] = onKey;",
+      'window.document.onkeydown = null;',
+    ],
+    messageId: 'm0',
+  }),
+});
+
+tester.run(
+  'no-web-document-keys: the forms that go round it',
+  harnessPlugin.rules['no-web-document-keys'],
+  {
+    valid: [
+      // Held values that are not the page: a position, an element, a property of something else.
+      'const top = rect.top;',
+      'const { top, left } = rect;',
+      'const parent = node.parent;',
+      'const { parent } = node;',
+      "const el = document.getElementById('a');",
+      "const first = document.querySelector('input');",
+      'const body = props.document.body;',
+      'const view = options.window;',
+      // Other events, on the page or taken from it with a call that is not a listener.
+      "addEventListener('blur', leave);",
+      "addEventListener('hashchange', listener, { once: true });",
+      "window.parent.addEventListener('message', onMessage);",
+      "frame.contentWindow.addEventListener('load', onLoad);",
+      "document.addEventListener('visibilitychange', hide);",
+      "document.addEventListener?.('click', onClick);",
+      // A key on an element, and a listener taken from an element.
+      "stage.addEventListener('keydown', onKey);",
+      'const { addEventListener } = stage;',
+      'const add = stage.addEventListener;',
+      "this.node.addEventListener.call(this.node, 'keydown', onKey);",
+      // Known gaps, left to review (see rules.md).
+      "Reflect.get(document, 'addEventListener')('keydown', f);",
+      "EventTarget.prototype.addEventListener.call(document, 'keydown', f);",
+      "const key = 'keydown'; stage.addEventListener(key, f);",
+    ],
+    invalid: [
+      // A bare name is the window's own.
+      ...invalidWith({
+        codes: [
+          "addEventListener('keydown', onKey);",
+          "addEventListener('keyup', onKey, true);",
+          'addEventListener(`keypress`, onKey);',
+          'addEventListener(type, onKey);',
+          "addEventListener.call(window, 'keydown', onKey);",
+          "addEventListener.apply(window, ['keydown', onKey]);",
+          'addEventListener.bind(window);',
+        ],
+        messageId: 'm0',
+      }),
+      // The window or the document by another way in.
+      ...invalidWith({
+        codes: [
+          "window.parent.addEventListener('keydown', onKey);",
+          "window.top.addEventListener('keyup', onKey, true);",
+          "self.parent.addEventListener('keypress', onKey);",
+          "frame.contentWindow.addEventListener('keydown', onKey);",
+          "frame.contentDocument.addEventListener('keydown', onKey);",
+          "window.document.body.addEventListener('keydown', onKey);",
+          "document.defaultView.parent.addEventListener('keydown', onKey);",
+          "parent.addEventListener('keydown', onKey);",
+          "frames.addEventListener('keydown', onKey);",
+        ],
+        messageId: 'm0',
+      }),
+      // The method taken from the page, which any call can then make.
+      ...invalidWith({
+        codes: [
+          "document.addEventListener.call(document, 'keydown', onKey);",
+          "window.addEventListener.apply(window, ['keydown', onKey]);",
+          'window.addEventListener.bind(window)("keydown", onKey);',
+          'const add = document.addEventListener;',
+          "const add = window['addEventListener'];",
+          'const add = document.body.addEventListener;',
+          'export const add = window.parent.addEventListener;',
+          'listeners.push(document.addEventListener);',
+        ],
+        messageId: 'm0',
+      }),
+      // The method taken out in a pattern.
+      ...invalidWith({
+        codes: [
+          'const { addEventListener } = document;',
+          'const { addEventListener: listen } = window;',
+          "const { 'addEventListener': listen } = window.document;",
+          'const { addEventListener } = document.body;',
+          '({ addEventListener } = document);',
+          '({ addEventListener: listen } = window);',
+        ],
+        messageId: 'm0',
+      }),
+      // The page held in a variable, so that its listeners cannot be read by name.
+      ...invalidWith({
+        codes: [
+          'const d = document;',
+          'const w = window;',
+          'const w = globalThis;',
+          'let d; d = document;',
+          'const d = window.document;',
+          'const w = document.defaultView;',
+          'const w = window.parent;',
+          'const w = window.top;',
+          'const b = document.body;',
+          'const { document: d } = window;',
+          'const { top } = window;',
+          'const { body } = document;',
+        ],
+        messageId: 'm1',
+      }),
+    ],
+  },
+);
+
 tester.run('no-web-testing-import', harnessPlugin.rules['no-web-testing-import'], {
   valid: [
     "import { proxy } from '../proxy/proxy.helper.js';",
