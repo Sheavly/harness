@@ -192,8 +192,9 @@ export class TranscriptProjector {
       next.leftOut === leftOut &&
       next.queued === queued &&
       next.approvals === approvals
-    )
-      {return;}
+    ) {
+      return;
+    }
 
     this.#summary = next;
     this.#told(next);
