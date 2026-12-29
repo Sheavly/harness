@@ -111,7 +111,7 @@ function toolCallView(params: { item: CompletedToolCall; context?: ToolCallPlace
         ui.kv({
           items: [
             { label: 'State', value: stateOf(item) },
-            ...(took === undefined ? [] : [{ label: 'Took', value: `${String(took)} ms` }]),
+            ...(took === undefined ? [] : [{ label: 'Took', value: `${String(Math.round(took))} ms` }]),
           ],
         }),
         ...inputParts(item),
