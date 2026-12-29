@@ -119,4 +119,24 @@ describe('ConversationViews with a view that holds every core component', () => 
     await screen.findByText('action failed');
     expect(page.container.textContent).not.toContain('secret');
   });
+  it('draws a view the extension puts again, with what changed and what the user typed kept', async () => {
+    const { page } = await openEverything();
+    const form = within(screen.getByRole('form', { name: /Rename/ }));
+
+    await userEvent.type(form.getByLabelText(/Title/), 'half a name');
+    expect(screen.getByText('compiled 12 files')).toBeTruthy();
+
+    const changed: unknown = JSON.parse(
+      JSON.stringify(everyComponentRoot()).replace('compiled 12 files', 'compiled 13 files'),
+    );
+
+    page.putRoot({ key: 'every', rev: 2, root: changed });
+
+    await screen.findByText('compiled 13 files');
+    expect(screen.queryByText('compiled 12 files')).toBeNull();
+    expect(
+      within(screen.getByRole('form', { name: /Rename/ })).getByLabelText<HTMLInputElement>(/Title/)
+        .value,
+    ).toBe('half a name');
+  });
 });
