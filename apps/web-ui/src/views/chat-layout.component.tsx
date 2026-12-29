@@ -8,6 +8,8 @@ import { TranscriptPane } from './transcript-pane.component.js';
 import { APPROVAL_KEY_PREFIX, VIEWS_LOST_TEXT } from './views.constants.js';
 import type { ChatLayoutProps } from './views.types.js';
 
+const noSkip = () => undefined;
+
 /** An approval waiting for an answer: the harness's own panel view of a request. */
 function isApproval(view: ResolvedView): boolean {
   return view.owner.by === 'harness' && view.key.startsWith(APPROVAL_KEY_PREFIX);
@@ -20,12 +22,16 @@ function isApproval(view: ResolvedView): boolean {
  * box are the page's own and arrive as they are. Drawn inside the runtime's provider.
  */
 export function ChatLayout(props: ChatLayoutProps) {
-  const { header, composer, leftOut = 0, onDismiss, lost } = props;
+  const { header, composer, leftOut = 0, onDismiss, approvals: access, lost } = props;
   const status = useViews('status');
   const notices = useViews('notification');
   const panels = useViews('panel');
   const approvals = panels.filter(isApproval);
   const others = panels.filter((view) => !isApproval(view));
+  // The runtime holds a bounded number of views: an approval it had no room for is still waiting.
+  const hidden = (access?.waiting ?? []).filter(
+    (waiting) => !approvals.some((view) => view.key === waiting.key),
+  );
 
   return (
     <div className="sw-chat">
@@ -36,7 +42,14 @@ export function ChatLayout(props: ChatLayoutProps) {
         <TranscriptPane leftOut={leftOut} />
         {others.length > 0 && <SidePanels views={others} />}
       </div>
-      {approvals.length > 0 && <ApprovalDock views={approvals} />}
+      {(approvals.length > 0 || hidden.length > 0) && (
+        <ApprovalDock
+          views={approvals}
+          hidden={hidden}
+          lockedReason={access?.lockedReason}
+          onSkip={access?.onSkip ?? noSkip}
+        />
+      )}
       {notices.length > 0 && <NotificationTray views={notices} onDismiss={onDismiss} />}
       {composer}
     </div>

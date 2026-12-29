@@ -9,7 +9,7 @@ import { phaseWords } from './phase-words.utils.js';
  * once more before it closes anything for good.
  */
 export function ConversationHeader(props: ConversationHeaderProps) {
-  const { title, status, onBack, onClose } = props;
+  const { title, status, onBack, onClose, onReconnect } = props;
   const [closing, setClosing] = useState(false);
   const ended = status.phase === 'ended';
 
@@ -29,6 +29,11 @@ export function ConversationHeader(props: ConversationHeaderProps) {
       <p className="sw-phase" data-phase={status.phase} data-busy={status.busy}>
         {phaseWords(status)}
       </p>
+      {(status.phase === 'failed' || status.viewsLost) && !ended && (
+        <button type="button" className="sw-button" data-style="primary" onClick={onReconnect}>
+          {CHAT_TEXT.reconnect}
+        </button>
+      )}
       {!ended && !closing && (
         <button
           type="button"

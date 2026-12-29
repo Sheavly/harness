@@ -32,7 +32,7 @@ export class TranscriptProjector {
   #sequence = 0;
   #lastAt = 0;
   #pending = false;
-  #summary: TranscriptSummary = { busy: false, leftOut: 0, queued: 0 };
+  #summary: TranscriptSummary = { busy: false, leftOut: 0, queued: 0, approvals: [] };
   #queued = 0;
   /** A run of the main agent started and its `done` has not come: the one fact that says a prompt is in flight. */
   #running = false;
@@ -178,11 +178,22 @@ export class TranscriptProjector {
   }
 
   #tellSummary(): void {
-    const next = { busy: this.#running, leftOut: this.#slots.leftOut, queued: this.#queued };
+    const next = {
+      busy: this.#running,
+      leftOut: this.#slots.leftOut,
+      queued: this.#queued,
+      approvals: this.#tree.waiting,
+    };
 
-    const { busy, leftOut, queued } = this.#summary;
+    const { busy, leftOut, queued, approvals } = this.#summary;
 
-    if (next.busy === busy && next.leftOut === leftOut && next.queued === queued) return;
+    if (
+      next.busy === busy &&
+      next.leftOut === leftOut &&
+      next.queued === queued &&
+      next.approvals === approvals
+    )
+      {return;}
 
     this.#summary = next;
     this.#told(next);

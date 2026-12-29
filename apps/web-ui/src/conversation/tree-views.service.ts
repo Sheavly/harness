@@ -3,7 +3,8 @@ import { presentApproval } from '@sheavly/ui-runtime/presenters/present-approval
 import { VIEW_KEYS } from '@sheavly/ui-runtime/presenters/presenters.constants';
 import { presentNodeTree } from '@sheavly/ui-runtime/presenters/present-node-tree.utils';
 import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
-import type { CallNode, ViewSink } from './conversation.types.js';
+import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
+import type { CallNode, ViewSink, WaitingApproval } from './conversation.types.js';
 
 /**
  * What the conversation's tree says to draw: one approval panel for each request that waits (and
@@ -13,7 +14,8 @@ import type { CallNode, ViewSink } from './conversation.types.js';
  */
 export class TreeViews {
   readonly #sink: ViewSink;
-  readonly #shownApprovals = new Map<string, string>();
+  readonly #shownApprovals = new Map<ApprovalId, string>();
+  #waiting: readonly WaitingApproval[] = [];
   #tree: TreeView = emptyTree();
   #nodesShown = false;
   #nodeByCall: ReadonlyMap<string, CallNode> = new Map();
@@ -25,6 +27,15 @@ export class TreeViews {
   /** The node each tool call (by its call id) started, as of the last tree. */
   get nodeByCall(): ReadonlyMap<string, CallNode> {
     return this.#nodeByCall;
+  }
+
+  /**
+   * The approvals that wait, in the order they came, each with the key of its view. It lists those
+   * the runtime had no room for as well as those it draws, so the page can say which are not
+   * shown. The same array until the set changes.
+   */
+  get waiting(): readonly WaitingApproval[] {
+    return this.#waiting;
   }
 
   /** Whether `tree` is not the one already drawn. */
@@ -48,7 +59,7 @@ export class TreeViews {
 
   #showApprovals(params: { tree: TreeView; order: number; at: number }): void {
     const { tree, order, at } = params;
-    const waiting = new Set<string>();
+    const waiting = new Set<ApprovalId>();
 
     for (const { request } of tree.approvals) {
       waiting.add(request.id);
@@ -67,6 +78,16 @@ export class TreeViews {
       this.#shownApprovals.delete(id);
       this.#sink.withdraw({ key, at });
     }
+
+    const next = [...this.#shownApprovals].map(([id, key]) => ({ id, key }));
+    const same =
+      next.length === this.#waiting.length &&
+      next.every(
+        ({ id, key }, index) =>
+          this.#waiting[index]?.id === id && this.#waiting[index]?.key === key,
+      );
+
+    if (!same) this.#waiting = next;
   }
 
   #showNodes(params: { tree: TreeView; order: number; at: number }): void {

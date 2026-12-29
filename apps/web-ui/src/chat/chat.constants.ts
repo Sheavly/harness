@@ -13,6 +13,12 @@ export const CHAT_TEXT = {
   stored: 'Stored',
   untitled: 'Untitled conversation',
   back: 'All conversations',
+  reconnect: 'Reconnect',
+  approvalsEnded: 'This conversation has ended: these can no longer be answered.',
+  approvalsLost:
+    'The connection to this conversation was lost, so these may be out of date and cannot be answered here. Reconnect first.',
+  hiddenApprovals: 'more are waiting and could not be shown here.',
+  skipHidden: 'Skip those not shown',
   close: 'Close conversation',
   confirmClose: 'Close it for good?',
   confirm: 'Yes, close',

@@ -1,4 +1,6 @@
 import type { ReactNode, RefObject, UIEvent } from 'react';
+import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
+import type { WaitingApproval } from '../conversation/conversation.types.js';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { ResolvedView, ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
 import type { WebClient } from '../ports/ports.types.js';
@@ -18,6 +20,25 @@ export type ConversationViewsProps = {
   composer?: ReactNode;
   leftOut?: number;
   onDismiss?: (key: string) => void;
+  approvals?: ApprovalsAccess;
+};
+
+/**
+ * The approvals of the conversation as the layout needs them: those that wait (drawn or not), why
+ * they cannot be answered now when they cannot, and how to skip those the runtime had no room
+ * to draw.
+ */
+export type ApprovalsAccess = {
+  waiting: readonly WaitingApproval[];
+  lockedReason: string | undefined;
+  onSkip: (ids: readonly ApprovalId[]) => void;
+};
+
+/** What the approval dock is given: the views drawn, and what it cannot draw or answer. */
+export type ApprovalDockProps = ViewListProps & {
+  hidden: readonly WaitingApproval[];
+  lockedReason: string | undefined;
+  onSkip: (ids: readonly ApprovalId[]) => void;
 };
 
 /** What the layout of the conversation is given, inside the runtime's provider. */
@@ -26,6 +47,7 @@ export type ChatLayoutProps = {
   composer: ReactNode | undefined;
   leftOut: number | undefined;
   onDismiss: ((key: string) => void) | undefined;
+  approvals: ApprovalsAccess | undefined;
   lost: boolean;
 };
 

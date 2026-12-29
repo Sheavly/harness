@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { usageSnapshot } from '@sheavly/client/testing/frames.fake';
 import { approvalRequestSchema } from '@sheavly/protocol/approval/approval.validator';
 import { usageSnapshotSchema } from '@sheavly/protocol/usage/usage-channel.validator';
@@ -16,6 +16,7 @@ import { channelViewsFrames } from '../../testing/channel-views.fake.js';
 import { installResizeObserver } from '../../testing/resize.fake.js';
 import { SCRIPTED_ID, scriptedChannels } from '../../testing/scripted-channels.fake.js';
 import { uuidOf } from '../../testing/transcript-events.fake.js';
+import type { ApprovalsAccess } from '../views.types.js';
 import { ConversationViews } from '../conversation-views.component.js';
 
 const request = approvalRequestSchema.parse({
@@ -30,7 +31,7 @@ const request = approvalRequestSchema.parse({
 afterEach(cleanup);
 
 /** The conversation page over a feed the test writes to, at `width`, with a header and a prompt box. */
-function mount(width: number) {
+function mount(width: number, approvals?: ApprovalsAccess) {
   const sizes = installResizeObserver();
   const channel = channelViewsFrames();
   const feed = new MergedViewFeed(channel.feed);
@@ -44,6 +45,7 @@ function mount(width: number) {
       header: createElement('p', null, 'THE HEADER'),
       composer: createElement('p', null, 'THE PROMPT BOX'),
       onDismiss: (key: string) => dismissed.push(key),
+      ...(approvals && { approvals }),
     }),
   );
   const box = page.container.firstElementChild;
@@ -175,5 +177,68 @@ describe('the panels do not crowd the chat', () => {
 
     expect(aside.querySelector('details')?.open).toBe(open);
     expect(screen.getByText('Panels (1)')).toBeTruthy();
+  });
+});
+
+describe('the approvals the page cannot answer, or cannot draw', () => {
+  const key = presentApproval(request).key;
+  const waiting = [{ id: request.id, key }];
+  const access = (lockedReason: string | undefined, onSkip = vi.fn()): ApprovalsAccess => ({
+    waiting,
+    lockedReason,
+    onSkip,
+  });
+
+  it('answers while the conversation is live: Approve is enabled', () => {
+    const { feed } = mount(900, access(undefined));
+
+    act(() => {
+      feed.place({ view: presentApproval(request), order: 1, at: 1 });
+    });
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Approve' }).disabled).toBe(false);
+  });
+
+  it.each(['This conversation has ended.', 'The connection was lost. Reconnect first.'])(
+    'disables every answer and says why: %s',
+    (reason) => {
+      const { feed } = mount(900, access(reason));
+
+      act(() => {
+        feed.place({ view: presentApproval(request), order: 1, at: 1 });
+      });
+
+      const dock = screen.getByRole('region', { name: 'Waiting for your answer' });
+
+      expect(within(dock).getByRole('status').textContent).toBe(reason);
+
+      for (const button of within(dock).getAllByRole('button')) {
+        // A disabled fieldset disables its buttons: `:disabled` sees it, the property does not.
+        expect(button.matches(':disabled')).toBe(true);
+      }
+    },
+  );
+
+  it('counts an approval the runtime had no room for, and skips it', async () => {
+    const onSkip = vi.fn();
+    const { feed } = mount(900, access(undefined, onSkip));
+
+    // 256 views fill the runtime: the approval is refused room, though it still waits.
+    act(() => {
+      for (let n = 1; n <= 256; n += 1) {
+        feed.place({ view: say(n, `reply ${String(n)}`), order: n, at: n });
+      }
+
+      feed.place({ view: presentApproval(request), order: 300, at: 300 });
+    });
+
+    const dock = screen.getByRole('region', { name: 'Waiting for your answer' });
+
+    expect(within(dock).getByText(/1 waiting for your answer/)).toBeTruthy();
+    expect(within(dock).getByText(/1 more are waiting/)).toBeTruthy();
+
+    await userEvent.click(within(dock).getByRole('button', { name: 'Skip those not shown' }));
+
+    expect(onSkip).toHaveBeenCalledWith([request.id]);
   });
 });

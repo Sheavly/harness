@@ -4,6 +4,7 @@ import type { AttachedEvent } from '@sheavly/client/attach/attach.types';
 import { RefusedError } from '@sheavly/client/errors/client.errors';
 import { watchUsage } from '@sheavly/client/usage/watch-usage.helper';
 import { TREE_CHANNEL_NAME } from '@sheavly/protocol/node/node.constants';
+import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
 import type { ConversationId } from '@sheavly/protocol/server/server.types';
 import type { ChannelViewFeed, WebClient } from '../ports/ports.types.js';
 import { FLUSH_DELAY_MS, NOT_STARTED_STATUS, PROBLEM_TEXT } from './conversation.constants.js';
@@ -108,6 +109,26 @@ export class ConversationSession {
     await this.#request({
       problem: PROBLEM_TEXT.close,
       run: () => this.#client.send('closeConversation', { id: this.#id }),
+    });
+  }
+
+  /**
+   * Skips the approvals `ids`: the way to answer what the page had no room to draw, so a command
+   * is never left waiting for a request nobody can see.
+   */
+  async skipApprovals(ids: readonly ApprovalId[]): Promise<void> {
+    await this.#request({
+      problem: PROBLEM_TEXT.skip,
+      run: () =>
+        Promise.all(
+          ids.map((approval) =>
+            this.#client.send('answerApproval', {
+              id: this.#id,
+              approval,
+              body: { response: { decision: 'skip' } },
+            }),
+          ),
+        ),
     });
   }
 

@@ -408,3 +408,17 @@
     top: 0.5rem;
   }
 }
+
+/* The approvals' list is a fieldset, so that disabling it disables every answer in it. */
+.sw-approvals-list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sw-approvals-locked,
+.sw-approvals-hidden {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}

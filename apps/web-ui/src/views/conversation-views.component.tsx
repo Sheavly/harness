@@ -32,7 +32,7 @@ export function ConversationViews(props: ConversationViewsProps) {
 
 /** The part that holds one conversation's runtime, feed and loader: remounted for another one. */
 function ConversationBox(props: ConversationViewsProps) {
-  const { client, id, feed: given, header, composer, leftOut, onDismiss } = props;
+  const { client, id, feed: given, header, composer, leftOut, onDismiss, approvals } = props;
   const { watch, widthClass } = useWidthClass();
   const { feed, lost } = useViewsFeed({ client, id, given });
   const runtime = useFittedRuntime({ client, id, feed, widthClass });
@@ -48,6 +48,7 @@ function ConversationBox(props: ConversationViewsProps) {
               composer={composer}
               leftOut={leftOut}
               onDismiss={onDismiss}
+              approvals={approvals}
               lost={lost}
             />
           </ImageLoaderProvider>

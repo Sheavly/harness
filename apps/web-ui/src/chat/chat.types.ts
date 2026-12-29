@@ -45,4 +45,5 @@ export type ConversationHeaderProps = {
   status: SessionStatus;
   onBack: () => void;
   onClose: () => void;
+  onReconnect: () => void;
 };

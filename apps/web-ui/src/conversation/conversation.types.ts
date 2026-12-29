@@ -1,3 +1,4 @@
+import type { ApprovalId } from '@sheavly/protocol/approval/approval.types';
 import type { ItemId } from '@sheavly/protocol/item/item.types';
 import type { CallId, MessageId } from '@sheavly/protocol/message/message.types';
 import type { NodeId } from '@sheavly/protocol/node/node.types';
@@ -48,8 +49,17 @@ export type TranscriptSlot = {
   | { kind: 'notice'; notice: NoticeKind; about: string }
 );
 
+/** An approval that waits for an answer, and the key of the view the page made of it. */
+export type WaitingApproval = { id: ApprovalId; key: string };
+
 /** What the projector tells the session when it changes: the main agent runs, how many items are out, how many prompts wait. */
-export type TranscriptSummary = { busy: boolean; leftOut: number; queued: number };
+export type TranscriptSummary = {
+  busy: boolean;
+  leftOut: number;
+  queued: number;
+  /** The approvals that wait, drawn or not: the page can tell which the runtime had no room for. */
+  approvals: readonly WaitingApproval[];
+};
 
 /**
  * How the projector schedules its one flush: `run` is called later, once. The page lets a timer do
@@ -69,6 +79,8 @@ export type SessionStatus = {
   leftOut: number;
   /** How many prompts wait in the conversation's queue behind the one that runs. */
   queued: number;
+  /** The approvals that wait, drawn or not. */
+  approvals: readonly WaitingApproval[];
   /** The views channel can no longer be followed: the extensions' views are not being updated. */
   viewsLost: boolean;
   /** What went wrong with the user's last request, in the page's own words; none when it went well. */

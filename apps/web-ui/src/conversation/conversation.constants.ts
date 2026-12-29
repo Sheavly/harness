@@ -52,6 +52,7 @@ export const PROBLEM_TEXT = {
   send: 'The prompt could not be sent.',
   stop: 'Stop could not be sent.',
   close: 'The conversation could not be closed.',
+  skip: 'The approvals could not be skipped.',
 } as const;
 
 /** What the page knows of a conversation before its session is made. */
@@ -60,6 +61,7 @@ export const NOT_STARTED_STATUS: SessionStatus = {
   busy: false,
   leftOut: 0,
   queued: 0,
+  approvals: [],
   viewsLost: false,
   problem: undefined,
 };
