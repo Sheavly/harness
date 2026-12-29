@@ -2,8 +2,8 @@ name: Check
 
 # The full quality gate (typecheck, build, ESLint, Prettier, knip, jscpd, tests; `turbo.json`) on every
 # PR, whatever its base, so the lint rules (layer boundaries, `harness/no-terminal-io`: no UI
-# outside the named front-end files) block a merge, not just a Cursor session. It runs as six
-# parallel jobs (`check:repo`, `check:typecheck`, `check:lint`, `check:test`,
+# outside the named front-end files) block a merge, not just a Cursor session. It runs as seven
+# parallel jobs (`check:repo`, `check:typecheck`, `check:lint`, `check:test`, `check:test-slow`,
 # `check:eslint-config`, `check:root`) that together are `npm run check`.
 # A PR runs the workspace and root tasks only for what its changes affect (`--affected`, as in
 # `npm run check:affected`); the repo-wide checks always run.
@@ -29,7 +29,7 @@ jobs:
   check:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    # The real-browser tests take the workspace tests job close to a quarter of an hour.
+    # The workspace tests are split so that neither half comes near this.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -44,7 +44,11 @@ jobs:
           - name: lint
             script: check:lint
             affected: true
-          - name: workspace tests
+          # The three slowest suites (backend, browser, terminal) are about half the test time.
+          - name: workspace tests, slowest
+            script: check:test-slow
+            affected: true
+          - name: workspace tests, the rest
             script: check:test
             affected: true
           # Its tests are the longest task of the gate, so they get a runner of their own.
@@ -110,3 +114,17 @@ jobs:
           if-no-files-found: warn
           overwrite: true
           retention-days: 7
+
+  # The branch rules require a check of this name. It passes only when every job above did. It must
+  # run even when one failed: GitHub counts a skipped required check as passed.
+  workspace-tests:
+    name: workspace tests
+    needs: check
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every check job passed
+        env:
+          RESULT: ${{ needs.check.result }}
+        run: test "$RESULT" = success

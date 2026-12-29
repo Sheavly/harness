@@ -144,7 +144,9 @@ checkout root remain fail-closed; the command's working directory is never used 
 
 - **Per workspace:** every package has its own `typecheck`, `lint` and `test` scripts, which check
   only its files, and every one with a `tsconfig.build.json` a `build` script (`tsc -b`; the layout
-  check requires it). Each runs after the same task in the packages it imports (`^typecheck`, …).
+  check requires it). Typecheck, build and lint run after the same task in the packages it imports
+  (`^typecheck`, …). A package's tests run without their tests first, but are cached on their
+  sources too (`transit`), so CI can run the workspace tests as two jobs.
 - **The root** (`//#` tasks): `lint:root` and `test:root` check `scripts/`, `.cursor/hooks/` and the root configs; `format:check`, `knip`, `jscpd` and `layout` check the
   whole repo. `lint:prompt` independently checks the base prompt's tool-contract review record.
 - **Cache:** results other than `lint:prompt` are cached in `.turbo/cache` (per checkout, so
