@@ -20,6 +20,14 @@ const sourceArguments = (entry: string) => [
   entry,
 ];
 
+/** A folder only its owner may enter: where a server keeps its lock and its file. */
+async function privateFolder(folder: string): Promise<string> {
+  await mkdir(folder, { mode: 0o700 });
+  await chmod(folder, 0o700);
+
+  return folder;
+}
+
 /**
  * Test-only: the REAL backend (`serve.ts`) and the REAL `sheavly` command line, each as a child
  * process started by path, as a person starts them. A web UI test uses them so it reaches a backend
@@ -30,12 +38,8 @@ const sourceArguments = (entry: string) => [
  */
 export async function startBackendProcess(): Promise<BackendProcess> {
   const base = await mkdtemp(path.join(tmpdir(), 'web-ui-backend-'));
-  const xdg = path.join(base, 'xdg');
-  const project = path.join(base, 'project');
-
-  await mkdir(xdg, { mode: 0o700 });
-  await chmod(xdg, 0o700);
-  await mkdir(project);
+  const xdg = await privateFolder(path.join(base, 'xdg'));
+  const project = await privateFolder(path.join(base, 'project'));
 
   const token = randomBytes(32).toString('base64url');
   const env = {

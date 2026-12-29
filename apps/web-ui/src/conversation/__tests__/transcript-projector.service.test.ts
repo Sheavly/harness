@@ -33,6 +33,13 @@ function projectorWithRecording() {
   return { ...recording, ...timer, projector, summaries };
 }
 
+/** A replay of `count` replies, one entry each, as a long conversation is read. */
+function replay(projector: TranscriptProjector, count: number) {
+  for (let n = 1; n <= count; n += 1) {
+    projector.takeEntry(itemEntry({ n, item: reply(n, `reply ${String(n)}`) }));
+  }
+}
+
 const reply = (n: number, text: string) => ({
   kind: 'message',
   id: uuidOf(n),
@@ -89,9 +96,7 @@ describe('the transcript projector: a reply', () => {
   it('presents one view for a delta however long the transcript is: the cost is not the transcript’s', () => {
     const { projector, placed, runAll } = projectorWithRecording();
 
-    for (let n = 1; n <= 300; n += 1) {
-      projector.takeEntry(itemEntry({ n, item: reply(n, `reply ${String(n)}`) }));
-    }
+    replay(projector, 300);
 
     runAll();
 
@@ -115,9 +120,7 @@ describe('the transcript projector: the window', () => {
   it('draws the newest 192 items of a replay and counts the rest, and each as one view', () => {
     const { projector, placed, withdrawn, runAll, summaries } = projectorWithRecording();
 
-    for (let n = 1; n <= 300; n += 1) {
-      projector.takeEntry(itemEntry({ n, item: reply(n, `reply ${String(n)}`) }));
-    }
+    replay(projector, 300);
 
     runAll();
 
