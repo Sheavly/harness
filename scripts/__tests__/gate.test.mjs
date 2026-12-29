@@ -6,6 +6,38 @@ import { isolatedGitEnv } from './temp-repo.utils.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const read = (file) => readFileSync(path.join(REPO_ROOT, file), 'utf8');
+const manifestIn = (folder) => (name) => `${folder}/${name}/package.json`;
+
+/** The names of the workspaces that have tests. */
+function testedWorkspaces() {
+  const { workspaces } = JSON.parse(read('package.json'));
+  const manifests = workspaces.flatMap((glob) => {
+    const folder = glob.replace(/\/\*$/, '');
+
+    return readdirSync(path.join(REPO_ROOT, folder)).map(manifestIn(folder));
+  });
+
+  return manifests
+    .filter((file) => existsSync(path.join(REPO_ROOT, file)))
+    .map((file) => JSON.parse(read(file)))
+    .filter((manifest) => manifest.scripts?.test)
+    .map((manifest) => manifest.name);
+}
+
+/** The workspace names in a script's `--filter` flags, each with its `!` when it has one. */
+function filtersOf(script) {
+  return script
+    .split(' ')
+    .filter((word) => word.startsWith('--filter='))
+    .map((word) => word.slice('--filter='.length));
+}
+
+/** Turbo runs the named workspaces, or with only `!` filters all but the named ones. */
+function picks(filters, name) {
+  const named = filters.filter((filter) => !filter.startsWith('!'));
+
+  return named.length > 0 ? named.includes(name) : !filters.includes(`!${name}`);
+}
 
 describe('the quality gate', () => {
   // A baseline lets old findings pass, and once it is empty it is only machinery: fix the
@@ -62,6 +94,7 @@ describe('the quality gate', () => {
       'check:typecheck',
       'check:lint',
       'check:test',
+      'check:test-slow',
       'check:eslint-config',
       'check:root',
       'check:repo',
@@ -76,15 +109,11 @@ describe('the quality gate', () => {
     const workflow = read('.github/workflows/check.yml');
 
     expect([...grouped].sort()).toEqual([...new Set(tasksOf(scripts.check))].sort());
-    // The two test groups split the workspaces between them: one has eslint-config, one the rest.
-    expect(scripts['check:eslint-config']).toBe('turbo run test --filter=@sheavly/eslint-config');
-    expect(scripts['check:test']).toBe('turbo run test --filter=!@sheavly/eslint-config');
-
-    // A task in two groups would run twice; only `test` is, as the two filters split it.
+    // A task in two groups would run twice; only `test` is, in the three groups that split it.
     const everyTask = GROUPS.flatMap((name) => tasksOf(scripts[name]));
     const twice = everyTask.filter((task, i) => everyTask.indexOf(task) !== i);
 
-    expect(twice).toEqual(['test']);
+    expect(twice).toEqual(['test', 'test']);
 
     // Any other group with a filter would silently skip workspaces.
     for (const name of ['check:typecheck', 'check:lint', 'check:root', 'check:repo']) {
@@ -146,6 +175,46 @@ describe('the quality gate', () => {
     expect(live).toContain(
       "run: npm run ${{ matrix.script }}${{ matrix.affected && github.event_name == 'pull_request' && ' -- --affected' || '' }}",
     );
+  });
+
+  // A workspace no test group picks up would never be tested in CI, and one in two groups twice.
+  it('runs the tests of every workspace in exactly one of the CI test groups', () => {
+    const { scripts } = JSON.parse(read('package.json'));
+    const tested = testedWorkspaces();
+    const groups = ['check:test', 'check:test-slow', 'check:eslint-config'].map((script) =>
+      filtersOf(scripts[script]),
+    );
+    const timesRun = (name) => groups.filter((filters) => picks(filters, name)).length;
+
+    expect(tested.length).toBeGreaterThan(20);
+    expect(tested.filter((name) => timesRun(name) !== 1)).toEqual([]);
+
+    // A misspelt name in a filter would leave the workspace it meant in the wrong group.
+    const filtered = groups.flat().map((filter) => filter.replace(/^!/, ''));
+
+    expect(filtered.filter((name) => !tested.includes(name))).toEqual([]);
+  });
+
+  // With `^test` a test group would run the tests of everything its workspaces import, so the groups
+  // would overlap; with no dependency at all a cached test would outlive a change in an import.
+  it('runs only a group’s own tests, keyed on the sources they import', () => {
+    const { tasks } = JSON.parse(read('turbo.json').replace(/^\s*\/\/.*$/gm, ''));
+
+    expect(tasks.test.dependsOn).toEqual(['transit']);
+    expect(tasks.transit).toEqual({ dependsOn: ['^transit'] });
+  });
+
+  // The branch rules require a check named `workspace tests`, which the split jobs are not.
+  it('keeps the required `workspace tests` check as the sum of the check jobs', () => {
+    const live = read('.github/workflows/check.yml').replace(/^\s*#.*$/gm, '');
+    const [, summary] = live.split(/\n {2}workspace-tests:\n/);
+
+    expect(summary).toContain('name: workspace tests\n');
+    expect(summary).toContain('needs: check\n');
+    // Without this it is skipped when a job fails, and GitHub counts a skipped check as passed.
+    expect(summary).toContain('if: ${{ always() }}');
+    expect(summary).toContain('RESULT: ${{ needs.check.result }}');
+    expect(summary).toContain('run: test "$RESULT" = success');
   });
 
   it('connects the independent prompt check to the stop gate without report scoping', () => {
