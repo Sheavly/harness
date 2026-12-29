@@ -103,7 +103,7 @@ describe('the quality gate', () => {
     const tasksOf = (script) =>
       script
         .replace(/^turbo run /, '')
-        .replace(/ --(filter=\S+|affected)/g, '')
+        .replace(/ --(filter=\S+|affected|concurrency=\d+)/g, '')
         .split(/\s+/);
     const grouped = new Set(GROUPS.flatMap((name) => tasksOf(scripts[name])));
     const workflow = read('.github/workflows/check.yml');
@@ -202,6 +202,14 @@ describe('the quality gate', () => {
 
     expect(tasks.test.dependsOn).toEqual(['transit']);
     expect(tasks.transit).toEqual({ dependsOn: ['^transit'] });
+
+    // Nothing orders the test runs now, and each starts its own workers: on a CI runner more than
+    // two at once time the slow tests out.
+    const { scripts } = JSON.parse(read('package.json'));
+
+    for (const name of ['check:test', 'check:test-slow']) {
+      expect(scripts[name]).toContain('--concurrency=2');
+    }
   });
 
   // The branch rules require a check named `workspace tests`, which the split jobs are not.
