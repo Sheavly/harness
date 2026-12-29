@@ -5,7 +5,7 @@ import type { AppProps, ServerStatus } from './shell.types.js';
 
 /** The page: a heading and what the server said, once it has said it. */
 export function App(props: AppProps) {
-  const { loadStatus } = props;
+  const { loadStatus, renderReady } = props;
   const [status, setStatus] = useState<ServerStatus>({ kind: 'loading' });
 
   useEffect(() => {
@@ -21,9 +21,10 @@ export function App(props: AppProps) {
   }, [loadStatus]);
 
   return (
-    <main>
+    <main className="sw-app">
       <h1>{STATUS_TEXT.heading}</h1>
       <ServerStatusText status={status} />
+      {status.kind === 'ready' && renderReady && <div className="sw-app-body">{renderReady()}</div>}
     </main>
   );
 }
