@@ -324,6 +324,94 @@ string of a view.
 | `src/catalogue/__tests__/tone.utils.test.ts`             | Any value that is not a tone is drawn neutral; a tone that means something is also a word                                                                                                                                                    |
 | `src/catalogue/__tests__/section-level.utils.test.ts`    | The heading level of a section, from its level and how deep it sits                                                                                                                                                                          |
 
+## Live media
+
+The page announces the extended component `media` and the sources `frames`, with the four kinds of
+input it takes (`pointer`, `wheel`, `key`, `text`), so an extension's live view (a browser page, a
+camera) is drawn live and driven from the page. `webCatalogue` registers `media`, which is what
+`capabilitiesOf` derives the announcement from, and the runtime then hands that component the
+`media` component itself (valid, with its `aspect`, `poster` and `input`; at the root of a view or
+in any stack, section or list), where it would have degraded it to a section for a UI that did not
+announce it. Nothing else becomes a live view: no section, whatever its id.
+
+- **Frames** come through the client's `followFrames` (`sourcePortOf().frames`, no reconnect: a lost
+  stream says so and following again starts afresh). Each is checked again before a picture is made
+  (`src/images/frame-check.utils.ts`): media type exactly PNG, JPEG or WebP, at most 2 MiB, the
+  first bytes of that type, and the size its **own header** says, read from the PNG, JPEG or WebP
+  header and at most 4096 by 4096. The picture is an `img` with a `blob:` address the page typed
+  itself, never markup and never an SVG; the address is revoked when the next frame replaces it,
+  when the stream goes and when the component unmounts. At most about 30 pictures a second are
+  made (a frame that comes too soon waits, and a newer one replaces it), and the runtime holds one
+  frame for each stream, so memory does not grow with the rate. The poster is the checked image of
+  its attachment, drawn until the first frame; a refused frame, an ended stream and a lost one are
+  said in the page's own words and never with a word of what the stream sent.
+- **Size.** The picture scales to the room there is: as wide as its box, as tall as half the window
+  at most (`--sw-media-max-height`), in the proportions of its aspect, so the box is exactly the
+  picture and the fractions input is placed by are those of what the user sees. A panel folded
+  under the chat that holds a live view may take 70% of the page instead of 35%.
+- **A change of layout** (the window crossing 480 or 1024 px) makes a new runtime, which loses
+  what it held (`ConversationViews`). The page keeps the newest frame of each stream (at most
+  four, by extension and stream, for the conversation) and a live view draws it until the new
+  runtime hears one, so the picture never blanks. The capture is not kept: only the user's own
+  gesture on the new view can give the keyboard, so after the change the keyboard is released.
+- **Input.** The picture is one button. Pointer down, up and move (moves coalesced by the
+  runtime), the wheel (in pixels, and the page does not scroll under a view that took it) and a
+  paste (as text) go to the view's declared action, as the extension that owns the view, placed as
+  fractions of the picture. A pointer that leaves with a button held lets it go at the edge.
+- **Capture.** The keyboard is captured only by the user's own click or Enter on the picture
+  (`isTrusted`: no script and no extension can). While it is, a bar fixed across the top of the
+  window says so and names the extension that gets the typing. The component renders it into the
+  body (`createPortal`), so it is in view at any window size and scroll position, and no panel,
+  clipped box or stacking context of the view can hide it or sit over it; what a view draws is the
+  page's own elements with no class or style of its own, so nothing a view holds can imitate it
+  (`media-indicator.test.ts`, `media-layout-css.test.ts`). A capture-phase listener on the
+  window, the first place a key passes (the one file allowed a page-wide key listener,
+  `src/catalogue/captured-keys.helper.ts`, held by the lint rule `harness/no-web-document-keys`,
+  which also keeps every other such listener out of the source, so none is registered before it),
+  sends every key to the runtime and stops it there, so the page's own shortcuts (the prompt's
+  Enter, the approvals) are suspended exactly while captured and hear nothing typed into the view.
+  The auto-repeat of a key that was already down when the capture began (the Enter that began it,
+  still held) is dropped, and a repeated Enter on the released picture is stopped before the
+  browser clicks for it, so a held Enter cannot capture again after Escape: only a fresh press
+  does. Escape releases always (also in the middle of an input method's composition, which has no
+  place in a picture) and is never forwarded; so do a blur of the picture, of the window or of
+  the tab, and a page that goes away. Each of them first sends the key up of every key still
+  held, which the runtime still delivers after the release, so the view is not left with a
+  modifier stuck down (unmounting, or a session the runtime has already ended because the view
+  changed under the user, cannot send them: the runtime takes no key then). An approval that
+  arrives while captured turns the indicator into an alert that says so
+  (`ApprovalsWaitingContext`).
+- **Refused frames.** A PNG with an `acTL`, `fcTL` or `fdAT` chunk and a WebP with the animation
+  flag or an `ANIM` or `ANMF` chunk are not drawn (`frame-animation.utils.ts`): a frame is one
+  still picture, and an image that moves by itself is not one a user can stop.
+- **Not done:** an input method editor (the picture is no text field, so a composition has no
+  place; paste and typed keys work), a stream that comes back after it was lost (`followFrames`
+  does not reconnect), and a key repeat that carries its own notion to the extension (the wire has
+  none: a held key the capture saw go down repeats as a key down).
+
+| Module                                          | What it does                                                                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `src/catalogue/media.component.tsx`             | `Media`: the registered `media` component, read once against the protocol's schema, live or still                   |
+| `src/catalogue/live-media.component.tsx`        | `LiveMedia`: the picture as one button, its status line, the capture indicator and the input                        |
+| `src/catalogue/media-picture.component.tsx`     | `MediaPicture`: the live frame, else the poster, else a box of the nearest proportions                              |
+| `src/catalogue/media-still.component.tsx`       | `MediaStill`: a media component that cannot be live, drawn as a UI without media draws it                           |
+| `src/catalogue/capture-indicator.component.tsx` | `CaptureIndicator`: whether the keyboard is captured, who gets it, and an approval that waits                       |
+| `src/catalogue/use-media-stage.helper.ts`       | `useMediaStage()`: pointer, wheel and paste as the wire's events                                                    |
+| `src/catalogue/captured-keys.helper.ts`         | `useCapturedKeys()`: the one page-wide key listener, only while captured, and the release that lets go of held keys |
+| `src/catalogue/capture-release.helper.ts`       | `useReleaseWhenAway()`: releases on a window blur, a hidden tab and a page that goes                                |
+| `src/catalogue/approvals-waiting.helper.ts`     | `ApprovalsWaitingContext`: how many approvals wait, set by the layout, read by a captured view                      |
+| `src/catalogue/kept-frames.helper.ts`           | `KeptFramesContext`, `useKeptFrame()`: the newest frame of each stream, kept across a change of layout              |
+| `src/catalogue/media-input.utils.ts`            | `pointerInputOf()`, `wheelInputOf()` and `keyInputOf()`: a browser event as the wire's input                        |
+| `src/catalogue/media-status.utils.ts`           | `mediaStatusOf()`: the one line that says where a live view stands                                                  |
+| `src/images/checked-frame.helper.ts`            | `useCheckedFrame()`: checks a frame, makes its one `blob:` address at a bounded rate, revokes it                    |
+| `src/images/frame-check.utils.ts`               | `checkFrame()`: type, size, first bytes and the size the header says                                                |
+| `src/images/frame-dimensions.utils.ts`          | `pictureSizeOf()`: the size a PNG, JPEG or WebP header says                                                         |
+| `src/testing/draw-media.fake.ts`                | `drawMedia()`: the page's catalogue over a runtime with a scripted frames port and action port                      |
+| `src/testing/frame-bytes.fake.ts`               | `pngOfSize()`, `jpegOfSize()` and `webpOfSize()`: the beginning of a picture whose header says a size               |
+| `src/catalogue/__tests__/media-frames.test.ts`  | Frames drawn, replaced and revoked, bounded, refused, the poster, an ended or lost stream                           |
+| `src/catalogue/__tests__/media-capture.test.ts` | Capture by the user's click only, keys kept from the page, Escape, releases, an approval, pointer, paste            |
+| `src/views/__tests__/media-extension.test.ts`   | A test extension streams frames through the gateway and takes the batches through its declared action               |
+
 ## The ports
 
 What the runtime asks of the page it is wired to, made from the page's client. They call the
@@ -361,7 +449,7 @@ fits the box it is in: `narrow` below 480 px, `wide` from 1024 px. A change of t
 new runtime, so what was typed into a form and which sections are open is lost at the boundary.
 The [design](docs/design.md) says what each port does with an error, what the image loader
 promises, what the sweep and axe can and cannot see, how to check it in a real browser and the
-known limits: extended components arrive degraded, numbers follow the browser's locale, nothing is
+known limits: extended components but `media` arrive degraded, numbers follow the browser's locale, nothing is
 hydrated, and only Chrome has been tried.
 
 | File                                                     | What it does                                                                                                                    |

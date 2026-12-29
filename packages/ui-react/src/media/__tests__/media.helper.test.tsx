@@ -158,6 +158,19 @@ describe('useMedia', () => {
     expect(latest().snapshot.captured).toBe(false);
   });
 
+  it('draws a catalogue with no media renderer the component’s degradation, and the hook still mounts it', async () => {
+    const { emit, settle, text, latest, sources } = mountMedia();
+
+    emit(view());
+    await settle();
+
+    // The runtime kept the node for a UI that announced media; the catalogue has no renderer for
+    // it, so it is drawn as it is for a UI that announced nothing, not called.
+    expect(text()).toContain('## Live view of Example');
+    expect(sources.frames[0]?.streams).toEqual(['browser.page']);
+    expect(latest().snapshot.closed).toBe(false);
+  });
+
   it('answers closed to a gesture before the component is mounted', () => {
     const { emit, handles } = mountMedia();
 

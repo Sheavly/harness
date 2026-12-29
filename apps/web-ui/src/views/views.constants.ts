@@ -15,7 +15,10 @@ export const WEB_ANNOUNCED_SURFACES: readonly OptionalSurface[] = [
 /** The catalogue version this page is written with, and what it follows of a node. */
 export const WEB_CATALOGUE_VERSION = { major: 1, minor: 0 } as const;
 
-export const WEB_SOURCES = ['node-output', 'node-entries'] as const;
+export const WEB_SOURCES = ['node-output', 'node-entries', 'frames'] as const;
+
+/** The input the page takes for a live view it draws: all four kinds a `media` component may forward. */
+export const WEB_INPUT = ['pointer', 'wheel', 'key', 'text'] as const;
 
 /** A container narrower than this many pixels is `narrow` (spec section 8.5). */
 export const NARROW_BELOW_PX = 480;

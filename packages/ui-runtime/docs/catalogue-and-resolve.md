@@ -69,12 +69,15 @@ one); `medium` and `wide` change nothing. The spec's other responsive rules are 
 stacking label above value, wrapping), which a renderer reads from `context.widthClass`, or need
 components the protocol has not built (`row`, `columns`, `chart`).
 
-**Capabilities and `resolve`.** `resolve` takes no capabilities: the protocol has no extended
-component with a schema or a degradation rule yet, so every extended name is unknown whatever a UI
-registers. The native path for an extended component joins `resolve` with the protocol's schema
-and `degrade` for it; until then `capabilitiesOf` only reports what a UI registered. So spec §9.3
-rule 1 (an extended component a UI registered is kept, its children resolved) is **not
-implemented**: a registered extended renderer is not called today.
+**Capabilities and `resolve`.** `resolve` takes one capability, `media: true` (the runtime passes
+whether the UI announced it): `media` is the one extended component with a schema and a
+degradation rule in the protocol, so it is the one with a native path. For a UI that announced it a
+`media` component that passes its schema is kept (at the root or in any stack, section or list);
+anything else about it, and every other extended component, degrades as an unknown one does.
+`capabilitiesOf` reports what a UI registered, and the native path joins `resolve` for each other
+extended component when the protocol builds its schema. So spec §9.3 rule 1 (an extended component
+a UI registered is kept) is implemented for `media` only: another registered extended renderer is
+not called today. See [Media](media.md).
 
 **`renderTree`** draws a tree `resolve` returned, whose depth `resolve` bounds. It recurses as
 deep as the tree, so a hand-built tree of 100,000 levels passed straight to it overflows the stack.

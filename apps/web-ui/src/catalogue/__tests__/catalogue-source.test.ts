@@ -172,12 +172,17 @@ describe('the catalogue, the views and the ports draw with classes and reach for
 const INTERNAL_PIECES: Record<string, string> = {
   'action-error': 'the alert every component that sends draws',
   'bound-log': 'the log that follows a node',
+  'capture-indicator': 'the notice of a media component that says whether the keyboard is captured',
   'collapsible-section': 'the disclosure of a section that folds',
   'field-control': 'the control of a form field',
   'form-field': 'a form field with its label and messages',
   'inline-runs': 'the inline text of text, kv, headings and captions',
   'link-target': 'the anchor a link and a run of text share',
+  'live-media':
+    'the live view of a media component the runtime mounted, with its input and capture',
   'log-view': 'the block of lines a log draws',
+  'media-picture': 'the live frame, the poster or the room for one, of a media component',
+  'media-still': 'a media component that cannot be live, drawn as a UI without media draws it',
   'option-control': 'a radio or checkbox of a choice or a multiselect',
   'section-shell': 'what every section draws',
   'table-cell': 'a cell of a table',
@@ -195,7 +200,7 @@ describe('every component of the catalogue is one of the 16 or a named part of o
   const registry = readFileSync(join(catalogueDir, 'web-catalogue.utils.ts'), 'utf8');
   const registered = componentFiles.filter((name) => registry.includes(`'./${name}.component.js'`));
 
-  it('registers the 16 core components, one file each', () => {
+  it('registers the 16 core components and the one extended component the page draws, one file each', () => {
     expect(registered.sort()).toEqual([
       'button',
       'choice',
@@ -208,6 +213,7 @@ describe('every component of the catalogue is one of the 16 or a named part of o
       'link',
       'list',
       'log',
+      'media',
       'progress',
       'section',
       'stack',

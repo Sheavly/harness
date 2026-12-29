@@ -26,9 +26,15 @@ export function fixtureRuntime<Out>(params: {
   const { fixture, catalogue, widthClass = fixture.widthClass, actions } = params;
   const events: ViewFeedEvent[] = fixture.input.kind === 'tree' ? [] : fixture.input.events;
 
+  const announced = capabilitiesOf({ catalogue, surfaces: fixture.capabilities?.surfaces ?? [] });
+  const granted = fixture.capabilities?.components ?? [];
+
   return createUiRuntime({
     feed: replayFeed(events),
-    capabilities: capabilitiesOf({ catalogue, surfaces: fixture.capabilities?.surfaces ?? [] }),
+    capabilities: {
+      ...announced,
+      components: announced.components.filter((type) => granted.includes(type)),
+    },
     ...(widthClass && { widthClass }),
     ...(fixture.input.kind === 'live' && { sources: fixturePort(fixture.input.sources) }),
     ...(actions && { actions }),

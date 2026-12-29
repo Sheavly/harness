@@ -3,14 +3,15 @@ import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { harnessPlugin } from '../plugin.js';
-import { webUiConfinement } from '../web-ui-confinement.js';
+import { DOCUMENT_KEYS_FILE, webUiConfinement } from '../web-ui-confinement.js';
 
 const APP = path.resolve(import.meta.dirname, '../../../../apps/web-ui');
 const HTML = 'harness/no-web-html-injection';
 const DYNAMIC = 'harness/no-web-dynamic-code';
 const STORAGE = 'harness/no-web-storage';
 const TESTING = 'harness/no-web-testing-import';
-const RULES = [HTML, DYNAMIC, STORAGE, TESTING];
+const KEYS = 'harness/no-web-document-keys';
+const RULES = [HTML, DYNAMIC, STORAGE, TESTING, KEYS];
 
 // The block on its own, on the real folder of the app, with the parser its source needs: what the
 // app's config adds, nothing else, so a snippet is told apart by where its file is.
@@ -85,6 +86,10 @@ const SINKS = [
   { code: 'sessionStorage.getItem(k);', rule: STORAGE, hint: 'sessionStorage' },
   { code: 'window.localStorage.clear();', rule: STORAGE, hint: 'HttpOnly' },
   { code: "globalThis['sessionStorage'];", rule: STORAGE, hint: 'HttpOnly' },
+  { code: "document.addEventListener('keydown', onKey);", rule: KEYS, hint: 'media component' },
+  { code: "window.addEventListener('keyup', onKey, true);", rule: KEYS, hint: 'media component' },
+  { code: 'document.body.onkeypress = onKey;', rule: KEYS, hint: 'media component' },
+  { code: 'document.addEventListener(type, onKey);', rule: KEYS, hint: 'event name' },
 ];
 
 /** Where the app's source is: the gateway, the page's components and its entry. */
@@ -128,10 +133,12 @@ const TESTING_SOURCE_FILES = [
 ];
 
 describe('the web UI confinement', () => {
-  it('is four rules of the plugin, on for the source of the app and off in its tests and fakes', () => {
-    const [block] = webUiConfinement;
+  it('is five rules of the plugin, on for the source of the app and off in its tests and fakes, and for one file', () => {
+    const [block, exception] = webUiConfinement;
 
-    expect(webUiConfinement).toHaveLength(1);
+    expect(webUiConfinement).toHaveLength(2);
+    expect(exception).toEqual({ files: [DOCUMENT_KEYS_FILE], rules: { [KEYS]: 'off' } });
+    expect(DOCUMENT_KEYS_FILE).toBe('src/catalogue/captured-keys.helper.ts');
     expect(block.files).toEqual(['src/**/*.{ts,tsx,js,mjs}']);
     // By what a file is called, never by the folder it is in.
     expect(block.ignores).toEqual([
@@ -144,6 +151,7 @@ describe('the web UI confinement', () => {
       [DYNAMIC]: 'error',
       [STORAGE]: 'error',
       [TESTING]: 'error',
+      [KEYS]: 'error',
     });
 
     for (const rule of RULES) {
@@ -210,6 +218,38 @@ describe('the web UI confinement', () => {
         ).toEqual([TESTING]);
         expect(found[0].message).toContain('test helper');
       }
+    }
+  });
+
+  it('lets only the media key capture listen for keys on the page, and no file of that name elsewhere', async () => {
+    const code = "document.addEventListener('keydown', onKey, true);\ndocument.onkeyup = onKey;\n";
+
+    expect(await reports({ code, file: DOCUMENT_KEYS_FILE })).toEqual([]);
+
+    for (const file of [
+      'src/catalogue/media.component.tsx',
+      'src/catalogue/live-media.component.tsx',
+      'src/views/captured-keys.helper.ts',
+      'src/catalogue/captured-keys.helper.tsx',
+      'src/catalogue/other/captured-keys.helper.ts',
+      'src/shell/main.ts',
+      'src/chat/prompt-box.component.tsx',
+    ]) {
+      const found = await reports({ code, file });
+
+      expect(
+        found.map(({ ruleId }) => ruleId),
+        file,
+      ).toEqual([KEYS, KEYS]);
+    }
+  });
+
+  it('lets any file listen for keys on an element it owns, and for other events on the page', async () => {
+    const code =
+      "stage.addEventListener('keydown', onKey);\nwindow.addEventListener('blur', leave);\ndocument.addEventListener('visibilitychange', hide);\n";
+
+    for (const file of SOURCE_FILES.filter((name) => !name.endsWith('.tsx'))) {
+      expect(await reports({ code, file }), file).toEqual([]);
     }
   });
 

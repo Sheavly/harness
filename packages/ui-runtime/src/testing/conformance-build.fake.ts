@@ -3,7 +3,11 @@ import type {
   FixtureExpectation,
   FixtureInput,
 } from '../conformance/conformance.types.js';
-import type { OptionalSurface, WidthClass } from '../catalogue/catalogue.types.js';
+import type {
+  ExtendedComponentType,
+  OptionalSurface,
+  WidthClass,
+} from '../catalogue/catalogue.types.js';
 import type { ViewFeedEvent } from '../runtime/runtime.types.js';
 import { entryEvent, putEntry } from './view-entries.fake.js';
 
@@ -12,17 +16,20 @@ type FixtureParams = {
   covers: string[];
   expect: FixtureExpectation;
   surfaces?: OptionalSurface[];
+  /** The extended components the UI announces for this fixture, if it has a renderer for them. */
+  components?: ExtendedComponentType[];
   widthClass?: WidthClass;
 };
 
 /** A fixture with only the fields it has: no `undefined`, so it is the same JSON it is in code. */
 function fixtureOf(params: FixtureParams & { input: FixtureInput }): Fixture {
-  const { name, covers, expect, input, surfaces, widthClass } = params;
+  const { name, covers, expect, input, surfaces, components, widthClass } = params;
 
   return {
     name,
     covers,
-    ...(surfaces && { capabilities: { surfaces } }),
+    ...(surfaces && { capabilities: { surfaces, ...(components && { components }) } }),
+    ...(!surfaces && components && { capabilities: { surfaces: [], components } }),
     ...(widthClass && { widthClass }),
     input,
     expect,

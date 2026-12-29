@@ -7,14 +7,42 @@ a frame stream, which forwards input to its extension. What the runtime does for
 draws, is on this page: what a UI that does not announce media shows, the frames, and the input
 (capture, batching and what is never forwarded).
 
-## A UI that does not announce media
+## A UI that announces media, and one that does not
 
-No UI announces `media` yet, and the runtime degrades what a UI does not announce: `resolve`
-replaces the component with its degradation, a section titled by the alt with the poster and the
-note "live view not available here" (the protocol's `degrade`), before it reaches the UI's code.
-The view's other controls keep working. A media component that is not valid is shown by its alt.
-The conformance fixtures `media/*` pin this, and `media/other-controls-keep-working` sends a
-button beside it.
+`media` is the one extended component `resolve` has a native path for. A UI announces it by
+registering a renderer for it (`capabilitiesOf` derives the announcement from the catalogue, never
+from a list written by hand), and the runtime then hands that renderer the component itself:
+
+- **Announced.** A `media` component that passes the protocol's schema is kept as it is, at the
+  root of a view and in any stack, section or list, with its `aspect`, `poster`, `source` and
+  `input`; the renderer is called with it like any other (an `ExtendedComponent<'media'>`, which a
+  UI reads once against `mediaSchema` for its type) and has no children. A component that does not
+  pass the schema (a bad aspect, a prop this version does not know, a `fallback` of its own), one
+  in a place nothing is shown from (inside an unknown or gated container, or in a `fallback`) and
+  every other extended component degrade exactly as below, so a UI never draws a media component
+  nobody validated, and what an unknown container held stays unreachable. The width class applies
+  to what is around it as it does everywhere. The tree is typed as the core's components, since
+  `media` is not one: only a UI that announced it ever finds one in it, and a walker of a resolved
+  tree that matches on `type` leaves a type it does not know alone.
+- **Announced, with no renderer.** A UI may announce `media` and draw the live view another way:
+  `useMedia({ id })` mounts the component of the view it is drawn in whatever the catalogue holds,
+  so a hook-based UI has none. `renderTree` then never calls a renderer that is not there: a kept
+  `media` node the catalogue has no own renderer for is drawn as its degradation (the section
+  below), exactly as for a UI that announced nothing, and the hook still mounts the session. (This
+  is decided where the node is drawn, because `resolve` knows what the UI announced and not what its
+  catalogue holds; the other choice, keeping the node only for a catalogue with a renderer, would
+  take the announcement out of the UI's hands.)
+- **Not announced.** `resolve` replaces the component with its degradation, a section titled by
+  the alt with the poster and the note "live view not available here" (the protocol's `degrade`),
+  before it reaches the UI's code, and `mount` returns no session. The view's other controls keep
+  working. A media component that is not valid is shown by its alt, announced or not.
+
+The conformance fixtures `media/*` pin both: the unannounced ones (a fixture grants a UI only the
+extended components its `capabilities.components` names, so a fixture that names none draws what
+every UI that announces nothing draws, whatever its catalogue registers), the `media/announced-*`
+ones (the alt is shown, and never the action or the stream, in a section, a list, with no id, not
+valid, in a held view; they hold for a UI that draws live and one that degrades alike), and
+`media/other-controls-keep-working`, which sends a button beside one.
 
 ## Frames: `runtime.frames()`
 

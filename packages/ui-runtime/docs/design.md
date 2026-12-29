@@ -84,9 +84,9 @@ it imports no `react`, `react-dom`, `ink` or `node:` module in its source.
   binding hands them to its components its own way, so the context stays what a non-interactive UI
   needs.
 - An adapter from the `ActionPort` to the client: an app wires the port ([actions](actions.md)).
-- The native path for an extended component: the protocol reserves the names and has no schemas
-  or degradation rules for them yet. So spec §9.3 rule 1 (an extended component a UI registered is
-  kept by `resolve`) is not implemented.
+- The native path for an extended component other than `media`: the protocol reserves the names
+  and has no schemas or degradation rules for them yet. So spec §9.3 rule 1 (an extended component
+  a UI registered is kept by `resolve`) is implemented for `media` and no other ([media](media.md)).
 - A native path for a component of an unknown type: the protocol keeps it as an opaque node and
   `resolve` degrades it (spec §9.3), counted as `unknownComponents`; nothing draws it as itself.
   Where only a core component fits (a table cell, a `kv` value, an action, a `confirm`'s child) the

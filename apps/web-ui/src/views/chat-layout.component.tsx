@@ -1,5 +1,6 @@
 import { useViews } from '@sheavly/ui-react/views/views.helper';
 import type { ResolvedView } from '@sheavly/ui-runtime/runtime/runtime.types';
+import { ApprovalsWaitingContext } from '../catalogue/approvals-waiting.helper.js';
 import { ApprovalDock } from './approval-dock.component.js';
 import { NotificationTray } from './notification-tray.component.js';
 import { StatusBar } from './status-bar.component.js';
@@ -34,24 +35,27 @@ export function ChatLayout(props: ChatLayoutProps) {
   );
 
   return (
-    <div className="sw-chat">
-      {header}
-      <StatusBar views={status} />
-      {lost && <p role="status">{VIEWS_LOST_TEXT}</p>}
-      <div className="sw-chat-body">
-        <TranscriptPane leftOut={leftOut} />
-        {others.length > 0 && <SidePanels views={others} />}
+    // A live view the user is typing into must say when an approval arrives: it reads this count.
+    <ApprovalsWaitingContext value={approvals.length + hidden.length}>
+      <div className="sw-chat">
+        {header}
+        <StatusBar views={status} />
+        {lost && <p role="status">{VIEWS_LOST_TEXT}</p>}
+        <div className="sw-chat-body">
+          <TranscriptPane leftOut={leftOut} />
+          {others.length > 0 && <SidePanels views={others} />}
+        </div>
+        {(approvals.length > 0 || hidden.length > 0) && (
+          <ApprovalDock
+            views={approvals}
+            hidden={hidden}
+            lockedReason={access?.lockedReason}
+            onSkip={access?.onSkip ?? noSkip}
+          />
+        )}
+        {notices.length > 0 && <NotificationTray views={notices} onDismiss={onDismiss} />}
+        {composer}
       </div>
-      {(approvals.length > 0 || hidden.length > 0) && (
-        <ApprovalDock
-          views={approvals}
-          hidden={hidden}
-          lockedReason={access?.lockedReason}
-          onSkip={access?.onSkip ?? noSkip}
-        />
-      )}
-      {notices.length > 0 && <NotificationTray views={notices} onDismiss={onDismiss} />}
-      {composer}
-    </div>
+    </ApprovalsWaitingContext>
   );
 }

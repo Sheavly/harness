@@ -3018,6 +3018,339 @@
     }
   },
   {
+    "name": "media/announced-shows-its-alt-and-nothing-it-binds",
+    "covers": [
+      "media"
+    ],
+    "capabilities": {
+      "surfaces": [],
+      "components": [
+        "media"
+      ]
+    },
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "stack",
+        "id": "root",
+        "children": [
+          {
+            "type": "media",
+            "id": "page",
+            "alt": "Live view of Example",
+            "source": {
+              "kind": "frames",
+              "stream": "browser.page"
+            },
+            "aspect": {
+              "w": 1280,
+              "h": 800
+            },
+            "input": {
+              "action": {
+                "name": "page-input"
+              },
+              "events": [
+                "pointer",
+                "wheel",
+                "key",
+                "text"
+              ]
+            },
+            "poster": "11111111-1111-4111-8111-111111111111"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "Live view of Example"
+      ],
+      "absent": [
+        "page-input",
+        "browser.page"
+      ]
+    }
+  },
+  {
+    "name": "media/announced-in-a-section-and-a-list",
+    "covers": [
+      "media",
+      "section",
+      "list"
+    ],
+    "capabilities": {
+      "surfaces": [],
+      "components": [
+        "media"
+      ]
+    },
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "stack",
+        "id": "root",
+        "children": [
+          {
+            "type": "section",
+            "title": "Outer",
+            "children": [
+              {
+                "type": "media",
+                "id": "one",
+                "alt": "Live view of Example",
+                "source": {
+                  "kind": "frames",
+                  "stream": "browser.page"
+                },
+                "aspect": {
+                  "w": 1280,
+                  "h": 800
+                },
+                "input": {
+                  "action": {
+                    "name": "page-input"
+                  },
+                  "events": [
+                    "pointer",
+                    "wheel",
+                    "key",
+                    "text"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "list",
+            "items": [
+              {
+                "type": "media",
+                "id": "two",
+                "alt": "Live view of Example",
+                "source": {
+                  "kind": "frames",
+                  "stream": "browser.page"
+                },
+                "aspect": {
+                  "w": 1280,
+                  "h": 800
+                },
+                "input": {
+                  "action": {
+                    "name": "page-input"
+                  },
+                  "events": [
+                    "pointer",
+                    "wheel",
+                    "key",
+                    "text"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "Outer",
+        "Live view of Example"
+      ],
+      "order": [
+        "Outer",
+        "Live view of Example"
+      ],
+      "absent": [
+        "page-input",
+        "browser.page"
+      ]
+    }
+  },
+  {
+    "name": "media/announced-without-an-id",
+    "covers": [
+      "media"
+    ],
+    "capabilities": {
+      "surfaces": [],
+      "components": [
+        "media"
+      ]
+    },
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "stack",
+        "id": "root",
+        "children": [
+          {
+            "type": "media",
+            "alt": "Live view of Example",
+            "source": {
+              "kind": "frames",
+              "stream": "browser.page"
+            },
+            "aspect": {
+              "w": 1280,
+              "h": 800
+            },
+            "input": {
+              "action": {
+                "name": "page-input"
+              },
+              "events": [
+                "pointer",
+                "wheel",
+                "key",
+                "text"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "Live view of Example"
+      ],
+      "absent": [
+        "page-input",
+        "browser.page"
+      ]
+    }
+  },
+  {
+    "name": "media/announced-not-valid-is-shown-by-its-alt",
+    "covers": [
+      "media",
+      "fallback/alt"
+    ],
+    "capabilities": {
+      "surfaces": [],
+      "components": [
+        "media"
+      ]
+    },
+    "input": {
+      "kind": "tree",
+      "root": {
+        "type": "stack",
+        "id": "root",
+        "children": [
+          {
+            "type": "media",
+            "id": "page",
+            "alt": "Live view of Example",
+            "source": {
+              "kind": "frames",
+              "stream": "browser.page"
+            },
+            "aspect": {
+              "w": 0,
+              "h": 0
+            },
+            "input": {
+              "action": {
+                "name": "page-input"
+              },
+              "events": [
+                "pointer",
+                "wheel",
+                "key",
+                "text"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "expect": {
+      "text": [
+        "Live view of Example"
+      ],
+      "absent": [
+        "live view not available here",
+        "page-input"
+      ]
+    }
+  },
+  {
+    "name": "media/announced-in-a-held-view",
+    "covers": [
+      "media"
+    ],
+    "capabilities": {
+      "surfaces": [],
+      "components": [
+        "media"
+      ]
+    },
+    "input": {
+      "kind": "feed",
+      "events": [
+        {
+          "type": "entry",
+          "entry": {
+            "channel": "views",
+            "cursor": "s1",
+            "at": 1001,
+            "order": 10,
+            "type": "view_put",
+            "owner": {
+              "by": "extension",
+              "extension": "build"
+            },
+            "key": "main",
+            "surface": "transcript",
+            "rev": 1,
+            "root": {
+              "type": "stack",
+              "id": "root",
+              "children": [
+                {
+                  "type": "media",
+                  "id": "page",
+                  "alt": "Live view of Example",
+                  "source": {
+                    "kind": "frames",
+                    "stream": "browser.page"
+                  },
+                  "aspect": {
+                    "w": 1280,
+                    "h": 800
+                  },
+                  "input": {
+                    "action": {
+                      "name": "page-input"
+                    },
+                    "events": [
+                      "pointer",
+                      "wheel",
+                      "key",
+                      "text"
+                    ]
+                  },
+                  "poster": "11111111-1111-4111-8111-111111111111"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "text": [
+        "Live view of Example"
+      ],
+      "absent": [
+        "page-input",
+        "browser.page"
+      ]
+    }
+  },
+  {
     "name": "media/unannounced-degrades-to-its-alt-section",
     "covers": [
       "media",

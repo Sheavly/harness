@@ -2,12 +2,17 @@ import type { AttachedUiCapabilities } from '@sheavly/protocol/subscription/subs
 import { capabilitiesOf } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import type { UiCapabilities } from '@sheavly/ui-runtime/catalogue/catalogue.types';
 import { webCatalogue } from '../catalogue/web-catalogue.utils.js';
-import { WEB_ANNOUNCED_SURFACES, WEB_CATALOGUE_VERSION, WEB_SOURCES } from './views.constants.js';
+import {
+  WEB_ANNOUNCED_SURFACES,
+  WEB_CATALOGUE_VERSION,
+  WEB_INPUT,
+  WEB_SOURCES,
+} from './views.constants.js';
 
 /**
  * What the page announces to the runtime, derived from what it can draw: the extended components
- * its catalogue holds (none, so a writer's extended component arrives degraded to core ones) and
- * the optional surfaces it draws. It is the one place the announcement is made.
+ * its catalogue holds (`media` only, so any other extended component arrives degraded to core
+ * ones) and the optional surfaces it draws. It is the one place the announcement is made.
  */
 export function webCapabilities(): UiCapabilities {
   return capabilitiesOf({ catalogue: webCatalogue, surfaces: WEB_ANNOUNCED_SURFACES });
@@ -15,8 +20,8 @@ export function webCapabilities(): UiCapabilities {
 
 /**
  * What the page tells the server it is, when it follows a conversation's views: what the runtime
- * announces, with the catalogue's version, the sources it follows and no input of its own (the
- * page takes none for an extension's media).
+ * announces, with the catalogue's version, the sources it follows (live frames among them) and the
+ * input it takes for a live view: pointer, wheel, key and text.
  */
 export function webAttachedUi(): AttachedUiCapabilities {
   const { components, surfaces } = webCapabilities();
@@ -26,6 +31,6 @@ export function webAttachedUi(): AttachedUiCapabilities {
     components: [...components],
     surfaces: [...surfaces],
     sources: [...WEB_SOURCES],
-    input: [],
+    input: [...WEB_INPUT],
   };
 }
