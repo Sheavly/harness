@@ -4,6 +4,7 @@ import type {
   AuthoredKv,
   AuthoredLink,
   AuthoredLog,
+  AuthoredMarkdown,
   AuthoredProgress,
   AuthoredText,
 } from '../authoring/authoring.types.js';
@@ -13,9 +14,21 @@ import type {
   KvProps,
   LinkProps,
   LogProps,
+  MarkdownProps,
   ProgressProps,
   TextProps,
 } from './builders.types.js';
+
+/**
+ * Prose in CommonMark + GFM (tables, strikethrough). Authoring only: the host expands it into core
+ * components when the view is written (`normaliseView`), so no UI ever parses markdown. Takes the
+ * source alone (`ui.markdown('# Title')`) or the props with it (`ui.markdown({ id, source })`).
+ */
+export function markdown(input: string | MarkdownProps): AuthoredMarkdown {
+  return typeof input === 'string'
+    ? { type: 'markdown', source: input }
+    : { ...input, type: 'markdown' };
+}
 
 export function text(props: TextProps): AuthoredText {
   return { ...props, type: 'text' };

@@ -114,5 +114,10 @@ the extension applies its own policy to what the events do (see the extension's
 
 ## Not here
 
-Builders for `markdown` (#690) and `diff` (#697) and the other extended components, `ui.chart.fromSeries`
-and `ui.diff.between`, and JSX (#693, a thin layer over these builders).
+Builders for `diff` (#697) and the other extended components, `ui.chart.fromSeries` and
+`ui.diff.between`, and JSX (#693, a thin layer over these builders).
+
+`ui.markdown(source)` (or `ui.markdown({ id, alt, source })`) is authoring only: it is a builder
+like the rest, but the value it makes is never on the wire. `normaliseView` turns it into core
+components, so write prose in markdown and let the host expand it ([normalisation](normalisation.md#markdown-the-first-rule-spec-46)).
+It takes one argument, the source or the props with it, like every builder that takes one.

@@ -22,6 +22,26 @@ function resolvedFor(file) {
   return resolvedRules({ eslint, cwd: UI_RUNTIME, file, ruleNames: CONFINED });
 }
 
+/**
+ * Every source file of the package at `root` has the confinement's own options, as the package's
+ * real config (`linter`) resolves them: at least `atLeast` files, so an empty list proves nothing.
+ */
+async function expectConfinedSources(params) {
+  const { root, linter, atLeast } = params;
+  const sources = sourceFilesUnder({ root, folder: 'src' }).filter((file) => file.endsWith('.ts'));
+  const expected = Object.fromEntries(
+    CONFINED.map((rule) => [rule, frameworkAgnosticConfinement.rules[rule].slice(1)]),
+  );
+
+  expect(sources.length).toBeGreaterThan(atLeast);
+
+  for (const file of sources) {
+    const resolved = await resolvedRules({ eslint: linter, cwd: root, file, ruleNames: CONFINED });
+
+    expect(resolved, file).toEqual(expected);
+  }
+}
+
 /** The messages the real config reports for `code` as a source file of the package. */
 async function lintAsSource(code) {
   const [result] = await eslint.lintText(code, {
@@ -104,16 +124,7 @@ describe('frameworkAgnosticConfinement', () => {
 
 describe('the confinement in the ui-runtime package', () => {
   it('holds, with its own options, for every source file of the package', async () => {
-    const sources = sourceFilesUnder({ root: UI_RUNTIME, folder: 'src' }).filter((file) =>
-      file.endsWith('.ts'),
-    );
-    const expected = Object.fromEntries(
-      CONFINED.map((rule) => [rule, frameworkAgnosticConfinement.rules[rule].slice(1)]),
-    );
-
-    expect(sources.length).toBeGreaterThan(15);
-
-    for (const file of sources) expect(await resolvedFor(file), file).toEqual(expected);
+    await expectConfinedSources({ root: UI_RUNTIME, linter: eslint, atLeast: 15 });
   });
 
   it('excepts test files and fakes only, not any file in a folder named testing', () => {
@@ -170,5 +181,44 @@ describe('the confinement in the ui-runtime package', () => {
     ].join('\n');
 
     expect(await lintAsSource(code)).toEqual([]);
+  });
+});
+
+// `@sheavly/ui` normalises a message in the web UI's presenters, so a browser bundles it: a
+// `node:` import in its source (the markdown memo once hashed with `node:crypto`) throws there.
+describe('the confinement in the ui package', () => {
+  const UI = path.resolve(import.meta.dirname, '../../../ui');
+  const uiEslint = new ESLint({ cwd: UI });
+
+  it('holds, with its own options, for every source file of the package', async () => {
+    await expectConfinedSources({ root: UI, linter: uiEslint, atLeast: 30 });
+  });
+
+  it.each([
+    "import { createHash } from 'node:crypto';",
+    "import { createHash } from 'crypto';",
+    "import { readFileSync } from 'node:fs';",
+    "export const load = () => import('node:crypto');",
+    "const crypto = process.getBuiltinModule('node:crypto');",
+  ])('reports %s as a source file of the package, through its real config', async (code) => {
+    const [result] = await uiEslint.lintText(`${code}\n`, {
+      filePath: path.join(UI, 'src/normalise/normalise-markdown-memo.utils.ts'),
+    });
+
+    expect(result.messages.filter((message) => CONFINED.includes(message.ruleId))).not.toEqual([]);
+  });
+
+  it('lets its tests and fakes use Node, which a browser never loads', async () => {
+    for (const file of [
+      'src/normalise/__tests__/normalise-golden.test.ts',
+      'src/testing/outside-consumer.fake.ts',
+    ]) {
+      expect(
+        await resolvedRules({ eslint: uiEslint, cwd: UI, file, ruleNames: [IMPORTS] }),
+        file,
+      ).toEqual({
+        [IMPORTS]: 'off',
+      });
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { ui } from '../builders/builders.utils.js';
 import type { NormaliseFixture } from '../normalise/normalise.types.js';
+import { markdownFixtures } from './markdown-fixtures.fake.js';
 
 const ESC = '\u001b';
 
@@ -128,8 +129,8 @@ export function normaliseFixtures(): NormaliseFixture[] {
     {
       name: 'refusal: an unknown component and a duplicate id',
       authored: ui.stack(ui.divider({ id: 'a' }), ui.divider({ id: 'a' }), {
-        type: 'markdown',
-        source: '# x',
+        type: 'diff',
+        change: { unified: '' },
       } as never),
     },
     {
@@ -141,5 +142,6 @@ export function normaliseFixtures(): NormaliseFixture[] {
         ],
       },
     },
+    ...markdownFixtures(),
   ];
 }

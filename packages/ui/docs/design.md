@@ -25,8 +25,12 @@ React, no I/O and no state: a view is a value.
 
 - **Authoring shapes are the `z.input` of the wire schemas.** The wire brands an id; an author
   writes a plain string. The only authoring-only difference today is the raw `log` line
-  (`{ text, tone?, at? }`, with `ansi` on the log). `markdown` (#690) and `diff` (#697) join the
-  `AuthoredComponent` union later, each with its rule in the list; nothing is stubbed for them now.
+  (`{ text, tone?, at? }`, with `ansi` on the log) and the `markdown` component (`{ source }`, at
+  most 20,000 characters). `diff` (#697) joins the `AuthoredComponent` union later, with its rule
+  in the list; nothing is stubbed for it now.
+- **A parser is a dependency of this package, never of a UI.** The markdown parser
+  (`mdast-util-from-markdown` and the `micromark` GFM extensions) is pinned, MIT, and only builds a
+  tree: this package turns the tree into core components and renders no HTML.
 - **One pipeline, shared.** The host, the author's helpers and the reference presenters call the
   same `normaliseView`; it validates before it expands and re-checks after ([normalisation](normalisation.md)).
 - **A refusal is a value.** `normaliseView` and `validateView` return issues (`{ path, code }`,
@@ -46,8 +50,7 @@ React, no I/O and no state: a view is a value.
 
 - JSX (`@sheavly/ui/jsx-runtime`, #693): a thin layer over the builders, with its own exports
   exception in the eslint config.
-- `markdown` (#690) and `diff` (#697) authoring shapes and their rules; the extended components
-  and their builders (`ui.chart.fromSeries`, `ui.diff.between`).
+- The `diff` (#697) authoring shape and its rule; the extended components and their builders (`ui.chart.fromSeries`, `ui.diff.between`).
 - The host wiring (#679): `context.ui`, the manifest checks (declared actions, view kinds,
   surfaces, `danger` only inside a `confirm`), the fold check, `ExtensionUiError`. `validateView`
   here becomes the middle of that pipeline there.

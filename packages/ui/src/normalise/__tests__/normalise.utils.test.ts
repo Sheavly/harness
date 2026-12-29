@@ -133,7 +133,9 @@ describe('normaliseView: the authored input is validated before anything is expa
     ).toEqual([{ path: 'root.children.1', code: 'duplicate_id' }]);
     expect(
       issuesOf(
-        normaliseView(parsed({ type: 'stack', children: [{ type: 'markdown', source: '# x' }] })),
+        normaliseView(
+          parsed({ type: 'stack', children: [{ type: 'diff', change: { unified: '' } }] }),
+        ),
       ),
     ).toEqual([{ path: 'root.children.0', code: 'unknown_component' }]);
   });
@@ -237,8 +239,8 @@ describe('the rules', () => {
     }),
   };
 
-  it('start with the log rule', () => {
-    expect(normalisationRules().map(({ name }) => name)).toEqual(['log-lines']);
+  it('start with the markdown rule, then the log rule', () => {
+    expect(normalisationRules().map(({ name }) => name)).toEqual(['markdown', 'log-lines']);
   });
 
   it('may expand a component, and an issue found in the expansion is at the authored component', () => {

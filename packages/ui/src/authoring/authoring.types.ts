@@ -22,7 +22,10 @@ import type {
 } from '@sheavly/protocol/view/view-interaction.validator';
 import type { mediaSchema } from '@sheavly/protocol/view/view-media.validator';
 import type { tableSchema } from '@sheavly/protocol/view/view-table.validator';
-import type { authoredLogLineSchema } from './authoring.validator.js';
+import type { authoredLogLineSchema, authoredMarkdownSchema } from './authoring.validator.js';
+
+/** A `markdown` component: prose in CommonMark + GFM that `normaliseView` expands to core components. */
+export type AuthoredMarkdown = z.input<typeof authoredMarkdownSchema>;
 
 /** A raw log line: `text` may hold escape sequences, which `normaliseView` removes. */
 export type AuthoredLogLine = z.infer<typeof authoredLogLineSchema>;
@@ -71,6 +74,7 @@ export type AuthoredComponent =
   | AuthoredSection
   | AuthoredList
   | AuthoredLog
+  | AuthoredMarkdown
   | AuthoredDivider
   | AuthoredText
   | AuthoredCode

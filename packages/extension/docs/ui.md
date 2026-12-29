@@ -108,9 +108,19 @@ refusal at any step throws an `ExtensionUiError` and the view keeps its last goo
 3. **Check what the view uses against the manifest**: a component of an extended type it did not
    list in `ui.proposed` (`media` among them), a `frames` source whose stream is not in
    `ui.streams`.
-4. **Normalise** (`normaliseView`): log lines become runs with no escape or control character. Its
+4. **Normalise** (`normaliseView`): log lines become runs with no escape or control character, and
+   a `ui.markdown(source)` (at most 20,000 characters; write prose in markdown) becomes core
+   components: sections, text runs, lists, code, tables and link runs for `http`, `https` and
+   `mailto` only (another link target is plain text, raw HTML is shown as text, an image is a
+   link), so the channel and every UI see core components only. A source the parser would be slow
+   on (a line nested more than 16 containers deep, thousands of emphasis marks) is refused. Its
    bounds (the view's size, depth and component count) are checked on the normalised tree, and an
-   issue is reported at the **authored** component that grew, never inside the expansion.
+   issue is reported at the **authored** component that grew, never inside the expansion: a
+   markdown that makes too big a tree is refused at the markdown's own path (`root.children.1`).
+   How deep it nests is never a reason to refuse it: the markdown is fitted to the levels the view
+   has below where you put it (a heading costs one level, a list nested past what is left is
+   written as indented lines), and only one put on the deepest level is refused. The same holds
+   for a `replace` and an `append`.
 5. **Check what the normalised tree uses**: every action name is one the extension serves
    (`undeclared_action`; a media component's `input.action` is one too), a `danger` button is the child of a `confirm`
    (`danger_without_confirm`; a replacement that is a `danger` button is refused unless it brings

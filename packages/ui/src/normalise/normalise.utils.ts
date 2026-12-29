@@ -1,19 +1,22 @@
 import { MAX_VIEW_ISSUES } from '@sheavly/protocol/view/component.constants';
-import { findForbiddenKeys, isRecord, walkView } from '@sheavly/protocol/view/view-bounds.utils';
+import { findForbiddenKeys, isRecord, walkTree } from '@sheavly/protocol/view/view-bounds.utils';
 import { componentSchema } from '@sheavly/protocol/view/view-component.validator';
 import { validateView } from '@sheavly/protocol/view/view-validate.utils';
 import type { ViewIssue } from '@sheavly/protocol/view/view.types';
+import { MARKDOWN_TYPE } from '../authoring/authoring.constants.js';
 import { CONTAINER_CHILD_KEYS, MAX_AUTHORED_BYTES } from './normalise.constants.js';
 import type { AuthoredCopyResult, NormaliseResult, NormaliseRule } from './normalise.types.js';
 import { logLinesRule } from './normalise-log.utils.js';
+import { markdownRule } from './normalise-markdown.utils.js';
 import { issuesAtAuthoredPaths } from './normalise-paths.utils.js';
 
 /**
- * The rules, in the order they run. A new authoring shape (a `markdown`, a `diff`) is a rule
- * added here: the pipeline below does not change.
+ * The rules, in the order they run. A new authoring shape (a `diff`) is a rule added here: the
+ * pipeline below does not change. `markdown` runs first: a parent is expanded before its children
+ * are visited, and the components it makes hold no authoring shape.
  */
 export function normalisationRules(): readonly NormaliseRule[] {
-  return [logLinesRule()];
+  return [markdownRule(), logLinesRule()];
 }
 
 /**
@@ -95,7 +98,7 @@ function rewriteNode(params: { node: Record<string, unknown>; path: string; run:
   for (const rule of run.rules) {
     if (!rule.applies(current)) continue;
 
-    const result = rule.rewrite(current);
+    const result = rule.rewrite(current, { path });
 
     if (!result.ok) {
       run.issues.push(
@@ -176,7 +179,11 @@ export function normaliseWithRules(params: {
 
   // The walk bounds depth and count, so the recursion of `normaliseNode` is bounded by it. From
   // here on only the copy is read: the author's object is not touched again.
-  const refused = walkView(taken.copy);
+  const refused = walkTree({
+    root: taken.copy,
+    keepUnknown: false,
+    authoringTypes: [MARKDOWN_TYPE],
+  });
 
   if (refused.length > 0) return { ok: false, issues: refused };
 
