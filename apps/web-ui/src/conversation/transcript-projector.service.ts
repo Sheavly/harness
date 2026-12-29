@@ -3,9 +3,8 @@ import type { LiveFrame } from '@sheavly/protocol/subscription/subscription.type
 import type { TreeView } from '@sheavly/protocol/tree/tree.types';
 import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
-import { presentUsage } from '@sheavly/ui-runtime/presenters/present-usage.utils';
 import type { Scheduler, TranscriptSummary, ViewSink } from './conversation.types.js';
-import { fitToStatusLine } from './page-views.utils.js';
+import { presentUsageBar } from './usage-bar.utils.js';
 import { TranscriptSlots } from './transcript-slots.service.js';
 import { TreeViews } from './tree-views.service.js';
 
@@ -144,11 +143,11 @@ export class TranscriptProjector {
 
     if (this.#usageStale && this.#usage) {
       this.#usageStale = false;
-      this.#sink.place({
-        view: fitToStatusLine(presentUsage(this.#usage)),
-        order: this.#sequence,
-        at: this.#lastAt,
-      });
+
+      const { summary, details } = presentUsageBar(this.#usage);
+
+      this.#sink.place({ view: summary, order: this.#sequence, at: this.#lastAt });
+      this.#sink.place({ view: details, order: this.#sequence, at: this.#lastAt });
     }
 
     this.#tellSummary();

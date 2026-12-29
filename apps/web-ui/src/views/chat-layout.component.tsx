@@ -1,11 +1,11 @@
-import { Surface } from '@sheavly/ui-react/surface/surface.helper';
 import { useViews } from '@sheavly/ui-react/views/views.helper';
 import type { ResolvedView } from '@sheavly/ui-runtime/runtime/runtime.types';
 import { ApprovalDock } from './approval-dock.component.js';
 import { NotificationTray } from './notification-tray.component.js';
+import { StatusBar } from './status-bar.component.js';
 import { SidePanels } from './side-panels.component.js';
 import { TranscriptPane } from './transcript-pane.component.js';
-import { APPROVAL_KEY_PREFIX, LAYOUT_TEXT, VIEWS_LOST_TEXT } from './views.constants.js';
+import { APPROVAL_KEY_PREFIX, VIEWS_LOST_TEXT } from './views.constants.js';
 import type { ChatLayoutProps } from './views.types.js';
 
 /** An approval waiting for an answer: the harness's own panel view of a request. */
@@ -30,11 +30,7 @@ export function ChatLayout(props: ChatLayoutProps) {
   return (
     <div className="sw-chat">
       {header}
-      {status.length > 0 && (
-        <section className="sw-statusbar" aria-label={LAYOUT_TEXT.status}>
-          <Surface name="status" />
-        </section>
-      )}
+      <StatusBar views={status} />
       {lost && <p role="status">{VIEWS_LOST_TEXT}</p>}
       <div className="sw-chat-body">
         <TranscriptPane leftOut={leftOut} />

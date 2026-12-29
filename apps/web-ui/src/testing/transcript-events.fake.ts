@@ -49,13 +49,18 @@ export const mainAgent = (state: 'idle' | 'running') => ({
 });
 
 /** A command node a tool call started. */
-export const commandNode = (params: { id: string; spawnedBy: string }) => ({
+export const commandNode = (params: {
+  id: string;
+  spawnedBy: string;
+  state?: 'running' | 'completed' | 'failed' | 'cancelled';
+}) => ({
   kind: 'command',
   id: params.id,
   parent: 'main',
   title: params.id,
-  state: 'running',
+  state: params.state ?? 'running',
   startedAt: 2,
+  ...(params.state !== undefined && params.state !== 'running' && { endedAt: 3 }),
   spawnedBy: params.spawnedBy,
   command: 'npm test',
   description: 'the tests',

@@ -130,3 +130,17 @@ describe('a reader who asked for less motion, or for more focus, is given it', (
     expect(code).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px solid/u);
   });
 });
+
+describe('an empty progress bar looks empty', () => {
+  it('styles the track and the filled part apart, in the engines that draw them', () => {
+    expect(code).toMatch(
+      /\.sw-progress-bar::-webkit-progress-bar\s*\{[^}]*background:\s*var\(--tone-bg\)/u,
+    );
+    expect(code).toMatch(
+      /\.sw-progress-bar::-webkit-progress-value\s*\{[^}]*background:\s*var\(--tone-border\)/u,
+    );
+    expect(code).toMatch(
+      /\.sw-progress-bar::-moz-progress-bar\s*\{[^}]*background:\s*var\(--tone-border\)/u,
+    );
+  });
+});

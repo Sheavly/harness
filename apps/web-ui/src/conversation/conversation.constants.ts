@@ -40,6 +40,10 @@ export const UNSHOWN: ViewComponent = { type: 'text', content: 'This could not b
 /** Joins the parts of a status line: figures that are each a label and a value, apart. */
 export const STATUS_SEPARATOR = ' · ';
 
+/** The keys of the two status views the usage makes: the line, and the lines behind its toggle. */
+export const USAGE_KEY = 'usage';
+export const DETAILS_KEY = 'usage-details';
+
 /** What a view key may hold: anything else in an id becomes this. */
 export const KEY_UNSAFE = /[^a-z0-9_-]/g;
 

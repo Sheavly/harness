@@ -8,9 +8,9 @@ import { approvalRequestSchema } from '@sheavly/protocol/approval/approval.valid
 import { usageSnapshotSchema } from '@sheavly/protocol/usage/usage-channel.validator';
 import { presentApproval } from '@sheavly/ui-runtime/presenters/present-approval.utils';
 import { presentMessage } from '@sheavly/ui-runtime/presenters/present-message.utils';
-import { presentUsage } from '@sheavly/ui-runtime/presenters/present-usage.utils';
 import { messageItem } from '@sheavly/ui-runtime/testing/presenter-items.fake';
-import { fitToStatusLine, presentNotice } from '../../conversation/page-views.utils.js';
+import { presentNotice } from '../../conversation/page-views.utils.js';
+import { presentUsageBar } from '../../conversation/usage-bar.utils.js';
 import { MergedViewFeed } from '../../conversation/merged-view-feed.service.js';
 import { channelViewsFrames } from '../../testing/channel-views.fake.js';
 import { installResizeObserver } from '../../testing/resize.fake.js';
@@ -114,22 +114,31 @@ describe('the conversation page puts each surface where it belongs', () => {
     expect(screen.queryByRole('region', { name: 'Waiting for your answer' })).toBeNull();
   });
 
-  it('draws the usage on the status bar, as a line', () => {
+  it('draws the usage as one line on the status bar, with its detail folded behind a toggle and no node id', async () => {
     const { feed } = mount(900);
     const { total, nodes } = usageSnapshotSchema.parse(
       usageSnapshot({ n: 1, total: 2, nodes: [{ node: 'main', calls: 2 }] }),
     );
+    const { summary, details } = presentUsageBar({ total, nodes });
 
     act(() => {
-      feed.place({ view: fitToStatusLine(presentUsage({ total, nodes })), order: 1, at: 1 });
+      feed.place({ view: summary, order: 1, at: 1 });
+      feed.place({ view: details, order: 1, at: 1 });
     });
 
     const bar = screen.getByRole('region', { name: 'Status' });
 
-    expect(within(bar).getByText(/Model calls: 2/)).toBeTruthy();
+    expect(within(bar).getByText(/ tokens · \$/)).toBeTruthy();
+    expect(bar.querySelector('details')?.open).toBe(false);
+    expect(bar.textContent).not.toContain('main');
+    expect(bar.querySelector('progress')).toBeNull();
     expect(
       within(screen.getByRole('region', { name: 'Conversation' })).queryByText(/Model calls/),
     ).toBeNull();
+
+    await userEvent.click(within(bar).getByText('Details'));
+
+    expect(within(bar).getByText(/Model calls: 2/)).toBeTruthy();
   });
 
   it('draws a notice with a button that tells the page it was dismissed', async () => {

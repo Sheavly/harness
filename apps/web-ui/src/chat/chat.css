@@ -173,10 +173,11 @@
   gap: calc(var(--sw-space) / 2);
 }
 
-/* The status bar: the usage as one row of figures. */
+/* The status bar: one compact line of figures, and its detail behind a toggle. */
 .sw-statusbar {
-  padding: 0.25rem 0.75rem;
+  padding: 0.2rem 0.75rem;
   border-bottom: 1px solid var(--sw-rule);
+  color: var(--sw-muted);
   font-size: 0.8rem;
 }
 
@@ -190,24 +191,17 @@
   margin-top: 0;
 }
 
-.sw-statusbar .sw-kv {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--sw-space);
+.sw-statusbar .sw-text {
+  margin: 0;
 }
 
-.sw-statusbar .sw-kv-item {
-  display: flex;
-  gap: 0.35em;
+.sw-statusbar-details summary {
+  display: inline-block;
+  cursor: pointer;
 }
 
-.sw-statusbar .sw-kv-item dt::after {
-  content: ':';
-}
-
-.sw-statusbar .sw-kv-item dt {
-  color: var(--sw-muted);
-  font-weight: 400;
+.sw-statusbar-details[open] {
+  padding-bottom: 0.25rem;
 }
 
 .sw-chat-body {

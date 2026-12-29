@@ -201,6 +201,68 @@ describe('the transcript projector: tool calls', () => {
   });
 });
 
+describe('the transcript projector: a task that ends', () => {
+  const launched = {
+    kind: 'tool_call',
+    id: uuidOf(5),
+    callId: 'call-5',
+    name: 'run_command',
+    description: 'Count',
+    turn: 1,
+    input: { command: 'sleep 1', background: true },
+    task: {
+      info: {
+        id: 't5',
+        callId: 'call-5',
+        nodeId: 'cmd-1',
+        command: 'sleep 1',
+        description: 'Count',
+        kind: 'task',
+        status: 'running',
+        startedAt: 1,
+        output: '',
+      },
+      nodeId: 'cmd-1',
+      durationMs: 12,
+    },
+    reason: 'completed',
+  };
+  const key = 'tool-call.' + uuidOf(5);
+
+  it.each([
+    ['completed', 'done'],
+    ['failed', 'failed'],
+    ['cancelled', 'cancelled'],
+  ] as const)('shows a card whose node ended %s as %s, with no Cancel', (state, word) => {
+    const { projector, view, runAll } = projectorWithRecording();
+    const node = (s: 'running' | typeof state) =>
+      commandNode({ id: 'cmd-1', spawnedBy: 'call-5', state: s });
+    const running = treeOf({ nodes: [mainAgent('running'), node('running')] });
+    const ended = treeOf({ nodes: [mainAgent('idle'), node(state)] });
+
+    projector.takeEntry(itemEntry({ n: 1, item: launched, tree: running }));
+    runAll();
+
+    expect(presentedText(view(key))).toContain('running');
+    expect(componentsOf({ root: view(key).root, type: 'button' })).toHaveLength(1);
+
+    projector.takeEntry(
+      treeEntryOf({
+        n: 2,
+        type: 'node_closed',
+        fields: { node: node(state) },
+        before: running,
+        after: ended,
+      }),
+    );
+    runAll();
+
+    expect(presentedText(view(key))).toContain(word);
+    expect(presentedText(view(key))).not.toContain('running');
+    expect(componentsOf({ root: view(key).root, type: 'button' })).toHaveLength(0);
+  });
+});
+
 describe('the transcript projector: the tree', () => {
   const request = {
     id: 'ask-1',

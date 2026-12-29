@@ -36,6 +36,7 @@ export const LAYOUT_TEXT = {
   earlier: 'earlier items are not shown',
   jump: 'Jump to latest',
   dismiss: 'Dismiss',
+  details: 'Details',
 } as const;
 
 /** What the key of what the user sent starts with, which the transcript sets apart from the replies. */

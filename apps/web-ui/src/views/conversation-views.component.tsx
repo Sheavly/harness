@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { UiRuntimeProvider } from '@sheavly/ui-react/provider/provider.helper';
-import { ViewFrame } from '../catalogue/view-frame.component.js';
 import { webCatalogue } from '../catalogue/web-catalogue.utils.js';
 import { ImageLoaderProvider } from '../images/image-loader.helper.js';
 import { attachmentLoaderOf } from '../ports/attachment-loader.helper.js';
+import { ChatViewFrame } from './chat-view-frame.component.js';
 import { ChatLayout } from './chat-layout.component.js';
 import { useConversationKey } from './use-conversation-key.helper.js';
 import { useFittedRuntime } from './use-fitted-runtime.helper.js';
@@ -41,7 +41,7 @@ function ConversationBox(props: ConversationViewsProps) {
   return (
     <div className="sw-conversation" ref={watch} data-width={widthClass}>
       {runtime && (
-        <UiRuntimeProvider runtime={runtime} catalogue={webCatalogue} frame={ViewFrame}>
+        <UiRuntimeProvider runtime={runtime} catalogue={webCatalogue} frame={ChatViewFrame}>
           <ImageLoaderProvider value={loader}>
             <ChatLayout
               header={header}
