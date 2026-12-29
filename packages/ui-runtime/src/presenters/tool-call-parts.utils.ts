@@ -22,11 +22,25 @@ function outputNodeOf(params: {
   return item.task?.nodeId ?? context.node;
 }
 
+/** How long a finished call took, in the unit a person reads: milliseconds, seconds, then minutes. */
+export function durationText(milliseconds: number): string {
+  const whole = Math.max(0, Math.round(milliseconds));
+
+  if (whole < 1000) return `${String(whole)} ms`;
+
+  const seconds = whole / 1000;
+
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+
+  return `${String(Math.floor(seconds / 60))} min ${String(Math.round(seconds % 60))} s`;
+}
+
 /** What became of the call, in a word: the item's own ending first, then its task or result. */
 export function stateOf(item: CompletedToolCall): string {
   if (item.reason !== 'completed') return item.reason;
 
-  if (item.task !== undefined) return `task ${item.task.info.status}`;
+  if (item.task !== undefined)
+    return item.task.info.status === 'completed' ? 'done' : item.task.info.status;
 
   return item.result?.isError === true ? 'error' : 'done';
 }

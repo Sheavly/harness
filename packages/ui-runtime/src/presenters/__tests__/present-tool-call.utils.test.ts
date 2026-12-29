@@ -177,4 +177,47 @@ describe('presentToolCall', () => {
     expect(card?.title).not.toContain('\n');
     expect(card?.title).toContain('…');
   });
+  it.each([
+    ['running', 'running', false],
+    ['completed', 'done', false],
+    ['failed', 'failed', false],
+    ['cancelled', 'cancelled', false],
+  ])(
+    'says a launched task that is %s as %s, with Cancel only while it runs',
+    (status, word, _x) => {
+      const launched = storedLaunchedTaskCall();
+      const item = toolCallItem({
+        ...launched,
+        task: { ...launched.task, info: { ...launched.task?.info, status } },
+      });
+      const view = presentToolCall({ item });
+      const text = presentedText(view);
+
+      expect(text).toContain(word);
+      expect(text).not.toContain('task ' + word);
+      expect(componentsOf({ root: view.root, type: 'button' }).length > 0).toBe(
+        status === 'running',
+      );
+    },
+  );
+
+  it('shows no duration while a task runs, and a human one once it has finished', () => {
+    const launched = storedLaunchedTaskCall();
+    const withStatus = (status: string, durationMs: number) =>
+      presentedText(
+        presentToolCall({
+          item: toolCallItem({
+            ...launched,
+            task: { ...launched.task, durationMs, info: { ...launched.task?.info, status } },
+          }),
+        }),
+      );
+
+    expect(withStatus('running', 15523.398654999997)).not.toContain('Took');
+    expect(withStatus('completed', 15523.398654999997)).toContain('Took');
+    expect(withStatus('completed', 15523.398654999997)).toContain('15.5 s');
+    expect(withStatus('completed', 87.4)).toContain('87 ms');
+    expect(withStatus('completed', 125_000)).toContain('2 min 5 s');
+    expect(withStatus('completed', 15523.398654999997)).not.toContain('398654');
+  });
 });

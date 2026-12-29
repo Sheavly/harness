@@ -11,6 +11,7 @@ import { shownTitle } from './shown-text.utils.js';
 import { harnessAction } from './harness-action.utils.js';
 import {
   cardActions,
+  durationText,
   inputParts,
   producedParts,
   runningOutputParts,
@@ -95,7 +96,9 @@ function runningCardView(params: { started: RunningToolCall; context?: ToolCallP
 /** The card itself, which throws on an item that is not a tool call item: `presentToolCall` guards it. */
 function toolCallView(params: { item: CompletedToolCall; context?: ToolCallPlace }) {
   const { item, context = {} } = params;
-  const took = item.result?.durationMs ?? item.task?.durationMs;
+  // A task that still runs has taken no time yet worth saying: only a finished call has a duration.
+  const running = item.task?.info.status === 'running';
+  const took = running ? undefined : (item.result?.durationMs ?? item.task?.durationMs);
   const actions = cardActions(item);
 
   return presentedView({
@@ -111,9 +114,7 @@ function toolCallView(params: { item: CompletedToolCall; context?: ToolCallPlace
         ui.kv({
           items: [
             { label: 'State', value: stateOf(item) },
-            ...(took === undefined
-              ? []
-              : [{ label: 'Took', value: `${String(Math.round(took))} ms` }]),
+            ...(took === undefined ? [] : [{ label: 'Took', value: durationText(took) }]),
           ],
         }),
         ...inputParts(item),
