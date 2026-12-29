@@ -405,9 +405,15 @@ evaluate, not `wait_for_function` or `add_script_tag`, which the page's policy b
 
 ## Known limits
 
-- Extended components arrive degraded: the page announces none.
+- Extended components arrive degraded, but `media`, which the page announces and draws live (see
+  [Live media](../README.md#live-media)).
+- A live view has no input method editor and follows its stream once: a lost stream says so, and
+  only a reload follows it again (`followFrames` does not reconnect).
 - A change of width class makes a new runtime and loses typed form values and the open state of
-  sections.
+  sections, and the keyboard capture of a live view (a gesture on the new view gives it again). A
+  live view keeps its last picture across the change: the page holds the newest frame of each
+  stream for the conversation. The width class is applied when a view is resolved, so keeping the
+  runtime across it would change the runtime, not the page.
 - Numbers, percentages, sizes and times in a table follow the browser's locale (`Intl`), so the
   same view reads differently in two browsers.
 - The page is drawn with `createRoot` and never hydrated.
@@ -416,14 +422,17 @@ evaluate, not `wait_for_function` or `add_script_tag`, which the page's policy b
 
 ## Lint rules that hold the source
 
-The source of the whole app, the gateway and the page, is checked with four rules that
+The source of the whole app, the gateway and the page, is checked with five rules that
 `@sheavly/eslint-config` provides and `eslint.config.js` spreads in as `webUiConfinement`:
 `harness/no-web-html-injection` (no `innerHTML`, `dangerouslySetInnerHTML`, `document.write` and
 the other ways to turn a string into markup), `harness/no-web-dynamic-code` (no `eval`,
 `new Function`, string timers or a `script` element made by `createElement`),
 `harness/no-web-storage` (no `localStorage`, `sessionStorage` or write to `document.cookie`) and
 `harness/no-web-testing-import` (production code imports no `testing/` folder and no `.fake`
-module). The page runs under a policy that would refuse the same things in the browser; the rules
+module) and `harness/no-web-document-keys` (no `keydown`, `keyup` or `keypress` listener on the
+document or the window, but the one in `src/catalogue/captured-keys.helper.ts`, which listens only
+while the user has captured a live view and stops each key before the page's shortcuts see it).
+The page runs under a policy that would refuse the same things in the browser; the rules
 refuse them at review time, so a violation is a lint error and not a blank page.
 
 Only tests and fakes are exempt, and by what they are called (`__tests__/`, `*.test.*`,
