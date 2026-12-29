@@ -11,6 +11,8 @@ import {
   recordingSink,
   replyGrew,
   replyStarted,
+  runDone,
+  runStarted,
   treeEntryOf,
   treeOf,
   uuidOf,
@@ -104,8 +106,8 @@ describe('the transcript projector: a reply', () => {
 
     runAll();
 
-    // The new reply once, and once more for all of its 400 deltas: no other view is touched.
-    expect(placed.length - drawnBefore).toBe(2);
+    // The new reply, once, for all of its 400 deltas (it is not drawn while it holds no text): no other view is touched.
+    expect(placed.length - drawnBefore).toBe(1);
   });
 });
 
@@ -240,34 +242,71 @@ describe('the transcript projector: the tree', () => {
     expect(withdrawn).toEqual(['approval.ask-1']);
   });
 
-  it('draws the node tree only once a node besides the main agent exists, and says when a main agent runs', () => {
-    const { projector, of, summaries, runAll } = projectorWithRecording();
+  it('draws the node tree only once a node besides the main agent exists', () => {
+    const { projector, of, runAll } = projectorWithRecording();
+    const one = treeOf({ nodes: [mainAgent('idle')] });
+    const two = treeOf({
+      nodes: [mainAgent('idle'), commandNode({ id: 'cmd-1', spawnedBy: 'c' })],
+    });
 
     projector.takeEntry(
-      treeEntryOf({
-        n: 1,
-        type: 'node_updated',
-        fields: { node: mainAgent('running') },
-        after: treeOf({ nodes: [mainAgent('running')] }),
-      }),
+      treeEntryOf({ n: 1, type: 'node_updated', fields: { node: mainAgent('idle') }, after: one }),
     );
     runAll();
 
     expect(of('node-tree')).toHaveLength(0);
-    expect(summaries.at(-1)?.busy).toBe(true);
 
     projector.takeEntry(
       treeEntryOf({
         n: 2,
         type: 'node_opened',
         fields: { node: commandNode({ id: 'cmd-1', spawnedBy: 'c' }) },
-        after: treeOf({ nodes: [mainAgent('idle'), commandNode({ id: 'cmd-1', spawnedBy: 'c' })] }),
+        before: one,
+        after: two,
       }),
     );
     runAll();
 
     expect(of('node-tree')).toHaveLength(1);
+  });
+
+  it('says a prompt is in flight from the run that started to its end, not from the node state', () => {
+    const { projector, summaries, runAll } = projectorWithRecording();
+    const running = treeOf({ nodes: [mainAgent('running')] });
+
+    // A conversation not yet asked anything has a main agent whose state is running.
+    projector.takeEntry(
+      treeEntryOf({
+        n: 1,
+        type: 'node_updated',
+        fields: { node: mainAgent('running') },
+        after: running,
+      }),
+    );
+    runAll();
+
+    expect(summaries.at(-1)?.busy ?? false).toBe(false);
+
+    projector.takeEntry(runStarted(2));
+    runAll();
+
+    expect(summaries.at(-1)?.busy).toBe(true);
+
+    projector.takeEntry(runDone(3));
+    runAll();
+
     expect(summaries.at(-1)?.busy).toBe(false);
+  });
+
+  it('counts the prompts that wait behind the one that runs', () => {
+    const { projector, summaries, runAll } = projectorWithRecording();
+
+    projector.takeEntry(
+      treeEntryOf({ n: 1, type: 'queue_changed', fields: { queued: ['one', 'two'] } }),
+    );
+    runAll();
+
+    expect(summaries.at(-1)?.queued).toBe(2);
   });
 });
 

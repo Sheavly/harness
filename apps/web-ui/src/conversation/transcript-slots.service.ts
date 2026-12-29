@@ -1,6 +1,5 @@
 import type { Item, ItemId } from '@sheavly/protocol/item/item.types';
 import type { MessageId } from '@sheavly/protocol/message/message.types';
-import type { NodeId } from '@sheavly/protocol/node/node.types';
 import {
   presentRunningToolCall,
   presentToolCall,
@@ -8,8 +7,8 @@ import {
 import { presentMessage } from '@sheavly/ui-runtime/presenters/present-message.utils';
 import type { PresentedView } from '@sheavly/ui-runtime/presenters/presenters.types';
 import { MAX_TRANSCRIPT_ITEMS } from './conversation.constants.js';
-import type { NoticeKind, Slot, ToolHeader, ViewSink } from './conversation.types.js';
-import { presentNotice, presentPrompt } from './page-views.utils.js';
+import type { CallNode, NoticeKind, Slot, ToolHeader, ViewSink } from './conversation.types.js';
+import { presentNotice, presentPrompt, withNodeState } from './page-views.utils.js';
 
 /** Where a slot sits in the write order, and when it was written. */
 type Place = { order: number; at: number };
@@ -25,7 +24,10 @@ function viewOf(slot: Slot): PresentedView {
       );
     case 'tool':
       return slot.item
-        ? presentToolCall({ item: slot.item, context })
+        ? presentToolCall({
+            item: withNodeState({ item: slot.item, state: slot.nodeState }),
+            context,
+          })
         : presentRunningToolCall({ started: slot.header, context });
     case 'prompt':
       return presentPrompt({ messageId: slot.messageId, text: slot.text });
@@ -71,6 +73,7 @@ export class TranscriptSlots {
       at,
       viewKey: undefined,
       node: undefined,
+      nodeState: undefined,
     });
   }
 
@@ -102,6 +105,7 @@ export class TranscriptSlots {
       at,
       viewKey: undefined,
       node: undefined,
+      nodeState: undefined,
     });
   }
 
@@ -131,6 +135,7 @@ export class TranscriptSlots {
         at,
         viewKey: undefined,
         node: undefined,
+        nodeState: undefined,
       });
 
       return;
@@ -153,6 +158,7 @@ export class TranscriptSlots {
       at,
       viewKey: undefined,
       node: undefined,
+      nodeState: undefined,
     });
   }
 
@@ -168,6 +174,7 @@ export class TranscriptSlots {
       at,
       viewKey: undefined,
       node: undefined,
+      nodeState: undefined,
     });
   }
 
@@ -183,6 +190,7 @@ export class TranscriptSlots {
       at,
       viewKey: undefined,
       node: undefined,
+      nodeState: undefined,
     });
   }
 
@@ -198,16 +206,17 @@ export class TranscriptSlots {
   }
 
   /** The node each tool call started, from the tree: a call whose node changed is drawn again. */
-  bindNodes(nodeByCall: ReadonlyMap<string, NodeId>): void {
+  bindNodes(nodeByCall: ReadonlyMap<string, CallNode>): void {
     for (const [key, slot] of this.#slots) {
       if (slot.kind !== 'tool') continue;
 
       const callId = slot.item?.callId ?? slot.header.callId;
       const node = callId === undefined ? undefined : nodeByCall.get(callId);
 
-      if (node === slot.node) continue;
+      if (node?.id === slot.node && node?.state === slot.nodeState) continue;
 
-      slot.node = node;
+      slot.node = node?.id;
+      slot.nodeState = node?.state;
       this.#marked.add(key);
     }
   }
@@ -220,6 +229,9 @@ export class TranscriptSlots {
       const slot = this.#slots.get(key);
 
       if (!slot || (inside && !inside.has(key) && slot.kind !== 'notice')) continue;
+
+      // A reply that has started and holds no text yet is nothing to draw: its first delta marks it again.
+      if (slot.kind === 'message' && slot.text === '') continue;
 
       const view = viewOf(slot);
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
+import { attachedUiCapabilitiesSchema } from '@sheavly/protocol/subscription/ui-capabilities.validator';
 import { CORE_COMPONENT_TYPES } from '@sheavly/protocol/view/component.constants';
 import { capabilitiesOf, defineCatalogue } from '@sheavly/ui-runtime/catalogue/catalogue.utils';
 import type { ViewFeed } from '@sheavly/ui-runtime/runtime/runtime.types';
@@ -7,7 +8,7 @@ import { webCatalogue } from '../../catalogue/web-catalogue.utils.js';
 import { SCRIPTED_ID, scriptedChannels } from '../../testing/scripted-channels.fake.js';
 import { createWebRuntime } from '../create-web-runtime.helper.js';
 import { WEB_ANNOUNCED_SURFACES } from '../views.constants.js';
-import { webCapabilities } from '../web-capabilities.utils.js';
+import { webAttachedUi, webCapabilities } from '../web-capabilities.utils.js';
 
 const quietFeed: ViewFeed = { subscribe: () => () => undefined, requestSnapshot: () => undefined };
 
@@ -18,9 +19,23 @@ describe('what the web UI announces to the runtime', () => {
     );
   });
 
-  it('holds no extended component, so every extended one arrives degraded, and no optional surface', () => {
-    expect(webCapabilities()).toEqual({ components: [], surfaces: [] });
-    expect(WEB_ANNOUNCED_SURFACES).toEqual([]);
+  it('holds no extended component, so every extended one arrives degraded, and draws the status bar, panels and notifications', () => {
+    expect(webCapabilities()).toEqual({
+      components: [],
+      surfaces: ['status', 'panel', 'notification'],
+    });
+    expect(WEB_ANNOUNCED_SURFACES).toEqual(['status', 'panel', 'notification']);
+  });
+
+  it('tells the server the same: its components and surfaces, the catalogue it is written with and the sources it follows', () => {
+    expect(webAttachedUi()).toEqual({
+      catalogue: { major: 1, minor: 0 },
+      components: [],
+      surfaces: ['status', 'panel', 'notification'],
+      sources: ['node-output', 'node-entries'],
+      input: [],
+    });
+    expect(attachedUiCapabilitiesSchema.safeParse(webAttachedUi()).success).toBe(true);
   });
 
   it('draws all 16 core components, each as a function', () => {
@@ -48,7 +63,7 @@ describe('the announcement follows the catalogue and the surfaces, so it cannot 
   const withExtra = defineCatalogue<ReactNode>({ ...webCatalogue, row: () => null });
 
   it('announces a component the catalogue gains, and only that one', () => {
-    expect(capabilitiesOf({ catalogue: withExtra, surfaces: WEB_ANNOUNCED_SURFACES })).toEqual({
+    expect(capabilitiesOf({ catalogue: withExtra, surfaces: [] })).toEqual({
       components: ['row'],
       surfaces: [],
     });

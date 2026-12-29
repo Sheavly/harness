@@ -82,6 +82,37 @@ export function itemEntry(params: {
   return { entry, before: tree, after: tree };
 }
 
+/** Where a run of the main agent starts, as its channel's entry `n`: a prompt's. */
+export function runStarted(n: number): AttachedEntry {
+  const entry = channelEntrySchema.parse({
+    channel: 'main',
+    cursor: `s${String(n)}`,
+    at: n,
+    order: n,
+    type: 'run_started',
+    cause: 'prompt',
+    messageId: uuidOf(n),
+    text: 'a prompt',
+  });
+
+  return { entry, before: emptyTree(), after: emptyTree() };
+}
+
+/** The end of that run, as its channel's entry `n`. */
+export function runDone(n: number): AttachedEntry {
+  const session = { id: uuidOf(900), rootId: uuidOf(900), depth: 1 };
+  const entry = channelEntrySchema.parse({
+    channel: 'main',
+    cursor: `s${String(n)}`,
+    at: n,
+    order: n,
+    type: 'event',
+    event: { seq: 0, type: 'done', reason: 'completed', session },
+  });
+
+  return { entry, before: emptyTree(), after: emptyTree() };
+}
+
 /** An entry of the tree channel, as entry `n` stamped `order`, with the tree before and after it. */
 export function treeEntryOf(params: {
   n: number;

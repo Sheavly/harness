@@ -1,4 +1,5 @@
 import type { ViewComponent } from '@sheavly/protocol/view/view.types';
+import type { SessionStatus } from './conversation.types.js';
 
 /**
  * How long changes to the transcript are gathered before they are drawn: a reply's text grows by
@@ -36,5 +37,25 @@ export const VIEW_KEY = { prompt: 'prompt', notice: 'notice' } as const;
 /** What the page says of itself when a view's own text could not be made a wire view: never silent. */
 export const UNSHOWN: ViewComponent = { type: 'text', content: 'This could not be shown.' };
 
+/** Joins the parts of a status line: figures that are each a label and a value, apart. */
+export const STATUS_SEPARATOR = ' · ';
+
 /** What a view key may hold: anything else in an id becomes this. */
 export const KEY_UNSAFE = /[^a-z0-9_-]/g;
+
+/** What the page says when a request of the user's did not go through: fixed, never the server's text. */
+export const PROBLEM_TEXT = {
+  send: 'The prompt could not be sent.',
+  stop: 'Stop could not be sent.',
+  close: 'The conversation could not be closed.',
+} as const;
+
+/** What the page knows of a conversation before its session is made. */
+export const NOT_STARTED_STATUS: SessionStatus = {
+  phase: 'connecting',
+  busy: false,
+  leftOut: 0,
+  queued: 0,
+  viewsLost: false,
+  problem: undefined,
+};

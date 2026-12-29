@@ -5,6 +5,7 @@ import { emptyTree } from '@sheavly/protocol/tree/tree.utils';
 import type { UsageView } from '@sheavly/protocol/usage/usage.types';
 import { presentUsage } from '@sheavly/ui-runtime/presenters/present-usage.utils';
 import type { Scheduler, TranscriptSummary, ViewSink } from './conversation.types.js';
+import { fitToStatusLine } from './page-views.utils.js';
 import { TranscriptSlots } from './transcript-slots.service.js';
 import { TreeViews } from './tree-views.service.js';
 
@@ -32,7 +33,10 @@ export class TranscriptProjector {
   #sequence = 0;
   #lastAt = 0;
   #pending = false;
-  #summary: TranscriptSummary = { busy: false, leftOut: 0 };
+  #summary: TranscriptSummary = { busy: false, leftOut: 0, queued: 0 };
+  #queued = 0;
+  /** A run of the main agent started and its `done` has not come: the one fact that says a prompt is in flight. */
+  #running = false;
 
   constructor(params: {
     sink: ViewSink;
@@ -56,7 +60,21 @@ export class TranscriptProjector {
       this.#treeStale = true;
     }
 
+    if (
+      entry.type === 'queue_changed' ||
+      entry.type === 'prompt_started' ||
+      entry.type === 'prompt_refused'
+    ) {
+      this.#queued = entry.queued.length;
+    }
+
     switch (entry.type) {
+      case 'run_started':
+        this.#running = true;
+        break;
+      case 'event':
+        if (entry.event.type === 'done') this.#running = false;
+        break;
       case 'item':
         this.#slots.completeItem({ item: entry.item, ...place });
         break;
@@ -127,7 +145,7 @@ export class TranscriptProjector {
     if (this.#usageStale && this.#usage) {
       this.#usageStale = false;
       this.#sink.place({
-        view: presentUsage(this.#usage),
+        view: fitToStatusLine(presentUsage(this.#usage)),
         order: this.#sequence,
         at: this.#lastAt,
       });
@@ -161,9 +179,11 @@ export class TranscriptProjector {
   }
 
   #tellSummary(): void {
-    const next = { busy: this.#tree.busy, leftOut: this.#slots.leftOut };
+    const next = { busy: this.#running, leftOut: this.#slots.leftOut, queued: this.#queued };
 
-    if (next.busy === this.#summary.busy && next.leftOut === this.#summary.leftOut) return;
+    const { busy, leftOut, queued } = this.#summary;
+
+    if (next.busy === busy && next.leftOut === leftOut && next.queued === queued) return;
 
     this.#summary = next;
     this.#told(next);
