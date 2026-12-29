@@ -5,7 +5,7 @@ import type {
   VisitRequest,
 } from '../approval/origin-approvals.types.js';
 import type { DriverBrowser, DriverPage, RequestGuard } from '../driver/browser-driver.types.js';
-import { PageActionError } from '../driver/driver.errors.js';
+import { DownloadRefusedError, PageActionError } from '../driver/driver.errors.js';
 import { bounded } from '../driver/driver-timing.helper.js';
 import { BROWSER_WORK_DESCRIPTION } from './browser-sessions.constants.js';
 import type { ActionContext, BrowserSessionsOptions } from './browser-sessions.types.js';
@@ -277,7 +277,12 @@ export class BrowserSessions {
       headless: settings.headless,
       guard: this.guard,
       sandbox: this.options.sandbox,
-      onProblem: this.options.onProblem,
+      // A download refused is the driver doing its job. A page's failed requests never get here.
+      onProblem: (caughtError) => {
+        if (!(caughtError instanceof DownloadRefusedError)) {
+          this.options.onProblem(caughtError);
+        }
+      },
       limits: {
         actionTimeoutMs: settings.actionTimeoutMs,
         maxPages: settings.maxPages,

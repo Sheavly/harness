@@ -13,9 +13,9 @@ import {
   NO_PRINT_SCRIPT,
   NO_WEBRTC_SCRIPT,
 } from './driver.constants.js';
-import { PageActionError } from './driver.errors.js';
+import { PageActionError, PageRequestError } from './driver.errors.js';
 import { bounded, sleep } from './driver-timing.helper.js';
-import { fetchOnce } from './guarded-fetch.helper.js';
+import { fetchForPage } from './guarded-fetch.helper.js';
 import { PlaywrightPage } from './playwright-page.service.js';
 import { reachOfDocuments } from '../url-policy/initiator-reach.utils.js';
 import { PlaywrightRelayRoutes } from './playwright-relay-route.service.js';
@@ -255,7 +255,7 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
 
   /** One request on the pinned network, bounded in size and time, no redirect followed. */
   private fetchHop(hop: HopSend): Promise<HopResponse> {
-    return fetchOnce({
+    return fetchForPage({
       request: hop,
       network: this.network,
       maxBytes: this.limits.maxResponseBytes,
@@ -309,7 +309,11 @@ export class PlaywrightBrowser implements DriverBrowser, PageHost {
 
       await this.answer({ route, outcome });
     } catch (caughtError) {
-      this.report(caughtError);
+      // A server that does not answer is the page's trouble, which its console already shows.
+      if (!(caughtError instanceof PageRequestError)) {
+        this.report(caughtError);
+      }
+
       await this.refuse({ route, code: 'failed' });
     }
   }
