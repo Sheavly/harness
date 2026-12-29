@@ -39,6 +39,9 @@ export type TaskTreeNode = TreeView['nodes'][number];
 /** One tool call item of an agent's channel. */
 export type CompletedToolCall = Extract<Item, { kind: 'tool_call' }>;
 
+/** A tool call that has started: what its `item_started` says, before any result. */
+export type RunningToolCall = Pick<CompletedToolCall, 'id' | 'name' | 'description'>;
+
 /** One message item of an agent's channel. */
 export type MessageItem = Extract<Item, { kind: 'message' }>;
 

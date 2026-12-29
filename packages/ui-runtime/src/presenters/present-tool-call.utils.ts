@@ -1,12 +1,25 @@
 import { ui } from '@sheavly/ui/builders/builders.utils';
 import { MAX_SHOWN_LINE_CHARS, VIEW_KEYS } from './presenters.constants.js';
-import type { PresentedView, CompletedToolCall, ToolCallPlace } from './presenters.types.js';
+import type {
+  PresentedView,
+  CompletedToolCall,
+  RunningToolCall,
+  ToolCallPlace,
+} from './presenters.types.js';
 import { presentedView, presentSafely, viewKeyOf } from './presented-view.utils.js';
 import { shownTitle } from './shown-text.utils.js';
-import { cardActions, inputParts, producedParts, stateOf } from './tool-call-parts.utils.js';
+import { harnessAction } from './harness-action.utils.js';
+import {
+  cardActions,
+  durationText,
+  inputParts,
+  producedParts,
+  runningOutputParts,
+  stateOf,
+} from './tool-call-parts.utils.js';
 
 /** The card's title: the tool and what the call says it does, both a model's words. */
-function titleOf(item: CompletedToolCall): string {
+function titleOf(item: RunningToolCall): string {
   const name = shownTitle({ text: item.name, maxChars: MAX_SHOWN_LINE_CHARS });
   const description = shownTitle({ text: item.description, maxChars: MAX_SHOWN_LINE_CHARS });
 
@@ -33,10 +46,59 @@ export function presentToolCall(params: {
   });
 }
 
+/**
+ * A tool call that has started and not ended, as the same card its completed item replaces (same
+ * key): its state is `running`, and a command's output is the `log` bound to its node, followed,
+ * once the caller has found the node (`context.node`), which is when the output can stream. The
+ * node can be stopped from the card. Pure; never throws.
+ */
+export function presentRunningToolCall(params: {
+  started: RunningToolCall;
+  context?: ToolCallPlace;
+}): PresentedView {
+  return presentSafely({
+    kind: VIEW_KEYS.toolCall,
+    surface: 'transcript',
+    idOf: () => params.started.id,
+    present: () => runningCardView(params),
+  });
+}
+
+function runningCardView(params: { started: RunningToolCall; context?: ToolCallPlace }) {
+  const { started, context = {} } = params;
+  const { node } = context;
+
+  return presentedView({
+    key: viewKeyOf({ kind: VIEW_KEYS.toolCall, name: started.id }),
+    surface: 'transcript',
+    build: () =>
+      ui.section(
+        {
+          id: 'call',
+          title: titleOf(started),
+          ...(node !== undefined && {
+            actions: [
+              ui.button({
+                id: 'cancel',
+                label: 'Cancel',
+                style: 'subtle',
+                action: harnessAction({ name: 'cancel-node', payload: { node } }),
+              }),
+            ],
+          }),
+        },
+        ui.kv({ items: [{ label: 'State', value: 'running' }] }),
+        ...runningOutputParts({ started, node }),
+      ),
+  });
+}
+
 /** The card itself, which throws on an item that is not a tool call item: `presentToolCall` guards it. */
 function toolCallView(params: { item: CompletedToolCall; context?: ToolCallPlace }) {
   const { item, context = {} } = params;
-  const took = item.result?.durationMs ?? item.task?.durationMs;
+  // A task that still runs has taken no time yet worth saying: only a finished call has a duration.
+  const running = item.task?.info.status === 'running';
+  const took = running ? undefined : (item.result?.durationMs ?? item.task?.durationMs);
   const actions = cardActions(item);
 
   return presentedView({
@@ -52,7 +114,7 @@ function toolCallView(params: { item: CompletedToolCall; context?: ToolCallPlace
         ui.kv({
           items: [
             { label: 'State', value: stateOf(item) },
-            ...(took === undefined ? [] : [{ label: 'Took', value: `${String(took)} ms` }]),
+            ...(took === undefined ? [] : [{ label: 'Took', value: durationText(took) }]),
           ],
         }),
         ...inputParts(item),

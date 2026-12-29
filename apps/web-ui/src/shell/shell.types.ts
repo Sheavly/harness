@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 /**
  * What the page takes from the browser, as arguments, so a test gives it fakes: where the page is,
  * the launch code the address held (answered once), and the one `fetch` every request goes through.
@@ -22,6 +24,8 @@ export type ServerStatus =
 /** The props of `App`: how to find out the server's status, called once when it shows. */
 export type AppProps = {
   loadStatus: () => Promise<ServerStatus>;
+  /** What the page draws once the server has answered: the conversations. Nothing when absent. */
+  renderReady?: () => ReactNode;
 };
 
 /** The props of `ServerStatusText`. */

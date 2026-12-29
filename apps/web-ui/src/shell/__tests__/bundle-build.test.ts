@@ -117,12 +117,13 @@ describe('the built page is the production bundle and carries nothing of the bui
     for (const file of files) expect(await text(file), file).not.toMatch(pattern);
   });
 
-  // The page today is 390 KB of JavaScript, and about 480 KB once it mounts ConversationViews. A
-  // test library that slipped into the entry (axe-core alone is about 540 KB minified) would take
-  // it past 900 KB, so the ceiling sits above the page that mounts the views and well below that.
-  // It protects against a dependency nobody meant to ship, not against ordinary growth: raise it
-  // in the change that adds the code, with the new size in the commit message.
-  const MAX_JS_BYTES = 600_000;
+  // The page today is 635 KB of JavaScript: the views, and the runtime's presenters with the
+  // markdown normaliser they make a reply's components with. A test library that slipped into the
+  // entry (axe-core alone is about 540 KB minified) would take it past 1.1 MB, so the ceiling
+  // sits above the page that holds the conversation and well below that. It protects against a
+  // dependency nobody meant to ship, not against ordinary growth: raise it in the change that adds
+  // the code, with the new size in the commit message.
+  const MAX_JS_BYTES = 760_000;
 
   it('ships a bounded amount of JavaScript, which a test library in the entry would break', async () => {
     const sizes = await Promise.all(

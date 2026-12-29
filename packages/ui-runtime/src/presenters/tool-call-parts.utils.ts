@@ -3,7 +3,7 @@ import type { Child } from '@sheavly/ui/builders/builders.types';
 import { ui } from '@sheavly/ui/builders/builders.utils';
 import { harnessAction } from './harness-action.utils.js';
 import { COMMAND_TOOLS, MAX_SHOWN_INPUT_CHARS } from './presenters.constants.js';
-import type { CompletedToolCall, ToolCallPlace } from './presenters.types.js';
+import type { CompletedToolCall, RunningToolCall, ToolCallPlace } from './presenters.types.js';
 import { shownNotes, shownText } from './shown-text.utils.js';
 import { textBlock } from './text-block.utils.js';
 
@@ -22,11 +22,26 @@ function outputNodeOf(params: {
   return item.task?.nodeId ?? context.node;
 }
 
+/** How long a finished call took, in the unit a person reads: milliseconds, seconds, then minutes. */
+export function durationText(milliseconds: number): string {
+  const whole = Math.max(0, Math.round(milliseconds));
+
+  if (whole < 1000) return `${String(whole)} ms`;
+
+  const seconds = whole / 1000;
+
+  if (seconds < 60) return `${seconds.toFixed(1)} s`;
+
+  return `${String(Math.floor(seconds / 60))} min ${String(Math.round(seconds % 60))} s`;
+}
+
 /** What became of the call, in a word: the item's own ending first, then its task or result. */
 export function stateOf(item: CompletedToolCall): string {
   if (item.reason !== 'completed') return item.reason;
 
-  if (item.task !== undefined) return `task ${item.task.info.status}`;
+  if (item.task !== undefined) {
+    return item.task.info.status === 'completed' ? 'done' : item.task.info.status;
+  }
 
   return item.result?.isError === true ? 'error' : 'done';
 }
@@ -86,6 +101,26 @@ function boundOutputParts(params: { item: CompletedToolCall; node: NodeId | unde
       source: { kind: 'node-output', node },
       follow: item.task?.info.status === 'running',
     }),
+  ];
+}
+
+/**
+ * What a call that has not ended shows of its output: a command's is the log bound to its node,
+ * followed; before the node is known, or for a tool that is not a command, a line that says it is
+ * working.
+ */
+export function runningOutputParts(params: {
+  started: RunningToolCall;
+  node: NodeId | undefined;
+}): Child[] {
+  const { started, node } = params;
+
+  if (!(COMMAND_TOOLS as readonly string[]).includes(started.name) || node === undefined) {
+    return [ui.text({ content: 'Working…', tone: 'muted' })];
+  }
+
+  return [
+    ui.log({ id: 'output', title: 'Output', source: { kind: 'node-output', node }, follow: true }),
   ];
 }
 
